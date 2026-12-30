@@ -120,26 +120,33 @@ final class NativeEmitter {
             }
         }
         self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
-        self.importedGlobalReferenceCandidates = Self.collectImportedGlobalReferenceCandidates(module: module)
+        let references = Self.collectReferenceInventory(module: module)
+        self.importedGlobalReferenceCandidates = references.importedGlobals
         self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
         self.typeSystem = typeSystem
         self.symbols = symbols
         var externalFunctionSymbolsByLinkName: [String: SymbolID] = [:]
-        var ambiguousLinkNames: Set<String> = []
-        for symbol in symbols?.symbols(ofKind: .function) ?? [] {
-            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
-                  !linkName.isEmpty,
-                  !ambiguousLinkNames.contains(linkName)
-            else {
-                continue
-            }
-            if externalFunctionSymbolsByLinkName[linkName] != nil {
-                externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
-                ambiguousLinkNames.insert(linkName)
-            } else {
-                externalFunctionSymbolsByLinkName[linkName] = symbol
+        // Only external-address constants can consult this inventory. The
+        // string-literal callback normally returns through the runtime ABI
+        // catalog before consulting it; keep the conservative path if that
+        // catalog entry is ever unavailable.
+        if references.hasExternalAddress || Self.runtimeABIFunctionByName["__kk_string_literal_from_utf8"] == nil {
+            var ambiguousLinkNames: Set<String> = []
+            for symbol in symbols?.symbols(ofKind: .function) ?? [] {
+                guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
+                      !linkName.isEmpty,
+                      !ambiguousLinkNames.contains(linkName)
+                else {
+                    continue
+                }
+                if externalFunctionSymbolsByLinkName[linkName] != nil {
+                    externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
+                    ambiguousLinkNames.insert(linkName)
+                } else {
+                    externalFunctionSymbolsByLinkName[linkName] = symbol
+                }
             }
         }
         self.externalFunctionSymbolsByLinkName = externalFunctionSymbolsByLinkName
@@ -747,8 +754,11 @@ final class NativeEmitter {
         } == true
     }
 
-    static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
+    static func collectReferenceInventory(
+        module: KIRModule
+    ) -> (importedGlobals: Set<SymbolID>, hasExternalAddress: Bool) {
         var referencedSymbols: Set<SymbolID> = []
+        var hasExternalAddress = false
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration else {
                 continue
@@ -759,17 +769,24 @@ final class NativeEmitter {
                     referencedSymbols.insert(symbol)
                 case let .constValue(_, .symbolRef(symbol)):
                     referencedSymbols.insert(symbol)
+                case .constValue(_, .externSymbolAddress):
+                    hasExternalAddress = true
                 default:
                     break
                 }
             }
         }
         for expr in module.arena.expressions {
-            if case let .symbolRef(symbol) = expr {
+            switch expr {
+            case let .symbolRef(symbol):
                 referencedSymbols.insert(symbol)
+            case .externSymbolAddress:
+                hasExternalAddress = true
+            default:
+                break
             }
         }
-        return referencedSymbols
+        return (referencedSymbols, hasExternalAddress)
     }
 
     /// LLVM globals must be created separately in each context, but their
