@@ -114,40 +114,40 @@ func runtimeThrowableStackTraceText(from throwableRaw: Int) -> String {
 /// bundled throwable classes here because the hashed ID is intentionally not
 /// reversible; user-defined types are resolved through registered metadata.
 private let runtimeSourceThrowableNames = [
-    ("kotlin.Error", "Error"),
-    ("kotlin.Exception", "Exception"),
-    ("kotlin.RuntimeException", "RuntimeException"),
-    ("kotlin.IllegalArgumentException", "IllegalArgumentException"),
-    ("kotlin.IllegalStateException", "IllegalStateException"),
-    ("kotlin.ConcurrentModificationException", "ConcurrentModificationException"),
-    ("kotlin.UnsupportedOperationException", "UnsupportedOperationException"),
-    ("kotlin.NumberFormatException", "NumberFormatException"),
-    ("kotlin.NullPointerException", "NullPointerException"),
-    ("kotlin.ClassCastException", "ClassCastException"),
-    ("kotlin.TypeCastException", "TypeCastException"),
-    ("kotlin.AssertionError", "AssertionError"),
-    ("kotlin.NoSuchElementException", "NoSuchElementException"),
-    ("kotlin.ArithmeticException", "ArithmeticException"),
-    ("kotlin.NoWhenBranchMatchedException", "NoWhenBranchMatchedException"),
-    ("kotlin.UninitializedPropertyAccessException", "UninitializedPropertyAccessException"),
-    ("kotlin.IndexOutOfBoundsException", "IndexOutOfBoundsException"),
-    ("kotlin.ArrayIndexOutOfBoundsException", "ArrayIndexOutOfBoundsException"),
-    ("java.lang.StringIndexOutOfBoundsException", "StringIndexOutOfBoundsException"),
-    ("kotlin.KotlinNothingValueException", "KotlinNothingValueException"),
-    ("kotlin.OutOfMemoryError", "OutOfMemoryError"),
-    ("kotlin.NotImplementedError", "NotImplementedError"),
-    ("kotlin.text.CharacterCodingException", "CharacterCodingException"),
-    ("java.nio.charset.MalformedInputException", "MalformedInputException"),
-    ("java.nio.charset.CharacterCodingException", "CharacterCodingException"),
-    ("kotlin.io.FileSystemException", "FileSystemException"),
-    ("kotlin.io.FileAlreadyExistsException", "FileAlreadyExistsException"),
-    ("kotlin.io.AccessDeniedException", "AccessDeniedException"),
-    ("kotlin.io.NoSuchFileException", "NoSuchFileException"),
+    "kotlin.Error",
+    "kotlin.Exception",
+    "kotlin.RuntimeException",
+    "kotlin.IllegalArgumentException",
+    "kotlin.IllegalStateException",
+    "kotlin.ConcurrentModificationException",
+    "kotlin.UnsupportedOperationException",
+    "kotlin.NumberFormatException",
+    "kotlin.NullPointerException",
+    "kotlin.ClassCastException",
+    "kotlin.TypeCastException",
+    "kotlin.AssertionError",
+    "kotlin.NoSuchElementException",
+    "kotlin.ArithmeticException",
+    "kotlin.NoWhenBranchMatchedException",
+    "kotlin.UninitializedPropertyAccessException",
+    "kotlin.IndexOutOfBoundsException",
+    "kotlin.ArrayIndexOutOfBoundsException",
+    "java.lang.StringIndexOutOfBoundsException",
+    "kotlin.KotlinNothingValueException",
+    "kotlin.OutOfMemoryError",
+    "kotlin.NotImplementedError",
+    "kotlin.text.CharacterCodingException",
+    "java.nio.charset.MalformedInputException",
+    "java.nio.charset.CharacterCodingException",
+    "kotlin.io.FileSystemException",
+    "kotlin.io.FileAlreadyExistsException",
+    "kotlin.io.AccessDeniedException",
+    "kotlin.io.NoSuchFileException",
 ]
 
 private let runtimeSourceThrowableQualifiedNames: [Int64: String] = {
-    Dictionary(uniqueKeysWithValues: runtimeSourceThrowableNames.map { entry in
-        (runtimeStableNominalTypeID(fqName: entry.0), entry.0)
+    Dictionary(uniqueKeysWithValues: runtimeSourceThrowableNames.map { name in
+        (runtimeStableNominalTypeID(fqName: name), name)
     })
 }()
 
@@ -165,16 +165,7 @@ func runtimeIsThrowableRaw(_ raw: Int) -> Bool {
     if runtimeThrowableBox(from: raw) != nil {
         return true
     }
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return false
-    }
-    let object: RuntimeObjectBox? = runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
-            return nil
-        }
-        return tryCast(ptr, to: RuntimeObjectBox.self)
-    }
-    guard let object else {
+    guard let object = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else {
         return false
     }
     return runtimeIsAssignable(
@@ -418,26 +409,14 @@ public func __kk_throwable_toString(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-    let typeName: String
-    let message: String?
-    if let throwable = runtimeThrowableBox(from: throwableRaw) {
-        typeName = runtimeJVMExceptionFQName(from: throwable.exceptionFQName)
-        message = throwable.message
-
-    } else if let ptr = UnsafeMutableRawPointer(bitPattern: throwableRaw) {
-            let object: RuntimeObjectBox? = runtimeStorage.withGCLock { state in
-                guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
-                    return nil
-                }
-                return tryCast(ptr, to: RuntimeObjectBox.self)
-            }
-            if let object {
-                typeName = runtimeJVMExceptionFQName(from: runtimeSourceThrowableQualifiedName(for: object.classID))
-                message = runtimeSourceThrowableMessage(throwableRaw, object: object)
-            } else {
-                typeName = "kotlin.Throwable"
-                message = nil
-            }
+        let typeName: String
+        let message: String?
+        if let throwable = runtimeThrowableBox(from: throwableRaw) {
+            typeName = runtimeJVMExceptionFQName(from: throwable.exceptionFQName)
+            message = throwable.message
+        } else if let object = resolveRuntimeHandle(throwableRaw, as: RuntimeObjectBox.self) {
+            typeName = runtimeJVMExceptionFQName(from: runtimeSourceThrowableQualifiedName(for: object.classID))
+            message = runtimeSourceThrowableMessage(throwableRaw, object: object)
         } else {
             typeName = "kotlin.Throwable"
             message = nil
