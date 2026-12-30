@@ -2,8 +2,21 @@ import Foundation
 
 extension JVMProgramBuilder {
     func dataProperties(_ plan: JVMClassPlan) throws -> [JVMProperty] {
-        try plan.declaration!.primaryConstructorParams.map { parameter in
-            guard let property = plan.properties.first(where: { $0.2.name == context.interner.resolve(parameter.name) })?.2,
+        let parameters = plan.declaration!.primaryConstructorParams
+        // Small constructor lists are cheaper to scan than to index.
+        let propertiesByName = parameters.count > 8 ? Dictionary(
+            plan.properties.lazy.map { ($0.2.name, $0.2) },
+            uniquingKeysWith: { first, _ in first }
+        ) : nil
+        return try parameters.map { parameter in
+            let name = context.interner.resolve(parameter.name)
+            let selected: JVMProperty?
+            if let propertiesByName {
+                selected = propertiesByName[name]
+            } else {
+                selected = plan.properties.first { $0.2.name == name }?.2
+            }
+            guard let property = selected,
                   property.field != nil else { throw JVMFrontendError(message: "JVM data class constructor requires stored properties.") }
             return property
         }

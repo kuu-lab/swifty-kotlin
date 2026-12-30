@@ -345,10 +345,30 @@ struct NestedContainerOverrideValidationTests {
         interface I { fun g(): Int }
         object Top : I { fun g() = 1 }
         """)
-        // Abstract interface members surface as KSWIFTK-SEMA-ABSTRACT for
-        // every owner kind; the member-level hiding check is covered by the
-        // class-supertype cases above.
-        assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: diagnostics)
+        // A matching concrete member hides the inherited declaration without
+        // override; unlike an absent implementation, this is an override error.
+        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: diagnostics)
+        assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: diagnostics)
+    }
+
+    @Test(arguments: [
+        ("object Top : I", true),
+        ("object Top : I { override fun g() = 1 }", false),
+    ])
+    func distinguishesAbsentAbstractMemberFromExplicitOverride(source: String, isAbsent: Bool) throws {
+        let ctx = makeContextFromSource(
+            "interface I { fun g(): Int }\n" + source,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        try runSema(ctx)
+        let diagnostics = ctx.diagnostics.diagnostics
+        if isAbsent {
+            assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: diagnostics)
+            assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: diagnostics)
+        } else {
+            #expect(!diagnostics.hasError, "Unexpected diagnostics: \(diagnostics)")
+        }
     }
 
     // MARK: - Enum entry bodies

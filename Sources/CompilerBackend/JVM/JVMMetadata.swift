@@ -101,7 +101,7 @@ enum JVMMetadata {
         func sourceType(_ t: JVMKotlinType) -> Data {
             var p = Proto()
             switch t {
-            case let .function(parameters, result, receiver, nullable, suspend, context, _):
+            case let .function(parameters, result, receiver, nullable, suspend, context, composable):
                 let layout = JVMMetadataFunctionLayout.plan(
                     contextCount: context.count, valueCount: parameters.count,
                     hasReceiver: receiver != nil, isSuspend: suspend
@@ -135,6 +135,11 @@ enum JVMMetadata {
                     var value = Proto(); value.int(1, 3); value.int(2, context.count << 1)
                     var argument = Proto(); argument.int(1, index("count")); argument.data(2, value.bytes)
                     var annotation = Proto(); annotation.int(1, index("kotlin/ContextFunctionTypeParams")); annotation.data(2, argument.bytes)
+                    p.data(100, annotation.bytes)
+                }
+                if composable {
+                    var annotation = Proto()
+                    annotation.int(1, index(JVMKotlinType.composableMetadataAnnotationName))
                     p.data(100, annotation.bytes)
                 }
             case let .flexible(lower, upper):

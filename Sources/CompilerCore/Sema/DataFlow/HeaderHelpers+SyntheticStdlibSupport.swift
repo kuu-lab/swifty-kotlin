@@ -1013,6 +1013,7 @@ extension DataFlowSemaPhase {
     func ensureSyntheticTypeParameterSymbol(
         named name: String,
         in ownerFQName: [InternedString],
+        flags: SymbolFlags = [],
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
@@ -1028,7 +1029,7 @@ extension DataFlowSemaPhase {
             fqName: fqName,
             declSite: nil,
             visibility: .private,
-            flags: []
+            flags: flags
         )
     }
 }

@@ -77,6 +77,69 @@ extension JVMBackendTests {
             #expect(invalidDiagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0171"])
         }
     }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func importedMutableCollectionDiamondPreservesTypeArguments(mode: EmitMode, withPlatformCollection: Bool) throws {
+        try withWorkspace { root in
+            let producer = """
+            package fixture
+            interface Group<E> { interface Builder<E> : MutableCollection<E> }
+            interface Sequence<E> { interface Builder<E> : MutableList<E>, Group.Builder<E> }
+            private class Rows : Sequence.Builder<String>, MutableList<String> by arrayListOf("session")
+            fun builder(): Sequence.Builder<String> = Rows()
+            """
+            try producer.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", "provider.jar"], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+
+            var classpath = [root.appendingPathComponent("provider.jar").path]
+                + (try m11Runtime()).components(separatedBy: ":")
+            if withPlatformCollection {
+                let collection = """
+                package java.util;
+                public interface Collection<E> extends Iterable<E> {
+                    default java.util.stream.Stream<E> stream() { return null; }
+                }
+                """
+                try collection.write(to: root.appendingPathComponent("Collection.java"), atomically: true, encoding: .utf8)
+                let platform = try jvmTool("javac", ["--release", "8", "-d", "platform", "Collection.java"], root: root)
+                try #require(platform.exitCode == 0, "\(platform.stderr)")
+                classpath.insert(root.appendingPathComponent("platform").path, at: 0)
+            }
+            let source = """
+            import fixture.builder
+            import fixture.Sequence
+            fun read(value: Sequence.Builder<String>): String {
+                val list: MutableList<String> = value
+                val group: MutableCollection<String> = value
+                return list[0]
+            }
+            fun main() {
+                println(builder()[0])
+                println(read(builder()))
+            }
+            """
+            let (app, status, diagnostics) = try m22Build(
+                root: root, sources: [("Consumer.kt", source)],
+                name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: classpath
+            )
+            try #require(status == 0, "\(diagnostics.map(\.message))")
+            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "ConsumerKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "session\nsession\n")
+            #expect(run.stderr.isEmpty)
+
+            let (_, invalidStatus, invalidDiagnostics) = try m22Build(
+                root: root, sources: [("Invalid.kt", """
+                import fixture.builder
+                fun wrong(): MutableList<Int> = builder()
+                """)], name: "invalid.jar", classpath: classpath
+            )
+            #expect(invalidStatus != 0)
+            #expect(invalidDiagnostics.contains { $0.severity == .error && $0.message.contains("type mismatch") })
+        }
+    }
+
 }
 
 extension JVMBackendTests {
