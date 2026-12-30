@@ -178,7 +178,11 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
-                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                // This retained bootstrap signature has no type parameters.
+                // Leave explicit generic arguments to actual declarations.
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -203,7 +207,9 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
-                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType

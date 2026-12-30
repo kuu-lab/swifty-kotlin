@@ -587,5 +587,105 @@ struct BootstrapFlooringArgumentLabelTests {
         }
         #expect(observed == 2)
     }
+    private func flooringSources(_ withSource: Bool) -> [String] {
+        withSource ? [
+            "kotlin/SignedIntegralFlooring.kt",
+            "kotlin/UnsignedFlooring.kt",
+            "kotlin/FloatingFlooring.kt",
+        ] : []
+    }
+
+    @Test(arguments: [false, true])
+    func nonGenericFlooringRejectsExplicitTypeArguments(withSource: Bool) throws {
+        let ctx = try semaContext(from: """
+        fun floor(x: Int): Int = x.floorDiv<String>(3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv<Long>(other = 3)
+        fun mod(x: Int): Int = x.mod<Int>(3)
+        fun safeMod(x: Long?): Int? = x?.mod<String>(other = 3)
+        fun unsigned(x: UInt): UInt = x.floorDiv<Int>(3u)
+        fun unsignedMod(x: UInt?): UInt? = x?.mod<String>(other = 3u)
+        fun floating(x: Float): Double = x.mod<Int>(3.0)
+        fun floatingSafe(x: Double?): Double? = x?.mod<String>(other = 3.0)
+        """, expecting: [.error(withSource ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0024", count: 8)],
+        bundledStdlibFiles: flooringSources(withSource))
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var observed = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, range)?, let .safeMemberCall(_, name, _, _, range)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { continue }
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                observed += 1
+            default: continue
+            }
+        }
+        #expect(observed == 8)
+    }
+
+    @Test(arguments: [false, true])
+    func flooringTypeArgumentsPreserveOrdinaryGenericLexicalCalls(withSource: Bool) throws {
+        let ctx = try semaContext(from: """
+        fun floor(x: Int): Int = x.floorDiv(other = 3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv(3)
+        fun mod(x: Int): Int = x.mod(other = 3)
+        fun safeMod(x: Long?): Int? = x?.mod(3)
+        fun unsigned(x: UInt): UInt = x.floorDiv(other = 3u)
+        fun unsignedMod(x: UInt?): UInt? = x?.mod(3u)
+        fun floating(x: Float): Double = x.mod(other = 3.0)
+        fun floatingSafe(x: Double?): Double? = x?.mod(3.0)
+        fun genericFloor(x: Int): String {
+            fun <T> Int.floorDiv(other: Int): String = "generic-floor"
+            return x.floorDiv<String>(other = 3)
+        }
+        fun genericSafeFloor(x: Long?): String? {
+            fun <T> Long.floorDiv(other: Int): String = "generic-safe-floor"
+            return x?.floorDiv<String>(other = 3)
+        }
+        fun genericMod(x: Int): String {
+            fun <T> Int.mod(other: Int): String = "generic-mod"
+            return x.mod<String>(other = 3)
+        }
+        fun genericSafeMod(x: Long?): String? {
+            fun <T> Long.mod(other: Int): String = "generic-safe-mod"
+            return x?.mod<String>(other = 3)
+        }
+        """, bundledStdlibFiles: flooringSources(withSource))
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var bootstrap = 0
+        var declared = 0
+        var lexical = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, range)?, let .safeMemberCall(_, name, _, _, range)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { continue }
+                guard let binding = sema.bindings.callBinding(for: id) else {
+                    bootstrap += 1
+                    continue
+                }
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                if symbol.flags.contains(.localFunction) {
+                    #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+                    lexical += 1
+                } else {
+                    #expect(symbol.fqName == ["kotlin", ctx.interner.resolve(name)].map(ctx.interner.intern))
+                    #expect(binding.substitutedTypeArguments.isEmpty)
+                    declared += 1
+                }
+            default: continue
+            }
+        }
+        #expect(lexical == 4)
+        #expect(declared == (withSource ? 8 : 0))
+        #expect(bootstrap == (withSource ? 0 : 8))
+    }
+
 }
 #endif
