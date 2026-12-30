@@ -483,14 +483,6 @@ extension DataFlowSemaPhase {
         types.setNominalSupertypeTypeArgs(valueArgs, for: kMutableProperty0Symbol, supertype: kProperty0Symbol)
         types.setNominalSupertypeTypeArgs(valueArgs, for: kMutableProperty0Symbol, supertype: kMutablePropertySymbol)
 
-        let function0FQName = [interner.intern("kotlin"), interner.intern("Function"), interner.intern("Function0")]
-        if let function0Symbol = symbols.lookup(fqName: function0FQName) {
-            addSyntheticDirectSupertypes([function0Symbol], to: kMutableProperty0Symbol, symbols: symbols, types: types)
-            let functionArgs: [TypeArg] = [.out(valueType)]
-            symbols.setSupertypeTypeArgs(functionArgs, for: kMutableProperty0Symbol, supertype: function0Symbol)
-            types.setNominalSupertypeTypeArgs(functionArgs, for: kMutableProperty0Symbol, supertype: function0Symbol)
-        }
-
         let receiverType = types.make(.classType(ClassType(
             classSymbol: kMutableProperty0Symbol,
             args: valueArgs,
@@ -641,14 +633,6 @@ extension DataFlowSemaPhase {
         types.setNominalSupertypeTypeArgs(kProperty1Args, for: kMutableProperty1Symbol, supertype: kProperty1Symbol)
         types.setNominalSupertypeTypeArgs(kMutablePropertyArgs, for: kMutableProperty1Symbol, supertype: kMutablePropertySymbol)
 
-        let function1FQName = [interner.intern("kotlin"), interner.intern("Function"), interner.intern("Function1")]
-        if let function1Symbol = symbols.lookup(fqName: function1FQName) {
-            addSyntheticDirectSupertypes([function1Symbol], to: kMutableProperty1Symbol, symbols: symbols, types: types)
-            let functionArgs: [TypeArg] = [.in(typeParamTypes[0]), .out(typeParamTypes[1])]
-            symbols.setSupertypeTypeArgs(functionArgs, for: kMutableProperty1Symbol, supertype: function1Symbol)
-            types.setNominalSupertypeTypeArgs(functionArgs, for: kMutableProperty1Symbol, supertype: function1Symbol)
-        }
-
         let receiverType = types.make(.classType(ClassType(
             classSymbol: kMutableProperty1Symbol,
             args: kProperty1Args,
@@ -758,42 +742,6 @@ extension DataFlowSemaPhase {
         }
         patchPropertyFunctionSupertype(
             property: kProperty2Symbol, function: function2Symbol, receiverCount: 2,
-            symbols: symbols, types: types
-        )
-    }
-
-    func patchKMutableProperty0FunctionSupertype(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
-        let functionPkg = [interner.intern("kotlin"), interner.intern("Function")]
-        guard let kMutableProperty0Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KMutableProperty0")]),
-              let function0Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function0")])
-        else {
-            return
-        }
-        patchPropertyFunctionSupertype(
-            property: kMutableProperty0Symbol, function: function0Symbol, receiverCount: 0,
-            symbols: symbols, types: types
-        )
-    }
-
-    func patchKMutableProperty1FunctionSupertype(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
-        let functionPkg = [interner.intern("kotlin"), interner.intern("Function")]
-        guard let kMutableProperty1Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KMutableProperty1")]),
-              let function1Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function1")])
-        else {
-            return
-        }
-        patchPropertyFunctionSupertype(
-            property: kMutableProperty1Symbol, function: function1Symbol, receiverCount: 1,
             symbols: symbols, types: types
         )
     }
