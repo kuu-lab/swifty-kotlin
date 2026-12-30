@@ -2249,12 +2249,12 @@ extension DataFlowSemaPhase {
         let internedName = interner.intern(name)
         let fqName = pkg + [internedName]
         let existing: SymbolID?
-        if kind == .interface {
+        if kind == .interface || kind == .enumClass {
             // A constructor-like factory can be imported without its nominal.
-            // Prefer the actual interface; preserve the existing non-function
+            // Prefer the actual requested kind; preserve the existing non-function
             // compatibility anchors, but never give a callable nominal ownership.
             let candidates = symbols.lookupAll(fqName: fqName)
-            existing = candidates.first { symbols.symbol($0)?.kind == .interface }
+            existing = candidates.first { symbols.symbol($0)?.kind == kind }
                 ?? candidates.first {
                     guard let declaration = symbols.symbol($0) else { return false }
                     return declaration.kind != .function
