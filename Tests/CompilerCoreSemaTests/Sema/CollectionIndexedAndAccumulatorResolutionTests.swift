@@ -80,6 +80,57 @@ struct CollectionIndexedHOFResolutionTests {
         _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
+    @Test func bareZipTransformExcessTypeArgumentsRequireApplicableDeclaration() throws {
+        _ = try semaContext(from: """
+            fun listBad(xs: List<Int>, f: (Int, Int) -> String): Any? =
+                xs.zipWithNext<Int, String, Int>(f)
+            fun sequenceBad(xs: Sequence<Int>, f: (Int, Int) -> String): Any? =
+                xs.zipWithNext<Int, String, Int>(f)
+            fun safeBad(xs: List<Int>?, f: (Int, Int) -> String): Any? =
+                xs?.zipWithNext<Int, String, Int>(f)
+            """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)])
+
+        let ctx = try semaContext(from: """
+            package probe
+            fun <T, R, S> List<T>.zipWithNext(transform: (T, T) -> R): String = "list"
+            fun <T, R, S> Sequence<T>.zipWithNext(transform: (T, T) -> R): String = "sequence"
+            fun listOwn(xs: List<Int>, f: (Int, Int) -> String): String =
+                xs.zipWithNext<Int, String, Int>(f)
+            fun sequenceOwn(xs: Sequence<Int>, f: (Int, Int) -> String): String =
+                xs.zipWithNext<Int, String, Int>(f)
+            fun safeOwn(xs: List<Int>?, f: (Int, Int) -> String): String? =
+                xs?.zipWithNext<Int, String, Int>(f)
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "zipWithNext"
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 3)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", "zipWithNext"])
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(binding.substitutedTypeArguments == [
+                sema.types.intType, sema.types.stringType, sema.types.intType,
+            ])
+        }
+
+        // Retain the existing bare two-type-argument bootstrap path.
+        _ = try semaContext(from: """
+            fun listPair(xs: List<Int>, f: (Int, Int) -> String): Any? =
+                xs.zipWithNext<Int, String>(f)
+            fun sequencePair(xs: Sequence<Int>, f: (Int, Int) -> String): Any? =
+                xs.zipWithNext<Int, String>(f)
+            """)
+    }
+
     @Test func explicitZipTransformFunctionValuesBindSourceDeclarations() throws {
         let ctx = try semaContext(from: """
             fun eager(xs: List<Int>, f: (Int,Int)->String): List<String> =

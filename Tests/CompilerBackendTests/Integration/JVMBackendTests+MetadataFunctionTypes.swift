@@ -5,7 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    private func metadataFunctionTypeClassfile() throws -> Data {
+    private enum FunctionMetadataFixture { case valid, absent, malformed }
+
+    private func metadataFunctionTypeClassfile(_ fixture: FunctionMetadataFixture = .valid) throws -> Data {
         func named(_ name: String, nullable: Bool = false) -> JVMKotlinType {
             .named("kotlin/" + name, [], nullable: nullable)
         }
@@ -28,7 +30,7 @@ extension JVMBackendTests {
             receiver: named("Double"), nullable: true, isSuspend: true,
             context: [named("String"), named("Boolean")]
         )
-        let declaration = JVMClass(
+        var declaration = JVMClass(
             name: "dependency/Shapes", superclass: "java/lang/Object", interfaces: [], access: 0x0601,
             functions: [
                 method("plain", arity: 0, callback: .function([], named("String"), receiver: nil, nullable: false), result: .string),
@@ -39,6 +41,21 @@ extension JVMBackendTests {
                 )
             ], properties: [], kotlinSupertypes: [named("Any")]
         )
+        if fixture != .valid {
+            declaration.emitMetadata = false
+            if fixture == .malformed {
+                declaration.annotations = [JVMAnnotation(
+                    descriptor: "Lkotlin/Metadata;",
+                    values: [
+                        ("k", .constant(.int(1))),
+                        ("mv", .array([.constant(.int(2)), .constant(.int(0)), .constant(.int(0))])),
+                        // Valid annotation/classfile structure, truncated metadata protobuf.
+                        ("d1", .array([.constant(.string("\u{0000}\u{0080}"))])),
+                        ("d2", .array([])),
+                    ]
+                )]
+            }
+        }
         let program = JVMProgram(
             internalClassName: "dependency/ShapesKt", sourceFileName: "Shapes.kt",
             functions: [], hasMain: false, moduleName: "provider", classes: [declaration]
@@ -79,6 +96,26 @@ extension JVMBackendTests {
                 """)], mode: mode,
                 classpath: [jar.path] + (try m11Runtime()).components(separatedBy: ":"),
                 expected: "int:2\ntext:x\nplain\n", expectEmptyStderr: true)
+        }
+    }
+
+    @Test
+    func readerFunctionMetadataPreservesAbsentAndMalformedTables() throws {
+        var signatures: [String]?
+        for fixture in [FunctionMetadataFixture.valid, .absent, .malformed] {
+            let bytes = try metadataFunctionTypeClassfile(fixture)
+            var reader = JVMClassReader(bytes: Array(bytes))
+            let info = try reader.read()
+            #expect(info.hasKotlinMetadata == (fixture != .absent))
+            let methods = info.methods.filter { !$0.isConstructor }
+            let physical = methods.map { $0.name + $0.descriptor }
+            #expect(methods.map(\.name) == ["plain", "contextual"])
+            if let signatures { #expect(physical == signatures) } else { signatures = physical }
+            if fixture == .valid {
+                #expect(methods.map { $0.kotlinFunction?.name } == ["plain", "contextual"])
+            } else {
+                #expect(methods.allSatisfy { $0.kotlinFunction == nil && $0.kotlinSuspendFunction == nil })
+            }
         }
     }
 
