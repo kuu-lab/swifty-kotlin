@@ -251,7 +251,7 @@ extension DataFlowSemaPhase {
         context.coroutineContextKeySymbol = coroutineContextKeySymbol
     }
 
-    func registerCoroutineContextElements(context: inout SyntheticCoroutineRegistryContext) {
+    func registerCoroutineContextElements(context: inout SyntheticCoroutineRegistryContext, isWasmTarget: Bool) {
         let symbols = context.symbols
         let types = context.types
         let interner = context.interner
@@ -376,7 +376,7 @@ extension DataFlowSemaPhase {
         }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
-            "handleException", "kk_exception_handler_invoke", [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
+            "handleException", isWasmTarget ? "kk_exception_handler_invoke" : nil, [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
             ret: types.unitType
         )
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
