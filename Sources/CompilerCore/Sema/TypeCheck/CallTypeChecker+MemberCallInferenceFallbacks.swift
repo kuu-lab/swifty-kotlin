@@ -334,6 +334,7 @@ extension CallTypeChecker {
         elementType: TypeID,
         expectedType: TypeID?,
         preinferredDestination: TypeID? = nil,
+        knownNames: KnownCompilerNames,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
@@ -356,13 +357,13 @@ extension CallTypeChecker {
             else { return nil }
         }
         guard let mutableCollection = lookupStdlibSymbol(
-            "MutableCollection", symbols: sema.symbols, interner: interner
+            knownNames.kotlinCollectionsMutableCollectionFQName, symbols: sema.symbols
         ) else { return nil }
         let destinationType = preinferredDestination ?? driver.inferExpr(
             argument.expr, ctx: ctx, locals: &locals,
             expectedType: mutableCollectionDestinationExpectedType(
                 argumentExpr: argument.expr, elementType: elementType,
-                expectedType: expectedType, sema: sema, interner: interner, ast: ctx.ast
+                expectedType: expectedType, sema: sema, knownNames: knownNames, ast: ctx.ast
             )
         )
         // An uninhabited element type cannot write a value into any mutable
@@ -386,14 +387,13 @@ extension CallTypeChecker {
         elementType: TypeID,
         expectedType: TypeID?,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         ast: ASTModule
     ) -> TypeID? {
         guard isInferableNestedCallExpr(argumentExpr, ast: ast),
               let mutableCollection = lookupStdlibSymbol(
-                  "MutableCollection",
-                  symbols: sema.symbols,
-                  interner: interner
+                  knownNames.kotlinCollectionsMutableCollectionFQName,
+                  symbols: sema.symbols
               )
         else {
             return nil

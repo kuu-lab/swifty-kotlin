@@ -235,7 +235,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceTypeArguments = [collectionElementType, otherElementType]
             }
 
-            let resultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+            let resultType = if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(resultElementType)],
@@ -281,7 +281,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 callID: id, args: args, elementType: resolvedCollectionElementType(
                     receiverID: receiverID, receiverType: receiverType,
                     sema: sema, interner: interner, ctx: ctx
-                ), expectedType: expectedType, ctx: ctx, locals: &locals
+                ), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
             ) else {
                 didReturnNil = true
                 return nil

@@ -193,6 +193,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         args[0].expr,
                         parameterTypes: lambdaParameterTypes,
                         expectedCallResultType: expectedType,
+                        knownNames: knownNames,
                         ctx: ctx,
                         locals: &locals
                     )
@@ -230,6 +231,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             args[0].expr,
                             parameterTypes: [sema.types.intType, collectionElementType],
                             expectedCallResultType: expectedType,
+                            knownNames: knownNames,
                             ctx: ctx,
                             locals: &locals
                         )
@@ -251,7 +253,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
                     )
-                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+                    if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName) {
                         resultType = sema.types.make(.classType(ClassType(
                             classSymbol: listSymbol,
                             args: [.invariant(innerElementType)],
