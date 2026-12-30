@@ -75,6 +75,7 @@ struct TestStdlibCompilerIdentityFramingTests {
             == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
         environment["KSWIFTK_STDLIB_JOBS"] = "8"
         environment["UNRELATED"] = "changed"
+        environment["SWIFT_TEST_FOCUSED_SOURCES_JSON"] = #"{"CompilerBackendTests":["Focused.swift"]}"#
         #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
             == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
         environment["KSWIFTK_CUSTOM"] = "new"
