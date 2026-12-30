@@ -520,8 +520,8 @@ func runtimeSourceMapKeys(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?
 }
 
 @inline(__always)
-func runtimeSourceMapValues(_ rawValue: Int) -> Int? {
-    runtimeSourceMapProperty(rawValue, methodSlot: runtimeMapValuesGetterSlot)
+func runtimeSourceMapValues(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+    runtimeSourceMapProperty(rawValue, methodSlot: runtimeMapValuesGetterSlot, outThrown: outThrown)
 }
 
 @inline(__always)

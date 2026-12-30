@@ -77,9 +77,7 @@ private func runtimeJavaClassNominalTypeID(_ javaClass: RuntimeJavaClassBox) -> 
 
 @_cdecl("__kk_class_get_enclosing_class")
 public func __kk_class_get_enclosing_class(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     guard let enclosingClassName = box.enclosingClassName
         ?? runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.enclosingClassName
     else {
@@ -95,9 +93,7 @@ public func __kk_class_get_enclosing_class(_ classRaw: Int) -> Int {
 
 @_cdecl("__kk_class_get_enclosing_constructor")
 public func __kk_class_get_enclosing_constructor(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     guard let enclosingMember = runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.enclosingMember,
           enclosingMember.kind == .constructor,
           let signature = RuntimeJavaMethodMetadata(
@@ -138,9 +134,7 @@ public func __kk_class_get_enclosing_constructor(_ classRaw: Int) -> Int {
 
 @_cdecl("__kk_class_get_enclosing_method")
 public func __kk_class_get_enclosing_method(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     guard let enclosingMember = runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.enclosingMember,
           enclosingMember.kind == .method,
           let metadata = RuntimeJavaMethodMetadata(
@@ -159,9 +153,7 @@ public func __kk_class_get_enclosing_method(_ classRaw: Int) -> Int {
 
 @_cdecl("__kk_class_get_declaring_class")
 public func __kk_class_get_declaring_class(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     guard let declaringClassName = runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.declaringClassName else {
         return runtimeNullSentinelInt
     }

@@ -68,19 +68,13 @@ final class FlowLoweringPass: LoweringPass {
         }
 
         var functionNameBySymbol: [SymbolID: InternedString] = [:]
-        for decl in module.arena.declarations {
-            guard case let .function(function) = decl else {
-                continue
-            }
-            functionNameBySymbol[function.symbol] = function.name
-        }
-
         var flowBuilderFunctionNames: Set<InternedString> = []
         var flowBuilderFunctionSymbols: Set<SymbolID> = []
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
             }
+            functionNameBySymbol[function.symbol] = function.name
             var symbolByExprRaw: [Int32: SymbolID] = [:]
             var builderArguments: [KIRExprID] = []
             for instruction in function.body {
@@ -100,12 +94,16 @@ final class FlowLoweringPass: LoweringPass {
             for lambdaArg in builderArguments {
                 if let symbol = symbolByExprRaw[lambdaArg.rawValue] {
                     flowBuilderFunctionSymbols.insert(symbol)
-                    if let lambdaName = functionNameBySymbol[symbol] {
-                        flowBuilderFunctionNames.insert(lambdaName)
-                    }
                 }
                 let fallbackLambdaName = interner.intern("kk_lambda_\(lambdaArg.rawValue)")
                 flowBuilderFunctionNames.insert(fallbackLambdaName)
+            }
+        }
+        // Resolve names from the complete declaration inventory so forward
+        // references and the last declaration for a duplicate symbol still win.
+        for symbol in flowBuilderFunctionSymbols {
+            if let lambdaName = functionNameBySymbol[symbol] {
+                flowBuilderFunctionNames.insert(lambdaName)
             }
         }
 

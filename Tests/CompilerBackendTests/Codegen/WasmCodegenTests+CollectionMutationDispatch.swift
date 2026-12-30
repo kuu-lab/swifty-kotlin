@@ -626,6 +626,85 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func checkedMapValuesDispatchesRegisteredGetterUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let getter = SymbolID(rawValue: 2)
+        let throwingGetter = SymbolID(rawValue: 3)
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let rawPrint = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(rawPrint, call("kk_any_to_string", [value, int(1)])))
+        }
+        let zero = int(0), one = int(1), two = int(2)
+        let keys = call("kk_array_new", [two])
+        let values = call("kk_array_new", [two])
+        for (index, key) in [(zero, one), (one, two)] {
+            _ = call("kk_array_set", [keys, index, key])
+            _ = call("kk_array_set", [values, index, int(10)])
+        }
+        let map = call("__kk_hash_map_of", [keys, values, two])
+        let thrown = arena.appendExpr(.unit)
+        let view = call("__kk_map_values_checked", [map], thrown: thrown)
+        report(call("__kk_list_size", [view]))
+        report(call("__kk_list_get", [view, zero]))
+        report(call("__kk_list_get", [view, one]))
+        report(call("kk_op_eq", [thrown, zero]))
+
+        func install(_ object: KIRExprID, _ implementation: SymbolID) {
+            _ = call("kk_object_register_itable_iface", [
+                object, int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.Map")), zero,
+            ])
+            _ = call("kk_object_register_itable_method", [object, zero, int(7), arena.appendExpr(.symbolRef(implementation))])
+        }
+        let custom = call("kk_object_new", [two, int(WasmRuntimeHelpers.stableNominalTypeID("test.ValuesMap"))])
+        install(custom, getter)
+        let customThrown = arena.appendExpr(.unit)
+        let customValues = call("__kk_map_values_checked", [custom], thrown: customThrown)
+        report(call("__kk_list_size", [customValues]))
+        report(call("__kk_list_get", [customValues, zero]))
+        report(call("kk_op_eq", [customThrown, zero]))
+
+        // Throw the receiver itself so checking identity is stronger than checking only its type.
+        let error = call("__kk_illegal_state_exception_new", [])
+        install(error, throwingGetter)
+        let customFailure = arena.appendExpr(.unit)
+        let failedValue = call("__kk_map_values_checked", [error], thrown: customFailure)
+        report(call("kk_op_eq", [failedValue, zero]))
+        report(call("kk_op_eq", [customFailure, error]))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let getterArray = arena.appendExpr(.unit)
+        let getterList = arena.appendExpr(.unit)
+        let getterDecl = arena.appendDecl(.function(makeFunction(
+            symbol: getter, name: "customValues", params: [receiver], body: [
+                .call(callee: interner.intern("kk_array_new"), arguments: [one], result: getterArray, canThrow: false),
+                .call(callee: interner.intern("kk_array_set"), arguments: [getterArray, zero, int(99)], result: nil, canThrow: false),
+                .call(callee: interner.intern("__kk_list_of"), arguments: [getterArray, one], result: getterList, canThrow: false),
+                .returnValue(getterList),
+            ]
+        )))
+        let throwingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingGetter, name: "throwingValues", params: [receiver],
+            body: [.rethrow(value: arena.appendExpr(.symbolRef(receiver.symbol)))]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, getterDecl, throwingDecl])], arena: arena)
+        let result = try #require(runUnderNode(try emit(module, entry: main)))
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "2\n10\n10\n1\n1\n99\n1\n1\n1\n")
+    }
+
+    @Test
     func freezeKeepsListIdentityAndRejectsWritesThroughExistingViews() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

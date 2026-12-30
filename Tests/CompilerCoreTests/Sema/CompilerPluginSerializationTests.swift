@@ -62,6 +62,86 @@ struct CompilerPluginSerializationTests {
     }
 
     @Test
+    func pluginGeneratedMembersKeepDefinitionOrderOwnerAndFlags() throws {
+        let parcel = """
+        package android.os
+        interface Parcelable {
+            interface Creator<T> {
+                fun createFromParcel(parcel: Parcel): T
+                fun newArray(size: Int): Array<T?>
+            }
+        }
+        abstract class Parcel {
+            abstract fun writeInt(v: Int)
+            abstract fun writeString(v: String)
+            abstract fun readInt(): Int
+            abstract fun readString(): String
+        }
+        """
+        let parcelize = """
+        package kotlinx.parcelize
+        annotation class Parcelize
+        """
+        let source = """
+        package com.example
+        import kotlinx.serialization.Serializable
+        import kotlinx.parcelize.Parcelize
+        import android.os.Parcelable
+        @Serializable class Box<T>(val item: T)
+        @Serializable enum class Color { RED, GREEN }
+        @Parcelize class Item(val count: Int, val name: String) : Parcelable
+        """
+        let ctx = try kirContext(from: [serializationStubSource, parcel, parcelize, source],
+                                 emit: .kirDump, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let symbols = sema.symbols
+        // These are the 21 generated declaration/owner pairs, in allocation
+        // order, including generic serializer parameters and the enum route.
+        let expected: [(String, SymbolKind, Visibility, SymbolFlags)] = [
+            ("Item.describeContents", .function, .public, [.synthetic]),
+            ("Item.writeToParcel", .function, .public, [.synthetic]),
+            ("Item.writeToParcel.dest", .valueParameter, .private, [.synthetic]),
+            ("Item.writeToParcel.flags", .valueParameter, .private, [.synthetic]),
+            ("Item.CREATOR", .object, .public, [.synthetic]),
+            ("Item.CREATOR.createFromParcel", .function, .public, [.synthetic]),
+            ("Item.CREATOR.createFromParcel.parcel", .valueParameter, .private, [.synthetic]),
+            ("Item.CREATOR.newArray", .function, .public, [.synthetic]),
+            ("Item.CREATOR.newArray.size", .valueParameter, .private, [.synthetic]),
+            ("Box.Companion", .object, .public, [.synthetic]),
+            ("Box.Companion.serializer", .function, .public, [.synthetic]),
+            ("Box.Companion.serializer.typeSerial0", .valueParameter, .private, [.synthetic]),
+            ("Box.$serializer", .class, .public, [.synthetic]),
+            ("Box.$serializer.<init>", .constructor, .public, [.synthetic]),
+            ("Box.$serializer.descriptor", .property, .public, [.synthetic, .overrideMember]),
+            ("Box.$serializer.serialize", .function, .public, [.synthetic, .overrideMember]),
+            ("Box.$serializer.serialize.encoder", .valueParameter, .private, [.synthetic]),
+            ("Box.$serializer.serialize.value", .valueParameter, .private, [.synthetic]),
+            ("Box.$serializer.deserialize", .function, .public, [.synthetic, .overrideMember]),
+            ("Box.$serializer.deserialize.decoder", .valueParameter, .private, [.synthetic]),
+            ("Color.serializer", .function, .public, [.synthetic, .static]),
+        ]
+        var ids: [SymbolID] = []
+        for (name, kind, visibility, flags) in expected {
+            let fqName = ("com.example." + name).split(separator: ".").map { ctx.interner.intern(String($0)) }
+            let owner = try #require(symbols.lookup(fqName: Array(fqName.dropLast())))
+            let id = try #require(symbols.lookupAll(fqName: fqName).first {
+                symbols.parentSymbol(for: $0) == owner && symbols.symbol($0)?.kind == kind
+            })
+            let declaration = try #require(symbols.symbol(id))
+            #expect(declaration.declSite == nil && declaration.visibility == visibility && declaration.flags == flags)
+            #expect(declaration.name == (kind == .constructor ? symbols.symbol(owner)?.name : fqName.last))
+            if kind == .function || kind == .constructor {
+                #expect(kir.arena.function(for: id) != nil)
+            }
+            ids.append(id)
+        }
+        let first = try #require(ids.first)
+        #expect(ids.map(\.rawValue) == (0..<expected.count).map { first.rawValue + Int32($0) })
+    }
+
+    @Test
     func testGeneratesSerializerAndCompanion() throws {
         let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
