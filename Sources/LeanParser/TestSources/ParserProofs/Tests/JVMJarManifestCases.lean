@@ -70,6 +70,22 @@ private def input (entries : List (List UInt8)) (trailer : List UInt8 := []) : B
 #guard (run ⟨input [[17,0,0,0,1],[18,0,0,0,2]]⟩).words ==
     packOutput (encodePlan (some ([[3,0,0,0,0],[3,0,0,0,0]],[true,false])))
 
+-- Preserve the original count framing and zip truncation even for direct
+-- wrapper calls with mismatched flag counts; the actual seed plan is aligned.
+#guard encodeEntry ([1,2], true) == u64LE 2 ++ u64LE 1 ++ [1,2]
+#guard encodeEntries [[1,2],[3]] [true] == u64LE 2 ++ u64LE 2 ++ u64LE 1 ++ [1,2]
+#guard encodeEntries [[1,2]] [false,true] == u64LE 1 ++ u64LE 2 ++ u64LE 0 ++ [1,2]
+#guard encodeEntries [[1,2]] [] == u64LE 1
+#guard encodePlan none == u64LE 0
+
+-- The ordinary narrow maximum also exercises the bounded output traversal.
+#guard
+  let words := (run ⟨input (List.replicate 65534 [3,0,0,0,1])⟩).words
+  words.size == 172030 && words[0]? == some 1376230 &&
+    words[1]? == some 1 && words[2]? == some 65534 &&
+    words[3]? == some 5 && words[4]? == some 1
+#guard (run ⟨input (List.replicate 65535 [3,0,0,0,1])⟩).words == #[8,0]
+
 -- A maximal valid wide-entry pool uses alternating long entries and their
 -- reserved slots. The old native recursive decoder exhausts the normal stack.
 #guard

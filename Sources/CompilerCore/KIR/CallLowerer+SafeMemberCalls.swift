@@ -564,12 +564,10 @@ extension CallLowerer {
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
             instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_to_string"),
-                arguments: [loweredReceiverID, tagID],
-                result: result,
-                canThrow: false
-            ))
+            emitRethrowingToStringCall(
+                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
@@ -996,13 +994,27 @@ extension CallLowerer {
                interner: interner
            )
         {
+            var getterArguments = [loweredReceiverID]
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &getterArguments,
+                linkName: extLink,
+                property: propSym,
+                resultType: boundType ?? memberResultType,
+                receiverType: nonNullSafeReceiverType,
+                receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+                usageRange: ast.arena.exprRange(exprID),
+                sema: sema,
+                interner: interner,
+                arena: arena,
+                instructions: &instructions.instructions
+            )
             instructions.append(.call(
                 symbol: propSym,
                 callee: interner.intern(extLink),
-                arguments: [loweredReceiverID],
+                arguments: getterArguments,
                 result: memberResult,
                 canThrow: declaredExternalPropertyGetterCanThrow(
-                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                    property: propSym, linkName: extLink, argumentCount: getterArguments.count, sema: sema
                 )
             ))
             return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
@@ -1075,6 +1087,20 @@ extension CallLowerer {
             loweredReceiverID = snapshot
         }
 
+        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
+            chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
+        )
+        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
+        {
+            loweredReceiverID = freezeEvaluationOrderOperand(
+                loweredReceiverID, arena: arena, instructions: &instructions.instructions
+            )
+        }
+
+        var lastBootstrapMutatingArgumentIndex: Int?
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -1090,6 +1116,15 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
+            if bootstrapWindowedPlan != nil,
+               needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+               laterArgumentMayMutateState(
+                   after: argumentIndex, args: args, ast: ast,
+                   lastMutatingArgumentIndex: &lastBootstrapMutatingArgumentIndex
+               )
+            {
+                return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions.instructions)
+            }
             // Arguments are consumed after all source argument evaluations.
             // A later assignment must not change an earlier primitive value.
             guard argumentIndex + 1 < args.count,
@@ -1120,6 +1155,17 @@ extension CallLowerer {
             let snapshot = arena.appendTemporary(type: arena.exprType(raw))
             instructions.append(.copy(from: raw, to: snapshot))
             return snapshot
+        }
+        if let bootstrapWindowedPlan,
+           let lowered = lowerLegacyListWindowChunkCall(
+               receiverExpr: receiverExpr, calleeNameStr: calleeStr, args: args, ast: ast,
+               sema: sema, arena: arena, interner: interner, chosenCallee: chosen,
+               loweredReceiverID: loweredReceiverID, normalizedArgIDs: loweredArgIDs,
+               parameterMapping: [:], bootstrapWindowedPlan: bootstrapWindowedPlan,
+               result: memberResult, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(lowered, copyIfSame: false, emit: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
