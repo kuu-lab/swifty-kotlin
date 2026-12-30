@@ -24,11 +24,7 @@ public class Color {
         value = if (hasAlpha) rgba else 0xff shl 24 or (rgba and 0xffffff)
     }
 
-    public constructor(r: Float, g: Float, b: Float) : this(
-        (r.coerceIn(0f, 1f) * 255 + 0.5f).toInt(),
-        (g.coerceIn(0f, 1f) * 255 + 0.5f).toInt(),
-        (b.coerceIn(0f, 1f) * 255 + 0.5f).toInt()
-    )
+    public constructor(r: Float, g: Float, b: Float) : this(r, g, b, 1f)
 
     public constructor(r: Float, g: Float, b: Float, a: Float) : this(
         (r.coerceIn(0f, 1f) * 255 + 0.5f).toInt(),
@@ -70,9 +66,9 @@ public class Color {
     public fun darker(): Color {
         val f = 0.7
         return Color(
-            maxOf((red * f).toInt(), 0),
-            maxOf((green * f).toInt(), 0),
-            maxOf((blue * f).toInt(), 0),
+            (red * f).toInt(),
+            (green * f).toInt(),
+            (blue * f).toInt(),
             alpha
         )
     }
