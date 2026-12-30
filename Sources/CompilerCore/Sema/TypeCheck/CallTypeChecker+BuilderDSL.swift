@@ -28,13 +28,7 @@ extension CallTypeChecker {
                   signature.receiverType == nil,
                   (hasExperimentalTypeInferenceAnnotation(candidate, sema: ctx.sema)
                     || hasGenericCollectionReceiverLambda(signature: signature, sema: ctx.sema, interner: ctx.interner)),
-                  isEligibleExperimentalBuilderCandidate(
-                    signature: signature,
-                    args: args,
-                    range: range,
-                    ctx: ctx,
-                    explicitTypeArgs: explicitTypeArgs
-                  )
+                  signature.typeParameterSymbols.count >= explicitTypeArgs.count
             else {
                 continue
             }
@@ -289,37 +283,6 @@ extension CallTypeChecker {
             return ["MutableList", "MutableSet", "MutableMap"].contains(simpleName)
                 && hasTypeParameter
         }
-    }
-
-    private func isEligibleExperimentalBuilderCandidate(
-        signature: FunctionSignature,
-        args: [CallArgument],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        explicitTypeArgs: [TypeID]
-    ) -> Bool {
-        guard signature.typeParameterSymbols.count >= explicitTypeArgs.count
-        else {
-            return false
-        }
-        return singleBuilderLambdaArgumentIndex(
-            args: args,
-            parameterMapping: ctx.resolver.buildParameterMapping(
-                signature: signature,
-                callArgs: args.map { CallArg.source($0, type: ctx.sema.types.anyType, callRange: range, ast: ctx.ast) },
-                symbols: ctx.sema.symbols,
-                typeSystem: ctx.sema.types,
-                isCallableArgument: { index in
-                    if case .lambdaLiteral = ctx.ast.arena.expr(args[index].expr) {
-                        return true
-                    }
-                    return false
-                }
-            ) ?? [:],
-            signature: signature,
-            sema: ctx.sema,
-            ast: ctx.ast
-        ) != nil
     }
 
     private func singleBuilderLambdaArgumentIndex(
