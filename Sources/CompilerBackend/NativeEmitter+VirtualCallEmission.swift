@@ -36,10 +36,6 @@ extension NativeEmitter.FunctionEmissionContext {
         dispatch: KIRDispatchKind,
         instructionIndex: Int
     ) {
-        guard !bindings.hasTerminator(currentBlock) else {
-            return
-        }
-
         let calleeName = interner.resolve(callee)
         let knownNames = KnownCompilerNames(interner: interner)
         let argumentValues = [resolveValue(receiver)] + arguments.map(resolveValue)

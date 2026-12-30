@@ -345,10 +345,6 @@ extension NativeEmitter.FunctionEmissionContext {
         thrownResult: KIRExprID?,
         instructionIndex: Int
     ) {
-        guard !bindings.hasTerminator(currentBlock) else {
-            return
-        }
-
         let calleeName = interner.resolve(callee)
         let hasValidSymbol = symbol.map { $0 != .invalid } == true
         let calleeIsRuntimeName = calleeName.hasPrefix("kk_")
