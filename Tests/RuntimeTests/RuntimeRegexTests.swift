@@ -17,7 +17,7 @@ struct RuntimeRegexTests {
 
     private func regexFind(_ regexRaw: Int, input: String) -> Int {
         withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
     }
 
@@ -102,7 +102,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
 
         #expect(matchRaw != runtimeNullSentinelInt)
@@ -238,7 +238,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
         let lhsIndex = matchGroupIndex(matchRaw, name: "lhs")
         let rhsIndex = matchGroupIndex(matchRaw, name: "rhs")
@@ -330,7 +330,7 @@ struct RuntimeRegexTests {
         }
 
         let findRaw = withRuntimeTestScopedFlatString("123abc456") { data, length, byteCount, hash in
-            kk_regex_find_flat(wordRegex, data, length, byteCount, hash)
+            kk_regex_find_flat(wordRegex, data, length, byteCount, hash, 0)
         }
         #expect(findRaw != runtimeNullSentinelInt)
         #expect(matchValue(findRaw) == "abc")
@@ -382,7 +382,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let namedMatch = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(namedRegex, data, length, byteCount, hash)
+            kk_regex_find_flat(namedRegex, data, length, byteCount, hash, 0)
         }
         let lhsIndex = matchGroupIndex(namedMatch, name: "lhs")
         #expect(lhsIndex == 1)

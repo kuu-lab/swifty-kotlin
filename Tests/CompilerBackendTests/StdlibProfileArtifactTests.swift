@@ -62,7 +62,7 @@ struct StdlibProfileArtifactTests {
     }
 
     @Test
-    func compatibilityDirectlyPreservesVersionsAndRejectionMessages() {
+    func compatibilityDirectlyRequiresCurrentVersionAndPreservesRejectionMessages() {
         func evaluate(version: Int?, target: String = "対象😀", profile: String? = nil, requested: String = "full")
             -> LeanStdlibArtifactCompatibility.Outcome {
             LeanStdlibArtifactCompatibility.evaluate(
@@ -74,14 +74,14 @@ struct StdlibProfileArtifactTests {
             )
         }
 
-        for version in [1, 2] {
-            let outcome = evaluate(version: version)
-            #expect(outcome.formatVersion == version)
-            #expect(outcome.reason == nil)
+        let outcome = evaluate(version: 2)
+        #expect(outcome.formatVersion == 2)
+        #expect(outcome.reason == nil)
+        for version in [1, Int.max] {
+            let invalid = evaluate(version: version, target: "wrong", requested: "minimal")
+            #expect(invalid.formatVersion == nil)
+            #expect(invalid.reason == "manifest formatVersion must be 2 (obsolete stdlib artifact; rebuild with a compatible compiler)")
         }
-        let invalid = evaluate(version: Int.max, target: "wrong", requested: "minimal")
-        #expect(invalid.formatVersion == nil)
-        #expect(invalid.reason == "manifest formatVersion must be 1 or 2")
         #expect(evaluate(version: 2, target: "wrong").reason == "manifest target does not match 対象😀")
         #expect(evaluate(version: 2, profile: "other", requested: "minimal").reason
             == "manifest stdlibProfile 'full' does not match requested 'minimal'")

@@ -131,9 +131,29 @@ private func runtimeCallableReferenceIdentity(from rawValue: Int) -> RuntimeCall
     )
 }
 
+private func runtimeForwardedFunctionValueTargets(_ lhs: Int, _ rhs: Int) -> (Int, Int) {
+    runtimeStorage.withGCLock { state in
+        func target(_ value: Int) -> Int {
+            guard let pointer = UnsafeMutableRawPointer(bitPattern: value),
+                  state.objectPointers.contains(UInt(bitPattern: pointer)),
+                  let original = tryCast(pointer, to: RuntimeFunctionValueBox.self)?.forwardedOriginal,
+                  original != 0
+            else {
+                return value
+            }
+            return original
+        }
+        return (target(lhs), target(rhs))
+    }
+}
+
 func runtimeCallableReferenceValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool? {
-    let lhsIdentity = runtimeCallableReferenceIdentity(from: lhs)
-    let rhsIdentity = runtimeCallableReferenceIdentity(from: rhs)
+    let (lhsTarget, rhsTarget) = runtimeForwardedFunctionValueTargets(lhs, rhs)
+    if lhsTarget == rhsTarget, lhs != rhs {
+        return true
+    }
+    let lhsIdentity = runtimeCallableReferenceIdentity(from: lhsTarget)
+    let rhsIdentity = runtimeCallableReferenceIdentity(from: rhsTarget)
     guard lhsIdentity != nil || rhsIdentity != nil else { return nil }
     guard let lhsIdentity, let rhsIdentity,
           lhsIdentity.targetRaw == rhsIdentity.targetRaw,
@@ -152,7 +172,7 @@ func runtimeCallableReferenceValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool? {
         // FunctionAdapter contract): a plain callable reference, a non-object
         // value, or a wrapper of an unrelated interface is never equal.
         guard lhsIdentity.samInterfaceTypeID != 0,
-              let rhsTypeID = runtimeObjectTypeID(rawValue: rhs),
+              let rhsTypeID = runtimeObjectTypeID(rawValue: rhsTarget),
               runtimeIsAssignable(sourceTypeID: rhsTypeID, targetTypeID: lhsIdentity.samInterfaceTypeID)
         else {
             return false

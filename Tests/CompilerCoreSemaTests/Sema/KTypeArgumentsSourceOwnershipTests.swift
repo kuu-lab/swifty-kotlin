@@ -7,30 +7,26 @@ import Testing
 struct KTypeArgumentsSourceOwnershipTests {
     @Test(arguments: [TargetTriple.hostDefault(), .wasmWASI])
     func argumentsKeepsItsProjectionAndRuntimeGetterSlot(target: TargetTriple) throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: target.isWasm)
         let path = "ktype-arguments-user.kt"
-        let manager = SourceManager()
+        let context = try makeCompilationContext(
+            inputs: [path],
+            bundledStdlibFiles: [
+                "kotlin/reflect/KType.kt",
+                "kotlin/reflect/KAnnotatedElement.kt",
+                "kotlin/reflect/KVariance.kt",
+                "kotlin/reflect/KTypeProjection.kt",
+                "kotlin/internal/Annotations.kt",
+            ],
+            moduleName: "KTypeArgumentsSourceOwnership",
+            target: target
+        )
+        let manager = context.sourceManager
         _ = manager.addFile(path: path, contents: Data("""
         import kotlin.reflect.KType
         import kotlin.reflect.KTypeProjection
 
         fun readArguments(value: KType): List<KTypeProjection> = value.arguments
         """.utf8))
-        for resource in ["KType.kt", "KAnnotatedElement.kt", "KVariance.kt", "KTypeProjection.kt"] {
-            let input = try #require(sources.first { $0.path == "__bundled_kotlin/reflect/\(resource)" })
-            _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
-        }
-        let bridgeAnnotation = try #require(sources.first { $0.path == "__bundled_kotlin/internal/Annotations.kt" })
-        _ = manager.addFile(path: bridgeAnnotation.path, contents: bridgeAnnotation.contents, origin: .bundledStdlib)
-        let context = CompilationContext(
-            options: CompilerOptions(
-                moduleName: "KTypeArgumentsSourceOwnership", inputs: [path], outputPath: "unused.kir",
-                emit: .kirDump, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false
-            ),
-            sourceManager: manager,
-            diagnostics: DiagnosticEngine(),
-            interner: StringInterner()
-        )
         try runToLowering(context)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)

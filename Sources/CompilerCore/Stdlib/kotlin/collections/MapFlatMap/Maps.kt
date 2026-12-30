@@ -1,13 +1,7 @@
 package kotlin.collections
 
 public inline fun <K, V, R> Map<out K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        for (element in transform(entry)) {
-            result.add(element)
-        }
-    }
-    return result
+    return flatMapTo(mutableListOf<R>(), transform)
 }
 
 @SinceKotlin("1.4")

@@ -100,6 +100,32 @@ struct NewlineOperatorTests {
 
         let unrelatedBlock = lex("if (ready) { value = \"x\" }").tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: unrelatedBlock, nextHead: next))
+
+        for source in [
+            "do { value = \"x\" } while (ready)", "do while (ready)", "do value++ while (ready)",
+            "do do value++ while (ready) while (ready)",
+            "do return@run while (ready)", "do value = this@Owner while (ready)", "do items.clear() while (ready)",
+        ] {
+            let completed = lex(source).tokens.dropLast()
+            #expect(!BuildASTPhase.isContinuationBoundary(previousTail: completed, nextHead: next))
+        }
+        for source in [
+            "do value++", "touch() do { value++ }", "do do value++ while (ready)", "do if (ready) while (ready) value++ else value++",
+            "do for (i in items) while (ready) value++",
+            "do if (ready) value++ else while (ready) value++",
+            "do inner@ while (ready) value++",
+            "do if (ready) inner@ while (ready) value++",
+            "do @Ann while (ready) value++",
+            "do @Suppress(\"UNUSED\") while (ready) value++",
+            "do @sample.Ann while (ready) value++",
+        ] {
+            let pending = lex(source).tokens.dropLast()
+            #expect(BuildASTPhase.isContinuationBoundary(previousTail: pending, nextHead: next))
+        }
+
+        let header = lex("do value++ while (ready) while (ready)").tokens.dropLast()
+        let body = lex("value++").tokens.dropLast()
+        #expect(BuildASTPhase.isContinuationBoundary(previousTail: header, nextHead: body))
     }
 
     @Test(arguments: [

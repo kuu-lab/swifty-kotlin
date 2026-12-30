@@ -117,13 +117,12 @@ extension JVMFunctionBuilder {
         let clone = JVMReifiedClone(name: cloneName, descriptor: descriptor, body: body, patches: patches)
         // The copied code and constant pool come from the library class, so its
         // bytes are part of the identity: two library versions never share a class.
-        var hasher = StableFNV1a64.Hasher()
-        hasher.update(bytes: [method.owner, method.name, method.descriptor, String(describing: patches), String(describing: host.helpers.map(\.instructions))].joined(separator: "\u{1}").utf8)
-        hasher.update(bytes: body.classBytes)
-        hasher.update(bytes: withUnsafeBytes(of: body.codeOffset) { Array($0) })
-        let fingerprint = hasher.hexString()
+        let fingerprint = try JVMReifiedFingerprint.digest(
+            owner: method.owner, name: method.name, descriptor: method.descriptor,
+            body: body, patches: patches, helpers: host.helpers
+        )
         let shortOwner = method.owner.split(separator: "/").last.map(String.init) ?? method.owner
-        host.name = (package.isEmpty ? "" : package + "/") + shortOwner.replacingOccurrences(of: "$", with: "_") + "$Reified$" + fingerprint
+        host.name = (package.isEmpty ? "" : package + "/") + shortOwner.replacingOccurrences(of: "$", with: "_") + "$Reified$" + JVMReifiedFingerprint.namespace + fingerprint
         for index in host.helpers.indices { host.helpers[index].owner = host.name }
         host.clone = clone
         program.reifiedHosts[key] = host

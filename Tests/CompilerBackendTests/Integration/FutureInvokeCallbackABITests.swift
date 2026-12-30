@@ -6,8 +6,8 @@ import Testing
 
 @Suite(.serialized)
 struct FutureInvokeCallbackABITests {
-    @Test
-    func callbacksUseRuntimeABI() throws {
+    @Test(arguments: [1, 2, 4])
+    func callbacksUseRuntimeABI(jobs: Int) throws {
         let source = """
         fun forwarded(code: (Int) -> Int, value: Int): Int = invokeFuture(code, value)
         fun topLevelText(): String = "global"
@@ -47,19 +47,35 @@ struct FutureInvokeCallbackABITests {
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: "FutureInvokeABI", inputs: [input], outputPath: output,
                 emit: .executable, target: .hostDefault(),
-                optLevel: .O0,
+                optLevel: jobs == 1 ? .O0 : .O2,
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             ), sourceManager: sourceManager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToLowering(ctx)
             try assertNoDiagnosticErrors(ctx)
             do {
-                try CodegenPhase().run(ctx)
+                if jobs == 1 {
+                    try CodegenPhase().run(ctx)
+                } else {
+                    // Exercise the merged optimized object when supported, not the separate-object path.
+                    let bindings = try #require(LLVMCAPIBindings.loadUsable())
+                    let emitter = NativeEmitter(
+                        target: ctx.options.target, optLevel: .O2, debugInfo: false, bindings: bindings,
+                        module: try #require(ctx.kir), interner: ctx.interner, moduleName: ctx.options.moduleName,
+                        typeSystem: ctx.sema?.types, symbols: ctx.sema?.symbols, sourceManager: sourceManager,
+                        parallelJobs: jobs
+                    )
+                    let objectPath = output + ".o"
+                    defer { try? FileManager.default.removeItem(atPath: objectPath) }
+                    try emitter.emitObject(outputPath: objectPath)
+                    ctx.storeGeneratedObjectPath(objectPath)
+                    try LinkPhase().run(ctx)
+                }
             } catch {
                 try assertNoDiagnosticErrors(ctx)
                 throw error
             }
             try assertNoDiagnosticErrors(ctx)
-            try LinkPhase().run(ctx)
+            if jobs == 1 { try LinkPhase().run(ctx) }
             let result = try CommandRunner.run(executable: output, arguments: [])
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "global\ndirect\ncaptured\nanonymous\ncallback\n")
@@ -92,7 +108,6 @@ struct FutureInvokeCallbackABITests {
             let built = try emitter.buildModule()
             defer {
                 bindings.disposeModule(built.module)
-                for context in built.partitionContexts { bindings.disposeContext(context) }
                 if built.ownsContext { bindings.disposeContext(built.context) }
             }
             var message: UnsafeMutablePointer<CChar>?

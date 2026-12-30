@@ -12,7 +12,7 @@ struct RuntimeRegexNamedGroupTests {
 
     private func find(regexRaw: Int, input: String) -> Int {
         withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
     }
 

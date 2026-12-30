@@ -544,13 +544,20 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 )
+                var getterArguments = [externalReceiverExprID]
+                appendRuntimePropertyGetterResultTypeToken(
+                    to: &getterArguments, linkName: externalLinkName, property: symbol,
+                    resultType: resultType, receiverType: arena.exprType(externalReceiverExprID),
+                    receiverDeclaration: nil, usageRange: ast.arena.exprRange(exprID),
+                    sema: sema, interner: interner, arena: arena, instructions: &instructions
+                )
                 instructions.append(.call(
                     symbol: symbol,
                     callee: interner.intern(externalLinkName),
-                    arguments: [externalReceiverExprID],
+                    arguments: getterArguments,
                     result: result,
                     canThrow: declaredExternalPropertyGetterCanThrow(
-                        property: symbol, linkName: externalLinkName, argumentCount: 1, sema: sema
+                        property: symbol, linkName: externalLinkName, argumentCount: getterArguments.count, sema: sema
                     )
                 ))
                 return result
@@ -888,13 +895,20 @@ extension ExprLowerer {
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
                 let result = arena.appendTemporary(type: resultType)
+                var getterArguments = [receiverExprID]
+                appendRuntimePropertyGetterResultTypeToken(
+                    to: &getterArguments, linkName: externalLinkName, property: symbol,
+                    resultType: resultType, receiverType: arena.exprType(receiverExprID),
+                    receiverDeclaration: nil, usageRange: ast.arena.exprRange(exprID),
+                    sema: sema, interner: interner, arena: arena, instructions: &instructions
+                )
                 instructions.append(.call(
                     symbol: symbol,
                     callee: interner.intern(externalLinkName),
-                    arguments: [receiverExprID],
+                    arguments: getterArguments,
                     result: result,
                     canThrow: declaredExternalPropertyGetterCanThrow(
-                        property: symbol, linkName: externalLinkName, argumentCount: 1, sema: sema
+                        property: symbol, linkName: externalLinkName, argumentCount: getterArguments.count, sema: sema
                     )
                 ))
                 return result
