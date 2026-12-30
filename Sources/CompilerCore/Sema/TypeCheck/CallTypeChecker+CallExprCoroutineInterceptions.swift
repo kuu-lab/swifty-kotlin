@@ -54,7 +54,6 @@ extension CallTypeChecker {
         if let calleeName,
            calleeName == knownNames.produce,
            bundledProduceIsVisible(calleeName, ctx: ctx),
-           !args.isEmpty,
            locals[calleeName] == nil,
            let lastArgumentExprID = args.last?.expr,
            isLambdaLiteralArg(lastArgumentExprID, ast: ast)
@@ -179,17 +178,13 @@ extension CallTypeChecker {
         } else {
             calleePath == suspendCoroutineIntrinsicFQName
         }
-        let isSuspendCoroutineShadowed = calleeName.map {
-            locals[$0] != nil
-        } ?? false
         if isSuspendCoroutineIntrinsic,
-           args.count == 1,
-           !isSuspendCoroutineShadowed
+           args.count == 1
         {
             let resultType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? expectedType ?? sema.types.anyType
             let continuationParameterType = interceptedContinuationParameterType(
                 resultType: resultType,
-                fqName: knownNames.kotlinCoroutinesFQName + [knownNames.continuation],
+                fqName: knownNames.kotlinContinuationFQName,
                 sema: sema
             )
             let blockExpectedType = sema.types.make(.functionType(FunctionType(
@@ -204,7 +199,7 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: blockExpectedType
             )
-            if let chosen = sema.symbols.lookup(fqName: knownNames.kotlinCoroutinesIntrinsicsFQName + [knownNames.suspendCoroutineUninterceptedOrReturn]) {
+            if let chosen = sema.symbols.lookup(fqName: suspendCoroutineIntrinsicFQName) {
                 sema.bindings.bindCall(
                     id,
                     binding: CallBinding(

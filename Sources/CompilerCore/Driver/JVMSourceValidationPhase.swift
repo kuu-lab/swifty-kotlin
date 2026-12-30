@@ -651,6 +651,19 @@ private struct JVMSourceGrammar {
             && tokens[index + 1].kind == .symbol(.at)
             && tokens[index + 2].kind == .symbol(.lBrace)
     }
+    func isDottedNameReceiver(from start: Int, to end: Int) -> Bool {
+        guard end > start, (end - start) % 2 == 1 else { return false }
+        for position in start..<end {
+            let kind = tokens[position].kind
+            if (position - start) % 2 == 0 {
+                guard kind.isLabelName else { return false }
+            } else {
+                guard kind == .symbol(.dot) else { return false }
+            }
+        }
+        return true
+    }
+
     mutating func primary(allowNewlines: Bool = false) throws {
         while kind == .symbol(.at) { try annotation() }
         let receiverStart = index
@@ -787,10 +800,11 @@ private struct JVMSourceGrammar {
                         continue
                     }
                     guard kind == .symbol(.lParen) || startsTrailingLambda()
-                        || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
-                            && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
-                            && (tokens[index + 1].kind == .keyword(.class)
-                                || tokens[index + 1].kind.isLabelName)) else { throw Unsupported() }
+                        || (kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
+                            && ((saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
+                                && tokens[index + 1].kind == .keyword(.class))
+                                || (tokens[index + 1].kind.isLabelName
+                                    && isDottedNameReceiver(from: receiverStart, to: saved)))) else { throw Unsupported() }
                 } catch { index = saved; break }
             } else if take(.symbol(.lBracket)) {
                 repeat {

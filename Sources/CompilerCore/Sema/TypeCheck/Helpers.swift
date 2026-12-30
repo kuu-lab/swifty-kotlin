@@ -781,7 +781,9 @@ struct TypeCheckHelpers {
             interner.intern("flow"),
             interner.intern("Flow"),
         ]
-        guard let symbolID = sema.symbols.lookup(fqName: flowFQName) else { return nil }
+        guard let symbolID = sema.symbols.lookupNominal(fqName: flowFQName),
+              sema.symbols.symbol(symbolID)?.kind == .interface
+        else { return nil }
         return sema.types.make(.classType(ClassType(
             classSymbol: symbolID,
             args: [.invariant(elementType)],

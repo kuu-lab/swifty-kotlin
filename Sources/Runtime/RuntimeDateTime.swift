@@ -239,6 +239,8 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
         box.pendingWeekCivilAnchor?.apply(to: &components)
         components.day = value
     case 6:
+        // DAY_OF_YEAR overrides the pending week group in its civil year.
+        box.pendingWeekCivilAnchor?.apply(to: &components)
         components.month = 1
         components.day = value
     case 9:

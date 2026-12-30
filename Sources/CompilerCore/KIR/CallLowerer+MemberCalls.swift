@@ -1,3 +1,4 @@
+import RuntimeABI
 
 extension CallLowerer {
     // - findAssociatedObject takes a reified type argument,
@@ -392,7 +393,7 @@ extension CallLowerer {
                 shared: shared,
                 emit: &instructions
             )
-            let transformTag: Int64 = 11
+            let transformTag = RuntimeFlowTag.transform.rawValue
             let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
             instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
             instructions.append(.call(

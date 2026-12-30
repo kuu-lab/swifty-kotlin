@@ -395,7 +395,7 @@ final class JVMClasspathIndex {
         }
         parents += info.interfaces.filter {
             classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
+                || mappedCollectionMetadataSupertype($0, child: info) != nil
                 || permitsMetadataComparable && $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
                 || $0 == "java/util/List"
         }.compactMap { supertypeReference($0, child: info) }
@@ -629,7 +629,7 @@ final class JVMClasspathIndex {
             var interfaceMethods: [String: JVMForeignMethod] = [:]
             func inheritInterface(_ name: String) {
                 guard interfaceVisited.insert(name).inserted else { return }
-                if classes[name] != nil || sourceClassNames.contains(name) || info.kotlinReadOnlyCollectionSupertypes[name] != nil
+                if classes[name] != nil || sourceClassNames.contains(name) || mappedCollectionMetadataSupertype(name, child: info) != nil
                     || name == "java/util/List"
                     || name == "java/lang/Comparable" && info.kotlinComparableSupertype != nil {
                     interfaces.append(name)
@@ -1078,6 +1078,23 @@ final class JVMClasspathIndex {
         supertypeReferenceUnescaped(name, child: child).map { kotlinKeywordEscapedType($0) }
     }
 
+    // A Kotlin mutable collection has a Java physical superinterface but
+    // a Kotlin classifier in direct-supertype metadata. Preserve the existing
+    // read-only projection; otherwise require a unique exact canonical mapping
+    // and the physical edge itself, rather than inferring mutability from Java.
+    private func mappedCollectionMetadataSupertype(_ name: String, child: JVMClassInfo) -> String? {
+        if let readOnly = child.kotlinReadOnlyCollectionSupertypes[name] { return readOnly }
+        guard child.hasKotlinMetadata, child.interfaces.contains(name), !child.kotlinSupertypes.isEmpty else { return nil }
+        var match: (name: String, source: String)?
+        for (short, carrier) in Self.collectionNames where carrier == name {
+            guard let source = child.kotlinSupertypes["kotlin/collections/" + short] else { continue }
+            guard match == nil else { return nil }
+            match = (short, source)
+        }
+        guard let match, match.name.hasPrefix("Mutable") else { return nil }
+        return match.source
+    }
+
     private func supertypeReferenceUnescaped(_ name: String, child: JVMClassInfo) -> String? {
         if name == "java/util/Map", child.name == "java/util/concurrent/ConcurrentMap" {
             let arguments = child.classTypeParameterNames
@@ -1085,7 +1102,7 @@ final class JVMClasspathIndex {
                 + (arguments.isEmpty ? ["kotlin.Any", "kotlin.Any"] : arguments).joined(separator: ", ")
                 + ">"
         }
-        if let collection = child.kotlinReadOnlyCollectionSupertypes[name] { return collection }
+        if let collection = mappedCollectionMetadataSupertype(name, child: child) { return collection }
         if name == "java/lang/Comparable", let comparable = child.kotlinComparableSupertype { return comparable }
         if let parent = classes[name],
            parent.methods.contains(where: { $0.kotlinFunction?.resultContainsFunctionType == true })
@@ -2262,7 +2279,8 @@ final class JVMClasspathIndex {
                 acceptsDefaults: !usesErasedOverride
                     && ((composeABI?.defaults ?? 0) > 0 || defaultArgumentMethod(for: method, in: info) != nil),
                 usesKotlinMetadata: usesKotlinMetadata,
-                forcedResult: javaTypeParameterResult
+                forcedResult: (usesErasedOverride ? covariantKotlinSelfOverrideResult(method, owner: info) : nil)
+                    ?? javaTypeParameterResult
             )
             if info.isInterface, !method.isAbstract || kotlinFunction(method)?.isAbstract == false {
                 source += method.sourceResult == .unit ? " {}" : " = null!!"

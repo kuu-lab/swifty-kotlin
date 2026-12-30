@@ -775,7 +775,7 @@ private func validateRegexReplacementTemplate(
     _ template: String,
     match: NSTextCheckingResult,
     namedGroupNames: Set<String>
-) throws {
+) throws(RegexReplacementTemplateError) {
     let groupCount = max(0, match.numberOfRanges - 1)
     var index = template.startIndex
 
@@ -1199,19 +1199,14 @@ public func kk_string_replace_regex(
         if matches.isEmpty {
             return runtimeMakeStringRaw(normalized)
         }
-        do {
+        do throws(RegexReplacementTemplateError) {
             try validateRegexReplacementTemplate(
                 replacement,
                 match: matches[0],
                 namedGroupNames: Set(regexBox.namedGroupNames)
             )
-        } catch let error as RegexReplacementTemplateError {
-            return propagateRegexReplacementTemplateError(error, outThrown: outThrown)
         } catch {
-            return propagateRegexReplacementTemplateError(
-                .illegalArgument("Invalid replacement template"),
-                outThrown: outThrown
-            )
+            return propagateRegexReplacementTemplateError(error, outThrown: outThrown)
         }
         var resultUnits: [UInt16] = []
         resultUnits.reserveCapacity(subject.units.count)
@@ -1711,19 +1706,14 @@ public func kk_string_replaceFirst_regex(
               let matchUnitRange = subject.unitRange(match.range) else {
             return runtimeMakeStringRaw(normalized)
         }
-        do {
+        do throws(RegexReplacementTemplateError) {
             try validateRegexReplacementTemplate(
                 replacement,
                 match: match,
                 namedGroupNames: Set(regexBox.namedGroupNames)
             )
-        } catch let error as RegexReplacementTemplateError {
-            return propagateRegexReplacementTemplateError(error, outThrown: outThrown)
         } catch {
-            return propagateRegexReplacementTemplateError(
-                .illegalArgument("Invalid replacement template"),
-                outThrown: outThrown
-            )
+            return propagateRegexReplacementTemplateError(error, outThrown: outThrown)
         }
         let templateResult = applyRegexReplacementTemplate(
             regexBox.regex,
