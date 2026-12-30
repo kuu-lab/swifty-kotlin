@@ -255,11 +255,28 @@ struct LibraryMetadataLayoutValidationTests {
         #expect(diagnostic.message.hasSuffix("\(layoutValue) (expected 0...1000000)"))
     }
 
+    @Test(arguments: ["", " schema=v2", " schema=v1"])
+    func demandedProjectBodyRequiresCurrentSchema(marker: String) throws {
+        let shell = MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.Schema")
+        let body = "function _ fq=fixture.Schema\(marker) arity=0"
+        let file = try layoutFixture([shell], bodies: [Data(body.utf8)])
+        let entry = try #require(file.entries.first)
+        let diagnostics = DiagnosticEngine()
+        let record = DataFlowSemaPhase().decodeImportedLibraryRecord(
+            entry, in: file, path: "fixture.kklib/metadata.bin", diagnostics: diagnostics, interner: StringInterner()
+        )
+        let current = marker == " schema=v1"
+        #expect((record != nil) == current)
+        #expect(diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild the library")
+        } == !current)
+    }
+
     @Test func rejectsOnlyTheFirstInvalidLayoutField() throws {
         let path = "fixture.kklib/metadata.bin"
         let metadata = """
-        function _ fq=fixture.skipped fields=-1
-        class _ fq=fixture.C vtableSlots=v2:key@bad@1|second@2 fields=-1 vtable=1000001
+        function _ fq=fixture.skipped schema=v1 fields=-1
+        class _ fq=fixture.C schema=v1 vtableSlots=v2:key@bad@1|second@2 fields=-1 vtable=1000001
         """
         let file = try layoutFixture([
             MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.skipped"),
