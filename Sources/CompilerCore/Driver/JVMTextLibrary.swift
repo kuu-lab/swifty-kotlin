@@ -806,10 +806,10 @@ extension JVMFunctionBuilder {
             let object = try receiver.map(requireValue) ?? instance(id)
             return try textLength(object)
         }
-        if let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
-           case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
-           let site = program.sema.symbols.symbol(symbol)?.declSite,
+        if let site = program.sema.symbols.symbol(symbol)?.declSite,
            context.jvmImports?.declarationFiles.contains(site.start.file) == true,
+           let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
+           case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
            let initializer = property.initializer,
            case let .constant(literal) = try program.annotationConstant(initializer) {
             return try constant(literal, program.expressionType(id))
