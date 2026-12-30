@@ -68,6 +68,44 @@ struct RuntimeCheckedSequenceMaterializationTests {
     }
 
     @Test(arguments: [false, true], [false, true])
+    func delegatedIteratorCreationKeepsInitialFailureAndLazyConsumption(transformed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        var roots = [RuntimeGCRootedValue(failure)]
+        defer { withExtendedLifetime(roots) {} }
+        let (source, originalIterator) = sourceSequence(value: 7, failure: failure, phase: fails ? 3 : 0)
+        roots.append(RuntimeGCRootedValue(source))
+        roots.append(RuntimeGCRootedValue(originalIterator))
+        var steps: [SequenceStepKind] = [.delegatedSource(raw: source)]
+        if transformed {
+            let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, raw, thrown in
+                thrown?.pointee = 0
+                return raw + 1
+            }
+            steps.append(.mapStep(fnPtr: unsafeBitCast(transform, to: Int.self), closureRaw: 0))
+        }
+        let seq = registerRuntimeObject(RuntimeSequenceBox(steps: steps))
+        roots.append(RuntimeGCRootedValue(seq))
+        var thrown = 123
+        let iterator = kk_sequence_box_iterator(seq, &thrown)
+        #expect(kk_array_get(originalIterator, 1, nil) == 0)
+        if fails {
+            #expect(iterator == 0)
+            #expect(thrown == failure)
+            return
+        }
+        roots.append(RuntimeGCRootedValue(iterator))
+        #expect(iterator != 0 && thrown == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_array_get(originalIterator, 1, nil) == (transformed ? 1 : 0))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_array_get(originalIterator, 1, nil) == 2)
+        #expect(thrown == 0)
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func flatMapCheckedMaterializationStopsAfterNestedFailure(indexed: Bool, fails: Bool) {
         let failure = kk_illegal_state_exception_new()
         let failureRoot = RuntimeGCRootedValue(failure)
