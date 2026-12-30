@@ -340,7 +340,7 @@ struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
         guard plan.isObject, let owner = plan.companionOwner, let ownerPlan = program.classes[owner],
               let serialization = serializationPlan(for: ownerPlan),
               serialization.companionSymbol == plan.symbol else { return [] }
-        return [try companionSerializerMethod(plan, ownerPlan)]
+        return [try companionSerializerMethod(plan, ownerPlan, serialization)]
     }
 
     private func serializerClass(for plan: JVMClassPlan) throws -> JVMClass? {
@@ -694,10 +694,7 @@ struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
         return serialFinish(b, access: 0x11)
     }
 
-    private func companionSerializerMethod(_ companion: JVMClassPlan, _ owner: JVMClassPlan) throws -> JVMFunction {
-        guard let serialization = serializationPlan(for: owner) else {
-            throw JVMFrontendError(message: "Missing JVM serialization plan.", range: owner.declaration?.range)
-        }
+    private func companionSerializerMethod(_ companion: JVMClassPlan, _ owner: JVMClassPlan, _ serialization: JVMSerializationPlan) throws -> JVMFunction {
         let b = try program.nominalBuilder(companion, name: "serializer", result: Self.kSerializerType)
         let instanceType = JVMValueType.reference(serializerClassName(owner), nullable: false)
         let field = JVMField(owner: serializerClassName(owner), name: "INSTANCE", type: instanceType, access: 0x19)
