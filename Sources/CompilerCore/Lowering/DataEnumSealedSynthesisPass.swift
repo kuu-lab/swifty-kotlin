@@ -255,6 +255,84 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         }
     }
 
+    /// Boxing can be introduced by ABI lowering after the ordinary enum
+    /// synthesis pass. Materialize only the requested source name helpers,
+    /// not the unused enum's full nominal/member/initializer inventory.
+    /// The caller ABI-lowers the newly appended functions.
+    func appendLateEnumOrdinalNameHelpers(
+        module: KIRModule, sema: SemaModule, interner: StringInterner
+    ) -> [KIRFunction] {
+        let arena = module.arena
+        let owners = arena.enumOrdinalNameHelperDemands.sorted { $0.rawValue < $1.rawValue }
+        guard !owners.isEmpty else { return [] }
+        let start = arena.declarations.count
+        var existingFunctionSymbols: Set<SymbolID>?
+
+        // Accept only the exact existing compiler-generated helper declaration.
+        // SymbolTable.define can otherwise create a second function at the same
+        // FQName instead of supplying the original call's missing body.
+        func helperState(
+            owner: SemanticSymbol, name: InternedString, parameters: [TypeID]
+        ) -> (symbol: SymbolID?, complete: Bool)? {
+            let rows = sema.symbols.lookupAll(fqName: owner.fqName + [name]).filter {
+                sema.symbols.symbol($0)?.kind == .function
+            }
+            if rows.isEmpty { return (nil, false) }
+            guard rows.count == 1, let info = sema.symbols.symbol(rows[0]),
+                  info.flags.contains([.synthetic, .static]),
+                  !info.flags.contains(.importedLibrary),
+                  sema.symbols.parentSymbolIfKnown(for: info.id) == owner.id,
+                  let signature = sema.symbols.functionSignature(for: info.id),
+                  signature.receiverType == nil, signature.parameterTypes == parameters,
+                  signature.returnType == sema.types.stringType, !signature.isSuspend,
+                  signature.typeParameterSymbols.isEmpty,
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty
+            else { return nil }
+            return (info.id, arena.function(for: info.id) != nil
+                    || sema.symbols.externalLinkNameIfKnown(for: info.id) != nil)
+        }
+
+        for ownerID in owners {
+            guard let owner = sema.symbols.symbol(ownerID),
+                  owner.kind == .enumClass, owner.declSite != nil,
+                  owner.flags.intersection([.synthetic, .importedLibrary, .expectDeclaration]).isEmpty
+            else { continue }
+            let name = NameMangler.enumOrdinalToNameHelperName(for: owner, interner: interner)
+            guard let ordinal = helperState(owner: owner, name: name, parameters: [sema.types.intType]),
+                  !ordinal.complete
+            else { continue }
+            let entries = enumEntrySymbols(owner: owner, symbols: sema.symbols)
+            let entryStates = entries.compactMap { entry -> (SemanticSymbol, InternedString, SymbolID?, Bool)? in
+                let entryName = NameMangler.enumEntryNameHelperName(for: entry, interner: interner)
+                guard let state = helperState(owner: owner, name: entryName, parameters: []) else { return nil }
+                return (entry, entryName, state.symbol, state.complete)
+            }
+            guard entryStates.count == entries.count else { continue }
+
+            let existing = existingFunctionSymbols ?? Set(arena.declarations.compactMap {
+                guard case let .function(function) = $0 else { return nil }
+                return function.symbol
+            })
+            existingFunctionSymbols = existing
+            for (entry, entryName, symbol, complete) in entryStates where !complete {
+                appendSyntheticConstantFunctionIfNeeded(
+                    name: entryName, owner: owner, value: .stringLiteral(entry.name),
+                    returnType: sema.types.stringType, module: module, sema: sema,
+                    existingFunctionSymbols: existing, reuseSymbol: symbol
+                )
+            }
+            appendSyntheticEnumOrdinalToNameIfNeeded(
+                owner: owner, entries: entries, module: module, sema: sema,
+                existingFunctionSymbols: existing, interner: interner,
+                reuseSymbol: ordinal.symbol
+            )
+        }
+        return arena.declarations.dropFirst(start).compactMap {
+            guard case let .function(function) = $0 else { return nil }
+            return function
+        }
+    }
+
     private struct BundledEnumSpec {
         let pathSegments: [String]
         let requiresSourceBacked: Bool
@@ -871,7 +949,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         returnType: TypeID,
         module: KIRModule,
         sema: SemaModule,
-        existingFunctionSymbols: Set<SymbolID>
+        existingFunctionSymbols: Set<SymbolID>,
+        reuseSymbol: SymbolID? = nil
     ) {
         let signature = FunctionSignature(parameterTypes: [], returnType: returnType, isSuspend: false)
         let resultExpr = module.arena.appendTemporary(type: returnType
@@ -880,6 +959,13 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             .constValue(result: resultExpr, value: value),
             .returnValue(resultExpr),
         ]
+        if let reuseSymbol {
+            appendSyntheticFunctionWithSymbol(
+                functionSymbol: reuseSymbol, name: name, module: module, sema: sema,
+                signature: signature, params: [], body: body
+            )
+            return
+        }
         appendSyntheticFunctionIfNeeded(
             name: name,
             owner: owner,

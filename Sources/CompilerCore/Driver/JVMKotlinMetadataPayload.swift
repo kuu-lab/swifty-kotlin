@@ -623,7 +623,7 @@ struct JVMKotlinMetadataPayload {
             if let argument = try type.message(2), argument.int32(1) != 0,
                let component = try types.resolve(argument, inline: 2, indexed: 3) {
                 guard let carrier = try resultType(component, types: types, names: names, depth: depth + 1) else { return nil }
-                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(carrier)
+                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : carrier.boxedCarrier
             } else {
                 element = object
             }

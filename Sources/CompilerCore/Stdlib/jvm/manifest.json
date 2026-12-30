@@ -945,10 +945,23 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/uuid/ExperimentalUuidApi.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-uuid-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
       "path": "declarations/Pair.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pairs.kt",
       "excludeFromStdlibBuild": true,
       "legacyTextLibraryBinding": "nominalMembers"
+    },
+    {
+      "path": "kotlin/Pair/Pair.kt",
+      "virtualPath": "<kswiftk-jvm>/pair-copy-extension.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/PairKt"
     },
     {
       "path": "kotlin/Synchronized.kt",

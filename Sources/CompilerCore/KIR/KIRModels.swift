@@ -210,6 +210,19 @@ public final class KIRArena {
     var callableValueInfoByExprID: [KIRExprID: KIRCallableValueInfo] = [:]
     public private(set) var platformNullAssertMessages: [KIRExprID: InternedString] = [:]
     var receiverFirstLauncherLambdaSymbols: Set<SymbolID> = []
+    // Actual source enum ordinal-name references. ABI lowering can introduce
+    // these after enum synthesis, or the known helper symbol may lack a body.
+    private(set) var enumOrdinalNameHelperDemands: Set<SymbolID> = []
+
+    func recordEnumOrdinalNameHelperDemand(_ owner: SymbolID) {
+        if isParallelTransformActive {
+            parallelLock.lock()
+            defer { parallelLock.unlock() }
+            enumOrdinalNameHelperDemands.insert(owner)
+            return
+        }
+        enumOrdinalNameHelperDemands.insert(owner)
+    }
 
     private let parallelLock = NSLock()
     var isParallelTransformActive = false

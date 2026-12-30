@@ -544,7 +544,8 @@ extension CallTypeChecker {
             }
         }
 
-        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType, locals: locals) {
+        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType, locals: locals)
+            || hasOrdinaryMutableListPredicateExtension(request, receiverType: receiverType, locals: locals) {
             return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
         }
 

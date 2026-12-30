@@ -168,18 +168,33 @@ struct JVMStdlibCatalogTests {
 
     @Test(arguments: [false, true])
     func sortedOrderHelpersHaveOneProducerAndConsumerOwner(stdlib: Bool) throws {
-        let path = "kotlin/collections/IterableSortedOrder.kt"
+        try assertCommonSourceOwner(
+            path: "kotlin/collections/IterableSortedOrder.kt",
+            virtualPath: "<kswiftk-jvm>/iterable-sorted-order-common.kt",
+            facade: "kotlin/collections/CollectionsKt", stdlib: stdlib
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func pairCopyExtensionHasOneProducerAndConsumerOwner(stdlib: Bool) throws {
+        try assertCommonSourceOwner(
+            path: "kotlin/Pair/Pair.kt", virtualPath: "<kswiftk-jvm>/pair-copy-extension.kt",
+            facade: "kotlin/PairKt", stdlib: stdlib
+        )
+    }
+
+    private func assertCommonSourceOwner(path: String, virtualPath: String, facade: String, stdlib: Bool) throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.filter { $0 == path }.count == 1)
         let declaration = try #require(manifest.declarations.first {
-            $0.virtualPath == "<kswiftk-jvm>/iterable-sorted-order-common.kt"
+            $0.virtualPath == virtualPath
         })
         #expect(manifest.declarations.filter { $0.path == path }.count == 1)
         #expect(declaration.path == path)
         #expect(declaration.commonSource == true)
         #expect(declaration.excludeFromStdlibBuild)
         #expect(declaration.consumerIdentifiers == nil)
-        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        #expect(declaration.runtimeFacade == facade)
         let facades = try manifest.producerCommonSourceFacades()
         #expect(facades[path] == declaration.runtimeFacade)
 
@@ -241,12 +256,13 @@ struct JVMStdlibCatalogTests {
         #expect(declaration.excludeFromStdlibBuild)
     }
 
-    @Test
-    func optInUsesTheSameSourceForConsumerAndProducer() throws {
+    @Test(arguments: ["kotlin/OptIn.kt", "kotlin/uuid/ExperimentalUuidApi.kt"])
+    func optInUsesTheSameSourceForConsumerAndProducer(path: String) throws {
         let manifest = try JVMStdlibCatalog.manifest()
-        let path = "kotlin/OptIn.kt"
         #expect(manifest.commonSources.filter { $0 == path }.count == 1)
-        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/opt-in.kt" })
+        let entries = manifest.declarations.filter { $0.path == path }
+        #expect(entries.count == 1)
+        let declaration = try #require(entries.first)
         #expect(declaration.path == path)
         #expect(declaration.commonSource == true)
         #expect(declaration.excludeFromStdlibBuild)
@@ -257,7 +273,7 @@ struct JVMStdlibCatalogTests {
             #expect(!context.diagnostics.hasError)
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
             #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
-            #expect(paths.filter { $0.hasSuffix("/Stdlib/kotlin/OptIn.kt") }.count == (stdlib ? 1 : 0))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/" + path) }.count == (stdlib ? 1 : 0))
         }
     }
 
