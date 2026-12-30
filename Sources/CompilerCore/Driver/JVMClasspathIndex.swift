@@ -820,13 +820,14 @@ final class JVMClasspathIndex {
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
     /// still come from classfiles, but their stubs must satisfy `MutableMap`.
-    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap }
+    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap, exact(String) }
 
     private static func reachesJavaHierarchy(_ name: String, in classes: [String: JVMClassInfo], target: JavaHierarchyTarget) -> Bool {
         var visited: Set<String> = []
         var pending = [name]
         while let current = pending.popLast() {
-            // Collection/Map names count even without loaded class info.
+            // Exact targets and Collection/Map names count even without loaded class info.
+            if case let .exact(name) = target, current == name { return true }
             if target == .collectionOrMap, current == "java/util/Collection" || current == "java/util/Map" { return true }
             guard visited.insert(current).inserted, let info = classes[current] else { continue }
             // ConcurrentMap requires loaded info or a declared interface edge.
@@ -840,6 +841,10 @@ final class JVMClasspathIndex {
 
     func isJavaConcurrentMapClass(_ name: String) -> Bool {
         Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
+    }
+
+    func inheritsJavaType(_ name: String, _ target: String) -> Bool {
+        Self.reachesJavaHierarchy(name, in: classes, target: .exact(target))
     }
 
     static func javaGetterPropertyName(_ method: String) -> String? {
