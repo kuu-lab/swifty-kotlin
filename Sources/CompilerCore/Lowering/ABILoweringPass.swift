@@ -251,10 +251,10 @@ final class ABILoweringPass: LoweringPass {
         var boundaryBridgeSignatureByLinkName: [InternedString: FunctionSignature] = [:]
         if let symbols {
             var ambiguousBoundaryBridges: Set<InternedString> = []
-            for symbol in symbols.allSymbols() where symbol.kind == .function {
-                guard let linkName = symbols.externalLinkNameIfKnown(for: symbol.id),
+            for symbol in symbols.symbols(ofKind: .function) {
+                guard let linkName = symbols.externalLinkNameIfKnown(for: symbol),
                       Self.typeParamBoxingBoundaryCallees.contains(linkName),
-                      let signature = symbols.functionSignature(for: symbol.id)
+                      let signature = symbols.functionSignature(for: symbol)
                 else {
                     continue
                 }
@@ -690,7 +690,7 @@ final class ABILoweringPass: LoweringPass {
                     .map { ctx.interner.intern($0) } ?? effectiveCallee
                 let checkedIndices = listViewChecks[runtimeLink]
                     ?? (effectiveCallSymbol.map { listViewMembers.contains($0) } == true ? [0] : nil)
-                if let checkedIndices {
+                if let checkedIndices, !checkedIndices.isEmpty {
                     appendListViewChecks(
                         arguments: arguments,
                         checkedIndices: checkedIndices,

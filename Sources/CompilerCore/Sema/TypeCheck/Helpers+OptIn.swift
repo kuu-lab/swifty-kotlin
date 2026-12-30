@@ -48,6 +48,23 @@ extension TypeCheckHelpers {
         )
     }
 
+    /// A selected static field is not a call. Its qualifier has already
+    /// been checked separately, so only the field's own declared markers
+    /// are new here, not the receiver/type requirements again.
+    func checkDeclaredOptIn(
+        for symbolID: SymbolID,
+        ctx: TypeInferenceContext,
+        range: SourceRange?,
+        diagnostics: DiagnosticEngine
+    ) {
+        emitOptInRequirements(
+            requiredOptInRequirements(for: symbolID, ctx: ctx),
+            ctx: ctx,
+            range: range,
+            diagnostics: diagnostics
+        )
+    }
+
     func resolvedOptInRequirements(
         for symbolID: SymbolID,
         constructorTypeAlias: SymbolID? = nil,

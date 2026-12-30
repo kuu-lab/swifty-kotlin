@@ -417,6 +417,14 @@ extension JVMFunctionBuilder {
                     guard let receiverValue = callReceiver else { throw fail("Missing JVM super-call receiver.", id) }
                     callArguments.insert(try convert(receiverValue, to: method.parameters[0]), at: 0)
                     callReceiver = nil
+                } else if !method.isStatic, !method.isConstructor,
+                          let receiver = callReceiver, receiver.type.referenceName == nil,
+                          receiver.type.boxName != nil
+                {
+                    // A selected instance method needs an object receiver, even
+                    // if the expression is carried as an unboxed primitive.
+                    // Preserve the selected method and the evaluated receiver.
+                    callReceiver = try convert(receiver, to: .reference(method.owner, nullable: false))
                 }
                 instructions.append(.foreignCall(method, receiver: callReceiver, arguments: callArguments, result: result))
             }

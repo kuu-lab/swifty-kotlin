@@ -2,6 +2,7 @@
 @testable import CompilerTestSupport
 import Testing
 import Foundation
+import RuntimeABI
 
 @Suite
 struct LockNominalSourceOwnershipTests {
@@ -265,6 +266,13 @@ struct SemaphoreSourceOwnershipTests {
                 #expect(signature.parameterTypes.isEmpty)
                 #expect(signature.returnType == sema.types.unitType)
                 #expect(signature.isSuspend == suspend)
+                if resource != nil {
+                    let layout = try #require(sema.symbols.nominalLayout(for: semaphore))
+                    let slot = suspend
+                        ? RuntimeSynchronizationInterfaceSlots.Semaphore.acquire
+                        : RuntimeSynchronizationInterfaceSlots.Semaphore.release
+                    #expect(layout.vtableSlots[method] == slot)
+                }
                 let declaredIn = sema.symbols.sourceFileID(for: method)
                 #expect((declaredIn.flatMap { manager.origin(of: $0) } == .bundledStdlib) == (resource != nil))
 
@@ -283,6 +291,104 @@ struct SemaphoreSourceOwnershipTests {
                 }
                 #expect(calls == 1)
             }
+        }
+    }
+}
+
+@Suite
+struct SemaphoreOrdinaryMemberOwnershipTests {
+    @Test func nativeInterfaceOwnsOrdinaryMembersAndPreservesExistingSlots() throws {
+        let context = try kirContext(
+            from: """
+            import kotlinx.coroutines.sync.Semaphore
+
+            class OwnSemaphore : Semaphore {
+                override suspend fun acquire() {}
+                override fun release() {}
+                override fun tryAcquire(): Boolean = true
+                override val availablePermits: Int get() = 3
+            }
+            fun read(value: Semaphore): Int = value.availablePermits
+            fun take(value: Semaphore): Boolean = value.tryAcquire()
+            fun own(value: OwnSemaphore): Int = value.availablePermits
+            """,
+            bundledStdlibFiles: ["native/Semaphore.kt", "kotlin/internal/Annotations.kt"]
+        )
+        let sema = try #require(context.sema)
+        let kir = try #require(context.kir)
+        let owner = ["kotlinx", "coroutines", "sync", "Semaphore"].map(context.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+        let layout = try #require(sema.symbols.nominalLayout(for: nominal))
+        let contract = RuntimeSynchronizationInterfaceSlots.Semaphore.self
+        let expectedMethods = [("acquire", contract.acquire), ("release", contract.release), ("tryAcquire", contract.tryAcquire)]
+        for (name, slot) in expectedMethods {
+            let rows = sema.symbols.lookupAll(fqName: owner + [context.interner.intern(name)])
+            try #require(rows.count == 1)
+            #expect(layout.vtableSlots[rows[0]] == slot)
+        }
+        let method = try #require(sema.symbols.lookup(fqName: owner + [context.interner.intern("tryAcquire")]))
+        let property = try #require(sema.symbols.lookup(fqName: owner + [context.interner.intern("availablePermits")]))
+        #expect(layout.vtableSize == 3)
+        #expect(kirInterfacePropertyGetterSlot(
+            interfaceProperty: property, interfaceSymbol: nominal, sema: sema, interner: context.interner
+        ) == contract.availablePermits)
+        for member in [method, property] {
+            #expect(sema.symbols.parentSymbol(for: member) == nominal)
+            #expect(sema.symbols.externalLinkName(for: member) == nil)
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            let site = try #require(sema.symbols.symbol(member)?.declSite)
+            #expect(context.sourceManager.path(of: site.start.file) == "__bundled_native/Semaphore.kt")
+        }
+        let expectedDispatches = [("read", contract.availablePermits), ("take", contract.tryAcquire)]
+        let typeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: nominal, sema: sema, interner: context.interner)
+        for (name, slot) in expectedDispatches {
+            let body = try findKIRFunctionBody(named: name, in: kir, interner: context.interner)
+            #expect(body.contains { instruction in
+                guard case let .virtualCall(_, _, _, _, _, _, _, dispatch) = instruction else { return false }
+                return dispatch == .itableDynamic(interfaceTypeID: typeID, methodSlot: slot)
+            })
+        }
+        let package = owner.dropLast()
+        for name in ["availablePermits", "tryAcquire"] {
+            #expect(sema.symbols.lookupAll(fqName: Array(package) + [context.interner.intern(name)]).isEmpty)
+        }
+    }
+
+    @Test func wasmRetainsExistingExtensionCompatibilityRatherThanInventingMembers() throws {
+        let path = "wasm/kotlinx/coroutines/sync/SemaphoreSync.kt"
+        let source = """
+        import kotlinx.coroutines.sync.Semaphore
+        import kotlinx.coroutines.sync.availablePermits
+        import kotlinx.coroutines.sync.tryAcquire
+        fun read(value: Semaphore): Int = value.availablePermits
+        fun take(value: Semaphore): Boolean = value.tryAcquire()
+        """
+        let nativeCatalog = try BundledStdlib.collectBundledStdlibSources()
+        #expect(!nativeCatalog.contains { $0.path == "__bundled_\(path)" })
+        let wasmCatalog = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true)
+        #expect(!wasmCatalog.contains { $0.path == "__bundled_native/Semaphore.kt" })
+        let user = "wasm-semaphore.kt"
+        let context = try makeCompilationContext(
+            inputs: [user], bundledStdlibFiles: [path, "kotlin/internal/Annotations.kt"], target: .wasmWASI
+        )
+        _ = context.sourceManager.addFile(path: user, contents: Data(source.utf8))
+        try runToKIR(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let package = ["kotlinx", "coroutines", "sync"].map(context.interner.intern)
+        let links = [("__kkSemaphoreAvailablePermits", "__kk_semaphore_availablePermits"),
+                     ("__kkSemaphoreTryAcquire", "__kk_semaphore_tryAcquire")]
+        for (name, link) in links {
+            let symbol = try #require(sema.symbols.lookup(fqName: package + [context.interner.intern(name)]))
+            #expect(sema.symbols.externalLinkName(for: symbol) == link)
+        }
+        let property = try #require(sema.symbols.lookup(fqName: package + [context.interner.intern("availablePermits")]))
+        #expect(sema.symbols.extensionPropertyReceiverType(for: property) != nil)
+        let method = try #require(sema.symbols.lookup(fqName: package + [context.interner.intern("tryAcquire")]))
+        #expect(sema.symbols.functionSignature(for: method)?.receiverType != nil)
+        let owner = package + [context.interner.intern("Semaphore")]
+        for name in ["availablePermits", "tryAcquire"] {
+            #expect(sema.symbols.lookupAll(fqName: owner + [context.interner.intern(name)]).isEmpty)
         }
     }
 }

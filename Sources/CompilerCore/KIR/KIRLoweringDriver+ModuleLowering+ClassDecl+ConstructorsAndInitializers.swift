@@ -1313,7 +1313,8 @@ extension KIRLoweringDriver {
             sema: sema,
             arena: arena,
             interner: interner,
-            instructions: &body.instructions
+            instructions: &body.instructions,
+            registrationMemo: ctx.reflectionRegistrationMemo
         )
 
         let ctorNameInterned = interner.intern("<init>")
@@ -1485,7 +1486,8 @@ extension KIRLoweringDriver {
                 sema: sema,
                 arena: arena,
                 interner: interner,
-                instructions: &body.instructions
+                instructions: &body.instructions,
+                registrationMemo: ctx.reflectionRegistrationMemo
             )
         }
 
@@ -1701,7 +1703,8 @@ extension KIRLoweringDriver {
                             sema: sema,
                             arena: arena,
                             interner: interner,
-                            instructions: &body.instructions
+                            instructions: &body.instructions,
+                            registrationMemo: ctx.reflectionRegistrationMemo
                         )
                         memberCallableMetadataRegistered = true
                     }
@@ -1723,7 +1726,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(returnTypeKType, on: kfunctionResult, interner: interner, body: &body)
                 }
@@ -1848,7 +1852,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                 }
                 emitCallableVisibility(
@@ -1861,7 +1866,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(propReturnTypeKType, on: kpropResult, interner: interner, body: &body)
                 }

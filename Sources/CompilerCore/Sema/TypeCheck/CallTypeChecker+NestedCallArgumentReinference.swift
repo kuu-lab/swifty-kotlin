@@ -2,6 +2,7 @@ struct CandidateSpecificNestedCallArgumentTypes {
     let argumentTypesByCandidate: [SymbolID: [Int: TypeID]]
     let expectedTypesByCandidate: [SymbolID: [Int: TypeID]]
     let inapplicableCandidates: Set<SymbolID>
+    let deferredNominalExpectedTypesByCandidate: [SymbolID: [Int: TypeID]]
 }
 
 extension CallTypeChecker {
@@ -213,9 +214,22 @@ extension CallTypeChecker {
             guard let range = ctx.ast.arena.exprRange(args[index].expr) else { return false }
             return provisionalErrorRanges.contains(where: range.contains)
         })
+        // Even an unresolved generic result can prove its nominal family.
+        // Only use a uniquely identified nested declaration: conflicting
+        // contextual expectations must not choose an arbitrary nested callee.
+        var nominalNestedResults: [Int: SymbolID] = [:]
+        for index in erroneousNestedArgumentIndices.sorted() {
+            if let evidence = partiallyInferredNestedCallType(
+                args[index].expr, ctx: ctx, requireUniqueCandidate: true
+            ), !evidence.unboundTypeVarBySymbol.isEmpty,
+               let nominal = resolveClassType(evidence.type, sema: ctx.sema) {
+                nominalNestedResults[index] = nominal.classSymbol
+            }
+        }
         var expectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         var erasedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         var inapplicableCandidates: Set<SymbolID> = []
+        var familyFilteredArgumentIndices: Set<Int> = []
         for candidate in candidates {
             guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
                 return nil
@@ -299,6 +313,19 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
+                if let resultNominal = nominalNestedResults[index],
+                   let rawParameterType, ctx.sema.types.makeNonNullable(rawParameterType) != ctx.sema.types.anyType,
+                   let parameterNominal = resolveClassType(rawParameterType, sema: ctx.sema),
+                   resultNominal != parameterNominal.classSymbol,
+                   !ctx.sema.types.isNominalSubtypeSymbol(resultNominal, of: parameterNominal.classSymbol)
+                {
+                    // No substitution of the nested call's type arguments
+                    // can turn this nominal result into an unrelated family.
+                    // Do not let the later erased-probe recovery keep it viable.
+                    familyFilteredArgumentIndices.insert(index)
+                    candidateCannotMapArgument = true
+                    break
+                }
                 // First-pass contextual hints can still contain the
                 // candidate's uninferred variables. If that attempt emitted
                 // an error, prefer the selected candidate's actual parameter
@@ -477,6 +504,7 @@ extension CallTypeChecker {
         }
 
         var argumentTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
+        var deferredNominalExpectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         for candidate in candidates where !inapplicableCandidates.contains(candidate) {
             guard let candidateExpectedTypes = expectedTypesByCandidate[candidate] else {
                 return nil
@@ -489,6 +517,14 @@ extension CallTypeChecker {
                         continue
                     }
                     return nil
+                }
+                // A family-filtered argument may still require the selected
+                // outer declaration's solved type arguments rather than this
+                // provisional star-erased contextual hint.
+                if familyFilteredArgumentIndices.contains(index),
+                   erasedExpectedIndicesByCandidate[candidate]?.contains(index) == true
+                {
+                    deferredNominalExpectedTypesByCandidate[candidate, default: [:]][index] = expectedType
                 }
                 // Remove the first-pass errors before measuring this
                 // candidate: diagnostic deduplication otherwise hides an
@@ -557,8 +593,47 @@ extension CallTypeChecker {
         return CandidateSpecificNestedCallArgumentTypes(
             argumentTypesByCandidate: argumentTypesByCandidate,
             expectedTypesByCandidate: expectedTypesByCandidate,
-            inapplicableCandidates: inapplicableCandidates
+            inapplicableCandidates: inapplicableCandidates,
+            deferredNominalExpectedTypesByCandidate: deferredNominalExpectedTypesByCandidate
         )
+    }
+
+    /// Complete contextual expectations for a uniquely shaped nested argument
+    /// from the already selected ordinary overload. An erased speculative
+    /// failure must not leave an error-typed/unbound expression after the
+    /// outer call succeeds. Reuse the resolver's actual substitution, not a
+    /// separate inferred solution.
+    func selectedNestedCallExpectedTypes(
+        _ evidence: CandidateSpecificNestedCallArgumentTypes?,
+        resolved: ResolvedCall,
+        args: [CallArgument],
+        ctx: TypeInferenceContext
+    ) -> [Int: TypeID] {
+        guard let chosen = resolved.chosenCallee else { return [:] }
+        var expectedTypes = evidence?.expectedTypesByCandidate[chosen] ?? [:]
+        guard let deferred = evidence?.deferredNominalExpectedTypesByCandidate[chosen],
+              let signature = ctx.sema.symbols.functionSignature(for: chosen)
+        else { return expectedTypes }
+        let variables = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        for (index, provisionalType) in deferred {
+            // If context remains unavailable, recheck the original failed
+            // erased hint so that its diagnostic cannot be silently discarded.
+            expectedTypes[index] = provisionalType
+            guard args.indices.contains(index),
+                  let parameterIndex = resolved.parameterMapping[index],
+                  let raw = contextualCallArgumentType(
+                      args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                  )
+            else { continue }
+            let specialized = ctx.sema.types.substituteTypeParameters(
+                in: raw, substitution: resolved.substitutedTypeArguments, typeVarBySymbol: variables
+            )
+            guard !typeContainsErrorType(specialized, sema: ctx.sema),
+                  !ctx.resolver.containsTypeVariable(specialized, typeVarBySymbol: variables, typeSystem: ctx.sema.types)
+            else { continue }
+            expectedTypes[index] = specialized
+        }
+        return expectedTypes
     }
 
     /// First-pass errors are owned by the selected candidate's recheck,
@@ -795,11 +870,12 @@ extension CallTypeChecker {
 
     func partiallyInferredNestedCallType(
         _ expr: ExprID,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        requireUniqueCandidate: Bool = false
     ) -> (type: TypeID, unboundTypeVarBySymbol: [SymbolID: TypeVarID])? {
         let sema = ctx.sema
         let ast = ctx.ast
-        guard case let .call(calleeID, _, nestedArgs, _) = ast.arena.expr(expr),
+        guard case let .call(calleeID, _, nestedArgs, range) = ast.arena.expr(expr),
               case let .nameRef(calleeName, _) = ast.arena.expr(calleeID)
         else {
             return nil
@@ -822,6 +898,28 @@ extension CallTypeChecker {
             nestedCandidates += ctx.filterByVisibility(
                 sema.symbols.lookupAll(fqName: symbol.fqName + [initName])
             ).visible
+        }
+        if requireUniqueCandidate {
+            // A callable value, receiver-dependent declaration, or multiple
+            // viable lexical candidates do not supply unique shape evidence.
+            guard ctx.filterByVisibility(nameMatches).visible.allSatisfy({ symbolID in
+                guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+                return symbol.kind == .function || symbol.kind == .constructor
+                    || symbol.kind == .class || symbol.kind == .enumClass
+            }) else { return nil }
+            let mapped = Set(nestedCandidates.filter { candidate in
+                guard !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                      !ctx.isCandidateBlockedByDslMarker(candidate),
+                      let signature = sema.symbols.functionSignature(for: candidate)
+                else { return false }
+                return parameterMappingForCallArguments(
+                    nestedArgs, in: signature, callRange: range, ctx: ctx
+                ) != nil
+            })
+            guard mapped.count == 1, let unique = mapped.first,
+                  sema.symbols.functionSignature(for: unique)?.receiverType == nil
+            else { return nil }
+            nestedCandidates = [unique]
         }
         for candidate in nestedCandidates {
             guard let signature = sema.symbols.functionSignature(for: candidate),

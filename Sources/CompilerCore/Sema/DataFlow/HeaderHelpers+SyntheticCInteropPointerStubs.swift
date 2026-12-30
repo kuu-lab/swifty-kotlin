@@ -3,7 +3,7 @@ extension DataFlowSemaPhase {
     /// with old native libraries. Run after headers/imports so a source
     /// declaration suppresses only its matching fallback.
     func registerMissingCInteropPointerFallbacks(
-        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner, sourceManager: SourceManager
     ) {
         let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
         registerMissingCInteropSizeOfFallback(
@@ -16,6 +16,10 @@ extension DataFlowSemaPhase {
               let pointed = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointed")])
         else { return }
         let pointedType = types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
+        registerMissingCInteropReinterpretFallback(
+            owner: pointer, pointedType: pointedType, symbols: symbols, types: types,
+            interner: interner, sourceManager: sourceManager
+        )
         let getFQName = cinteropPkg + [interner.intern("get")]
         let existing = symbols.lookupAll(fqName: getFQName)
         for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
@@ -132,6 +136,76 @@ extension DataFlowSemaPhase {
         )
     }
 
+    // A reified nominal member carries both its class binder and its distinct
+    // method binder. Match the linked source/imported signature after headers
+    // rather than decorating an ordinary declaration with bootstrap flags.
+    private func registerMissingCInteropReinterpretFallback(
+        owner: SymbolID, pointedType: TypeID, symbols: SymbolTable, types: TypeSystem,
+        interner: StringInterner, sourceManager: SourceManager
+    ) {
+        guard let ownerInfo = symbols.symbol(owner),
+              let element = types.nominalTypeParameterSymbols(for: owner).first
+        else { return }
+        let fqName = ownerInfo.fqName + [interner.intern("reinterpret")]
+        if symbols.deferWorkUntilImportedMemberMaterializes(at: fqName, work: { [self] in
+            registerMissingCInteropReinterpretFallback(
+                owner: owner, pointedType: pointedType, symbols: symbols, types: types,
+                interner: interner, sourceManager: sourceManager
+            )
+        }) { return }
+
+        let elementType = types.make(.typeParam(TypeParamType(symbol: element, nullability: .nonNull)))
+        let receiver = types.make(.classType(ClassType(
+            classSymbol: owner, args: [.invariant(elementType)], nullability: .nonNull
+        )))
+        let link = "kk_cpointer_reinterpret"
+        if symbols.lookupAll(fqName: fqName).contains(where: { candidate in
+            guard let declaration = symbols.symbol(candidate),
+                  declaration.kind == .function, declaration.visibility == .public,
+                  symbols.parentSymbol(for: candidate) == owner,
+                  (symbols.isImportedStdlibSymbol(candidate) ||
+                    (!declaration.flags.contains(.importedLibrary) &&
+                        declaration.declSite.map {
+                            sourceManager.hasBundledDeclarationAuthority(for: $0.start.file)
+                        } == true)),
+                  symbols.externalLinkName(for: candidate) == link,
+                  let signature = symbols.functionSignature(for: candidate),
+                  signature.receiverType == receiver, signature.parameterTypes.isEmpty,
+                  signature.typeParameterSymbols.count == 2,
+                  signature.typeParameterSymbols.first == element,
+                  signature.classTypeParameterCount == 1,
+                  signature.reifiedTypeParameterIndices == [1],
+                  signature.typeParameterUpperBoundsList == [[pointedType], [pointedType]],
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                  !signature.isSuspend, !signature.canThrow
+            else { return false }
+            let resultParameter = types.make(.typeParam(TypeParamType(
+                symbol: signature.typeParameterSymbols[1], nullability: .nonNull
+            )))
+            return signature.returnType == types.make(.classType(ClassType(
+                classSymbol: owner, args: [.invariant(resultParameter)], nullability: .nonNull
+            )))
+        }) { return }
+
+        let name = interner.intern("R")
+        let parameter = symbols.define(
+            kind: .typeParameter, name: name, fqName: fqName + [name],
+            declSite: nil, visibility: .private, flags: [.synthetic, .reifiedTypeParameter]
+        )
+        symbols.setTypeParameterUpperBounds([pointedType], for: parameter)
+        let resultParameter = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(
+            classSymbol: owner, args: [.invariant(resultParameter)], nullability: .nonNull
+        )))
+        registerSyntheticNativeMemberFunction(
+            named: "reinterpret", ownerSymbol: owner, receiverType: receiver,
+            parameters: [], returnType: result, typeParameterSymbols: [element, parameter],
+            typeParameterUpperBoundsList: [[pointedType], [pointedType]], classTypeParameterCount: 1,
+            reifiedTypeParameterIndices: [1], externalLinkName: link,
+            symbols: symbols, interner: interner
+        )
+    }
+
     /// The ordinary linked NativePtr member owns this conversion when its
     /// header or imported signature exists. Preserve older/bare handle support.
     private func registerMissingCInteropNativePtrToLongFallback(
@@ -174,6 +248,11 @@ extension DataFlowSemaPhase {
                   let signature = symbols.functionSignature(for: candidate),
                   signature.parameterTypes.isEmpty, signature.returnType == types.longType,
                   signature.typeParameterSymbols.count == 1,
+                  signature.classTypeParameterCount == 0,
+                  signature.typeParameterUpperBoundsList == [[cPointedType]],
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                  signature.reifiedTypeParameterIndices.isEmpty,
+                  !signature.isSuspend, !signature.canThrow,
                   let parameter = signature.typeParameterSymbols.first,
                   let receiver = signature.receiverType,
                   case let .classType(receiverClass) = types.kind(of: receiver),
@@ -184,6 +263,7 @@ extension DataFlowSemaPhase {
                   case let .typeParam(receiverParameter) = types.kind(of: element)
             else { return false }
             return receiverParameter.symbol == parameter
+                && receiverParameter.nullability == .nonNull && receiverParameter.capture == nil
         }) { return }
         let pointerToLongFunctionName = interner.intern("toLong")
         let pointerToLongFunctionFQName = cinteropPkg + [pointerToLongFunctionName]
@@ -255,11 +335,6 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
         }
-        let cPointerGenericType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(cPointerElementType)],
-            nullability: .nonNull
-        )))
         let cPointerStarType = types.make(.classType(ClassType(
             classSymbol: cPointerSymbol,
             args: [.star],
@@ -286,44 +361,6 @@ extension DataFlowSemaPhase {
                 symbols: symbols, interner: interner
             )
         }
-        let reinterpretRName = interner.intern("R")
-        let reinterpretFunctionFQName = cinteropPkg + [interner.intern("CPointer"), interner.intern("reinterpret")]
-        let reinterpretRSymbol: SymbolID = if let existing = symbols.lookup(fqName: reinterpretFunctionFQName + [reinterpretRName]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: reinterpretRName,
-                fqName: reinterpretFunctionFQName + [reinterpretRName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.setTypeParameterUpperBounds([cPointedType], for: reinterpretRSymbol)
-        let reinterpretRType = types.make(.typeParam(TypeParamType(
-            symbol: reinterpretRSymbol,
-            nullability: .nonNull
-        )))
-        let reinterpretReturnType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(reinterpretRType)],
-            nullability: .nonNull
-        )))
-        registerSyntheticNativeMemberFunction(
-            named: "reinterpret",
-            ownerSymbol: cPointerSymbol,
-            receiverType: cPointerGenericType,
-            parameters: [],
-            returnType: reinterpretReturnType,
-            typeParameterSymbols: types.nominalTypeParameterSymbols(for: cPointerSymbol) + [reinterpretRSymbol],
-            typeParameterUpperBoundsList: [[cPointedType], [cPointedType]],
-            classTypeParameterCount: 1,
-            reifiedTypeParameterIndices: [1],
-            externalLinkName: "kk_cpointer_reinterpret",
-            symbols: symbols,
-            interner: interner
-        )
 
         // Match the authored alias spelling in the source index and the
         // expanded ByteVarOf<Byte> receiver in imported metadata.

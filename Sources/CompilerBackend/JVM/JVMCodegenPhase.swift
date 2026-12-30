@@ -42,14 +42,11 @@ final class JVMCodegenPhase: CompilerPhase {
                 )
                 try archive.write(to: output, options: .atomic)
             case .jvmClass:
-                for (name, bytes) in [(program.internalClassName + ".class", classFile)] + classes {
-                    let classURL = output.appendingPathComponent(name)
-                    try FileManager.default.createDirectory(at: classURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try bytes.write(to: classURL, options: .atomic)
+                for (name, bytes) in [(program.internalClassName + ".class", classFile)] + classes + [(modulePath, module)] {
+                    let fileURL = output.appendingPathComponent(name)
+                    try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try bytes.write(to: fileURL, options: .atomic)
                 }
-                let moduleURL = output.appendingPathComponent(modulePath)
-                try FileManager.default.createDirectory(at: moduleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try module.write(to: moduleURL, options: .atomic)
             case .dex, .apk:
                 // Classpath stubs (<kswiftk-jvm-import>) are compile-time
                 // contracts for Sema only. Dexing them would shadow the real
