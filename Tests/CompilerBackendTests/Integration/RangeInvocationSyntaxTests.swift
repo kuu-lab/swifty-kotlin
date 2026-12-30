@@ -122,3 +122,127 @@ struct RangeInvocationSyntaxTests {
         }
     }
 }
+
+
+@Suite
+struct FloatingRangeInterfaceOwnershipTests {
+    @Test(arguments: ["bare", "factorySource", "factoryArtifact", "canonicalSource", "canonicalArtifact"])
+    func floatingRangeLookupRequiresAnActualInterface(mode: String) throws {
+        let imported = mode.hasSuffix("Artifact")
+        let factory = mode.hasPrefix("factory")
+        let canonical = mode.hasPrefix("canonical")
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("FloatingRangeOwners.kklib")
+        let providerPath = "/virtual/floating-range-owner.kt"
+        let factories = """
+            package kotlin.ranges
+            fun ClosedFloatingPointRange(): String = "closed"
+            fun OpenEndRange(): String = "open"
+            """
+        let provider = canonical ? factories + """
+
+            interface ClosedFloatingPointRange<T> { operator fun contains(value: T): Boolean }
+            interface OpenEndRange<T> { operator fun contains(value: T): Boolean }
+            """ : (factory ? factories : nil)
+        if imported {
+            let declaration = try #require(provider)
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "FloatingRangeOwners", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(declaration.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        let path = "/virtual/floating-range-consumer.kt"
+        let directives = canonical ? """
+            package client
+            import kotlin.ranges.ClosedFloatingPointRange
+            import kotlin.ranges.OpenEndRange
+            """ : "package client"
+        let literalCalls = """
+
+            fun closed(): Boolean = (1.0..3.0).contains(2.0)
+            fun open(): Boolean = (1.0..<3.0).contains(2.0)
+            fun inClosed(): Boolean = 2.0 in (1.0..3.0)
+            fun inOpen(): Boolean = 2.0 in (1.0..<3.0)
+            """
+        let ordinaryCalls = """
+
+            fun ordinary(): String = kotlin.ranges.ClosedFloatingPointRange()
+            fun ordinaryOpen(): String = kotlin.ranges.OpenEndRange()
+            """
+        let declaredCalls = """
+
+            fun direct(r: ClosedFloatingPointRange<Double>): Boolean = r.contains(2.0)
+            fun safe(r: ClosedFloatingPointRange<Double>?): Boolean? = r?.contains(2.0)
+            fun directOpen(r: OpenEndRange<Double>): Boolean = r.contains(2.0)
+            fun safeOpen(r: OpenEndRange<Double>?): Boolean? = r?.contains(2.0)
+            """
+        let source = directives + literalCalls + ((factory || canonical) ? ordinaryCalls : "")
+            + (canonical ? declaredCalls : "")
+        let inputs = provider != nil && !imported ? [providerPath, path] : [path]
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: inputs,
+            searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        if let provider, !imported {
+            _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let names = KnownCompilerNames(interner: interner)
+        let driver = TypeCheckDriver(ast: ast, sema: sema, compilationContext: ctx,
+            sourceManager: ctx.sourceManager, solver: ConstraintSolver(), resolver: OverloadResolver(),
+            dataFlow: DataFlowAnalyzer(), interner: interner, diagnostics: ctx.diagnostics)
+        let fqs = [names.kotlinRangesClosedFloatingPointRangeFQName, names.kotlinRangesOpenEndRangeFQName]
+        if factory || canonical {
+            for fq in fqs {
+                let callable = try #require(sema.symbols.lookupAll(fqName: fq).first {
+                    sema.symbols.symbol($0)?.kind == .function
+                })
+                #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == callable }.count == 1)
+            }
+        }
+        var literalCount = 0
+        var membershipCount = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            if sema.bindings.isFloatingPointRangeExpr(id) {
+                let lookup = driver.callChecker.floatingPointRangeArgumentType(id,
+                    ast: ast, sema: sema, interner: interner)
+                if canonical {
+                    let fq = fqs[sema.bindings.isOpenFloatingPointRangeExpr(id) ? 1 : 0]
+                    let owner = try #require(sema.symbols.lookupNominal(fqName: fq))
+                    #expect(sema.symbols.symbol(owner)?.kind == .interface)
+                    let expected = sema.types.make(.classType(ClassType(classSymbol: owner,
+                        args: [.invariant(sema.types.doubleType)], nullability: .nonNull)))
+                    #expect(lookup == expected)
+                } else {
+                    #expect(lookup == nil)
+                }
+                literalCount += 1
+            }
+            let safe: Bool
+            switch expr {
+            case let .memberCall(_, name, _, _, _) where name == names.contains: safe = false
+            case let .safeMemberCall(_, name, _, _, _) where name == names.contains: safe = true
+            case .inExpr: safe = false
+            default: continue
+            }
+            #expect(sema.bindings.exprType(for: id) == (safe ? sema.types.makeNullable(sema.types.booleanType) : sema.types.booleanType))
+            if canonical {
+                let selected = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(selected.chosenCallee))
+                #expect(fqs.contains(Array(symbol.fqName.dropLast())))
+                #expect(sema.symbols.isSourceBackedSymbol(selected.chosenCallee))
+            }
+            membershipCount += 1
+        }
+        #expect(literalCount == 4)
+        #expect(membershipCount == (canonical ? 8 : 4))
+    }
+}

@@ -122,11 +122,17 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             val v2: String = typedMutableValues.minWith(textComparator(comparator))
             val v3: String = typedMutableValues.minWithOrNull(textComparator(comparator))
         }
-        fun contextualMutable(contextualMutableValues: MutableSet<Int>) {
-            val v0: Int = contextualMutableValues.maxWith { a, b -> a - b }
-            val v1: Int? = contextualMutableValues.maxWithOrNull { a, b -> a - b }
-            val v2: Int = contextualMutableValues.minWith { a, b -> a - b }
-            val v3: Int? = contextualMutableValues.minWithOrNull { a, b -> a - b }
+        fun contextualMutable(lexicalContextualMutableValues: MutableSet<Int>) {
+            val v0: String = lexicalContextualMutableValues.maxWith { a, b -> a.length - b.length }
+            val v1: String = lexicalContextualMutableValues.maxWithOrNull { a, b -> a.length - b.length }
+            val v2: String = lexicalContextualMutableValues.minWith { a, b -> a.length - b.length }
+            val v3: String = lexicalContextualMutableValues.minWithOrNull { a, b -> a.length - b.length }
+        }
+        fun contextualMutableTyped(typedContextualMutableValues: MutableSet<Int>) {
+            val v0: Int = typedContextualMutableValues.maxWith(Comparator<Int> { a, b -> a - b })
+            val v1: Int? = typedContextualMutableValues.maxWithOrNull(Comparator<Int> { a, b -> a - b })
+            val v2: Int = typedContextualMutableValues.minWith(Comparator<Int> { a, b -> a - b })
+            val v3: Int? = typedContextualMutableValues.minWithOrNull(Comparator<Int> { a, b -> a - b })
         }
         fun badMutableTypes(badMutableValues: MutableSet<Int>, comparator: Comparator<Double>) {
             badMutableValues.maxWith(doubleComparator(comparator))
@@ -220,10 +226,16 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             val v3: String = typedMutableCollectionValues.minOfWithOrNull(textComparator(comparator), selector)
         }
         fun contextualMutableCollection(contextualMutableValues: MutableCollection<Int>, selector: (Int) -> Int) {
-            val v0: Int = contextualMutableValues.minWith { a, b -> a - b }
-            val v1: Int? = contextualMutableValues.minWithOrNull { a, b -> a - b }
             val v2: Int = contextualMutableValues.minOfWith({ a: Int, b: Int -> a - b }, selector)
             val v3: Int? = contextualMutableValues.minOfWithOrNull({ a: Int, b: Int -> a - b }, selector)
+        }
+        fun contextualMutableCollectionLexical(lexicalContextualMutableValues: MutableCollection<Int>) {
+            val v0: String = lexicalContextualMutableValues.minWith { a, b -> a.length - b.length }
+            val v1: String = lexicalContextualMutableValues.minWithOrNull { a, b -> a.length - b.length }
+        }
+        fun contextualMutableCollectionTyped(typedContextualMutableValues: MutableCollection<Int>) {
+            val v0: Int = typedContextualMutableValues.minWith(Comparator<Int> { a, b -> a - b })
+            val v1: Int? = typedContextualMutableValues.minWithOrNull(Comparator<Int> { a, b -> a - b })
         }
         fun badMutableCollectionTypes(badMutableValues: MutableCollection<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
             badMutableValues.minWith(doubleComparator(comparator))
@@ -255,6 +267,8 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
         var targets: [String] = []
         var invalidRanges: [SourceRange] = []
         var contextualMutableCalls = 0
+        var lexicalContextualMutableCalls = 0
+        var typedContextualMutableCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
@@ -269,6 +283,29 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
                         && error.primaryRange.map { range.contains($0.start.offset) } == true
                 })
+                continue
+            }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ["lexicalContextualMutableValues", "typedContextualMutableValues"].contains(ctx.interner.resolve(receiverName)) {
+                let lexical = ctx.interner.resolve(receiverName) == "lexicalContextualMutableValues"
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                let expectedPackage = lexical ? ["probe"] : ["kotlin", "collections"]
+                #expect(symbol.fqName.map(ctx.interner.resolve) == expectedPackage + [ctx.interner.resolve(name)])
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+                if lexical {
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                    let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                    #expect(signature.receiverType == sema.bindings.exprType(for: receiver))
+                    lexicalContextualMutableCalls += 1
+                } else {
+                    let expected = ctx.interner.resolve(name).hasSuffix("OrNull")
+                        ? sema.types.makeNullable(sema.types.intType) : sema.types.intType
+                    #expect(sema.bindings.exprType(for: id) == expected)
+                    typedContextualMutableCalls += 1
+                }
                 continue
             }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
@@ -340,7 +377,9 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             "probe.minWithOrNull", "probe.minWithOrNull",
             "probe.minWithOrNull", "probe.minWithOrNull",
         ])
-        #expect(contextualMutableCalls == 12)
+        #expect(contextualMutableCalls == 6)
+        #expect(lexicalContextualMutableCalls == 6)
+        #expect(typedContextualMutableCalls == 6)
         #expect(invalidRanges.count == 32)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }

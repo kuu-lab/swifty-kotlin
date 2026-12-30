@@ -168,16 +168,8 @@ struct AnnotationRetentionMetadataTests {
 
 @Suite
 struct AnnotationMemberTypeValidationTests {
-    private func makeNoStdlibContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return context
-    }
-
     private func annotationDiagnostics(_ source: String) throws -> [Diagnostic] {
-        let context = makeNoStdlibContext(source)
+        let context = makeContextFromSource(source)
         try runSema(context)
         return context.diagnosticsWithCode("KSWIFTK-SEMA-0411")
     }
@@ -202,7 +194,7 @@ struct AnnotationMemberTypeValidationTests {
             val ints: IntArray
         )
         """
-        let context = makeNoStdlibContext("import kotlin.reflect.KClass\n" + source)
+        let context = makeContextFromSource("import kotlin.reflect.KClass\n" + source)
         try runSema(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-0411").isEmpty)

@@ -283,14 +283,7 @@ struct OverrideNothingTests {
         open class GenericParent<T> { open fun g(x: T) = 1 }
         class SpecializedChild : GenericParent<Int>() { override fun g(x: Int) = 2 }
         """
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
 
         let overrideNothingDiagnostics = ctx.diagnostics.diagnostics.filter {
@@ -318,14 +311,7 @@ struct OverrideNothingTests {
             override fun complete(affected: Node, failure: Any?) {}
         }
         """
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
 
         let overrideNothingDiagnostics = ctx.diagnostics.diagnostics.filter {
@@ -345,14 +331,7 @@ struct OverrideNothingTests {
 
         class PropertyChild { override val x = 3 }
         """
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
 
         let messages = ctx.diagnostics.diagnostics.filter {
@@ -379,14 +358,7 @@ struct OverrideNothingTests {
         class D { override val x = 3 }
         class E { protected override fun y() {} }
         """
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
 
         let positions = ctx.diagnostics.diagnostics.filter {
@@ -417,14 +389,7 @@ struct OverrideNothingTests {
             override fun hashCode() = 0
         }
         """
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
 
         let overrideNothingDiagnostics = ctx.diagnostics.diagnostics.filter {

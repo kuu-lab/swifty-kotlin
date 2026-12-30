@@ -119,11 +119,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     preconditionFailure("Lean destination HOF plan exceeded the typed bridge arity")
                 }
             }
-            if let destinationBoundSymbol = lookupStdlibSymbol(
-                "MutableCollection",
-                symbols: sema.symbols,
-                interner: interner
-            ) {
+            if let destinationBoundSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsMutableCollectionFQName) {
                 let destinationBound = sema.types.make(.classType(ClassType(
                     classSymbol: destinationBoundSymbol,
                     args: destinationBoundArguments,
@@ -210,7 +206,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         )))
                     }
                     if !isSequenceReceiver,
-                       let collectionSymbol = lookupStdlibSymbol("Collection", symbols: sema.symbols, interner: interner) {
+                       let collectionSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsCollectionFQName) {
                         let iterableType = sema.types.make(.classType(ClassType(
                             classSymbol: collectionSymbol,
                             args: [.invariant(destinationElementType)],
@@ -331,7 +327,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default:
                     sema.types.anyType
                 }
-                let reinferBoundType: TypeID? = if let mutableCollectionSymbol = lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner) {
+                let reinferBoundType: TypeID? = if let mutableCollectionSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsMutableCollectionFQName) {
                     sema.types.make(.classType(ClassType(
                         classSymbol: mutableCollectionSymbol,
                         args: [.in(deferredDestinationElementType)],
@@ -401,9 +397,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let expectedElementType = flattenedElementType == sema.types.anyType ? destinationElementType : flattenedElementType
                 let returnsSequence = receiverClassifier.isSequenceSubtypeType(rawLambdaReturnType)
                 let expectedReturnContainer: SymbolID? = if returnsSequence {
-                    lookupStdlibSymbol("Sequence", symbols: sema.symbols, interner: interner)
+                    lookupStdlibSymbol(knownNames.kotlinSequenceFQName)
                 } else if receiverClassifier.isIterableSubtypeType(rawLambdaReturnType) {
-                    lookupStdlibSymbol("Iterable", symbols: sema.symbols, interner: interner)
+                    lookupStdlibSymbol(knownNames.kotlinCollectionsIterableFQName)
                 } else {
                     nil
                 }
@@ -470,7 +466,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 nil
             }
             let requiredDestinationBound: TypeID? = requiredCollectionElement.flatMap { elementType in
-                lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner).map { mutableCollectionSymbol in
+                lookupStdlibSymbol(knownNames.kotlinCollectionsMutableCollectionFQName).map { mutableCollectionSymbol in
                     sema.types.make(.classType(ClassType(
                         classSymbol: mutableCollectionSymbol,
                         args: [.in(elementType)],

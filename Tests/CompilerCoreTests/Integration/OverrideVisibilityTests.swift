@@ -121,19 +121,9 @@ struct OverrideVisibilityComparisonTests {
         """,
     ]
 
-    private func diagnose(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            diagnostics = ctx.diagnostics.diagnostics
-        }
-        return diagnostics
-    }
-
     @Test(arguments: weakenCases)
     func testWeakenedOverrideVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.weakenCode
                 && $0.message.hasPrefix("cannot weaken access privilege")
@@ -142,7 +132,7 @@ struct OverrideVisibilityComparisonTests {
 
     @Test(arguments: changeCases)
     func testChangedOverrideVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.changeCode
                 && $0.message.hasPrefix("cannot change access privilege")
@@ -152,7 +142,7 @@ struct OverrideVisibilityComparisonTests {
     /// The member-level diagnostics name the member and its declaring
     /// supertype, matching kotlinc's message shape.
     @Test func testMemberVisibilityDiagnosticsMatchKotlincMessages() throws {
-        let weaken = try diagnose("""
+        let weaken = try semaDiagnosticsFromTemporarySource("""
         open class B { open fun f() = 0; open var w: Int = 0 }
         class C : B() {
             internal override fun f() = 1
@@ -168,7 +158,7 @@ struct OverrideVisibilityComparisonTests {
         #expect(weaken.contains { $0.code == Self.weakenCode
             && $0.message == "cannot weaken access privilege private for 'accessor' in 'B'." })
 
-        let change = try diagnose("""
+        let change = try semaDiagnosticsFromTemporarySource("""
         open class B { internal open fun f() = 0; protected open var w: Int = 0 }
         class C : B() {
             protected override fun f() = 1
@@ -187,7 +177,7 @@ struct OverrideVisibilityComparisonTests {
 
     @Test(arguments: acceptCases)
     func testLegalOverrideVisibilityIsAccepted(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(!diagnostics.contains {
             $0.code == Self.weakenCode || $0.code == Self.changeCode
         }, "unexpected override visibility diagnostic in \(diagnostics)")
@@ -271,7 +261,7 @@ struct OverrideVisibilityComparisonTests {
 
     @Test(arguments: implicitProtectedUseSiteCases)
     func testImplicitOverrideVisibilityIsEnforcedAtUseSites(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0041"
                 && $0.message.hasPrefix("Cannot access")
@@ -281,7 +271,7 @@ struct OverrideVisibilityComparisonTests {
 
     @Test(arguments: implicitVisibilityAcceptedCases)
     func testImplicitOverrideVisibilityAcceptsLegalAccesses(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(!diagnostics.contains { $0.severity == .error },
                 "expected no errors in \(diagnostics)")
     }
@@ -343,7 +333,7 @@ struct OverrideVisibilityComparisonTests {
         """,
     ])
     func testPrivateOverrideReportsIncompatibleModifierPair(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.pairCode
                 && $0.message == "modifier 'private' is incompatible with 'override'."
@@ -401,16 +391,6 @@ struct OverrideVisibilityComparisonTests {
     private static let getterMismatchCode = "KSWIFTK-SEMA-0476"
     private static let setterMismatchCode = "KSWIFTK-SEMA-0477"
 
-    private func diagnose(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            diagnostics = ctx.diagnostics.diagnostics
-        }
-        return diagnostics
-    }
-
     @Test(arguments: [
         // private property: every mismatched getter visibility is rejected.
         "private var x: Int = 0\n    public get() = field",
@@ -435,7 +415,7 @@ struct OverrideVisibilityComparisonTests {
             + "class C : B() {\n    override val x: Int\n        public get() = 1\n}",
     ])
     func testMismatchedGetterVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.getterMismatchCode
                 && $0.message == "getter visibility must be the same as property visibility."
@@ -458,7 +438,7 @@ struct OverrideVisibilityComparisonTests {
             + "class C : B() {\n    override var x: Int = 1\n        internal set\n}",
     ])
     func testMorePermissiveSetterVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.setterMismatchCode
                 && $0.message == "setter visibility cannot be more permissive than property visibility."
@@ -466,7 +446,7 @@ struct OverrideVisibilityComparisonTests {
     }
 
     @Test func testBothAccessorsReportTheirOwnDiagnostic() throws {
-        let diagnostics = try diagnose("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         private var x: Int = 0
             public get() = field
             public set(value) { field = value }
@@ -503,7 +483,7 @@ struct OverrideVisibilityComparisonTests {
             + "class C : B() {\n    override var x: Int = 1\n        internal set\n}",
     ])
     func testLegalAccessorVisibilityIsAccepted(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(!diagnostics.contains {
             $0.code == Self.getterMismatchCode || $0.code == Self.setterMismatchCode
         }, "unexpected accessor visibility diagnostic in \(diagnostics)")

@@ -91,6 +91,134 @@ struct RuntimeCalendarWallTimeArithmeticTests {
 
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeCalendarWeekdayMaximumTests {
+    @Test func pendingWeekWritesUseCivilFieldsUntilMaterialized() {
+        let cases: [(String, [(Int, Int)], [Int])] = [
+            ("woy-dow-dom", [(3, 8), (7, 4), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("woy-dow-get-dom", [(3, 8), (7, 4), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
+            ("woy-dom", [(3, 8), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("standalone-dow-dom", [(7, 2), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("wom-dow-dom", [(4, 3), (7, 6), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("ordinal-dow-dom", [(8, 2), (7, 4), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("month-before-week-dom", [(2, 8), (3, 8), (7, 4), (5, 20)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("year-before-week-dom", [(1, 2025), (3, 8), (7, 4), (5, 20)], [1750426062000, 2025, 5, 20, 25, 3, 6, 3, 13]),
+            ("month-after-week-dom", [(3, 8), (7, 4), (2, 8), (5, 20)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("year-after-week-dom", [(3, 8), (7, 4), (1, 2025), (5, 20)], [1750426062000, 2025, 5, 20, 25, 3, 6, 3, 13]),
+            ("month-year-after-week-dom", [(3, 8), (7, 4), (2, 8), (1, 2025), (5, 20)], [1758374862000, 2025, 8, 20, 38, 3, 7, 3, 13]),
+            ("week-dom-dom", [(3, 8), (7, 4), (5, 20), (5, 22)], [1719062862000, 2024, 5, 22, 25, 4, 7, 4, 13]),
+            ("week-dom-week", [(3, 8), (7, 4), (5, 20), (3, 12)], [1710941262000, 2024, 2, 20, 12, 4, 4, 3, 13]),
+            ("week-dom-get-week", [(3, 8), (7, 4), (5, 20), (-1, 0), (3, 12)], [1711027662000, 2024, 2, 21, 12, 4, 5, 3, 13]),
+            ("hour-after-week-dom", [(3, 8), (7, 4), (11, 5), (5, 20)], [1718861262000, 2024, 5, 20, 25, 4, 5, 3, 5]),
+            ("explicit-dom-year-week-dom", [(5, 4), (1, 2025), (3, 8), (5, 20)], [1750426062000, 2025, 5, 20, 25, 3, 6, 3, 13]),
+            ("week-year-roll-dom", [(3, 54), (7, 2), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-year-roll-get-dom", [(3, 54), (7, 2), (-1, 0), (5, 20)], [1737379662000, 2025, 0, 20, 4, 4, 2, 3, 13]),
+            ("woy-wom-dow", [(3, 8), (4, 3), (7, 6)], [1718371662000, 2024, 5, 14, 24, 3, 6, 2, 13]),
+            ("woy-ordinal-dow", [(3, 8), (8, 2), (7, 4)], [1718198862000, 2024, 5, 12, 24, 3, 4, 2, 13]),
+            ("woy-wom-dow-dom", [(3, 8), (4, 3), (7, 6), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("wom-overflow-dow", [(4, 8), (7, 2)], [1721050062000, 2024, 6, 15, 29, 3, 2, 3, 13]),
+            ("wom-overflow-dow-dom", [(4, 8), (7, 2), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("ordinal-overflow-dow", [(8, 8), (7, 2)], [1721654862000, 2024, 6, 22, 30, 4, 2, 4, 13]),
+            ("weekday-year-roll", [(3, 54), (7, 2)], [1736170062000, 2025, 0, 6, 2, 2, 2, 1, 13]),
+            ("week-dom-overflow-dom", [(3, 8), (7, 4), (5, 45), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-doy-dom", [(3, 54), (7, 2), (6, 60), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-zone-preserve", [(3, 8), (7, 4), (11, 5), (5, 20)], [1718861262000, 2024, 5, 20, 25, 4, 5, 3, 5]),
+            ("dom-week-wom", [(5, 4), (3, 8), (4, 3), (7, 6)], [1718371662000, 2024, 5, 14, 24, 3, 6, 2, 13]),
+        ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    @Test func pendingWeekDayOfYearOverridesUseCivilYear() {
+        let cases: [(String, [(Int, Int)], [Int])] = [
+            ("week-roll-doy", [(3, 54), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-read-doy", [(3, 54), (7, 2), (-1, 0), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("plain-doy", [(6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("year-doy", [(1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("year-week-roll-doy", [(1, 2025), (3, 54), (7, 2), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-year-doy", [(3, 54), (7, 2), (1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-month-doy", [(3, 54), (7, 2), (2, 8), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-wom-doy", [(3, 54), (7, 2), (4, 3), (7, 6), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-doy", [(3, 54), (7, 2), (6, 400), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-dom", [(3, 54), (7, 2), (6, 60), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-roll-doy-read-dom", [(3, 54), (7, 2), (6, 60), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
+            ("week-roll-doy-week", [(3, 54), (7, 2), (6, 60), (3, 12)], [1710768462000, 2024, 2, 18, 12, 4, 2, 3, 13]),
+            ("week-roll-doy-overflow", [(3, 54), (7, 2), (6, 400)], [1738589262000, 2025, 1, 3, 6, 2, 2, 1, 13]),
+            ("week-roll-doy-zero", [(3, 54), (7, 2), (6, 0)], [1704029262000, 2023, 11, 31, 1, 6, 1, 5, 13]),
+            ("week-underflow-doy", [(3, 0), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-underflow-read-doy", [(3, 0), (7, 2), (-1, 0), (6, 60)], [1677677262000, 2023, 2, 1, 9, 1, 4, 1, 13]),
+            ("wom-overflow-doy", [(4, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("ordinal-overflow-doy", [(8, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("weekday-alone-doy", [(7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-hour-doy", [(3, 54), (7, 2), (11, 5), (6, 60)], [1709184462000, 2024, 1, 29, 9, 5, 5, 5, 5]),
+        ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    private func expectCalendarFieldWrites(_ cases: [(String, [(Int, Int)], [Int])]) {
+        let previousLocale = __kk_locale_get_default()
+        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
+        defer { __kk_locale_set_default(previousLocale) }
+        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
+        // Pinned Kotlin/JVM 2.4.20 GregorianCalendar, UTC/en-US.
+        // -1 is a read which materializes the pending fields before following writes.
+        for (name, writes, expected) in cases {
+            let calendar = __kk_calendar_create_fields(zone, 2024, 5, 15, 13, 27, 42)
+            for (field, value) in writes {
+                if field == -1 { _ = __kk_calendar_get_time_in_millis(calendar) }
+                else { __kk_calendar_set_field(calendar, field, value) }
+            }
+            let actual = [__kk_calendar_get_time_in_millis(calendar)] + [1, 2, 5, 3, 4, 7, 8, 11].map {
+                __kk_calendar_get_field(calendar, $0)
+            }
+            #expect(actual == expected, "\(name)")
+        }
+    }
+
+    @Test func consecutiveWeekFieldsPreserveGroupAndWeekday() {
+        let previousLocale = __kk_locale_get_default()
+        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
+        defer { __kk_locale_set_default(previousLocale) }
+        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
+        let cases: [([(Int, Int)], [Int])] = [
+            ([(3, 10), (7, 2)], [1_709_558_862_000, 2024, 2, 4, 10, 2, 2, 1]),
+            ([(4, 3), (7, 6)], [1_718_371_662_000, 2024, 5, 14, 24, 3, 6, 2]),
+            ([(8, 2), (7, 4)], [1_718_198_862_000, 2024, 5, 12, 24, 3, 4, 2]),
+            ([(7, 2)], [1_718_026_062_000, 2024, 5, 10, 24, 3, 2, 2]),
+            ([(3, 52), (7, 7), (3, 1)], [1_704_547_662_000, 2024, 0, 6, 1, 1, 7, 1]),
+            ([(4, 1), (8, 3), (7, 2)], [1_718_630_862_000, 2024, 5, 17, 25, 4, 2, 3]),
+            ([(8, 3), (3, 7), (7, 4)], [1_707_917_262_000, 2024, 1, 14, 7, 3, 4, 2]),
+        ]
+        func values(_ calendar: Int) -> [Int] {
+            [__kk_calendar_get_time_in_millis(calendar)] + [1, 2, 5, 3, 4, 7, 8].map {
+                __kk_calendar_get_field(calendar, $0)
+            }
+        }
+        // Kotlin/JVM 2.4.20 GregorianCalendar UTC/en-US oracle, no reads between writes.
+        for (writes, expected) in cases {
+            let calendar = __kk_calendar_create_fields(zone, 2024, 5, 15, 13, 27, 42)
+            for (field, value) in writes { __kk_calendar_set_field(calendar, field, value) }
+            #expect(values(calendar) == expected)
+        }
+        let calendar = __kk_calendar_create_fields(zone, 2024, 5, 15, 13, 27, 42)
+        __kk_calendar_set_week_date(calendar, 2025, 1, 2)
+        #expect(values(calendar) == [1_735_565_262_000, 2024, 11, 30, 1, 5, 2, 5])
+    }
+
+    @Test func missingWeekSnapshotKeepsOriginalComponentFallback() {
+        var nativeCalendar = Foundation.Calendar(identifier: .gregorian)
+        nativeCalendar.locale = Locale(identifier: "en_US")
+        nativeCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let cases: [(Int, Int, Int)] = [
+            (3, 10, 1_709_990_862_000), (4, 3, 1_718_458_062_000),
+            (8, 2, 1_717_853_262_000), (7, 2, 1_718_026_062_000),
+        ]
+        for (field, value, expected) in cases {
+            let box = RuntimeCalendarBox(calendar: nativeCalendar, date: Date(timeIntervalSince1970: 1_718_458_062))
+            #expect(box.weekSnapshot == nil)
+            let raw = registerRuntimeObject(box)
+            __kk_calendar_set_field(raw, field, value)
+            #expect(__kk_calendar_get_time_in_millis(raw) == expected)
+        }
+    }
+
     @Test
     func actualWeekdayOrdinalMaximumCountsTheCurrentWeekday() {
         let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))

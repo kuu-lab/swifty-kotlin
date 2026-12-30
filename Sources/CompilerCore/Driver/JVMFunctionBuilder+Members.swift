@@ -246,7 +246,7 @@ extension JVMFunctionBuilder {
                 }
                 // `const val` members (e.g. `LinearLayout.VERTICAL`) have no
                 // accessor method; bind them to their compile-time literal.
-                if let declaration = sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
+                if let declaration = program.declarationIDsBySymbol[symbol]?.first,
                    case let .propertyDecl(property) = arena.decl(declaration),
                    property.modifiers.contains(.const), let initial = property.initializer,
                    let annotationValue = try? program.annotationConstant(initial),
