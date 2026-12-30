@@ -47,4 +47,32 @@ import Testing
             }
         }
     }
+    @Test
+    func rigidGenericInputsDoNotMaskApplicableExtensions() throws {
+        let ctx = try semaContext(from: """
+        class Box<T> { fun select(x: Holder<T>): Unit {} }
+        class Holder<T>(val value: T)
+        fun <T> Box<T>.select(x: (T) -> Unit): Unit {}
+        fun <T> ref(box: Box<T>): ((T) -> Unit) -> Unit = box::select
+        fun <T> refMember(box: Box<T>): (Holder<T>) -> Unit = box::select
+        fun <T> refUnbound(): (Box<T>, (T) -> Unit) -> Unit = Box<T>::select
+        fun <T> refUnboundMember(): (Box<T>, Holder<T>) -> Unit = Box<T>::select
+        fun unique(value: Int) {}
+        fun <T> consume(block: (T) -> Unit) {}
+        fun infer() = consume(::unique)
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let references = ast.arena.exprs.indices.compactMap { index -> SymbolID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .callableRef = ast.arena.expr(id) else { return nil }
+            return sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                ?? sema.bindings.identifierSymbol(for: id)
+        }
+        #expect(references.count == 5)
+        #expect(references.compactMap { sema.symbols.symbol($0)?.fqName.map(ctx.interner.resolve) } == [
+            ["select"], ["Box", "select"], ["select"], ["Box", "select"], ["unique"],
+        ])
+    }
+
 }

@@ -662,6 +662,13 @@ enum LeanBundledPredeclareOwnerKind: UInt64 {
     case nominal = 2
 }
 
+/// An exact authored package and top-level declaration kind/name group.
+struct LeanBundledPredeclareNominalSelector: Equatable {
+    let packageFQName: [String]
+    let kind: LeanBundledPredeclareDeclKind
+    let names: [String]
+}
+
 /// One early-predeclare target: source files whose top-level nominals must own
 /// their symbols before synthetic stub registration builds signatures that name
 /// them (the normal collectAllHeaders pass reaches them too late).
@@ -669,7 +676,7 @@ struct LeanBundledPredeclareRowInput: Equatable {
     let packageFQName: [String]
     let kind: LeanBundledPredeclareRowKind
     let names: [String]
-    let paths: [String]
+    let authoredNominals: [LeanBundledPredeclareNominalSelector]
     /// Matching top-level owner names in ordinary bundled source, in query order.
     let ownerNominals: [String]
     let bundledStdlibOnly: Bool
@@ -685,7 +692,7 @@ struct LeanBundledPredeclareRowInput: Equatable {
         packageFQName: [String] = [],
         kind: LeanBundledPredeclareRowKind = .any,
         names: [String] = [],
-        paths: [String] = [],
+        authoredNominals: [LeanBundledPredeclareNominalSelector] = [],
         ownerNominals: [String] = [],
         bundledStdlibOnly: Bool = false,
         skipFileIfDefined: [String] = [],
@@ -696,7 +703,7 @@ struct LeanBundledPredeclareRowInput: Equatable {
         self.packageFQName = packageFQName
         self.kind = kind
         self.names = names
-        self.paths = paths
+        self.authoredNominals = authoredNominals
         self.ownerNominals = ownerNominals
         self.bundledStdlibOnly = bundledStdlibOnly
         self.skipFileIfDefined = skipFileIfDefined
@@ -713,7 +720,6 @@ struct LeanBundledPredeclareDeclInput: Equatable {
 
 struct LeanBundledPredeclareFileInput: Equatable {
     let packageFQName: [String]
-    let path: String
     let isBundledStdlib: Bool
     /// Shared Native/Wasm source injection, not the separately swept JVM catalog.
     let isBundledSource: Bool
@@ -765,16 +771,21 @@ extension LeanParser {
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
     ) -> [UInt8] {
-        // Version 2 layout: row records in table order, then file records in sorted-file order.
+        // Version 3 layout: row records in table order, then file records in sorted-file order.
         // Counts and string lengths are little-endian UInt32; strings are UTF-8 bytes.
         var bytes: [UInt8] = []
-        appendBundledPredeclareU32(&bytes, 2)
+        appendBundledPredeclareU32(&bytes, 3)
         appendBundledPredeclareU32(&bytes, rows.count)
         for row in rows {
             appendBundledPredeclareTextList(&bytes, row.packageFQName)
             bytes.append(row.kind.rawValue)
             appendBundledPredeclareTextList(&bytes, row.names)
-            appendBundledPredeclareTextList(&bytes, row.paths)
+            appendBundledPredeclareU32(&bytes, row.authoredNominals.count)
+            for selector in row.authoredNominals {
+                appendBundledPredeclareTextList(&bytes, selector.packageFQName)
+                bytes.append(selector.kind.rawValue)
+                appendBundledPredeclareTextList(&bytes, selector.names)
+            }
             appendBundledPredeclareTextList(&bytes, row.ownerNominals)
             bytes.append(row.bundledStdlibOnly ? 1 : 0)
             appendBundledPredeclareTextList(&bytes, row.skipFileIfDefined)
@@ -790,7 +801,6 @@ extension LeanParser {
         appendBundledPredeclareU32(&bytes, files.count)
         for file in files {
             appendBundledPredeclareTextList(&bytes, file.packageFQName)
-            appendBundledPredeclareText(&bytes, file.path)
             bytes.append(file.isBundledStdlib ? 1 : 0)
             bytes.append(file.isBundledSource ? 1 : 0)
             bytes.append(file.hasFileScope ? 1 : 0)
@@ -817,7 +827,7 @@ extension LeanParser {
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
     ) -> [LeanBundledPredeclareRowPlan]? {
-        guard words.count >= 2, words[0] == 2, words[1] == UInt64(rows.count) else { return nil }
+        guard words.count >= 2, words[0] == 3, words[1] == UInt64(rows.count) else { return nil }
         var cursor = 2
         var rowPlans: [LeanBundledPredeclareRowPlan] = []
         rowPlans.reserveCapacity(rows.count)

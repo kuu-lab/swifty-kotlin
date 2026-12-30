@@ -5,7 +5,8 @@ extension KIRLoweringDriver {
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction],
-        registerClassMetadata: Bool = true
+        registerClassMetadata: Bool = true,
+        registrationMemo: ReflectionRegistrationMemo? = nil
     ) -> KIRExprID {
         let intType = sema.types.intType
         let stringType = sema.types.stringType
@@ -209,7 +210,8 @@ extension KIRLoweringDriver {
                     sema: sema,
                     arena: arena,
                     interner: interner,
-                    instructions: &instructions
+                    instructions: &instructions,
+                    memo: registrationMemo
                 )
             }
 

@@ -936,6 +936,15 @@ private func throwableMessageGetterBridgeSymbol(
     return bridgeSymbol
 }
 
+extension SymbolTable {
+    package func runtimeDispatchRootSpec(for method: SymbolID) -> RuntimeABIFunctionSpec? {
+        guard let linkName = externalLinkName(for: method), linkName.hasPrefix("__kk_") else {
+            return nil
+        }
+        return RuntimeABISpec.byName[linkName]
+    }
+}
+
 public extension SymbolTable {
     /// by KIR vtable registration and the backend's virtual-call ABI choice,
     /// which must agree that this slot uses the raw String? handle ABI.
@@ -1064,12 +1073,7 @@ func itableBridgeSymbolForMethod(
     // Let the evaluation continue in that case; `needsBridge` still returns
     // the implementation untouched when no ABI adaptation is required
     // (KUU-3860).
-    let interfaceRuntimeSpec: RuntimeABIFunctionSpec? = {
-        guard let linkName = sema.symbols.externalLinkName(for: interfaceMethod),
-              linkName.hasPrefix("__kk_")
-        else { return nil }
-        return RuntimeABISpec.byName[linkName]
-    }()
+    let interfaceRuntimeSpec = sema.symbols.runtimeDispatchRootSpec(for: interfaceMethod)
     guard implementationFn != nil || implementationSignature != nil || hasRecoverableSourceSignature
         || implementationRuntimeSpec != nil || interfaceRuntimeSpec != nil
     else {

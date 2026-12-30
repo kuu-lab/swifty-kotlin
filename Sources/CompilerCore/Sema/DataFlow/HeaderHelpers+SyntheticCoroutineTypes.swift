@@ -211,6 +211,22 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        // The stdlib-free bootstrap shell must have the same generic
+        // declaration as Deferred<out T> in Kotlin. Do not register a second
+        // parameter for a source-backed or lazily imported nominal.
+        let deferredFQName = coroutinesPkg + [interner.intern("Deferred")]
+        if !context.bundledIndex.containsNominal(fqName: deferredFQName),
+           !symbols.isSourceBackedSymbol(deferredSymbol),
+           !symbols.hasPendingImportedNominalMetadata(for: deferredSymbol),
+           types.nominalTypeParameterSymbols(for: deferredSymbol).isEmpty
+        {
+            let parameter = ensureSyntheticTypeParameterSymbol(
+                named: "T", in: deferredFQName, symbols: symbols, interner: interner
+            )
+            symbols.setParentSymbol(deferredSymbol, for: parameter)
+            types.setNominalTypeParameterSymbols([parameter], for: deferredSymbol)
+            types.setNominalTypeParameterVariances([.out], for: deferredSymbol)
+        }
         let flowInterfaceSymbol = ensureInterfaceSymbol(
             named: "Flow",
             in: flowPkg,
@@ -416,21 +432,6 @@ extension DataFlowSemaPhase {
                     symbols.setPropertyType(coroutineStartType, for: entrySymbol)
                 }
             }
-        }
-        // Only the declaration-free enum markers need the legacy folding
-        // ABI. A source-backed enum value must use its ordinary getter.
-        if !context.bundledIndex.contains(
-            ownerFQName: coroutineStartFQName, name: interner.intern("isLazy"), arity: 0
-        ) {
-            registerSyntheticObjectProperty(
-                ownerSymbol: coroutineStartSymbol,
-                ownerType: coroutineStartType,
-                name: "isLazy",
-                propertyType: types.booleanType,
-                externalLinkName: "kk_coroutine_start_is_lazy",
-                symbols: symbols,
-                interner: interner
-            )
         }
         let channelType = types.make(.classType(ClassType(
             classSymbol: channelSymbol,

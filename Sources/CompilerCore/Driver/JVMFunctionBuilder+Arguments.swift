@@ -69,6 +69,20 @@ extension JVMFunctionBuilder {
         }
     }
 
+    /// Collect an explicit vararg value using the same immediate reference
+    /// spread snapshot semantics for ordinary calls and inline expansion.
+    func varargInput(_ source: JVMValue, argument: CallArgument, element: JVMValueType) throws -> (JVMValue, Bool) {
+        let spread = argument.isSpread || argument.label != nil && source.type.referenceName?.hasPrefix("[") == true
+        if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
+            let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
+            let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
+            let snapshot = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased,
+                                       arguments: [source, textLength(source)], resolved: array)!
+            return (snapshot, true)
+        }
+        return (source, spread)
+    }
+
     /// Evaluate explicit arguments in source order, then arrange parameter slots.
     /// Missing values are placeholders; the callee's default bridge evaluates
     /// defaults in declaration order after all explicit expressions have run.
@@ -169,13 +183,7 @@ extension JVMFunctionBuilder {
             }
             if isVararg {
                 guard let element = varargElement else { throw fail("Missing JVM vararg component type.", id) }
-                let spread = arg.isSpread || arg.label != nil && source.type.referenceName?.hasPrefix("[") == true
-                if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
-                    let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
-                    let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
-                    source = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased, arguments: [source, textLength(source)], resolved: array)!
-                }
-                varargValues.append((source, spread))
+                varargValues.append(try varargInput(source, argument: arg, element: element))
                 continue
             }
             guard !arg.isSpread else { throw fail("JVM vararg spreading is unsupported.", id) }
@@ -409,6 +417,14 @@ extension JVMFunctionBuilder {
                     guard let receiverValue = callReceiver else { throw fail("Missing JVM super-call receiver.", id) }
                     callArguments.insert(try convert(receiverValue, to: method.parameters[0]), at: 0)
                     callReceiver = nil
+                } else if !method.isStatic, !method.isConstructor,
+                          let receiver = callReceiver, receiver.type.referenceName == nil,
+                          receiver.type.boxName != nil
+                {
+                    // A selected instance method needs an object receiver, even
+                    // if the expression is carried as an unboxed primitive.
+                    // Preserve the selected method and the evaluated receiver.
+                    callReceiver = try convert(receiver, to: .reference(method.owner, nullable: false))
                 }
                 instructions.append(.foreignCall(method, receiver: callReceiver, arguments: callArguments, result: result))
             }

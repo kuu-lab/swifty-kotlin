@@ -23,10 +23,14 @@ extension DataFlowSemaPhase {
         }
         guard let record = indexedFile.record(
             for: entry, validateBody: validateBody,
-            onUnsupportedAnnotationLiterals: {
+            onUnsupportedBodyFormat: { format in
+                let description = switch format {
+                case .schema: "Missing or unsupported project record schema"
+                case .annotationLiterals: "Obsolete annotation argument literal format"
+                }
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
-                    "Obsolete annotation argument literal format in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
+                    "\(description) in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
                     range: nil
                 )
             }
@@ -91,16 +95,16 @@ extension DataFlowSemaPhase {
             let names = value.split(separator: ",")
             guard !names.isEmpty else { return nil }
             let parsed = names.map { name in
-                name.split(separator: ".").map { interner.intern(String($0)) }
+                interner.internQualifiedName(String(name))
             }
             return parsed.contains(where: { $0.isEmpty }) ? nil : parsed
         }
         let companionObjectFQName: [InternedString]? = metadataRecord.companionObjectFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let receiverOwnerFQName: [InternedString]? = metadataRecord.receiverOwnerFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let fieldOffsets: [ImportedFieldOffsetEntry] = if let fieldOffsetsStr = metadataRecord.fieldOffsets {
@@ -139,7 +143,7 @@ extension DataFlowSemaPhase {
             []
         }
         let sealedSubclassFQNames: [[InternedString]] = metadataRecord.sealedSubclassFQNames.compactMap { fqStr in
-            let parsed = fqStr.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(fqStr)
             return parsed.isEmpty ? nil : parsed
         }
 
@@ -809,31 +813,6 @@ extension DataFlowSemaPhase {
         return decoded
     }
 
-    func importedValueClassUnderlyingType(
-        signature: String,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        allowPlaceholders: Bool = false
-    ) -> TypeID? {
-        guard let decoded = decodeImportedTypeSignature(
-            token: signature,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            diagnostics: diagnostics,
-            metadataPath: metadataPath,
-            ownerFQName: ownerFQName,
-            allowPlaceholders: allowPlaceholders
-        ) else {
-            return nil
-        }
-        return decoded
-    }
-
     package func decodeImportedTypeSignature(
         token: String,
         symbols: SymbolTable,
@@ -1076,7 +1055,7 @@ extension DataFlowSemaPhase {
                 return types.stringType
             }
 
-            let fqName = name.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(name)
             guard !fqName.isEmpty else {
                 return nil
             }
@@ -1264,40 +1243,16 @@ extension DataFlowSemaPhase {
 
         private func makeNullable(_ type: TypeID) -> TypeID {
             switch types.kind(of: type) {
-            case .any:
+            case .error, .intersection:
+                // Keep the metadata grammar's existing fallback, not the
+                // general type system's intersection/error nullability operation.
                 types.nullableAnyType
-            case let .primitive(primitive, _):
-                types.make(.primitive(primitive, .nullable))
-            case .unit, .nullableUnit, .platformUnit, .stringStruct:
-                types.makeNullable(type)
-            case let .classType(classType):
-                types.make(.classType(ClassType(
-                    classSymbol: classType.classSymbol,
-                    args: classType.args,
-                    enclosingTypeArgs: classType.enclosingTypeArgs,
-                    nullability: .nullable
-                )))
             case let .typeParam(typeParam):
+                // Imported signature IDs describe declared parameters, not
+                // captured types. Preserve the parser's un-captured form.
                 types.make(.typeParam(TypeParamType(symbol: typeParam.symbol, nullability: .nullable)))
-            case let .functionType(functionType):
-                types.make(.functionType(FunctionType(
-                    contextReceivers: functionType.contextReceivers,
-                    receiver: functionType.receiver,
-                    params: functionType.params,
-                    returnType: functionType.returnType,
-                    isSuspend: functionType.isSuspend,
-                    isCallableReference: functionType.isCallableReference,
-                    nullability: .nullable
-                )))
-            case let .kClassType(kClassType):
-                types.make(.kClassType(KClassType(
-                    argument: kClassType.argument,
-                    nullability: .nullable
-                )))
-            case .nothing:
-                types.nullableNothingType
             default:
-                types.nullableAnyType
+                types.makeNullable(type)
             }
         }
 
