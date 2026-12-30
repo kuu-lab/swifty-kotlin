@@ -283,4 +283,60 @@ struct CInteropGenericPtrSourceOwnershipTests {
         let legacy = try #require(ctx.symbol("kotlinx.cinterop.CVariable.ptr"))
         #expect(chosen(call, in: sema) == legacy)
     }
+
+    @Test(arguments: [false, true], ["BooleanVar", "ByteVar", "BooleanVarOf<Boolean>"])
+    func genericVarAliasUnboundReference(imported: Bool, receiver: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("VarAlias.kklib")
+        func addVars(_ ctx: CompilationContext) throws {
+            try addFixture(to: ctx, authored: true)
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            let source = try #require(sources.first { $0.path.hasSuffix("/cinterop/GenericPrimitiveVars.kt") })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = makeCompilationContext(inputs: [], moduleName: "VarAlias", emit: .library, outputPath: artifact.path,
+                includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            try addVars(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/var-alias-reference.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { try addVars(ctx) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun ref(): (\(receiver)) -> CPointer<\(receiver)> = \(receiver)::ptr
+            """.utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let expression = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        let property = try #require(ctx.symbol("kotlinx.cinterop.ptr"))
+        #expect(chosen(expression, in: sema) == property)
+        let binding = try #require(sema.bindings.callableReferenceBinding(for: expression))
+        #expect(binding.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
+        guard case let .callableRef(receiverExpr?, _, _) = ast.arena.expr(expression) else {
+            Issue.record("Expected explicit classifier receiver")
+            return
+        }
+        let resolved = try #require(sema.bindings.exprType(for: receiverExpr))
+        #expect(binding.substitutedTypeArguments == [resolved])
+        guard case let .classType(type) = sema.types.kind(of: resolved) else {
+            Issue.record("Expected specialized CInterop variable owner")
+            return
+        }
+        let byte = receiver == "ByteVar"
+        #expect(type.classSymbol == ctx.symbol(byte ? "kotlinx.cinterop.ByteVarOf" : "kotlinx.cinterop.BooleanVarOf"))
+        #expect(type.args == [.invariant(byte ? sema.types.byteType : sema.types.booleanType)])
+    }
 }
