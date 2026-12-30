@@ -473,6 +473,26 @@ final class LocalDeclTypeChecker {
             return ctx.sema.types.unitType
         }
 
+        let receiverEntries = ctx.implicitReceiverMemberLookupEntries()
+        func resolveSelectedExtensionWrite(property: SymbolID, entry: (type: TypeID, symbol: SymbolID?)) -> TypeID {
+            if ctx.cachedSymbol(property)?.flags.contains(.mutable) == false {
+                _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0014", "Val cannot be reassigned.", range: range
+                )
+                return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema)
+            }
+            guard driver.callChecker.resolveExtensionPropertySetter(
+                id: id, calleeName: name, range: range, receiverType: entry.type,
+                value: value, locals: &locals, ctx: ctx, selectedProperty: property
+            ) != nil else { return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema) }
+            ctx.sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: entry.type)
+            if let receiverSymbol = entry.symbol {
+                ctx.sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
+            }
+            ctx.sema.bindings.bindExprType(id, type: ctx.sema.types.unitType)
+            return ctx.sema.types.unitType
+        }
         var implicitReceiverMember: (lookup: MemberPropertyLookupResult, receiverType: TypeID)?
         var implicitReceiverMemberIsUnsafe = false
         for receiverType in ctx.implicitReceiverMemberLookupTypes() {
@@ -495,7 +515,23 @@ final class LocalDeclTypeChecker {
                     sema: ctx.sema
                 )
             }
-            guard let member = found else { continue }
+            guard let member = found else {
+                guard let entry = receiverEntries.first(where: { $0.type == receiverType }) else { continue }
+                let selection = driver.exprChecker.selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType,
+                    dispatchReceiverTypes: receiverEntries.map(\.type),
+                    range: range, blameRange: range, ctx: ctx, requireOrdinaryDeclarations: true
+                )
+                if let diagnostic = selection.ambiguity {
+                    _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                    ctx.sema.diagnostics.emit(diagnostic)
+                    return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema)
+                }
+                if let property = selection.property {
+                    return resolveSelectedExtensionWrite(property: property, entry: entry)
+                }
+                continue
+            }
             if ctx.sema.types.nullability(of: receiverType) == .nullable {
                 if implicitReceiverMember == nil {
                     implicitReceiverMember = (member, nonNullReceiverType)
@@ -650,7 +686,6 @@ final class LocalDeclTypeChecker {
         let dslFilteredIDs = allCandidateIDs.filter { !ctx.isCandidateBlockedByDslMarker($0) }
         let (visibleIDs, _) = ctx.filterByVisibility(dslFilteredIDs)
         let candidates = visibleIDs.compactMap { ctx.cachedSymbol($0) }
-        let receiverEntries = ctx.implicitReceiverMemberLookupEntries()
         var sawUnsafeReceiverWrite = false
         let writableCandidates = candidates.filter { candidate in
             guard let declaredReceiver = ctx.sema.symbols.extensionPropertyReceiverType(
@@ -704,16 +739,7 @@ final class LocalDeclTypeChecker {
                    ) != nil
                })
             {
-                guard driver.callChecker.resolveExtensionPropertySetter(
-                    id: id, calleeName: name, range: range, receiverType: entry.type,
-                    value: value, locals: &locals, ctx: ctx, selectedProperty: propSymbol.id
-                ) != nil else { return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema) }
-                ctx.sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: entry.type)
-                if let receiverSymbol = entry.symbol {
-                    ctx.sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
-                }
-                ctx.sema.bindings.bindExprType(id, type: ctx.sema.types.unitType)
-                return ctx.sema.types.unitType
+                return resolveSelectedExtensionWrite(property: propSymbol.id, entry: entry)
             }
             let propType = ctx.sema.symbols.propertyType(for: propSymbol.id) ?? ctx.sema.types.anyType
             let assignmentEligible = driver.helpers.isAssignmentOverloadEligible(
