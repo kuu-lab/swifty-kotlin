@@ -535,8 +535,8 @@ private func runtimeSortedMapCopyEntries(from mapRaw: Int, into box: RuntimeMapB
     if let source = runtimeMapBox(from: mapRaw) {
         let keys = source.keys
         let values = source.values
-        for (index, key) in keys.enumerated() where index < values.count {
-            box.put(key: key, value: values[index])
+        for (key, value) in zip(keys, values) {
+            box.put(key: key, value: value)
         }
         return
     }
