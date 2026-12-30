@@ -80,7 +80,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
     | _ => break
   match result with
   | .const value [] =>
-    unless [``Bool, ``UInt8, ``UInt64].contains value do
+    unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
@@ -165,7 +165,10 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "UInt8", "UInt64", "UInt64"], "IO UInt64")] ||
           parameters == ["USize", "USize"] && result == "IO Unit" &&
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "UInt64"], "IO USize"),
-            (["USize", "USize"], "IO UInt64"), (["USize", "UInt32"], "IO Unit")] do
+            (["USize", "USize"], "IO UInt64"), (["USize", "UInt32"], "IO Unit")] ||
+          parameters == ["USize", "USize", "UInt64", "UInt64"] && result == "IO Unit" &&
+          shapes == #[(["USize", "USize"], "UInt32"), (["USize", "UInt32"], "IO USize"),
+            (["USize", "USize"], "IO UInt32"), (["USize", "UInt8", "UInt32"], "IO Unit")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
