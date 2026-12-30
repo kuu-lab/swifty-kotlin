@@ -861,14 +861,30 @@ final class WasmFunctionEmission {
             default: false
             }
         }
+        func unsignedInteger(_ type: PrimitiveType) -> Bool {
+            switch type {
+            case .ubyte, .ushort, .uint, .ulong: true
+            default: false
+            }
+        }
         let signed = signedInteger(lhs) && signedInteger(rhs)
+        let unsigned = unsignedInteger(lhs) && unsignedInteger(rhs)
         if signed {
             guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
+        } else if unsigned {
+            let expectedKind: Int64
+            if lhs == .ulong || rhs == .ulong {
+                expectedKind = 3
+            } else if lhs == .uint || rhs == .uint {
+                expectedKind = 2
+            } else {
+                expectedKind = 0
+            }
+            guard kind == expectedKind else { return false }
         } else {
             guard lhs == rhs else { return false }
             switch (lhs, kind) {
-            case (.ubyte, 0), (.ushort, 0), (.uint, 2), (.ulong, 3),
-                 (.boolean, 4), (.float, 6), (.double, 7):
+            case (.boolean, 4), (.float, 6), (.double, 7):
                 break
             default:
                 return false

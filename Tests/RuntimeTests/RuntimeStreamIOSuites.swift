@@ -155,6 +155,17 @@ struct RuntimeKotlinReaderRefillTests {
         #expect(state[0] == 4)
     }
 
+    @Test func readTextDrainsExistingStagingBeforeRequestingKotlinBufferLength() throws {
+        let (reader, state) = source()
+        #expect(reader.ready())
+        #expect(state[0] == 1 && state[4] == 4096)
+        #expect(reader.read() == 0x41)
+        let remaining = try reader.readText()
+        #expect(remaining == runtimeKotlinStringFromUTF16CodeUnits([0xD83D, 0xDE00, 0x0D, 0x0A, 0x42]))
+        #expect(state[0] == 4 && state[4] == 8192)
+        #expect(reader.thrown == 0)
+    }
+
     @Test func refillFailurePreservesOriginalThrowableAndDoesNotRetry() throws {
         let failure = runtimeAllocateIOException(message: "original reader refill failure")
         let (reader, state) = source(failure: failure)
@@ -391,6 +402,31 @@ struct RuntimeBufferedWriterTests {
         #expect(try String(contentsOf: fileURL, encoding: .utf8) == "默认 utf-8")
         #expect(__kk_buffered_writer_close_throwing(writerRaw, &thrown) == 0)
         #expect(thrown == 0)
+    }
+
+    @Test func bufferedWriterFactoryReturnsExistingWrapperBeforeValidatingUnusedSize() throws {
+        let source = __kk_string_writer_new_default()
+        var thrown = 0
+        let buffered = __kk_writer_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && buffered != source && thrown == 0)
+        for size in [0, -1, Int.min, 4] {
+            thrown = runtimeAllocateIOException(message: "previous failure")
+            let result = __kk_writer_buffered(buffered, size, &thrown)
+            #expect(result == buffered)
+            #expect(thrown == 0)
+        }
+        #expect(__kk_writer_buffered_default(buffered, &thrown) == buffered)
+        #expect(thrown == 0)
+        for invalid in [0, -1, Int.min] {
+            #expect(__kk_writer_buffered(source, invalid, &thrown) == 0)
+            let pointer = try #require(UnsafeMutableRawPointer(bitPattern: thrown))
+            #expect(tryCast(pointer, to: RuntimeIllegalArgumentExceptionBox.self) != nil)
+        }
+        _ = __kk_buffered_writer_write(buffered, makeStringRaw("abc"), &thrown)
+        #expect(thrown == 0)
+        _ = __kk_buffered_writer_flush(buffered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeTestStringValue(__kk_string_writer_to_string(source)) == "abc")
     }
 
     @Test func stringWriterRejectsNegativeCapacityWithJDKMessage() throws {

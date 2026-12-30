@@ -1748,7 +1748,8 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
-        isJVMTarget: Bool = false
+        isJVMTarget: Bool = false,
+        isWasmTarget: Bool = false
     ) {
         let firstGeneratedSymbol = symbols.count
         defer {
@@ -1763,7 +1764,8 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
-            isJVMTarget: isJVMTarget
+            isJVMTarget: isJVMTarget,
+            isWasmTarget: isWasmTarget
         )
 
         registerSyntheticDelegateRegistryStubs(

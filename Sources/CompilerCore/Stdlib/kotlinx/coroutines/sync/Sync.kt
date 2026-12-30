@@ -44,12 +44,6 @@ public suspend fun <T> Mutex.withLock(action: suspend () -> T): T {
 @KsSymbolName("__kk_semaphore_create")
 private external fun __kkSemaphoreCreate(permits: Int): Semaphore
 
-@KsSymbolName("__kk_semaphore_availablePermits")
-internal external fun __kkSemaphoreAvailablePermits(semaphore: Semaphore): Int
-
-@KsSymbolName("__kk_semaphore_tryAcquire")
-internal external fun __kkSemaphoreTryAcquire(semaphore: Semaphore): Boolean
-
 public fun Semaphore(permits: Int): Semaphore = Semaphore(permits, acquiredPermits = 0)
 
 public fun Semaphore(permits: Int, acquiredPermits: Int): Semaphore {
@@ -61,11 +55,6 @@ public fun Semaphore(permits: Int, acquiredPermits: Int): Semaphore {
     repeat(acquiredPermits) { semaphore.tryAcquire() }
     return semaphore
 }
-
-public val Semaphore.availablePermits: Int
-    get() = __kkSemaphoreAvailablePermits(this)
-
-public fun Semaphore.tryAcquire(): Boolean = __kkSemaphoreTryAcquire(this)
 
 public suspend fun <T> Semaphore.withPermit(action: suspend () -> T): T {
     acquire()

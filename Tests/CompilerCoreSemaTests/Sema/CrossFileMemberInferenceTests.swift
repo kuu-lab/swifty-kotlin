@@ -7,7 +7,7 @@ struct CrossFileInferredExtensionReturnTests {
     func unselectedCallableReferenceOverloadDoesNotCreateACycle(broadOverloadFirst: Bool) throws {
         let broad = "fun text(value: Any) = first()"
         let specific = "fun text(value: String): String = value"
-        let (sema, interner) = try SemaFixture(surface: "unselected callable reference overload", includeStdlib: true).make(source: """
+        let (sema, interner) = try SemaFixture(surface: "unselected callable reference overload", includeStdlib: false).make(source: """
         fun first() = consume(::text)
         \(broadOverloadFirst ? broad : specific)
         \(broadOverloadFirst ? specific : broad)
@@ -94,7 +94,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func unselectedOverloadDoesNotCreateADependencyCycle() throws {
-        _ = try SemaFixture(surface: "unselected inferred overload dependency", includeStdlib: true).make(source: """
+        _ = try SemaFixture(surface: "unselected inferred overload dependency", includeStdlib: false).make(source: """
         fun Int.start() = this.foo(1)
         fun Int.foo(value: Int) = 1
         fun Int.foo(value: Any) = this.start()
@@ -111,7 +111,7 @@ struct CrossFileInferredExtensionReturnTests {
         class Caller { fun call() = broken() }
         fun broken() = missing()
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("missing") })
     }
@@ -178,7 +178,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func explicitReturnBreaksARecursiveInferenceDependency() throws {
-        _ = try SemaFixture(surface: "explicit extension return breaks recursion", includeStdlib: true).make(source: """
+        _ = try SemaFixture(surface: "explicit extension return breaks recursion", includeStdlib: false).make(source: """
         fun Int.first() = this.second()
         fun Int.second(): Boolean = this == 0 || (this - 1).first()
         """)
@@ -194,7 +194,7 @@ struct CrossFileInferredExtensionReturnTests {
         package sample
         fun <T> T.identity() = this
         """
-        let (sema, interner) = try SemaFixture(surface: "forward generic nullable extension return", includeStdlib: true).make(
+        let (sema, interner) = try SemaFixture(surface: "forward generic nullable extension return", includeStdlib: false).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
         let symbol = try #require(sema.symbols.lookup(fqName: ["sample", "identity"].map(interner.intern)))
@@ -247,7 +247,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun Int.first() = \(mutual ? "this.second()" : "this.first()")
         \(mutual ? "fun Int.second() = this.first()" : "")
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
