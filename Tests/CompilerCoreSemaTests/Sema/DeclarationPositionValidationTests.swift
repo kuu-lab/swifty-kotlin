@@ -2358,18 +2358,18 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func disjointIsCheckIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f(x: Int) = x is String
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
     }
 
     @Test func genericStarIsCheckIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface Flow<out T>
             class Impl<T>(val source: Flow<T>) : Flow<T>
             fun <T> f(source: Flow<T>) = source is Impl<*>
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
     }
 
