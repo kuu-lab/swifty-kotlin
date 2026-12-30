@@ -149,7 +149,7 @@ final class JVMClasspathIndex {
             }
             result.classes[info.name] = info
         }
-        let runtimeProbes = JVMClasspathRuntimeProbe.builtins.filter { $0.matches(in: result.classes) }
+        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: result.classes) }
         result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
         let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
         result.lazyClassNames.formUnion(result.classes.keys.filter { name in

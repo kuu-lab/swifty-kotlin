@@ -204,6 +204,8 @@ extension ComposePlugin {
     }
 
     static let currentComposerFileKey = JVMPluginFileStateKey(pluginID: ComposePlugin().id, declaration: "currentComposer")
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { Self.runtimeProbe }
+
     static let runtimeProbe = JVMClasspathRuntimeProbe(
         capability: .compose,
         classifiers: [

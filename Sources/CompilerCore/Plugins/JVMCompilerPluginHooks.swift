@@ -121,6 +121,7 @@ enum JVMFrameworkClasspathExposureRules {
     // Compose projects initial UI contracts before the other frameworks.
     // Metro is injected last but has the first bound-call opportunity.
     private static let plugins: [any CompilerPlugin] = [compose] + frameworkPlugins + [metro]
+    static let runtimeProbes = plugins.compactMap(\.jvmClasspathRuntimeProbe)
     private static let loweringPlugins: [any CompilerPlugin] = [metro] + frameworkPlugins
     // Only Compose contributes the classfile source projection today. Avoid
     // running default no-op hooks for every class in a large Android archive.

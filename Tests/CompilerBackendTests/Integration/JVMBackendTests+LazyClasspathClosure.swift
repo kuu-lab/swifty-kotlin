@@ -7,12 +7,14 @@ import Testing
 extension JVMBackendTests {
     @Test
     func frameworkRuntimeCapabilitiesRequireClassAndMethodShapes() throws {
-        for composeAvailable in [true, false] {
+        #expect(JVMFrameworkClasspathExposureRules.runtimeProbes.map(\.capability) == [.compose, .metro])
+        #expect(WorkManagerPlugin().jvmClasspathRuntimeProbe == nil)
+        for (composeAvailable, metroAvailable) in [(true, false), (false, true), (true, true), (false, false)] {
             try withWorkspace { root in
                 let composerStart = composeAvailable
                     ? "void startReplaceableGroup(int key);"
                     : "static void startReplaceableGroup(int key) {}"
-                let factory = composeAvailable ? "class Factory {}" : "@interface Factory {}"
+                let factory = metroAvailable ? "@interface Factory {}" : "class Factory {}"
                 let fixtures = [
                     "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); void implementationDetail(); }",
                     "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
@@ -30,13 +32,15 @@ extension JVMBackendTests {
                 let compiled = try jvmTool("javac", ["--release", "8", "-d", "classes"] + fixtures.keys.sorted(), root: root)
                 try #require(compiled.exitCode == 0, "\(compiled.stderr)")
                 let index = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
-                let expected: Set<JVMClasspathRuntimeCapability> = composeAvailable ? [.compose] : [.metro]
+                var expected: Set<JVMClasspathRuntimeCapability> = []
+                if composeAvailable { expected.insert(.compose) }
+                if metroAvailable { expected.insert(.metro) }
                 #expect(index.runtimeCapabilities == expected)
                 #expect(index.hasComposeRuntime == composeAvailable)
                 #expect(index.classes["androidx/compose/runtime/Composer"] != nil)
                 #expect(index.classes["dev/zacsweers/metro/DependencyGraph$Factory"] != nil)
                 #expect(index.lazyClassNames.contains("androidx/compose/runtime/Composer") == composeAvailable)
-                #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") != composeAvailable)
+                #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") == metroAvailable)
                 #expect(!index.lazyClassNames.contains("fixture/Unrelated"))
 
                 let composer = try #require(index.classes["androidx/compose/runtime/Composer"])
