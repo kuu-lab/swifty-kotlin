@@ -44,4 +44,29 @@ struct RuntimeCoroutineContextElementTests {
         let empty = kk_context_minusKey(name, kk_coroutine_name_key())
         #expect(resolveToCoroutineContext(empty).orderedElements.isEmpty)
     }
+
+    @Test func inheritedExceptionHandlerKeyPreservesNominalTypeBeforeDirectAccess() throws {
+        let handler = kk_exception_handler_create(0)
+        let elementTypeID = Int(runtimeStableNominalTypeID(fqName: "kotlin.coroutines.CoroutineContext.Element"))
+        let getterRaw = kk_itable_lookup_dynamic(handler, elementTypeID, 3)
+        try #require(getterRaw != 0)
+        let getter = unsafeBitCast(getterRaw, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        var thrown = 123
+        let key = getter(handler, &thrown)
+        #expect(thrown == 0)
+        try #require(key != 0 && key != runtimeNullSentinelInt)
+
+        // This suite already resets transient metadata before each test.
+        // Check the inherited getter before the direct Key accessor can register its type.
+        let keyType = nominalTypeToken(for: "kotlin.coroutines.CoroutineContext.Key")
+        let handlerKeyType = nominalTypeToken(for: "kotlinx.coroutines.CoroutineExceptionHandler.Key")
+        #expect(kk_op_is(key, keyType) == 1)
+        #expect(kk_op_is(key, handlerKeyType) == 1)
+        #expect(kk_op_safe_cast(key, keyType) == key)
+        #expect(kk_op_is(key, nominalTypeToken(for: "kotlin.coroutines.CoroutineContext.Element")) == 0)
+
+        #expect(key == kk_exception_handler_key())
+        #expect(kk_context_get(handler, key) == handler)
+        #expect(kk_context_get(handler, kk_coroutine_name_key()) == runtimeNullSentinelInt)
+    }
 }
