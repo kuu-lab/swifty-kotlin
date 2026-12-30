@@ -38,12 +38,18 @@ extension NativeEmitter {
     /// linking: LLVMLinkModules2 does not remap foreign function contexts.
     func emitFunctionBodiesInParallel(
         emittableFunctions: [(KIRFunction, String)],
+        arenaOrderedNames: [(KIRFunction, String)],
         runtimeCallbackRawABISymbols: Set<SymbolID>,
         into llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         context: LLVMCAPIBindings.LLVMContextRef
     ) throws {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
+        // Overload lookup order follows the original arena, not the link-name
+        // sorted body partition order. Share the existing exact catalog.
+        let catalog = PhaseTimer.measureSubPhase("IR/merged function catalog", timer: phaseTimer) {
+            FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
+        }
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
         let globalPlan = PhaseTimer.measureSubPhase("IR/merged global catalog", timer: phaseTimer) {
             makeGlobalDeclarationPlan()
@@ -51,6 +57,7 @@ extension NativeEmitter {
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
+            catalog: catalog,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
             globalPlan: globalPlan,
             chunkSize: chunkSize,
@@ -453,6 +460,7 @@ extension NativeEmitter {
     private final class PartitionedEmissionInput: @unchecked Sendable {
         let emitter: NativeEmitter
         let functions: [(KIRFunction, String)]
+        let catalog: FunctionDeclarationCatalog
         let runtimeCallbackRawABISymbols: Set<SymbolID>
         let globalPlan: GlobalDeclarationPlan
         let chunkSize: Int
@@ -462,6 +470,7 @@ extension NativeEmitter {
         init(
             emitter: NativeEmitter,
             functions: [(KIRFunction, String)],
+            catalog: FunctionDeclarationCatalog,
             runtimeCallbackRawABISymbols: Set<SymbolID>,
             globalPlan: GlobalDeclarationPlan,
             chunkSize: Int,
@@ -469,6 +478,7 @@ extension NativeEmitter {
         ) {
             self.emitter = emitter
             self.functions = functions
+            self.catalog = catalog
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
             self.globalPlan = globalPlan
             self.chunkSize = chunkSize
@@ -483,7 +493,7 @@ extension NativeEmitter {
                 result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
                     runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                    catalog: nil, globalPlan: globalPlan
+                    catalog: catalog, globalPlan: globalPlan
                 ))
             } catch {
                 result = .failure(error)
