@@ -622,10 +622,8 @@ public func kk_mutable_map_put(
     _ value: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
-                             countAsAccess: true, outThrown: outThrown)
-    }
+    runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
+                         countAsAccess: true, outThrown: outThrown)
 }
 
 /// Shared put body. `MutableEntry.setValue` passes `countAsAccess: false`:
@@ -723,9 +721,8 @@ public func kk_mutable_map_putAll(
         for key in otherKeys where !map.acceptsInsertion(rawKey: key.legacyRawValue) {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Key outside range view"))
         }
-        for (idx, key) in otherKeys.enumerated() {
-            guard idx < otherValues.count else { break }
-            _ = map.put(key: key, value: otherValues[idx])
+        for (key, value) in zip(otherKeys, otherValues) {
+            _ = map.put(key: key, value: value)
         }
         return 0
     }
@@ -1059,6 +1056,22 @@ public func kk_map_values(_ mapRaw: Int) -> Int {
         return runtimeSourceMapValues(mapRaw)
             ?? registerRuntimeObject(RuntimeListBox(elements: []))
     }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_values_checked")
+public func kk_map_values_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceValues = runtimeSourceMapValues(mapRaw, outThrown: outThrown) {
+        return sourceValues
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeListBox(elements: []))
+    }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+private func runtimeMapValuesView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     if map.count == 1,
        runtimeObjectTypeID(rawValue: mapRaw) == mapRuntimeTypeID,
        map.isEffectivelyReadOnly,

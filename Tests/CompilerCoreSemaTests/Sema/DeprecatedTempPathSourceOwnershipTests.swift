@@ -33,22 +33,6 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
         }
     }
 
-    @Test(arguments: ["createTempDir", "createTempFile"])
-    func jvmTemporaryPathsKeepExistingDeprecationRows(name: String) throws {
-        let source = """
-        import kotlin.io.\(name)
-        fun probe() = \(name)()
-        """
-        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let fqName = ["kotlin", "io", name].map(ctx.interner.intern)
-        try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
-        #expect(ctx.diagnostics.diagnostics.contains {
-            $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
-        })
-    }
-
     @Test(arguments: StdlibProfile.allCases)
     func bundledDirectoryOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
         let source = """
@@ -166,6 +150,65 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
 
 @Suite
 struct DeprecatedTempFileSourceOwnershipTests {
+    @Test(arguments: ["createTempFile", "createTempDir"])
+    func jvmTemporaryPathUsesOrdinaryDefaultsAndRetainsErrorDeprecation(name: String) throws {
+        let source = """
+        import kotlin.io.\(name)
+        import java.io.File
+        fun zero(): File = \(name)()
+        fun prefix(): File = \(name)(prefix = "sample")
+        fun suffix(): File = \(name)(suffix = ".txt")
+        fun directory(root: File): File = \(name)(directory = root)
+        fun all(root: File): File = \(name)(directory = root, suffix = null, prefix = "sample")
+        """
+        let bare = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try runSema(bare)
+        let bareSema = try #require(bare.sema)
+        let bareFQName = ["kotlin", "io", name].map(bare.interner.intern)
+        #expect(bareSema.symbols.lookupAll(fqName: bareFQName).isEmpty)
+        #expect(bare.diagnostics.hasError)
+        #expect(!bare.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
+
+        let ctx = makeContextFromSource(
+            "@file:Suppress(\"DEPRECATION_ERROR\")\n" + source,
+            emit: .jvmJar, includeStdlib: false
+        )
+        try JVMPreparationPhase().run(ctx)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "io", name].map(ctx.interner.intern)
+        let rows = sema.symbols.lookupAll(fqName: fqName)
+        try #require(rows.count == 1)
+        let member = try #require(rows.first)
+        let info = try #require(sema.symbols.symbol(member))
+        #expect(!info.flags.contains(.synthetic))
+        #expect(sema.symbols.externalLinkName(for: member) == nil)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == "<kswiftk-jvm>/files.kt")
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes.count == 3)
+        #expect(signature.valueParameterHasDefaultValues == [true, true, true])
+        let names = signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve)
+        #expect(names == ["prefix", "suffix", "directory"])
+        #expect(signature.parameterTypes == [sema.types.stringType, sema.types.makeNullable(sema.types.stringType),
+                                             sema.types.makeNullable(signature.returnType)])
+        let ast = try #require(ctx.ast)
+        let userPath = try #require(ctx.options.inputs.first)
+        let requests = allExprIDs(in: ast, path: userPath, ctx: ctx) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(calleeName) == name
+        }
+        #expect(requests.count == 5)
+        #expect(requests.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+        let deprecated = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try JVMPreparationPhase().run(deprecated)
+        try runSema(deprecated)
+        let errors = deprecated.errorDiagnostics
+        #expect(errors.count == 5)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.message.contains(name) })
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func bundledFileOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
         let source = """
@@ -279,34 +322,5 @@ struct DeprecatedTempFileSourceOwnershipTests {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
-    }
-}
-
-/// Check the retained non-Native registration rows, not just their later runtime calls.
-/// Both ownership fixtures already compile these contexts.
-private func assertSyntheticTempRegistration(
-    sema: SemaModule, fqName: [InternedString], interner: StringInterner
-) throws {
-    let overloads = sema.symbols.lookupAll(fqName: fqName).sorted { $0.rawValue < $1.rawValue }
-    try #require(overloads.count == 4)
-    let defaultSignature = try #require(sema.symbols.functionSignature(for: overloads[0]))
-    let expectedParameters = [
-        sema.types.stringType,
-        sema.types.makeNullable(sema.types.stringType),
-        sema.types.makeNullable(defaultSignature.returnType),
-    ]
-    let expectedNames = ["prefix", "suffix", "directory"]
-    for (arity, symbol) in overloads.enumerated() {
-        let signature = try #require(sema.symbols.functionSignature(for: symbol))
-        #expect(signature.parameterTypes == Array(expectedParameters.prefix(arity)))
-        #expect(signature.returnType == defaultSignature.returnType)
-        let names = try signature.valueParameterSymbols.map { parameter in
-            let info = try #require(sema.symbols.symbol(parameter))
-            return interner.resolve(info.name)
-        }
-        #expect(names == Array(expectedNames.prefix(arity)))
-        #expect(sema.symbols.annotations(for: symbol).contains {
-            $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains("level = DeprecationLevel.ERROR")
-        })
     }
 }

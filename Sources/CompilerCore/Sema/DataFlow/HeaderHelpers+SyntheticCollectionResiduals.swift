@@ -73,11 +73,11 @@ extension DataFlowSemaPhase {
             mutableIterableInterfaceSymbol: mutableIterableInterfaceSymbol
         )
 
-        if !hasSourceAbstractCollectionFamily {
+        let abstractMutableCollectionSymbol = abstractCollectionSymbol.map {
             registerSyntheticAbstractMutableCollectionStub(
                 symbols: symbols, types: types, interner: interner,
                 kotlinCollectionsPkg: kotlinCollectionsPkg,
-                collectionInterfaceSymbol: collectionInterfaceSymbol,
+                abstractCollectionSymbol: $0,
                 mutableCollectionInterfaceSymbol: mutableCollectionInterfaceSymbol
             )
         }
@@ -104,11 +104,11 @@ extension DataFlowSemaPhase {
             mutableCollectionInterfaceSymbol: mutableCollectionInterfaceSymbol,
             mutableIterableInterfaceSymbol: mutableIterableInterfaceSymbol
         )
-        if !hasSourceAbstractCollectionFamily {
+        if let abstractMutableCollectionSymbol {
             _ = registerSyntheticAbstractMutableListStub(
                 symbols: symbols, types: types, interner: interner,
                 kotlinCollectionsPkg: kotlinCollectionsPkg,
-                listInterfaceSymbol: listInterfaceSymbol,
+                abstractMutableCollectionSymbol: abstractMutableCollectionSymbol,
                 mutableListInterfaceSymbol: mutableListInterfaceSymbol
             )
         }

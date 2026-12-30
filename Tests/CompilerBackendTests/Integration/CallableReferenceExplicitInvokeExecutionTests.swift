@@ -1,5 +1,7 @@
+import CompilerBackend
 import Foundation
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -163,5 +165,181 @@ struct CallableReferenceExplicitInvokeExecutionTests {
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == expectedOutput)
+    }
+}
+
+@Suite
+struct OrdinaryCallableReferenceExtensionScopeTests {
+    private static let producer = """
+        package outer
+        class Box
+        fun Box.choose(callback: (Int) -> String): Int = callback(1).length
+        """
+    private static let consumer = """
+        package consumer
+        import outer.Box
+        import outer.choose
+        fun directBody(x: Int): String = x.toString()
+        class Bound { fun body(x: Int): String = x.toString() }
+        fun <T> genericBody(x: T): String = x.toString()
+        fun lower(b: Box): Int {
+            fun Box.choose(callback: (String) -> String): String = callback("wrong")
+            return b.choose(::directBody)
+        }
+        fun lowerSafe(b: Box?, obj: Bound): Int? {
+            fun Box.choose(callback: (String) -> String): String = callback("wrong")
+            return b?.choose(obj::body)
+        }
+        fun lexical(b: Box): String {
+            fun Box.choose(callback: (Int) -> String): String = callback(4)
+            return b.choose(::directBody)
+        }
+        fun genericLexical(b: Box): String {
+            fun Box.choose(callback: (Int) -> String): String = callback(4)
+            return b.choose(::genericBody)
+        }
+        """
+    private static let invalid = """
+        package consumer
+        import outer.Box
+        import outer.choose
+        fun incompatible(x: String): String = x
+        fun wrong(b: Box) = b.choose(::incompatible)
+        fun missing(b: Box) = b.choose(::notDeclared)
+        """
+
+    @Test
+    func ordinarySourceScopesRejectInapplicableConcreteReferenceExpectation() throws {
+        let ctx = try semaContext(from: [Self.producer, Self.consumer], includeStdlib: false)
+        try check(ctx)
+    }
+
+    @Test
+    func ordinarySourceMalformedReferencesRemainRejected() throws {
+        let invalid = try semaContext(from: [Self.producer, Self.invalid],
+            expecting: [.error(atLeast: true)], includeStdlib: false)
+        try checkInvalid(invalid)
+    }
+
+    @Test
+    func ordinaryImportedScopesRejectInapplicableConcreteReferenceExpectation() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("ReferenceScopes.kklib")
+        try withTemporaryFile(contents: Self.producer) { input in
+            let options = CompilerOptions(moduleName: "ReferenceScopes", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.consumer) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try check(ctx)
+        }
+    }
+
+    @Test
+    func ordinaryImportedMalformedReferencesRemainRejected() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("ReferenceScopes.kklib")
+        try withTemporaryFile(contents: Self.producer) { input in
+            let options = CompilerOptions(moduleName: "ReferenceScopes", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.invalid) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            try checkInvalid(ctx)
+        }
+    }
+
+    @Test
+    func propertyAndConstructorReferenceAlternativesRemainAvailable() throws {
+        let source = """
+            package consumer
+            import outer.Box
+            class Constructed(val x: Int)
+            val prop: String = "property"
+            fun constructor(b: Box): Int {
+                fun Box.make(cb: (Int) -> Constructed): Int = cb(2).x
+                return b.make(::Constructed)
+            }
+            fun property(b: Box): String {
+                fun Box.read(cb: () -> String): String = cb()
+                return b.read(::prop)
+            }
+            """
+        let ctx = try semaContext(from: [Self.producer, source], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = Set(["make", "read"].map(ctx.interner.intern))
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            if case let .memberCall(_, name, _, _, _) = expression, names.contains(name) {
+                return ExprID(rawValue: Int32(index))
+            }
+            return nil
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.intType, sema.types.stringType,
+        ])
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.flags.contains(.localFunction))
+        }
+    }
+
+    private func check(_ ctx: CompilationContext) throws {
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("choose")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            switch expression {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                return callee == name ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+        #expect(calls.count == 4)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.intType, sema.types.makeNullable(sema.types.intType),
+            sema.types.stringType, sema.types.stringType,
+        ])
+        for (index, call) in calls.enumerated() {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if index < 2 {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["outer", "choose"])
+            } else {
+                #expect(symbol.flags.contains(.localFunction))
+            }
+        }
+    }
+
+    private func checkInvalid(_ ctx: CompilationContext) throws {
+        let ast = try #require(ctx.ast)
+        let refs = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            if case .callableRef = expression { return ExprID(rawValue: Int32(index)) }
+            return nil
+        }
+        #expect(refs.count == 2)
+        for ref in refs {
+            let range = try #require(ast.arena.exprRange(ref))
+            #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+        }
     }
 }

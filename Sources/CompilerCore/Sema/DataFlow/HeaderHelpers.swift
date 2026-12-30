@@ -1772,6 +1772,7 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
+        jvmImports: (any JVMSemaClasspathAttachment)? = nil,
         isJVMTarget: Bool = false,
         isWasmTarget: Bool = false
     ) {
@@ -1788,6 +1789,7 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
+            jvmImports: jvmImports,
             isJVMTarget: isJVMTarget,
             isWasmTarget: isWasmTarget
         )
@@ -2248,9 +2250,21 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let internedName = interner.intern(name)
         let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
+        let existing: SymbolID?
+        if kind == .interface || kind == .enumClass {
+            // A constructor-like factory can be imported without its nominal.
+            // Prefer the actual requested kind; preserve the existing non-function
+            // compatibility anchors, but never give a callable nominal ownership.
+            let candidates = symbols.lookupAll(fqName: fqName)
+            existing = candidates.first { symbols.symbol($0)?.kind == kind }
+                ?? candidates.first {
+                    guard let declaration = symbols.symbol($0) else { return false }
+                    return declaration.kind != .function
+                }
+        } else {
+            existing = symbols.lookup(fqName: fqName)
         }
+        if let existing { return existing }
         return symbols.define(
             kind: kind, name: internedName, fqName: fqName,
             declSite: nil, visibility: visibility, flags: [.synthetic]

@@ -373,14 +373,7 @@ extension AnnotationContextDiagnosticsTests {
         _ source: String,
         frontendFlags: [String] = []
     ) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path],
-            frontendFlags: frontendFlags,
-            includeStdlib: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, frontendFlags: frontendFlags, includeStdlib: false)
         do {
             try runSema(ctx)
         } catch {

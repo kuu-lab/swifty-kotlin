@@ -134,5 +134,62 @@ struct HeaderNominalShellRegistrationTests {
         #expect(symbols.symbol(existing)?.kind == .property)
         #expect(symbols.lookupAll(fqName: pkg + [collision]) == [existing])
     }
+
+    @Test(arguments: [false, true])
+    func primitiveAndDurationCompanionAnchorsPreserveOwnershipAndOrder(preexisting: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        var expectedByteCompanion: SymbolID?
+        var expectedLongCompanion: SymbolID?
+        if preexisting {
+            let pkg = phase.ensurePackage(path: ["kotlin"], symbols: symbols, interner: interner)
+            let byte = phase.ensureClassSymbol(named: "Byte", in: pkg, symbols: symbols, interner: interner)
+            let name = interner.intern("Companion")
+            let path = pkg + [interner.intern("Byte"), name]
+            let factory = symbols.define(kind: .function, name: name, fqName: path, declSite: nil, visibility: .private)
+            expectedByteCompanion = symbols.define(kind: .object, name: name, fqName: path,
+                                                   declSite: nil, visibility: .public, flags: [.synthetic, .importedLibrary])
+            #expect(symbols.lookupAll(fqName: path) == [factory, expectedByteCompanion!])
+            // Do not let a later nominal collision replace the recorded mapping.
+            let long = phase.ensureClassSymbol(named: "Long", in: pkg, symbols: symbols, interner: interner)
+            let mapped = symbols.define(kind: .object, name: name, fqName: pkg + [interner.intern("Long"), name],
+                                        declSite: nil, visibility: .public, flags: [.synthetic, .static])
+            symbols.setParentSymbol(long, for: mapped)
+            symbols.setCompanionObjectSymbol(mapped, for: long)
+            expectedLongCompanion = mapped
+            #expect(symbols.companionObjectSymbol(for: byte) == nil)
+        }
+        phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
+        phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
+        let first = symbols.allSymbols().map(\.id)
+        for path in [["kotlin", "Byte"], ["kotlin", "Long"], ["kotlin", "Short"], ["kotlin", "time", "Duration"]] {
+            let fqName = path.map(interner.intern)
+            let owner = try #require(symbols.lookup(fqName: fqName))
+            let companion = try #require(symbols.companionObjectSymbol(for: owner))
+            let member = try #require(symbols.symbol(companion))
+            #expect(member.kind == .object)
+            #expect(member.fqName == fqName + [interner.intern("Companion")])
+            #expect(symbols.parentSymbol(for: companion) == owner)
+            if path.last == "Byte", let expectedByteCompanion {
+                #expect(companion == expectedByteCompanion)
+                #expect(member.flags == [.synthetic, .importedLibrary])
+            } else {
+                #expect(member.flags == [.synthetic, .static])
+            }
+            if path.last == "Long", let expectedLongCompanion {
+                #expect(companion == expectedLongCompanion)
+            }
+        }
+        for path in [["kotlin"], ["kotlin", "time"]] {
+            let package = try #require(symbols.lookup(fqName: path.map(interner.intern)))
+            let declaration = try #require(symbols.symbol(package))
+            #expect(declaration.kind == .package)
+            #expect(declaration.flags == [.synthetic])
+        }
+        phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
+        phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
+        #expect(symbols.allSymbols().map(\.id) == first)
+    }
 }
 #endif

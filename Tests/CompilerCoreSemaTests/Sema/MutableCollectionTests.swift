@@ -216,6 +216,10 @@ struct MutableListDispatchContractTests {
         let iterable = try importedSymbol("MutableIterable")
         let owner = try importedSymbol("MutableList")
         let parameter = try #require(imported.types.nominalTypeParameterSymbols(for: owner).first)
+        // Ordinary metadata already provides the authoritative binder. A bare
+        // bootstrap E must not appear as an extra unowned type parameter.
+        let legacyBinder = ["kotlin", "collections", "MutableList", "E"].map(importedContext.interner.intern)
+        #expect(imported.symbols.lookupAll(fqName: legacyBinder).allSatisfy { $0 == parameter })
         let parameterType = imported.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
         #expect(imported.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true)
         #expect(Set(imported.symbols.directSupertypes(for: owner)) == [list, collection])

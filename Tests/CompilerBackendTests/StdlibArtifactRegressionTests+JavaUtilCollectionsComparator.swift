@@ -311,7 +311,7 @@ private func makeComparatorCompilationContext(
             outputPath: FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path,
             emit: .object,
-            target: defaultTargetTriple(),
+            target: CompilerTestSupport.defaultTargetTriple(),
             optLevel: optLevel,
             includeStdlib: false,
             stdlibLibraryPath: stdlibLibraryPath,
@@ -334,7 +334,7 @@ private func buildMinimalComparatorStdlibArtifact(_ comparatorSource: String) th
                 inputs: [inputPath],
                 outputPath: outputBase,
                 emit: .library,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false,
                 stdlibOnly: true,
                 allowDefaultStdlibLibrary: false

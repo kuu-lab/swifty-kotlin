@@ -55,15 +55,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
         return .acquired
     }
 
-    func lockBlocking() {
-        _ = lockSync(continuation: 0)
-    }
-
-    func lockSync(continuation: Int) -> Int {
-        lockSync(continuation: continuation, owner: 0, outThrown: nil)
-    }
-
-    func lockSync(continuation: Int, owner: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    func lockSync(continuation: Int, owner: Int = 0, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
         lock.lock()
         if !isHeld && waiters.isEmpty {
             isHeld = true
@@ -102,12 +94,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
     }
 
     @discardableResult
-    func unlock() -> Int {
-        unlock(expectedOwner: 0)
-    }
-
-    @discardableResult
-    func unlock(expectedOwner: Int) -> Int {
+    func unlock(expectedOwner: Int = 0) -> Int {
         lock.lock()
         guard isHeld else {
             lock.unlock()
@@ -120,11 +107,9 @@ final class RuntimeMutexHandle: @unchecked Sendable {
             )
         }
         while let waiter = waiters.dequeue() {
-            let waiterOwner: Int
             switch waiter {
             case let .blocking(sema, owner):
-                waiterOwner = owner
-                self.owner = waiterOwner
+                self.owner = owner
                 lock.unlock()
                 sema.signal()
                 return 0
@@ -132,8 +117,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
                 if continuation.stateValue == 2 {
                     continue
                 }
-                waiterOwner = owner
-                self.owner = waiterOwner
+                self.owner = owner
                 lock.unlock()
                 continuation.resume(value: 0) { [self] in
                     _ = unlock(expectedOwner: owner)
@@ -532,7 +516,7 @@ public func kk_lock_bridge_withLock(
     return runtimeThrowingBridge(outThrown) {
         let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_lock_withLock", "mutex")
 
-        mutex.lockBlocking()
+        _ = mutex.lockSync(continuation: 0)
         defer { mutex.unlock() }
 
         var thrown = 0

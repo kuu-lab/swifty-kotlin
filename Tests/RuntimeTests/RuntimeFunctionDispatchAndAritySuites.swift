@@ -336,6 +336,36 @@ private func wrap(_ arity: Int, _ function: Int, _ thrown: UnsafeMutablePointer<
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeFunctionObjectDispatchTests {
+    @Test
+    func dispatchTableRegistrationPreservesOtherObjectsAndSlots() {
+        let first = kk_object_new(0, 0)
+        let second = kk_object_new(0, 0)
+        let a = unsafeBitCast(callable0, to: Int.self)
+        let b = unsafeBitCast(rawIncrement, to: Int.self)
+        let iface1 = Int(runtimeStableNominalTypeID(fqName: "test.DispatchOne"))
+        let iface2 = Int(runtimeStableNominalTypeID(fqName: "test.DispatchTwo"))
+        for object in [first, second] {
+            #expect(kk_object_register_itable_iface(object, iface1, 1) == 0)
+            #expect(kk_object_register_itable_iface(object, iface2, 2) == 0)
+            #expect(kk_object_register_itable_method(object, 1, 0, a) == 0)
+            #expect(kk_object_register_itable_method(object, 2, 0, b) == 0)
+            #expect(kk_object_register_vtable_method(object, 0, a) == 0)
+            #expect(kk_object_register_vtable_method(object, 1, b) == 0)
+        }
+        _ = kk_object_register_itable_iface(first, iface1, 3)
+        _ = kk_object_register_itable_method(first, 3, 0, b)
+        _ = kk_object_register_itable_method(first, 2, 0, a)
+        _ = kk_object_register_vtable_method(first, 0, b)
+        _ = kk_object_register_itable_iface(first, iface2, -1)
+        _ = kk_object_register_itable_method(first, 2, 0, 0)
+        _ = kk_object_register_vtable_method(first, 1, 0)
+        #expect(kk_itable_lookup_dynamic(first, iface1, 0) == b && kk_itable_lookup_dynamic(first, iface2, 0) == a)
+        #expect(kk_itable_lookup(first, 1, 0) == a)
+        #expect(kk_itable_lookup_dynamic(second, iface1, 0) == a && kk_itable_lookup_dynamic(second, iface2, 0) == b)
+        #expect(kk_vtable_lookup(first, 0) == b && kk_vtable_lookup(first, 1) == b)
+        #expect(kk_vtable_lookup(second, 0) == a && kk_vtable_lookup(second, 1) == b)
+    }
+
     @Test(arguments: 0...6)
     func dispatchesObjectAndKeepsBoxingIdempotent(arity: Int) {
         let object = makeCallable(arity)

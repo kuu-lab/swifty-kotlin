@@ -296,7 +296,7 @@ extension CallTypeChecker {
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
             guard let callRange = ctx.ast.arena.exprRange(id),
-                  let plan = BootstrapWindowedArguments.resolveScalar(
+                  let plan = BootstrapListWindowChunkArguments.resolveScalar(
                       args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
                   )
             else { return nil }
@@ -517,7 +517,8 @@ extension CallTypeChecker {
             {
                 return nil
             }
-            if calleeName == knownNames.mapMember {
+            if calleeName == knownNames.mapMember || calleeName == knownNames.mapIndexed
+                || calleeName == knownNames.mapNotNull {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
                 // Do not send an incompatible callable into the range ABI.
@@ -1155,10 +1156,13 @@ extension CallTypeChecker {
         case knownNames.toList, knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
              knownNames.take, knownNames.drop, knownNames.sorted:
             return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
-        case knownNames.mapMember:
+        case knownNames.mapMember, knownNames.mapIndexed:
             return rangeMemberListType(elementType: mappedElementType ?? sema.types.anyType, sema: sema, interner: interner)
-        case knownNames.mapIndexed, knownNames.mapNotNull:
-            return rangeMemberListType(elementType: sema.types.anyType, sema: sema, interner: interner)
+        case knownNames.mapNotNull:
+            return rangeMemberListType(
+                elementType: sema.types.makeNonNullable(mappedElementType ?? sema.types.anyType),
+                sema: sema, interner: interner
+            )
         case knownNames.fold, knownNames.foldIndexed:
             return sema.types.anyType
         case knownNames.chunked, knownNames.windowed:
@@ -1172,7 +1176,7 @@ extension CallTypeChecker {
                 receiverType: receiverType,
                 elementType: elementType,
                 sema: sema,
-                interner: interner,
+                knownNames: knownNames,
                 rangeKind: rangeKind
             )
         default:
@@ -1194,32 +1198,23 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         elementType: TypeID,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         rangeKind: MemberDispatchReceiverKind
     ) -> TypeID {
-        let progressionName: String
+        let progressionName: InternedString
         if rangeKind.isLongRangeLike {
-            progressionName = "LongProgression"
+            progressionName = knownNames.longProgression
         } else if rangeKind.isUIntRangeLike {
-            progressionName = "UIntProgression"
+            progressionName = knownNames.uintProgression
         } else if rangeKind.isULongRangeLike {
-            progressionName = "ULongProgression"
+            progressionName = knownNames.ulongProgression
         } else if elementType == sema.types.charType {
-            progressionName = "CharProgression"
+            progressionName = knownNames.charProgression
         } else {
-            progressionName = "IntProgression"
+            progressionName = knownNames.intProgression
         }
-        let progressionFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            interner.intern(progressionName),
-        ]
-        if let progressionSymbol = sema.symbols.lookup(fqName: progressionFQName) {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: progressionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
+        if let progression = canonicalRangeClassType(named: progressionName, knownNames: knownNames, sema: sema) {
+            return progression
         }
 
         if let receiverType,
@@ -1241,14 +1236,8 @@ extension CallTypeChecker {
             return sema.types.intType
         }
 
-        guard let intRangeSymbol = sema.symbols.lookupByShortName(interner.intern("IntRange")).first else {
-            return sema.types.intType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: intRangeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return canonicalRangeClassType(named: knownNames.intRange, knownNames: knownNames, sema: sema)
+            ?? sema.types.intType
     }
 
     private func rangeMemberLambdaExpectation(
@@ -1277,7 +1266,7 @@ extension CallTypeChecker {
             expectation = (0, [elementType], sema.types.booleanType)
         case knownNames.mapIndexed:
             guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType], sema.types.anyType)
+            expectation = (0, [sema.types.intType, elementType], sema.types.nullableAnyType)
         case knownNames.filterIndexed:
             guard argCount == 1 else { return nil }
             expectation = (0, [sema.types.intType, elementType], sema.types.booleanType)
@@ -1336,7 +1325,7 @@ extension CallTypeChecker {
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
-            sema: sema, interner: ctx.interner, rangeKind: receiverKind
+            sema: sema, knownNames: knownNames, rangeKind: receiverKind
         )
         sema.bindings.markRangeExpr(id)
         if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }

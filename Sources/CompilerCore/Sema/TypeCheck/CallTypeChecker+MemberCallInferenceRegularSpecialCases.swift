@@ -288,6 +288,29 @@ extension CallTypeChecker {
                 }) {
                     break
                 }
+                if let compilation = driver.compilationContext,
+                   compilation.options.emit.isJVM,
+                   let imports = compilation.jvmSemaImports
+                {
+                    let owner = request.knownNames.kotlinxCoroutinesChannelFQName.map(request.interner.resolve).joined(separator: "/")
+                    let inheritedOwners = imports.projectedDirectInterfaceSuspendMemberOwners(
+                        owner: owner, name: request.calleeStr, arity: request.args.count)
+                    if allCandidates.contains(where: { candidate in
+                        guard let symbol = request.symbols.symbol(candidate),
+                              !symbol.flags.contains(.synthetic),
+                              let site = symbol.declSite,
+                              compilation.sourceManager.jvmProvenance(of: site.start.file) == .importedClassfile,
+                              imports.declarationFiles.contains(site.start.file),
+                              let parent = request.symbols.parentSymbol(for: candidate),
+                              let parentSymbol = request.symbols.symbol(parent),
+                              let signature = request.symbols.functionSignature(for: candidate),
+                              signature.isSuspend, signature.parameterTypes.isEmpty
+                        else { return false }
+                        return inheritedOwners.contains(parentSymbol.fqName.map(request.interner.resolve).joined(separator: "/"))
+                    }) {
+                        break
+                    }
+                }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
                 let resultType: TypeID
                 if let element = resolveClassType(lookupReceiverType, sema: request.sema)?.args.first {
@@ -379,6 +402,7 @@ extension CallTypeChecker {
         if !isSuperCall,
            localExtensionMatchesCallShape,
            let local = locals[request.calleeName],
+           (allCandidates.isEmpty || allCandidates.contains(local.symbol)),
            !request.ast.arena.isInfixCall(request.id) || request.sema.symbols.symbol(local.symbol)?.flags.contains(.infixFunction) == true,
            let receiver = request.sema.symbols.functionSignature(for: local.symbol)?.receiverType,
            extensionSyntheticFallbackReceiverMatches(

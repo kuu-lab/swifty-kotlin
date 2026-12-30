@@ -8,24 +8,24 @@ import Testing
     import Darwin
 #endif
 
-@Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
-struct RuntimeKTypeReflectionTests {
-
-    private func makeRuntimeString(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
+private func makeRuntimeString(_ value: String) -> Int {
+    value.withCString { cstr in
+        cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
+            Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
         }
     }
+}
 
-    private func kk_println_any(_ value: Int) {
-        __kk_print_raw(makeRuntimeString(runtimeRenderAnyForPrint(value) + "\n"))
-    }
+private func kk_println_any(_ value: Int) {
+    __kk_print_raw(makeRuntimeString(runtimeRenderAnyForPrint(value) + "\n"))
+}
 
-    private func kk_println_any(_ value: UnsafeMutableRawPointer?) {
-        kk_println_any(Int(bitPattern: value))
-    }
+private func kk_println_any(_ value: UnsafeMutableRawPointer?) {
+    kk_println_any(Int(bitPattern: value))
+}
+
+@Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
+struct RuntimeKTypeReflectionTests {
 
     private func registerKClassMetadata(typeToken: Int, qualifiedName: String, simpleName: String) {
         let qualifiedNameRaw = makeRuntimeString(qualifiedName)
@@ -365,7 +365,154 @@ struct RuntimeKClassStringTests {
         #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_kclass_qualified_name(raw))) == "sample.Outer.Nested")
     }
 
+    @Test func fixedTokenNamesKeepRegisteredUTF8Strings() {
+        let function = Int(RuntimeTypeTokenEncoding.functionBase | (7 << RuntimeTypeTokenEncoding.payloadShift))
+        let suspended = function | (0x100 << RuntimeTypeTokenEncoding.payloadShift)
+        let cases: [(Int, String, String)] = [
+            (Int(RuntimeTypeTokenEncoding.intBase), "Int", "kotlin.Int"),
+            (function, "Function7", "kotlin.Function7"),
+            (suspended, "SuspendFunction7", "kotlin.coroutines.intrinsics.SuspendFunction7"),
+            (0, "Unknown", "Unknown"),
+        ]
+        for (token, simple, qualified) in cases {
+            for (raw, expected) in [
+                (__kk_type_token_simple_name(token, 0), simple),
+                (__kk_type_token_qualified_name(token, 0), qualified),
+            ] {
+                #expect(runtimeStringFromRaw(raw) == expected)
+                #expect(kk_char_sequence_length(raw) == expected.utf16.count)
+            }
+        }
+    }
+
+    @Test func metadataStringsAndNestedSupertypeArgumentsKeepExactOrder() throws {
+        let token = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: "test.MetadataStrings"))
+        let name = runtimeMakeStringRaw("test.MetadataStrings")
+        let short = runtimeMakeStringRaw("MetadataStrings")
+        let empty = runtimeMakeStringRaw("")
+        let wrong = registerRuntimeObject(RuntimeListBox(elements: []))
+        let supertype = runtimeMakeUTF8StringRaw("例.親<例.甲,例.乙>|例.第二")
+        let visibility = runtimeMakeUTF8StringRaw("INTERNAL")
+        let cases: [(Int, Int, [String], String)] = [
+            (0, 0, [], "PUBLIC"),
+            (runtimeNullSentinelInt, runtimeNullSentinelInt, [], "PUBLIC"),
+            (empty, empty, [], ""),
+            (wrong, wrong, [], "PUBLIC"),
+            (supertype, visibility, ["例.親<例.甲,例.乙>", "例.第二"], "INTERNAL"),
+        ]
+        for (sup, vis, expected, expectedVisibility) in cases {
+            _ = __kk_kclass_register_metadata_v2(token, name, short, sup, 0, 0, 0, 0, vis, 0)
+            let metadata = try #require(runtimeKClassMetadataRegistry.lookup(typeToken: token))
+            #expect(metadata.supertypeDisplayNames == expected)
+            #expect(metadata.visibility == expectedVisibility)
+        }
+
+        let klass = __kk_kclass_create(token, 0)
+        let supertypes = try #require(resolveRuntimeHandle(__kk_kclass_supertypes(klass), as: RuntimeListBox.self))
+        try #require(supertypes.elements.count == 2)
+        let types = try supertypes.elements.map { raw in
+            try #require(resolveRuntimeHandle(raw, as: RuntimeKTypeBox.self))
+        }
+        #expect(types.map { runtimeStringFromRaw($0.typeNameRaw) } == ["例.親", "例.第二"])
+        let arguments = try types[0].argumentRaws.map { raw in
+            let projection = try #require(resolveRuntimeHandle(raw, as: RuntimeKTypeProjectionBox.self))
+            #expect(projection.variance == .invariant)
+            return try #require(resolveRuntimeHandle(projection.typeRaw, as: RuntimeKTypeBox.self))
+        }
+        #expect(arguments.map { runtimeStringFromRaw($0.typeNameRaw) } == ["例.甲", "例.乙"])
+        #expect(types[1].argumentRaws.isEmpty)
+    }
+
     @Test func builtinClassUsesQualifiedName() {
         checkRenderers(__kk_kclass_create(15, 0), expected: "class kotlin.Unit")
+    }
+}
+
+@Suite(.serialized, .runtimeIsolation(.gcOnly))
+struct RuntimeLateinitExceptionTests {
+    @Test func lateinitIsInitializedReturnsRawBoolean() {
+        #expect(kk_lateinit_is_initialized(runtimeNullSentinelInt) == 0)
+        #expect(kk_lateinit_is_initialized(42) == 1)
+    }
+
+    @Test func lateinitGetOrThrowReturnsInitializedValue() {
+        var thrown = 0
+        let initialized = kk_box_int(42)
+
+        let result = kk_lateinit_get_or_throw(
+            initialized,
+            makeRuntimeString("name"),
+            &thrown
+        )
+
+        #expect(result == initialized)
+        #expect(thrown == 0)
+    }
+
+    @Test func lateinitGetOrThrowCreatesTypedException() throws {
+        var thrown = 0
+
+        let result = kk_lateinit_get_or_throw(
+            runtimeNullSentinelInt,
+            makeRuntimeString("name"),
+            &thrown
+        )
+
+        #expect(result == runtimeNullSentinelInt)
+        #expect(thrown != 0)
+
+        let ptr = try #require(UnsafeMutableRawPointer(bitPattern: thrown))
+        let throwable = try #require(tryCast(ptr, to: RuntimeThrowableBox.self))
+
+        #expect(throwable.message == "lateinit property name has not been initialized")
+        #expect(
+            runtimeThrowableBoxHasExactType(
+                throwable,
+                RuntimeUninitializedPropertyAccessExceptionBox.self
+            )
+        )
+    }
+
+    @Test func lateinitExceptionPrintlnIncludesExceptionName() {
+        var thrown = 0
+        _ = kk_lateinit_get_or_throw(
+            runtimeNullSentinelInt,
+            makeRuntimeString("name"),
+            &thrown
+        )
+
+        let rendered = capturePrintln {
+            kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown))
+        }
+
+        // Kotlin renders a Throwable as "<qualified class name>: <message>", so a
+        // stdlib exception keeps its `kotlin.` package prefix (verified against
+        // kotlinc by Tests/SharedFixtures/Kotlin/lateinit_exception_println.kt).
+        #expect(
+            rendered
+                == "kotlin.UninitializedPropertyAccessException: lateinit property name has not been initialized"
+        )
+    }
+
+    @Test func lateinitExceptionMatchesExceptionHierarchyTokens() {
+        var thrown = 0
+        _ = kk_lateinit_get_or_throw(
+            runtimeNullSentinelInt,
+            makeRuntimeString("name"),
+            &thrown
+        )
+
+        #expect(
+            kk_op_is(thrown, nominalTypeToken(for: "kotlin.UninitializedPropertyAccessException")) == 1
+        )
+        #expect(
+            kk_op_is(thrown, nominalTypeToken(for: "kotlin.RuntimeException")) == 1
+        )
+        #expect(
+            kk_op_is(thrown, nominalTypeToken(for: "kotlin.Exception")) == 1
+        )
+        #expect(
+            kk_op_is(thrown, nominalTypeToken(for: "kotlin.Throwable")) == 1
+        )
     }
 }

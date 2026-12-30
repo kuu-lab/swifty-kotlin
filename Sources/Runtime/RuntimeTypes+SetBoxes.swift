@@ -353,6 +353,19 @@ final class RuntimeSetBox {
         return storage[index].legacyRawValue
     }
 
+    // Match both key and current value (JVM EntrySet.remove uses matchValue=true).
+    // Preserve the identity-map entry reader and structural equality direction.
+    private func matchingEntryKey(_ rawValue: Int, in map: RuntimeMapBox) -> Int? {
+        let entry = map.usesReferenceEquality
+            ? runtimeIdentityMapEntryValues(rawValue)
+            : runtimeMapEntryValues(rawValue: rawValue) ?? runtimeSourceMapEntryValues(rawValue)
+        guard let entry, let index = map.index(ofRawKey: entry.key),
+              let currentValue = map.rawValue(at: index),
+              map.valuesEqual(entry.value, currentValue)
+        else { return nil }
+        return entry.key
+    }
+
     func contains(rawValue: Int) -> Bool {
         if let viewParent {
             return isWithinView(rawValue) && viewParent.contains(rawValue: rawValue)
@@ -361,19 +374,7 @@ final class RuntimeSetBox {
            let map = runtimeMapBox(from: backingMapRaw) {
             switch backingMapViewKind {
             case .entries:
-                if map.usesReferenceEquality {
-                    guard let entry = runtimeIdentityMapEntryValues(rawValue),
-                          let index = map.index(ofRawKey: entry.key),
-                          let value = map.rawValue(at: index) else { return false }
-                    return value == entry.value
-                }
-                guard let entry = runtimeMapEntryValues(rawValue: rawValue) ?? runtimeSourceMapEntryValues(rawValue),
-                      let index = map.index(ofRawKey: entry.key),
-                      let currentValue = map.rawValue(at: index)
-                else {
-                    return false
-                }
-                return runtimeLookupValuesEqual(entry.value, currentValue)
+                return matchingEntryKey(rawValue, in: map) != nil
             case .keys:
                 return map.index(ofRawKey: rawValue) != nil
             }
@@ -559,27 +560,8 @@ final class RuntimeSetBox {
             }
             switch backingMapViewKind {
             case .entries:
-                if map.usesReferenceEquality {
-                    guard let entry = runtimeIdentityMapEntryValues(rawValue),
-                          let index = map.index(ofRawKey: entry.key),
-                          let value = map.rawValue(at: index),
-                          value == entry.value else { return false }
-                    _ = map.remove(key: entry.key)
-                    return true
-                }
-                // Match contains(): accept runtime pair entries from any map
-                // and source Map.Entry implementations, and require the
-                // entry's key *and* value to equal the map's current pair
-                // (JVM EntrySet.remove uses matchValue=true).
-                guard let entry = runtimeMapEntryValues(rawValue: rawValue)
-                    ?? runtimeSourceMapEntryValues(rawValue),
-                      let index = map.index(ofRawKey: entry.key),
-                      let currentValue = map.rawValue(at: index),
-                      runtimeLookupValuesEqual(entry.value, currentValue)
-                else {
-                    return false
-                }
-                _ = map.remove(key: entry.key)
+                guard let key = matchingEntryKey(rawValue, in: map) else { return false }
+                _ = map.remove(key: key)
                 return true
             case .keys:
                 guard map.index(ofRawKey: rawValue) != nil else {

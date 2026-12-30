@@ -372,14 +372,51 @@ struct FlowScopeOwnershipTests {
         }
         #expect(collectIndices.last.map { $0 + 2 < returnIndex } == true)
         #expect(collectIndices.count == extraRootCount + 1)
-        #expect(collectIndices.allSatisfy { releaseIndices.contains($0 + 2) })
+        let releaseSlots = Set(releaseIndices.compactMap { index -> KIRExprID? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instructions[index] else { return nil }
+            return arguments.first
+        })
+        for collectIndex in collectIndices {
+            guard case let .call(_, _, arguments, _, _, thrown?, _, _) = instructions[collectIndex],
+                  let handle = arguments.first else {
+                Issue.record("Collector must have an explicit exception route")
+                continue
+            }
+            let consumedRoot = handle == lastAlias ? root : handle
+            let matchingSlots = releaseSlots.filter { instructions.contains(.copy(from: consumedRoot, to: $0)) }
+            try #require(matchingSlots.count == 1)
+            let slot = try #require(matchingSlots.first)
+
+            var success = instructions.enumerated().dropFirst(collectIndex + 1).makeIterator()
+            guard let (_, failureBranch) = success.next(),
+                  case let .jumpIfNotNull(value, exceptionalTarget) = failureBranch, value == thrown,
+                  let (_, releaseGuard) = success.next(),
+                  case let .jumpIfEqual(lhs, rhs, skip) = releaseGuard, lhs == slot, rhs == null,
+                  let (releaseIndex, releaseCall) = success.next(),
+                  releaseIndices.contains(releaseIndex),
+                  case let .call(_, _, releaseArguments, _, _, _, _, _) = releaseCall, releaseArguments == [slot],
+                  success.next()?.element == .copy(from: null, to: slot),
+                  success.next()?.element == .label(skip) else {
+                Issue.record("Last consume must branch on failure before releasing and clearing its own guard slot")
+                continue
+            }
+            let exceptionalIndex = try #require(instructions.firstIndex(of: .label(exceptionalTarget)))
+            #expect(exceptionalIndex > returnIndex)
+            let rethrowIndex = try #require(instructions[exceptionalIndex...].firstIndex(of: .rethrow(value: thrown)))
+            #expect(releaseIndices.contains { index in
+                guard exceptionalIndex < index, index < rethrowIndex,
+                      case let .call(_, _, releaseArguments, _, _, _, _, _) = instructions[index] else { return false }
+                return releaseArguments == [slot]
+            }, "The exceptional path must also release the consumed root before rethrowing")
+        }
         for index in releaseIndices {
-            guard index > 0, instructions.indices.contains(index + 1),
+            guard index > 0, instructions.indices.contains(index + 2),
                   case let .call(_, _, arguments, _, _, _, _, _) = instructions[index],
                   let slot = arguments.first,
-                  case let .jumpIfEqual(lhs, rhs, _) = instructions[index - 1],
+                  case let .jumpIfEqual(lhs, rhs, skip) = instructions[index - 1],
                   lhs == slot, rhs == null,
-                  instructions[index + 1] == .copy(from: null, to: slot) else {
+                  instructions[index + 1] == .copy(from: null, to: slot),
+                  instructions[index + 2] == .label(skip) else {
                 Issue.record("Flow release must be guarded and clear its slot")
                 continue
             }
