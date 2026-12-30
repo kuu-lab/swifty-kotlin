@@ -117,6 +117,16 @@ struct JVMClasspathDefaultTests {
 @Suite
 struct JVMContextResolutionTests {
     @Test
+    func emptyCandidateRangesOnlyProbeAnAvailableBoundSymbol() {
+        expectResolution(bound: false, available: [.boundReceiver], probes: [], winner: nil,
+                         scopeCount: 0, implicitCount: 0)
+        expectResolution(bound: true, available: [.boundReceiver], probes: [.boundReceiver], winner: .boundReceiver,
+                         scopeCount: 0, implicitCount: 0)
+        expectResolution(bound: true, available: [], probes: [.boundReceiver], winner: nil,
+                         scopeCount: 0, implicitCount: 0)
+    }
+
+    @Test
     func consultsBoundReceiverBeforeLocalsAndImplicitValues() {
         expectResolution(bound: true, available: [.boundReceiver, .local(2), .implicit(2)],
                          probes: [.boundReceiver], winner: .boundReceiver)
@@ -188,11 +198,13 @@ struct JVMContextResolutionTests {
         bound: Bool,
         available: [LeanParser.JVMContextQuery],
         probes: [LeanParser.JVMContextQuery],
-        winner: LeanParser.JVMContextQuery?
+        winner: LeanParser.JVMContextQuery?,
+        scopeCount: Int = 3,
+        implicitCount: Int = 3
     ) {
         var visited: [LeanParser.JVMContextQuery] = []
         let resolution = LeanParser.resolveJVMContextArgument(
-            hasBoundSymbol: bound, scopeCount: 3, implicitCount: 3
+            hasBoundSymbol: bound, scopeCount: scopeCount, implicitCount: implicitCount
         ) { query in
             visited.append(query)
             return available.contains(query) ? query : nil

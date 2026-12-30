@@ -364,13 +364,8 @@ extension LeanParser {
         case unavailable
     }
 
-    private typealias ProbeJVMContext = @convention(c) (UnsafeMutableRawPointer, UInt8, Int) -> UInt8
-    private typealias JVMContextResolutionEntry = @convention(c) (
-        UnsafeMutableRawPointer, ProbeJVMContext, UInt8, Int, Int
-    ) -> UInt64
-
-    private static let jvmContextResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_context_resolution", as: JVMContextResolutionEntry.self
+    private static let jvmContextResolutionEntry = JVMContextBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class JVMContextProbe {
@@ -395,7 +390,7 @@ extension LeanParser {
             return true
         }
         let status = withExtendedLifetime(probe) {
-            resolve(Unmanaged.passUnretained(probe).toOpaque(), { state, kind, index in
+            resolve.call(Unmanaged.passUnretained(probe).toOpaque(), { state, kind, index in
                 let probe = Unmanaged<JVMContextProbe>.fromOpaque(state).takeUnretainedValue()
                 let query: JVMContextQuery
                 switch kind {

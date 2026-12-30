@@ -1434,6 +1434,12 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.query",
         "kswiftk_lean_query_expect_actual_function_signature", "match",
     ),
+    "ParserProofs.Runtime.JVMContextResolutionFFI.compute": (
+        "JVMContextBorrowedQueryScan", "kswiftk_lean_parser_jvm_context_resolution",
+        "kswiftk_lean_jvm_context_resolution_compute",
+        "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
+        "kswiftk_lean_jvm_context_probe", "context",
+    ),
 }
 
 
@@ -1449,13 +1455,14 @@ def borrowed_query_scan(op):
         "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
     }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match")
+    mutable = shape in ("status", "match", "context")
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1471,6 +1478,7 @@ def borrowed_query_scan(op):
         "status": ("uint8_t", "UInt8", "0"),
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
+        "context": ("uint64_t", "UInt64", "UINT64_MAX"),
     }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     entry_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
