@@ -529,7 +529,9 @@ private let runtimeExceptionHandlerKeyRaw = runtimeRegisterObject(RuntimeExcepti
 
 @_cdecl("kk_exception_handler_key")
 public func kk_exception_handler_key() -> Int {
-    runtimeExceptionHandlerKeyRaw
+    runtimeTypedCoroutineContextKey(
+        runtimeExceptionHandlerKeyRaw, fqName: "kotlinx.coroutines.CoroutineExceptionHandler.Key"
+    )
 }
 
 func runtimeMergedContextExtras(
@@ -631,7 +633,7 @@ private func runtimeCoroutineElementKeyHandle(for receiver: Int) -> Int {
         {
             return tryCast(ptr, to: RuntimeDispatcher.self) != nil
                 ? kk_continuation_interceptor_key()
-                : runtimeExceptionHandlerKeyRaw
+                : kk_exception_handler_key()
         }
     }
     if isDispatcherTag(receiver) {
