@@ -341,11 +341,13 @@ inductive ExplicitAction where
   | inlineLiteral
   | forwardedInlineLambda
   | ordinaryValue
+  | varargValue
 deriving Repr, DecidableEq
 
 inductive DefaultAction where
   | inlineLiteral
   | ordinaryValue
+  | emptyVararg
 deriving Repr, DecidableEq
 
 inductive PlanError where
@@ -360,6 +362,7 @@ structure ParameterFacts where
   typeIsTypeParam : Bool
   hasDefault : Bool
   defaultIsLambdaLiteral : Bool
+  isVararg : Bool
 deriving Repr, DecidableEq
 
 structure ArgumentFacts where
@@ -390,14 +393,16 @@ inductive PlanResult where
   | valid : Plan → PlanResult
 deriving Repr, DecidableEq
 
-def fallbackParameterFacts : ParameterFacts := ⟨false, false, false, false, false⟩
+def fallbackParameterFacts : ParameterFacts := ⟨false, false, false, false, false, false⟩
 
 def parameterIndex (argument : ArgumentFacts) (sourceIndex : Nat) : Nat :=
   argument.mappedParameter.getD sourceIndex
 
 def explicitAction (parameter : ParameterFacts) (argument : ArgumentFacts) : ExplicitAction :=
   let inlinesLambda := !parameter.isNoinline && !parameter.isCrossinline && !parameter.typeIsTypeParam
-  if inlinesLambda && argument.expressionKind = .lambdaLiteral then
+  if parameter.isVararg then
+    .varargValue
+  else if inlinesLambda && argument.expressionKind = .lambdaLiteral then
     .inlineLiteral
   else if inlinesLambda && argument.expressionKind = .nameRef && !argument.isShadowed && argument.hasForwardBinding then
     .forwardedInlineLambda
@@ -405,47 +410,49 @@ def explicitAction (parameter : ParameterFacts) (argument : ArgumentFacts) : Exp
     .ordinaryValue
 
 def defaultAction (parameter : ParameterFacts) : DefaultAction :=
-  if !parameter.isNoinline && !parameter.isCrossinline && parameter.defaultIsLambdaLiteral then
+  if parameter.isVararg && !parameter.hasDefault then
+    .emptyVararg
+  else if !parameter.isNoinline && !parameter.isCrossinline && parameter.defaultIsLambdaLiteral then
     .inlineLiteral
   else
     .ordinaryValue
 
 def explicitMappingErrorFrom (parameterCount : Nat) (arguments : List ArgumentFacts)
-    (sourceIndex : Nat) (supplied : List Nat) : Option PlanError :=
+    (sourceIndex : Nat) (supplied : List Nat) (varargIndex : Option Nat := none) : Option PlanError :=
   match arguments with
   | [] => none
   | argument :: rest =>
     let index := parameterIndex argument sourceIndex
     if parameterCount ≤ index then
       some .invalidArgumentMapping
-    else if supplied.contains index then
+    else if supplied.contains index && varargIndex != some index then
       some .duplicateArgumentMapping
     else
-      explicitMappingErrorFrom parameterCount rest (sourceIndex + 1) (index :: supplied)
+      explicitMappingErrorFrom parameterCount rest (sourceIndex + 1) (index :: supplied) varargIndex
 
 private def explicitMappingErrorFromFastGo (parameterCount : Nat) (arguments : List ArgumentFacts)
-    (sourceIndex : Nat) (supplied : Std.HashSet Nat) : Option PlanError :=
+    (sourceIndex : Nat) (supplied : Std.HashSet Nat) (varargIndex : Option Nat) : Option PlanError :=
   match arguments with
   | [] => none
   | argument :: rest =>
     let index := parameterIndex argument sourceIndex
     if parameterCount ≤ index then
       some .invalidArgumentMapping
-    else if supplied.contains index then
+    else if supplied.contains index && varargIndex != some index then
       some .duplicateArgumentMapping
     else
-      explicitMappingErrorFromFastGo parameterCount rest (sourceIndex + 1) (supplied.insert index)
+      explicitMappingErrorFromFastGo parameterCount rest (sourceIndex + 1) (supplied.insert index) varargIndex
 
 private def explicitMappingErrorFromFast (parameterCount : Nat) (arguments : List ArgumentFacts)
-    (sourceIndex : Nat) (supplied : List Nat) : Option PlanError :=
-  explicitMappingErrorFromFastGo parameterCount arguments sourceIndex (Std.HashSet.ofList supplied)
+    (sourceIndex : Nat) (supplied : List Nat) (varargIndex : Option Nat) : Option PlanError :=
+  explicitMappingErrorFromFastGo parameterCount arguments sourceIndex (Std.HashSet.ofList supplied) varargIndex
 
 private theorem explicitMappingErrorFromFastGo_eq (parameterCount : Nat)
     (arguments : List ArgumentFacts) (sourceIndex : Nat)
-    (supplied : List Nat) (set : Std.HashSet Nat)
+    (supplied : List Nat) (set : Std.HashSet Nat) (varargIndex : Option Nat)
     (hset : ∀ k, set.contains k = supplied.contains k) :
-    explicitMappingErrorFromFastGo parameterCount arguments sourceIndex set =
-      explicitMappingErrorFrom parameterCount arguments sourceIndex supplied := by
+    explicitMappingErrorFromFastGo parameterCount arguments sourceIndex set varargIndex =
+      explicitMappingErrorFrom parameterCount arguments sourceIndex supplied varargIndex := by
   induction arguments generalizing sourceIndex supplied set with
   | nil => rfl
   | cons argument rest ih =>
@@ -453,19 +460,20 @@ private theorem explicitMappingErrorFromFastGo_eq (parameterCount : Nat)
     by_cases hbound : parameterCount ≤ parameterIndex argument sourceIndex
     · simp [hbound]
     · simp only [hbound, ↓reduceIte, hset (parameterIndex argument sourceIndex)]
-      by_cases hdup : supplied.contains (parameterIndex argument sourceIndex) = true
-      · simp [List.contains_iff_mem.mp hdup]
-      · simp only [hdup, Bool.false_eq_true, ↓reduceIte]
+      cases (supplied.contains (parameterIndex argument sourceIndex) &&
+          varargIndex != some (parameterIndex argument sourceIndex))
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         apply ih
         intro k
         by_cases hk : k = parameterIndex argument sourceIndex <;> simp [hk, Ne.symm, hset k]
+      · simp
 
 @[csimp] private theorem explicitMappingErrorFrom_eq_fast :
     @explicitMappingErrorFrom = @explicitMappingErrorFromFast := by
-  funext parameterCount arguments sourceIndex supplied
+  funext parameterCount arguments sourceIndex supplied varargIndex
   symm
   exact explicitMappingErrorFromFastGo_eq parameterCount arguments sourceIndex supplied
-    (Std.HashSet.ofList supplied) (by simp)
+    (Std.HashSet.ofList supplied) varargIndex (by simp)
 
 def explicitStepsFrom (parameters : List ParameterFacts) (arguments : List ArgumentFacts)
     (sourceIndex : Nat) : List ExplicitStep :=
@@ -518,7 +526,7 @@ def missingDefaultErrorFrom (parameters : List ParameterFacts) (index : Nat) (su
   match parameters with
   | [] => none
   | parameter :: rest =>
-    if !supplied.contains index && !parameter.hasDefault then
+    if !supplied.contains index && !parameter.hasDefault && !parameter.isVararg then
       some .missingDefaultExpression
     else
       missingDefaultErrorFrom rest (index + 1) supplied
@@ -528,7 +536,7 @@ private def missingDefaultErrorFromFastGo (parameters : List ParameterFacts) (in
   match parameters with
   | [] => none
   | parameter :: rest =>
-    if !supplied.contains index && !parameter.hasDefault then
+    if !supplied.contains index && !parameter.hasDefault && !parameter.isVararg then
       some .missingDefaultExpression
     else
       missingDefaultErrorFromFastGo rest (index + 1) supplied
@@ -599,7 +607,7 @@ private def defaultStepsFromFast (parameters : List ParameterFacts) (index : Nat
     defaultStepsFromFastGo_eq parameters index supplied (Std.HashSet.ofList supplied) [] (by simp)
 
 def planInlineArguments (parameters : List ParameterFacts) (arguments : List ArgumentFacts) : PlanResult :=
-  match explicitMappingErrorFrom parameters.length arguments 0 [] with
+  match explicitMappingErrorFrom parameters.length arguments 0 [] (parameters.findIdx? (·.isVararg)) with
   | some error => .invalid error
   | none =>
     match missingDefaultErrorFrom parameters 0 (suppliedParameters arguments 0) with
@@ -617,7 +625,7 @@ theorem valid_plan_explicit_length (parameters : List ParameterFacts) (arguments
     (plan : Plan) (planned : planInlineArguments parameters arguments = .valid plan) :
     plan.explicit.length = arguments.length := by
   unfold planInlineArguments at planned
-  cases mappingError : explicitMappingErrorFrom parameters.length arguments 0 [] with
+  cases mappingError : explicitMappingErrorFrom parameters.length arguments 0 [] (parameters.findIdx? (·.isVararg)) with
   | some _ =>
     rw [mappingError] at planned
     contradiction
@@ -634,47 +642,48 @@ theorem valid_plan_explicit_length (parameters : List ParameterFacts) (arguments
       exact explicit_steps_from_length parameters arguments 0
 
 theorem explicit_lambda_literal_inlines_when_eligible :
-    explicitAction ⟨false, false, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .inlineLiteral := by
+    explicitAction ⟨false, false, false, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .inlineLiteral := by
   rfl
 
 theorem type_parameter_explicit_lambda_literal_is_ordinary (noinline crossinline hasDefault defaultLambda : Bool) :
-    explicitAction ⟨noinline, crossinline, true, hasDefault, defaultLambda⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
+    explicitAction ⟨noinline, crossinline, true, hasDefault, defaultLambda, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
   cases noinline <;> cases crossinline <;> simp [explicitAction]
 
 theorem noinline_lambda_literal_is_ordinary :
-    explicitAction ⟨true, false, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
+    explicitAction ⟨true, false, false, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
   rfl
 
 theorem crossinline_lambda_literal_is_ordinary :
-    explicitAction ⟨false, true, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
+    explicitAction ⟨false, true, false, false, false, false⟩ ⟨none, .lambdaLiteral, false, false⟩ = .ordinaryValue := by
   rfl
 
 theorem unshadowed_bound_name_ref_forwards :
-    explicitAction ⟨false, false, false, false, false⟩ ⟨none, .nameRef, false, true⟩ = .forwardedInlineLambda := by
+    explicitAction ⟨false, false, false, false, false, false⟩ ⟨none, .nameRef, false, true⟩ = .forwardedInlineLambda := by
   rfl
 
-theorem shadowed_name_ref_is_ordinary (parameter : ParameterFacts) (bound : Bool) :
+theorem shadowed_name_ref_is_ordinary (parameter : ParameterFacts) (bound : Bool)
+    (notVararg : parameter.isVararg = false) :
     explicitAction parameter ⟨none, .nameRef, true, bound⟩ = .ordinaryValue := by
-  simp [explicitAction]
+  simp [explicitAction, notVararg]
 
-theorem unbound_name_ref_is_ordinary (parameter : ParameterFacts) :
+theorem unbound_name_ref_is_ordinary (parameter : ParameterFacts) (notVararg : parameter.isVararg = false) :
     explicitAction parameter ⟨none, .nameRef, false, false⟩ = .ordinaryValue := by
-  simp [explicitAction]
+  simp [explicitAction, notVararg]
 
 theorem type_parameter_default_lambda_still_inlines :
-    defaultAction ⟨false, false, true, true, true⟩ = .inlineLiteral := by
+    defaultAction ⟨false, false, true, true, true, false⟩ = .inlineLiteral := by
   rfl
 
 theorem noinline_default_lambda_is_ordinary :
-    defaultAction ⟨true, false, false, true, true⟩ = .ordinaryValue := by
+    defaultAction ⟨true, false, false, true, true, false⟩ = .ordinaryValue := by
   rfl
 
 theorem crossinline_default_lambda_is_ordinary :
-    defaultAction ⟨false, true, false, true, true⟩ = .ordinaryValue := by
+    defaultAction ⟨false, true, false, true, true, false⟩ = .ordinaryValue := by
   rfl
 
 theorem non_lambda_default_is_ordinary :
-    defaultAction ⟨false, false, false, true, false⟩ = .ordinaryValue := by
+    defaultAction ⟨false, false, false, true, false, false⟩ = .ordinaryValue := by
   rfl
 
 theorem duplicate_mapping_is_rejected :
@@ -688,13 +697,13 @@ theorem out_of_range_mapping_is_rejected :
   rfl
 
 theorem omitted_parameter_without_default_is_rejected :
-    missingDefaultErrorFrom [⟨false, false, false, false, false⟩] 0 [] =
+    missingDefaultErrorFrom [⟨false, false, false, false, false, false⟩] 0 [] =
       some .missingDefaultExpression := by
   rfl
 
 theorem call_site_order_precedes_declaration_order_defaults :
     planInlineArguments
-      [⟨false, false, false, true, false⟩, ⟨false, false, false, true, true⟩, ⟨false, false, false, true, false⟩]
+      [⟨false, false, false, true, false, false⟩, ⟨false, false, false, true, true, false⟩, ⟨false, false, false, true, false, false⟩]
       [⟨some 2, .lambdaLiteral, false, false⟩, ⟨some 0, .other, false, false⟩] =
       .valid ⟨
         [⟨0, 2, .inlineLiteral⟩, ⟨1, 0, .ordinaryValue⟩],
@@ -703,8 +712,24 @@ theorem call_site_order_precedes_declaration_order_defaults :
   decide
 
 theorem default_steps_skip_supplied_parameters :
-    defaultStepsFrom [⟨false, false, false, true, true⟩, ⟨false, false, false, true, false⟩, ⟨false, false, false, true, true⟩] 0 [1] =
+    defaultStepsFrom [⟨false, false, false, true, true, false⟩, ⟨false, false, false, true, false, false⟩, ⟨false, false, false, true, true, false⟩] 0 [1] =
       [⟨0, .inlineLiteral⟩, ⟨2, .inlineLiteral⟩] := by
+  decide
+
+theorem omitted_vararg_without_default_is_empty :
+    planInlineArguments [⟨false, false, false, false, false, true⟩] [] =
+      .valid ⟨[], [⟨0, .emptyVararg⟩]⟩ := by
+  decide
+
+theorem supplied_vararg_values_keep_source_order :
+    planInlineArguments [⟨false, false, false, true, false, false⟩, ⟨false, false, false, false, false, true⟩]
+      [⟨some 1, .other, false, false⟩, ⟨some 1, .lambdaLiteral, false, false⟩] =
+      .valid ⟨[⟨0, 1, .varargValue⟩, ⟨1, 1, .varargValue⟩], [⟨0, .ordinaryValue⟩]⟩ := by
+  decide
+
+theorem omitted_vararg_with_default_uses_expression :
+    planInlineArguments [⟨false, false, false, true, false, true⟩] [] =
+      .valid ⟨[], [⟨0, .ordinaryValue⟩]⟩ := by
   decide
 
 end ParserProofs.JVMInlineArgumentPlan
