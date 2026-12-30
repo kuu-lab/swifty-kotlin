@@ -493,6 +493,7 @@ public final class SymbolTable {
     /// Selected symbols imported from the validated stdlib artifact, including
     /// indexed declarations whose bodies have not been materialized yet.
     private var importedStdlibSymbolIDs: Set<SymbolID> = []
+    private var importedProjectProviders: [SymbolID: InternedString] = [:]
     /// Runtime reflection records already embedded in a linked native library object.
     private var importedRuntimeReflectionScopes: [SymbolID: String] = [:]
     private var moduleFQNames: [SymbolID: InternedString] = [:]
@@ -677,6 +678,7 @@ public final class SymbolTable {
         worker.pendingTypeArgumentBoundChecks = pendingTypeArgumentBoundChecks
         worker.sourceFileIDs = sourceFileIDs
         worker.importedStdlibSymbolIDs = importedStdlibSymbolIDs
+        worker.importedProjectProviders = importedProjectProviders
         worker.importedRuntimeReflectionScopes = importedRuntimeReflectionScopes
         worker.moduleFQNames = moduleFQNames
         worker.byModuleFQN = byModuleFQN
@@ -2447,6 +2449,25 @@ public final class SymbolTable {
 
     public func typeArgumentBoundChecksPendingValidation() -> [PendingTypeArgumentBoundCheck] {
         pendingTypeArgumentBoundChecks
+    }
+
+    func markImportedProjectProvider(_ module: InternedString, for symbol: SymbolID) {
+        importedProjectProviders[symbol] = module
+    }
+
+    /// Import-time winner identity, never inferred from an artifact path,
+    /// namespace, synthetic flag, or module name alone. Accessor identities
+    /// use the registered property declaration's provider.
+    package func importedProjectProvider(for symbolID: SymbolID) -> InternedString? {
+        let owner = accessorOwnerProperty(for: symbolID)
+            ?? propertySymbol(forAccessor: symbolID)
+            ?? symbolID
+        guard let module = importedProjectProviders[owner],
+              let declaration = symbol(owner),
+              declaration.flags.contains(.importedLibrary), declaration.declSite == nil,
+              !isImportedStdlibSymbol(owner), moduleFQN(for: owner) == module
+        else { return nil }
+        return module
     }
 
     func markImportedStdlibSymbol(_ symbol: SymbolID) {
