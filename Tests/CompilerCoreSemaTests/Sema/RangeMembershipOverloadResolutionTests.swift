@@ -5,6 +5,19 @@ import Testing
 @Suite
 struct RangeMembershipOverloadResolutionTests {
     @Test
+    func closedFloatingMarkerCannotInventMissingSourceMembers() throws {
+        let ctx = try semaContext(from: """
+        package kotlin.ranges
+        interface ClosedFloatingPointRange<T>
+        fun absentContains(): Boolean = (1.0..2.0).contains(1.5)
+        fun absentEmpty(): Boolean = (1f..2f).isEmpty()
+        """, expecting: [.error(count: 2, atLeast: true)], includeStdlib: false)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 2)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test
     func declarationValueMarkPropagationRetainsIndividualFacts() {
         let bindings = BindingTable()
         let types = TypeSystem()
