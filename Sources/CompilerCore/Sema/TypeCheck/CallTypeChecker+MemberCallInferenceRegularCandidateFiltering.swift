@@ -9,6 +9,7 @@ extension CallTypeChecker {
         // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
         if requiresDeclaredCollectionCallbackShape(
+            request.id,
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
