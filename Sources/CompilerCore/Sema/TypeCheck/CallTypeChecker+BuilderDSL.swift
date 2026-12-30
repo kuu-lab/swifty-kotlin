@@ -886,7 +886,8 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         )
-        let elementType = produceBuilderElementType(of: channelType, sema: sema)
+        let elementType = firstTypeArgument(of: channelType, sema: sema)?.projectionComponents.type
+            ?? sema.types.anyType
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         let substitution: [TypeVarID: TypeID] = [
@@ -938,7 +939,8 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         )
-        let refinedElementType = produceBuilderElementType(of: refinedChannelType, sema: sema)
+        let refinedElementType = firstTypeArgument(of: refinedChannelType, sema: sema)?.projectionComponents.type
+            ?? sema.types.anyType
 
         sema.bindings.bindCall(
             id,
@@ -1192,23 +1194,6 @@ extension CallTypeChecker {
         return resultType
     }
 
-    private func produceBuilderElementType(
-        of channelType: TypeID,
-        sema: SemaModule
-    ) -> TypeID {
-        guard let classType = resolveClassType(channelType, sema: sema),
-              let firstArg = classType.args.first
-        else {
-            return sema.types.anyType
-        }
-        switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return sema.types.anyType
-        }
-    }
-
     private func produceBuilderExpectedElementType(
         _ expectedType: TypeID?,
         sema: SemaModule,
@@ -1225,12 +1210,7 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return sema.types.anyType
-        }
+        return firstArg.projectionComponents.type ?? sema.types.anyType
     }
 
     private func produceBuilderArgumentTypes(
