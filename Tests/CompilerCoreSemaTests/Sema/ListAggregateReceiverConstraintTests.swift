@@ -38,6 +38,38 @@ struct ListAggregateReceiverConstraintTests {
         #expect(binding.parameterMapping.isEmpty)
     }
 
+    @Test
+    func bareListNumericAggregateValueArgumentsRequireAnApplicableDeclaration() throws {
+        _ = try semaContext(from: """
+        fun sumScalar(xs: List<Int>): Any? = xs.sum(1)
+        fun sumMany(xs: List<Int>): Any? = xs.sum(1, 2)
+        fun sumLambda(xs: List<Int>): Any? = xs.sum { value: Int -> value }
+        fun sumSafe(xs: List<Int>?): Any? = xs?.sum(1)
+        fun averageScalar(xs: List<Int>): Any? = xs.average(1)
+        fun averageMany(xs: List<Int>): Any? = xs.average(1, 2)
+        fun averageLambda(xs: List<Int>): Any? = xs.average { value: Int -> value }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function", count: 7)])
+
+        let accepted = try semaContext(from: """
+        package probe
+        fun List<Int>.sum(a: Int): Int = a
+        fun List<Int>.sum(f: (Int) -> Int): Int = f(2)
+        fun List<Int>.average(a: Int, b: Int): Int = a + b
+        fun List<Int>.average(f: (Int) -> Int): Int = f(3)
+        fun scalar(xs: List<Int>): Int = xs.sum(7)
+        fun lambda(xs: List<Int>): Int = xs.sum { it + 1 }
+        fun safe(xs: List<Int>?): Int? = xs?.sum(7)
+        fun many(xs: List<Int>): Int = xs.average(1, 2)
+        fun averageLambda(xs: List<Int>): Int = xs.average { it + 1 }
+        """)
+        let sema = try #require(accepted.sema)
+        let chosen = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)?.fqName.map(accepted.interner.resolve)
+        }.filter { $0 == ["probe", "sum"] || $0 == ["probe", "average"] }
+        #expect(chosen.filter { $0.last == "sum" }.count == 3)
+        #expect(chosen.filter { $0.last == "average" }.count == 2)
+    }
+
     @Test(arguments: [
         "listOf(\"a\", \"b\").sum()",
         "listOf(true, false).sum()",

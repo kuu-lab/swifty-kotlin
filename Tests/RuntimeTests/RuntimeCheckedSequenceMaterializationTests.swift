@@ -68,6 +68,47 @@ struct RuntimeCheckedSequenceMaterializationTests {
     }
 
     @Test(arguments: [false, true], [false, true])
+    func rawFlatMapCountStopsAfterNestedSourceIteratorFailure(indexed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let failureRoot = RuntimeGCRootedValue(failure)
+        let (first, _) = sourceSequence(value: 10, failure: failure, phase: fails ? 3 : 0)
+        let firstRoot = RuntimeGCRootedValue(first)
+        let (second, _) = sourceSequence(value: 20, failure: 0, phase: 0)
+        let secondRoot = RuntimeGCRootedValue(second)
+        let context = runtimeTestMakeArray([first, second, 0])
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer {
+            withExtendedLifetime(failureRoot) {}
+            withExtendedLifetime(firstRoot) {}
+            withExtendedLifetime(secondRoot) {}
+            withExtendedLifetime(contextRoot) {}
+        }
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, thrown in
+            _ = kk_array_set(ctx, 2, kk_array_get(ctx, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(ctx, value - 1, nil)
+        }
+        let indexedTransform: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, index, _, thrown in
+            _ = kk_array_set(ctx, 2, kk_array_get(ctx, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(ctx, index, nil)
+        }
+        let source = kk_sequence_from_list(runtimeTestMakeList([1, 2]))
+        let sourceRoot = RuntimeGCRootedValue(source)
+        defer { withExtendedLifetime(sourceRoot) {} }
+        let flat = indexed
+            ? kk_sequence_flatMapIndexed(source, unsafeBitCast(indexedTransform, to: Int.self), context)
+            : kk_sequence_flatMap(source, unsafeBitCast(transform, to: Int.self), context)
+        let flatRoot = RuntimeGCRootedValue(flat)
+        defer { withExtendedLifetime(flatRoot) {} }
+        var thrown = 0
+        let count = kk_sequence_count(flat, &thrown)
+        #expect(count == (fails ? 0 : 4))
+        #expect(thrown == (fails ? failure : 0))
+        #expect(kk_array_get(context, 2, nil) == (fails ? 1 : 2))
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func flatMapCheckedMaterializationStopsAfterNestedFailure(indexed: Bool, fails: Bool) {
         let failure = kk_illegal_state_exception_new()
         let failureRoot = RuntimeGCRootedValue(failure)
@@ -120,6 +161,58 @@ struct RuntimeCheckedSequenceMaterializationTests {
             #expect(thrown == 0)
             #expect(runtimeTestListElements(result) == [10, 20])
         }
+    }
+
+    @Test(arguments: [false, true])
+    func toMapKeepsFirstKeyIdentityAndLastValue(sequence: Bool) throws {
+        let first = runtimeMakeStringRaw("key")
+        let equal = runtimeMakeStringRaw("key")
+        let other = runtimeMakeStringRaw("other")
+        #expect(first != equal)
+        let pairs = [kk_pair_new(first, 1), kk_pair_new(other, 2), kk_pair_new(equal, 3)]
+        let list = runtimeTestMakeList(pairs)
+        let input = sequence ? kk_sequence_from_list(list) : list
+        var thrown = 123
+        let result = kk_sequence_toMap(input, &thrown)
+        #expect(thrown == 0)
+        let box = try #require(resolveRuntimeHandle(result, as: RuntimeMapBox.self))
+        #expect(box.keys == [first, other])
+        #expect(box.values == [3, 2])
+        #expect(kk_map_get(result, equal) == 3)
+        let empty = runtimeTestMakeList([])
+        let emptyInput = sequence ? kk_sequence_from_list(empty) : empty
+        #expect(kk_map_size(kk_sequence_toMap(emptyInput, nil)) == 0)
+    }
+
+    @Test
+    func toMapKeepsSourceSequenceFailureAndNormalPairSemantics() {
+        let pair = kk_pair_new(7, 9)
+        let failure = kk_illegal_state_exception_new()
+        var thrown = 123
+        for phase in [0, 1, 2, 3] {
+            let (source, iterator) = sourceSequence(value: pair, failure: failure, phase: phase)
+            let result = kk_sequence_toMap(source, &thrown)
+            if phase == 0 {
+                #expect(thrown == 0)
+                #expect(kk_map_size(result) == 1)
+                #expect(kk_map_get(result, 7) == 9)
+            } else {
+                #expect(result == runtimeNullSentinelInt)
+                #expect(thrown == failure)
+            }
+            #expect(kk_array_get(iterator, 1, nil) == (phase == 0 ? 2 : phase == 3 ? 0 : 1))
+        }
+
+        let (source, _) = sourceSequence(value: pair, failure: 0, phase: 0)
+        #expect(kk_map_get(kk_sequence_toMap(source, nil), 7) == 9)
+        let throwingGenerator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { cause, thrown in
+            thrown?.pointee = cause
+            return 0
+        }
+        let native = __kk_sequence_generate_noarg(unsafeBitCast(throwingGenerator, to: Int.self), failure)
+        #expect(kk_sequence_toMap(native, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+
     }
 
     @Test

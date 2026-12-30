@@ -224,6 +224,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [typeParamType],
             returnType: types.booleanType,
             flags: [.synthetic, .operatorFunction],
+            valueParameterNames: ["element"],
             externalLinkName: "kk_op_contains"
         )
 

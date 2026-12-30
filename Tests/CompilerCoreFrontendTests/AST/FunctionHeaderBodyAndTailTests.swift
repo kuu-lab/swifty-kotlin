@@ -163,6 +163,77 @@ struct InlineBodyScanLeanTests {
         })
     }
 
+    @Test(arguments: [
+        ("try println(1) catch (e: Exception) println(2) finally println(3)", 1, true, 3, []),
+        ("try println(1) catch (e: Exception) println(2)", 1, false, 2, []),
+        ("try println(1) finally println(3)", 0, true, 2, []),
+        ("try { println(1) } catch (e: Exception) println(2) finally { println(3) }", 1, true, 1, []),
+        ("try println(a catch b) finally println(3)", 0, true, 2, ["catch"]),
+        ("try println(\"${a catch b}\") finally println(3)", 0, true, 2, ["catch"]),
+        ("try a `catch` b finally println(3)", 0, true, 2, ["catch"]),
+        ("try { println(1) } catch (e: Exception) { println(2) } finally { println(3) }", 1, true, 0, []),
+        ("try println(1)\ncatch (e: Exception) println(2)\nfinally println(3)", 1, true, 3, []),
+    ])
+    func inlineTryRecoveryRetainsHandlersAndOrdinaryInfixCalls(
+        source: String, catches: Int, hasFinally: Bool, missingBlocks: Int, infixNames: [String]
+    ) throws {
+        let (ast, ctx) = try buildASTModule(from: "fun demo() { \(source) }", includeStdlib: false)
+        let missing = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-PARSE-0004" &&
+                $0.message == "Expected a block body for 'try', 'catch', or 'finally'."
+        }
+        #expect(missing.count == missingBlocks)
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0016" })
+        #expect(ast.arena.exprs.contains {
+            if case let .tryExpr(_, clauses, finallyExpr, _) = $0 {
+                return clauses.count == catches && (finallyExpr != nil) == hasFinally
+            }
+            return false
+        })
+        let actualInfixNames = ast.arena.exprs.enumerated().compactMap { index, expr -> String? in
+            guard ast.arena.isInfixCall(ExprID(rawValue: Int32(index))),
+                  case let .memberCall(_, name, _, _, _) = expr
+            else { return nil }
+            return ctx.interner.resolve(name)
+        }
+        #expect(actualInfixNames == infixNames)
+    }
+
+    @Test(arguments: [
+        ("a catch b", "catch"), ("a finally b", "finally"),
+        ("a `catch` b", "catch"), ("a `finally` b", "finally"),
+    ])
+    func ordinarySoftHandlerNamesRemainInfixOutsideTry(source: String, name: String) throws {
+        let lexed = lex(source)
+        let arena = ASTArena()
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
+        let result = try #require(parser.parse())
+        guard case let .memberCall(_, callee, _, arguments, _) = arena.expr(result) else {
+            Issue.record("Expected ordinary infix call")
+            return
+        }
+        #expect(arena.isInfixCall(result))
+        #expect(lexed.interner.resolve(callee) == name)
+        #expect(arguments.count == 1)
+        #expect(!lexed.diagnostics.hasError)
+    }
+
+    @Test(arguments: ["catch", "finally"])
+    func labeledSoftHandlerNameDoesNotBecomeHandler(_ label: String) throws {
+        let lexed = lex("try { 1 } \(label)@ println(2)")
+        let arena = ASTArena()
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
+        let result = try #require(parser.parse())
+        guard case let .tryExpr(_, clauses, finallyExpr, _) = arena.expr(result) else {
+            Issue.record("Expected recovered try expression")
+            return
+        }
+        #expect(clauses.isEmpty)
+        #expect(finallyExpr == nil)
+        #expect(lexed.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0016"])
+        #expect(parser.current()?.range.start.offset == "try { 1 } ".utf8.count)
+    }
+
     @Test
     func whenEntryBodiesParseEndToEnd() throws {
         let (ast, ctx) = try buildASTModule(from: """

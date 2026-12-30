@@ -85,6 +85,32 @@ import Testing
     }
 
     @Test(arguments: [
+        ("val f = Box<String?>::get", true),
+        ("val f = Box<List<String?>>::get", true),
+        ("val f = Pair<String?, Int?>::first", true),
+        ("val f = Box<Int>::get", true),
+        ("val f = Box<String?>::`when`", true),
+        ("val f = Box<String?>::get; val x = 1 < 2 && 3 > 2", true),
+        ("val f = Array<Int?>::class", true),
+        ("val f = foo<String?>(null)", true),
+        ("val f = foo<String?> { null }", true),
+        ("val f = Box<String?>::", false),
+        ("val f = Box<String?>::1", false),
+        ("val f = Box<>::get", false),
+        ("val f = Box<String?,>::get", false),
+        ("val f = 1<String?>::get", false),
+        ("val f = make()<String?>::get", false),
+        ("val f = value.member<String?>::get", false),
+        ("val f = Box<String?>::get.", false),
+    ])
+    func validatesJVMDirectGenericCallableReferenceSuffix(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         "fun main() { consume<> { 1 } }",
         "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int> { 1 }",
@@ -96,6 +122,36 @@ import Testing
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
+    }
+}
+
+@Suite struct JVMOuterNullableGenericReferenceGrammarTests {
+    @Test(arguments: [
+        ("val f = Box<String>?::read", true),
+        ("val f = Box<List<String?>>?::read", true),
+        ("val f = Pair<String?, Int>?::first", true),
+        ("val f = Box<String>?::`when`", true),
+        ("val f = Box?::read", true),
+        ("val f = Array<String?>::class", true),
+        ("val f = box?.read", true),
+        ("val f = box ?: other", true),
+        ("val f = Box<String>?::", false),
+        ("val f = Box<String>?::1", false),
+        ("val f = Box<String>??::read", false),
+        ("val f = Box<String>?\n::read", false),
+        ("val f = Box<String>\n?::read", false),
+        ("val f = Box<String>?::class", false),
+        ("val f = Box<>?::read", false),
+        ("val f = 1<String>?::read", false),
+        ("val f = make()<String>?::read", false),
+        ("val f = Outer.Box<String>?::read", false),
+        ("val f = Box<String>?::read.", false),
+    ])
+    func validatesOuterNullableGenericMemberReferences(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 }
 

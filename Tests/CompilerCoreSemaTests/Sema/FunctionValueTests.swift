@@ -6,15 +6,8 @@ import Testing
 
 @Suite
 struct FunctionValueSamConversionTests {
-    private func makeSamContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func issueReproducerSelectsMembersAndBindsConversions() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         interface S { fun choose(block: Action): Int }
         fun choose(block: (Int) -> Int): String = "outer"
@@ -43,7 +36,7 @@ struct FunctionValueSamConversionTests {
         "fun make(): (Int) -> Int = { it }\nfun test(action: (Int) -> Int): Int = use(make())",
     ])
     func ordinaryCallsAcceptFunctionValues(test: String) throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         fun use(block: Action): Int = block.run(3)
         \(test)
@@ -54,7 +47,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func nonSuspendFunctionValuesAdaptToSuspendSam() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface FunInterface {
             suspend operator fun invoke()
         }
@@ -85,7 +78,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func intersectionBoundFunctionValuesAdaptToMatchingSam() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface KRunnable { fun invoke() }
         fun interface KBoolean { fun invoke(b: Boolean) }
         fun useFunInterface(fn: KRunnable) { fn.invoke() }
@@ -113,7 +106,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func suspendSamFunctionValuesPreserveReceiverAndContextShape() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface SuspendIntAction { suspend fun run(value: Int) }
         fun interface ContextSuspendAction { context(_: String) suspend fun run() }
         fun takeInt(action: SuspendIntAction) {}
@@ -135,7 +128,7 @@ struct FunctionValueSamConversionTests {
         "fun invalid(action: context(Int) () -> Unit) { takeContext(action) }",
     ])
     func suspendSamFunctionValuesRejectIncompatibleShapes(declaration: String) throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface PlainAction { fun run() }
         fun interface SuspendAction { suspend fun run() }
         fun interface SuspendIntAction { suspend fun run(value: Int) }
@@ -152,7 +145,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func nullableFunctionValuesConvertToNullableSam() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run() }
         fun take(action: Action?) {}
         fun test(action: (() -> Unit)?): Unit = take(action)
@@ -187,7 +180,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func nullableFunctionValuesRequireNullableCompatibleSamTarget() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run() }
         fun interface TypedAction { fun run(n: Int): Int }
         fun takeNonNull(action: Action) {}
@@ -202,7 +195,7 @@ struct FunctionValueSamConversionTests {
 
     @Test(arguments: ["(String) -> Int", "(Int) -> String", "() -> Int", "((Int) -> Int)?", "suspend (Int) -> Int"])
     func incompatibleFunctionValuesAreRejected(type: String) throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         interface S { fun choose(block: Action): Int }
         fun test(s: S, action: \(type)): Int = s.choose(action)
@@ -213,7 +206,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func genericSamInfersTypeArgumentFromFunctionValue() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action<T> { fun run(n: T): T }
         fun <T> use(block: Action<T>): T = block.run(3 as T)
         fun test(action: (Int) -> Int): Int = use(action)
@@ -225,7 +218,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func ordinaryFunctionOverloadWinsWithoutConversion() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         fun use(block: Action): Int = 42
         fun use(block: (Int) -> Int): Int = block(3)
@@ -238,7 +231,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func samAdaptationDoesNotMakeAssignmentOrOrdinaryInterfaceValid() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         interface Ordinary { fun run(n: Int): Int }
         fun use(block: Ordinary): Int = block.run(3)
@@ -253,7 +246,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func anonymousVarargParametersRemainOrdinaryFunctionValueParameters() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         val f = fun(vararg x: Int): Int = x
         val g = fun(vararg x: String) = x
         @Suppress("USELESS_VARARG_ON_PARAMETER")
@@ -274,7 +267,7 @@ struct FunctionValueSamConversionTests {
     }
 
     @Test func samOverloadWithCallableReferenceStillTypeChecks() throws {
-        let ctx = makeSamContext("""
+        let ctx = makeContextFromSource("""
         fun interface Action { fun run(n: Int): Int }
         fun use(block: Action): Int = block.run(3)
         fun use(value: Int): Int = value
