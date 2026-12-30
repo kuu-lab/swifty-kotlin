@@ -75,10 +75,13 @@ struct MapEntriesSourceOwnershipTests {
         }
     }
 
-    @Test(arguments: [false, true], ["entries", "keys"])
+    @Test(arguments: [false, true], ["entries", "keys", "values"])
     func nominalMapPropertyUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool, propertyName: String) throws {
-        let readOnlyType = propertyName == "entries" ? "Set<Map.Entry<String, Int>>" : "Set<String>"
-        let mutableType = propertyName == "entries" ? "MutableSet<MutableMap.MutableEntry<String, Int>>" : "MutableSet<String>"
+        let (readOnlyType, mutableType) = switch propertyName {
+        case "entries": ("Set<Map.Entry<String, Int>>", "MutableSet<MutableMap.MutableEntry<String, Int>>")
+        case "keys": ("Set<String>", "MutableSet<String>")
+        default: ("Collection<Int>", "MutableCollection<Int>")
+        }
         let legacyLink = "__kk_map_\(propertyName)"
         let sourceLink = legacyLink + "_checked"
         let source = """
@@ -126,28 +129,26 @@ struct MapEntriesSourceOwnershipTests {
                 _ = ctx.sourceManager.addFile(path: source.path, contents: contents, origin: .bundledStdlib)
             }
 
-            // The unrelated MutableMap JS view needs only its nominal import
-            // surface here. Keep this targeted getter test stdlib-build free.
-            let jsAnnotations = """
-            package kotlin.js
-            annotation class ExperimentalJsCollectionsApi
-            annotation class ExperimentalJsExport
-            """
-            let jsView = """
-            package kotlin.js.collections
-            class JsMap<K, V>
-            class JsSet<E>
-            fun <K, V> createJsMapViewFrom(map: MutableMap<K, V>): JsMap<K, V> = JsMap()
-            fun <E> createJsSetViewFrom(set: MutableSet<E>): JsSet<E> = JsSet()
-            """
-            _ = ctx.sourceManager.addFile(
-                path: "__bundled_kotlin/js/TestAnnotations.kt",
-                contents: Data(jsAnnotations.utf8), origin: .bundledStdlib
-            )
-            _ = ctx.sourceManager.addFile(
-                path: "__bundled_kotlin/js/collections/TestJsMapView.kt",
-                contents: Data(jsView.utf8), origin: .bundledStdlib
-            )
+            // Retain genuine JS nominal declarations and view factories from the
+            // catalog. Unrelated conversion extensions require the wider collection
+            // library and are not part of this scoped getter test.
+            for name in [
+                "__bundled_kotlin/js/Annotations.kt",
+                "__bundled_kotlin/js/ExperimentalJsCollectionsApi.kt",
+                "__bundled_kotlin/js/collections/Collections.kt",
+            ] {
+                let source = try #require(sources.first { $0.path == name })
+                var contents = source.contents
+                if name.hasSuffix("/Collections.kt") {
+                    var text = String(decoding: contents, as: UTF8.self)
+                    let start = try #require(text.range(of: "@ExperimentalJsCollectionsApi\n@SinceKotlin"))
+                    let end = try #require(text.range(of: "@PublishedApi\ninternal fun <K, V> createJsMapViewFrom"))
+                    try #require(start.lowerBound < end.lowerBound)
+                    text.removeSubrange(start.lowerBound..<end.lowerBound)
+                    contents = Data(text.utf8)
+                }
+                _ = ctx.sourceManager.addFile(path: source.path, contents: contents, origin: .bundledStdlib)
+            }
             try runToLowering(ctx)
             #expect(!ctx.diagnostics.hasError, "(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
