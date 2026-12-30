@@ -166,18 +166,11 @@ public func kk_set_size(_ setRaw: Int) -> Int {
 // iterator contract before using a native set backing implementation.
 @_cdecl("__kk_set_iterator_checked")
 public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        var thrown = 0
-        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
-        if thrown != 0 {
-            throw RuntimeThrownHandle(thrown)
-        }
-        if let iterator { return iterator }
-        guard runtimeSetBox(from: setRaw) != nil else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
-        }
-        return kk_list_iterator(setRaw)
-    }
+    runtimeCheckedCollectionIterator(
+        setRaw, outThrown: outThrown,
+        hasNativeBacking: { runtimeSetBox(from: setRaw) != nil },
+        missingMessage: "Set.iterator is unavailable"
+    )
 }
 
 @_cdecl("__kk_set_contains")
@@ -763,41 +756,58 @@ private func runtimeCopySourceMapEntries(
         methodSlot: runtimeMapEntriesGetterSlot,
         context: "Map.entries dispatch",
         outThrown: &thrown
-    ), thrown == 0 else { return }
-    let iterator = kk_iterable_iterator(entries, &thrown)
+    ) else {
+        if thrown == 0 { invalidContainerPanic(#function, "map") }
+        return
+    }
     guard thrown == 0 else { return }
+    let entriesPin = RuntimeForeignCallbackPin(root: entries)
+    defer { entriesPin.finish() }
     let entryTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
-    while kk_iterator_hasNext(iterator, &thrown) != 0 {
-        guard thrown == 0 else { return }
-        let entry = kk_iterator_next(iterator, &thrown)
-        guard thrown == 0,
-              let key = runtimeSourceInterfaceCall0(
-                  entry, interfaceTypeID: entryTypeID, methodSlot: 0,
-                  context: "Map.Entry.key dispatch", outThrown: &thrown
-              ), thrown == 0,
-              let value = runtimeSourceInterfaceCall0(
-                  entry, interfaceTypeID: entryTypeID, methodSlot: 1,
-                  context: "Map.Entry.value dispatch", outThrown: &thrown
-              ), thrown == 0
-        else { return }
+    var iterationThrown = 0
+    defer { if iterationThrown != 0 { thrown = iterationThrown } }
+    _ = runtimeForEachArgumentValue(from: entries, outThrown: &iterationThrown) { element in
+        let entry = element.legacyRawValue
+        let nativeEntry = runtimeMapEntryValues(rawValue: entry)
+        guard let key = nativeEntry?.key ?? runtimeSourceInterfaceCall0(
+            entry, interfaceTypeID: entryTypeID, methodSlot: 0,
+            context: "Map.Entry.key dispatch", outThrown: &thrown
+        ) else {
+            if thrown == 0 { invalidContainerPanic(#function, "map entry") }
+            return false
+        }
+        guard thrown == 0 else { return false }
+        let keyPin = RuntimeForeignCallbackPin(root: key)
+        defer { keyPin.finish() }
+        guard let value = nativeEntry?.value ?? runtimeSourceInterfaceCall0(
+            entry, interfaceTypeID: entryTypeID, methodSlot: 1,
+            context: "Map.Entry.value dispatch", outThrown: &thrown
+        ) else {
+            if thrown == 0 { invalidContainerPanic(#function, "map entry") }
+            return false
+        }
+        guard thrown == 0 else { return false }
+        let valuePin = RuntimeForeignCallbackPin(root: value)
+        defer { valuePin.finish() }
         if map.sorted, outThrown != nil {
             do {
                 _ = try map.putSortedChecked(key: runtimeValueFromCollectionABI(key),
                                              value: runtimeValueFromCollectionABI(value))
             } catch let failure as RuntimeThrownHandle {
                 thrown = failure.handle
-                return
+                return false
             } catch {
                 thrown = runtimeAllocateException(message: String(describing: error))
-                return
+                return false
             }
         } else {
             if !map.acceptsInsertion(rawKey: key) {
                 thrown = runtimeAllocateIllegalArgumentException(message: "Key outside range view")
-                return
+                return false
             }
             _ = map.put(key: key, value: value)
         }
+        return true
     }
 }
 
