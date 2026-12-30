@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct CodegenBackendCoroutineStartIdentityTests {
-    @Test func onlyTheBundledCoroutineStartMarkerIsFoldable() throws {
+    @Test func bundledAndUserCoroutineStartUseTheirOwnImplementations() throws {
         try assertKotlinOutput(
             """
             import kotlinx.coroutines.CoroutineStart as BundledStart
