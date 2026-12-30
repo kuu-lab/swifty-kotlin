@@ -596,7 +596,7 @@ extension CallTypeChecker {
     /// Sequence receivers belong to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext, allowsImplicitSequenceCallback: Bool = false
     ) -> Bool {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
@@ -613,7 +613,7 @@ extension CallTypeChecker {
             else { return false }
             return owner.fqName == names.kotlinSequenceFQName
         }()
-        var explicitCallbackTypeArgumentCount: Int? = nil
+        var callbackTypeArgumentCount: Int? = nil
         if args.count == 1, !directNullableSequenceReceiver {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
@@ -622,8 +622,8 @@ extension CallTypeChecker {
                 guard ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true else { return false }
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
-                    guard !typeArgs.isEmpty else { return false }
-                    explicitCallbackTypeArgumentCount = typeArgs.count
+                    guard !typeArgs.isEmpty || allowsImplicitSequenceCallback else { return false }
+                    callbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
                 }
@@ -632,10 +632,15 @@ extension CallTypeChecker {
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
+        // Only the late fallback caller may request implicit Sequence
+        // callbacks; no implicit non-Sequence wrapper admission changes.
+        if callbackTypeArgumentCount == 0, owner.fqName != names.kotlinSequenceFQName {
+            return false
+        }
         // Preserve the legacy one-type wrapper lane only when an actual
         // bundled declaration still describes it for this nominal receiver.
         // A project extension is not authority for library compatibility.
-        if explicitCallbackTypeArgumentCount == 1,
+        if callbackTypeArgumentCount == 1,
            owner.fqName != names.kotlinSequenceFQName,
            sema.symbols.lookupAll(fqName: names.kotlinCollectionsPackage + [name]).contains(where: { candidate in
                guard sema.symbols.isSourceBackedSymbol(candidate),
@@ -680,7 +685,7 @@ extension CallTypeChecker {
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
                   resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
-                  explicitCallbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
+                  callbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
