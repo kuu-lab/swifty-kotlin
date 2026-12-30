@@ -182,17 +182,6 @@ extension CallTypeChecker {
         {
             return false
         }
-        // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
-        // Sequence cannot fold from the right), so the legacy collection
-        // fallback must not admit these names for a Sequence receiver either.
-        if isSequenceReceiver,
-           memberName == knownNames.reduceRight
-               || memberName == knownNames.reduceRightIndexed
-               || memberName == knownNames.reduceRightOrNull
-               || memberName == knownNames.reduceRightIndexedOrNull
-        {
-            return false
-        }
         // Collection joinToString is a declared extension (KSP-435), not a
         // bootstrap ABI. Missing declarations must use ordinary diagnostics.
         if memberName == knownNames.joinToString {
@@ -221,7 +210,7 @@ extension CallTypeChecker {
             return isListReceiver
         }
         if collectionSpecificMembers.contains(memberName) {
-            return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
+            return isSequenceReceiver
         }
         if memberName == knownNames.minus {
             return isListReceiver || isSetReceiver

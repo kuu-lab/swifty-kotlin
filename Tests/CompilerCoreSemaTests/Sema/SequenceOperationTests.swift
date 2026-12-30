@@ -270,6 +270,29 @@ struct SequenceExtensionReceiverInferenceTests {
         )
     }
 
+    @Test(arguments: ["reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull"])
+    func sequenceRightReductionRequiresOrdinaryDeclaration(_ member: String) throws {
+        let callbackType = member.contains("Indexed") ? "(Int, Int, Int) -> Int" : "(Int, Int) -> Int"
+        _ = try semaContext(from: """
+        fun direct(values: Sequence<Int>, op: \(callbackType)) = values.\(member)(op)
+        fun safe(values: Sequence<Int>?, op: \(callbackType)) = values?.\(member)(op)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: member, count: 2)],
+            includeStdlib: false)
+
+        let ctx = try semaContext(from: """
+        fun Sequence<Int>.\(member)(operation: \(callbackType)): String = "local"
+        fun direct(values: Sequence<Int>, op: \(callbackType)): String = values.\(member)(operation = op)
+        fun safe(values: Sequence<Int>?, op: \(callbackType)): String? = values?.\(member)(operation = op)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == [ctx.interner.intern(member)]
+                && sema.symbols.isSourceBackedSymbol($0.chosenCallee)
+        }
+        #expect(selected.count == 2)
+        #expect(selected.allSatisfy { $0.parameterMapping == [0: 0] })
+    }
+
     @Test
     func sequencePredicateCleanupKeepsZeroArgumentAndLocalCalls() throws {
         _ = try semaContext(from: """
