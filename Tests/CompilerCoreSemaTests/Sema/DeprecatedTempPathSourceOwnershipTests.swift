@@ -33,23 +33,6 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
         }
     }
 
-    @Test
-    func jvmTemporaryDirectoryKeepsExistingDeprecationRows() throws {
-        let name = "createTempDir"
-        let source = """
-        import kotlin.io.createTempDir
-        fun probe() = createTempDir()
-        """
-        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let fqName = ["kotlin", "io", name].map(ctx.interner.intern)
-        try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
-        #expect(ctx.diagnostics.diagnostics.contains {
-            $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
-        })
-    }
-
     @Test(arguments: StdlibProfile.allCases)
     func bundledDirectoryOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
         let source = """
@@ -167,17 +150,25 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
 
 @Suite
 struct DeprecatedTempFileSourceOwnershipTests {
-    @Test
-    func jvmFileUsesOrdinaryDefaultsAndRetainsErrorDeprecation() throws {
+    @Test(arguments: ["createTempFile", "createTempDir"])
+    func jvmTemporaryPathUsesOrdinaryDefaultsAndRetainsErrorDeprecation(name: String) throws {
         let source = """
-        import kotlin.io.createTempFile
+        import kotlin.io.\(name)
         import java.io.File
-        fun zero(): File = createTempFile()
-        fun prefix(): File = createTempFile(prefix = "sample")
-        fun suffix(): File = createTempFile(suffix = ".txt")
-        fun directory(root: File): File = createTempFile(directory = root)
-        fun all(root: File): File = createTempFile(directory = root, suffix = null, prefix = "sample")
+        fun zero(): File = \(name)()
+        fun prefix(): File = \(name)(prefix = "sample")
+        fun suffix(): File = \(name)(suffix = ".txt")
+        fun directory(root: File): File = \(name)(directory = root)
+        fun all(root: File): File = \(name)(directory = root, suffix = null, prefix = "sample")
         """
+        let bare = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try runSema(bare)
+        let bareSema = try #require(bare.sema)
+        let bareFQName = ["kotlin", "io", name].map(bare.interner.intern)
+        #expect(bareSema.symbols.lookupAll(fqName: bareFQName).isEmpty)
+        #expect(bare.diagnostics.hasError)
+        #expect(!bare.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
+
         let ctx = makeContextFromSource(
             "@file:Suppress(\"DEPRECATION_ERROR\")\n" + source,
             emit: .jvmJar, includeStdlib: false
@@ -186,7 +177,7 @@ struct DeprecatedTempFileSourceOwnershipTests {
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
+        let fqName = ["kotlin", "io", name].map(ctx.interner.intern)
         let rows = sema.symbols.lookupAll(fqName: fqName)
         try #require(rows.count == 1)
         let member = try #require(rows.first)
@@ -205,8 +196,8 @@ struct DeprecatedTempFileSourceOwnershipTests {
         let userPath = try #require(ctx.options.inputs.first)
         let requests = allExprIDs(in: ast, path: userPath, ctx: ctx) { _, expression in
             guard case let .call(callee, _, _, _) = expression,
-                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
-            return ctx.interner.resolve(name) == "createTempFile"
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(calleeName) == name
         }
         #expect(requests.count == 5)
         #expect(requests.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
@@ -215,7 +206,7 @@ struct DeprecatedTempFileSourceOwnershipTests {
         try runSema(deprecated)
         let errors = deprecated.errorDiagnostics
         #expect(errors.count == 5)
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.message.contains("createTempFile") })
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.message.contains(name) })
     }
 
     @Test(arguments: StdlibProfile.allCases)
@@ -331,34 +322,5 @@ struct DeprecatedTempFileSourceOwnershipTests {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
-    }
-}
-
-/// Check the retained non-Native registration rows, not just their later runtime calls.
-/// Both ownership fixtures already compile these contexts.
-private func assertSyntheticTempRegistration(
-    sema: SemaModule, fqName: [InternedString], interner: StringInterner
-) throws {
-    let overloads = sema.symbols.lookupAll(fqName: fqName).sorted { $0.rawValue < $1.rawValue }
-    try #require(overloads.count == 4)
-    let defaultSignature = try #require(sema.symbols.functionSignature(for: overloads[0]))
-    let expectedParameters = [
-        sema.types.stringType,
-        sema.types.makeNullable(sema.types.stringType),
-        sema.types.makeNullable(defaultSignature.returnType),
-    ]
-    let expectedNames = ["prefix", "suffix", "directory"]
-    for (arity, symbol) in overloads.enumerated() {
-        let signature = try #require(sema.symbols.functionSignature(for: symbol))
-        #expect(signature.parameterTypes == Array(expectedParameters.prefix(arity)))
-        #expect(signature.returnType == defaultSignature.returnType)
-        let names = try signature.valueParameterSymbols.map { parameter in
-            let info = try #require(sema.symbols.symbol(parameter))
-            return interner.resolve(info.name)
-        }
-        #expect(names == Array(expectedNames.prefix(arity)))
-        #expect(sema.symbols.annotations(for: symbol).contains {
-            $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains("level = DeprecationLevel.ERROR")
-        })
     }
 }

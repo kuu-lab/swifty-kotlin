@@ -10,7 +10,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         expectedType: TypeID?,
         explicitTypeArgs: [TypeID],
-        safeCall: Bool
+        safeCall: Bool,
+        preInferredReceiverType: TypeID? = nil
     ) -> TypeID {
         ctx.sema.types.attribution?.increment(.callSites)
         let request = MemberCallInferenceRequest(
@@ -47,7 +48,9 @@ extension CallTypeChecker {
         // code when the whole call was already conditional (KUU-3966).
         var receiverCtx = ctx
         receiverCtx.isConditionallyEvaluated = ctx.receiverConditionallyEvaluated
-        if !safeCall, case let .nameRef(name, nameRange) = ctx.ast.arena.expr(receiverID) {
+        if let preInferredReceiverType {
+            receiverType = preInferredReceiverType
+        } else if !safeCall, case let .nameRef(name, nameRange) = ctx.ast.arena.expr(receiverID) {
             receiverType = driver.exprChecker.inferNameRefExpr(
                 receiverID, name: name, nameRange: nameRange, ctx: receiverCtx,
                 locals: &locals, isQualifier: true

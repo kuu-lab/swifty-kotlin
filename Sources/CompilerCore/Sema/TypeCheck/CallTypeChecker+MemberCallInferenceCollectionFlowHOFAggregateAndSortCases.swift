@@ -39,9 +39,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.sortedBy, knownNames.sortedByDescending, knownNames.sortBy, knownNames.sortByDescending:
             let isInPlaceMutation = calleeName == knownNames.sortBy || calleeName == knownNames.sortByDescending
             guard args.count == 1 else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                didReturnNil = true
+                return nil
             }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
@@ -115,9 +114,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
         case knownNames.sorted:
             guard args.isEmpty else {
-                let failedType = sema.types.anyType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                didReturnNil = true
+                return nil
             }
             if let comparableSymbol = sema.types.comparableInterfaceSymbol {
                 let comparableElementType = sema.types.make(.classType(ClassType(

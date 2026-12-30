@@ -99,6 +99,80 @@ extension JVMBackendTests {
     }
 
     @Test
+    func classpathReifiedRepeatedBodiesReuseCloneAndKeepDifferentBodyWarnings() throws {
+        try withWorkspace { root in
+            let library = try reifiedLibraryJar(root, name: "Guard", source: """
+                package fixture
+                inline fun <reified T> isT(value: Any?): Boolean = value is T
+                inline fun <reified T> notT(value: Any?): Boolean = value !is T
+                inline fun <reified T> lazyName(): () -> String = { T::class.toString() }
+                """ + "\n" + (0..<64).map { "fun padding\($0)(): Int = \($0)" }.joined(separator: "\n"))
+            let repeated = """
+                import fixture.*
+                fun main() {
+                """ + "\n" + (0..<12).map { "println(isT<String>(\"x\($0)\"))" }.joined(separator: "\n")
+                + "\n" + (0..<12).map { "println(isT<Int>(\($0)))" }.joined(separator: "\n")
+                + "\nprintln(notT<String>(1))\nprintln(isT<String?>(null))\n}"
+            let runtime = try m11Runtime()
+            let expected = try kotlincOutput(repeated, library: library, runtime: runtime, root: root)
+            try assertJVMOutputInWorkspace(repeated, root: root, expected: expected, mode: .jvmJar,
+                classpath: [library.path], runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false, javaOptions: ["-Xverify:all"])
+            let archive = try ZipArchive(data: Data(contentsOf: root.appendingPathComponent("hello.jar")))
+            #expect(archive.entries.filter { $0.name.contains("$Reified$") && $0.name.hasSuffix(".class") }.count == 4)
+
+            // Exercise the real clone lookup with a selected imported call
+            // and then inject malformed/unsupported body carriers under that
+            // same lookup key. Neither can be hidden by the successful clone.
+            let path = "/virtual/GuardConsumer.kt"
+            let source = "import fixture.isT\nfun main() { println(isT<String>(\"x\")) }"
+            let options = CompilerOptions(moduleName: "Guard", inputs: [path],
+                outputPath: "/virtual/guard.jar", emit: .jvmJar, target: .hostDefault(),
+                includeStdlib: false, jvmClasspath: [library.path])
+            let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(source.utf8)])
+            let ctx = frontend.context
+            try #require(!ctx.diagnostics.hasError, "\(frontend.diagnostics.map(\.message))")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let imports = try #require(ctx.jvmImports)
+            let id = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first { id in
+                guard let binding = sema.bindings.callBinding(for: id) else { return false }
+                return imports.method(for: binding.chosenCallee)?.name == "isT"
+            })
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let method = try #require(imports.method(for: binding.chosenCallee))
+            let body = try #require(method.reifiedBody)
+            let file = try #require(ast.files.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+            let declaration = try #require(file.topLevelDecls.compactMap { id -> FunDecl? in
+                if case let .funDecl(fun) = ast.arena.decl(id) { return fun }
+                return nil
+            }.first)
+            let program = try JVMProgramBuilder(context: ctx)
+            let builder = JVMFunctionBuilder(program: program, declaration: declaration,
+                reference: JVMFunctionReference(name: "main", parameters: [], result: .unit))
+            let first = try #require(try builder.reifiedClone(of: method, binding: binding, id: id))
+            let second = try #require(try builder.reifiedClone(of: method, binding: binding, id: id))
+            #expect(first.owner == second.owner && first.name == second.name && first.descriptor == second.descriptor)
+            #expect(program.reifiedHosts.count == 1)
+
+            var invalid = method
+            invalid.reifiedBody = JVMReifiedBody(classBytes: [], codeOffset: body.codeOffset, codeSize: body.codeSize)
+            #expect(try builder.reifiedClone(of: invalid, binding: binding, id: id) == nil)
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-JVM-REIFIED" &&
+                $0.message.contains("Cannot read the classpath body of fixture/GuardKt.isT") })
+
+            var unsupported = method
+            unsupported.reifiedBody = try #require(imports.classes[method.owner]?.methods.first {
+                $0.name == "lazyName"
+            }?.reifiedBody)
+            #expect(try builder.reifiedClone(of: unsupported, binding: binding, id: id) == nil)
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-JVM-REIFIED" &&
+                $0.message.contains("needs class reification") })
+            #expect(program.reifiedHosts.count == 1)
+        }
+    }
+
+    @Test
     func classpathReifiedAnalysisReadsKotlincSites() throws {
         try withWorkspace { root in
             let library = try reifiedLibraryJar(root, name: "Reified", source: Self.reifiedLibrary)

@@ -172,63 +172,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the remaining JVM directory compatibility declarations; the
-        // file overload is now owned by the JVM Files.kt facade. Neither Wasm
-        // stdlib target exposes these Java file APIs or implements their runtime bridges.
-        if isJVMTarget {
-            let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
-                fqName: [interner.intern("kotlin"), interner.intern("io")],
-                symbols: symbols
-            )
-            let deprecatedCreateTempDirAnnotations = [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: [
-                        "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
-                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                        "level = DeprecationLevel.ERROR",
-                    ]
-                ),
-            ]
-            func registerTempOverloads(
-                named name: String, annotations: [MetadataAnnotationRecord], links: [String]
-            ) {
-                for (arity, link) in links.enumerated() {
-                    var parameters: [(name: String, type: TypeID)] = []
-                    if arity >= 1 {
-                        parameters.append((name: "prefix", type: types.stringType))
-                    }
-                    if arity >= 2 {
-                        parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
-                    }
-                    if arity >= 3 {
-                        parameters.append((name: "directory", type: types.makeNullable(fileType)))
-                    }
-                    registerSyntheticTopLevelFunction(
-                        named: name,
-                        packageFQName: createTempKotlinIOPkg,
-                        parameters: parameters,
-                        returnType: fileType,
-                        externalLinkName: link,
-                        annotations: annotations,
-                        symbols: symbols,
-                        interner: interner
-                    )
-                }
-            }
-            registerTempOverloads(
-                named: "createTempDir",
-                annotations: deprecatedCreateTempDirAnnotations,
-                links: [
-                    "__kk_io_createTempDir_default",
-                    "__kk_io_createTempDir_prefix",
-                    "__kk_io_createTempDir_prefix_suffix",
-                    "__kk_io_createTempDir",
-                ]
-            )
-        }
-
         let nullableStringType = types.makeNullable(types.stringType)
         let intType = types.intType
 
@@ -885,17 +828,13 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
+        if isJVMTarget, let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
             let byteArrayType = types.make(.classType(ClassType(
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull
             )))
-
-            if isJVMTarget {
-                registerByteArrayDefaultInputStreamFallback(
-                    symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
-                )
-            }
-
+            registerByteArrayInputStreamFallbacks(
+                symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+            )
             registerSyntheticStringExtensionFunction(
                 named: "inputStream",
                 externalLinkName: "__kk_bytearray_inputStream_range",
@@ -1064,7 +1003,7 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerByteArrayDefaultInputStreamFallback(
+    func registerByteArrayInputStreamFallbacks(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
         bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
     ) {
@@ -1078,24 +1017,36 @@ extension DataFlowSemaPhase {
         let receiver = types.make(.classType(ClassType(classSymbol: array, args: [], nullability: .nonNull)))
         let result = types.make(.classType(ClassType(classSymbol: stream, args: [], nullability: .nonNull)))
         let package = ["kotlin", "io"].map(interner.intern)
-        let link = "__kk_bytearray_inputStream"
+        let defaultLink = "__kk_bytearray_inputStream"
         guard let sourceManager else {
+            // Keep JVM's existing early registrations unchanged.
             registerSyntheticStringExtensionFunction(
-                named: "inputStream", externalLinkName: link, receiverType: receiver,
+                named: "inputStream", externalLinkName: defaultLink, receiverType: receiver,
                 parameters: [], returnType: result, packageFQName: package,
                 symbols: symbols, interner: interner
             )
             return
         }
-        registerLinkedConcreteExtensionFallback(
-            BundledLinkedConcreteExtensionSignature(
-                packageFQName: package, name: interner.intern("inputStream"),
-                receiver: BundledLinkedNominalType(arrayName),
-                result: BundledLinkedNominalType(streamName), link: link
-            ),
-            receiverType: receiver, resultType: result, bundledIndex: bundledIndex,
-            symbols: symbols, interner: interner, sourceManager: sourceManager
-        )
+        func register(
+            _ parameters: [BundledLinkedExtensionParameter], _ parameterTypes: [TypeID], _ link: String
+        ) {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(
+                    packageFQName: package, name: interner.intern("inputStream"),
+                    receiver: BundledLinkedNominalType(arrayName), parameters: parameters,
+                    result: BundledLinkedNominalType(streamName), link: link
+                ),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
+            )
+        }
+        register([], [], defaultLink)
+        let int = BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern))
+        register([
+            BundledLinkedExtensionParameter(name: interner.intern("offset"), type: int),
+            BundledLinkedExtensionParameter(name: interner.intern("length"), type: int),
+        ], [types.intType, types.intType], "__kk_bytearray_inputStream_range")
     }
 
     private func registerKotlinIOExtensionFunction(

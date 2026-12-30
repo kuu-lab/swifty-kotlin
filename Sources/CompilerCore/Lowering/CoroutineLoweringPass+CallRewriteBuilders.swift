@@ -25,26 +25,10 @@ extension CoroutineLoweringPass {
             return nil
         }
 
-        let functionBySymbol: [SymbolID: KIRFunction]
-        if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee {
-            functionBySymbol = Dictionary(
-                rewrite.module.arena.declarations.lazy.compactMap { decl -> (SymbolID, KIRFunction)? in
-                    guard case let .function(function) = decl else {
-                        return nil
-                    }
-                    return (function.symbol, function)
-                },
-                uniquingKeysWith: { first, _ in first }
-            )
-        } else {
-            functionBySymbol = [:]
-        }
-
         let producer: (original: SymbolID, lowered: LoweredSuspendFunction, entryPoint: SymbolID)?
         if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee,
            let innerProducer = sequenceBuilderInnerProducer(
                from: loweredTarget.symbol,
-               functionBySymbol: functionBySymbol,
                symbolByExprRaw: symbolByExprRaw,
                using: rewrite
            ),
@@ -60,7 +44,9 @@ extension CoroutineLoweringPass {
         }
         let producerOriginalSymbol = producer?.original ?? referencedSymbol
         let producerLoweredTarget = producer?.lowered ?? loweredTarget
-        let producerFunction = functionBySymbol[producerLoweredTarget.symbol]
+        let producerFunction = replacementCallee == rewrite.sequenceBuilderBuildCoroCallee
+            ? rewrite.module.arena.function(for: producerLoweredTarget.symbol)
+            : nil
 
         if let producerFunction {
             if loweredFunctionContainsCallee(
@@ -100,8 +86,7 @@ extension CoroutineLoweringPass {
             ),
                !loweredFunctionContainsYieldAllOfSequence(
                    producerFunction,
-                   functionBySymbol: functionBySymbol,
-                   using: rewrite
+                       using: rewrite
                )
             {
                 return nil
@@ -152,7 +137,6 @@ extension CoroutineLoweringPass {
 
     private func sequenceBuilderInnerProducer(
         from loweredAdapterSymbol: SymbolID,
-        functionBySymbol: [SymbolID: KIRFunction],
         symbolByExprRaw: [Int32: SymbolID],
         using rewrite: SuspendRewriteContext
     ) -> (original: SymbolID, lowered: LoweredSuspendFunction)? {
@@ -191,7 +175,7 @@ extension CoroutineLoweringPass {
             }
         }
 
-        guard let adapterFunction = functionBySymbol[loweredAdapterSymbol] else {
+        guard let adapterFunction = rewrite.module.arena.function(for: loweredAdapterSymbol) else {
             return nil
         }
         for instruction in adapterFunction.body {
@@ -236,7 +220,6 @@ extension CoroutineLoweringPass {
 
     private func loweredFunctionContainsYieldAllOfSequence(
         _ function: KIRFunction,
-        functionBySymbol: [SymbolID: KIRFunction],
         using rewrite: SuspendRewriteContext
     ) -> Bool {
         guard let sequenceClassSymbol = rewrite.sequenceClassSymbol,
@@ -259,7 +242,7 @@ extension CoroutineLoweringPass {
             }
             guard instructionCallee == rewrite.sequenceBuilderYieldAllCallee,
                   let callSymbol,
-                  let calleeFunction = functionBySymbol[callSymbol],
+                  let calleeFunction = rewrite.module.arena.function(for: callSymbol),
                   let firstParamType = calleeFunction.params.first?.type
             else {
                 continue

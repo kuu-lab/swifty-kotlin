@@ -21,6 +21,43 @@ struct CInteropGenericPtrSourceOwnershipTests {
         }
     }
 
+    private func addGenericVarFixtures(to ctx: CompilationContext) throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        for suffix in ["/cinterop/GenericPrimitiveVars.kt", "/cinterop/CPointerVarOf.kt"] {
+            let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+    }
+
+    private func genericVarUsage(scope: String) -> String {
+        let importLine = switch scope {
+        case "explicit": "import kotlinx.cinterop.ptr"
+        case "wildcard": "import kotlinx.cinterop.*"
+        case "alias": "import kotlinx.cinterop.ptr as typedPtr"
+        default: ""
+        }
+        let member = scope == "alias" ? "typedPtr" : "ptr"
+        return """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.BooleanVar
+            import kotlinx.cinterop.BooleanVarOf
+            import kotlinx.cinterop.ByteVar
+            import kotlinx.cinterop.ByteVarOf
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.CPointerVarOf
+            import kotlinx.cinterop.IntVar
+            \(importLine)
+            fun bool(v: BooleanVar): CPointer<BooleanVar> = v.\(member)
+            fun byte(v: ByteVar): CPointer<ByteVar> = v.\(member)
+            fun pointer(v: CPointerVarOf<CPointer<IntVar>>): CPointer<CPointerVarOf<CPointer<IntVar>>> = v.\(member)
+            fun <T : Boolean> genericBool(v: BooleanVarOf<T>): CPointer<BooleanVarOf<T>> = v.\(member)
+            fun <T : Byte> genericByte(v: ByteVarOf<T>): CPointer<ByteVarOf<T>> = v.\(member)
+            fun <P : CPointer<*>> genericPointer(v: CPointerVarOf<P>): CPointer<CPointerVarOf<P>> = v.\(member)
+            fun safe(v: ByteVar?): CPointer<ByteVar>? = v?.\(member)
+            fun ByteVar.implicit(): CPointer<ByteVar> = \(member)
+            """
+    }
+
     private func usage(scope: String) -> String {
         let spelling = scope == "alias" ? "typedPtr" : "ptr"
         let importLine = switch scope {
@@ -62,13 +99,14 @@ struct CInteropGenericPtrSourceOwnershipTests {
     }
 
     private func producer(
-        at artifact: URL, authored: Bool, sourceNominal: Bool = false
+        at artifact: URL, authored: Bool, sourceNominal: Bool = false, genericVars: Bool = false
     ) throws -> [MetadataRecord] {
         let ctx = makeCompilationContext(
             inputs: [], moduleName: "PtrOwnership", emit: .library, outputPath: artifact.path,
             includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false
         )
         try addFixture(to: ctx, authored: authored)
+        if genericVars { try addGenericVarFixtures(to: ctx) }
         if sourceNominal { addRealNominalFixture(to: ctx) }
         try runToLowering(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -205,6 +243,91 @@ struct CInteropGenericPtrSourceOwnershipTests {
         }
     }
 
+    @Test(arguments: [false, true], ["explicit", "wildcard", "alias", "none"])
+    func genericVarPtrKeepsExactPointeeAndLexicalOwner(imported: Bool, scope: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("GenericVarPtr.kklib")
+        let owners = ["BooleanVarOf", "ByteVarOf", "CPointerVarOf"]
+        if imported {
+            let records = try producer(at: artifact, authored: true, genericVars: true)
+            for owner in owners {
+                let fqName = "kotlinx.cinterop." + owner
+                let nominal = try #require(records.first { $0.fqName == fqName && $0.kind == .class })
+                let compatibility = try #require(records.first { $0.fqName == fqName + ".ptr" && $0.kind == .property })
+                #expect(nominal.fieldOffsets?.contains(owner + ".ptr@") == true)
+                #expect(compatibility.externalLinkName == "kk_cvar_ptr")
+                #expect(compatibility.annotations.isEmpty)
+                #expect(compatibility.typeSignature?.contains("Lkotlinx.cinterop." + owner + "<") == true)
+            }
+            #expect(records.filter { $0.fqName == "kotlinx.cinterop.ptr" && $0.kind == .property }.count == 1)
+        }
+        let path = "/virtual/scoped-generic-var-ptr.kt"
+        let ctx = makeCompilationContext(inputs: [path], emit: .llvmIR, outputPath: directory.appendingPathComponent("generic.ll").path, includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported {
+            try addFixture(to: ctx, authored: true)
+            try addGenericVarFixtures(to: ctx)
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(genericVarUsage(scope: scope).utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ordinary = try #require(ctx.symbol("kotlinx.cinterop.ptr"))
+        for owner in owners {
+            let legacy = try #require(ctx.symbol("kotlinx.cinterop." + owner + ".ptr"))
+            #expect(sema.linkedPropertyCompatibilityReplacements[legacy] == ordinary)
+        }
+        var count = 0
+        for index in ast.arena.exprs.indices {
+            let expr = ExprID(rawValue: Int32(index))
+            let name: InternedString
+            switch ast.arena.expr(expr) {
+            case let .memberCall(_, member, _, _, _), let .safeMemberCall(_, member, _, _, _):
+                name = member
+            case let .nameRef(member, _), let .callableRef(_, member, _): name = member
+            default: continue
+            }
+            guard let range = ast.arena.exprRange(expr), ctx.sourceManager.path(of: range.start.file) == path,
+                  ctx.interner.resolve(name) == (scope == "alias" ? "typedPtr" : "ptr") else { continue }
+            let property = try #require(chosen(expr, in: sema))
+            if scope == "none" {
+                #expect(sema.linkedPropertyCompatibilityReplacements[property] == ordinary)
+            } else {
+                #expect(property == ordinary)
+            }
+            count += 1
+        }
+        #expect(count == 8)
+        try LoweringPhase().run(ctx)
+        let kir = try #require(ctx.kir)
+        let authoredGetter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: ordinary))
+        for name in ["bool", "byte", "pointer", "genericBool", "genericByte", "genericPointer"] {
+            let function = try findKIRFunction(named: name, in: kir, interner: ctx.interner)
+            #expect(function.body.contains {
+                guard case let .call(symbol, callee, args, _, _, _, _, _) = $0 else { return false }
+                guard args.count == 1 else { return false }
+                if !imported && scope != "none" {
+                    return symbol == authoredGetter
+                }
+                let effectiveLink = symbol.flatMap { sema.symbols.externalLinkName(for: $0) } ?? ctx.interner.resolve(callee)
+                return effectiveLink == "kk_cvar_ptr"
+            })
+        }
+        try CodegenPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let llvm = try String(contentsOfFile: try #require(ctx.generatedLLVMIRPath), encoding: .utf8)
+        let runtimeCalls = llvm.split(separator: "\n").filter { $0.contains("call") && $0.contains("@kk_cvar_ptr(") }
+        #expect(!runtimeCalls.isEmpty)
+        #expect(runtimeCalls.allSatisfy { line in
+            guard let start = line.range(of: "@kk_cvar_ptr(")?.upperBound, let end = line[start...].firstIndex(of: ")") else { return false }
+            let operands = line[start..<end]
+            return operands.hasPrefix("i64 ") && !operands.contains(",")
+        })
+    }
+
     private func addRealNominalFixture(to ctx: CompilationContext) {
         _ = ctx.sourceManager.addFile(path: "__bundled_kotlinx/cinterop/OrdinaryNominalPtrControl.kt", contents: Data("""
             @file:OptIn(ExperimentalForeignApi::class)
@@ -282,5 +405,61 @@ struct CInteropGenericPtrSourceOwnershipTests {
         let call = try #require(memberCallExprIDs(named: "ptr", in: ast, interner: ctx.interner).first)
         let legacy = try #require(ctx.symbol("kotlinx.cinterop.CVariable.ptr"))
         #expect(chosen(call, in: sema) == legacy)
+    }
+
+    @Test(arguments: [false, true], ["BooleanVar", "ByteVar", "BooleanVarOf<Boolean>"])
+    func genericVarAliasUnboundReference(imported: Bool, receiver: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("VarAlias.kklib")
+        func addVars(_ ctx: CompilationContext) throws {
+            try addFixture(to: ctx, authored: true)
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            let source = try #require(sources.first { $0.path.hasSuffix("/cinterop/GenericPrimitiveVars.kt") })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = makeCompilationContext(inputs: [], moduleName: "VarAlias", emit: .library, outputPath: artifact.path,
+                includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            try addVars(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/var-alias-reference.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { try addVars(ctx) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun ref(): (\(receiver)) -> CPointer<\(receiver)> = \(receiver)::ptr
+            """.utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let expression = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        let property = try #require(ctx.symbol("kotlinx.cinterop.ptr"))
+        #expect(chosen(expression, in: sema) == property)
+        let binding = try #require(sema.bindings.callableReferenceBinding(for: expression))
+        #expect(binding.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
+        guard case let .callableRef(receiverExpr?, _, _) = ast.arena.expr(expression) else {
+            Issue.record("Expected explicit classifier receiver")
+            return
+        }
+        let resolved = try #require(sema.bindings.exprType(for: receiverExpr))
+        #expect(binding.substitutedTypeArguments == [resolved])
+        guard case let .classType(type) = sema.types.kind(of: resolved) else {
+            Issue.record("Expected specialized CInterop variable owner")
+            return
+        }
+        let byte = receiver == "ByteVar"
+        #expect(type.classSymbol == ctx.symbol(byte ? "kotlinx.cinterop.ByteVarOf" : "kotlinx.cinterop.BooleanVarOf"))
+        #expect(type.args == [.invariant(byte ? sema.types.byteType : sema.types.booleanType)])
     }
 }

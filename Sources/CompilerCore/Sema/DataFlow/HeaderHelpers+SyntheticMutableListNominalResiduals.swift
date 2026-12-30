@@ -26,19 +26,19 @@ extension DataFlowSemaPhase {
                 flags: [.synthetic]
             )
         }
-        let mlTypeParamFQName = mutableListFQName + [listTypeParamName]
-        let mlTypeParamSymbol = symbols.define(
-            kind: .typeParameter,
-            name: listTypeParamName,
-            fqName: mlTypeParamFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: []
-        )
-        let mlTypeParamType = types.make(.typeParam(TypeParamType(
-            symbol: mlTypeParamSymbol, nullability: .nonNull
-        )))
         if !symbols.isSourceBackedSymbol(mutableListInterfaceSymbol) {
+            let mlTypeParamFQName = mutableListFQName + [listTypeParamName]
+            let mlTypeParamSymbol = symbols.define(
+                kind: .typeParameter,
+                name: listTypeParamName,
+                fqName: mlTypeParamFQName,
+                declSite: nil,
+                visibility: .private,
+                flags: []
+            )
+            let mlTypeParamType = types.make(.typeParam(TypeParamType(
+                symbol: mlTypeParamSymbol, nullability: .nonNull
+            )))
             types.setNominalTypeParameterSymbols([mlTypeParamSymbol], for: mutableListInterfaceSymbol)
             types.setNominalTypeParameterVariances([.invariant], for: mutableListInterfaceSymbol)
             symbols.setDirectSupertypes(

@@ -1,5 +1,9 @@
 @testable import CompilerCore
 
+#if canImport(Testing)
+import Testing
+#endif
+
 // Path-scoped counterparts of the whole-arena search helpers in `ASTHelpers.swift`
 // and `KIRAndLLVM.swift`. Bundled stdlib sources share one AST arena with the test
 // input, and a consolidated test compiles several user sources into that same arena,
@@ -56,6 +60,20 @@ func allExprIDs(
     }
     return results
 }
+
+#if canImport(Testing)
+func requireUniqueDirectCall(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
+    let ast = try #require(ctx.ast)
+    let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
+        guard case let .call(callee, _, _, _) = expr,
+              case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+        else { return false }
+        return ctx.interner.resolve(calleeName) == name
+    }
+    #expect(calls.count == 1)
+    return try #require(calls.first)
+}
+#endif
 
 func memberCallExprIDs(
     named name: String,
