@@ -96,12 +96,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
-                    let pairType = sema.types.make(.classType(ClassType(
-                        classSymbol: pairSymbol,
-                        args: [.invariant(collectionElementType), .invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
+                if let pairType = checker.makeCanonicalPairType(
+                    symbols: sema.symbols, types: sema.types,
+                    pairFQName: [knownNames.kotlin, knownNames.pair],
+                    firstType: collectionElementType, secondType: collectionElementType
+                ) {
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,
