@@ -1288,6 +1288,33 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+sam_output_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedMultiQueryScan',
+               'callbacks': [{'function': 'ParserProofs.Runtime.FunctionValueSAMFFI.query',
+                              'parameters': ['USize', 'UInt8', 'UInt64', 'UInt64'],
+                              'result': 'IO UInt64'},
+                             {'function': 'ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding',
+                              'parameters': ['USize', 'UInt64', 'UInt64'],
+                              'result': 'IO Unit'}],
+               'function': 'ParserProofs.Runtime.FunctionValueSAMFFI.plan',
+               'parameters': ['USize', 'UInt8', 'UInt64'],
+               'result': 'IO UInt64'}}
+Generate.generate([sam_output_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!callbacks->out0 || !callbacks->out1)" in dispatch
+assert dispatch.index("*callbacks->out0 = value0;") < dispatch.index("*callbacks->out1 = value1;")
+assert "if (!callbacks->query0)" in dispatch
+assert "UInt8, UInt64, UnsafeRawPointer, Query0, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>" in swift
+bad = json.loads(json.dumps(sam_output_op))
+bad["signature"]["callbacks"][1]["parameters"][-1] = "UInt32"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted incompatible output width")
+
 constraint_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
  'signature': {'abi': 'borrowedMultiQueryScan',
                'callbacks': [{'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput',
@@ -2197,6 +2224,23 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.FunctionValueSAMFFI
+@[extern "kswiftk_lean_function_value_sam_query"]
+opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
+@[extern "kswiftk_lean_function_value_sam_write_binding"]
+opaque writeBinding (context : USize) (function interface : UInt64) : IO Unit
+@[export kswiftk_lean_function_value_sam_plan]
+def plan (context : USize) (operation : UInt8) (input : UInt64) : IO UInt64 := do
+  if operation == 0 then return ← query context operation input 0
+  if operation == 1 then
+    if input != 0 then return 0
+    let value ← query context operation input 0
+    if value == 0 then return 0
+    writeBinding context value (value - 1)
+    return 2
+  throw (IO.userError "fixture operation")
+end ParserProofs.Runtime.FunctionValueSAMFFI
+
 namespace ParserProofs.Runtime.ConstraintSolutionSelectionFFI
 @[extern "kswiftk_lean_constraint_solution_read"]
 opaque readInput (context index : USize) : UInt64
@@ -2411,6 +2455,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionValueSAMFFI.plan ParserProofs.Runtime.FunctionValueSAMFFI.query ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision
 #describe borrowedMultiQueryScan ParserProofs.Runtime.MavenDependencyTraversalFFI.compute ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule
 EOF
@@ -2524,6 +2569,7 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_function_value_sam_plan(size_t, uint8_t, uint64_t);
 extern lean_object *kswiftk_lean_constraint_solution_compute(size_t, size_t, uint32_t);
 
 extern lean_object *kswiftk_lean_maven_traversal_compute(size_t, size_t, size_t);
@@ -3853,6 +3899,46 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
 }
+let samOutputScan = FunctionValueSAMBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+let samOutputQuery: FunctionValueSAMBorrowedMultiQueryScan.Query0 = { p,op,a,b in
+    precondition(b == 0)
+    return p.assumingMemoryBound(to: UInt64.self).pointee
+}
+var samOutputValue = UInt64.max - 1
+var samOutputFirst: UInt64 = 77
+var samOutputSecond: UInt64 = 88
+withUnsafePointer(to:&samOutputValue) { state in
+    failPreparation(1)
+    precondition(samOutputScan.call(1,0,state,samOutputQuery,&samOutputFirst,&samOutputSecond) == UInt64.max)
+    failPreparation(0)
+    precondition(samOutputScan.call(0,UInt64.max,state,samOutputQuery,&samOutputFirst,&samOutputSecond) == UInt64.max-1)
+    precondition(samOutputFirst == 77 && samOutputSecond == 88)
+    precondition(samOutputScan.call(1,1,state,samOutputQuery,&samOutputFirst,&samOutputSecond) == 0)
+    precondition(samOutputFirst == 77 && samOutputSecond == 88)
+    precondition(samOutputScan.call(1,0,state,samOutputQuery,&samOutputFirst,&samOutputSecond) == 2)
+    precondition(samOutputFirst == UInt64.max-1 && samOutputSecond == UInt64.max-2)
+    withUnsafeMutablePointer(to:&samOutputFirst) { same in
+        precondition(samOutputScan.call(1,0,state,samOutputQuery,same,same) == 2)
+        precondition(same.pointee == UInt64.max-2)
+    }
+    precondition(samOutputScan.call(3,0,state,samOutputQuery,&samOutputFirst,&samOutputSecond) == UInt64.max)
+}
+typealias SamRawQuery = @convention(c) (UnsafeRawPointer?, UInt8, UInt64, UInt64) -> UInt64
+typealias SamRawEntry = @convention(c) (UInt8, UInt64, UnsafeRawPointer?, SamRawQuery?, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?) -> UInt64
+let samRaw = unsafeBitCast(LeanParser.resolve("kswiftk_lean_parser_function_value_sam_plan_v1")!, to: SamRawEntry.self)
+let nilSamQuery: SamRawQuery = { state,_,_,_ in
+    precondition(state == nil)
+    return UInt64.max-1
+}
+precondition(samRaw(1,1,nil,nil,nil,nil) == 0)
+precondition(samRaw(255,0,nil,nil,nil,nil) == UInt64.max)
+precondition(samRaw(0,0,nil,nil,nil,nil) == UInt64.max)
+precondition(samRaw(0,0,nil,nilSamQuery,nil,nil) == UInt64.max-1)
+var untouchedSamOutput: UInt64 = 77
+precondition(samRaw(1,0,nil,nilSamQuery,&untouchedSamOutput,nil) == UInt64.max)
+precondition(untouchedSamOutput == 77)
+precondition(samRaw(1,0,nil,nilSamQuery,nil,&untouchedSamOutput) == UInt64.max)
+precondition(untouchedSamOutput == 77)
 let constraintScan = ConstraintSolutionBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
 struct ConstraintState { var trace: [UInt64] = [] }
 let constraintLower: ConstraintSolutionBorrowedMultiQueryScan.Query1 = { p,row in
