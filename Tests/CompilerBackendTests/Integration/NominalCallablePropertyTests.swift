@@ -1,10 +1,113 @@
 import Foundation
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
 struct NominalCallablePropertyTests {
+    @Test(arguments: [false, true], [
+        "bound", "unbound", "nearMatching", "uncontextual", "inferredGeneric", "propertyBound",
+        "propertyUnbound", "genericBound", "genericUnbound", "ambiguous", "specific", "noViable",
+        "hidden", "privateNear",
+    ])
+    func contextualExtensionPropertyReferenceSelectsApplicableLexicalTier(imported: Bool, mode: String) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("ContextualProperty.kklib")
+        func addDeclarations(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Lib.kt", contents: Data("""
+                package lib
+                open class V(val n: Int)
+                class B<T>(n: Int) : V(n)
+                class P<T : V>(val x: T)
+                val V.item: Int get() = n
+                val <T : V> T.generic: P<T> get() = P(this)
+                val V.specific: Int get() = n
+                private val V.hidden: Int get() = n
+                """.utf8), origin: .bundledStdlib)
+            _ = ctx.sourceManager.addFile(path: "__bundled_alt/Alt.kt", contents: Data("""
+                package alt
+                import lib.*
+                val V.item: Int get() = n + 100
+                val B<Int>.specific: Int get() = n + 100
+                """.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "ContextualProperty", emit: .library,
+                outputPath: artifact.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addDeclarations(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/contextual-property-reference.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addDeclarations(ctx) }
+        let near = "val V.item: String get() = \"near\"\n"
+        let genericNear = "val B<Int>.generic: String get() = \"near-generic\"\n"
+        let declaration = switch mode {
+        case "bound": near + "fun ref(v: V): () -> Int = v::item"
+        case "unbound": near + "fun ref(): (V) -> Int = V::item"
+        case "nearMatching": near + "fun ref(v: V): () -> String = v::item"
+        case "uncontextual": near + "fun ref(v: V) = v::item"
+        case "inferredGeneric": near + "fun <R> supply(ref: () -> R): R = ref()\nfun ref(v: V): String = supply(v::item)"
+        case "propertyBound": "import kotlin.reflect.KProperty0\n" + near + "fun ref(v: V): KProperty0<Int> = v::item"
+        case "propertyUnbound": "import kotlin.reflect.KProperty1\n" + near + "fun ref(): KProperty1<V, Int> = V::item"
+        case "genericBound": genericNear + "fun ref(v: B<Int>): () -> P<B<Int>> = v::generic"
+        case "genericUnbound": genericNear + "fun ref(): (B<Int>) -> P<B<Int>> = B<Int>::generic"
+        case "ambiguous": "import alt.*\n" + near + "fun ref(v: V): () -> Int = v::item"
+        case "specific": "import alt.*\nval B<Int>.specific: String get() = \"near\"\nfun ref(v: B<Int>): () -> Int = v::specific"
+        case "noViable": near + "fun ref(v: V): () -> Boolean = v::item"
+        case "hidden": "fun ref(v: V): () -> Int = v::hidden"
+        default: "private " + near + "fun ref(v: V): () -> Int = v::item"
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(("package app\nimport lib.*\n" + declaration).utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let reference = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        if ["ambiguous", "noViable", "hidden"].contains(mode) {
+            let expectedCode = mode == "ambiguous" ? "KSWIFTK-SEMA-0003" : mode == "hidden" ? "KSWIFTK-SEMA-0022" : "KSWIFTK-SEMA-0469"
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == expectedCode }, "\(ctx.diagnostics.diagnostics)")
+            if mode == "noViable" {
+                #expect(sema.bindings.identifierSymbol(for: reference) == ctx.symbol("app.item"))
+            }
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let expectedProperty = switch mode {
+        case "nearMatching", "uncontextual", "inferredGeneric": "app.item"
+        case "genericBound", "genericUnbound": "lib.generic"
+        case "specific": "alt.specific"
+        default: "lib.item"
+        }
+        let property = try #require(ctx.symbol(expectedProperty))
+        #expect(sema.bindings.identifierSymbol(for: reference) == property)
+        #expect(sema.bindings.isUnboundCallableRef(reference) == ["unbound", "propertyUnbound", "genericUnbound"].contains(mode))
+        if mode == "genericBound" || mode == "genericUnbound" {
+            guard case let .callableRef(receiver?, _, _) = ast.arena.expr(reference) else {
+                Issue.record("Expected explicit receiver")
+                return
+            }
+            let receiverType = try #require(sema.bindings.exprType(for: receiver))
+            let substitution = try #require(sema.bindings.callableReferenceBinding(for: reference))
+            #expect(substitution.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
+            #expect(substitution.substitutedTypeArguments == [receiverType])
+            guard case let .functionType(functionType) = sema.types.kind(of: try #require(sema.bindings.exprType(for: reference))),
+                  case let .classType(resultType) = sema.types.kind(of: functionType.returnType) else {
+                Issue.record("Expected instantiated reference result")
+                return
+            }
+            #expect(resultType.classSymbol == ctx.symbol("lib.P"))
+            #expect(resultType.args == [.invariant(receiverType)])
+        }
+    }
+
     private let expected = "12\ngetters:1\n13\n14\nsum:15\n24\n26\n13\n6\n7\n22\n32\ngeneric\nnull\ngetters:4\n8\ngetters:5\n3\nreceiver\ngetter\nargument\n12\n16\n19\n8\n42\n9\n42\nthrowing-getter\ngetter\nthrowing-argument\nargument\ngetters:6\ninvoke\n12\n"
     private func fixture() throws -> String {
         let repository = backendIntegrationRepositoryRoot(from: #filePath)
@@ -136,6 +239,124 @@ struct NominalCallablePropertyTests {
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
         if mode == "ambiguous" {
             #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        }
+    }
+}
+
+@Suite
+struct ImplicitExtensionPropertyGetterRankingTests {
+    private func declarations(reverse: Bool) -> String {
+        let properties = [
+            "val Parent.label:Int get()=1",
+            "val Child.label:String get()=\"child\"",
+            "val Left.ambiguous:String get()=\"left\"",
+            "val Right.ambiguous:String get()=\"right\"",
+            "val <T> T.genericLabel:Int get()=1",
+            "val Carrier.genericLabel:String get()=\"nominal\"",
+        ]
+        return """
+            interface Parent
+            interface Child:Parent
+            class Both:Child
+            class Owner(val label:Boolean):Child
+            interface Left
+            interface Right
+            class Diamond:Left,Right
+            class Carrier
+            \((reverse ? Array(properties.reversed()) : properties).joined(separator: "\n"))
+            """
+    }
+
+    private let valid = """
+        fun Both.pick():String=label
+        fun direct(x:Both):String=x.label
+        fun safe(x:Both?):String?=x?.label
+        fun Carrier.genericPick():String=genericLabel
+        fun genericDirect(x:Carrier):String=x.genericLabel
+        fun genericSafe(x:Carrier?):String?=x?.genericLabel
+        fun <T> T.genericControl():Int=genericLabel
+        fun Owner.nominal():Boolean=label
+        fun Both.shadow():Boolean { val label=true; return label }
+        """
+    private let invalid = """
+        fun Diamond.pick():String=ambiguous
+        """
+
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
+    func actualGetterRankingRespectsImplicitReceiver(importedAndOrder: (Bool, Bool), ambiguous: Bool) throws {
+        let (imported, reverse) = importedAndOrder
+        let declarations = declarations(reverse: reverse)
+        let consumer = ambiguous ? invalid : valid
+        func check(_ context: CompilationContext, prefix: [String]) throws {
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let interner = context.interner
+            let diagnostics = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let nameReads = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+                guard case let .nameRef(name, _) = expression,
+                      ["label", "genericLabel", "ambiguous"].contains(interner.resolve(name))
+                else { return nil }
+                return ExprID(rawValue: Int32(index))
+            }
+            if ambiguous {
+                #expect(diagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"], "\(diagnostics)")
+                let properties = Set(sema.symbols.lookupAll(fqName: (prefix + ["ambiguous"]).map(interner.intern)))
+                #expect(nameReads.allSatisfy { read in
+                    sema.bindings.identifierSymbol(for: read).map { !properties.contains($0) } ?? true
+                })
+                return
+            }
+            try #require(diagnostics.isEmpty, "\(diagnostics)")
+            for (owner, name) in [("Child", "label"), ("Carrier", "genericLabel")] {
+                let nominal = try #require(sema.symbols.lookup(fqName: (prefix + [owner]).map(interner.intern)))
+                let selected = try #require(sema.symbols.lookupAll(fqName: (prefix + [name]).map(interner.intern)).first {
+                    guard let receiver = sema.symbols.extensionPropertyReceiverType(for: $0),
+                          case let .classType(cls) = sema.types.kind(of: receiver)
+                    else { return false }
+                    return cls.classSymbol == nominal
+                })
+                let reads = nameReads.filter { sema.bindings.identifierSymbol(for: $0) == selected }
+                #expect(reads.count == 1)
+                #expect(reads.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+                let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: selected))
+                #expect(sema.bindings.extensionPropertyGetterCalls.values.filter {
+                    $0.chosenCallee == getter && $0.parameterMapping.isEmpty
+                }.count == 2)
+            }
+            let owner = try #require(sema.symbols.lookup(fqName: (prefix + ["Owner", "label"]).map(interner.intern)))
+            #expect(nameReads.filter { sema.bindings.identifierSymbol(for: $0) == owner }.count == 1)
+            let generic = try #require(sema.symbols.lookupAll(fqName: (prefix + ["genericLabel"]).map(interner.intern)).first {
+                guard let receiver = sema.symbols.extensionPropertyReceiverType(for: $0),
+                      case .typeParam = sema.types.kind(of: receiver) else { return false }
+                return true
+            })
+            let genericReads = nameReads.filter { sema.bindings.identifierSymbol(for: $0) == generic }
+            #expect(genericReads.count == 1)
+            #expect(genericReads.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
+        }
+        if !imported {
+            let context = CompilerTestSupport.makeContextFromSource(declarations + "\n" + consumer, includeStdlib: false)
+            try runSema(context)
+            try check(context, prefix: [])
+            return
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("GetterRanking.kklib")
+        try withTemporaryFile(contents: "package adapters\n" + declarations) { input in
+            let options = CompilerOptions(moduleName: "GetterRanking", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: "package client\nimport adapters.*\n" + consumer) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try check(context, prefix: ["adapters"])
         }
     }
 }

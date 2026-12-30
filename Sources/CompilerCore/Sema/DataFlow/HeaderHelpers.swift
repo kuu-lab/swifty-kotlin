@@ -1772,6 +1772,7 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
+        jvmImports: (any JVMSemaClasspathAttachment)? = nil,
         isJVMTarget: Bool = false,
         isWasmTarget: Bool = false
     ) {
@@ -1788,6 +1789,7 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
+            jvmImports: jvmImports,
             isJVMTarget: isJVMTarget,
             isWasmTarget: isWasmTarget
         )

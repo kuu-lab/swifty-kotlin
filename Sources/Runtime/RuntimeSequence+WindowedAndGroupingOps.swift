@@ -182,20 +182,14 @@ public func kk_sequence_toMap(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
             from: seqRaw,
             caller: #function,
             outThrown: outThrown
-        ) else {
+        ), (outThrown?.pointee ?? 0) == 0 else {
             return runtimeNullSentinelInt
         }
         var keys: [Int] = []
         var values: [Int] = []
         var keyIndexByRuntimeKey: [RuntimeElementKey: Int] = [:]
         for element in collected {
-            guard let pointer = UnsafeMutableRawPointer(bitPattern: element) else {
-                fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_sequence_toMap element is not a valid Pair handle")
-            }
-            let isObjectPointer = runtimeStorage.withGCLock { state in
-                state.objectPointers.contains(UInt(bitPattern: pointer))
-            }
-            guard isObjectPointer, let pair = tryCast(pointer, to: RuntimePairBox.self) else {
+            guard let pair = resolveRuntimeHandle(element, as: RuntimePairBox.self) else {
                 fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_sequence_toMap element is not a valid Pair handle")
             }
             let runtimeKey = RuntimeElementKey(value: pair.first)

@@ -76,14 +76,6 @@ extension JVMFunctionBuilder {
             guard let name = program.sema.symbols.symbol(symbol).map({ context.interner.resolve($0.name) }) else { continue }
             resolved[name] = actual
         }
-        let analysis: JVMReifiedBody.Analysis
-        do { analysis = try body.analyze() } catch {
-            throw ReifiedUnsupported(message: "Cannot read the classpath body of \(method.owner).\(method.name).")
-        }
-        let display = method.owner.replacingOccurrences(of: "/", with: ".") + "." + method.name
-        if let reason = analysis.unsupported {
-            throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): its body uses \(reason).")
-        }
         let key = ([method.owner, method.name, method.descriptor] + resolved.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.rawValue)" }).joined(separator: "|")
         let descriptor = method.isStatic ? method.descriptor : "(L" + method.owner + ";" + method.descriptor.dropFirst()
         let receiver: [JVMValueType] = method.isStatic ? [] : [.reference(method.owner, nullable: false)]
@@ -93,7 +85,25 @@ extension JVMFunctionBuilder {
                 result: method.result, isStatic: true, isInterface: false, isAbstract: false
             )
         }
-        if let existing = program.reifiedHosts[key], let clone = existing.clone { return target(existing.name, clone.name) }
+        // A successfully constructed clone already validated this exact
+        // classfile and Code attribute. Keep the original analysis (and its
+        // warning behavior) for a different body even if its lookup key hits.
+        let existing = program.reifiedHosts[key]
+        if let existing, let clone = existing.clone,
+           clone.body.codeOffset == body.codeOffset, clone.body.codeSize == body.codeSize,
+           clone.body.classBytes == body.classBytes {
+            return target(existing.name, clone.name)
+        }
+
+        let analysis: JVMReifiedBody.Analysis
+        do { analysis = try body.analyze() } catch {
+            throw ReifiedUnsupported(message: "Cannot read the classpath body of \(method.owner).\(method.name).")
+        }
+        let display = method.owner.replacingOccurrences(of: "/", with: ".") + "." + method.name
+        if let reason = analysis.unsupported {
+            throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): its body uses \(reason).")
+        }
+        if let existing, let clone = existing.clone { return target(existing.name, clone.name) }
 
         var host = JVMReifiedHost()
         var patches: [JVMReifiedClone.Patch] = []
