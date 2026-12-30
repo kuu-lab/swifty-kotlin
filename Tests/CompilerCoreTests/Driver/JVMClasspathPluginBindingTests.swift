@@ -1,7 +1,43 @@
 @testable import CompilerCore
+import CompilerJVMABI
 import Testing
 
 struct JVMClasspathPluginBindingTests {
+    @Test func regularMetadataCarriersPreserveCoreIdentityAndPolicy() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.Parameter.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.Parameter.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.Parameter.CallbackShape.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.Parameter.CallbackShape.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinValueConstructor.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinValueConstructor.self))
+
+        let ordinary = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: nil, sourceType: "T", isVararg: true, hasDefaultValue: true)
+        #expect(ordinary.name == nil && ordinary.isVararg && ordinary.hasDefaultValue)
+        #expect(ordinary.callbackShape == nil && !ordinary.containsFunctionType && !ordinary.isCrossinline && !ordinary.isNoinline)
+        let callback = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: "callback", sourceType: "() -> kotlin.Unit", isVararg: false, hasDefaultValue: false,
+            callbackShape: .init(isNullable: false, isComposable: true, contextParameterCount: 0))
+        let context = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: "context", sourceType: "context(T) () -> kotlin.Unit", isVararg: false, hasDefaultValue: false,
+            callbackShape: .init(isNullable: false, isComposable: false, contextParameterCount: 1))
+        var function: CompilerCore.JVMKotlinFunction = CompilerJVMABI.JVMKotlinFunction(
+            name: "call", jvmName: nil, descriptor: nil, result: "kotlin.Unit",
+            parameters: [ordinary, callback, context], typeParameters: [.init(name: "T", bounds: ["kotlin.Any"])],
+            contextParameters: [ordinary], receiver: "T", isSuspend: false)
+        #expect(function.leadingParameterCount == 2 && function.containsFunctionTypes)
+        #expect(function.composableParameters == [1] && !function.hasInlineContextCallback)
+        #expect(!function.isInline && !function.isOperator && !function.isInfix)
+        #expect(!function.isGenericFinalGetter && !function.hasStableFinalParameters)
+        #expect(!function.resultContainsFunctionType && !function.receiverContainsFunctionType)
+        #expect(function.valueOperatorParameterDescriptors == nil && function.valueMemberParameterDescriptors == nil)
+        #expect(function.mangledMemberParameterDescriptors == nil && function.mangledExtensionReceiverDescriptor == nil)
+        function.isInline = true
+        function.valueMemberParameterDescriptors = ["I"]
+        #expect(function.hasInlineContextCallback && function.valueMemberParameterDescriptors == ["I"])
+        let constructor: CompilerCore.JVMKotlinValueConstructor = CompilerJVMABI.JVMKotlinValueConstructor(
+            descriptor: "(I)V", parameters: [ordinary], visibility: "internal")
+        #expect(constructor.parameters.first?.sourceType == "T" && constructor.descriptor == "(I)V" && constructor.visibility == "internal")
+    }
+
     @Test func projectedCallsAndBindingFactsStayScopedToExactIDs() {
         let state = JVMClasspathPluginBindings()
         let file = FileID(rawValue: 1)
