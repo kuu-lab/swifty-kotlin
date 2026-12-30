@@ -140,7 +140,17 @@ final class MemberLowerer {
                 && !isDelegateProperty
                 && !hasExplicitBackingField
 
-            if !isInterfaceContext, !isAbstractProperty, !isGetterOnlyComputed, !isDelegateProperty {
+            // Header collection owns the field decision for ordinary custom
+            // mutable members. Do not materialize a second storage global.
+            let isComputedMutable = propertyDecl.isVar
+                && propertyDecl.receiverType == nil
+                && propertyDecl.setter != nil
+                && sema.symbols.propertyHasCustomGetter(for: symbol)
+                && sema.symbols.backingFieldSymbol(for: symbol) == nil
+
+            if !isInterfaceContext, !isAbstractProperty, !isGetterOnlyComputed,
+               !isComputedMutable, !isDelegateProperty
+            {
                 let kirID = arena.appendDecl(.global(KIRGlobal(symbol: symbol, type: propType)))
                 directMembers.append(kirID)
                 allDecls.append(kirID)

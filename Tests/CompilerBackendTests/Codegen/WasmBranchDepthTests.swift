@@ -38,7 +38,7 @@ struct WasmBranchDepthTests {
         )
         let module = makeModule(arena: arena, function: function)
         let context = WasmModuleContext(kir: module, interner: interner, symbols: nil, types: nil, isWASI: false)
-        let body = try WasmFunctionEmission(ctx: context, function: function).emitBody()
+        let body = try WasmFunctionEmission(ctx: context, function: function).emitBody().bytes
 
         #expect(zip(body, body.dropFirst()).contains { $0 == WasmOpcode.br && $1 == 1 })
     }

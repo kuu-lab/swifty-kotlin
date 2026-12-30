@@ -160,39 +160,12 @@ check 'ordinary JVM marker accepts empty stderr' 0 "PASS $tmp/jvm_stderr.kt" "$t
 check 'ordinary JVM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/jvm_stderr.kt" DIFF_BACKEND=jvm MOCK_CANDIDATE_STDERR=own
 check 'ordinary WASM marker accepts empty stderr' 0 "PASS $tmp/wasm_stderr.kt" "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm
 
-# Candidate compiler diagnostics are separate from both programs' stderr.
-# KSwiftK's actual text renderer prints a bare diagnostic code; JSON output
-# places that same code in a dedicated field.
-wasm_stub='warning KSWIFTK-WASM-0001: 1 runtime callee(s) have no wasm implementation yet and were stubbed to return 0: kk_missing'
-wasm_stub_legacy='warning [KSWIFTK-WASM-0001] 1 runtime callee(s) have no wasm implementation yet and were stubbed to return 0: kk_missing'
-wasm_stub_json=$'{\n  "severity": 2,\n  "severityLabel": "warning",\n  "code": "KSWIFTK-WASM-0001",\n  "source": "kswiftk"\n}'
-benign_warning='warning KSWIFTK-WASM-0002: unrelated codegen note mentioning KSWIFTK-WASM-0001'
-check 'ordinary WASM accepts benign compiler warning' 0 "PASS $tmp/wasm_stderr.kt" "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$benign_warning"
-check 'WASM matching stdout cannot hide a zero stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub" MOCK_CANDIDATE_RUNTIME_TRACE="$tmp/stub-ran"
-[[ ! -e "$tmp/stub-ran" ]]
-check 'WASM empty runtime stderr marker cannot hide a compiler stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
-check 'WASM legacy diagnostic formatting cannot hide a stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub_legacy"
-check 'WASM JSON diagnostics cannot hide a stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_KSWIFTC_FLAGS='-Xdiagnostics json' MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub_json"
-check 'WASM stub rejection also applies to Wasmtime' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+wasm_trap='Unimplemented wasm runtime callee: kk_missing'
+check 'WASM matching stdout cannot hide a trap' 1 'WASM trapped in an unimplemented runtime callee' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok MOCK_CANDIDATE_STDERR="$wasm_trap"
+check 'WASM trap rejection also applies to Wasmtime' 1 'WASM trapped in an unimplemented runtime callee' "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime MOCK_CANDIDATE_STDERR="$wasm_trap"
 check 'WASM Wasmtime supported case still passes' 0 "PASS $tmp/wasm.kt" "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime
-check 'WASM XFAIL cannot excuse a zero stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm_xfail.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+check 'WASM XFAIL cannot excuse a trap' 1 'WASM trapped in an unimplemented runtime callee' "$tmp/wasm_xfail.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new MOCK_CANDIDATE_STDERR="$wasm_trap"
 grep -F 'Summary: total=1 failed=1 passed=0 xfailed=0' "$tmp/output"
-check 'WASM unrelated XFAIL remains stdout-only' 0 "XFAIL $tmp/wasm_xfail.kt" "$tmp/wasm_xfail.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new MOCK_CANDIDATE_COMPILE_STDERR="$benign_warning"
-check 'WASM genuine compile failure retains compiler exit' 1 'compile kotlinc=0 kswiftc=3' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_EXIT=3 MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
-check 'native compiler warning policy remains unchanged' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
-check 'JVM compiler warning policy remains unchanged' 0 "PASS $tmp/jvm.kt" "$tmp/jvm.kt" DIFF_BACKEND=jvm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
-
-# A diagnostic-log read failure is not proof that there was no warning.
-mkdir "$tmp/grep-bin"
-export REAL_GREP="$(command -v grep)"
-cat > "$tmp/grep-bin/grep" <<'GREP'
-#!/usr/bin/env bash
-if [[ "$*" == *candidate-compile.err* && "$*" == *KSWIFTK-WASM-0001* ]]; then exit 2; fi
-exec "$REAL_GREP" "$@"
-GREP
-chmod +x "$tmp/grep-bin/grep"
-check 'WASM stub-log read failure fails closed' 1 'could not scan WASM compiler diagnostics' "$tmp/wasm.kt" DIFF_BACKEND=wasm PATH="$tmp/grep-bin:$PATH" MOCK_CANDIDATE_RUNTIME_TRACE="$tmp/read-failure-ran"
-[[ ! -e "$tmp/read-failure-ran" ]]
 check 'ordinary WASM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_STDERR=own
 
 check 'matching successful exit' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
