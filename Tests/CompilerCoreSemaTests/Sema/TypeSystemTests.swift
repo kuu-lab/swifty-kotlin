@@ -1,9 +1,31 @@
 @testable import CompilerCore
 import Testing
+import Foundation
 
 @Suite
 struct TypeSystemTests {
     // MARK: - Built-in Types
+
+    @Test
+    func sharedPrimitiveVocabularyKeepsCoreSourceAndCodableContract() throws {
+        let cases: [(CompilerCore.PrimitiveType, String, String, Bool)] = [
+            (.boolean, "boolean", "Boolean", false), (.char, "char", "Char", false),
+            (.int, "int", "Int", false), (.long, "long", "Long", true),
+            (.float, "float", "Float", true), (.double, "double", "Double", true),
+            (.uint, "uint", "UInt", false), (.ulong, "ulong", "ULong", true),
+            (.ubyte, "ubyte", "UByte", false), (.ushort, "ushort", "UShort", false),
+            (.byte, "byte", "Byte", false), (.short, "short", "Short", false),
+        ]
+        for (primitive, rawValue, kotlinName, sentinelCollision) in cases {
+            #expect(primitive.rawValue == rawValue)
+            #expect(primitive.kotlinName == kotlinName)
+            #expect(primitive.rawValueCollidesWithNullSentinel == sentinelCollision)
+            #expect(CompilerCore.PrimitiveType(rawValue: rawValue) == primitive)
+            let encoded = try JSONEncoder().encode(primitive)
+            #expect(String(decoding: encoded, as: UTF8.self) == "\"\(rawValue)\"")
+            #expect(try JSONDecoder().decode(CompilerCore.PrimitiveType.self, from: encoded) == primitive)
+        }
+    }
 
     @Test
     func testBuiltInTypesArePreInitialized() {

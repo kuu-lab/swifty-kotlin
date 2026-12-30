@@ -146,17 +146,19 @@ namespace ParserProofs.BundledPredeclare
 
 abbrev Text := List UInt8
 
-structure BasenameNominal where
-  basename : Text
-  nominal : Text
+/-- An authored source contract is an exact package and declaration-kind/name group. -/
+structure NominalSelector where
+  packageFQName : List Text
+  kind : Nat
+  names : List Text
   deriving Repr, DecidableEq
 
 structure Row where
   packageFQName : List Text
   kind : Nat
   names : List Text
-  paths : List Text
-  basenameNominals : List BasenameNominal
+  authoredNominals : List NominalSelector
+  ownerNominals : List Text
   bundledStdlibOnly : Bool
   skipFileIfDefined : List Text
   skipSweepIfDefined : List Text
@@ -171,8 +173,8 @@ structure NominalDecl where
 
 structure SourceFile where
   packageFQName : List Text
-  path : Text
   isBundledStdlib : Bool
+  isBundledSource : Bool
   hasFileScope : Bool
   decls : List NominalDecl
   deriving Repr, DecidableEq
@@ -188,14 +190,8 @@ structure ShellAction where
   hasTypeParameter : Bool
   deriving Repr, DecidableEq
 
-structure BasenameNominalInternAction where
-  fileIndex : Nat
-  basenameNominalIndex : Nat
-  deriving Repr, DecidableEq
-
 structure RowPlan where
   hasSkipSweepQuery : Bool
-  basenameNominalInternActions : List BasenameNominalInternAction
   fileActions : List FileAction
   shellActions : List ShellAction
   deriving Repr, DecidableEq
@@ -212,30 +208,19 @@ def declKindTypeAlias := 3
 
 def ownerNone := 0
 def ownerSkipFile := 1
-def ownerBasenameNominal := 2
-
-def slashByte : UInt8 := 47
+def ownerNominal := 2
 
 def utf8 (text : String) : Text := text.toUTF8.data.toList
-
-def lastPathComponentLoop : Text → Text → Text → Text
-  | [], currentRev, bestRev =>
-      (if currentRev.isEmpty then bestRev else currentRev).reverse
-  | byte :: rest, currentRev, bestRev =>
-      if byte == slashByte then
-        lastPathComponentLoop rest [] (if currentRev.isEmpty then bestRev else currentRev)
-      else
-        lastPathComponentLoop rest (byte :: currentRev) bestRev
-
-def lastPathComponent (path : Text) : Text :=
-  lastPathComponentLoop path [] []
 
 private def Row.sweeps (row : Row) (file : SourceFile) : Bool :=
   (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
     (!row.bundledStdlibOnly || file.isBundledStdlib)
 
-private def Row.matchesPath (row : Row) (file : SourceFile) : Bool :=
-  row.paths.isEmpty || row.paths.contains file.path
+private def Row.matchesAuthoredNominal (row : Row) (file : SourceFile) : Bool :=
+  row.authoredNominals.isEmpty ||
+    (file.isBundledSource && row.authoredNominals.any fun selector =>
+      selector.packageFQName == file.packageFQName &&
+        file.decls.any fun decl => decl.kind == selector.kind && selector.names.contains decl.name)
 
 def baseOwnerKind (row : Row) : Nat :=
   if row.skipFileIfDefined.isEmpty then ownerNone else ownerSkipFile
@@ -244,12 +229,6 @@ structure TargetSelection where
   targets : List Text
   ownerKind : Nat
   deriving Repr, DecidableEq
-
-def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
-  if !row.matchesPath file then none
-  else if row.basenameNominals.isEmpty then some ⟨row.names, baseOwnerKind row⟩
-  else (row.basenameNominals.find? (·.basename == lastPathComponent file.path)).map
-    fun entry => ⟨[entry.nominal], ownerBasenameNominal⟩
 
 def declKindSelected (rowKind declKind : Nat) : Bool :=
   if rowKind == rowKindClassOnly then
@@ -266,67 +245,59 @@ def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool 
   targets.isEmpty || file.decls.any fun decl =>
     declKindSelected row.kind decl.kind && targets.contains decl.name
 
+/-- Source-owned early headers select actual nominal identities and never file names.
+The shared Native/Wasm source loader and the JVM declaration catalog have distinct
+early-header scheduling; the latter is already swept by its own FileID registry. -/
+def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
+  if !row.matchesAuthoredNominal file then none
+  else if row.ownerNominals.isEmpty then
+    if targetsCovered row file row.names then some ⟨row.names, baseOwnerKind row⟩ else none
+  else if !file.isBundledSource then none
+  else
+    let targets := row.ownerNominals.filter (fun name => targetsCovered row file [name])
+    if targets.isEmpty then none else some ⟨targets, ownerNominal⟩
+
 def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAction :=
-  if row.sweeps file && file.hasFileScope then do
-      let selection ← selectTargets row file
-      if targetsCovered row file selection.targets then
-        some ⟨fileIndex, selection.ownerKind, selection.targets⟩
-      else
-        none
+  if row.sweeps file && file.hasFileScope then
+    (selectTargets row file).map (fun selection => ⟨fileIndex, selection.ownerKind, selection.targets⟩)
   else
     none
 
 def fileActions (row : Row) (files : List SourceFile) : List FileAction :=
   files.zipIdx.filterMap fun (file, index) => fileAction row file index
 
-def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat) :
-    Option BasenameNominalInternAction :=
-  if row.sweeps file && row.matchesPath file then
-    (row.basenameNominals.findIdx? (·.basename == lastPathComponent file.path)).map (⟨fileIndex, ·⟩)
-  else none
-
-def basenameNominalInternActions (row : Row) (files : List SourceFile) : List BasenameNominalInternAction :=
-  files.zipIdx.filterMap fun (file, index) => basenameNominalInternAction row file index
-
 def shellActions (row : Row) : List ShellAction :=
   (List.range row.shells.length).map fun index =>
     ⟨index, row.firstShellTypeParameter.isSome && index == 0⟩
 
 def planRow (row : Row) (files : List SourceFile) : RowPlan :=
-  ⟨!row.skipSweepIfDefined.isEmpty, basenameNominalInternActions row files, fileActions row files, shellActions row⟩
+  ⟨!row.skipSweepIfDefined.isEmpty, fileActions row files, shellActions row⟩
 
 def plan (rows : List Row) (files : List SourceFile) : List RowPlan :=
   rows.map fun row => planRow row files
 
-def basenameNominalIndexPlusOne (row : Row) (action : FileAction) : Nat :=
-  if action.ownerKind == ownerBasenameNominal then
-    match action.targets with
-    | [nominal] => ((row.basenameNominals.findIdx? (·.nominal == nominal)).map (· + 1)).getD 0
-    | _ => 0
-  else
-    0
-
 def encodeFileAction (row : Row) (action : FileAction) : List Nat :=
-  [action.fileIndex, action.ownerKind, basenameNominalIndexPlusOne row action]
+  let indices := if action.ownerKind == ownerNominal then
+    action.targets.filterMap (fun nominal => row.ownerNominals.findIdx? (· == nominal))
+  else []
+  [action.fileIndex, action.ownerKind, indices.length] ++ indices
 
 def encodeShellAction (action : ShellAction) : List Nat :=
   [action.shellIndex, if action.hasTypeParameter then 1 else 0]
 
 def encodeRowPlan (row : Row) (rowPlan : RowPlan) : List Nat :=
-  [if rowPlan.hasSkipSweepQuery then 1 else 0, rowPlan.fileActions.length, rowPlan.shellActions.length,
-    rowPlan.basenameNominalInternActions.length] ++
-    (rowPlan.basenameNominalInternActions.flatMap fun action => [action.fileIndex, action.basenameNominalIndex + 1]) ++
+  [if rowPlan.hasSkipSweepQuery then 1 else 0, rowPlan.fileActions.length, rowPlan.shellActions.length] ++
     (rowPlan.fileActions.flatMap fun action => encodeFileAction row action) ++
     (rowPlan.shellActions.flatMap encodeShellAction)
 
 def encodePlan (rows : List Row) (plans : List RowPlan) : List Nat :=
-  [1, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
+  [3, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
 
 def baseRow : Row :=
   ⟨[], rowKindAny, [], [], [], false, [], [], [], none⟩
 
 def baseFile : SourceFile :=
-  ⟨[], [], false, true, []⟩
+  ⟨[], false, false, true, []⟩
 
 def classDecl (name : String) : NominalDecl := ⟨declKindClass, utf8 name⟩
 def interfaceDecl (name : String) : NominalDecl := ⟨declKindInterface, utf8 name⟩
@@ -341,11 +312,11 @@ theorem row_order_then_file_order_is_preserved_instance :
       { baseFile with decls := [classDecl "A"] },
       { baseFile with decls := [classDecl "B"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "A", utf8 "B"]⟩,
         ⟨1, ownerNone, [utf8 "A", utf8 "B"]⟩
       ], []⟩,
-      ⟨false, [], [⟨1, ownerNone, [utf8 "B"]⟩], []⟩
+      ⟨false, [⟨1, ownerNone, [utf8 "B"]⟩], []⟩
     ] := by
   decide
 
@@ -362,7 +333,7 @@ theorem package_and_declaration_kind_filter_instance :
       { baseFile with packageFQName := [utf8 "kotlin"], decls := [interfaceDecl "Type"] },
       { baseFile with packageFQName := [utf8 "kotlin"], decls := [typeAliasDecl "Type"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "Type"]⟩,
         ⟨3, ownerNone, [utf8 "Type"]⟩
       ], []⟩
@@ -376,77 +347,87 @@ theorem any_kind_includes_objects_and_typealiases_instance :
       { baseFile with decls := [objectDecl "Type"] },
       { baseFile with decls := [typeAliasDecl "Type"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "Type"]⟩,
         ⟨1, ownerNone, [utf8 "Type"]⟩
       ], []⟩
     ] := by
   decide
 
-theorem basename_nominal_uses_last_nonempty_path_component_instance :
-    lastPathComponent (utf8 "__bundled_kotlin/collections/Set.kt") = utf8 "Set.kt" ∧
-    lastPathComponent (utf8 "__bundled_kotlin/collections/Set.kt/") = utf8 "Set.kt" ∧
-    lastPathComponent (utf8 "__bundled_kotlin//Set.kt") = utf8 "Set.kt" := by
-  decide
-
-theorem path_basename_bundled_and_owner_override_instance :
+theorem nominal_ownership_uses_authored_declarations_not_paths_instance :
     plan [
       { baseRow with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
         kind := rowKindClassOrInterface
-        paths := [utf8 "__bundled_kotlin/collections/Set.kt"]
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩]
+        ownerNominals := [utf8 "Set", utf8 "MutableSet"]
         bundledStdlibOnly := true }
     ] [
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "MutableSet", interfaceDecl "Set", interfaceDecl "Set"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "collections"]
         isBundledStdlib := true
         decls := [interfaceDecl "Set"] },
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
-        isBundledStdlib := false
-        decls := [interfaceDecl "Set"] },
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "Other"] },
       { baseFile with
-        packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Map.kt"
-        isBundledStdlib := true
-        decls := [interfaceDecl "Set"] },
-      { baseFile with
-        packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
-        isBundledStdlib := true
-        decls := [interfaceDecl "Other"] }
+        packageFQName := [utf8 "other"]
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "Set"] }
     ] = [
-      ⟨false, [⟨0, 0⟩, ⟨3, 0⟩], [⟨0, ownerBasenameNominal, [utf8 "Set"]⟩], []⟩
+      ⟨false, [⟨0, ownerNominal, [utf8 "Set", utf8 "MutableSet"]⟩], []⟩
     ] := by
   decide
 
-theorem empty_targets_match_path_rows_and_file_scope_is_required_instance :
-    plan [
-      { baseRow with paths := [utf8 "__bundled_java/util/Locale.kt"] }
-    ] [
-      { baseFile with path := utf8 "__bundled_java/util/Locale.kt" },
-      { baseFile with path := utf8 "__bundled_java/util/Locale.kt", hasFileScope := false },
-      { baseFile with path := utf8 "user/Locale.kt" }
-    ] = [
-      ⟨false, [], [⟨0, ownerNone, []⟩], []⟩
-    ] := by
-  decide
-
-theorem basename_intern_happens_after_path_match_before_scope_and_declaration_filters_instance :
+theorem grouped_authored_contracts_preserve_file_order_and_scope_instance :
     plan [
       { baseRow with
-        kind := rowKindInterfaceOnly
-        paths := [utf8 "stdlib/Set.kt"]
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩] }
+        authoredNominals := [
+          ⟨[utf8 "java", utf8 "nio", utf8 "charset"], declKindClass, [utf8 "Charset"]⟩,
+          ⟨[utf8 "kotlin", utf8 "text"], declKindTypeAlias, [utf8 "Charset"]⟩,
+          ⟨[utf8 "kotlin", utf8 "text"], declKindObject, [utf8 "Charsets"]⟩]
+        skipSweepIfDefined := [utf8 "java", utf8 "nio", utf8 "charset", utf8 "Charset"] }
     ] [
-      { baseFile with path := utf8 "stdlib/Set.kt", hasFileScope := false },
-      { baseFile with path := utf8 "stdlib/Set.kt", decls := [classDecl "Set"] },
-      { baseFile with path := utf8 "stdlib/Other.kt", decls := [interfaceDecl "Set"] }
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [objectDecl "Charsets"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledStdlib := true, isBundledSource := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [typeAliasDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, hasFileScope := false
+        decls := [objectDecl "Charsets"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledStdlib := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledSource := true, decls := [classDecl "Other"] }
     ] = [
-      ⟨false, [⟨0, 0⟩, ⟨1, 0⟩], [], []⟩
+      ⟨true, [⟨0, ownerNone, []⟩, ⟨1, ownerNone, []⟩, ⟨2, ownerNone, []⟩], []⟩
+    ] := by
+  decide
+
+theorem owner_nominals_require_kind_and_scope_instance :
+    plan [
+      { baseRow with kind := rowKindInterfaceOnly, ownerNominals := [utf8 "Set"] }
+    ] [
+      { baseFile with isBundledSource := true, hasFileScope := false, decls := [interfaceDecl "Set"] },
+      { baseFile with isBundledSource := true, decls := [classDecl "Set"] },
+      { baseFile with isBundledSource := true, decls := [interfaceDecl "Set"] }
+    ] = [
+      ⟨false, [⟨2, ownerNominal, [utf8 "Set"]⟩], []⟩
     ] := by
   decide
 
@@ -456,14 +437,14 @@ theorem skip_queries_keep_their_distinct_positions_instance :
         names := [utf8 "Comparator"]
         skipFileIfDefined := [utf8 "kotlin", utf8 "Comparator"] },
       { baseRow with
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩]
+        ownerNominals := [utf8 "Set"]
         skipSweepIfDefined := [utf8 "java", utf8 "util", utf8 "Locale"] }
     ] [
       { baseFile with decls := [classDecl "Comparator"] },
-      { baseFile with path := utf8 "any/Set.kt", decls := [classDecl "Set"] }
+      { baseFile with isBundledSource := true, decls := [classDecl "Set"] }
     ] = [
-      ⟨false, [], [⟨0, ownerSkipFile, [utf8 "Comparator"]⟩], []⟩,
-      ⟨true, [⟨1, 0⟩], [⟨1, ownerBasenameNominal, [utf8 "Set"]⟩], []⟩
+      ⟨false, [⟨0, ownerSkipFile, [utf8 "Comparator"]⟩], []⟩,
+      ⟨true, [⟨1, ownerNominal, [utf8 "Set"]⟩], []⟩
     ] := by
   decide
 
@@ -481,7 +462,7 @@ theorem shells_are_planned_even_when_sweep_has_a_skip_query_instance :
         skipSweepIfDefined := [utf8 "java", utf8 "util", utf8 "Locale"]
         shells := [utf8 "Locale"] }
     ] [] = [
-      ⟨true, [], [], [⟨0, false⟩]⟩
+      ⟨true, [], [⟨0, false⟩]⟩
     ] := by
   decide
 
@@ -1247,7 +1228,7 @@ def compatibilityDecision
     (expectedKotlinLanguageVersion expectedCompilerVersion expectedTarget requestedProfile expectedManifestHash : List Nat) :
     Decision :=
   let profile := profileFromManifest rawProfile
-  if formatVersion != some 1 && formatVersion != some 2 then
+  if formatVersion != some 2 then
     .rejected .formatVersion profile
   else if moduleName != some (units "KSwiftKStdlib") then
     .rejected .moduleName profile
@@ -1264,7 +1245,7 @@ def compatibilityDecision
   else if stdlibManifestHash != some expectedManifestHash then
     .rejected .manifestHash profile
   else
-    .compatible (formatVersion.getD 0) profile
+    .compatible 2 profile
 
 private def validInput (profile : Option (List Nat) := none) :
     Option Nat × Option (List Nat) × Option (List Nat) × Option (List Nat) ×
@@ -1273,11 +1254,11 @@ private def validInput (profile : Option (List Nat) := none) :
     some (units "compiler"), some (units "aarch64-apple-macosx"), profile,
     some (units "hash"))
 
-theorem manifest_v1_is_compatible :
+theorem manifest_v1_requires_rebuild :
     let (version, moduleName, kind, kotlinVersion, compilerVersion, target, profile, hash) := validInput
     compatibilityDecision version moduleName kind kotlinVersion compilerVersion target profile hash
       (units "2.4.20") (units "compiler") (units "aarch64-apple-macosx") (units "full") (units "hash") =
-      .compatible 1 .full := by
+      .rejected .formatVersion .full := by
   decide
 
 theorem manifest_v2_is_compatible :
@@ -1294,24 +1275,24 @@ theorem format_version_precedes_all_other_errors :
   decide
 
 theorem module_name_precedes_library_kind :
-    compatibilityDecision (some 1) (some (units "wrong")) (some (units "wrong"))
+    compatibilityDecision (some 2) (some (units "wrong")) (some (units "wrong"))
       (some (units "wrong")) (some (units "wrong")) (some (units "wrong")) none none
       (units "2.4.20") (units "compiler") (units "aarch64-apple-macosx") (units "full")
       (units "hash") = .rejected .moduleName .full := by
   decide
 
 theorem profile_omission_defaults_to_full :
-    compatibilityDecision (some 1) (some (units "KSwiftKStdlib")) (some (units "stdlib"))
+    compatibilityDecision (some 2) (some (units "KSwiftKStdlib")) (some (units "stdlib"))
       (some (units "2.4.20")) (some (units "compiler")) (some (units "aarch64-apple-macosx"))
       none (some (units "hash")) (units "2.4.20") (units "compiler") (units "aarch64-apple-macosx")
-      (units "full") (units "hash") = .compatible 1 .full := by
+      (units "full") (units "hash") = .compatible 2 .full := by
   decide
 
 theorem invalid_profile_defaults_to_full :
-    compatibilityDecision (some 1) (some (units "KSwiftKStdlib")) (some (units "stdlib"))
+    compatibilityDecision (some 2) (some (units "KSwiftKStdlib")) (some (units "stdlib"))
       (some (units "2.4.20")) (some (units "compiler")) (some (units "aarch64-apple-macosx"))
       (some (units "invalid")) (some (units "hash")) (units "2.4.20") (units "compiler")
-      (units "aarch64-apple-macosx") (units "full") (units "hash") = .compatible 1 .full := by
+      (units "aarch64-apple-macosx") (units "full") (units "hash") = .compatible 2 .full := by
   decide
 
 end ParserProofs.StdlibArtifactCompatibility

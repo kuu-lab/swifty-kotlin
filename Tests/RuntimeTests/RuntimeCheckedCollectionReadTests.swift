@@ -170,10 +170,17 @@ struct RuntimeCheckedMapSizeTests {
 private let collectionSizeTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
 
 // Mirrors the compiler's C ABI for an ordinary Collection<Int>.size getter.
-private let collectionSizeGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in 7 }
+private let collectionSizeGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, _ in
+    if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(pointer, to: RuntimeObjectBox.self) {
+        box.elements[1] += 1
+    }
+    return 7
+}
 private let collectionSizeThrowingGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, outThrown in
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
        let box = tryCast(pointer, to: RuntimeObjectBox.self) {
+        box.elements[1] += 1
         runtimeSetThrown(outThrown, box.elements[0])
     }
     return 99
@@ -181,15 +188,22 @@ private let collectionSizeThrowingGetter: @convention(c) (Int, UnsafeMutablePoin
 
 private func makeSizeCollection(
     _ getter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
-    exception: Int = 0
+    exception: Int = 0,
+    withListBacking: Bool = false
 ) -> Int {
-    let receiver = kk_object_new(1, 0)
+    let receiver = kk_object_new(2, 0)
+    if withListBacking {
+        _ = kk_array_list_init(receiver)
+        _ = kk_mutable_list_add(receiver, 3, nil)
+    }
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
        let box = tryCast(pointer, to: RuntimeObjectBox.self) {
         box.elements[0] = exception
+        box.elements[1] = 0
     }
     _ = kk_object_register_itable_iface(receiver, Int(collectionSizeTypeID), 0)
-    _ = kk_object_register_itable_method(receiver, 0, 4, unsafeBitCast(getter, to: Int.self))
+    _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.size,
+                                         unsafeBitCast(getter, to: Int.self))
     return receiver
 }
 
@@ -219,6 +233,65 @@ struct RuntimeCheckedCollectionSizeTests {
     }
 }
 
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedListSizeTests {
+    @Test(arguments: [false, true])
+    func sourceSizeWinsOverAttachedNativeBacking(backed: Bool) throws {
+        let receiver = makeSizeCollection(collectionSizeGetter, withListBacking: backed)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        if backed {
+            // Legacy entry points retain their backing-first ABI behavior.
+            #expect(kk_list_size(receiver) == 1)
+            #expect(kk_collection_size(receiver) == 1)
+            #expect(kk_collection_size_checked(receiver, &thrown) == 1)
+            #expect(box.elements[1] == 0)
+        }
+        #expect(kk_list_size_checked(receiver, &thrown) == 7)
+        #expect(thrown == 0)
+        #expect(box.elements[1] == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func sourceSizeForwardsOriginalExceptionWithoutFallback(backed: Bool) throws {
+        let exception = runtimeAllocateIllegalStateException(message: "List.size")
+        let receiver = makeSizeCollection(collectionSizeThrowingGetter, exception: exception, withListBacking: backed)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        #expect(kk_list_size_checked(receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[1] == 1)
+    }
+
+    @Test
+    func nativeListAndViewPreserveCountAndRejectStaleView() throws {
+        let list = registerRuntimeObject(RuntimeListBox(elements: [11, 13, 17]), typeID: arrayListRuntimeTypeID)
+        var thrown = 99
+        #expect(kk_list_size_checked(list, &thrown) == 3)
+        #expect(thrown == 0)
+        let view = kk_list_subList(list, 1, 3, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(view, &thrown) == 2)
+        #expect(thrown == 0)
+        _ = kk_mutable_list_add(list, 19, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(list, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(view, &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeConcurrentModificationExceptionBox.self))
+    }
+
+    @Test
+    func missingSizeContractSignalsFailure() throws {
+        let receiver = kk_object_new(0, 0)
+        var thrown = 0
+        #expect(kk_list_size_checked(receiver, &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeIllegalStateExceptionBox.self))
+    }
+}
+
 // Normal source-defined Iterable.iterator implementations, using the same
 // registered interface call ABI used by generated source classes.
 private let sourceSetIterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in
@@ -229,10 +302,20 @@ private let sourceSetIteratorFailure: @convention(c) (Int, UnsafeMutablePointer<
     return 0
 }
 
-private func makeSourceSet(
-    iterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+private func makeSourceIterable(
+    iterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
+    withListBacking: Bool = false,
+    exception: Int? = nil
 ) -> Int {
-    let receiver = kk_object_new(0, 0)
+    let receiver = kk_object_new(exception == nil ? 0 : 1, 0)
+    if withListBacking {
+        _ = kk_array_list_init(receiver)
+        _ = kk_mutable_list_add(receiver, 3, nil)
+    }
+    if let exception, let ptr = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(ptr, to: RuntimeObjectBox.self) {
+        box.elements[0] = exception
+    }
     let iterableID = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable"))
     _ = kk_object_register_itable_iface(receiver, iterableID, 0)
     _ = kk_object_register_itable_method(receiver, 0, 0, unsafeBitCast(iterator, to: Int.self))
@@ -243,7 +326,7 @@ private func makeSourceSet(
 struct RuntimeCheckedSetIteratorTests {
     @Test
     func checkedIteratorUsesSourceImplementationAndPropagatesException() {
-        let custom = makeSourceSet(iterator: sourceSetIterator)
+        let custom = makeSourceIterable(iterator: sourceSetIterator)
         var thrown = 0
         let cursor = kk_set_iterator_checked(custom, &thrown)
         #expect(thrown == 0)
@@ -253,7 +336,7 @@ struct RuntimeCheckedSetIteratorTests {
         #expect(thrown == 0)
         #expect(kk_iterator_hasNext(cursor) == 0)
 
-        let failing = makeSourceSet(iterator: sourceSetIteratorFailure)
+        let failing = makeSourceIterable(iterator: sourceSetIteratorFailure)
         #expect(kk_set_iterator_checked(failing, &thrown) == 0)
         #expect(thrown != 0)
     }
@@ -271,6 +354,61 @@ struct RuntimeCheckedSetIteratorTests {
         #expect(kk_iterator_next(cursor, &thrown) == 19)
         #expect(thrown == 0)
         #expect(kk_iterator_hasNext(cursor) == 0)
+    }
+}
+
+private let sourceListIterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in
+    kk_list_iterator(runtimeMakeListRaw([9, 7]))
+}
+
+private let sourceListIteratorFailure: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, outThrown in
+    if let ptr = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(ptr, to: RuntimeObjectBox.self) {
+        runtimeSetThrown(outThrown, box.elements[0])
+    }
+    return 0
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedListIteratorTests {
+    @Test(arguments: [false, true])
+    func checkedIteratorUsesSourceOverrideEvenWithListBacking(backed: Bool) {
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)
+        var thrown = 99
+        if backed {
+            // Keep the public legacy ABI's historical backing-first behavior.
+            let legacy = kk_list_iterator(custom)
+            #expect(kk_iterator_next(legacy, &thrown) == 3)
+        }
+        let cursor = kk_list_iterator_checked(custom, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 9)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 7)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(cursor) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func checkedIteratorForwardsOriginalThrownHandle(backed: Bool) {
+        let exception = runtimeAllocateIllegalStateException(message: "custom iterator")
+        let custom = makeSourceIterable(iterator: sourceListIteratorFailure, withListBacking: backed, exception: exception)
+        var thrown = 99
+        #expect(kk_list_iterator_checked(custom, &thrown) == 0)
+        #expect(thrown == exception)
+    }
+
+    @Test
+    func checkedIteratorPreservesNativeListOrderAndClearsThrowChannel() {
+        let list = runtimeMakeListRaw([11, 13])
+        var thrown = 99
+        let iterator = kk_list_iterator_checked(list, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(iterator, &thrown) == 11)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(iterator, &thrown) == 13)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(iterator) == 0)
     }
 }
 
@@ -374,7 +512,7 @@ private func sourceObjectField(_ raw: Int, _ index: Int) -> Int {
     return tryCast(pointer, to: RuntimeObjectBox.self)!.elements[index]
 }
 
-private let sourceMapEntries: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+private let sourceMapPropertyValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = 0
     return sourceObjectField(raw, 0)
 }
@@ -389,7 +527,7 @@ private let sourceEntryValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -
     return sourceObjectField(raw, 1)
 }
 
-private let throwingMapEntries: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+private let throwingMapPropertyValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = sourceObjectField(raw, 0)
     return 0
 }
@@ -401,14 +539,62 @@ private let throwingEntryValue: @convention(c) (Int, UnsafeMutablePointer<Int>?)
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeMutableMapSourceInputTests {
-    private func sourceMap(entries: Int, throwing: Bool = false) -> Int {
-        let raw = sourceObject([entries])
+    private func sourceMap(propertyValue: Int, methodSlot: Int = RuntimeCollectionInterfaceSlots.Map.entries, throwing: Bool = false) -> Int {
+        let raw = sourceObject([propertyValue])
         let type = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map")
         _ = kk_object_register_itable_iface(raw, Int(type), 0)
         _ = kk_object_register_itable_method(
-            raw, 0, runtimeMapEntriesGetterSlot, unsafeBitCast(throwing ? throwingMapEntries : sourceMapEntries, to: Int.self)
+            raw, 0, methodSlot, unsafeBitCast(throwing ? throwingMapPropertyValue : sourceMapPropertyValue, to: Int.self)
         )
         return raw
+    }
+
+    @Test
+    func checkedKeysPreserveLiveViewAndPreferCustomGetterEvenWithBacking() throws {
+        let backing = registerRuntimeObject(RuntimeMapBox(keys: [7, 8], values: [19, 20]))
+        var thrown = 99
+        let keys = kk_map_keys_checked(backing, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_set_size(keys) == kk_set_size(kk_map_keys(backing)))
+        #expect(kk_mutable_set_remove(keys, 7, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_map_get(backing, 7) == runtimeNullSentinelInt)
+        _ = kk_mutable_map_put(backing, 9, 21, &thrown)
+        #expect(thrown == 0 && kk_set_contains(keys, 9) == 1)
+
+        let orderedMap = RuntimeMapBox(keys: [9, 7], values: [1, 2])
+        orderedMap.enableSorted(comparatorRaw: 0)
+        let ordered = registerRuntimeObject(orderedMap)
+        let orderedKeys = kk_map_keys_checked(ordered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeObjectTypeID(rawValue: orderedKeys) == navigableSetRuntimeTypeID)
+        #expect(runtimeObjectTypeID(rawValue: orderedKeys) == runtimeObjectTypeID(rawValue: kk_map_keys(ordered)))
+        #expect(kk_set_size(orderedKeys) == 2)
+
+        let customKeys = registerRuntimeObject(RuntimeSetBox(elements: [42]))
+        let source = sourceMap(propertyValue: customKeys, methodSlot: RuntimeCollectionInterfaceSlots.Map.keys)
+        #expect(kk_map_keys(source) == customKeys)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: source)!, to: RuntimeObjectBox.self))
+        box.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+        thrown = 99
+        #expect(kk_map_keys_checked(source, &thrown) == customKeys)
+        #expect(thrown == 0)
+        #expect(kk_set_contains(kk_map_keys(source), 7) == 1)
+    }
+
+    @Test
+    func checkedKeysForwardOriginalSourceGetterExceptionEvenWithBacking() throws {
+        let exception = runtimeAllocateException(message: "keys")
+        let source = sourceMap(propertyValue: exception, methodSlot: RuntimeCollectionInterfaceSlots.Map.keys, throwing: true)
+        for hasBacking in [false, true] {
+            if hasBacking {
+                let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: source)!, to: RuntimeObjectBox.self))
+                box.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+            }
+            var thrown = 99
+            #expect(kk_map_keys_checked(source, &thrown) == 0)
+            #expect(thrown == exception)
+        }
     }
 
     @Test
@@ -419,7 +605,7 @@ struct RuntimeMutableMapSourceInputTests {
         _ = kk_object_register_itable_method(entry, 0, 0, unsafeBitCast(sourceEntryKey, to: Int.self))
         _ = kk_object_register_itable_method(entry, 0, 1, unsafeBitCast(sourceEntryValue, to: Int.self))
         let entries = registerRuntimeObject(RuntimeSetBox(elements: [entry]))
-        let source = sourceMap(entries: entries)
+        let source = sourceMap(propertyValue: entries)
         let target = registerRuntimeObject(RuntimeMapBox(keys: [7], values: [1]))
         var thrown = 0
         #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
@@ -432,7 +618,7 @@ struct RuntimeMutableMapSourceInputTests {
     @Test
     func putAllPropagatesCustomMapGetterException() throws {
         let exception = kk_object_new(0, 0)
-        let source = sourceMap(entries: exception, throwing: true)
+        let source = sourceMap(propertyValue: exception, throwing: true)
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
@@ -443,7 +629,7 @@ struct RuntimeMutableMapSourceInputTests {
     @Test
     func putAllCopiesCustomMapWithRuntimeEntries() throws {
         let backing = registerRuntimeObject(RuntimeMapBox(keys: [1, 3], values: [4, runtimeNullSentinelInt]))
-        let source = sourceMap(entries: kk_map_entries(backing))
+        let source = sourceMap(propertyValue: kk_map_entries(backing))
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         _ = kk_mutable_map_putAll(target, source, &thrown)
@@ -461,7 +647,7 @@ struct RuntimeMutableMapSourceInputTests {
         _ = kk_object_register_itable_iface(entry, Int(type), 0)
         _ = kk_object_register_itable_method(entry, 0, 0, unsafeBitCast(sourceEntryKey, to: Int.self))
         _ = kk_object_register_itable_method(entry, 0, 1, unsafeBitCast(throwingEntryValue, to: Int.self))
-        let source = sourceMap(entries: registerRuntimeObject(RuntimeSetBox(elements: [entry])))
+        let source = sourceMap(propertyValue: registerRuntimeObject(RuntimeSetBox(elements: [entry])))
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         _ = kk_mutable_map_putAll(target, source, &thrown)

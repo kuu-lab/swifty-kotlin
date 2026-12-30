@@ -18,7 +18,7 @@ private external fun <E> __kkLinkedHashSetIterator(set: LinkedHashSet<E>): Mutab
 @KsSymbolName("__kk_collection_size")
 private external fun <E> __kkLinkedHashSetSize(set: LinkedHashSet<E>): Int
 
-@KsSymbolName("__kk_collection_containsAll")
+@KsSymbolName("__kk_collection_containsAll_checked")
 private external fun <E> __kkLinkedHashSetContainsAll(
     set: LinkedHashSet<E>,
     elements: Collection<@UnsafeVariance E>
@@ -39,7 +39,9 @@ public open class LinkedHashSet<E> : HashSet<E>, MutableSet<E> {
     }
 
     constructor()
-    constructor(initialCapacity: Int)
+    constructor(initialCapacity: Int) {
+        require(initialCapacity >= 0) { "Illegal Capacity: $initialCapacity" }
+    }
     constructor(elements: Collection<E>)
 
     override val size: Int

@@ -439,7 +439,7 @@ struct CallableReferenceDescriptionLeanTests {
             else { return nil }
             return ctx.interner.resolve(text)
         }
-        let tags = kirCalls(to: .callableRefTagKfunction, in: body, interner: ctx.interner)
+        let tags = kirCalls(to: .tagKFunction, in: body, interner: ctx.interner)
         #expect(!tags.isEmpty)
         for tag in tags {
             #expect(tag.arguments.count == 5)

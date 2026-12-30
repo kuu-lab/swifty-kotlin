@@ -17,7 +17,7 @@ final class GeneratedNameCounter {
     }
 }
 
-struct NativeEmitter {
+final class NativeEmitter {
     static let dwarfLangC99: UInt32 = 11
     static let dwarfATESigned: UInt32 = 5
 
@@ -128,8 +128,8 @@ struct NativeEmitter {
         self.symbols = symbols
         var externalFunctionSymbolsByLinkName: [String: SymbolID] = [:]
         var ambiguousLinkNames: Set<String> = []
-        for symbol in symbols?.allSymbols() ?? [] where symbol.kind == .function {
-            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol.id),
+        for symbol in symbols?.symbols(ofKind: .function) ?? [] {
+            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
                   !linkName.isEmpty,
                   !ambiguousLinkNames.contains(linkName)
             else {
@@ -139,7 +139,7 @@ struct NativeEmitter {
                 externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
                 ambiguousLinkNames.insert(linkName)
             } else {
-                externalFunctionSymbolsByLinkName[linkName] = symbol.id
+                externalFunctionSymbolsByLinkName[linkName] = symbol
             }
         }
         self.externalFunctionSymbolsByLinkName = externalFunctionSymbolsByLinkName
@@ -152,13 +152,47 @@ struct NativeEmitter {
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
     }
 
+    private init(copying other: NativeEmitter) {
+        phaseTimer = other.phaseTimer
+        profileLinuxLLVMProcessLock = other.profileLinuxLLVMProcessLock
+        target = other.target
+        optLevel = other.optLevel
+        debugInfo = other.debugInfo
+        bindings = other.bindings
+        reusableContext = other.reusableContext
+        module = other.module
+        declaredGlobalsBySymbol = other.declaredGlobalsBySymbol
+        importedGlobalReferenceCandidates = other.importedGlobalReferenceCandidates
+        threadLocalGCGlobalSymbols = other.threadLocalGCGlobalSymbols
+        interner = other.interner
+        moduleName = other.moduleName
+        typeSystem = other.typeSystem
+        symbols = other.symbols
+        externalFunctionSymbolsByLinkName = other.externalFunctionSymbolsByLinkName
+        sourceManager = other.sourceManager
+        fileFacadeNamesByFileID = other.fileFacadeNamesByFileID
+        reflectionMetadataRecords = other.reflectionMetadataRecords
+        reflectionMetadataSymbolPrefix = other.reflectionMetadataSymbolPrefix
+        linkOnceODRSymbols = other.linkOnceODRSymbols
+        parallelJobs = other.parallelJobs
+        maxInstructionsPerObjectPartition = other.maxInstructionsPerObjectPartition
+    }
+
+    func makePartitionEmitter() -> NativeEmitter {
+        NativeEmitter(copying: self)
+    }
+
     static func collectRuntimeCallbackRawStringReturnSymbols(
         module: KIRModule,
         interner: StringInterner,
         typeSystem: TypeSystem?,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        libraryRawSymbols: Set<SymbolID>? = nil,
+        phaseTimer: PhaseTimer? = nil
     ) -> Set<SymbolID> {
-        let rawSymbols = collectRuntimeCallbackRawABISymbols(module: module, interner: interner, symbols: symbols)
+        let rawSymbols = libraryRawSymbols ?? collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer
+        )
         guard let typeSystem else { return [] }
         return Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
@@ -171,11 +205,32 @@ struct NativeEmitter {
     static func collectRuntimeCallbackRawABISymbols(
         module: KIRModule,
         interner: StringInterner,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        phaseTimer: PhaseTimer? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) -> Set<SymbolID> {
+        let canReuse = reportLibraryRawSymbols != nil && symbols?.hasLazySymbolMaterialization != true
+        let selection = PhaseTimer.measureSubPhase("runtime callback ABI discovery", timer: phaseTimer) {
+            discoverRuntimeCallbackRawABI(module: module, interner: interner, symbols: symbols)
+        }
+        if let reportLibraryRawSymbols {
+            // Native emission and library metadata share immutable names and
+            // symbols only after lazy discovery is gone. An unresolved name
+            // can become valid as later backend names are interned.
+            reportLibraryRawSymbols(canReuse && !selection.needsNameRescan && symbols?.hasLazySymbolMaterialization != true
+                ? selection.symbols : nil)
+        }
+        return selection.symbols
+    }
+
+    private static func discoverRuntimeCallbackRawABI(
+        module: KIRModule,
+        interner: StringInterner,
+        symbols: SymbolTable?
+    ) -> (symbols: Set<SymbolID>, needsNameRescan: Bool) {
         let callbackArgumentPositionsByCallee = runtimeCallbackArgumentPositionsByCallee(interner: interner)
         guard !callbackArgumentPositionsByCallee.isEmpty else {
-            return []
+            return ([], false)
         }
 
         let notNullCallee = interner.intern("kk_op_notnull")
@@ -324,7 +379,7 @@ struct NativeEmitter {
             rawSymbols.insert(function.symbol)
         }
 
-        return rawSymbols
+        return (rawSymbols, needsTopLevelNameRescan)
     }
 
     private static func valueAliasSources(
@@ -540,9 +595,12 @@ struct NativeEmitter {
         ].joined(separator: "\t"))
     }
 
-    func emitObject(outputPath: String, bitcodeOutputPath: String? = nil) throws {
+    func emitObject(
+        outputPath: String, bitcodeOutputPath: String? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
+    ) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
-            try buildModule()
+            try buildModule(reportLibraryRawSymbols: reportLibraryRawSymbols)
         }
         defer { disposeBuiltModule(built) }
 
@@ -720,13 +778,24 @@ struct NativeEmitter {
     /// excluded lazy symbol materialization.
     struct GlobalDeclarationPlan {
         let declarations: [(slotName: String, global: KIRGlobal)]
+        /// Already eligible for imported/weak declaration. Only the immutable
+        /// no-lazy planner may construct these rows.
         let importedReferences: [(slotName: String, symbol: SymbolID)]
+
+        fileprivate init(
+            declarations: [(slotName: String, global: KIRGlobal)],
+            importedReferences: [(slotName: String, symbol: SymbolID)]
+        ) {
+            self.declarations = declarations
+            self.importedReferences = importedReferences
+        }
     }
 
     func makeGlobalDeclarationPlan() -> GlobalDeclarationPlan {
-        GlobalDeclarationPlan(
+        precondition(symbols?.hasLazySymbolMaterialization != true)
+        return GlobalDeclarationPlan(
             declarations: sortedGlobalDeclarations(),
-            importedReferences: sortedImportedGlobalReferences()
+            importedReferences: sortedImportedGlobalReferences(onlyEligible: true)
         )
     }
 
@@ -744,9 +813,16 @@ struct NativeEmitter {
         }
     }
 
-    private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
+    private func isEligibleImportedGlobalReference(_ symbol: SymbolID) -> Bool {
+        shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+    }
+
+    private func sortedImportedGlobalReferences(onlyEligible: Bool = false) -> [(slotName: String, symbol: SymbolID)] {
         importedGlobalReferenceCandidates
-            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
+            .compactMap { symbol -> (slotName: String, symbol: SymbolID)? in
+                guard !onlyEligible || isEligibleImportedGlobalReference(symbol) else { return nil }
+                return (slotName: stableGlobalSlotName(for: symbol), symbol: symbol)
+            }
             .sorted { $0.slotName < $1.slotName }
     }
 
@@ -772,7 +848,7 @@ struct NativeEmitter {
         let sortedReferencedSymbols = plan?.importedReferences ?? sortedImportedGlobalReferences()
         for (slotName, symbol) in sortedReferencedSymbols {
             guard globalVariables[symbol] == nil,
-                  shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+                  plan != nil || isEligibleImportedGlobalReference(symbol)
             else {
                 continue
             }
@@ -791,21 +867,17 @@ struct NativeEmitter {
     typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
-        partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
     )
 
     private func disposeBuiltModule(_ built: BuiltModule) {
         bindings.disposeModule(built.module)
-        for partitionContext in built.partitionContexts {
-            bindings.disposeContext(partitionContext)
-        }
         if built.ownsContext {
             bindings.disposeContext(built.context)
         }
     }
 
-    func buildModule() throws -> BuiltModule {
+    func buildModule(reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil) throws -> BuiltModule {
         let usesReusableContext = reusableContext != nil
         guard let context = reusableContext ?? bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -827,9 +899,9 @@ struct NativeEmitter {
         }
         let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
-            module: module, interner: interner, symbols: symbols
+            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
+            reportLibraryRawSymbols: reportLibraryRawSymbols
         )
-        var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 
         do {
             var llvmGlobalVariables = declareGlobals(
@@ -845,12 +917,14 @@ struct NativeEmitter {
                 globalVariables: &llvmGlobalVariables
             )
 
+            let arenaOrderedNames = emittableFunctionNames()
             let declared = try declareFunctions(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 outThrownPointerType: outThrownPointerType,
                 typeLowering: typeLowering,
-                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                arenaOrderedNames: arenaOrderedNames
             )
 
             let diContext: DebugInfoContext? = (debugInfo && bindings.debugLocationAvailable)
@@ -862,11 +936,13 @@ struct NativeEmitter {
                 : nil
 
             do {
-                if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
-                    partitionContexts = try emitFunctionBodiesInParallel(
+                if canEmitMergedFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
+                    try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
+                        arenaOrderedNames: arenaOrderedNames,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                        into: llvmModule
+                        into: llvmModule,
+                        context: context
                     )
                 } else {
                     let nameCounter = GeneratedNameCounter()
@@ -918,7 +994,6 @@ struct NativeEmitter {
             disposeBuiltModule((
                 context: context,
                 module: llvmModule,
-                partitionContexts: partitionContexts,
                 ownsContext: !usesReusableContext
             ))
             throw error
@@ -938,7 +1013,6 @@ struct NativeEmitter {
         return (
             context: context,
             module: llvmModule,
-            partitionContexts: partitionContexts,
             ownsContext: !usesReusableContext
         )
     }
@@ -1080,11 +1154,12 @@ struct NativeEmitter {
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         runtimeCallbackRawABISymbols: Set<SymbolID>,
-        definedSymbols: Set<SymbolID>? = nil
+        definedSymbols: Set<SymbolID>? = nil,
+        arenaOrderedNames: [(KIRFunction, String)]? = nil
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        declared.emittableFunctions = emittableFunctionNames()
+        declared.emittableFunctions = arenaOrderedNames ?? emittableFunctionNames()
         for (function, functionName) in declared.emittableFunctions {
             declared.internalFunctions[function.symbol] = try declareFunction(
                 function, linkName: functionName, llvmModule: llvmModule,

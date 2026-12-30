@@ -25,6 +25,33 @@ private fun caseDurationNegationBounds() {
     }
 }
 
+private fun printDurationProduct(seconds: Long, nanos: Long, multiplicand: Long) {
+    try {
+        val product = java.time.Duration.ofSeconds(seconds, nanos).multipliedBy(multiplicand)
+        println(product.getSeconds())
+        println(product.getNano())
+    } catch (_: ArithmeticException) {
+        println("arithmetic")
+    }
+}
+
+private fun caseDurationProductBounds() {
+    printDurationProduct(-3_074_457_345_618_258_603L, 999_999_999L, 3L)
+    printDurationProduct(0L, 999_999_999L, Long.MAX_VALUE)
+    printDurationProduct(0L, 999_999_999L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 0L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 1L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 999_999_999L, Long.MIN_VALUE)
+    printDurationProduct(Long.MIN_VALUE, 1L, 2L)
+    printDurationProduct(Long.MAX_VALUE, 999_999_999L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_904L, 0L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_905L, 500_000_000L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_905L, 499_999_999L, 2L)
+    printDurationProduct(4_611_686_018_427_387_903L, 500_000_000L, 2L)
+    printDurationProduct(1L, 500_000_000L, -3L)
+    printDurationProduct(-2L, 250_000_000L, 7L)
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -147,6 +174,14 @@ private fun caseBigIntegerDivisionTrialProducts() {
     catch (e: ArithmeticException) { println(e.message) }
 }
 
+private fun printClampFailure(block: () -> Unit) {
+    try {
+        block()
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseMathExternalBridge() {
     println(Math.clamp(-0.0f, 0.0f, 1.0f).toRawBits())
     println(Math.clamp(0.0f, -1.0f, -0.0f).toRawBits())
@@ -168,6 +203,16 @@ private fun caseMathExternalBridge() {
     } catch (e: IllegalArgumentException) {
         println(e.message)
     }
+    printClampFailure { Math.clamp(0.0f, 2.5f, 1.5f) }
+    printClampFailure { Math.clamp(0.0f, 1.0E10f, 1.0E-5f) }
+    printClampFailure { Math.clamp(0.0f, 0.0f, -0.0f) }
+    printClampFailure { Math.clamp(0.0f, Float.NaN, 1.0f) }
+    printClampFailure { Math.clamp(0.0f, 1.0f, Float.NaN) }
+    printClampFailure { Math.clamp(0.0, 2.5, 1.5) }
+    printClampFailure { Math.clamp(0.0, 1.0E10, 1.0E-5) }
+    printClampFailure { Math.clamp(0.0, 0.0, -0.0) }
+    printClampFailure { Math.clamp(0.0, Double.NaN, 1.0) }
+    printClampFailure { Math.clamp(0.0, 1.0, Double.NaN) }
     println(Math.scalb(1.5, 3) == 12.0)
     println(Math.scalb(1.5f, 3) == 12.0f)
     println(Math.scalb(-0.0, 40).toRawBits() == (-0.0).toRawBits())
@@ -249,6 +294,8 @@ fun main() {
     caseMathStarImport()
     println("[DurationSecondShifts]")
     caseDurationSecondShifts()
+    println("[DurationProductBounds]")
+    caseDurationProductBounds()
 }
 
 private fun printInstantFactoryNormalization(seconds: Long, nanos: Long) {

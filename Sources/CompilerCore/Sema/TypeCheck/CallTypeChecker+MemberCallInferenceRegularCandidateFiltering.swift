@@ -9,6 +9,7 @@ extension CallTypeChecker {
         // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
         if requiresDeclaredCollectionCallbackShape(
+            request.id,
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
@@ -63,8 +64,6 @@ extension CallTypeChecker {
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
         isNullLiteralReceiver: Bool,
-        isFlowReceiver: Bool,
-        flowElementType: TypeID,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -94,7 +93,8 @@ extension CallTypeChecker {
         }
         let (visible, invisible) = request.ctx.filterByVisibility(
             resolvedCandidates,
-            protectedAccessReceiverType: memberLookupType
+            protectedAccessReceiverType: memberLookupType,
+            usageRange: request.range
         )
         let nullableAnyMember: LeanBindings.NullableAnyExtensionFallback.MemberName = switch request.calleeName {
         case request.knownNames.toString: .toString
@@ -290,8 +290,6 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isFlowReceiver: isFlowReceiver,
-                flowElementType: flowElementType,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals

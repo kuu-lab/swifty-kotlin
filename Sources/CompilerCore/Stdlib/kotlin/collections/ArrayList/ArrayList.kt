@@ -27,6 +27,9 @@ private external fun <E> __kkArrayListBuild(list: ArrayList<E>): List<E>
 @KsSymbolName("__kk_array_list_is_read_only")
 private external fun <E> __kkArrayListIsReadOnly(list: ArrayList<E>): Boolean
 
+@KsSymbolName("kk_list_iterator")
+private external fun <E> __kkArrayListStorageIterator(list: ArrayList<E>): Iterator<E>
+
 @KsSymbolName("__kk_mutable_list_set")
 private external fun <E> __kkArrayListSet(list: ArrayList<E>, index: Int, element: E): E
 
@@ -36,7 +39,7 @@ private external fun <E> __kkArrayListAdd(list: ArrayList<E>, element: E): Boole
 @KsSymbolName("__kk_mutable_list_add_at")
 private external fun <E> __kkArrayListAddAt(list: ArrayList<E>, index: Int, element: E)
 
-@KsSymbolName("__kk_mutable_list_addAll")
+@KsSymbolName("__kk_mutable_list_addAll_checked")
 private external fun <E> __kkArrayListAddAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
 @KsSymbolName("__kk_mutable_list_addAll_at")
@@ -51,10 +54,10 @@ private external fun <E> __kkArrayListRemoveAt(list: ArrayList<E>, index: Int): 
 @KsSymbolName("__kk_mutable_list_remove_dispatch")
 private external fun <E> __kkArrayListRemove(list: ArrayList<E>, element: E): Boolean
 
-@KsSymbolName("__kk_mutable_list_removeAll")
+@KsSymbolName("__kk_mutable_list_removeAll_checked")
 private external fun <E> __kkArrayListRemoveAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
-@KsSymbolName("__kk_mutable_list_retainAll")
+@KsSymbolName("__kk_mutable_list_retainAll_checked")
 private external fun <E> __kkArrayListRetainAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
 public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableList<E> {
@@ -92,7 +95,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
     @KsSymbolName("kk_op_contains")
     override external operator fun contains(element: E): Boolean
 
-    @KsSymbolName("__kk_collection_containsAll")
+    @KsSymbolName("__kk_collection_containsAll_checked")
     override external fun containsAll(elements: Collection<E>): Boolean
 
     override fun indexOf(element: E): Int {
@@ -195,7 +198,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
         if (other !is List<*>) return false
         if (other.size != size) return false
         val otherIterator = other.iterator()
-        for (element in this) {
+        for (element in __kkArrayListStorageIterator(this)) {
             if (element != otherIterator.next()) return false
         }
         return true
@@ -203,7 +206,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
 
     override fun hashCode(): Int {
         var hashCode = 1
-        for (element in this) {
+        for (element in __kkArrayListStorageIterator(this)) {
             hashCode = 31 * hashCode + (element?.hashCode() ?: 0)
         }
         return hashCode

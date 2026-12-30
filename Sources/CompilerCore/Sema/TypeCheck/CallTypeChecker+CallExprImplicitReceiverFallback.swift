@@ -1,6 +1,111 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    /// The member's dispatch receiver is independent of an extension receiver.
+    /// Use the actual lexical tower, not only the annotation on the declaring class.
+    private func implicitNominalDispatchLevel(
+        _ candidate: SymbolID, tower: ImplicitReceiverLookupTower, ctx: TypeInferenceContext
+    ) -> Int? {
+        let sema = ctx.sema
+        guard let declaration = sema.symbols.symbol(candidate),
+              declaration.kind == .function,
+              sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
+              let owner = sema.symbols.memberExtensionOwnerSymbol(for: candidate)
+                ?? sema.symbols.parentSymbol(for: candidate),
+              let ownerDeclaration = sema.symbols.symbol(owner),
+              [.class, .interface, .object, .enumClass].contains(ownerDeclaration.kind)
+        else { return nil }
+        return tower.entries.firstIndex { entry in
+            driver.helpers.allNominalSymbols(
+                of: entry.type, types: sema.types, symbols: sema.symbols, interner: ctx.interner
+            ).contains { nominal in
+                nominal == owner || (declaration.visibility != .private
+                    && sema.types.isNominalSubtypeSymbol(nominal, of: owner))
+            }
+        }
+    }
+
+    func implicitNominalCallUsesHiddenDslReceiver(
+        _ candidate: SymbolID, suppliedReceiver: TypeID?, ctx: TypeInferenceContext
+    ) -> Bool {
+        guard ctx.implicitReceiverType != nil || !ctx.implicitReceiverStack.isEmpty,
+              ctx.sema.symbols.functionSignature(for: candidate)?.receiverType != nil
+        else { return false }
+        let tower = ctx.implicitReceiverLookupTower()
+        guard !tower.hiddenReceiverTypes.isEmpty,
+              let level = implicitNominalDispatchLevel(candidate, tower: tower, ctx: ctx)
+        else { return false }
+        if tower.hiddenReceiverTypes.contains(tower.entries[level].type) { return true }
+        return ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+            && suppliedReceiver.map(tower.hiddenReceiverTypes.contains) == true
+    }
+
+    /// A hidden, applicable nominal member still owns its receiver level in
+    /// Kotlin. Do not let a farther or package callable win by filtering the
+    /// hidden member before checking applicability. Probe only the closed
+    /// input shape already supported by ordinary member applicability; leave
+    /// deferred/contextual inputs to their existing resolution path.
+    func applicableHiddenNominalPrecedesScopeCandidates(
+        _ candidates: [SymbolID], named name: InternedString, args: [CallArgument],
+        range: SourceRange, explicitTypeArgs: [TypeID], tower: ImplicitReceiverLookupTower,
+        ctx: TypeInferenceContext, locals: LocalBindings
+    ) -> Bool {
+        guard !tower.hiddenReceiverTypes.isEmpty else { return false }
+        let canonicalHidden = ctx.canonicalDslHiddenReceiverTypes(in: tower)
+        guard !canonicalHidden.isEmpty else { return false }
+        let sema = ctx.sema
+        var earliestCandidateLevel = tower.entries.count
+        for candidate in candidates {
+            guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .function,
+                  !declaration.flags.contains(.localFunction),
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            if let level = implicitNominalDispatchLevel(candidate, tower: tower, ctx: ctx) {
+                earliestCandidateLevel = min(earliestCandidateLevel, level)
+            } else if signature.receiverType != nil {
+                if let level = tower.entries.firstIndex(where: { entry in
+                    callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
+                }) {
+                    earliestCandidateLevel = min(earliestCandidateLevel, level)
+                } else if !isScopeExtensionCandidate(candidate, ctx: ctx) {
+                    return false
+                }
+                // An unrelated lexical extension has no implicit receiver
+                // tier and cannot outrank an applicable nominal member.
+            }
+        }
+        for (level, entry) in tower.entries.enumerated()
+        where level < earliestCandidateLevel && canonicalHidden.contains(entry.type) {
+            let regular = driver.helpers.collectMemberFunctionCandidates(
+                named: name, receiverType: sema.types.makeNonNullable(entry.type), sema: sema,
+                interner: ctx.interner
+            ).filter { candidate in
+                sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                    && implicitNominalDispatchLevel(candidate, tower: tower, ctx: ctx) == level
+                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            }
+            let visible = ctx.filterByVisibility(regular).visible
+            guard !visible.isEmpty else { continue }
+            if closedMemberInputApplicability(
+                visible, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                receiverType: entry.type, name: name, ctx: ctx, locals: locals
+            ) == .applicable { return true }
+        }
+        return false
+    }
+
+    func reportHiddenImplicitDslCall(
+        _ id: ExprID, name: InternedString, range: SourceRange, ctx: TypeInferenceContext
+    ) -> TypeID {
+        ctx.sema.diagnostics.error(
+            "KSWIFTK-SEMA-DSLMARKER",
+            "'@DslMarker' implicit access to '\(ctx.interner.resolve(name))' from outer receiver is restricted. Use explicit receiver.",
+            range: range
+        )
+        ctx.sema.bindings.bindExprType(id, type: ctx.sema.types.errorType)
+        return ctx.sema.types.errorType
+    }
+
     private func functionTypeInvokeThisRef(
         range: SourceRange,
         ctx: TypeInferenceContext
@@ -292,6 +397,9 @@ extension CallTypeChecker {
                         regularMemberGroupResolution = resolved
                     }
                     if let chosen = resolved.chosenCallee {
+                        if implicitNominalCallUsesHiddenDslReceiver(chosen, suppliedReceiver: group.receiverType, ctx: ctx) {
+                            return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
+                        }
                         let importedDispatchReceiver = importedObjectDispatchReceiverOwners(
                             named: calleeName,
                             candidates: [chosen],
@@ -321,6 +429,7 @@ extension CallTypeChecker {
                 if regularMemberCandidates.count == 1,
                    let bestCandidate = regularMemberCandidates.first,
                    let sig = sema.symbols.functionSignature(for: bestCandidate),
+                   !implicitNominalCallUsesHiddenDslReceiver(bestCandidate, suppliedReceiver: receiverType, ctx: ctx),
                    // The lenient bind installs an identity parameter mapping
                    // and cannot express a receiver mismatch, so it must not
                    // fire when the implicit receiver's nullability cannot
@@ -414,6 +523,11 @@ extension CallTypeChecker {
                     resolved: ResolvedCall,
                     memberExtensionReceiverMarks: inout [SymbolID: SymbolID]
                 ) -> TypeID {
+                    let supplied = outerMemberExtensionCandidates.first { $0.symbol == chosen }?.receiverType
+                        ?? outerReceiver.type
+                    if implicitNominalCallUsesHiddenDslReceiver(chosen, suppliedReceiver: supplied, ctx: ctx) {
+                        return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
+                    }
                     let resultType = bindCallAndResolveReturnType(
                         id,
                         chosen: chosen,
@@ -464,6 +578,12 @@ extension CallTypeChecker {
                 if outerCandidates.count == 1,
                    let bestCandidate = outerCandidates.first,
                    let sig = sema.symbols.functionSignature(for: bestCandidate),
+                   !implicitNominalCallUsesHiddenDslReceiver(
+                       bestCandidate,
+                       suppliedReceiver: outerMemberExtensionCandidates.first { $0.symbol == bestCandidate }?.receiverType
+                           ?? outerReceiver.type,
+                       ctx: ctx
+                   ),
                    !(outerRegularCandidates.contains(bestCandidate)
                        && implicitReceiverFallbackResolutionIsInapplicable(resolvedOuter)),
                    !isUnsafeNullableImplicitReceiverCall(

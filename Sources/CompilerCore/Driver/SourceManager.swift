@@ -115,6 +115,15 @@ public final class SourceManager: @unchecked Sendable {
         fileRecord(for: file)?.origin
     }
 
+    /// Authored bundled/catalog sources and generated JDK platform contracts
+    /// own bundled declaration identities. Imported and plugin source
+    /// projections are intentionally excluded even when marked residual.
+    func hasBundledDeclarationAuthority(for file: FileID) -> Bool {
+        guard let record = fileRecord(for: file) else { return false }
+        return record.origin.isBundledStdlib
+            && record.jvmProvenance?.usesImportedDeclarationRules != true
+    }
+
     /// A generated declaration may reuse its own identical source, but never
     /// claim an existing user file or overwrite another declaration contract.
     package func addGeneratedJVMDeclaration(path: String, contents: Data,

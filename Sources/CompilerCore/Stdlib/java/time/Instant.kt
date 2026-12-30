@@ -21,7 +21,7 @@ public class Instant private constructor(
         return java.lang.Math.addExact(secondsInMillis, millisFromNanos.toLong())
     }
 
-    public fun plusSeconds(secondsToAdd: Long): Instant = ofEpochSecond(epochSecond + secondsToAdd, nano.toLong())
+    public fun plusSeconds(secondsToAdd: Long): Instant = ofEpochSecond(java.lang.Math.addExact(epochSecond, secondsToAdd), nano.toLong())
 
     public fun plusMillis(millisToAdd: Long): Instant = plus(Duration.ofMillis(millisToAdd))
 
@@ -30,16 +30,24 @@ public class Instant private constructor(
         nano.toLong() + nanosToAdd % javaTimeNanosPerSecond
     )
 
-    public fun plus(duration: Duration): Instant = ofEpochSecond(epochSecond + duration.seconds, nano.toLong() + duration.nano)
+    public fun plus(duration: Duration): Instant =
+        ofEpochSecond(java.lang.Math.addExact(epochSecond, duration.seconds), nano.toLong() + duration.nano)
 
-    public fun minusSeconds(secondsToSubtract: Long): Instant = plusSeconds(-secondsToSubtract)
+    public fun minusSeconds(secondsToSubtract: Long): Instant =
+        if (secondsToSubtract == Long.MIN_VALUE) plusSeconds(Long.MAX_VALUE).plusSeconds(1L) else plusSeconds(-secondsToSubtract)
 
-    public fun minusMillis(millisToSubtract: Long): Instant = plusMillis(-millisToSubtract)
+    public fun minusMillis(millisToSubtract: Long): Instant =
+        if (millisToSubtract == Long.MIN_VALUE) plusMillis(Long.MAX_VALUE).plusMillis(1L) else plusMillis(-millisToSubtract)
 
     public fun minusNanos(nanosToSubtract: Long): Instant =
         if (nanosToSubtract == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanosToSubtract)
 
-    public fun minus(duration: Duration): Instant = ofEpochSecond(epochSecond - duration.seconds, nano.toLong() - duration.nano)
+    public fun minus(duration: Duration): Instant =
+        if (duration.seconds == Long.MIN_VALUE) {
+            ofEpochSecond(java.lang.Math.addExact(epochSecond, Long.MAX_VALUE), nano.toLong() - duration.nano).plusSeconds(1L)
+        } else {
+            ofEpochSecond(java.lang.Math.addExact(epochSecond, -duration.seconds), nano.toLong() - duration.nano)
+        }
 
     public fun isBefore(other: Instant): Boolean = compareTo(other) < 0
 

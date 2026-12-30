@@ -147,7 +147,7 @@ struct InheritedPropertyVisibilityLeanTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        {"formatVersion":2,"moduleName":"VisibilityLibrary","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"VisibilityLibrary","metadata":"metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try encoder.serializeCompactIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"))
 

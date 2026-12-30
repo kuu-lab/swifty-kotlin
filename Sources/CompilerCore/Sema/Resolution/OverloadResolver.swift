@@ -152,8 +152,12 @@ public struct CallExpr {
     public let elvisLhsExpectedTypeHint: Bool
     public let elvisRhsCallResultTypeHint: TypeID?
     public let isOperatorCall: Bool
+    /// Nominal anchor for an intrinsic primitive dispatch receiver when the
+    /// call uses ordinary declared infix members, rather than dotted numeric
+    /// compatibility overloads.
+    public let primitiveDispatchReceiverAnchor: SymbolID?
 
-    public init(range: SourceRange, calleeName: InternedString, args: [CallArg], explicitTypeArgs: [TypeID] = [], dispatchReceiverTypes: [TypeID] = [], boundObjectDispatchReceiverCandidates: Set<SymbolID> = [], typeAliasConstructor: TypeAliasConstructorContext? = nil, elvisLhsExpectedTypeHint: Bool = false, elvisRhsCallResultTypeHint: TypeID? = nil, isOperatorCall: Bool = false) {
+    public init(range: SourceRange, calleeName: InternedString, args: [CallArg], explicitTypeArgs: [TypeID] = [], dispatchReceiverTypes: [TypeID] = [], boundObjectDispatchReceiverCandidates: Set<SymbolID> = [], typeAliasConstructor: TypeAliasConstructorContext? = nil, elvisLhsExpectedTypeHint: Bool = false, elvisRhsCallResultTypeHint: TypeID? = nil, isOperatorCall: Bool = false, primitiveDispatchReceiverAnchor: SymbolID? = nil) {
         self.range = range
         self.calleeName = calleeName
         self.args = args
@@ -164,6 +168,7 @@ public struct CallExpr {
         self.elvisLhsExpectedTypeHint = elvisLhsExpectedTypeHint
         self.elvisRhsCallResultTypeHint = elvisRhsCallResultTypeHint
         self.isOperatorCall = isOperatorCall
+        self.primitiveDispatchReceiverAnchor = primitiveDispatchReceiverAnchor
     }
 }
 

@@ -26,8 +26,8 @@ Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
 Compares compilation and stdout with kotlinc. Runtime cases must exit 0
 unless marked DIFF_EXPECT_EXIT. DIFF_EXPECT_STDERR_EMPTY additionally
-requires both runtime stderr streams to be empty. Wasm compilation must not
-report zero-return stubs, even for XFAIL cases. Cases under compile_fail/ pass
+requires both runtime stderr streams to be empty. Wasm cases that trap in an
+unimplemented runtime callee fail, even for XFAIL cases. Cases under compile_fail/ pass
 when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
@@ -203,7 +203,10 @@ validate_wasm_stdlib() {
   fi
   python3 - "$artifact" <<'PY_WASM_STDLIB'
 import json
+import os
 from pathlib import Path
+import stat
+import struct
 import sys
 
 artifact = sys.argv[1]
@@ -235,6 +238,23 @@ try:
                 f"{field} is not a {'directory' if directory else 'regular file'}")
         return candidate
 
+    def fixed_header(path, size):
+        # Recheck the already-resolved file on the descriptor; bounded and
+        # nonblocking so a raced path cannot turn preflight into a FIFO read.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode), f"{path.name} is not a regular file")
+            header = bytearray()
+            while len(header) < size:
+                chunk = os.read(fd, size - len(header))
+                if not chunk:
+                    break
+                header.extend(chunk)
+            return bytes(header), info.st_size
+        finally:
+            os.close(fd)
+
     # Defer the explicit non-JSON token check until normal parsing/validation
     # completes, preserving syntax, duplicate-name and existing schema errors.
     nonstandard_constants = set()
@@ -243,10 +263,10 @@ try:
                              parse_constant=nonstandard_constants.add)
 
     require(isinstance(manifest, dict), "manifest.json is not an object")
-    # LibraryDiscovery accepts format 1 and 2; the CLI maps wasm32-wasi
-    # to the canonical wasm32-unknown-wasi manifest target.
+    # Current stdlib artifacts use manifest 2 and a declaration-owned index.
+    # The CLI maps wasm32-wasi to the canonical wasm32-unknown-wasi target.
     require(type(manifest.get("formatVersion")) is int and
-            manifest["formatVersion"] in (1, 2), "unsupported formatVersion")
+            manifest["formatVersion"] == 2, "unsupported formatVersion; rebuild stdlib artifact")
     require(manifest.get("target") == "wasm32-unknown-wasi",
             "expected target wasm32-unknown-wasi")
     require(manifest.get("libraryKind") == "stdlib", "expected libraryKind stdlib")
@@ -254,24 +274,44 @@ try:
         require(isinstance(manifest.get(field), str) and bool(manifest[field]),
                 f"missing {field}")
     # The importer intentionally tolerates missing metadata and defaults to
-    # metadata.bin. Preserve that historical contract, as well as empty or
-    # absent objects for Wasm and the optional bundled member index.
+    # metadata.bin. Preserve that contract, as well as empty or absent
+    # objects for Wasm. A current bundled member index is required.
     metadata = manifest.get("metadata")
     if not isinstance(metadata, str) or not metadata:
         metadata = "metadata.bin"
-    contained("metadata", metadata)
+    metadata_path = contained("metadata", metadata)
     contained("inlineKIRDir", manifest.get("inlineKIRDir"), directory=True)
     index = manifest.get("bundledMemberIndex")
     if isinstance(index, str) and index:
-        contained("bundledMemberIndex", index)
+        member_index_path = contained("bundledMemberIndex", index)
     else:
         require(manifest.get("precomputedSyntheticStubs") is not True,
                 "precomputedSyntheticStubs requires bundledMemberIndex")
+        require(False, "missing bundledMemberIndex; rebuild stdlib artifact")
     objects = manifest.get("objects")
     if isinstance(objects, list) and all(isinstance(path, str) for path in objects):
         for path in objects:
             contained("objects entry", path)
     require(not nonstandard_constants, "non-standard JSON constant in WASM manifest")
+
+    # Cheap outer-wire admission only. The compiler validates every actual
+    # index entry and body lazily; reject obsolete/truncated files before
+    # dependency provisioning and stock compiler work.
+    magic = b"kklib-metadata-v3\n"
+    header, file_size = fixed_header(metadata_path, len(magic) + 16)
+    require(len(header) == len(magic) + 16 and header.startswith(magic),
+            "malformed or obsolete compact metadata; rebuild stdlib artifact")
+    records, strings, string_bytes, entry_width = struct.unpack("<IIII", header[len(magic):])
+    require(entry_width == 80 and strings >= 1 and string_bytes >= strings * 4
+            and file_size >= len(header) + string_bytes + records * entry_width,
+            "malformed or obsolete compact metadata; rebuild stdlib artifact")
+    header, file_size = fixed_header(member_index_path, 12)
+    require(len(header) == 12 and header[:4] == b"KKMI",
+            "malformed or obsolete bundled member index; rebuild stdlib artifact")
+    version, entries = struct.unpack("<II", header[4:])
+    require(version == 2 and entries <= 2_000_000 and file_size >= 12 + entries * 12
+            and (entries != 0 or file_size == 12),
+            "malformed or obsolete bundled member index; rebuild stdlib artifact")
 except (OSError, ValueError, RuntimeError) as error:
     print(f"Invalid WASM stdlib artifact: {artifact}: {error}", file=sys.stderr)
     sys.exit(1)
@@ -320,8 +360,14 @@ if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
   if [[ ! -s "$COROUTINES_JAR" ]]; then
     mkdir -p "$(dirname "$COROUTINES_JAR")"
-    curl -fSL --retry 3 --retry-delay 2 \
-      "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR"
+    for attempt in 1 2 3 4 5 6; do
+      curl -fSL --retry 3 --connect-timeout 30 --max-time 120 \
+        "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR" && break
+      rm -f "$COROUTINES_JAR"
+      [[ $attempt -lt 6 ]] || { echo "Could not download the coroutines jar after $attempt attempts" >&2; exit 1; }
+      echo "Coroutines jar download attempt $attempt failed; retrying in $((attempt * 20))s" >&2
+      sleep $((attempt * 20))
+    done
   fi
   if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 < "$COROUTINES_JAR" | awk '{print $1}')"
   else actual_sha="$(sha256sum < "$COROUTINES_JAR" | awk '{print $1}')"; fi
@@ -1080,22 +1126,6 @@ run_case() {
       run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --target wasm32-wasi --no-stdlib --stdlib-library "$WASM_STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       if [[ $candidate_compile -eq 0 ]]; then
-        # A generated zero-return stub is not executable parity, even if
-        # the observed stdout happens to match or is marked XFAIL. Inspect
-        # the compiler's diagnostic stream, not either program's stderr.
-        # The renderer supports both text and JSON diagnostic formats.
-        local stub_diagnostics stub_status=0
-        local stub_pattern='^([[:space:]]*(.*:[0-9]+:[0-9]+:[[:space:]]+)?warning[[:space:]]+(KSWIFTK-WASM-0001|\[KSWIFTK-WASM-0001\])([[:space:]:]|$)|[[:space:]]*"code"[[:space:]]*:[[:space:]]*"KSWIFTK-WASM-0001"[[:space:]]*,?[[:space:]]*$)'
-        stub_diagnostics="$(LC_ALL=C grep -E "$stub_pattern" "$dir/candidate-compile.err")" || stub_status=$?
-        if (( stub_status > 1 )); then
-          echo "FAIL $file (could not scan WASM compiler diagnostics)"
-          return 1
-        fi
-        if (( stub_status == 0 )); then
-          echo "FAIL $file (WASM emitted zero-return stub diagnostic)"
-          printf '%s\n' "$stub_diagnostics"
-          return 1
-        fi
         if {
           if [[ "$DIFF_ENGINE" == node ]]; then
             run_with_timeout "$RUN_TIMEOUT" "${NODE_BIN:-node}" "$SCRIPT_DIR/wasi_node_runner.mjs" "$candidate_out" || candidate_run=$?
@@ -1106,6 +1136,10 @@ run_case() {
           :
         else
           echo "FAIL $file (could not open candidate runtime logs)"
+          return 1
+        fi
+        if LC_ALL=C grep -F 'Unimplemented wasm runtime callee:' "$dir/candidate.err"; then
+          echo "FAIL $file (WASM trapped in an unimplemented runtime callee)"
           return 1
         fi
       fi

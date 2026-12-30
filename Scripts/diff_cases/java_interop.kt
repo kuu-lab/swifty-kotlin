@@ -22,6 +22,20 @@ import java.nio.CharBuffer
 import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseBufferedWriterIdempotentFactory() {
+    val source: java.io.Writer = java.io.StringWriter()
+    val buffered = source.buffered(2)
+    println(buffered === source)
+    println(buffered.buffered(0) === buffered)
+    println(buffered.buffered(-1) === buffered)
+    println(buffered.buffered() === buffered)
+    try { source.buffered(0); println("accepted") }
+    catch (_: IllegalArgumentException) { println("invalid") }
+    buffered.write("abc")
+    buffered.flush()
+    println(source.toString())
+}
+
 private fun caseUuidParseDiagnostics() {
     val validHex = "550E8400E29B41D4A716446655440000"
     val validDash = "550E8400-E29B-41D4-A716-446655440000"
@@ -125,6 +139,18 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(buf.get(15))
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+private fun caseInputStreamCopyToDefaults() {
+    val input = "abc".byteInputStream()
+    val output = java.io.ByteArrayOutputStream()
+    println(input.copyTo(output))
+    println(output.toByteArray().decodeToString())
+    println(input.read())
+    val sizedOutput = java.io.ByteArrayOutputStream()
+    println("xyz".byteInputStream().copyTo(out = sizedOutput, bufferSize = 2))
+    println(sizedOutput.toByteArray().decodeToString())
+    println("".byteInputStream().copyTo(java.io.ByteArrayOutputStream()))
 }
 
 private fun caseScannerLineAndTokenEof() {
@@ -945,6 +971,47 @@ class TrackingReader : Reader() {
     override fun close() { closed = true }
 }
 
+private class ReaderTextChunkProbe(private val fails: Boolean) : Reader() {
+    val sizes = mutableListOf<Int>()
+    var closed = false
+    val failure = java.io.IOException("reader text failure")
+    private var first = true
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        sizes.add(length)
+        if (!first) {
+            if (fails) throw failure
+            return -1
+        }
+        first = false
+        buffer[offset] = 'A'
+        buffer[offset + 1] = '\uD800'
+        buffer[offset + 2] = '\u0000'
+        return 3
+    }
+
+    override fun close() { closed = true }
+}
+
+private fun caseReaderReadTextChunks() {
+    val normal = ReaderTextChunkProbe(false)
+    val text = normal.readText()
+    println(text.map { it.code })
+    println(normal.sizes)
+    println(normal.closed)
+    println(normal.readText().length)
+    println(normal.sizes)
+    val failing = ReaderTextChunkProbe(true)
+    try {
+        failing.readText()
+        println("accepted")
+    } catch (e: java.io.IOException) {
+        println(e === failing.failure)
+    }
+    println(failing.sizes)
+    println(failing.closed)
+}
+
 private fun caseFilePathComponentHelpers() {
     val target = java.io.File("/alpha//beta/")
     println(target.absolutePath)
@@ -1146,7 +1213,70 @@ private fun caseCharBufferLiveSubsequence() {
     }
 }
 
+private fun printJavaTimeResult(compute: () -> Any) {
+    try {
+        println(compute().toString())
+    } catch (e: java.time.DateTimeException) {
+        println("date-time: " + e.message)
+    } catch (e: ArithmeticException) {
+        println("arithmetic: " + e.message)
+    }
+}
+
+private fun caseJavaTimeCheckedArithmetic() {
+    val min = Long.MIN_VALUE
+    val max = Long.MAX_VALUE
+    val one = java.time.Duration.ofSeconds(1L)
+    printJavaTimeResult { java.time.Duration.ofSeconds(max).plus(one) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(min).minus(one) }
+    printJavaTimeResult { java.time.Duration.ZERO.minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(-1L).minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(5L, 7L).minus(java.time.Duration.ofSeconds(6L, 9L)) }
+    printJavaTimeResult { one.minusMillis(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).plusSeconds(max) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(-1L).plusSeconds(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).minusSeconds(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).plus(java.time.Duration.ofSeconds(max)) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(5L, 7L).minus(java.time.Duration.ofSeconds(6L, 9L)) }
+    printJavaTimeResult { java.time.Instant.EPOCH.minusMillis(min) }
+
+    val date = java.time.LocalDate.of(2024, 1, 31)
+    printJavaTimeResult { date.plusWeeks(max) }
+    printJavaTimeResult { date.minusWeeks(min) }
+    printJavaTimeResult { date.minusWeeks(2L) }
+    printJavaTimeResult { date.minusDays(min) }
+    printJavaTimeResult { date.minusYears(min) }
+    val september = java.time.LocalDate.of(2024, 9, 1)
+    printJavaTimeResult { september.minusMonths(min) }
+    printJavaTimeResult { java.time.LocalDateTime.of(september, java.time.LocalTime.MIN).minusMonths(min) }
+
+    val dateTime = java.time.LocalDateTime.of(2024, 1, 1, 0, 0)
+    val offsetDateTime = java.time.OffsetDateTime.of(dateTime, java.time.ZoneOffset.UTC)
+    printJavaTimeResult { dateTime.minusYears(min) }
+    printJavaTimeResult { dateTime.minusWeeks(min) }
+    printJavaTimeResult { dateTime.minusDays(min) }
+    printJavaTimeResult { dateTime.minusHours(min) }
+    printJavaTimeResult { dateTime.minusMinutes(min) }
+    printJavaTimeResult { dateTime.minusSeconds(min) }
+    printJavaTimeResult { dateTime.minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { offsetDateTime.minusYears(min) }
+    printJavaTimeResult { offsetDateTime.minusWeeks(min) }
+    printJavaTimeResult { offsetDateTime.minusDays(min) }
+    printJavaTimeResult { offsetDateTime.minusHours(min) }
+    printJavaTimeResult { offsetDateTime.minusMinutes(min) }
+    printJavaTimeResult { offsetDateTime.minusSeconds(min) }
+    for (amount in longArrayOf(-25L, -1L, 0L, 1L, 24L, 25L, 1_441L, 86_401L)) {
+        printJavaTimeResult { dateTime.minusHours(amount) }
+        printJavaTimeResult { dateTime.minusMinutes(amount) }
+        printJavaTimeResult { dateTime.minusSeconds(amount) }
+        printJavaTimeResult { offsetDateTime.minusHours(amount) }
+    }
+}
+
 fun main() {
+    println("[buffered_writer_idempotent_factory]")
+    caseBufferedWriterIdempotentFactory()
     println("[char_buffer_live_subsequence]")
     caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
@@ -1161,6 +1291,8 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[scanner_line_token_eof]")
     caseScannerLineAndTokenEof()
+    println("[input_stream_copy_to_defaults]")
+    caseInputStreamCopyToDefaults()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
     println("[JavaDurationUnitFactoryOverflow]")
@@ -1237,10 +1369,14 @@ fun main() {
     caseMessageDigestIsEqualComparisonContract()
     println("[file_path_component_helpers]")
     caseFilePathComponentHelpers()
+    println("[reader_read_text_chunks]")
+    caseReaderReadTextChunks()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
     println("[InstantEpochMillisBoundaries]")
     caseInstantEpochMillisBoundaries()
+    println("[JavaTimeCheckedArithmetic]")
+    caseJavaTimeCheckedArithmetic()
 }
 
 

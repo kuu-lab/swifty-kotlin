@@ -1205,7 +1205,7 @@ extension KIRLoweringDriver {
                interner: shared.interner
            )
         {
-            body.append(.call(callee: populateCallee, arguments: argIDs, result: result, canThrow: false))
+            body.append(.call(callee: populateCallee, arguments: argIDs, result: result, canThrow: true))
             return
         }
         body.append(.call(symbol: target, callee: shared.interner.intern("<init>"), arguments: argIDs, result: result, canThrow: false))
@@ -1267,11 +1267,11 @@ extension KIRLoweringDriver {
         else { return nil }
         switch (parentFQName, parameterFQName) {
         case (["kotlin", "collections", "ArrayList"], ["kotlin", "collections", "Collection"]):
-            return interner.intern("__kk_mutable_list_addAll")
+            return interner.intern("__kk_mutable_list_addAll_checked")
         case (["kotlin", "collections", "LinkedHashSet"], ["kotlin", "collections", "Collection"]),
              (["java", "util", "TreeSet"], ["kotlin", "collections", "Collection"]),
              (["java", "util", "TreeSet"], ["kotlin", "collections", "SortedSet"]):
-            return interner.intern("__kk_mutable_set_addAll")
+            return interner.intern("__kk_mutable_collection_addAll_throwing")
         case (["kotlin", "collections", "HashMap"], ["kotlin", "collections", "Map"]),
              (["kotlin", "collections", "LinkedHashMap"], ["kotlin", "collections", "Map"]):
             return interner.intern("__kk_mutable_map_putAll")
