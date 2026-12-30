@@ -423,7 +423,7 @@ struct CompanionNestedConstructorResolutionTests {
         class Box(val value: Int)
         typealias Alias = Box
         fun make(): Box = Alias(1)
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -443,7 +443,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice(val value: Int)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -468,7 +468,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice(value: Any)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
