@@ -294,6 +294,10 @@ public func __kk_mutex_lock_owner(
     }
 }
 
+private let runtimeMutexInterfaceTypeID = runtimeStableNominalTypeID(
+    fqName: "kotlinx.coroutines.sync.Mutex"
+)
+
 @_cdecl("__kk_mutex_unlock_owner")
 public func __kk_mutex_unlock_owner(
     _ handle: Int,
@@ -301,10 +305,35 @@ public func __kk_mutex_unlock_owner(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_unlock_owner", "mutex")
-        let thrown = mutex.unlock(expectedOwner: runtimeMutexNormalizeOwner(owner))
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
+        if let mutex = resolveRuntimeHandle(handle, as: RuntimeMutexHandle.self) {
+            let thrown = mutex.unlock(expectedOwner: runtimeMutexNormalizeOwner(owner))
+            if thrown != 0 {
+                runtimeSetThrown(outThrown, thrown)
+            }
+            return 0
+        }
+        // The raw bridge remains callable by older artifacts. An ordinary
+        // Kotlin implementation owns the selected owner overload's itable
+        // slot instead of the factory's private storage. Legacy zero denotes
+        // a null owner; generated nullable arguments use the null sentinel.
+        let sourceOwner = owner == 0 ? runtimeNullSentinelInt : owner
+        var sourceThrown = 0
+        guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+              withExtendedLifetime(receiver, {
+                  runtimeSourceInterfaceCall1(
+                      handle, sourceOwner,
+                      interfaceTypeID: runtimeMutexInterfaceTypeID,
+                      methodSlot: RuntimeSynchronizationInterfaceSlots.Mutex.unlockOwner,
+                      context: "Mutex.unlock(owner) dispatch",
+                      outThrown: &sourceThrown
+                  )
+              }) != nil
+        else {
+            invalidContainerPanic("__kk_mutex_unlock_owner", "mutex")
+        }
+        // Match the legacy raw bridge's optional thrown channel.
+        if sourceThrown != 0 {
+            runtimeSetThrown(outThrown, sourceThrown)
         }
         return 0
     }
