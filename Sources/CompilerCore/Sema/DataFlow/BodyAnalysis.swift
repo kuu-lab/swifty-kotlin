@@ -57,7 +57,8 @@ extension DataFlowSemaPhase {
         recursionDepth: Int = 0,
         usageRange: SourceRange? = nil,
         allowsTypeParameterArgumentsInTypeBounds: Bool = false,
-        expandTypeAlias: Bool = true
+        expandTypeAlias: Bool = true,
+        allowsBundledPlatformType: Bool = false
     ) -> TypeID? {
         guard recursionDepth <= DataFlowSemaPhase.maxStructuralRecursionDepth else {
             diagnostics?.error(
@@ -292,7 +293,8 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth,
                     usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 )
                 if diagnostics != nil {
                     symbols.recordTypeArgumentBoundCheck(
@@ -414,7 +416,8 @@ extension DataFlowSemaPhase {
                     currentPackageFQName: currentPackageFQName,
                     imports: imports,
                     diagnostics: diagnostics,
-                    recursionDepth: recursionDepth
+                    recursionDepth: recursionDepth,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 )
                 return types.make(.classType(ClassType(classSymbol: builtinNestedSymbol.id, args: resolvedArgs, nullability: nullability)))
             }
@@ -443,7 +446,8 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth + 1,
                     usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 ) else {
                     return nil
                 }
@@ -465,7 +469,8 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth + 1,
                     usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 )
             }
             var paramTypes: [TypeID] = []
@@ -484,7 +489,8 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth + 1,
                     usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 ) else {
                     return nil
                 }
@@ -504,7 +510,8 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth + 1,
                 usageRange: usageRange,
-                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                allowsBundledPlatformType: allowsBundledPlatformType
             ) ?? types.unitType
             return types.make(.functionType(FunctionType(
                 contextReceivers: contextReceiverTypes,
@@ -530,7 +537,8 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth + 1,
                     usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                    allowsBundledPlatformType: allowsBundledPlatformType
                 )
             }
             guard partTypes.count == partRefs.count else { return nil }
@@ -551,9 +559,40 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth + 1,
                 usageRange: usageRange,
-                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                allowsBundledPlatformType: allowsBundledPlatformType
             ) else {
                 return nil
+            }
+            // Only signature collection explicitly opts in. Trust both the
+            // source use and the resolved annotation declaration.
+            if allowsBundledPlatformType, let fileID = usageRange?.start.file,
+               sourceManager?.origin(of: fileID)?.isBundledStdlib == true,
+               let file = ast.file(for: fileID),
+               annotations.contains(where: { annotation in
+                   guard let id = resolveAnnotationSymbol(
+                       named: annotation.name, in: file, symbols: symbols,
+                       interner: interner, types: types,
+                       enclosingFQName: relativeOwnerFQName ?? [],
+                       allowGlobalShortNameFallback: false
+                   ), let symbol = symbols.symbol(id) else { return false }
+                   return isTrustedPlatformTypeAnnotation(
+                       symbol, symbols: symbols, sourceManager: sourceManager, interner: interner
+                   )
+               }) {
+                // Java's flexible T is not equivalent to Kotlin T?. Restrict
+                // this privilege to a plain type-parameter use, not an
+                // arbitrary nullable type or nominal/function type.
+                guard case let .typeParam(parameter) = types.kind(of: baseType),
+                      parameter.nullability == .nonNull else {
+                    diagnostics?.error(
+                        "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
+                        "@KsPlatformType requires a non-null-written type parameter.",
+                        range: usageRange
+                    )
+                    return baseType
+                }
+                return types.withNullability(.platformType, for: baseType)
             }
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
@@ -1066,7 +1105,8 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine? = nil,
         recursionDepth: Int = 0,
         usageRange: SourceRange? = nil,
-        allowsTypeParameterArgumentsInTypeBounds: Bool = false
+        allowsTypeParameterArgumentsInTypeBounds: Bool = false,
+        allowsBundledPlatformType: Bool = false
     ) -> [TypeArg] {
         func resolveArgument(_ innerRef: TypeRefID) -> TypeID {
             return resolveTypeRef(
@@ -1083,7 +1123,8 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth + 1,
                 usageRange: usageRange,
-                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
+                allowsBundledPlatformType: allowsBundledPlatformType
             ) ?? types.errorType
         }
 

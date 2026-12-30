@@ -202,7 +202,6 @@ struct CollectionMemberRewritePlannerTests {
             (.size, [.map, .set, .array, .range, .ulongRange], "__kk_map_size"),
             (.count, [.set, .array, .range], "__kk_set_size"),
             (.size, [.array, .range], "__kk_array_size"),
-            (.count, [.range], "__kk_range_count"),
         ]
         for (operation, facts, expectedCallee) in cases {
             let outcome = rewrite(operation, facts: facts)
@@ -210,6 +209,9 @@ struct CollectionMemberRewritePlannerTests {
             #expect(outcome.callee == expectedCallee)
             #expect(outcome.thrownResult == nil)
         }
+        let rangeCount = rewrite(.count, facts: [.range])
+        #expect(!rangeCount.rewritten)
+        #expect(rangeCount.callee == nil)
     }
 
     @Test

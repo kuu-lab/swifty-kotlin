@@ -22,6 +22,19 @@ end TemplateIdentifier.FFI
 end
 
 section
+namespace ParserProofs.Runtime.TemplateIdentifierScan
+
+-- @describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
+@[export kswiftk_lean_template_identifier_run]
+def run (context count : USize) (mode : UInt8) : USize :=
+  if count == 0 then 0
+  else if mode == 0 then TemplateIdentifier.FFI.scanName context count
+  else TemplateIdentifier.FFI.scalarWidth (TemplateIdentifier.FFI.scalarAt context 0) (mode == 1)
+
+end ParserProofs.Runtime.TemplateIdentifierScan
+end
+
+section
 namespace ParserProofs.Runtime.TemplateQuotedLiteral
 
 @[extern "kswiftk_lean_template_quoted_literal_byte_at"]

@@ -16,6 +16,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ScopeLib",
           "metadata": "metadata.bin"
         }
@@ -79,6 +80,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "StdlibDefault",
           "metadata": "metadata.bin"
         }
@@ -138,6 +140,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NoPackageRecord",
           "metadata": "metadata.bin"
         }
@@ -206,6 +209,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest1 = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LibA",
           "metadata": "metadata.bin"
         }
@@ -233,6 +237,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest2 = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LibB",
           "metadata": "metadata.bin"
         }
@@ -298,6 +303,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "CoexistLib",
           "metadata": "metadata.bin"
         }
@@ -366,6 +372,7 @@ extension LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "StdlibMulti",
           "metadata": "metadata.bin"
         }

@@ -419,10 +419,9 @@ extension MetadataEncoder {
     }
 
     package static func compactInlineKIRMangledNames(in data: Data) -> [String]? {
-        guard data.starts(with: CompactMetadataIndex.magic), let file = IndexedMetadataFile(data: data) else { return nil }
+        guard let file = IndexedMetadataFile(data: data) else { return nil }
         return file.entries.compactMap { entry in
-            guard let record = entry.compactRecord, record.isInline else { return nil }
-            return record.mangledName
+            entry.compactRecord.isInline ? entry.compactRecord.mangledName : nil
         }
     }
 }

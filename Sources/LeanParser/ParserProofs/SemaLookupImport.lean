@@ -813,11 +813,12 @@ def scanSlots (bytes : ByteInput) (separator : UInt8) (maximum : Nat)
         let lastAt := if byte == atSign then some index else lastAt
         scanSlots bytes separator maximum (index + 1) entryStart count lastAt fuel
 
-def validateSlots (bytes : ByteInput) (allowsV2 : Bool) (maximum : Nat) : Bool :=
-  let v2 := allowsV2 && byteSeq3 bytes 0 0x76 0x32 0x3A
-  let start := if v2 then 3 else 0
-  let separator : UInt8 := if v2 then 0x7C else 0x2C
-  scanSlots bytes separator maximum start start 0 none (bytes.size - start + 1)
+def validateSlots (bytes : ByteInput) (requiresV2 : Bool) (maximum : Nat) : Bool :=
+  if requiresV2 && !byteSeq3 bytes 0 0x76 0x32 0x3A then false
+  else
+    let start := if requiresV2 then 3 else 0
+    let separator : UInt8 := if requiresV2 then 0x7C else 0x2C
+    scanSlots bytes separator maximum start start 0 none (bytes.size - start + 1)
 
 end ParserProofs.ImportedNominalLayoutValidation
 

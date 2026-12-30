@@ -375,7 +375,11 @@ extension JVMProgramBuilder {
                             let defaultGetter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
                             let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
                             let getter: String
-                            if let accessor, let explicit = externalJvmName(for: accessor) {
+                            // The use-site @get:JvmName belongs to the property declaration,
+                            // not its synthesized accessor symbol. Share the producer's evaluator.
+                            if let explicit = try explicitAccessorJvmName(for: symbol, target: "get") {
+                                getter = explicit
+                            } else if let accessor, let explicit = externalJvmName(for: accessor) {
                                 getter = explicit
                             } else if let accessor, inlineDeclarations[accessor] != nil,
                                       receiverType.unsignedName != nil {

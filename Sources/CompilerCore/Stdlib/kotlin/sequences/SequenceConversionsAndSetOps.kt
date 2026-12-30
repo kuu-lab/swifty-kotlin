@@ -512,3 +512,27 @@ public inline fun <T> Sequence<T>.sumOf(selector: (T) -> ULong): ULong {
     for (element in this) sum += selector(element)
     return sum
 }
+
+public fun <T> Sequence<T>.count(): Int {
+    var count = 0
+    val maxCount = Int.MAX_VALUE
+    val cursor = iterator()
+    while (cursor.hasNext()) {
+        cursor.next()
+        if (count == maxCount) throwCountOverflow()
+        count += 1
+    }
+    return count
+}
+
+public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
+    var count = 0
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) {
+            if (count == Int.MAX_VALUE) throwCountOverflow()
+            count += 1
+        }
+    }
+    return count
+}

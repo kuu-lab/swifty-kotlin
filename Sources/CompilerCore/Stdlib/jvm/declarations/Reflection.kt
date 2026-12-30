@@ -65,5 +65,5 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
         fun covariant(type: KType): KTypeProjection = null!!
     }
 }
-interface KParameter: KAnnotatedElement { val name: String?; val index: Int; val isOptional: Boolean }
+interface KParameter: KAnnotatedElement { val name: String?; val index: Int; val isOptional: Boolean; val isVararg: Boolean }
 interface KTypeParameter: KClassifier { val name: String; val isReified: Boolean; val upperBounds: List<KType>; val variance: KVariance }

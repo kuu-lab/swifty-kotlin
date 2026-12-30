@@ -1,8 +1,21 @@
 import Foundation
 import Testing
 @testable import CompilerCore
+import CompilerJVMABI
 
 struct JVMRawMethodCodeTests {
+    @Test func portableIdentifierSpellingPreservesAsciiSourceAndMetadataPolicy() {
+        let accepted = ["a", "Z", "_", "_9", "foo123", "when", "class", "Companion", "T0"]
+        let rejected = ["", "9foo", "a$b", "foo-bar", "<init>", "a.b", "a/b",
+                        "a b", "`when`", "é", "あ", "aé", "a\u{0301}", "a\n", "a\0"]
+        for name in accepted {
+            #expect(JVMPortableIdentifier.accepts(name), "\(name)")
+        }
+        for name in rejected {
+            #expect(!JVMPortableIdentifier.accepts(name), "\(name.debugDescription)")
+        }
+    }
+
     private func u2(_ word: UInt16) -> [UInt8] {
         [UInt8(word >> 8), UInt8(truncatingIfNeeded: word)]
     }
@@ -167,16 +180,31 @@ struct JVMClassReaderCursorTests {
     }
 
     @Test
+    func malformedClassfileUsesSharedFormatErrorAndDiagnostic() throws {
+        #expect(ObjectIdentifier(JVMClassReader.Invalid.self) == ObjectIdentifier(JVMClassfileFormatError.self))
+        var reader = JVMClassReader(bytes: [0, 1, 2, 3])
+        do {
+            _ = try reader.read()
+            Issue.record("Malformed classfile was accepted")
+        } catch {
+            let isSharedFormatError = error is JVMClassfileFormatError
+            #expect(isSharedFormatError)
+            #expect(String(describing: error) == "Invalid()")
+        }
+        #expect(throws: JVMClassfileFormatError.self) { try JVMDescriptorCache().parse("(") }
+    }
+
+    @Test
     func commitsOnlyAvailableBytesAtEOF() throws {
         var reader = JVMClassReader(bytes: [0, 0xCA, 0xFE, 0xBA], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.u4() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.u4() }
         #expect(reader.offset == 4)
     }
 
     @Test(arguments: [Int.min, Int.max])
     func rejectedSkipKeepsTheOriginalPosition(_ distance: Int) throws {
         var reader = JVMClassReader(bytes: [0, 0x12, 0x34], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.skip(distance) }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.skip(distance) }
         #expect(reader.offset == 1)
         #expect(try reader.u2() == 0x1234)
     }
@@ -191,14 +219,14 @@ struct JVMClassReaderCursorTests {
         #expect(reader.offset == 3)
         try reader.skip(0)
         #expect(reader.offset == 3)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.skip(1) }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.skip(1) }
         #expect(reader.offset == 3)
     }
 
     @Test
     func preservesThePositionPastEmptyInput() throws {
         var reader = JVMClassReader(bytes: [], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.u4() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.u4() }
         #expect(reader.offset == 1)
     }
 
@@ -243,7 +271,7 @@ struct JVMClassReaderCursorTests {
         #expect(reader.offset == bytes.count)
 
         var truncated = JVMClassReader(bytes: Array(bytes.dropLast()))
-        #expect(throws: JVMClassReader.Invalid.self) { try truncated.read() }
+        #expect(throws: JVMClassfileFormatError.self) { try truncated.read() }
         #expect(truncated.offset == bytes.count - 2)
     }
 }
@@ -262,7 +290,7 @@ struct JVMClassReaderNestingTests {
         var limited = annotations(depth: 63)
         #expect(try limited.readAnnotations().count == 1)
         var excessive = annotations(depth: 64)
-        #expect(throws: JVMClassReader.Invalid.self) { try excessive.readAnnotations() }
+        #expect(throws: JVMClassfileFormatError.self) { try excessive.readAnnotations() }
     }
 
     @Test
@@ -273,7 +301,7 @@ struct JVMClassReaderNestingTests {
                 + String(repeating: ">;", count: depth)
         }
         #expect(try JVMClassReader.classSignature(signature(depth: 63)).supertypes.count == 1)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMClassReader.classSignature(signature(depth: 64))
         }
     }
@@ -441,5 +469,50 @@ struct JVMClassReaderNestingTests {
         #expect(end == bytes.count)
         #expect(pool.entries == [Data()] + slots.map { Data($0) })
         return pool
+    }
+}
+
+@Suite struct JVMSharedMetadataCarrierTests {
+    @Test
+    func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
+        #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTypeArgument.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTypeArgument.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMTypeParameter.self) == ObjectIdentifier(CompilerJVMABI.JVMTypeParameter.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMAnnotation.self) == ObjectIdentifier(CompilerJVMABI.JVMAnnotation.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMAnnotationValue.self) == ObjectIdentifier(CompilerJVMABI.JVMAnnotationValue.self))
+
+        let annotation: CompilerCore.JVMAnnotation = CompilerJVMABI.JVMAnnotation(
+            descriptor: "Lfixture/Marker;", values: [("value", .array([.constant(.int(7)), .classType("Ljava/lang/String;")]))]
+        )
+        let parameter: CompilerCore.JVMTypeParameter = CompilerJVMABI.JVMTypeParameter(
+            id: 1, name: "T", variance: 2,
+            bounds: [.named("fixture/Base", [CompilerJVMABI.JVMKotlinTypeArgument(
+                type: .parameter(1, nullable: false, definitelyNotNull: true), variance: 2
+            )], nullable: false)], signature: "Lfixture/Base<TT;>;", annotations: [annotation], isReified: true
+        )
+        #expect(parameter.id == 1)
+        #expect(parameter.name == "T")
+        #expect(parameter.variance == 2)
+        #expect(parameter.signature == "Lfixture/Base<TT;>;")
+        #expect(parameter.isReified)
+        let bound = try #require(parameter.bounds.first)
+        guard case let .named(name, arguments, nullable) = bound,
+              case .parameter(1, false, true)? = arguments.first?.type else {
+            Issue.record("Expected the unchanged recursive Kotlin bound")
+            return
+        }
+        #expect(name == "fixture/Base")
+        #expect(!nullable)
+        #expect(arguments.first?.variance == 2)
+        let marker = try #require(parameter.annotations.first)
+        #expect(marker.descriptor == "Lfixture/Marker;")
+        #expect(marker.visible)
+        guard case let .array(values)? = marker.values.first?.1,
+              values.count == 2, case .constant(.int(7)) = values[0],
+              case .classType("Ljava/lang/String;") = values[1] else {
+            Issue.record("Expected unchanged nested annotation constant/class payload")
+            return
+        }
     }
 }

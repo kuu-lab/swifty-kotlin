@@ -126,7 +126,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
     }
 
     @Test
-    func testConcreteListForLoopStillUsesListIterator() throws {
+    func testConcreteListForLoopDispatchesIteratorAndKeepsListNext() throws {
         let source = """
         fun main() {
             val xs = listOf(1, 2)
@@ -139,8 +139,9 @@ struct CodegenBackendInterfaceIterableForLoopTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(!callees.contains(try runtimeABICallee("iterable_iterator")), "Concrete List must not use the generic Iterable bridge, got: \(callees)")
-        #expect(!callees.contains(try runtimeABICallee("iterator_hasNext")), "Concrete List must not use generic hasNext, got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("iterable_iterator")), "Concrete List must dispatch iterator(), got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("iterator_hasNext")), "Concrete List must dispatch hasNext(), got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("list_iterator_next")), "Concrete List must keep the list next(), got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("iterator_next")), "Concrete List must not use generic next, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_iterator")), "Concrete List must not use the range iterator, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_hasNext")), "Concrete List must not use range hasNext, got: \(callees)")
@@ -168,65 +169,101 @@ struct CodegenBackendInterfaceIterableForLoopTests {
     }
 
     @Test
-    func testConcreteListInterfaceSourceClassThrowingIteratorTraps() throws {
-        // kk_list_iterator has no throwing channel (unlike kk_iterable_iterator
-        // / __kk_range_iterator), so a hand-written List/Set whose iterator()
-        // throws cannot propagate that exception as a catchable Kotlin
-        // exception through this fast path today — it traps instead. This
-        // pins that known, intentional limitation (loud failure, not a
-        // silent wrong answer) rather than the ideal catchable-exception
-        // behavior, which would require threading an outThrown channel
-        // through kk_list_iterator/kk_list_iterator_hasNext/_next and the
-        // corresponding KIR call sites (see ControlFlowLowerer.emitForLoopMemberCall).
+    func testForLoopOverCollectionTypesPropagatesIteratorExceptions() throws {
         let source = """
-        class ThrowingList : List<Int> {
-            override val size: Int get() = 3
+        class Failing(private val where: String) : Iterator<Int> {
+            override fun hasNext(): Boolean = if (where == "hasNext") throw IllegalStateException(where) else true
+            override fun next(): Int = throw IllegalStateException(where)
+        }
+
+        fun make(where: String): Iterator<Int> =
+            if (where == "iterator") throw IllegalStateException(where) else Failing(where)
+
+        class FailingList(private val where: String) : AbstractList<Int>() {
+            override val size: Int get() = 1
             override fun get(index: Int): Int = index
-            override fun isEmpty(): Boolean = false
-            override fun contains(element: Int): Boolean = true
-            override fun containsAll(elements: Collection<Int>): Boolean = true
-            override fun indexOf(element: Int): Int = 0
-            override fun lastIndexOf(element: Int): Int = 0
-            override fun listIterator(): ListIterator<Int> = throw RuntimeException("unused")
-            override fun listIterator(index: Int): ListIterator<Int> = throw RuntimeException("unused2")
-            override fun subList(fromIndex: Int, toIndex: Int): List<Int> = this
-            override fun iterator(): Iterator<Int> {
-                throw IllegalStateException("boom from iterator()")
+            override fun iterator(): Iterator<Int> = make(where)
+        }
+
+        class FailingSet(private val where: String) : AbstractSet<Int>() {
+            override val size: Int get() = 1
+            override fun iterator(): Iterator<Int> = make(where)
+        }
+
+        fun overList(values: List<Int>) { for (value in values) println(value) }
+        fun overSet(values: Set<Int>) { for (value in values) println(value) }
+        fun overCollection(values: Collection<Int>) { for (value in values) println(value) }
+
+        fun attempt(action: () -> Unit) {
+            try {
+                action()
+                println("returned")
+            } catch (e: IllegalStateException) {
+                println("caught ${e.message}")
             }
         }
 
         fun main() {
-            val x: List<Int> = ThrowingList()
-            for (i in x) {
-                println("saw " + i)
+            for (where in listOf("iterator", "hasNext", "next")) {
+                attempt { overList(FailingList(where)) }
+                attempt { overSet(FailingSet(where)) }
+                attempt { overCollection(FailingSet(where)) }
             }
-            println("unreachable")
         }
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             let ctx = try runCodegenPipeline(
                 inputPath: path,
-                moduleName: "ConcreteListInterfaceThrowingIteratorTraps",
+                moduleName: "ForLoopCollectionIteratorExceptions",
                 emit: .executable,
                 outputPath: outputBase
             )
             try LinkPhase().run(ctx)
 
-            do {
-                _ = try CommandRunner.run(executable: outputBase, arguments: [])
-                Issue.record("Expected the hand-written List's throwing iterator() to trap")
-            } catch let CommandRunnerError.nonZeroExit(failed) {
-                #expect(failed.exitCode != 0)
-                #expect(failed.stderr.contains("KSwiftK panic"))
-                #expect(
-                    failed.stderr.contains("Iterable.iterator() dispatch threw"),
-                    "Expected panic message to mention the Iterable.iterator() dispatch, got: \(failed.stderr)"
-                )
-                #expect(!failed.stdout.contains("unreachable"))
-            } catch {
-                Issue.record("Unexpected error: \(error)")
-            }
+            let result = try CommandRunner.run(executable: outputBase, arguments: [])
+            let expected = ["iterator", "hasNext", "next"]
+                .flatMap { Array(repeating: "caught \($0)", count: 3) }
+                .joined(separator: "\n") + "\n"
+            #expect(result.stdout == expected)
+        }
+    }
+
+    @Test
+    func testForLoopOverArrayListSubclassUsesItsIteratorOverride() throws {
+        let source = """
+        class Rerouted : ArrayList<Int>() {
+            override fun iterator(): MutableIterator<Int> = mutableListOf(30).iterator()
+        }
+
+        class Plain : ArrayList<Int>()
+
+        fun overList(values: List<Int>) { for (value in values) println(value) }
+
+        fun main() {
+            val rerouted = Rerouted()
+            rerouted.add(0)
+            for (value in rerouted) println(value)
+            overList(rerouted)
+            println(rerouted.hashCode())
+            println(rerouted == listOf(0))
+            val plain = Plain()
+            plain.add(2)
+            overList(plain)
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            let ctx = try runCodegenPipeline(
+                inputPath: path,
+                moduleName: "ForLoopArrayListSubclassIterator",
+                emit: .executable,
+                outputPath: outputBase
+            )
+            try LinkPhase().run(ctx)
+
+            let result = try CommandRunner.run(executable: outputBase, arguments: [])
+            #expect(result.stdout == "30\n30\n31\ntrue\n2\n")
         }
     }
 }

@@ -453,7 +453,7 @@ final class RuntimeSetBox {
             // Preserve existing runtime-only array/sequence representations.
             guard runtimeSequenceBox(from: raw) != nil || runtimeHasSourceSequenceIterator(raw)
                 || runtimeRangeBox(from: raw) != nil || runtimeArrayBoxExcludingObjects(from: raw) != nil
-            else { return false }
+            else { invalidContainerPanic(#function, "iterable") }
             let values = runtimeSequenceSourceValuesOrThrow(from: raw, caller: #function, outThrown: &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
             for value in values ?? [] {
@@ -461,12 +461,16 @@ final class RuntimeSetBox {
             }
             return modified
         }
+        let iteratorPin = RuntimeForeignCallbackPin(root: iterator)
+        defer { iteratorPin.finish() }
         while true {
             let hasNext = kk_iterator_hasNext(iterator, &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
             if hasNext == 0 { return modified }
             let element = kk_iterator_next(iterator, &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            let elementPin = RuntimeForeignCallbackPin(root: element)
+            defer { elementPin.finish() }
             if try insertSortedChecked(value: runtimeSourceIteratorValue(element, iteratorRaw: iterator)) {
                 modified = true
             }
@@ -658,6 +662,20 @@ final class RuntimeSetBox {
         rebuildIndex()
         directModCount += 1
         return true
+    }
+
+    func removeElements(_ snapshot: [RuntimeValue], mask: [Bool]) {
+        if viewParent != nil || backingMapRaw != nil {
+            for (value, rejected) in zip(snapshot, mask) where rejected {
+                _ = remove(rawValue: value.legacyRawValue)
+            }
+        } else {
+            var offset = 0
+            _ = removeAll { _ in
+                defer { offset += 1 }
+                return mask[offset]
+            }
+        }
     }
 
     func acceptsInsertion(rawValue: Int) -> Bool {

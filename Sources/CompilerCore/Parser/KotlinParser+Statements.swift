@@ -104,9 +104,12 @@ extension KotlinParser {
                hasLeadingNewline(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics)
             {
-                let checksContinuation = if case .symbol = token.kind {
+                let checksContinuation = switch token.kind {
+                case .symbol:
                     true
-                } else {
+                case .keyword(.catch), .keyword(.finally):
+                    !isLabelStart && Self.endsWithOpenTryBlock(flattenedTokens(children))
+                default:
                     sawIfOrTryKeyword && !isLabelStart
                 }
                 if !(checksContinuation && LeanParser.continuesExpressionBeforeNewline(token, diagnostics: diagnostics)),
@@ -416,6 +419,7 @@ extension KotlinParser {
         var window = 16
         var depth = BracketDepth()
         var stoppedAtUnsupportedToken = false
+        var typeArgumentsEnd = 0
 
         func scanPrefix() -> Int? {
             guard let consumed = LeanParser.inlineBodyScan(words: words, flags: flags), consumed <= UInt64(count) else { return nil }
@@ -440,7 +444,10 @@ extension KotlinParser {
             case .keyword(.catch), .keyword(.finally): word |= 32
             default: break
             }
-            if token.kind == .symbol(.comma) { word |= 64 }
+            if stopBeforeTopLevelComma {
+                typeArgumentsEnd = max(typeArgumentsEnd, endOfTypeArguments(afterNameAt: stream.index + count))
+            }
+            if token.kind == .symbol(.comma), stream.index + count >= typeArgumentsEnd { word |= 64 }
             if token.kind == .symbol(.semicolon) { word |= 128 }
             let leadingNewline = hasLeadingNewline(token)
             if leadingNewline { word |= 512 }
@@ -488,6 +495,24 @@ extension KotlinParser {
         return stoppedAtUnsupportedToken && consumed == count ? nil : consumed
     }
 
+    private func endOfTypeArguments(afterNameAt index: Int) -> Int {
+        guard index + 1 < stream.tokens.count, stream.tokens[index + 1].kind == .symbol(.lessThan) else {
+            return 0
+        }
+        switch stream.tokens[index].kind {
+        case .identifier, .backtickedIdentifier, .softKeyword: break
+        default: return 0
+        }
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
+        guard let type = TypeRefParserCore.parseTypeRefPrefix(
+            stream.tokens[index...], interner: interner, astArena: ASTArena(), options: options
+        ), type.consumed > 1 else {
+            return 0
+        }
+        return index + type.consumed
+    }
+
     func consumeInlineBody(
         inBlock: Bool,
         into children: inout [SyntaxChild],
@@ -511,6 +536,7 @@ extension KotlinParser {
         }
         var depth = BracketDepth()
         let startChildCount = children.count
+        var typeArgumentsEnd = 0
         while !stream.atEOF() {
             let token = stream.peek()
             let atTopLevel = depth.isTopLevel
@@ -521,7 +547,10 @@ extension KotlinParser {
             if atBodyBoundary, shouldStopStatementBefore(token, inBlock: inBlock) { break }
             if stopBeforeElse, atBodyBoundary,
                token.kind == .keyword(.else) { break }
-            if stopBeforeTopLevelComma, atBodyBoundary,
+            if stopBeforeTopLevelComma {
+                typeArgumentsEnd = max(typeArgumentsEnd, endOfTypeArguments(afterNameAt: stream.index))
+            }
+            if stopBeforeTopLevelComma, atBodyBoundary, stream.index >= typeArgumentsEnd,
                token.kind == .symbol(.comma) { break }
             if stopBeforeCatchFinally, atBodyBoundary {
                 if case .keyword(.catch) = token.kind { break }
@@ -861,6 +890,7 @@ extension KotlinParser {
     }
 
     func appendDoWhileBody(into children: inout [SyntaxChild], range: inout RangeAccumulator) {
+        if case .keyword(.while) = stream.peek().kind { return }
         if case .symbol(.lBrace) = stream.peek().kind {
             let block = parseBlock()
             children.append(.node(block))
@@ -1195,7 +1225,11 @@ extension KotlinParser {
                 children.append(.node(blockID))
                 range.append(arena.node(blockID).range)
                 progress = true
-                if LeanParser.continuesAfterBlock(self, sawTry: sawTryKeyword) {
+                let nextKind = stream.peek().kind
+                let handlerFollows = sawTryKeyword
+                    && (nextKind == .keyword(.catch) || nextKind == .keyword(.finally))
+                    && Self.endsWithOpenTryBlock(flattenedTokens(children))
+                if LeanParser.continuesAfterBlock(self, sawTry: handlerFollows) {
                     continue tailLoop
                 }
                 break tailLoop

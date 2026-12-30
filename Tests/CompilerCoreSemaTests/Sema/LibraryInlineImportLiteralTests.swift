@@ -123,6 +123,45 @@ struct LibraryInlineImportLabelTests {
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" && $0.message.contains("signed 32-bit range") })
     }
 
+    @Test(arguments: ["\n", "\r\n", "\u{2028}"])
+    func testInlineBodySlicesKeepWhitespaceAndShiftedExpandedInstructions(newline: String) throws {
+        let lines = [
+            "version=2", "  version=2  ", "params=0", "  body:  ",
+            "  const result=1 value=int:7  ", "  ", "\t copy from=1 to=2  ",
+            "select condition=1 then=1 else=2 result=3", " ", "returnValue value=3",
+        ]
+        let (parsed, diagnostics) = try parseInlineArtifact(content: lines.joined(separator: newline))
+        let function = try #require(parsed)
+        #expect(diagnostics.diagnostics.isEmpty)
+        func expr(_ raw: Int32) -> KIRExprID { KIRExprID(rawValue: 4_000_000 + raw) }
+        #expect(function.body == [
+            .constValue(result: expr(1), value: .intLiteral(7)),
+            .copy(from: expr(1), to: expr(2)),
+            .constValue(result: expr(3), value: .unit),
+            .constValue(result: expr(900_000), value: .boolLiteral(false)),
+            .jumpIfEqual(lhs: expr(1), rhs: expr(900_000), target: 900_000),
+            .copy(from: expr(1), to: expr(3)), .jump(900_001), .label(900_000),
+            .copy(from: expr(2), to: expr(3)), .label(900_001), .returnValue(expr(3)),
+        ])
+    }
+
+    @Test(arguments: ["version=2\nparams=0", "version=2\nparams=0\nbody:\n  \n\t"])
+    func testInlineMissingOrWhitespaceOnlyBodyStillReturnsUnit(content: String) throws {
+        let (function, diagnostics) = try parseInlineArtifact(content: content)
+        #expect(function?.body == [.returnUnit])
+        #expect(diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
+    func testInlineVersionInsideBodyIsInstructionFailureNotHeaderError() throws {
+        let (function, diagnostics) = try parseInlineArtifact(
+            content: "version=2\nparams=0\nbody:\nconst result=1 value=int:7\nversion=3\nreturnUnit"
+        )
+        #expect(function == nil)
+        #expect(!diagnostics.hasError)
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0023"])
+    }
+
     @Test
     func testFutureInlineArtifactVersionRaisesCompilationError() throws {
         // A future format can reuse old op spellings with different physical
