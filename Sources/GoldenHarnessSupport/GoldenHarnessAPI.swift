@@ -153,7 +153,7 @@ public enum GoldenHarness {
         var directoryIndexes: [URL: [String: [URL]]] = [:]
         return sourcePaths.map { sourcePath in
             let caseFile = caseFile(sourcePath: sourcePath)
-            let profile = caseFile.spec?.stdlibProfile?.rawValue
+            let profile = caseFile.spec?.stdlibProfile.rawValue
             do {
                 let resolvedSuite = try suite(named: suiteName)
                 let directory = caseFile.sourceURL.deletingLastPathComponent()
@@ -235,7 +235,7 @@ public enum GoldenHarness {
             caseFile,
             requireExpectedGolden: true
         )
-        return try GoldenHarnessGoldenFileIO.loadExpectedGolden(caseFile: caseFile)
+        return try String(contentsOf: caseFile.goldenURL, encoding: .utf8)
     }
 
     public static func normalizedForComparison(suiteName: String, output: String) -> String {
@@ -288,7 +288,6 @@ private enum GoldenHarnessDiagnosticsComparisonNormalizer {
         var remappedIDs: [String: Int] = [:]
         return GoldenHarnessMatchRewriter.rewrite(output, regex: symbolReferenceRegex) { text, match in
             let prefixRange = match.range(at: 1)
-            guard match.range.location != NSNotFound, prefixRange.location != NSNotFound else { return nil }
             let key = text.substring(with: match.range)
             let id = remappedIDs[key, default: remappedIDs.count]
             remappedIDs[key] = id
@@ -298,83 +297,47 @@ private enum GoldenHarnessDiagnosticsComparisonNormalizer {
 }
 
 private enum GoldenHarnessSemaComparisonNormalizer {
-    // swiftlint:disable:next force_try
-    private static let semaFileIDRegex = try! NSRegularExpression(pattern: "(\\bfile f)(\\d+)(?= package=)")
-    // swiftlint:disable:next force_try
-    private static let negativeSymbolReferenceRegex = try! NSRegularExpression(pattern: "(s-)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let syntheticScopeOrdinalRegex = try! NSRegularExpression(pattern: "(\\.\\$)(\\d+)(?=\\.)")
-    // swiftlint:disable:next force_try
-    private static let classScopeOrdinalRegex = try! NSRegularExpression(pattern: "(\\.\\$class)(\\d+)(?=\\.)")
-    // swiftlint:disable:next force_try
-    private static let tpScopeOrdinalRegex = try! NSRegularExpression(pattern: "(\\.\\$tp)(\\d+)(?=\\.)")
-    // Multi-type-parameter variant of tpScopeOrdinalRegex: registerSyntheticNativeTopLevelFunction
-    // discriminates value-parameter FQNames with all of a function's reified type-parameter raw
-    // symbol IDs joined by "_" (e.g. `.$tp123_456.`) once it has 2+ type parameters. Each
-    // underscore-separated number is its own process-local ID and is renumbered independently.
-    // swiftlint:disable:next force_try
-    private static let tpMultiValueScopeOrdinalRegex = try! NSRegularExpression(
-        pattern: "(\\.\\$tp)((?:\\d+_)+\\d+)(?=\\.)"
-    )
-    // swiftlint:disable:next force_try
-    private static let ifaceScopeOrdinalRegex = try! NSRegularExpression(pattern: "(\\.\\$iface)(\\d+)(?=\\.)")
-    // Secondary-constructor local namespace: `$sec<ctorIndex>_<rawValue>`. ctorIndex is a stable,
-    // source-order position (not process-local) and is kept as part of the literal prefix; only the
-    // trailing rawValue is renumbered.
-    // swiftlint:disable:next force_try
-    private static let secScopeOrdinalRegex = try! NSRegularExpression(pattern: "(\\.\\$sec\\d+_)(\\d+)(?=\\.)")
-    // swiftlint:disable:next force_try
-    private static let localNameOrdinalRegex = try! NSRegularExpression(pattern: "(__local_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let forVarOrdinalRegex = try! NSRegularExpression(pattern: "(__for_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let destructuringOrdinalRegex = try! NSRegularExpression(pattern: "(__destructuring_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let forDestructuringOrdinalRegex = try! NSRegularExpression(pattern: "(__for_destructuring_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let tryOrdinalRegex = try! NSRegularExpression(pattern: "(__try_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let whenOrdinalRegex = try! NSRegularExpression(pattern: "(__when_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let localFunOrdinalRegex = try! NSRegularExpression(pattern: "(__localfun_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let importedInlineOrdinalRegex = try! NSRegularExpression(pattern: "(__imported_inline_)(\\d+)")
-    // swiftlint:disable:next force_try
-    private static let fileOrdinalRegex = try! NSRegularExpression(pattern: "(file f)(\\d+)(?= package=)")
-    // swiftlint:disable:next force_try
-    private static let objectLiteralOrdinalRegex = try! NSRegularExpression(pattern: "(__ObjectLiteral_)(\\d+)(?=_)")
+    private static let ordinalRegexes = [
+        "(\\bfile f)(\\d+)(?= package=)",
+        "(\\.\\$class)(\\d+)(?=\\.)",
+        "(\\.\\$iface)(\\d+)(?=\\.)",
+        // Secondary-constructor local namespace: `$sec<ctorIndex>_<rawValue>`. ctorIndex is a stable,
+        // source-order position (not process-local) and is kept as part of the literal prefix; only the
+        // trailing rawValue is renumbered.
+        "(\\.\\$sec\\d+_)(\\d+)(?=\\.)",
+        // Multi-type-parameter variant of the type parameter pattern: registerSyntheticNativeTopLevelFunction
+        // discriminates value-parameter FQNames with all of a function's reified type-parameter raw
+        // symbol IDs joined by "_" (e.g. `.$tp123_456.`) once it has 2+ type parameters. Each
+        // underscore-separated number is its own process-local ID and is renumbered independently.
+        "(\\.\\$tp)((?:\\d+_)+\\d+)(?=\\.)",
+        "(\\.\\$tp)(\\d+)(?=\\.)",
+        "(\\.\\$)(\\d+)(?=\\.)",
+        "(__ObjectLiteral_)(\\d+)(?=_)",
+        "(__local_)(\\d+)",
+        "(__for_destructuring_)(\\d+)",
+        "(__for_)(\\d+)",
+        "(__destructuring_)(\\d+)",
+        "(__try_)(\\d+)",
+        "(__when_)(\\d+)",
+        "(__localfun_)(\\d+)",
+        "(__imported_inline_)(\\d+)",
+        "(s-)(\\d+)",
+        "(file f)(\\d+)(?= package=)",
+    ].map { try! NSRegularExpression(pattern: $0) } // swiftlint:disable:this force_try
+
     // swiftlint:disable:next force_try
     private static let exprIDRegex = try! NSRegularExpression(pattern: "\\b(e@\\d+:\\d+)(?:#\\d+)?")
 
     static func normalize(_ output: String) -> String {
-        var normalized = output
-        normalized = rewriteExpressionIDs(in: normalized)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: semaFileIDRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: classScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: ifaceScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: secScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: tpMultiValueScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: tpScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: syntheticScopeOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: objectLiteralOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: localNameOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: forDestructuringOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: forVarOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: destructuringOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: tryOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: whenOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: localFunOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: importedInlineOrdinalRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: negativeSymbolReferenceRegex)
-        normalized = rewriteOrdinalMatches(in: normalized, regex: fileOrdinalRegex)
-        return normalized
+        ordinalRegexes.reduce(rewriteExpressionIDs(in: output)) {
+            rewriteOrdinalMatches(in: $0, regex: $1)
+        }
     }
 
     private static func rewriteExpressionIDs(in text: String) -> String {
         var remappedIDs: [String: [String: Int]] = [:]
         return GoldenHarnessMatchRewriter.rewrite(text, regex: exprIDRegex) { source, match in
             let baseRange = match.range(at: 1)
-            guard baseRange.location != NSNotFound, match.range.location != NSNotFound else { return nil }
             let base = source.substring(with: baseRange)
             let full = source.substring(with: match.range)
             let id = remappedIDs[base]?[full] ?? (remappedIDs[base]?.count ?? 0)
@@ -391,7 +354,6 @@ private enum GoldenHarnessSemaComparisonNormalizer {
         return GoldenHarnessMatchRewriter.rewrite(text, regex: regex) { source, match in
             let prefixRange = match.range(at: 1)
             let valuesRange = match.range(at: 2)
-            guard prefixRange.location != NSNotFound, valuesRange.location != NSNotFound else { return nil }
             let rawValues = source.substring(with: valuesRange).split(separator: "_")
             let newValues = rawValues.compactMap { rawValue -> String? in
                 guard let oldID = Int(rawValue) else { return nil }
@@ -409,7 +371,7 @@ private enum GoldenHarnessSemaComparisonNormalizer {
 
 /// Visit original UTF-16 match ranges in source order and append untouched
 /// spans once. A nil replacement leaves that match unchanged.
-private enum GoldenHarnessMatchRewriter {
+enum GoldenHarnessMatchRewriter {
     static func rewrite(
         _ text: String,
         regex: NSRegularExpression,
@@ -422,7 +384,7 @@ private enum GoldenHarnessMatchRewriter {
         let output = NSMutableString(capacity: source.length)
         var cursor = 0
         for match in matches {
-            guard match.range.location != NSNotFound, let value = replacement(source, match) else { continue }
+            guard let value = replacement(source, match) else { continue }
             output.append(source.substring(with: NSRange(location: cursor, length: match.range.location - cursor)))
             output.append(value)
             cursor = NSMaxRange(match.range)
