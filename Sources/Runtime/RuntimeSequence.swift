@@ -813,6 +813,48 @@ private func runtimeSequenceBeginTraversal(
     return true
 }
 
+// Source-backed inner sequences must feed downstream steps before asking
+// for the next element. Keep the source, acquired iterator and current value
+// rooted while an arbitrary downstream callback runs.
+private func runtimeSequenceTransformNestedSource(
+    _ subRaw: Int,
+    steps: [SequenceStepKind],
+    stepIndex: Int,
+    state: SequenceTraversalState,
+    outThrown: UnsafeMutablePointer<Int>?,
+    yield: @escaping (Int) -> Bool
+) -> Bool {
+    guard runtimeHasSourceSequenceIterator(subRaw) else { return false }
+    let sourceRoot = RuntimeGCRootedValue(subRaw)
+    var iteratorRoot: RuntimeGCRootedValue?
+    defer {
+        withExtendedLifetime(sourceRoot) {}
+        withExtendedLifetime(iteratorRoot) {}
+    }
+    let handled = runtimeTraverseSourceSequenceObject(
+        subRaw,
+        outThrown: outThrown,
+        iterator: { iteratorRoot = RuntimeGCRootedValue($0) },
+        yield: { subElem in
+            let elementRoot = RuntimeGCRootedValue(subElem)
+            defer { withExtendedLifetime(elementRoot) {} }
+            runtimeSequenceTransformElement(
+                subElem,
+                steps: steps,
+                stepIndex: stepIndex + 1,
+                state: state,
+                outThrown: outThrown,
+                yield: yield
+            )
+            return !state.stop
+        }
+    )
+    if handled, (outThrown?.pointee ?? 0) != 0 {
+        state.stop = true
+    }
+    return handled
+}
+
 private func runtimeSequenceTransformElement(
     _ element: Int,
     steps: [SequenceStepKind],
@@ -1055,6 +1097,11 @@ private func runtimeSequenceTransformElement(
             state.stop = true
             return
         }
+        if runtimeSequenceTransformNestedSource(
+            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
+        ) {
+            return
+        }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
               !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
         else {
@@ -1074,6 +1121,11 @@ private func runtimeSequenceTransformElement(
         if thrown != 0 {
             outThrown?.pointee = thrown
             state.stop = true
+            return
+        }
+        if runtimeSequenceTransformNestedSource(
+            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
+        ) {
             return
         }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
