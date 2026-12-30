@@ -170,6 +170,30 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func testCheckedErasedStructuralEqualityPreservesOriginalOverrideFailure() {
+        let exception = kk_illegal_state_exception_new()
+        let receiver = kk_object_new(1, 0x51_29)
+        let other = kk_object_new(0, 0x51_29)
+        _ = kk_array_set(receiver, 0, exception, nil)
+        _ = kk_object_register_equals_override(
+            receiver, unsafeBitCast(runtimeObjectsThrowingEqualityOverride, to: Int.self)
+        )
+        var thrown = 123
+        #expect(__kk_structural_eq_throwing(receiver, other, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, runtimeNullSentinelInt, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, receiver, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, runtimeNullSentinelInt, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(7, 7, &thrown) == kk_structural_eq(7, 7))
+        #expect(thrown == 0)
+    }
+
+    @Test
     func testContentDeepEqualsPropagatesNestedElementOverride() {
         let exception = kk_illegal_state_exception_new()
         let receiver = kk_object_new(1, 0x51_27)
