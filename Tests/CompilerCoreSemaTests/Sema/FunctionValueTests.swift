@@ -532,4 +532,69 @@ struct FunctionBodySemaSnapshotTests {
         #expect(covered.isDisjoint(with: Self.pendingBindings))
     }
 }
+
+@Suite
+struct ImplicitSafeCallableChainTests {
+    private let declarations = """
+    class Box {
+        fun makeFn(): (Int) -> Int = { it }
+        fun nullableFn(): ((Int) -> Int)? = null
+    }
+    """
+
+    @Test(arguments: [
+        "fun result(x: Box?): Int? = x?.makeFn()(1)",
+        "fun result(x: Box): Int? = x?.makeFn()(1)",
+        "fun result(x: Box?): Int? = (x!!)?.makeFn()(1)",
+    ])
+    func ungroupedSafeSelectorInvokesNonNullDeclaredCallable(source: String) throws {
+        let ctx = makeContextFromSource(declarations + "\n" + source)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let invocation = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case .safeMemberCall = ast.arena.expr(callee)
+            else { return false }
+            return true
+        })
+        let binding = try #require(sema.bindings.callableValueCallBinding(for: invocation))
+        #expect(binding.isImplicitSafeChainInvoke)
+        #expect(sema.bindings.exprType(for: invocation) == sema.types.makeNullable(sema.types.intType))
+    }
+
+    @Test(arguments: [
+        ("fun result(x: Box?): Int? = (x?.makeFn())(1)", "KSWIFTK-SEMA-0026", false),
+        ("fun result(x: Box): Int? = (x?.makeFn())(1)", "KSWIFTK-SEMA-0026", false),
+        ("fun result(x: Box?): Int? = x?.nullableFn()(1)", "KSWIFTK-SEMA-0026", false),
+        ("fun result(x: Box): Int = x?.makeFn()(1)", "KSWIFTK-SEMA-0469", true),
+    ])
+    func safeSelectorStillPreservesNullableValueAndGrouping(source: String, code: String, chain: Bool) throws {
+        let ctx = makeContextFromSource(declarations + "\n" + source)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.contains { $0.code == code }, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let invocation = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case .safeMemberCall = ast.arena.expr(callee)
+            else { return false }
+            return true
+        })
+        #expect((sema.bindings.callableValueCallBinding(for: invocation)?.isImplicitSafeChainInvoke == true) == chain)
+    }
+
+    @Test
+    func explicitSafeInvokeAndDirectCallKeepExistingSemantics() throws {
+        let ctx = makeContextFromSource(declarations + """
+
+        fun direct(x: Box?): Int = (x!!).makeFn()(1)
+        fun explicit(x: Box?): Int? = x?.makeFn()?.invoke(1)
+        fun nullableExplicit(x: Box?): Int? = x?.nullableFn()?.invoke(1)
+        """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
 #endif
