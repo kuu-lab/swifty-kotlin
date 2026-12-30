@@ -8,4 +8,7 @@ import kotlin.internal.KsSymbolName
 public class CPointer<T : CPointed> private constructor() {
     @KsSymbolName("kk_cpointer_pointed")
     public external val pointed: T
+
+    @KsSymbolName("kk_cpointer_reinterpret")
+    public external inline fun <reified R : CPointed> reinterpret(): CPointer<R>
 }
