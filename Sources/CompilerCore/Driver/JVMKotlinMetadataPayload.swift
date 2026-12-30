@@ -1,73 +1,15 @@
+import CompilerJVMABI
 import Foundation
 
-struct JVMKotlinFunction {
+// Metadata classification is frontend policy, not part of the shared
+// classfile carrier. Keep the existing decisions and source rendering here.
+extension JVMKotlinFunction {
     static let valueOperators: Set<String> = ["plus", "minus", "times", "div", "rem", "compareTo"]
 
-    typealias TypeParameter = JVMKotlinCallableTypeParameter
-
-    struct Parameter {
-        /// Root function-type facts from actual Kotlin metadata. Ordinary
-        /// class/type-parameter source text never supplies callback authority.
-        struct CallbackShape: Equatable {
-            let isNullable: Bool
-            let isComposable: Bool
-            let contextParameterCount: Int
-
-            var usesComposableABI: Bool { !isNullable && isComposable }
-            var usesInlineContextABI: Bool { !isNullable && !isComposable && contextParameterCount > 0 }
-        }
-
-        let name: String?
-        let sourceType: String
-        let isVararg: Bool
-        let hasDefaultValue: Bool
-        var isCrossinline = false
-        var isNoinline = false
-        let callbackShape: CallbackShape?
-        let containsFunctionType: Bool
-
-        init(name: String?, sourceType: String, isVararg: Bool, hasDefaultValue: Bool,
-             isCrossinline: Bool = false, isNoinline: Bool = false, callbackShape: CallbackShape? = nil,
-             containsFunctionType: Bool = false) {
-            self.name = name
-            self.sourceType = sourceType
-            self.isVararg = isVararg
-            self.hasDefaultValue = hasDefaultValue
-            self.isCrossinline = isCrossinline
-            self.isNoinline = isNoinline
-            self.callbackShape = callbackShape
-            self.containsFunctionType = containsFunctionType || callbackShape != nil
-        }
-    }
-
-    let name: String
-    let jvmName: String?
-    let descriptor: String?
-    let result: String
-    let parameters: [Parameter]
-    let typeParameters: [TypeParameter]
-    let contextParameters: [Parameter]
-    let receiver: String?
-    let isSuspend: Bool
-    var isInline = false
-    var isOperator = false
-    var isInfix = false
-    var valueOperatorParameterDescriptors: [String]?
-    var valueMemberParameterDescriptors: [String]?
-    var mangledMemberParameterDescriptors: [String]?
-    var mangledExtensionReceiverDescriptor: String?
-    var isGenericFinalGetter = false
-    var hasStableFinalParameters = false
-    var resultContainsFunctionType = false
-    var receiverContainsFunctionType = false
-
-    var containsFunctionTypes: Bool {
-        resultContainsFunctionType || receiverContainsFunctionType || parameters.contains(where: \.containsFunctionType)
-    }
-    var leadingParameterCount: Int { contextParameters.count + (receiver == nil ? 0 : 1) }
     var composableParameters: Set<Int> {
         Set(parameters.indices.filter { parameters[$0].callbackShape?.usesComposableABI == true })
     }
+
     var hasInlineContextCallback: Bool {
         isInline && parameters.contains {
             $0.callbackShape?.usesInlineContextABI == true && !$0.isCrossinline && !$0.isNoinline
@@ -75,10 +17,9 @@ struct JVMKotlinFunction {
     }
 }
 
-struct JVMKotlinValueConstructor {
-    let descriptor: String
-    let parameters: [JVMKotlinFunction.Parameter]
-    let visibility: String
+extension JVMKotlinFunction.Parameter.CallbackShape {
+    var usesComposableABI: Bool { !isNullable && isComposable }
+    var usesInlineContextABI: Bool { !isNullable && !isComposable && contextParameterCount > 0 }
 }
 
 struct JVMKotlinMetadataPayload {
@@ -682,7 +623,7 @@ struct JVMKotlinMetadataPayload {
             if let argument = try type.message(2), argument.int32(1) != 0,
                let component = try types.resolve(argument, inline: 2, indexed: 3) {
                 guard let carrier = try resultType(component, types: types, names: names, depth: depth + 1) else { return nil }
-                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(carrier)
+                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : carrier.boxedCarrier
             } else {
                 element = object
             }

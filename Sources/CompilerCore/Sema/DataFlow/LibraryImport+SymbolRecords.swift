@@ -11,6 +11,19 @@ extension DataFlowSemaPhase {
         let slot: Int
         let typeSignature: String?
         let propertyAccessorKind: PropertyAccessorKind?
+        let runtimeProviderLink: String?
+
+        init(fqName: [InternedString], arity: Int, isSuspend: Bool, slot: Int,
+             typeSignature: String?, propertyAccessorKind: PropertyAccessorKind?,
+             runtimeProviderLink: String? = nil) {
+            self.fqName = fqName
+            self.arity = arity
+            self.isSuspend = isSuspend
+            self.slot = slot
+            self.typeSignature = typeSignature
+            self.propertyAccessorKind = propertyAccessorKind
+            self.runtimeProviderLink = runtimeProviderLink
+        }
     }
 
     struct ImportedITableSlotEntry {

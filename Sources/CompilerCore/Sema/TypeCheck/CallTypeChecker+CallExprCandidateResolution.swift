@@ -651,10 +651,10 @@ extension CallTypeChecker {
                     }
                 }
             }
-            if resolved.diagnostic == nil,
-               let chosen = resolved.chosenCallee,
-               let expectedTypes = candidateSpecificNestedCallTypes?.expectedTypesByCandidate[chosen]
-            {
+            if resolved.diagnostic == nil, resolved.chosenCallee != nil {
+                let expectedTypes = selectedNestedCallExpectedTypes(
+                    candidateSpecificNestedCallTypes, resolved: resolved, args: args, ctx: ctx
+                )
                 for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                     var probeContext = ctx
                     if case .callableRef = ast.arena.expr(args[index].expr) {
@@ -815,6 +815,13 @@ extension CallTypeChecker {
                 sema.diagnostics.emit(violation)
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
+            }
+            if let calleeName,
+               implicitNominalCallUsesHiddenDslReceiver(
+                   chosen, suppliedReceiver: resolvedImplicitReceiverType ?? callImplicitReceiverType, ctx: ctx
+               )
+            {
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             if sema.symbols.externalLinkName(for: chosen) == "__kk_deep_recursive_function_new" {
                 for argument in args {

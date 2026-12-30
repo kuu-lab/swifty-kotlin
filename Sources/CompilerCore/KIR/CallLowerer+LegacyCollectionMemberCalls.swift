@@ -6,13 +6,34 @@ extension CallLowerer {
         exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
         chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
         sema: SemaModule, interner: StringInterner
-    ) -> BootstrapListWindowedArguments? {
+    ) -> BootstrapWindowedArguments? {
         guard interner.resolve(calleeName) == "windowed", chosenCallee == nil,
               let receiverType = sema.bindings.exprType(for: receiverExpr),
               isConcreteListLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner),
               let range = ast.arena.exprRange(exprID)
         else { return nil }
-        return BootstrapListWindowedArguments.resolve(
+        return BootstrapWindowedArguments.resolve(
+            args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
+    func unboundBootstrapRangeWindowedPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapWindowedArguments? {
+        let name = interner.resolve(calleeName)
+        guard name == "windowed", chosenCallee == nil,
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              let kind = MemberRuntimeDispatch.rangeReceiverKind(
+                  receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+              ),
+              requireLeanResult(LeanParser.rangeMemberEligibility(
+                  receiver: kind, member: name, arity: args.count
+              )).resultFallback,
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapWindowedArguments.resolveScalar(
             args: args, callRange: range, ast: ast, sema: sema, interner: interner
         )
     }
@@ -29,7 +50,7 @@ extension CallLowerer {
         loweredReceiverID: KIRExprID,
         normalizedArgIDs: [KIRExprID],
         parameterMapping: [Int: Int],
-        bootstrapWindowedPlan: BootstrapListWindowedArguments? = nil,
+        bootstrapWindowedPlan: BootstrapWindowedArguments? = nil,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {

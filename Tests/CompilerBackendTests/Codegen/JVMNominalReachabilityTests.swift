@@ -236,9 +236,9 @@ struct JVMNominalReachabilityTests {
         for (file, fixture) in zip(files, fixtures) {
             if let resource = fixture.resource {
                 let declaration = try #require(entries.first { $0.path == resource })
-                #expect(declaration.needsTextLibraryBinding)
+                let binding = try #require(declaration.textLibraryBinding)
                 context.jvmStdlibDeclarationFiles.insert(file)
-                context.jvmTextLibraryBindings[file] = declaration
+                context.jvmTextLibraryBindings[file] = binding
             }
         }
         try LexPhase().run(context)

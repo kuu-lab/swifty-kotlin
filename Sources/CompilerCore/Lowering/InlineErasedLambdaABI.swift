@@ -225,7 +225,7 @@ enum InlineErasedLambdaABI {
         return (primitive, nullability)
     }
 
-    private static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
+    static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
         guard let resolved = resolvedPrimitive(of: type, ctx: ctx),
               resolved.nullability == .nonNull
         else { return nil }
