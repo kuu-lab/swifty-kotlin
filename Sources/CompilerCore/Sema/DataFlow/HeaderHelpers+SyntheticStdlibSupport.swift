@@ -827,7 +827,7 @@ extension DataFlowSemaPhase {
             interner.intern("collections"),
             interner.intern("Iterator"),
         ]
-        guard let iteratorSymbol = symbols.lookup(fqName: iteratorFQName) else {
+        guard let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols) else {
             return types.anyType
         }
         return types.make(.classType(ClassType(

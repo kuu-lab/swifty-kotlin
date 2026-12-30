@@ -319,7 +319,9 @@ extension CallTypeChecker {
 
         if memberName == knownNames.iterator {
             if isMutableReceiver,
-               let mutableIteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMutableIteratorFQName)
+               let mutableIteratorSymbol = lookupCollectionIteratorInterface(
+                    fqName: knownNames.kotlinCollectionsMutableIteratorFQName, symbols: sema.symbols
+               )
             {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: mutableIteratorSymbol,
@@ -327,7 +329,9 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-            if let iteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIteratorFQName) {
+            if let iteratorSymbol = lookupCollectionIteratorInterface(
+                fqName: knownNames.kotlinCollectionsIteratorFQName, symbols: sema.symbols
+            ) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: iteratorSymbol,
                     args: [.out(receiverElementType)],

@@ -125,7 +125,7 @@ extension DataFlowSemaPhase {
         let iteratorName = interner.intern("iterator")
         let iteratorMemberFQName = listFQName + [iteratorName]
         if symbols.lookup(fqName: iteratorMemberFQName) == nil,
-           let iteratorSymbol = symbols.lookup(fqName: iteratorFQName)
+           let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols)
         {
             let iteratorReturnType = types.make(.classType(ClassType(
                 classSymbol: iteratorSymbol,
