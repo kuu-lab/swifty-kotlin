@@ -329,7 +329,30 @@ extension CallTypeChecker {
         ),
             args.indices.contains(expectation.argumentIndex)
         {
-            let lambdaArgExpr = args[expectation.argumentIndex].expr
+            let isFold = calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
+            let callbackIndex: Int
+            if isFold, args.contains(where: { $0.label != nil || $0.isSpread }) {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case let .success(mapping) = OverloadResolver.mapArgumentShape(
+                          names: [interner.intern("initial"), interner.intern("operation")],
+                          hasDefaults: [false, false], isVararg: [false, false],
+                          isCallableParameter: { $0 == 1 },
+                          callArgs: args.map {
+                              CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
+                                             callRange: callRange, ast: ctx.ast)
+                          },
+                          isCallableArgument: { index in
+                              ctx.ast.arena.expr(args[index].expr)?.isLambdaOrCallableRef == true
+                          }
+                      ),
+                      let operationIndex = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+                else { return nil }
+                callbackIndex = operationIndex
+            } else {
+                callbackIndex = expectation.argumentIndex
+            }
+            guard args.indices.contains(callbackIndex) else { return nil }
+            let lambdaArgExpr = args[callbackIndex].expr
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
@@ -339,6 +362,21 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            // A retained fold callback still needs a real non-null callable
+            // with the runtime's input count. Leave accumulator inference to
+            // declared overloads; this only rejects invalid bootstrap shapes.
+            // Bottom never returns a value and error types retain diagnostics.
+            if isFold, inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType
+            {
+                guard sema.types.nullability(of: inferredTransformType) != .nullable,
+                      let operation = sema.types.uniqueStructuralFunctionType(for: inferredTransformType)
+                        ?? sema.types.nominalFunctionType(for: inferredTransformType),
+                      !operation.isSuspend,
+                      case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
+                      operation.inputCount == expected.inputCount
+                else { return nil }
+            }
             if calleeName == knownNames.mapMember {
                 switch ctx.ast.arena.expr(lambdaArgExpr) {
                 case let .lambdaLiteral(_, bodyExpr, _, _):
