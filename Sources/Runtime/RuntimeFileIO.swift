@@ -361,9 +361,7 @@ private func runtimeResolveJavaFilePath(parent: String, child: String) -> String
 
 @_cdecl("__kk_file_new")
 public func __kk_file_new(_ pathRaw: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: pathRaw),
-          let path = extractString(from: ptr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let path = runtimeOptionalFileIOStringArgument(pathRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new received invalid path")
     }
     return registerRuntimeObject(RuntimeFileBox(runtimeNormalizeJavaFilePath(path)))
@@ -371,14 +369,10 @@ public func __kk_file_new(_ pathRaw: Int) -> Int {
 
 @_cdecl("__kk_file_new_parent_child")
 public func __kk_file_new_parent_child(_ parentRaw: Int, _ childRaw: Int) -> Int {
-    guard let parentPtr = UnsafeMutableRawPointer(bitPattern: parentRaw),
-          let parent = extractString(from: parentPtr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let parent = runtimeOptionalFileIOStringArgument(parentRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid parent")
     }
-    guard let childPtr = UnsafeMutableRawPointer(bitPattern: childRaw),
-          let child = extractString(from: childPtr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let child = runtimeOptionalFileIOStringArgument(childRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid child")
     }
     let path = runtimeResolveJavaFilePath(parent: parent, child: child)
