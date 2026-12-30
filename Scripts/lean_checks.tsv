@@ -60,6 +60,7 @@ sema	^CompilerBackendTests\.NativeSymbolRefResolutionTests/
 sema	^CompilerBackendTests\.NativeVTableRootABIMigrationTests/
 sema	^CompilerBackendTests\.ParallelCodegenEmissionTests/objectPartitionPlan
 sema	^CompilerBackendTests\.RuntimeReflectionMetadataEmitterTests/
+sema	^CompilerBackendTests\.RuntimeVirtualStringABIBackendTests/
 sema	^CompilerBackendTests\.SignatureClassRefsPlannerTests/
 sema	^CompilerBackendTests\.SignatureVariancePlannerTests/
 sema	^CompilerBackendTests\.StdlibArtifactCacheTests/(packagedCandidates|invalidExplicitArtifact|validExplicitArtifact|invalidPackagedArtifact|allRejectedPackagedArtifacts|unavailableCacheIsReported)
