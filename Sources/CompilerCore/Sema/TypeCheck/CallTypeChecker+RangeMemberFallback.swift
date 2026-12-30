@@ -418,6 +418,18 @@ extension CallTypeChecker {
                     mappedElementType = function.returnType
                 }
             }
+            if case let .functionType(expectedFunction) = sema.types.kind(of: expectation.expectedType),
+               expectedFunction.returnType == sema.types.booleanType,
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType,
+               sema.types.functionTypeWitness(
+                   from: inferredTransformType, compatibleWith: expectation.expectedType
+               ) == nil
+            {
+                // Preserve the ordinary predicate parameter/return contract for
+                // callable values; bottom never returns and errors already diagnose.
+                return nil
+            }
         }
 
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
