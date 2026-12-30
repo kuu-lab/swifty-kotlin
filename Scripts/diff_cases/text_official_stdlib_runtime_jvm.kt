@@ -27,7 +27,7 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
-private class SortObserved(val value: String): CharSequence {
+private class ObservedText(val value: String): CharSequence {
     var lengths = 0
     var reads = 0
     override val length: Int get() { lengths++; return value.length }
@@ -43,7 +43,7 @@ private fun caseCharSequenceSortedSet() {
     println(sorted.headSet('c')); println(sorted.tailSet('b')); println(sorted.subSet('a','c'))
     b.append('d'); sorted.add('x'); println(sorted); println(b)
     val empty: CharSequence = ""; val e = empty.toSortedSet(); println(e.isEmpty()); e.add('q'); println(e)
-    val observed = SortObserved("baab"); println(observed.toSortedSet()); println("${observed.lengths}:${observed.reads}")
+    val observed = ObservedText("baab"); println(observed.toSortedSet()); println("${observed.lengths}:${observed.reads}")
     val surrogate: CharSequence = "😀A😀"; val ss = surrogate.toSortedSet(); println(ss.size); println(ss.first().code); println(ss.last().code)
 }
 
@@ -57,14 +57,6 @@ private fun caseTextSetMaterializationWithoutReflect() {
     println(bound())
 }
 
-private class MaterialObserved(val value: String): CharSequence {
-    var lengths = 0
-    var reads = 0
-    override val length: Int get() { lengths++; return value.length }
-    override fun get(index: Int): Char { reads++; return value[index] }
-    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
-    override fun toString(): String = "not-content"
-}
 private fun caseCharSequenceMutableMaterialization() {
     val b = StringBuilder("baab")
     val s: CharSequence = b
@@ -73,8 +65,8 @@ private fun caseCharSequenceMutableMaterialization() {
     println(a); println(h.contains('a')); println(h.contains('b')); println(h.size)
     a.add('x'); h.remove('b'); h.add('x'); b.append('q'); println(a); println(h.contains('x')); println(h.contains('b')); println(b)
     val empty: CharSequence = ""; val l = empty.toMutableList(); val k = empty.toHashSet(); l.add('Z'); k.add('Z'); println(l); println(k.contains('Z'))
-    val x = MaterialObserved("abc"); println(x.toMutableList()); println("${x.lengths}:${x.reads}")
-    val y = MaterialObserved("aba"); val ys = y.toHashSet(); println(ys.size); println("${y.lengths}:${y.reads}")
+    val x = ObservedText("abc"); println(x.toMutableList()); println("${x.lengths}:${x.reads}")
+    val y = ObservedText("aba"); val ys = y.toHashSet(); println(ys.size); println("${y.lengths}:${y.reads}")
     val z: CharSequence = "😀"; val units = z.toMutableList(); println(units[0].code); println(units[1].code); println(z.toHashSet().size)
 }
 
@@ -230,14 +222,6 @@ private fun caseTextCallableReferencesWithoutReflect() {
     casePrivateJvmTextInlineBodies()
 }
 
-private class IndexedObserved(val value: String): CharSequence {
-    var lengths = 0
-    var reads = 0
-    override val length: Int get() { lengths++; return value.length }
-    override fun get(index: Int): Char { reads++; return value[index] }
-    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
-    override fun toString(): String = "not-content"
-}
 private fun caseCharSequenceIndexedEndpoints() {
     val c: CharSequence = StringBuilder("x😀z")
     println(c.elementAt(index = 0)); println(c.elementAt(1).code); println(c.getOrNull(2)?.code); println(c.elementAtOrNull(3)?.code)
@@ -245,7 +229,7 @@ private fun caseCharSequenceIndexedEndpoints() {
     try { c.elementAt(4) } catch(e: IndexOutOfBoundsException) { println("bounds") }
     val e: CharSequence = ""
     println(e.getOrNull(0)); println(e.elementAtOrNull(0))
-    val a = IndexedObserved("ab")
+    val a = ObservedText("ab")
     println(a.elementAt(0)); println("${a.lengths}:${a.reads}")
     println(a.getOrNull(-1)); println("${a.lengths}:${a.reads}")
     println(a.getOrNull(1)); println("${a.lengths}:${a.reads}")
