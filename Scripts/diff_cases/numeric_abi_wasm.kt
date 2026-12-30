@@ -86,16 +86,18 @@ private fun printBits(bits: Int) {
 
 private fun caseIEEEremainder() {
     println("[floating_ieee_remainder]")
-    for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
-        for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+    for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
             println(a.IEEErem(b).toBits())
             println((a % b).toBits())
+            println(a.mod(b).toBits())
         }
     }
-    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
-        for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+    for (a in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, 3.0f, -3.0f, 5.0f, -5.0f, 7.0f, Float.MIN_VALUE, -Float.MIN_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, -0.0f, 2.0f, -2.0f, 3.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
             println(a.IEEErem(b).toBits())
             println((a % b).toBits())
+            println(a.mod(b).toBits())
         }
     }
 }

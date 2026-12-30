@@ -245,62 +245,57 @@ extension WasmRuntimeHelpers {
         let aL = scratch, bL = scratch + 1, rL = scratch + 2
         code.localSet(bL)
         code.localSet(aL)
-        if !floorMod {
-            // The exact binary reduction avoids a rounded or overflowing quotient.
-            // Float inputs and their truncating remainder are exactly representable
-            // in f64; demote only after the helper returns, preserving signed zero.
-            for local in [aL, bL] {
-                code.localGet(local)
-                if isFloat {
-                    code.op(WasmOpcode.i32WrapI64)
-                    code.op(WasmOpcode.f32ReinterpretI32)
-                    code.op(WasmOpcode.f64PromoteF32)
-                    code.op(WasmOpcode.i64ReinterpretF64)
-                }
-            }
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_trunc_remainder", 2)
+        // The exact binary reduction avoids a rounded or overflowing quotient.
+        // Float inputs and their truncating remainder are exactly representable
+        // in f64; demote only after the helper returns, preserving signed zero.
+        for local in [aL, bL] {
+            code.localGet(local)
             if isFloat {
-                code.op(WasmOpcode.f64ReinterpretI64)
-                code.op(WasmOpcode.f32DemoteF64)
-                code.op(WasmOpcode.i32ReinterpretF32)
-                code.op(WasmOpcode.i64ExtendI32U)
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+                code.op(WasmOpcode.f64PromoteF32)
+                code.op(WasmOpcode.i64ReinterpretF64)
             }
-            return
         }
-        code.localGet(aL)
-        code.bitsToFloatingPoint(isFloat: isFloat)
-        code.localGet(aL)
-        code.bitsToFloatingPoint(isFloat: isFloat)
-        code.localGet(bL)
-        code.bitsToFloatingPoint(isFloat: isFloat)
-        code.op(isFloat ? WasmOpcode.f32Div : WasmOpcode.f64Div)
-        code.op(floorMod
-            ? (isFloat ? WasmOpcode.f32Floor : WasmOpcode.f64Floor)
-            : (isFloat ? WasmOpcode.f32Trunc : WasmOpcode.f64Trunc))
-        code.localGet(bL)
-        code.bitsToFloatingPoint(isFloat: isFloat)
-        code.op(isFloat ? WasmOpcode.f32Mul : WasmOpcode.f64Mul)
-        code.op(isFloat ? WasmOpcode.f32Sub : WasmOpcode.f64Sub)
-        if floorMod {
-            code.floatingPointToBits(isFloat: isFloat)
-            code.localSet(rL)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_trunc_remainder", 2)
+        if isFloat {
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+        guard floorMod else { return }
+
+        // Match the native floor-mod policy: adjust only a nonzero remainder
+        // whose sign differs from the divisor. Ordered comparisons leave signed
+        // zero and NaN unchanged, including when the divisor is infinite.
+        code.localSet(rL)
+        let less = isFloat ? WasmOpcode.f32Lt : WasmOpcode.f64Lt
+        let greater = isFloat ? WasmOpcode.f32Gt : WasmOpcode.f64Gt
+        for (remainderComparison, divisorComparison) in [(less, greater), (greater, less)] {
             code.localGet(rL)
-            code.i64Const(0x7FFF_FFFF_FFFF_FFFF)
-            code.op(WasmOpcode.i64And)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf(result: .i64)
+            code.bitsToFloatingPoint(isFloat: isFloat)
             code.i64Const(0)
             code.bitsToFloatingPoint(isFloat: isFloat)
+            code.op(remainderComparison)
             code.localGet(bL)
             code.bitsToFloatingPoint(isFloat: isFloat)
-            code.op(isFloat ? WasmOpcode.f32Copysign : WasmOpcode.f64Copysign)
-            code.floatingPointToBits(isFloat: isFloat)
-            code.elseBranch()
-            code.localGet(rL)
-            code.end()
-        } else {
-            code.floatingPointToBits(isFloat: isFloat)
+            code.i64Const(0)
+            code.bitsToFloatingPoint(isFloat: isFloat)
+            code.op(divisorComparison)
+            code.op(WasmOpcode.i32And)
         }
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.localGet(rL)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.localGet(bL)
+        code.bitsToFloatingPoint(isFloat: isFloat)
+        code.op(isFloat ? WasmOpcode.f32Add : WasmOpcode.f64Add)
+        code.floatingPointToBits(isFloat: isFloat)
+        code.elseBranch()
+        code.localGet(rL)
+        code.end()
     }
 
     private static let arithmeticOpcodes: [String: UInt8] = [
