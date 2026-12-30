@@ -301,14 +301,8 @@ extension LeanParser {
         case isViable
     }
 
-    private typealias LocalOperatorExtensionQuery = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt8
-    private typealias LocalOperatorExtensionEntry = @convention(c) (
-        UInt8, UInt8, Int, UnsafeRawPointer, LocalOperatorExtensionQuery,
-        UnsafeMutablePointer<UInt64>?, Int
-    ) -> UInt64
-
-    private static let localOperatorExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_local_operator_extension", as: LocalOperatorExtensionEntry.self
+    private static let localOperatorExtensionEntry = LocalOperatorExtensionBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func localOperatorExtensionSelection(
@@ -322,7 +316,7 @@ extension LeanParser {
         let count = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { state in
                 output.withUnsafeMutableBufferPointer { buffer in
-                    entry(
+                    entry.call(
                         receiverIsError ? 1 : 0,
                         hasCall ? 1 : 0,
                         candidateCount,
@@ -348,16 +342,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ImportedObjectDispatchQuery = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, UInt64, UInt64
-    ) -> UInt64
-
-    private typealias ResolveImportedObjectDispatch = @convention(c) (
-        UnsafePointer<UInt64>?, UInt64, Int, Int, UnsafeMutableRawPointer, ImportedObjectDispatchQuery
-    ) -> UInt64
-
-    private static let resolveImportedObjectDispatch = featureSymbol(
-        "kswiftk_lean_parser_imported_object_dispatch_receivers", as: ResolveImportedObjectDispatch.self
+    private static let resolveImportedObjectDispatch = ImportedObjectDispatchBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func importedObjectDispatchReceivers(
@@ -382,7 +368,7 @@ extension LeanParser {
         let resolve = requireLeanResult(resolveImportedObjectDispatch)
         let status = withUnsafeMutablePointer(to: &lookup) { lookup in
             words.withUnsafeBufferPointer { buffer in
-                resolve(
+                resolve.call(
                     buffer.baseAddress, ImportedObjectDispatchLookup.encode(name.rawValue),
                     imports.count, candidates.count, UnsafeMutableRawPointer(lookup), queryImportedObjectDispatch
                 )
@@ -392,7 +378,7 @@ extension LeanParser {
         return lookup.receivers
     }
 
-    private static let queryImportedObjectDispatch: ImportedObjectDispatchQuery = { context, operation, first, second in
+    private static let queryImportedObjectDispatch: ImportedObjectDispatchBorrowedMultiQueryScan.Query1 = { context, operation, first, second in
         context.assumingMemoryBound(to: ImportedObjectDispatchLookup.self).pointee.query(
             operation, first, second
         )
@@ -619,14 +605,8 @@ struct ObjectLiteralOuterReceivers {
 }
 
 extension LeanParser {
-    private typealias ReadOuterReceiverGraph = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias EmitOuterReceiverCapture = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias ComputeOuterReceivers = @convention(c) (
-        UInt64, UInt64, UnsafeMutableRawPointer, ReadOuterReceiverGraph, EmitOuterReceiverCapture
-    ) -> Int32
-
-    private static let objectLiteralOuterReceiversEntry = featureSymbol(
-        "kswiftk_lean_parser_object_literal_outer_receivers", as: ComputeOuterReceivers.self
+    private static let objectLiteralOuterReceiversEntry = ObjectLiteralOuterReceiversBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class OuterReceiverGraph {
@@ -699,7 +679,7 @@ extension LeanParser {
         guard let compute = objectLiteralOuterReceiversEntry else { return nil }
         let graph = OuterReceiverGraph(symbols: symbols)
         let success = withExtendedLifetime(graph) {
-            compute(
+            compute.call(
                 OuterReceiverGraph.encode(enclosing), OuterReceiverGraph.encode(implicit),
                 Unmanaged.passUnretained(graph).toOpaque(),
                 { context, query, value in

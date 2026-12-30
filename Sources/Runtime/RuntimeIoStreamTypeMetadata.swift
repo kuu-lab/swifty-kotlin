@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_io_stream_to_string(raw, thrown)
@@ -106,14 +107,6 @@ enum RuntimeIoStreamVTableSlot {
     static let inputReset = 9
     static let inputMarkSupported = 10
     static let inputClose = 11
-
-    static let outputDescription = 0
-    static let outputWriteByte = 1
-    static let outputWriteList = 2
-    static let outputWriteByteArray = 3
-    static let outputWriteRange = 4
-    static let outputFlush = 5
-    static let outputClose = 6
 
     // Writer declares only write/flush/close (in that order) — unlike the
     // stream classes it has no synthetic toString member, so its slots start
@@ -233,15 +226,17 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
             (RuntimeIoStreamVTableSlot.inputClose, unsafeBitCast(ioInputCloseEntry, to: Int.self)),
         ]
     } else {
-        [
-            (RuntimeIoStreamVTableSlot.outputDescription, descriptionEntry),
-            (RuntimeIoStreamVTableSlot.outputWriteByte, unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteList, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteByteArray, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteRange, unsafeBitCast(ioOutputWriteRangeEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputFlush, unsafeBitCast(ioOutputFlushEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputClose, unsafeBitCast(ioOutputCloseEntry, to: Int.self)),
-        ]
+        RuntimeOutputStreamVTableSlot.allCases.map { slot in
+            let entry: Int = switch slot {
+            case .description: descriptionEntry
+            case .writeByte: unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)
+            case .writeList, .writeByteArray: unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)
+            case .writeRange: unsafeBitCast(ioOutputWriteRangeEntry, to: Int.self)
+            case .flush: unsafeBitCast(ioOutputFlushEntry, to: Int.self)
+            case .close: unsafeBitCast(ioOutputCloseEntry, to: Int.self)
+            }
+            return (slot.rawValue, entry)
+        }
     }
     for registration in vtableEntries {
         _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)

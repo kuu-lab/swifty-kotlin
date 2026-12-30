@@ -5,6 +5,42 @@ import Testing
 @Suite
 struct SequenceComparatorSortResolutionTests {
     @Test
+    func retainedSequenceComparatorAndOwnArraySortRemainSeparate() throws {
+        let ctx = try semaContext(from: """
+            package kotlin
+            fun interface Comparator<T> { fun compare(a: T, b: T): Int }
+            fun typed(xs: Sequence<Int>, cmp: Comparator<Int>): Sequence<Int> = xs.sortedWith(cmp)
+            fun contextual(xs: Sequence<Int>): Sequence<Int> = xs.sortedWith { a: Int, b: Int -> a - b }
+            fun List<String>.sortedArrayWith(order: (String, String) -> Int): String = "local"
+            fun lexical(xs: List<String>): String = xs.sortedArrayWith { a, b -> a.length - b.length }
+            fun Array<Int>.sortedArrayWith(order: Int): String = "array"
+            fun arrayOwn(xs: Array<Int>): String = xs.sortedArrayWith(1)
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let sortCalls = memberCallExprIDs(named: "sortedWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        #expect(sortCalls.count == 2)
+        for id in sortCalls {
+            let result = try #require(sema.bindings.exprType(for: id))
+            guard case let .classType(type) = sema.types.kind(of: result) else {
+                Issue.record("Expected Sequence result")
+                continue
+            }
+            #expect(sema.symbols.symbol(type.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+            #expect(type.args.first?.projectionComponents.type == sema.types.intType)
+        }
+        let arrayCalls = memberCallExprIDs(named: "sortedArrayWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        #expect(arrayCalls.count == 2)
+        for id in arrayCalls {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sortedArrayWith"])
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+        }
+    }
+
+    @Test
     func declaredComparatorSortInfersNestedSamAndUsesLexicalOverloads() throws {
         let ctx = try semaContext(from: """
         fun normal(values: Sequence<Int>): Sequence<Int> =

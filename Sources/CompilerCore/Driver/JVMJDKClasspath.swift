@@ -14,7 +14,7 @@ struct JVMJDKClasspath {
     let classFiles: [ClassFile]
     let requiredLazyClassNames: Set<String>
 
-    static func prepare(for ctx: CompilationContext) throws -> JVMJDKClasspath {
+    static func prepare(for ctx: CompilationContext, requiredClasses: Set<String> = []) throws -> JVMJDKClasspath {
         guard let javaHome = locateJavaHome() else { return empty }
         let image = javaHome.appendingPathComponent("lib/modules")
         let jimage = javaHome.appendingPathComponent("bin/jimage")
@@ -22,7 +22,7 @@ struct JVMJDKClasspath {
               FileManager.default.isExecutableFile(atPath: jimage.path)
         else { return empty }
 
-        let plan = extractionPlan(for: ctx.sourceManager)
+        let plan = extractionPlan(for: ctx.sourceManager, requiredClasses: requiredClasses)
         let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: plan.patterns) {
             if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: plan.patterns) {
                 return classFiles
@@ -32,14 +32,14 @@ struct JVMJDKClasspath {
         return JVMJDKClasspath(classFiles: classFiles, requiredLazyClassNames: plan.requiredLazyClassNames)
     }
 
-    static func extractionPlan(for sourceManager: SourceManager) -> ExtractionPlan {
+    static func extractionPlan(for sourceManager: SourceManager, requiredClasses: Set<String> = []) -> ExtractionPlan {
         let sources = sourceManager.fileIDs().lazy
             .filter { sourceManager.origin(of: $0) == .user }
             .map { String(decoding: sourceManager.contents(of: $0), as: UTF8.self) }
-        return extractionPlan(for: sources)
+        return extractionPlan(for: sources, requiredClasses: requiredClasses)
     }
 
-    static func extractionPlan(for sources: some Sequence<String>) -> ExtractionPlan {
+    static func extractionPlan(for sources: some Sequence<String>, requiredClasses: Set<String> = []) -> ExtractionPlan {
         // java.lang is always needed; java.math is required by the injected
         // Kotlin BigDecimal operator declarations even when user code does not
         // import java.math itself.
@@ -76,6 +76,15 @@ struct JVMJDKClasspath {
             "glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class",
             "glob:**/java/net/URL.class", "glob:**/java/util/RandomAccess.class",
         ]
+        for name in requiredClasses.sorted() {
+            let package = name.split(separator: "/").dropLast().joined(separator: "/")
+            guard !packages.contains(package),
+                  !recursivePackages.contains(where: { package == $0 || package.hasPrefix($0 + "/") })
+            else { continue }
+            let pattern = "glob:**/\(name).class"
+            if !patterns.contains(pattern) { patterns.append(pattern) }
+        }
+        requiredLazyClassNames.formUnion(requiredClasses)
         return ExtractionPlan(patterns: patterns, requiredLazyClassNames: requiredLazyClassNames)
     }
 

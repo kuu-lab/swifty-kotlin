@@ -395,7 +395,7 @@ final class JVMClasspathIndex {
         }
         parents += info.interfaces.filter {
             classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
+                || mappedCollectionMetadataSupertype($0, child: info) != nil
                 || permitsMetadataComparable && $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
                 || $0 == "java/util/List"
         }.compactMap { supertypeReference($0, child: info) }
@@ -629,7 +629,7 @@ final class JVMClasspathIndex {
             var interfaceMethods: [String: JVMForeignMethod] = [:]
             func inheritInterface(_ name: String) {
                 guard interfaceVisited.insert(name).inserted else { return }
-                if classes[name] != nil || sourceClassNames.contains(name) || info.kotlinReadOnlyCollectionSupertypes[name] != nil
+                if classes[name] != nil || sourceClassNames.contains(name) || mappedCollectionMetadataSupertype(name, child: info) != nil
                     || name == "java/util/List"
                     || name == "java/lang/Comparable" && info.kotlinComparableSupertype != nil {
                     interfaces.append(name)
@@ -786,6 +786,11 @@ final class JVMClasspathIndex {
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
+    private func isLoweredValueClassMember(_ method: JVMForeignMethod) -> Bool {
+        method.kotlinFunction?.valueOperatorParameterDescriptors != nil
+            || method.kotlinFunction?.valueMemberParameterDescriptors != nil
+    }
+
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
         if isExcludedByFrameworkClasspathRules(method) { return false }
         let exposedName = memberSourceName(for: method)
@@ -811,7 +816,7 @@ final class JVMClasspathIndex {
             }
         }
         if let function = method.kotlinFunction {
-            if function.valueOperatorParameterDescriptors != nil {
+            if isLoweredValueClassMember(method) {
                 return method.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType(method.result)
             }
             if function.isSuspend {
@@ -1078,6 +1083,23 @@ final class JVMClasspathIndex {
         supertypeReferenceUnescaped(name, child: child).map { kotlinKeywordEscapedType($0) }
     }
 
+    // A Kotlin mutable collection has a Java physical superinterface but
+    // a Kotlin classifier in direct-supertype metadata. Preserve the existing
+    // read-only projection; otherwise require a unique exact canonical mapping
+    // and the physical edge itself, rather than inferring mutability from Java.
+    private func mappedCollectionMetadataSupertype(_ name: String, child: JVMClassInfo) -> String? {
+        if let readOnly = child.kotlinReadOnlyCollectionSupertypes[name] { return readOnly }
+        guard child.hasKotlinMetadata, child.interfaces.contains(name), !child.kotlinSupertypes.isEmpty else { return nil }
+        var match: (name: String, source: String)?
+        for (short, carrier) in Self.collectionNames where carrier == name {
+            guard let source = child.kotlinSupertypes["kotlin/collections/" + short] else { continue }
+            guard match == nil else { return nil }
+            match = (short, source)
+        }
+        guard let match, match.name.hasPrefix("Mutable") else { return nil }
+        return match.source
+    }
+
     private func supertypeReferenceUnescaped(_ name: String, child: JVMClassInfo) -> String? {
         if name == "java/util/Map", child.name == "java/util/concurrent/ConcurrentMap" {
             let arguments = child.classTypeParameterNames
@@ -1085,7 +1107,7 @@ final class JVMClasspathIndex {
                 + (arguments.isEmpty ? ["kotlin.Any", "kotlin.Any"] : arguments).joined(separator: ", ")
                 + ">"
         }
-        if let collection = child.kotlinReadOnlyCollectionSupertypes[name] { return collection }
+        if let collection = mappedCollectionMetadataSupertype(name, child: child) { return collection }
         if name == "java/lang/Comparable", let comparable = child.kotlinComparableSupertype { return comparable }
         if let parent = classes[name],
            parent.methods.contains(where: { $0.kotlinFunction?.resultContainsFunctionType == true })
@@ -1681,7 +1703,6 @@ final class JVMClasspathIndex {
         // Java list subinterfaces (e.g. Android's ObservableList) use the
         // same List nominal as generic signatures and Kotlin source.
         covered.insert("java/util/List")
-        covered.formUnion(JVMFrameworkClasspathExposureRules.coveredLibraryNominals)
         return covered
     }
 
@@ -1918,7 +1939,7 @@ final class JVMClasspathIndex {
     // nominal header. Callers supply that ordered, receiver-filtered view.
     private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
         metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
-        let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
+        let statics = own.filter { $0.isStatic && !isLoweredValueClassMember($0) }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
             kotlinProperties.contains { $0.getter == method.name || $0.setter == method.name }
@@ -2190,8 +2211,9 @@ final class JVMClasspathIndex {
             }
             source += "constructor(" + declarations.joined(separator: ", ") + ") : this() {}\n"
         }
-        for method in own where method.kotlinFunction?.valueOperatorParameterDescriptors != nil {
-            if info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
+        for method in own where isLoweredValueClassMember(method) {
+            if method.kotlinFunction?.valueOperatorParameterDescriptors != nil,
+               info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
                 source += "override "
             }
             source += "external " + functionDeclaration(method) + "\n"
@@ -3638,9 +3660,13 @@ final class JVMClasspathIndex {
         if info.isKotlinFileFacade == nil, method.kotlinFunction == nil {
             sema.symbols.markJVMJavaMethod(symbol.id)
         }
-        // Keep the authored Kotlin types on the declaration of this JVM
-        // stdlib base so imported methods can satisfy Kotlin List members.
-        if !JVMStdlibCatalog.preservesAuthoredMemberSignature(
+        // Physical Java binding and the authored Kotlin source signature are
+        // independent. A trusted profile row may explicitly retain its
+        // signature to satisfy its Kotlin supertype contract.
+        let preservesJDKSignature = method.preservesAuthoredSignature
+            && ctx.sourceManager.jvmProvenance(of: site.start.file) == .jdkPlatform
+            && sourceClass?.name == method.owner && info.name == method.owner
+        if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
             let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)

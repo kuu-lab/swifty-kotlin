@@ -52,10 +52,6 @@ public func __kk_sequence_builder_yield(_ builderRaw: Int, _ value: Int) -> Int 
     if let proxy = runtimeCoroutineBuilderProxy(from: builderRaw) {
         return proxy.coroutine.yieldValue(value)
     }
-    if let builder = runtimeSequenceBuilderBox(from: builderRaw) {
-        builder.elements.append(value)
-        return 0
-    }
     if runtimeIteratorBuilderBox(from: builderRaw) != nil {
         return __kk_iterator_builder_yield(builderRaw, value)
     }
@@ -96,24 +92,6 @@ public func __kk_sequence_builder_yieldAll_checked(
             return proxy.coroutine.yieldAll(iterator, outThrown: outThrown)
         }
 
-        if runtimeRangeBox(from: collectionRaw) != nil,
-           runtimeSequenceBuilderBox(from: builderRaw) != nil
-        {
-            var thrown = 0
-            let iterator = kk_iterable_iterator(collectionRaw, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return 0
-            }
-            while kk_iterator_hasNext(iterator, &thrown) != 0, thrown == 0 {
-                let value = kk_iterator_next(iterator, &thrown)
-                if thrown != 0 { break }
-                _ = __kk_sequence_builder_yield(builderRaw, value)
-            }
-            outThrown?.pointee = thrown
-            return 0
-        }
-
         return __kk_sequence_builder_yieldAll(builderRaw, collectionRaw)
     }
 }
@@ -132,22 +110,7 @@ public func __kk_sequence_builder_yieldAll(_ builderRaw: Int, _ collectionRaw: I
         proxy.coroutine.recordFailure(thrown)
         return result
     }
-    guard let builder = runtimeSequenceBuilderBox(from: builderRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_builder_yieldAll received invalid builder handle")
-    }
-    if let elements = runtimeSequenceSourceElements(from: collectionRaw) {
-        builder.elements.append(contentsOf: elements)
-    } else if let set = runtimeSetBox(from: collectionRaw) {
-        builder.elements.append(contentsOf: set.elements)
-    } else if runtimeIteratorBuilderBox(from: collectionRaw) != nil
-           || runtimeListIteratorBox(from: collectionRaw) != nil {
-        while runtimeIteratorBuilderHasNext(collectionRaw) != 0 {
-            builder.elements.append(__kk_iterator_builder_next(collectionRaw))
-        }
-    } else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_builder_yieldAll received invalid collection handle (expected List, Array, Set, Sequence, or Iterator)")
-    }
-    return 0
+    fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_builder_yieldAll received invalid builder handle")
 }
 
 @_cdecl("__kk_sequence_builder_build")
@@ -197,10 +160,6 @@ public func __kk_iterator_builder_build_coro(_ entryPointRaw: Int, _ functionID:
 @_cdecl("__kk_iterator_builder_yield")
 public func __kk_iterator_builder_yield(_ builderRaw: Int, _ value: Int) -> Int {
     guard let builder = runtimeIteratorBuilderBox(from: builderRaw) else {
-        if let seqBuilder = runtimeSequenceBuilderBox(from: builderRaw) {
-            seqBuilder.elements.append(value)
-            return 0
-        }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_iterator_builder_yield received invalid builder handle")
     }
     return builder.yieldValue(value)

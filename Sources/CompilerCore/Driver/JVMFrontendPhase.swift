@@ -36,6 +36,7 @@ final class JVMPreparationPhase: CompilerPhase {
             return
         }
         let imports: JVMClasspathIndex
+        var selectedCatalogDeclarations: [JVMStdlibCatalog.Declaration]?
         do {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
@@ -44,7 +45,10 @@ final class JVMPreparationPhase: CompilerPhase {
                 lazyPaths.formUnion(o.jvmClasspath.map {
                     URL(fileURLWithPath: $0).standardizedFileURL.path
                 })
-                jdkClasspath = try JVMJDKClasspath.prepare(for: ctx)
+                let selected = try JVMStdlibCatalog.selectedDeclarations(in: ctx)
+                selectedCatalogDeclarations = selected
+                let requiredJDKClasses = Set(selected.flatMap { $0.requiredJDKClasses ?? [] })
+                jdkClasspath = try JVMJDKClasspath.prepare(for: ctx, requiredClasses: requiredJDKClasses)
             }
             let libraries = o.emit == .dex || o.emit == .apk
                 ? try AndroidBuildInputs.resolveLibraries(o.android)
@@ -127,7 +131,7 @@ final class JVMPreparationPhase: CompilerPhase {
             // helpers need synthetic java.nio.file contracts.
             try imports.injectJDKPathPlatformDeclarations(into: ctx)
         }
-        try JVMStdlibCatalog.injectDeclarations(into: ctx)
+        try JVMStdlibCatalog.injectDeclarations(into: ctx, selected: selectedCatalogDeclarations)
         try imports.injectJDKPlatformDeclarations(into: ctx)
         try imports.injectJDKStreamPlatformDeclarations(into: ctx)
         try imports.inject(into: ctx)

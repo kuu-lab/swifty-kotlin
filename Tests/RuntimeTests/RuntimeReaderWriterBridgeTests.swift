@@ -41,6 +41,25 @@ private let readerTextCloseProbe: @convention(c) (Int, UnsafeMutablePointer<Int>
 
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeReaderVirtualBridgeTests {
+    @Test func nativeRangeReadPreservesZeroPartialEOFAndBounds() throws {
+        let stream = registerRuntimeObject(RuntimeInputStreamBox(data: Data("AB".utf8)))
+        let reader = __kk_input_stream_reader_new(stream)
+        let destination = runtimeMakeArrayRaw([122, 122, 122, 122])
+        let buffer = try #require(runtimeArrayBox(from: destination))
+        var thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 4, 0, &thrown) == 0)
+        #expect(thrown == 0 && buffer.elements == [122, 122, 122, 122])
+        #expect(__kk_reader_read_range(reader, destination, 1, 3, &thrown) == 2)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 0, 1, &thrown) == -1)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        #expect(__kk_reader_read_range(reader, destination, 3, 2, &thrown) == -1)
+        let failure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIndexOutOfBoundsExceptionBox.self))
+        #expect(buffer.elements == [122, 65, 66, 122])
+    }
+
     @Test func wholeReadDispatchesEvenEmptyBuffersAndPreservesOriginalThrowable() throws {
         let failure = runtimeAllocateIllegalArgumentException(message: "source failure")
         let raw = runtimeMakeArrayRaw([0, failure, 0])
@@ -97,6 +116,52 @@ struct RuntimeReaderVirtualBridgeTests {
             #expect(state[4] == 8192)
         }
     }
+
+    @Test(arguments: [false, true], [2, 4])
+    func copyToKeepsFullChunkAndTailWriteCounts(sourceBacked: Bool, size: Int) throws {
+        for closed in [false, true] {
+            let reader: Int
+            let stateRaw = runtimeMakeArrayRaw([0, 0, -1, -1, -1, 0])
+            let state = try #require(runtimeArrayBox(from: stateRaw))
+            if sourceBacked {
+                let child = runtimeStableNominalTypeID(fqName: "test.ReaderCopyTo")
+                runtimeRegisterObjectType(rawValue: stateRaw, classID: child)
+                _ = kk_type_register_super(Int(child), Int(runtimeStableNominalTypeID(fqName: "java.io.Reader")))
+                _ = kk_object_register_vtable_method(stateRaw, RuntimeIoStreamVTableSlot.readerReadChars,
+                    unsafeBitCast(readerTextSizeProbe, to: Int.self))
+                reader = stateRaw
+            } else {
+                reader = __kk_input_stream_reader_new(registerRuntimeObject(RuntimeInputStreamBox(data: Data("ABC".utf8))))
+            }
+            let destination = __kk_string_writer_new_default()
+            var thrown = -1
+            let writer = __kk_writer_buffered(destination, 1, &thrown)
+            #expect(thrown == 0)
+            if closed {
+                _ = __kk_buffered_writer_close_throwing(writer, &thrown)
+                #expect(thrown == 0)
+            }
+            thrown = -1
+            let count = __kk_reader_copyTo(reader, writer, size, &thrown)
+            #expect(kk_unbox_long(count) == (closed && size == 2 ? 2 : 3))
+            if closed {
+                let failure = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIOExceptionBox.self))
+                #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(destination)).isEmpty)
+            } else {
+                #expect(thrown == 0)
+                _ = __kk_buffered_writer_flush(writer, &thrown)
+                #expect(thrown == 0)
+                let expected: [UInt16] = sourceBacked ? [65, 0xD800, 0] : [65, 66, 67]
+                #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(destination)) == expected)
+            }
+            if sourceBacked {
+                #expect(state[0] == (closed && size == 2 ? 1 : 2))
+                #expect(state[5] == 0)
+            }
+        }
+    }
+
 
 }
 

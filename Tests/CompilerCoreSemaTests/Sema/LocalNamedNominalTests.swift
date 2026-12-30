@@ -380,22 +380,9 @@ struct LocalNamedNominalTypingTests {
 /// parse, silently dropping the literal's whole declaration.
 @Suite
 struct LocalNamedObjectPositionTests {
-    private func diagnosticsFor(_ source: String) throws -> [Diagnostic] {
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
-        try runSema(ctx)
-        return ctx.diagnostics.diagnostics
-    }
-
     @Test
     func rejectsObjectInFunctionBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         fun f() { object O {} }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: diagnostics)
@@ -403,7 +390,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsObjectMemberOfLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         fun f() { class L { object O {} } }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: diagnostics)
@@ -411,7 +398,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsObjectMemberOfLocalObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         fun f() { object O { object P {} } }
         """)
         let locals = diagnostics.filter {
@@ -422,7 +409,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsObjectMemberOfAnonymousObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         val x = object { object N {} }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: diagnostics)
@@ -430,7 +417,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsObjectInsideEnumEntry() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class En { E1 { object O {} }, E2 }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: diagnostics)
@@ -438,7 +425,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsCompanionInsideAnonymousObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         val y = object { companion object {} }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: diagnostics)
@@ -446,7 +433,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsCompanionInsideEnumEntry() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class En { E1 { companion object {} }, E2 }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: diagnostics)
@@ -454,7 +441,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func rejectsObjectInObjectMemberFunction() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         object Outer { fun m() { object O {} } }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: diagnostics)
@@ -462,7 +449,7 @@ struct LocalNamedObjectPositionTests {
 
     @Test
     func acceptsTopLevelAndMemberObjects() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         class Top { object M {} }
         object Outer { object Inner {} }
         enum class En { E1 { val x = 1 }, E2 }

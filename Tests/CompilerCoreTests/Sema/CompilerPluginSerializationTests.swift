@@ -141,6 +141,85 @@ struct CompilerPluginSerializationTests {
         #expect(ids.map(\.rawValue) == (0..<expected.count).map { first.rawValue + Int32($0) })
     }
 
+    @Test(arguments: ["canonical", "root", "short", "missing"])
+    func serializerTypesUseSameSelectedSymbolAsGeneratedClass(_ tier: String) throws {
+        let annotation = """
+        package kotlinx.serialization
+        annotation class Serializable
+        """
+        let canonical = """
+        package kotlinx.serialization
+        interface KSerializer<T>
+        """
+        let root = "interface KSerializer<T>"
+        let short = """
+        package fallback
+        interface KSerializer<T>
+        """
+        let source = """
+        package com.example
+        import kotlinx.serialization.Serializable
+        @Serializable class Box<T>(val item: T)
+        @Serializable enum class Color { RED, GREEN }
+        """
+        let providers: [String]
+        let expectedName: [String]?
+        switch tier {
+        case "canonical":
+            providers = [short, root, canonical]
+            expectedName = ["kotlinx", "serialization", "KSerializer"]
+        case "root":
+            providers = [short, root]
+            expectedName = ["KSerializer"]
+        case "short":
+            providers = [short]
+            expectedName = ["fallback", "KSerializer"]
+        default:
+            providers = []
+            expectedName = nil
+        }
+        let ctx = try semaContext(from: [annotation] + providers + [source],
+                                  emit: .kirDump, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        func name(_ components: [String]) -> [InternedString] {
+            components.map { ctx.interner.intern($0) }
+        }
+        let boxName = name(["com", "example", "Box"])
+        let box = try #require(symbols.lookup(fqName: boxName))
+        let companion = try #require(symbols.companionObjectSymbol(for: box))
+        let serializer = try #require(try findMethodSymbols(named: "serializer", inSymbol: companion, in: ctx).first)
+        let signature = try #require(symbols.functionSignature(for: serializer))
+        let argument = try #require(signature.parameterTypes.first)
+        let generated = try #require(symbols.lookup(fqName: boxName + name(["$serializer"])))
+        let color = try #require(symbols.lookup(fqName: name(["com", "example", "Color"])))
+        let enumSerializer = try #require(try findMethodSymbols(named: "serializer", inSymbol: color, in: ctx).first)
+        let enumSignature = try #require(symbols.functionSignature(for: enumSerializer))
+        if let expectedName {
+            let selected = try #require(symbols.lookup(fqName: name(expectedName)))
+            #expect(symbols.directSupertypes(for: generated) == [selected])
+            for type in [signature.returnType, argument, enumSignature.returnType] {
+                guard case let .classType(carrier) = sema.types.kind(of: type) else {
+                    Issue.record("Expected KSerializer type for \(tier)")
+                    continue
+                }
+                #expect(carrier.classSymbol == selected)
+                #expect(carrier.nullability == .nonNull)
+                #expect(carrier.args.count == 1)
+                guard case .invariant = carrier.args.first else {
+                    Issue.record("Expected invariant serializer argument for \(tier)")
+                    continue
+                }
+            }
+        } else {
+            #expect(symbols.directSupertypes(for: generated).isEmpty)
+            #expect(signature.returnType == sema.types.anyType)
+            #expect(argument == sema.types.anyType)
+            #expect(enumSignature.returnType == sema.types.anyType)
+        }
+    }
+
     @Test
     func testGeneratesSerializerAndCompanion() throws {
         let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump, includeStdlib: true)
@@ -299,6 +378,76 @@ struct CompilerPluginSerializationTests {
         // But it should have the synthesized serializer()
         let serializerMethods = try findMethodSymbols(named: "serializer", inSymbol: companionID, in: ctx)
         #expect(serializerMethods.count == 1)
+    }
+
+    @Test
+    func serializerPublicationKeepsExistingAndGeneratedMemberFacts() throws {
+        let annotationSource = """
+        package kotlinx.serialization
+        annotation class SerialName(val value: String)
+        annotation class Transient
+        """
+        let source = """
+        package com.example
+        import kotlinx.serialization.Serializable
+        import kotlinx.serialization.SerialName
+        import kotlinx.serialization.Transient
+        @Serializable
+        class Generated(@property:SerialName("wire") val first: Int, @property:Transient val skipped: Int = 0, val last: String) {
+            companion object { val existing = 1 }
+        }
+        @Serializable
+        class Existing(@property:SerialName("名前") val first: Int, @property:Transient val skipped: Int = 0, val last: String) {
+            class `$serializer`
+            companion object { fun serializer(): Int = 1 }
+        }
+        """
+        let ctx = try semaContext(from: [serializationStubSource, annotationSource, source],
+                                  emit: .kirDump, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let generated = try #require(ctx.symbol("com.example.Generated"))
+        let existing = try #require(ctx.symbol("com.example.Existing"))
+        let generatedInfo = try #require(sema.serializationClasses[generated])
+        let existingInfo = try #require(sema.serializationClasses[existing])
+        for (owner, info, firstName) in [(generated, generatedInfo, "wire"), (existing, existingInfo, "名前")] {
+            #expect(info.serializableProperties.map(\.serialName) == [firstName, "last"])
+            #expect(info.serializableProperties.compactMap { symbols.symbol($0.symbol).map { ctx.interner.resolve($0.name) } } == ["first", "last"])
+            #expect(info.serializableProperties.allSatisfy { symbols.parentSymbol(for: $0.symbol) == owner })
+            #expect(info.companionObjectSymbol == symbols.companionObjectSymbol(for: owner))
+            #expect(info.companionObjectSymbol != nil)
+        }
+
+        let generatedSerializer = try #require(generatedInfo.generatedSerializerClass)
+        #expect(symbols.symbol(generatedSerializer)?.flags.contains(.synthetic) == true)
+        #expect(symbols.parentSymbol(for: generatedSerializer) == generated)
+        for member in [generatedInfo.serializerConstructor, generatedInfo.serializeMethod,
+                       generatedInfo.deserializeMethod] {
+            let id = try #require(member)
+            #expect(symbols.parentSymbol(for: id) == generatedSerializer)
+        }
+        let getter = try #require(generatedInfo.descriptorGetter)
+        let descriptor = try #require(symbols.accessorOwnerProperty(for: getter))
+        #expect(symbols.parentSymbol(for: descriptor) == generatedSerializer)
+        #expect(symbols.extensionPropertyGetterAccessor(for: descriptor) == getter)
+        #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: descriptor) == getter)
+        let generatedCompanionMethod = try #require(generatedInfo.companionSerializerMethod)
+        #expect(symbols.parentSymbol(for: generatedCompanionMethod) == generatedInfo.companionObjectSymbol)
+
+        let existingSerializer = try #require(ctx.symbol("com.example.Existing.$serializer"))
+        #expect(existingInfo.generatedSerializerClass == existingSerializer)
+        #expect(symbols.symbol(existingSerializer)?.flags.contains(.synthetic) == false)
+        #expect(existingInfo.serializerConstructor == nil)
+        #expect(existingInfo.descriptorGetter == nil)
+        #expect(existingInfo.serializeMethod == nil)
+        #expect(existingInfo.deserializeMethod == nil)
+        #expect(existingInfo.companionSerializerMethod == nil)
+        let existingCompanion = try #require(existingInfo.companionObjectSymbol)
+        let methods = try findMethodSymbols(named: "serializer", inSymbol: existingCompanion, in: ctx)
+        #expect(methods.count == 1)
+        let method = try #require(methods.first)
+        #expect(symbols.symbol(method)?.flags.contains(.synthetic) == false)
     }
 
     @Test

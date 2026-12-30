@@ -130,17 +130,17 @@ open ParserProofs.ConstraintSolutionSelection
 opaque readInput (context : USize) (index : USize) : UInt64
 
 @[extern "kswiftk_lean_constraint_solution_lower"]
-opaque lowerCandidate (context : USize) (row : USize) : TypeKey
+opaque lowerCandidate (context : USize) (row : USize) : UInt32
 
 @[extern "kswiftk_lean_constraint_solution_upper"]
-opaque upperCandidate (context : USize) (row : USize) : TypeKey
+opaque upperCandidate (context : USize) (row : USize) : UInt32
 
 @[extern "kswiftk_lean_constraint_solution_is_subtype"]
-opaque isSubtype (context : USize) (lower upper : TypeKey) : Bool
+opaque isSubtype (context : USize) (lower upper : UInt32) : Bool
 
 @[extern "kswiftk_lean_constraint_solution_emit"]
 opaque emitDecision (context : USize) (kind : UInt8) (row : USize)
-    (candidate other : TypeKey) : IO Unit
+    (candidate other : UInt32) : IO Unit
 
 private def decodeFlag (word : UInt64) : Option Bool :=
   if word == 0 then some false else if word == 1 then some true else none
@@ -167,8 +167,9 @@ private def emitStep (context : USize) (step : Step) : IO Unit := do
   | .conflictingBounds lower upper => emitDecision context 1 row lower upper
   | .candidateError candidate => emitDecision context 2 row candidate 0
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision
 @[export kswiftk_lean_constraint_solution_compute]
-def compute (context rowCount : USize) (errorType : TypeKey) : IO Bool := do
+def compute (context rowCount : USize) (errorType : UInt32) : IO Bool := do
   let mut rows : Array Row := #[]
   for row in [:rowCount.toNat] do
     match readRow context row with
@@ -495,6 +496,7 @@ private def typeView (context : USize) : TypeView IO where
 
 -- Refinement returns 0 or 1. A concrete plan returns 0 for no candidate,
 -- 1 for the original nominal type, or 2 for the LinkedHashMap constructor.
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument
 @[export kswiftk_lean_nested_call_expected_compute]
 def compute (context : USize) (mode : UInt8) (original expected : UInt32) : IO UInt64 := do
   let view := typeView context
@@ -530,6 +532,7 @@ private def load (context : USize) (node : Nat) : IO TypeVariableSearch.Node := 
     children := child.toNat :: children
   return ⟨header &&& 1 != 0, header &&& 2 != 0, children.reverse⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.TypeVariableSearchFFI.search ParserProofs.Runtime.TypeVariableSearchFFI.loadNode ParserProofs.Runtime.TypeVariableSearchFFI.readChild
 @[export kswiftk_lean_type_variable_search]
 def search (context : USize) (root : UInt32) : IO Bool :=
   TypeVariableSearch.containsWith (load context) root

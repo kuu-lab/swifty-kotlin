@@ -342,6 +342,7 @@ opaque resolveType (context : USize) (index : UInt64) : IO (Option String)
 private def optionalIndex (index : UInt64) : Option UInt64 :=
   if index == absent then none else some index
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.KlibCallableSignatureFFI.compute ParserProofs.Runtime.KlibCallableSignatureFFI.readInput ParserProofs.Runtime.KlibCallableSignatureFFI.resolveType
 @[export kswiftk_lean_klib_callable_compute]
 def compute (context : USize) (flags : UInt8) (contextCount valueCount : USize) : IO (Option String) := do
   let read := fun offset => readInput context (USize.ofNat offset)
@@ -458,6 +459,7 @@ private def read (context : USize) (frame : Nat) (index : UInt64) :
 private def assemble (context : USize) (frame : Nat) : ExceptT Failure IO Unit := do
   unless ← assembleNode context (UInt64.ofNat frame) do throw .decoding
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
 @[export kswiftk_lean_klib_public_signature_resolve]
 def run (context : USize) (index : UInt64) : IO UInt64 := do
   match ← (resolve (read context) (assemble context) 64 index).run with

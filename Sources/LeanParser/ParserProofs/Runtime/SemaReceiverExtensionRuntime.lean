@@ -24,6 +24,7 @@ private def readCandidates (context count : USize) : IO (List Candidate) :=
       receiverMatches := word &&& 4 != 0
     }
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 @[export kswiftk_lean_component_extension_compute]
 def compute (context scopedCount : USize) : IO UInt64 := do
   let winner ← select (readCandidates context scopedCount) (do
@@ -423,6 +424,7 @@ def factIndex : CandidateFact → USize
   | .receiverMatches => 11
   | .isViable => 12
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 @[export kswiftk_lean_local_operator_extension_compute]
 def compute (context candidateCount : USize) (receiverIsError hasCall : UInt8) : IO UInt64 := do
   let selected := select (receiverIsError != 0) candidateCount.toNat (hasCall != 0) fun candidate fact =>

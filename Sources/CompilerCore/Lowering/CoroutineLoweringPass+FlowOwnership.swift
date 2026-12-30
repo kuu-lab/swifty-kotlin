@@ -244,7 +244,7 @@ extension CoroutineLoweringPass {
             successors[target].insert(source)
         }
         var families: [KIRExprID: Set<KIRExprID>] = [:]
-        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) where families[root] == nil {
             guard let rootIndex = expressionIndex[root] else { return nil }
             let rootedOrder = [rootIndex] + expressions.indices.filter { $0 != rootIndex }
             var rootedIndexByExpression = Array(repeating: 0, count: expressions.count)
@@ -255,7 +255,12 @@ extension CoroutineLoweringPass {
                 successors[expression].map { rootedIndexByExpression[$0] }.sorted()
             }
             let reachable = requireLeanResult(LeanParser.reachableGraphNodeOrder(graph))
-            families[root] = Set(reachable.map { expressions[rootedOrder[$0]] })
+            let family = Set(reachable.map { expressions[rootedOrder[$0]] })
+            // Copy edges are symmetric. Every root in this reachable set has
+            // exactly the same family, regardless of the rooted permutation.
+            for aliasRoot in family where roots.contains(aliasRoot) {
+                families[aliasRoot] = family
+            }
         }
         return families
     }

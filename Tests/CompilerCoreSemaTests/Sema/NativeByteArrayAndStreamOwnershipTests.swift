@@ -130,8 +130,11 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
             $0.path == sourcePath
         })
+        let rootSource = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == "__bundled_native/OutputStream.kt"
+        })
         let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
-        #expect(!wasmSources.contains { $0.path == sourcePath })
+        #expect(!wasmSources.contains { $0.path == sourcePath || $0.path == rootSource.path })
         let linkage = [
             "__kk_bytearray_output_stream_new_default": 0,
             "__kk_bytearray_output_stream_new": 1,
@@ -144,6 +147,11 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
         for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
             let path = "output-stream-consumer.kt"
             let manager = SourceManager()
+            if bundled {
+                for file in [source, rootSource].sorted(by: { $0.path < $1.path }) {
+                    _ = manager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+                }
+            }
             _ = manager.addFile(path: path, contents: Data("""
             import java.io.ByteArrayOutputStream
             import java.io.OutputStream
@@ -161,9 +169,6 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                 stream.close()
             }
             """.utf8))
-            if bundled {
-                _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-            }
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: "NativeByteArrayOutputStreamSourceOwnership", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
@@ -179,6 +184,17 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             let owners = sema.symbols.lookupAll(fqName: ownerName)
             #expect(owners.count == 1)
             let owner = try #require(owners.first)
+            let layout = try #require(sema.symbols.nominalLayout(for: owner))
+            let description = try #require(sema.symbols.children(of: owner).first {
+                sema.symbols.externalLinkName(for: $0) == "__kk_bytearray_output_stream_to_string"
+            })
+            #expect(layout.vtableSlots[description] == (bundled ? 0 : 12))
+            #expect(layout.vtableSize == (bundled ? 12 : 13))
+            for (offset, link) in ["__kk_bytearray_output_stream_to_byte_array", "__kk_bytearray_output_stream_reset",
+                                   "__kk_bytearray_output_stream_size"].enumerated() {
+                let member = try #require(sema.symbols.children(of: owner).first { sema.symbols.externalLinkName(for: $0) == link })
+                #expect(layout.vtableSlots[member] == 9 + offset)
+            }
             var throwability: [String: Bool] = [:]
             var baseDispatch: [String: Int] = [:]
             for declaration in module.arena.declarations {
@@ -201,8 +217,7 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                     #expect(arguments.count == arity)
                     let member = try #require(symbol.flatMap(sema.symbols.symbol))
                     #expect(sema.symbols.parentSymbol(for: member.id) == owner)
-                    let sourceOwned = bundled && label != "__kk_bytearray_output_stream_to_string"
-                    #expect(member.declSite.map { manager.path(of: $0.start.file) } == (sourceOwned ? sourcePath : nil))
+                    #expect(member.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
                 }
             }
             #expect(baseDispatch == ["write": 1, "flush": 0, "close": 0])
@@ -235,7 +250,7 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                 )
                 let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
                 let members = decoded.filter { $0.fqName.hasPrefix("java.io.ByteArrayOutputStream.") }
-                #expect(Set(members.compactMap(\.externalLinkName)) == Set(linkage.keys).subtracting(["__kk_bytearray_output_stream_to_string"]))
+                #expect(Set(members.compactMap(\.externalLinkName)) == Set(linkage.keys))
             }
         }
     }
@@ -466,6 +481,155 @@ struct InputStreamCopyToSourceOwnershipTests {
                 #expect(publicRecords.first?.receiverOwnerFQName == "java.io.InputStream")
                 #expect(publicRecords.first?.valueParameterHasDefaultValues == [false, true])
             }
+        }
+    }
+}
+
+
+@Suite
+struct NativeOutputStreamDeclarationTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func sourceAndBootstrapPreserveExistingNominalSlots(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_native/OutputStream.kt"
+        let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == sourcePath
+        })
+        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        #expect(!wasm.contains { $0.path == sourcePath })
+
+        let links = [
+            "__kk_io_stream_to_string",
+            "__kk_output_stream_write_byte",
+            "__kk_output_stream_write_bytes",
+            "__kk_output_stream_write_bytes",
+            "__kk_output_stream_write_range",
+            "__kk_output_stream_flush",
+            "__kk_output_stream_close_throwing",
+            "__kk_output_stream_buffered",
+            "__kk_output_stream_buffered_sized",
+        ]
+        let authored = try #require(String(data: source.contents, encoding: .utf8))
+        let writeList = """
+            @kotlin.internal.KsSymbolName("__kk_output_stream_write_bytes")
+            public open external fun write(buffer: kotlin.collections.List<out kotlin.Int>): kotlin.Unit
+        """
+        let writeBytes = """
+            @kotlin.internal.KsSymbolName("__kk_output_stream_write_bytes")
+            public open external fun write(buffer: kotlin.ByteArray): kotlin.Unit
+        """
+        try #require(authored.contains(writeList))
+        try #require(authored.contains(writeBytes))
+        var baselineWire: String?
+        let modes: [(target: TargetTriple, contents: Data?, missing: Set<Int>)] = [
+            (.hostDefault(), nil, []),
+            (.hostDefault(), source.contents, []),
+            (.hostDefault(), Data(authored.replacingOccurrences(of: writeList, with: "").utf8), [2]),
+            (.hostDefault(), Data(authored.replacingOccurrences(of: writeBytes, with: "").utf8), [3]),
+            (.wasmWASI, nil, []),
+        ]
+        for (target, contents, missing) in modes {
+            let bundled = contents != nil
+            let path = "output-stream-base.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: path, contents: Data("""
+            import java.io.OutputStream
+            open class CustomOutput : OutputStream() {
+                override fun write(value: Int) {}
+                override fun write(buffer: ByteArray) {}
+                override fun write(buffer: ByteArray, offset: Int, length: Int) {}
+                override fun flush() {}
+                override fun close() {}
+                open fun marker(): Int = 123
+            }
+            fun viaBase(stream: OutputStream, bytes: ByteArray, values: List<Int>) {
+                stream.write(65)
+                stream.write(values)
+                stream.write(bytes)
+                stream.write(bytes, 0, 1)
+                stream.flush()
+                stream.close()
+            }
+            fun description(stream: OutputStream): String = stream.toString()
+            fun buffered(stream: OutputStream): OutputStream = stream.buffered(8)
+            """.utf8))
+            if let contents {
+                _ = manager.addFile(path: source.path, contents: contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "NativeOutputStreamDeclaration", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
+                allowDefaultStdlibLibrary: false, stdlibProfile: profile
+            ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let symbols = sema.symbols
+            let fq = ["java", "io", "OutputStream"].map(ctx.interner.intern)
+            let owner = try #require(symbols.lookupNominal(fqName: fq))
+            let layout = try #require(symbols.nominalLayout(for: owner))
+            #expect(layout.vtableSize == links.count)
+            let own = layout.vtableSlots.filter { symbol, _ in
+                symbols.symbol(symbol).map { Array($0.fqName.dropLast()) == fq } ?? false
+            }
+            #expect(own.count == links.count)
+            let encoder = MetadataEncoder()
+            let wire = encoder.serializeVTableSlots(
+                layout.vtableSlots, symbols: symbols, interner: ctx.interner,
+                mangler: NameMangler(), types: sema.types
+            )
+            if let baselineWire {
+                #expect(wire == baselineWire)
+            } else {
+                baselineWire = wire
+            }
+            if bundled && missing.isEmpty {
+                let records = encoder.buildRecords(
+                    symbols: symbols, types: sema.types, moduleName: ctx.options.moduleName,
+                    interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false,
+                    includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true
+                )
+                let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+                let record = try #require(decoded.first { $0.fqName == "java.io.OutputStream" })
+                #expect(record.vtableSlots == wire)
+            }
+            for (symbol, slot) in own {
+                let member = try #require(symbols.symbol(symbol))
+                let signature = try #require(symbols.functionSignature(for: symbol))
+                try #require(links.indices.contains(slot))
+                #expect(symbols.externalLinkName(for: symbol) == links[slot])
+                #expect(member.declSite.map { manager.path(of: $0.start.file) }
+                    == (bundled && !missing.contains(slot) ? source.path : nil))
+                #expect(member.flags.contains(.openType) == ((1...6).contains(slot) || (slot == 0 && bundled)))
+                #expect(signature.parameterTypes.count == [0, 1, 1, 1, 3, 0, 0, 0, 1][slot])
+                if slot == 2 {
+                    guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
+                        Issue.record("Expected legacy List<out Int> overload")
+                        continue
+                    }
+                    #expect(list.args == [.out(sema.types.intType)])
+                }
+            }
+            let custom = try #require(symbols.lookupNominal(fqName: [ctx.interner.intern("CustomOutput")]))
+            let customLayout = try #require(symbols.nominalLayout(for: custom))
+            #expect(customLayout.vtableSize == links.count + 1)
+            let marker = try #require(symbols.lookupAll(fqName: ["CustomOutput", "marker"].map(ctx.interner.intern)).first)
+            #expect(customLayout.vtableSlots[marker] == links.count)
+
+            let module = try #require(ctx.kir)
+            let viaBase = try #require(module.arena.declarations.compactMap { entry -> KIRFunction? in
+                guard case let .function(function) = entry,
+                      ctx.interner.resolve(function.name) == "viaBase" else { return nil }
+                return function
+            }.first)
+            var usedSlots: [Int] = []
+            for instruction in viaBase.body {
+                if case let .virtualCall(symbol, _, _, _, _, canThrow, _, .vtable(slot)) = instruction,
+                   let member = symbol.flatMap(symbols.symbol), Array(member.fqName.dropLast()) == fq {
+                    #expect(canThrow)
+                    usedSlots.append(slot)
+                }
+            }
+            #expect(usedSlots == Array(1...6))
         }
     }
 }

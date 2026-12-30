@@ -247,7 +247,13 @@ extension CallTypeChecker {
             return CallExpr(range: range, calleeName: name, args: callArgs)
         }
 
-        if originalPackageFunctions {
+        let closedPackageExtensions = originalExtensions && fixedInputCall() == nil
+            && original.allSatisfy { candidate in
+                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                return !symbol.flags.contains(.localFunction)
+                    && Array(symbol.fqName.dropLast()) == file.packageFQName
+            }
+        if originalPackageFunctions || closedPackageExtensions {
             // Nonreceiver package functions sit below an applicable explicitly
             // imported extension of an implicit receiver. A truly local
             // function is not in this package-only group. Use the normal
@@ -255,10 +261,25 @@ extension CallTypeChecker {
             // argument mapping; do not guess deferred/contextual arguments.
             let importedSet = Set(imported)
             for entry in ctx.implicitReceiverMemberLookupEntries() {
+                // For competing package extensions, preserve the receiver
+                // already chosen by ordinary scope lookup. An outer imported
+                // extension must not displace a nearer local/package extension.
+                if closedPackageExtensions, !original.contains(where: {
+                    callCandidateDeclaredReceiver($0, matchesTowerEntryType: entry.type, ctx: ctx)
+                }) {
+                    continue
+                }
                 let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                    guard importedSet.contains(candidate), visibleExtension(candidate) else { return false }
+                    guard (closedPackageExtensions || importedSet.contains(candidate)),
+                          visibleExtension(candidate) else { return false }
                     return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                 }).matches
+                if closedPackageExtensions {
+                    // Only promote the genuinely visible explicit tier over
+                    // the same receiver's package tier. Unknown applicability
+                    // must not trigger another receiver or lower-tier probe.
+                    guard !tier.isEmpty, tier.allSatisfy(importedSet.contains) else { return nil }
+                }
                 guard !tier.isEmpty else { continue }
                 switch closedMemberInputApplicability(
                     tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
@@ -267,6 +288,7 @@ extension CallTypeChecker {
                 case .applicable:
                     return tier
                 case .inapplicable:
+                    if closedPackageExtensions { return nil }
                     continue
                 case .deferred:
                     // A generic declaration may have a deferred signature even
@@ -358,6 +380,66 @@ extension CallTypeChecker {
         }
     }
 
+    /// A concrete lower-bound context is available only for an ordinary
+    /// nominal member's covariant projected write parameter. Use the same
+    /// variance proof as the diagnostic, not the receiver's readable upper.
+    func projectedNestedWriteLowerContext(
+        candidate: SymbolID, receiverType: TypeID, parameterIndex: Int,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard isRegularNominalScopeMember(candidate, ctx: ctx),
+              !allowsProjectedReceiverUnsafeVariance(candidate, sema: sema, interner: ctx.interner),
+              let signature = sema.symbols.functionSignature(for: candidate),
+              signature.classTypeParameterCount > 0,
+              signature.parameterTypes.indices.contains(parameterIndex),
+              let variance = sema.types.buildVarianceProjectionSubstitutions(
+                  receiverType: receiverType, signature: signature, symbols: sema.symbols
+              )
+        else { return nil }
+        let parameterType = signature.parameterTypes[parameterIndex]
+        let unsafeSymbols = signature.valueParameterUnsafeVarianceTypeParameterSymbols.indices.contains(parameterIndex)
+            ? signature.valueParameterUnsafeVarianceTypeParameterSymbols[parameterIndex] : []
+        let forbidden = variance.writeForbiddenSymbols.filter {
+            sema.types.typeContainsTypeParam(parameterType, symbol: $0) && !unsafeSymbols.contains($0)
+        }
+        return sema.types.projectedCovariantWriteLowerBound(
+            parameterType: parameterType, forbiddenOccurrences: forbidden,
+            nullableWriteSymbols: variance.nullableWriteSymbols
+        )
+    }
+
+    func projectedNestedWriteExpectedTypes(
+        candidates: [SymbolID], receiverType: TypeID, args: [CallArgument],
+        range: SourceRange, ctx: TypeInferenceContext
+    ) -> [Int: TypeID] {
+        guard !candidates.isEmpty, implicitReceiverMayForbidProjectedWrite(receiverType, sema: ctx.sema),
+              ctx.builderInference == nil
+        else { return [:] }
+        var result: [Int: TypeID] = [:]
+        for index in args.indices where !args[index].isSpread
+            && isInferableNestedCallExpr(args[index].expr, ast: ctx.ast) {
+            let contexts = candidates.compactMap { candidate -> TypeID? in
+                guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                      let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx),
+                      mapping.count == args.count,
+                      Set(mapping.values).count == signature.parameterTypes.count,
+                      let parameter = mapping[index],
+                      !signature.valueParameterIsVararg.indices.contains(parameter)
+                          || !signature.valueParameterIsVararg[parameter]
+                else { return nil }
+                return projectedNestedWriteLowerContext(
+                    candidate: candidate, receiverType: receiverType, parameterIndex: parameter, ctx: ctx
+                )
+            }
+            if contexts.count == candidates.count, let first = contexts.first,
+               contexts.allSatisfy({ $0 == first }) {
+                result[index] = first
+            }
+        }
+        return result
+    }
+
     /// Apply the same projected write authority as an explicitly qualified
     /// member when all supplied parameter types are already known. The
     /// contextual/omitted-argument paths retain their existing handling.
@@ -368,6 +450,7 @@ extension CallTypeChecker {
         argumentTypes: [TypeID],
         parameterMapping: [Int: Int],
         range: SourceRange,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:],
         ctx: TypeInferenceContext
     ) -> Diagnostic? {
         let sema = ctx.sema
@@ -388,6 +471,17 @@ extension CallTypeChecker {
                        .charLiteral, .stringLiteral, .boolLiteral, .nullLiteral:
                       return true
                   default:
+                      if let expected = projectedNestedExpectedTypes[index],
+                         let parameter = parameterMapping[index],
+                         expected == projectedNestedWriteLowerContext(
+                             candidate: candidate, receiverType: receiverType,
+                             parameterIndex: parameter, ctx: ctx
+                         ),
+                         isInferableNestedCallExpr(argument.expr, ast: ctx.ast),
+                         sema.bindings.exprType(for: argument.expr) == argumentTypes[index],
+                         !typeContainsErrorType(argumentTypes[index], sema: sema) {
+                          return true
+                      }
                       return isBoundFixedReturnWriteInput(
                           argument.expr, type: argumentTypes[index], ctx: ctx
                       )
