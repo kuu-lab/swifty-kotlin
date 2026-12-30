@@ -376,6 +376,7 @@ extension ExprTypeChecker {
         }
 
         var unboundClassType: TypeID?
+        var qualifiedValueContext: TypeInferenceContext?
         if let receiverTypeRef = ast.arena.callableRefReceiverTypeRef(for: id) {
             unboundClassType = driver.helpers.resolveTypeRef(
                 receiverTypeRef,
@@ -457,6 +458,20 @@ extension ExprTypeChecker {
                     unboundClassType = builtin
                 }
             }
+        } else if let receiver, case .memberCall = ast.arena.expr(receiver) {
+            var qualifiedContext = ctx
+            if let qualifiedAlias = resolveQualifiedClassifierReceiver(
+                id, receiver: receiver, range: range, ctx: &qualifiedContext, locals: locals,
+                resolveFinalAlias: { self.zeroParameterAliasReceiverType($0, ctx: ctx) }
+            ) {
+                if qualifiedAlias == sema.types.errorType { return qualifiedAlias }
+                unboundClassType = qualifiedAlias
+            } else if qualifiedContext.classLiteralValueRoot != nil {
+                // The ordinary qualified traversal chose a value at the root.
+                // Carry the same scoped marker as the class-literal path so
+                // expression inference cannot reinterpret it as a package.
+                qualifiedValueContext = qualifiedContext
+            }
         }
 
         let receiverType: TypeID?
@@ -467,7 +482,9 @@ extension ExprTypeChecker {
             }
             receiverType = unboundClassType
         } else if let receiver {
-            let inferredReceiverType = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
+            let inferredReceiverType = driver.inferExpr(
+                receiver, ctx: qualifiedValueContext ?? ctx, locals: &locals, expectedType: nil
+            )
             // A qualified classifier such as `A.B` is parsed as a member
             // expression before `::` is recognized. Its final identifier is
             // nevertheless bound to the nested classifier symbol; preserve
@@ -694,15 +711,35 @@ extension ExprTypeChecker {
             if let symbol = implicitBoundReceiver.symbol {
                 sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: symbol)
             }
-            return bindPropertyCallableRef(
+            // A bare extension property reference inside a receiver scope
+            // captures that receiver just like an explicit bound reference.
+            // Specialize the selected getter with its actual type, retaining
+            // the existing fallback for nominal or unresolved property types.
+            let resolution = sema.symbols.extensionPropertyReceiverType(for: property).flatMap { _ in
+                sema.symbols.propertyType(for: property).flatMap { propertyType in
+                    resolveExtensionPropertyReferenceType(
+                        property,
+                        receiverType: implicitBoundReceiver.type,
+                        fallbackPropertyType: propertyType,
+                        sema: sema,
+                        interner: interner
+                    )
+                }
+            }
+            let result = bindPropertyCallableRef(
                 id,
                 propertySymbol: property,
                 ownerType: nil,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                resolvedPropertyType: implicitPropertyType
+                resolvedPropertyType: resolution?.valueType ?? implicitPropertyType
             )
+            bindExtensionPropertyGetterSpecialization(
+                id, propertySymbol: property,
+                specialization: resolution?.specialization, range: range, ctx: ctx
+            )
+            return result
         }
         // A constructor signature's `receiverType` field carries the class type
         // for the constructor body's own implicit `this`
@@ -1082,7 +1119,9 @@ extension ExprTypeChecker {
                     }
                 }
                 if candidates.isEmpty {
-                    let extensionPropertyCandidates = ctx.cachedScopeLookup(member).filter { symbolID in
+                    // Only an applicable receiver can stop the lexical
+                    // tier walk for an explicit property reference.
+                    let extensionPropertyCandidates = ctx.cachedScopeLookup(member, matching: { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID),
@@ -1095,7 +1134,7 @@ extension ExprTypeChecker {
                             declaredReceiver: declaredReceiver,
                             sema: sema
                         )
-                    }
+                    })
                     let companionExtensionProperty = unboundClassType == nil ? nil : ctx.cachedScopeLookup(member).first { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
@@ -1144,22 +1183,18 @@ extension ExprTypeChecker {
                         guard let propertyType = sema.symbols.propertyType(for: propertySymbol) else {
                             continue
                         }
-                        if unboundClassType != nil {
-                            guard let resolution = resolveExtensionPropertyReferenceType(
-                                propertySymbol,
-                                receiverType: effectiveReceiverType,
-                                fallbackPropertyType: propertyType,
-                                sema: sema,
-                                interner: interner
-                            ) else {
-                                continue
-                            }
-                            extensionPropertyReference = (
-                                propertySymbol, resolution.valueType, resolution.specialization
-                            )
-                        } else {
-                            extensionPropertyReference = (propertySymbol, propertyType, nil)
+                        guard let resolution = resolveExtensionPropertyReferenceType(
+                            propertySymbol,
+                            receiverType: effectiveReceiverType,
+                            fallbackPropertyType: propertyType,
+                            sema: sema,
+                            interner: interner
+                        ) else {
+                            continue
                         }
+                        extensionPropertyReference = (
+                            propertySymbol, resolution.valueType, resolution.specialization
+                        )
                         break
                     }
                     if let extensionPropertyReference {

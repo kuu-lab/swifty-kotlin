@@ -224,4 +224,84 @@ struct ProduceChannelConstructionTests {
         }
         #expect(scanned == 5)
     }
+    @Test(arguments: [false, true])
+    func importedChannelFactoryDoesNotBecomeProducerReceiver(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("Factory.kklib")
+        let providerPath = "/virtual/channel-factory.kt"
+        let consumerPath = "/virtual/channel-factory-user.kt"
+        let provider = """
+            package kotlinx.coroutines.channels
+            fun Channel(marker:String):String = marker
+            """
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "ChannelFactory", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: imported ? [consumerPath] : [providerPath, consumerPath],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        if !imported {
+            _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+        }
+        // A lexical send keeps this no-stock fixture independent of the
+        // bootstrap SendChannel.send member's own declaration coverage.
+        _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data("""
+            @file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            package probe
+            import kotlinx.coroutines.CoroutineScope
+            import kotlinx.coroutines.channels.ReceiveChannel
+            import kotlinx.coroutines.channels.produce
+            import kotlinx.coroutines.channels.Channel
+            fun send(value:Any?) {}
+            fun CoroutineScope.infer() = produce { send(1) }
+            fun CoroutineScope.typed():ReceiveChannel<String> = produce { send("x") }
+            fun CoroutineScope.nullable():ReceiveChannel<String?> = produce { send(null) }
+            fun ordinaryFactory():String = Channel("ordinary")
+            """.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let channelName = ["kotlinx", "coroutines", "channels", "Channel"].map(ctx.interner.intern)
+        let channel = try #require(sema.symbols.lookupNominal(fqName: channelName))
+        #expect(sema.symbols.symbol(channel)?.kind == .interface)
+        let factory = try #require(sema.symbols.lookupAll(fqName: channelName).first {
+            sema.symbols.symbol($0)?.kind == .function &&
+                sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.stringType]
+        })
+        let produceName = ["kotlinx", "coroutines", "channels", "produce"].map(ctx.interner.intern)
+        var elements: [TypeArg] = []
+        var factories = 0
+        for (expr, binding) in sema.bindings.callBindings {
+            let symbol = sema.symbols.symbol(binding.chosenCallee)
+            if symbol?.fqName == produceName {
+                #expect(symbol?.kind == .function)
+                #expect(binding.parameterMapping == [0: 0])
+                let result = try #require(sema.bindings.exprType(for: expr))
+                guard case let .classType(nominal) = sema.types.kind(of: result) else {
+                    Issue.record("Expected nominal Channel result")
+                    continue
+                }
+                #expect(nominal.classSymbol == channel)
+                #expect(nominal.nullability == .nonNull)
+                elements.append(try #require(nominal.args.first))
+            } else if binding.chosenCallee == factory {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: expr) == sema.types.stringType)
+                factories += 1
+            }
+        }
+        #expect(elements.count == 3)
+        #expect(Set(elements) == [.invariant(sema.types.intType), .invariant(sema.types.stringType),
+                                 .invariant(sema.types.makeNullable(sema.types.stringType))])
+        #expect(factories == 1)
+    }
+
 }

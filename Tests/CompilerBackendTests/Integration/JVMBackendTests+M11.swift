@@ -47,6 +47,39 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func qualifiedGenericNullablePayloadCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Outer { class Box<T>(val value: T) { fun get(): T = value } }
+                fun main() {
+                    val f = Outer.Box<String?>::get
+                    println(f(Outer.Box<String?>("x")))
+                }
+                """, expected: "x\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
+    @Test
+    func qualifiedGenericReferenceDoesNotTreatValueAsClassifier() throws {
+        try withWorkspace { root in
+            let source = """
+                class Box<T>(val value: T) { fun get(): T = value }
+                class Holder(val member: Box<String?>)
+                fun main() {
+                    val value = Holder(Box("x"))
+                    val f = value.member<String?>::get
+                    println(f)
+                }
+                """
+            let classpath = try m11Runtime().components(separatedBy: ":")
+            let result = try compile(source, root: root, mode: .jvmJar, classpath: classpath)
+            #expect(result.0 != 0)
+            #expect(result.1.contains { $0.message.contains("Unresolved type 'member'") })
+            #expect(!result.1.contains { $0.message.contains("Unsupported or invalid syntax") })
+        }
+    }
+
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {
         try withWorkspace { root in

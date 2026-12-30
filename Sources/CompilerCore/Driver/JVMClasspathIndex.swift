@@ -2262,7 +2262,8 @@ final class JVMClasspathIndex {
                 acceptsDefaults: !usesErasedOverride
                     && ((composeABI?.defaults ?? 0) > 0 || defaultArgumentMethod(for: method, in: info) != nil),
                 usesKotlinMetadata: usesKotlinMetadata,
-                forcedResult: javaTypeParameterResult
+                forcedResult: (usesErasedOverride ? covariantKotlinSelfOverrideResult(method, owner: info) : nil)
+                    ?? javaTypeParameterResult
             )
             if info.isInterface, !method.isAbstract || kotlinFunction(method)?.isAbstract == false {
                 source += method.sourceResult == .unit ? " {}" : " = null!!"

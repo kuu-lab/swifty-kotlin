@@ -135,13 +135,7 @@ extension CallTypeChecker {
             case let .invariant(id), let .out(id), let .in(id): id
             case .star: sema.types.anyType
             }
-            let entryFQName: [InternedString] = [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("Map"),
-                interner.intern("Entry"),
-            ]
-            if let entrySymbol = sema.symbols.lookup(fqName: entryFQName) ?? sema.symbols.lookupByShortName(interner.intern("Entry")).first {
+            if let entrySymbol = canonicalMapEntrySymbol(sema: sema, knownNames: knownNames) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: entrySymbol,
                     args: [.out(keyType), .out(valueType)],
@@ -334,6 +328,7 @@ extension CallTypeChecker {
         elementType: TypeID,
         expectedType: TypeID?,
         preinferredDestination: TypeID? = nil,
+        knownNames: KnownCompilerNames,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
@@ -356,13 +351,13 @@ extension CallTypeChecker {
             else { return nil }
         }
         guard let mutableCollection = lookupStdlibSymbol(
-            "MutableCollection", symbols: sema.symbols, interner: interner
+            knownNames.kotlinCollectionsMutableCollectionFQName, symbols: sema.symbols
         ) else { return nil }
         let destinationType = preinferredDestination ?? driver.inferExpr(
             argument.expr, ctx: ctx, locals: &locals,
             expectedType: mutableCollectionDestinationExpectedType(
                 argumentExpr: argument.expr, elementType: elementType,
-                expectedType: expectedType, sema: sema, interner: interner, ast: ctx.ast
+                expectedType: expectedType, sema: sema, knownNames: knownNames, ast: ctx.ast
             )
         )
         // An uninhabited element type cannot write a value into any mutable
@@ -386,14 +381,13 @@ extension CallTypeChecker {
         elementType: TypeID,
         expectedType: TypeID?,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         ast: ASTModule
     ) -> TypeID? {
         guard isInferableNestedCallExpr(argumentExpr, ast: ast),
               let mutableCollection = lookupStdlibSymbol(
-                  "MutableCollection",
-                  symbols: sema.symbols,
-                  interner: interner
+                  knownNames.kotlinCollectionsMutableCollectionFQName,
+                  symbols: sema.symbols
               )
         else {
             return nil
