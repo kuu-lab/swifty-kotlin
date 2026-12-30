@@ -225,6 +225,78 @@ struct RuntimeCoroutineStateTests {
         #expect(kk_job_join(jobHandle, 0) == 7)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func lazyLaunchEntriesPreserveDeferredStartAndParentAttachment(
+        withContinuation: Bool, cancelBeforeStart: Bool
+    ) throws {
+        let savedState = RuntimeContinuationState.current
+        let savedScope = RuntimeCoroutineScope.current
+        let savedJob = RuntimeJobHandle.current
+        RuntimeContinuationState.current = nil
+        RuntimeCoroutineScope.current = nil
+        RuntimeJobHandle.current = nil
+        let scope = RuntimeCoroutineScope()
+        let parent = scope.installJob()
+        RuntimeCoroutineScope.current = scope
+        RuntimeJobHandle.current = parent
+        defer {
+            RuntimeContinuationState.current = savedState
+            RuntimeCoroutineScope.current = savedScope
+            RuntimeJobHandle.current = savedJob
+        }
+
+        let baseline = runtimeCoroutineTestState.launchEventCountSnapshot()
+        let entry: RuntimeTestSuspendEntry = { continuation, outThrown in
+            let captured = kk_coroutine_launcher_arg_get(continuation, 0)
+            runtimeCoroutineTestState.recordLaunchEvent()
+            outThrown?.pointee = 0
+            return kk_coroutine_state_exit(continuation, Int(captured) + 7)
+        }
+        let entryRaw = unsafeBitCast(entry, to: Int.self)
+        let functionID = 9130
+        let providedContinuation = withContinuation ? kk_coroutine_continuation_new(functionID) : 0
+        let providedState = runtimeContinuationState(from: providedContinuation)
+        if withContinuation {
+            _ = kk_coroutine_launcher_arg_set(providedContinuation, 0, 63)
+        }
+        let handle = withContinuation
+            ? kk_kxmini_launch_lazy_with_cont(entryRaw, providedContinuation)
+            : kk_kxmini_launch_lazy(entryRaw, functionID)
+        let job = try #require(runtimeJobHandle(from: handle))
+        defer {
+            if !job.completedSnapshot() { _ = kk_job_cancel(handle) }
+            if job.completedSnapshot() { _ = scope.waitForChildren(releaseOriginalHandles: false) }
+        }
+        let state = try #require(job.continuationState)
+        #expect(state.functionID == Int64(functionID))
+        if withContinuation { #expect(state === providedState) }
+        #expect(state.scope === scope)
+        #expect(state.jobHandle === job)
+        #expect(job.parentSnapshot() === parent)
+        #expect(parent.registeredChildrenSnapshot() == [handle])
+        #expect(kk_job_is_active(handle) == 0)
+        #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
+
+        let completed = DispatchSemaphore(value: 0)
+        job.addJoinResumer { _ in completed.signal() }
+        if cancelBeforeStart {
+            _ = kk_job_cancel(handle)
+            #expect(kk_job_start(handle) == 0)
+            try #require(completed.wait(timeout: .now() + 2) == .success)
+            #expect(kk_job_is_cancelled(handle) == 1)
+            #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
+            _ = kk_job_join(handle, 0)
+        } else {
+            #expect(kk_job_start(handle) == 1)
+            #expect(kk_job_start(handle) == 0)
+            try #require(completed.wait(timeout: .now() + 2) == .success)
+            #expect(kk_job_join(handle, 0) == (withContinuation ? 70 : 7))
+            #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline + 1)
+        }
+        #expect(kk_job_is_completed(handle) == 1)
+        #expect(scope.childFailureSnapshot() == 0)
+    }
+
     @Test func testKxMiniAsyncReturnsAwaitableHandle() {
         let entryRaw = unsafeBitCast(
             runtime_test_suspend_async as RuntimeTestSuspendEntry,
