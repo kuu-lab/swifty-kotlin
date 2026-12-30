@@ -7,7 +7,6 @@ section
 
 /- Original module: CoroutineLauncherLambda. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.CoroutineLauncherLambda
 
@@ -106,7 +105,6 @@ section
 /- Original module: CoroutineSuspensionAndRootCases. -/
 
 section
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -182,7 +180,6 @@ section
 
 /- Original module: FlowBuilderToOwnership. -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -434,7 +431,6 @@ section
 
 /-! ## CoroutineLiveness -/
 
-set_option warningAsError true
 set_option maxHeartbeats 1000000
 
 namespace ParserProofs.Tests.CoroutineLiveness

@@ -35,6 +35,8 @@ sources. Use `--apply` only from a clean worktree after reviewing the plan, then
 review the affected imports and Lean bridge changes, and run targeted Lake
 builds and Lean source-layout checks. The tool reorganizes source modules; it
 is not a build prerequisite or a CI self-test.
+Lean warning-as-error policy comes from `Sources/LeanParser/lakefile.toml`.
+For ad hoc direct Lean checks instead of Lake builds, pass `-DwarningAsError=true`.
 
 ## Lean regression checks
 

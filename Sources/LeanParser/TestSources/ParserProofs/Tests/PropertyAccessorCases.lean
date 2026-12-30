@@ -22,7 +22,6 @@ section
 
 /- Original module: PropertyAccessorSlots. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.PropertyAccessorSlots
 
