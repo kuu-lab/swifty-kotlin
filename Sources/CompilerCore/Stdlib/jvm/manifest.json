@@ -252,6 +252,12 @@
       "runtimeFacade": "kotlin/time/DurationKt"
     },
     {
+      "path": "kotlin/time/TimedValue.kt",
+      "virtualPath": "<kswiftk-jvm>/timed-value.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
       "path": "declarations/DurationConversions.kt",
       "virtualPath": "<kswiftk-jvm>/duration-conversions.kt",
       "excludeFromStdlibBuild": true,
