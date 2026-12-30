@@ -867,15 +867,11 @@ final class NativeEmitter {
     typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
-        partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
     )
 
     private func disposeBuiltModule(_ built: BuiltModule) {
         bindings.disposeModule(built.module)
-        for partitionContext in built.partitionContexts {
-            bindings.disposeContext(partitionContext)
-        }
         if built.ownsContext {
             bindings.disposeContext(built.context)
         }
@@ -906,7 +902,6 @@ final class NativeEmitter {
             module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
             reportLibraryRawSymbols: reportLibraryRawSymbols
         )
-        var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 
         do {
             var llvmGlobalVariables = declareGlobals(
@@ -939,11 +934,12 @@ final class NativeEmitter {
                 : nil
 
             do {
-                if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
-                    partitionContexts = try emitFunctionBodiesInParallel(
+                if canEmitMergedFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
+                    try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                        into: llvmModule
+                        into: llvmModule,
+                        context: context
                     )
                 } else {
                     let nameCounter = GeneratedNameCounter()
@@ -995,7 +991,6 @@ final class NativeEmitter {
             disposeBuiltModule((
                 context: context,
                 module: llvmModule,
-                partitionContexts: partitionContexts,
                 ownsContext: !usesReusableContext
             ))
             throw error
@@ -1015,7 +1010,6 @@ final class NativeEmitter {
         return (
             context: context,
             module: llvmModule,
-            partitionContexts: partitionContexts,
             ownsContext: !usesReusableContext
         )
     }
