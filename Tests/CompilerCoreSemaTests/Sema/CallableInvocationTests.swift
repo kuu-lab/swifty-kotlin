@@ -128,6 +128,22 @@ extension CallableReferenceCallByContextTests {
 @Suite
 struct KFunctionDeclaredPropertyTests {
     @Test
+    func missingStdlibDoesNotSynthesizeParameters() throws {
+        let ctx = makeContextFromSource("""
+            import kotlin.reflect.KFunction
+            fun inspect(f: KFunction<Int>) = f.parameters
+            """, includeStdlib: false)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let parameterName = ctx.interner.intern("parameters")
+        for owner in ["KFunction", "KCallable"] {
+            let fqName = ["kotlin", "reflect", owner].map(ctx.interner.intern) + [parameterName]
+            #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        }
+        #expect(ctx.errorDiagnostics.contains { $0.message.contains("parameters") })
+    }
+
+    @Test
     func metadataPropertiesBindToKCallableAndPreserveSafeTypes() throws {
         let ctx = try semaContext(from: """
             import kotlin.reflect.KFunction
