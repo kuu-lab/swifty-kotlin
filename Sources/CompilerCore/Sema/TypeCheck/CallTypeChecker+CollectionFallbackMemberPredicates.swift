@@ -171,16 +171,6 @@ extension CallTypeChecker {
         .first { $0.arity.accepts(argCount) }
     }
 
-    private func stdlibSurfaceCollectionReturning(_ spec: StdlibSurfaceSpec) -> Bool {
-        switch spec.returnStrategy {
-        case .destinationArgument, .list, .set, .map, .sequence, .receiver:
-            return true
-        case .any, .nullableAny, .receiverElement, .nullableReceiverElement,
-             .unit, .boolean, .int, .double:
-            return false
-        }
-    }
-
     func isSupportedCollectionFallbackMember(
         _ memberName: InternedString,
         isIterableReceiver: Bool,
@@ -266,29 +256,9 @@ extension CallTypeChecker {
 
     func isCollectionReturningMember(
         _ memberName: InternedString,
-        isMapReceiver: Bool,
-        isListReceiver: Bool,
-        isSetReceiver: Bool,
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        let surfaceOwnerKinds: [StdlibSurfaceOwnerKind] = if isMapReceiver {
-            [.map]
-        } else if isSetReceiver {
-            [.set]
-        } else if isListReceiver {
-            [.list]
-        } else {
-            []
-        }
-        if let spec = stdlibSurfaceSpecsForCollectionFallback(
-            memberName: memberName,
-            ownerKinds: surfaceOwnerKinds,
-            interner: interner
-        ).first {
-            return stdlibSurfaceCollectionReturning(spec)
-        }
-
         let collectionReturningMembers = knownNames.collectionReturningMembers
         return collectionReturningMembers.contains(memberName)
     }

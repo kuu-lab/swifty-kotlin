@@ -702,9 +702,6 @@ extension CallTypeChecker {
 
         if isCollectionReturningMember(
             calleeName,
-            isMapReceiver: isMapReceiver,
-            isListReceiver: isListReceiver,
-            isSetReceiver: isSetReceiver,
             interner: interner
         ) {
             sema.bindings.markCollectionExpr(id)
@@ -787,7 +784,7 @@ extension CallTypeChecker {
             interner: interner
         )
         if isSequenceReceiver,
-           isCollectionReturningMember(calleeName, isMapReceiver: false, isListReceiver: false, isSetReceiver: false, interner: interner),
+           isCollectionReturningMember(calleeName, interner: interner),
            resultType == sema.types.anyType
         {
             resultType = makeSyntheticSequenceType(
