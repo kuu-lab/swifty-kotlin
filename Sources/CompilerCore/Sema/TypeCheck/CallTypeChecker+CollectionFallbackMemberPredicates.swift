@@ -536,6 +536,61 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
+    /// The retained Sequence positional bridge has the same declared slot
+    /// contract as elementAtOrElse. Only reject provably invalid operands;
+    /// contextual callbacks and unconstrained result inference remain ordinary
+    /// declaration work rather than a second solver in the bootstrap path.
+    func collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
+        callID: ExprID, args: [CallArgument], expectedType: TypeID?,
+        ctx: TypeInferenceContext, locals: inout LocalBindings
+    ) -> Bool {
+        let sema = ctx.sema
+        guard args.count == 2, let range = ctx.ast.arena.exprRange(callID),
+              !args.contains(where: \.isSpread)
+        else { return false }
+        let callArgs = args.map {
+            CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
+                           callRange: range, ast: ctx.ast)
+        }
+        guard case let .success(mapping) = OverloadResolver.mapArgumentShape(
+            names: [ctx.interner.intern("index"), ctx.interner.intern("defaultValue")],
+            hasDefaults: [false, false], isVararg: [false, false],
+            isCallableParameter: { $0 == 1 }, callArgs: callArgs,
+            isCallableArgument: { index in
+                let arg = callArgs[index]
+                return arg.isLambdaLiteral || arg.isCallableReference
+                    || sema.types.uniqueStructuralFunctionType(for: arg.type) != nil
+                    || sema.types.nominalFunctionType(for: arg.type) != nil
+            }
+        ), let index = mapping.parameterMapping.first(where: { $0.value == 0 })?.key,
+           let callback = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+        else { return false }
+        let indexExpr = args[index].expr
+        if ctx.ast.arena.expr(indexExpr)?.isLambdaOrCallableRef == true { return false }
+        if let indexType = checkableCollectionFallbackArgumentType(indexExpr, sema: sema, ctx: ctx, locals: &locals),
+           !sema.types.isSubtype(indexType, sema.types.intType) {
+            return false
+        }
+        let callbackExpr = args[callback].expr
+        if ctx.ast.arena.expr(callbackExpr)?.isLambdaOrCallableRef == true { return true }
+        guard let callbackType = checkableCollectionFallbackArgumentType(callbackExpr, sema: sema, ctx: ctx, locals: &locals)
+        else { return true }
+        if callbackType == sema.types.nothingType { return true }
+        guard sema.types.nullability(of: callbackType) == .nonNull,
+              let function = sema.types.uniqueStructuralFunctionType(for: callbackType)
+                  ?? sema.types.nominalFunctionType(for: callbackType),
+              !function.isSuspend, function.receiver == nil, function.contextReceivers.isEmpty,
+              function.params.count == 1, sema.types.isSubtype(sema.types.intType, function.params[0])
+        else { return false }
+        if let expectedType, expectedType != sema.types.unitType,
+           !sema.types.typeContainsAnyTypeParamIncludingCaptured(expectedType),
+           !typeContainsErrorType(expectedType, sema: sema),
+           !sema.types.isSubtype(function.returnType, expectedType) {
+            return false
+        }
+        return true
+    }
+
     /// Typed reduction values or explicit S/T callbacks must preserve the
     /// declared accumulator constraints. Unusual arity and direct nullable
     /// Sequence receivers belong to ordinary applicability, including lexical overloads.
