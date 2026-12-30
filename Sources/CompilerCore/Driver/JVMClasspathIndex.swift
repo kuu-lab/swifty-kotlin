@@ -90,12 +90,29 @@ final class JVMClasspathIndex {
         result.requiredLazyClassNames = requiredLazyClassNames
         result.sourcePackages = sourcePackages
         result.sourceClassNames = sourceClassNames
+        try result.acquireRawClasses(
+            paths, lazilyInjecting: lazyPaths, platformClassFiles: platformClassFiles,
+            fallbackClassFiles: fallbackClassFiles, lazyFallbackClassFiles: lazyFallbackClassFiles,
+            archiveJobs: archiveJobs, archiveCache: archiveCache
+        )
+        result.projectAcquiredClasses(automaticLazyClasspathMemberLimit: automaticLazyClasspathMemberLimit)
+        return result
+    }
+
+    /// Acquire the selected physical classes in platform, classpath-entry,
+    /// fallback order before deriving any source projection or hierarchy cache.
+    private func acquireRawClasses(
+        _ paths: [String], lazilyInjecting lazyPaths: Set<String>,
+        platformClassFiles: [JVMJDKClasspath.ClassFile],
+        fallbackClassFiles: [(String, Data)], lazyFallbackClassFiles: [(String, Data)],
+        archiveJobs: Int, archiveCache: JVMClasspathArchiveCache?
+    ) throws {
         let descriptors = JVMDescriptorCache()
         var seen: Set<String> = []
         func insert(_ info: JVMClassInfo, isLazy: Bool = false) {
             guard seen.insert(info.name).inserted else { return }
-            result.hierarchyClasses[info.name] = info
-            if isLazy { result.lazyClassNames.insert(info.name) }
+            hierarchyClasses[info.name] = info
+            if isLazy { lazyClassNames.insert(info.name) }
         }
         if let archiveCache, !platformClassFiles.isEmpty {
             let platformClasses = try archiveCache.loadPlatform(platformClassFiles) {
@@ -109,7 +126,7 @@ final class JVMClasspathIndex {
                 insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
             }
         }
-        result.lazyClassNames.formUnion(result.hierarchyClasses.keys)
+        lazyClassNames.formUnion(hierarchyClasses.keys)
         for path in paths {
             let isLazy = lazyPaths.contains(URL(fileURLWithPath: path).standardizedFileURL.path)
             var directory: ObjCBool = false
@@ -126,12 +143,12 @@ final class JVMClasspathIndex {
                 if let archiveCache {
                     let classes = try archiveCache.load(path: url.standardizedFileURL.path, data: data) {
                         var decoded: [JVMClassInfo] = []
-                        try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
+                        try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
                         return decoded
                     }
                     classes.forEach { insert($0, isLazy: isLazy) }
                 } else {
-                    try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
+                    try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
                 }
             }
         }
@@ -139,40 +156,43 @@ final class JVMClasspathIndex {
         // JAR will be dexed along with the application.
         for (files, isLazy) in [(fallbackClassFiles, false), (lazyFallbackClassFiles, true)] {
             for (path, data) in files where !seen.contains(String(path.dropLast(".class".count))) {
-                insert(try readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
-                result.fallbackClassFiles.append((path, data))
+                insert(try Self.readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
+                self.fallbackClassFiles.append((path, data))
             }
         }
-        result.linkKotlinMultifileFacades()
-        result.indexInnerClasses()
-        for var info in result.hierarchyClasses.values where result.isImportableClassifier(info.name, visited: []) {
-            if !sourcePackages.contains(binaryPackage(info.name)) {
+    }
+
+    /// Finalize source projection only once the raw physical winners are known.
+    private func projectAcquiredClasses(automaticLazyClasspathMemberLimit: Int) {
+        linkKotlinMultifileFacades()
+        indexInnerClasses()
+        for var info in hierarchyClasses.values where isImportableClassifier(info.name, visited: []) {
+            if !sourcePackages.contains(Self.binaryPackage(info.name)) {
                 info.methods.removeAll(where: \.isPackagePrivate)
                 info.fields.removeAll(where: \.isPackagePrivate)
             }
-            result.classes[info.name] = info
+            classes[info.name] = info
         }
-        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: result.classes) }
-        result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
+        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: classes) }
+        runtimeCapabilities = Set(runtimeProbes.map(\.capability))
         let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
-        result.lazyClassNames.formUnion(result.classes.keys.filter { name in
+        lazyClassNames.formUnion(classes.keys.filter { name in
             lazyRuntimePrefixes.contains { name.hasPrefix($0) }
         })
-        let eagerClasspathMemberCount = result.classes.values.reduce(0) { count, info in
-            result.lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
+        let eagerClasspathMemberCount = classes.values.reduce(0) { count, info in
+            lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
         }
         if eagerClasspathMemberCount >= automaticLazyClasspathMemberLimit {
             // Eager stubs for a classpath this large can exhaust the synthetic
             // symbol band. Keep every class indexed, but emit only the classes
             // reachable from user sources and eager signatures. Fallback
             // classes retain their explicitly assigned eager/lazy policy.
-            let fallbackClassNames = Set(result.fallbackClassFiles.map {
+            let fallbackClassNames = Set(fallbackClassFiles.map {
                 String($0.0.dropLast(".class".count))
             })
-            result.lazyClassNames.formUnion(Set(result.hierarchyClasses.keys).subtracting(fallbackClassNames))
+            lazyClassNames.formUnion(Set(hierarchyClasses.keys).subtracting(fallbackClassNames))
         }
-        result.importInheritedMembers(for: Set(result.classes.keys).subtracting(result.lazyClassNames))
-        return result
+        importInheritedMembers(for: Set(classes.keys).subtracting(lazyClassNames))
     }
 
     private static func readArchive(
