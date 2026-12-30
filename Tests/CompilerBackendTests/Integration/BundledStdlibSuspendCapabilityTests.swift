@@ -46,6 +46,7 @@ struct BundledStdlibSuspendCapabilityTests {
         try withTemporaryFile(contents: combinedSource) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = makeTestOptions(
                 moduleName: "KspCap012UserSuspend",
                 inputs: [path],
@@ -75,6 +76,7 @@ struct BundledStdlibSuspendCapabilityTests {
         try withTemporaryFile(contents: callerSource) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let sourceManager = SourceManager()
             _ = sourceManager.addFile(path: bundledPath, contents: Data(probeSource.utf8), origin: .bundledStdlib)
 

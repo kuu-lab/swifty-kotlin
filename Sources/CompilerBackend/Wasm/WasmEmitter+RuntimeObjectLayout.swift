@@ -156,7 +156,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GtU)
     }
 
-    private static func emitCheckedAllocationWordBytes(_ code: inout WasmCode) {
+    static func emitCheckedAllocationWordBytes(_ code: inout WasmCode) {
         emitAllocationWordCountOutOfBounds(&code)
         code.openIf()
         code.op(WasmOpcode.unreachable)
@@ -169,6 +169,36 @@ extension WasmRuntimeHelpers {
     /// `layoutWords, classID -> i64`: header {typeID@-16, layoutWords@-8} +
     /// slots at 0... (slot 0 = iface map, slot 1 = vtable, fields at 2+).
     static func emitObjectNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_class_prefix", 1)
+        code.localTee(3)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.elseBranch()
+        code.localGet(3)
+        code.i64Const(mapBackingClassPrefix)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitCheckedAllocationWordBytes(&code)
+        code.i64Const(mapBackingPrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.i64Const(mapBackingPrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(2)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.typeIDOffset, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.metaOffset, valueLocal: 0)
+        code.localGet(2)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_new", 2)
+        code.localSet(2)
+        emitStoreThrowableName(&code, objectLocal: 2, nameLocal: 3)
+        code.localGet(2)
+        code.op(WasmOpcode.return)
+        code.end()
         emitCheckedAllocationWordBytes(&code)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
@@ -578,6 +608,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRegisterVtableBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        skipNullRegistration(&code)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_vtable", 1)
         code.localSet(3)
@@ -593,22 +624,26 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
-    /// The itable keyspace is disjoint from direct vtable slots, matching
-    /// the native runtime's per-object dispatch tables.
     // Nullable enum boxing leaves null in the result slot. Compiler-emitted
     // metadata registration must not treat that sentinel as an object.
-    private static func skipNullItableRegistration(_ code: inout WasmCode) {
+    private static func skipNullRegistration(_ code: inout WasmCode) {
+        emitIsNullReceiver(&code)
+        code.returnIf(0)
+    }
+
+    private static func emitIsNullReceiver(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
         code.localGet(0)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
-        code.returnIf(0)
     }
 
+    /// The itable keyspace is disjoint from direct vtable slots, matching
+    /// the native runtime's per-object dispatch tables.
     static func emitRegisterItableMethodBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        skipNullItableRegistration(&code)
+        skipNullRegistration(&code)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_vtable", 1)
         code.localSet(4)
@@ -652,7 +687,7 @@ extension WasmRuntimeHelpers {
     /// `[count @0][capacity @8][pairs @16+i*16]`; when full it is reallocated
     /// at double capacity so interface-rich objects never overflow the block.
     static func emitRegisterItableIfaceBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        skipNullItableRegistration(&code)
+        skipNullRegistration(&code)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localTee(3)
         code.op(WasmOpcode.i64Eqz)
@@ -879,6 +914,12 @@ extension WasmRuntimeHelpers {
         // Opaque floating range storage has fixed Kotlin interface edges.
         // The low-level probes, not fabricated itables, handle member calls.
         for (tags, interfaces) in [
+            ([L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+             ["kotlin.collections.List", "kotlin.collections.Collection", "kotlin.collections.Iterable"]),
+            ([L.arrayListTypeID],
+             ["kotlin.collections.ArrayList", "kotlin.collections.MutableList",
+              "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable",
+              "kotlin.collections.RandomAccess"]),
             ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
              ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],
@@ -1297,8 +1338,73 @@ extension WasmRuntimeHelpers {
         emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
     }
 
+    static func emitArrayNewSameComponentBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let source = 0, size = 1, result = 2, index = 3
+        code.localGet(size)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        emitIsNullish(&code, local: source)
+        code.op(WasmOpcode.i32Or)
+        code.returnIf(L.nullSentinel)
+        code.localGet(size)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(result)
+        emitAddress(&code, baseLocal: result, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: source, byteOffset: L.typeIDOffset)
+        code.i64Store(offset: 0)
+        code.i64Const(0)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(size)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(result)
+        code.localGet(index)
+        code.i64Const(L.nullSentinel)
+        emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+        code.op(WasmOpcode.drop)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(result)
+    }
+
+    static func emitArrayOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext, fallback: String) {
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, fallback, 2)
+    }
+
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {
+        emitIsNullReceiver(&code)
+        code.openIf()
+        code.elseBranch()
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset, valueLocal: 1)
+        code.end()
         code.localGet(0)
     }
 }

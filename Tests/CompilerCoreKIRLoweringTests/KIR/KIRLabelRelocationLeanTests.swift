@@ -5,6 +5,41 @@ import Testing
 
 @Suite
 struct KIRLabelRelocationLeanTests {
+    @Test
+    func appendPreservesAlignedAndMalformedSidecarsWithoutChangingLabelSemantics() {
+        let location = SourceLocation(file: FileID(rawValue: 2), offset: 7)
+        let range = SourceRange(start: location, end: location)
+        var body = KIRLoweringEmitContext()
+        body.currentSourceRange = range
+        body.append(.label(Int32.min))
+        #expect(body.maxLabelID == Int32.min)
+        body.append(.returnUnit)
+        #expect(body.maxLabelID == Int32.min)
+        #expect(body.instructionLocations == [range, range])
+
+        // Existing direct instruction writes can leave a short sidecar; append
+        // must still repair precisely the missing prefix with nil locations.
+        body.instructionLocations.removeAll()
+        body.append(.label(19))
+        #expect(body.instructionLocations == [nil, nil, range])
+        #expect(body.maxLabelID == 19)
+
+        // An overlong sidecar retains its valid prefix, overwrites the current
+        // location, and truncates the surplus exactly as before.
+        body.instructionLocations += [range, range]
+        body.currentSourceRange = nil
+        body.append(.jump(22))
+        #expect(body.instructionLocations == [nil, nil, range, nil])
+        #expect(body.maxLabelID == 22)
+        body.currentSourceRange = range
+        body.append(.jump(KIRExternalLoopJump.marker(for: 31)))
+        body.append(.returnUnit)
+        #expect(body.instructionLocations == [nil, nil, range, nil, range, range])
+        #expect(body.instructions == [.label(Int32.min), .returnUnit, .label(19), .jump(22),
+                                     .jump(KIRExternalLoopJump.marker(for: 31)), .returnUnit])
+        #expect(body.maxLabelID == 22)
+    }
+
     private func relocate(
         _ instructions: [KIRInstruction], existingMaxLabelID: Int32?
     ) -> [KIRInstruction] {
@@ -125,13 +160,18 @@ struct KIRLabelRelocationLeanTests {
         try #require(body.count == 5)
         #expect(body.maxLabelID == 19)
         #expect(body.instructionLocations == [nil, range, range, range, range])
-        for (index, operand, result) in [(1, value, boxed), (3, boxed, unboxed)] {
+        for (index, operand, result, expectedCallee) in [
+            (1, value, boxed, "kk_value_class_box"),
+            (3, boxed, unboxed, "kk_value_class_unbox")
+        ] {
             guard case let .constValue(token, .intLiteral(bits)) = body[index],
-                  case let .call(_, _, arguments, callResult, canThrow, thrownResult, _, _) = body[index + 1]
+                  case let .call(symbol, callee, arguments, callResult, canThrow, thrownResult, isSuper, qualifiedSuper) = body[index + 1]
             else {
                 Issue.record("expected adjacent nominal token and call")
                 continue
             }
+            #expect(fixture.interner.resolve(callee) == expectedCallee)
+            #expect(symbol == nil && !isSuper && qualifiedSuper == nil)
             #expect(bits == classID)
             #expect(fixture.kirArena.expr(token) == .intLiteral(classID))
             #expect(fixture.kirArena.exprType(token) == fixture.types.intType)

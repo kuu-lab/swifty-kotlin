@@ -481,29 +481,8 @@ extension CallTypeChecker {
             }
             return !candidateSet.contains(actual)
         }
-        let (visible, invisible) = request.ctx.filterByVisibility(resolvedCandidates)
+        let (visible, _) = request.ctx.filterByVisibility(resolvedCandidates)
         let memberName = request.interner.resolve(request.calleeName)
-        if !request.safeCall,
-           request.args.isEmpty,
-           request.explicitTypeArgs.isEmpty,
-           invisible.isEmpty,
-           request.sema.types.nullability(of: receiverType) == .nullable,
-           memberName == "toString" || memberName == "hashCode",
-           !visible.contains(where: { candidate in
-               guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                     signature.parameterTypes.isEmpty,
-                     let declaredReceiver = signature.receiverType,
-                     request.sema.types.nullability(of: declaredReceiver) == .nullable
-               else {
-                   return false
-               }
-               return request.sema.types.isSubtype(receiverType, declaredReceiver)
-           })
-        {
-            let resultType = memberName == "toString" ? request.sema.types.stringType : request.sema.types.intType
-            request.sema.bindings.bindExprType(request.id, type: resultType)
-            return resultType
-        }
         var candidates = preferMostSpecificMemberReceiverCandidates(
             visible,
             receiverType: lookupReceiverType,
@@ -555,6 +534,7 @@ extension CallTypeChecker {
             safeCall: request.safeCall,
             receiverID: request.receiverID,
             args: request.args,
+            explicitTypeArgs: request.explicitTypeArgs,
             ctx: request.ctx,
             expectedType: request.expectedType,
             locals: &locals
@@ -634,22 +614,9 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberName == "replace",
-           request.args.count == 2,
-           request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
-           preparedArgs.lambdaLiteralIndices.contains(1),
-           case let .functionType(lambdaType) = request.sema.types.kind(
-               of: request.sema.types.makeNonNullable(preparedArgs.argTypes[1])
-           ),
-           request.sema.types.isSubtype(lambdaType.returnType, request.sema.types.stringType)
-        {
-            let regexStringBridgeCandidates = candidates.filter {
-                request.sema.symbols.externalLinkName(for: $0) == "__kk_regex_replace_lambda"
-            }
-            if !regexStringBridgeCandidates.isEmpty {
-                candidates = regexStringBridgeCandidates
-            }
-        }
+        candidates = preferLegacyRegexStringBridge(
+            candidates, request: request, argTypes: argTypes, preparedArgs: preparedArgs
+        )
         var resolved = resolveCallRespectingLambdaReturnType(
             candidates: candidates,
             args: request.args,
@@ -816,7 +783,10 @@ extension CallTypeChecker {
             locals: &locals
         )
         let adjustedReturnType: TypeID = if request.sema.symbols.externalLinkName(for: chosen) == "kk_kxmini_async_await" {
-            deferredAwaitResultType(receiverID: request.receiverID, fallback: returnType, ast: request.ast, sema: request.sema)
+            deferredAwaitResultType(
+                receiverID: request.receiverID, chosen: chosen, resolved: resolved,
+                fallback: returnType, ast: request.ast, sema: request.sema
+            )
         } else {
             returnType
         }

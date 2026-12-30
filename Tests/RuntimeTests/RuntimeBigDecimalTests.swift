@@ -226,22 +226,14 @@ struct RuntimeBigDecimalTests {
 
     @Test
     func testBigDecimalCompareToComparesNumerically() {
-        func box(_ text: String) -> Int {
-            var thrown = 0
-            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
-                __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
-            }
-            #expect(thrown == 0, "Expected \(text) to parse as BigDecimal")
-            return raw
-        }
-        #expect(__kk_bignum_compareTo(box("1.5"), box("1.4")) > 0)
-        #expect(__kk_bignum_compareTo(box("1.4"), box("1.5")) < 0)
-        #expect(__kk_bignum_compareTo(box("1.40"), box("1.4")) == 0)
-        #expect(__kk_bignum_compareTo(box("1e3"), box("999")) > 0)
-        #expect(__kk_bignum_compareTo(box("0.05"), box("5e-2")) == 0)
-        #expect(__kk_bignum_compareTo(box("-0.0"), box("0")) == 0)
-        #expect(__kk_bignum_compareTo(box("-2"), box("1")) < 0)
-        #expect(__kk_bignum_compareTo(box("-1.5"), box("-1.4")) < 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("1.5"), makeBigDecimal("1.4")) > 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("1.4"), makeBigDecimal("1.5")) < 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("1.40"), makeBigDecimal("1.4")) == 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("1e3"), makeBigDecimal("999")) > 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("0.05"), makeBigDecimal("5e-2")) == 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("-0.0"), makeBigDecimal("0")) == 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("-2"), makeBigDecimal("1")) < 0)
+        #expect(__kk_bignum_compareTo(makeBigDecimal("-1.5"), makeBigDecimal("-1.4")) < 0)
     }
 
     @Test
@@ -439,29 +431,21 @@ struct RuntimeBigDecimalTests {
 
     @Test
     func testBigDecimalNumberConversionsMatchJvmNarrowing() {
-        func box(_ text: String) -> Int {
-            var thrown = 0
-            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
-                __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
-            }
-            #expect(thrown == 0, "Expected \(text) to parse as BigDecimal")
-            return raw
-        }
 
-        #expect(__kk_bignum_toDouble(box("0.1")) == 4_591_870_180_066_957_722)
-        #expect(__kk_bignum_toFloat(box("0.1")) == 1_036_831_949)
-        #expect(__kk_bignum_toDouble(box("-0.0")) == 0)
-        #expect(__kk_bignum_toDouble(box("-1e-400")) == Int(bitPattern: UInt(Double(-0.0).bitPattern)))
-        #expect(__kk_bignum_toFloat(box("-1e-100")) == Int(bitPattern: UInt(Float(-0.0).bitPattern)))
-        #expect(__kk_bignum_toDouble(box("1e400")) == Int(bitPattern: UInt(0x7FF0_0000_0000_0000)))
-        #expect(__kk_bignum_toFloat(box("1e400")) == Int(bitPattern: UInt(0x7F80_0000)))
+        #expect(__kk_bignum_toDouble(makeBigDecimal("0.1")) == 4_591_870_180_066_957_722)
+        #expect(__kk_bignum_toFloat(makeBigDecimal("0.1")) == 1_036_831_949)
+        #expect(__kk_bignum_toDouble(makeBigDecimal("-0.0")) == 0)
+        #expect(__kk_bignum_toDouble(makeBigDecimal("-1e-400")) == Int(bitPattern: UInt(Double(-0.0).bitPattern)))
+        #expect(__kk_bignum_toFloat(makeBigDecimal("-1e-100")) == Int(bitPattern: UInt(Float(-0.0).bitPattern)))
+        #expect(__kk_bignum_toDouble(makeBigDecimal("1e400")) == Int(bitPattern: UInt(0x7FF0_0000_0000_0000)))
+        #expect(__kk_bignum_toFloat(makeBigDecimal("1e400")) == Int(bitPattern: UInt(0x7F80_0000)))
 
-        #expect(__kk_bignum_toLong(box("-129.9")) == -129)
-        #expect(__kk_bignum_toInt(box("9223372036854775808.9")) == 0)
-        #expect(__kk_bignum_toLong(box("9223372036854775808.9")) == Int.min)
-        #expect(__kk_bignum_toLong(box("18446744073709551617.9")) == 1)
-        #expect(__kk_bignum_toShort(box("32768.9")) == -32768)
-        #expect(__kk_bignum_toByte(box("-129.9")) == 127)
+        #expect(__kk_bignum_toLong(makeBigDecimal("-129.9")) == -129)
+        #expect(__kk_bignum_toInt(makeBigDecimal("9223372036854775808.9")) == 0)
+        #expect(__kk_bignum_toLong(makeBigDecimal("9223372036854775808.9")) == Int.min)
+        #expect(__kk_bignum_toLong(makeBigDecimal("18446744073709551617.9")) == 1)
+        #expect(__kk_bignum_toShort(makeBigDecimal("32768.9")) == -32768)
+        #expect(__kk_bignum_toByte(makeBigDecimal("-129.9")) == 127)
 
         // Exact narrowing results from stock Kotlin/JVM 2.4.20.
         let narrowing: [(String, Int, Int, Int, Int)] = [
@@ -486,7 +470,7 @@ struct RuntimeBigDecimalTests {
             ("42.00000000000000000000000000000000000000000000000000000000000000001", 42, 42, 42, 42),
         ]
         for (text, long, int, short, byte) in narrowing {
-            let raw = box(text)
+            let raw = makeBigDecimal(text)
             #expect(__kk_bignum_toLong(raw) == long)
             #expect(__kk_bignum_toInt(raw) == int)
             #expect(__kk_bignum_toShort(raw) == short)
@@ -516,7 +500,7 @@ struct RuntimeBigDecimalTests {
         let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
-        #expect(thrown == 0)
+        #expect(thrown == 0, "Expected \(text) to parse as BigDecimal")
         return raw
     }
 

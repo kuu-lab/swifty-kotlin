@@ -29,7 +29,7 @@ extension ControlFlowLowerer {
         instructions: inout [KIRInstruction]
     ) {
         if let runtimeCalleeOverride {
-            instructions.append(.call(callee: interner.intern(runtimeCalleeOverride), arguments: [receiverID], result: result, canThrow: false))
+            instructions.append(.call(callee: interner.intern(runtimeCalleeOverride), arguments: [receiverID], result: result, canThrow: true))
             return
         }
         let calleeName = resolvedLoopCallee(for: callBinding, sema: sema, interner: interner, fallback: fallback)
@@ -110,13 +110,27 @@ extension ControlFlowLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let iterableType = sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType
-        if isBuiltInIntRange(
+        let intRange = isBuiltInIntRange(
             iterableExpr: iterableExpr,
             iterableType: iterableType,
             ast: ast,
             sema: sema,
             interner: interner
-        ) {
+        )
+        let signedRange = !intRange && isBuiltInSignedRange(
+            iterableExpr: iterableExpr,
+            iterableType: iterableType,
+            ast: ast,
+            sema: sema,
+            interner: interner
+        )
+        let loopBinding = sema.bindings.loopIterationBinding(for: exprID)
+        // A real user/project iterator selected by Sema takes precedence over
+        // range-name-based induction. Bundled and bootstrap iterators retain
+        // their existing runtime representation and optimized path.
+        let ordinaryIterator = (intRange || signedRange)
+            && hasOrdinaryUserIterator(loopBinding, iterableType: iterableType, sema: sema)
+        if intRange && !ordinaryIterator {
             return lowerBuiltInIntRangeForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -130,13 +144,7 @@ extension ControlFlowLowerer {
                 instructions: &instructions
             )
         }
-        if isBuiltInSignedRange(
-            iterableExpr: iterableExpr,
-            iterableType: iterableType,
-            ast: ast,
-            sema: sema,
-            interner: interner
-        ) {
+        if signedRange && !ordinaryIterator {
             return lowerBuiltInSignedRangeForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -150,7 +158,7 @@ extension ControlFlowLowerer {
                 instructions: &instructions
             )
         }
-        if let loopBinding = sema.bindings.loopIterationBinding(for: exprID) {
+        if let loopBinding {
             return lowerCustomForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -402,6 +410,28 @@ extension ControlFlowLowerer {
         let unit = arena.appendExpr(.unit, type: sema.types.unitType)
         instructions.append(.constValue(result: unit, value: .unit))
         return unit
+    }
+
+    private func hasOrdinaryUserIterator(
+        _ binding: LoopIterationBinding?, iterableType: TypeID, sema: SemaModule
+    ) -> Bool {
+        guard let selected = binding?.iteratorCall?.chosenCallee,
+              let symbol = sema.symbols.symbol(selected),
+              let (_, receiver) = resolveClassTypeSymbol(sema.types.makeNonNullable(iterableType), sema: sema),
+              !sema.symbols.isSyntheticStubSymbol(selected),
+              !sema.symbols.isSyntheticStubSymbol(receiver.id),
+              CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: selected))
+        else { return false }
+
+        func isUserDeclaration(_ declaration: SemanticSymbol) -> Bool {
+            if declaration.flags.contains(.importedLibrary) {
+                return !sema.symbols.isImportedStdlibSymbol(declaration.id)
+            }
+            guard let file = sema.symbols.sourceFileID(for: declaration.id) ?? declaration.declSite?.start.file
+            else { return false }
+            return driver.ctx.sourceManager?.origin(of: file) == .user
+        }
+        return isUserDeclaration(receiver) && isUserDeclaration(symbol)
     }
 
     private func isBuiltInIntRange(
@@ -832,18 +862,8 @@ extension ControlFlowLowerer {
         interner: StringInterner
     ) -> Bool {
         let nonNullType = sema.types.makeNonNullable(type)
-        if sema.types.isSubtype(nonNullType, sema.types.stringType) {
+        if isCharSequenceLike(nonNullType, sema: sema) {
             return false
-        }
-        if let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol {
-            let charSequenceType = sema.types.make(.classType(ClassType(
-                classSymbol: charSequenceSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if sema.types.isSubtype(nonNullType, charSequenceType) {
-                return false
-            }
         }
         if ReceiverClassifier(sema: sema, interner: interner).isIterableInterfaceType(nonNullType) {
             return true
@@ -985,6 +1005,9 @@ extension ControlFlowLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        let usesListIterator = loopBinding.iteratorCall.map {
+            resolvedLoopCallee(for: $0, sema: sema, interner: interner, fallback: "iterator") == interner.intern("kk_list_iterator")
+        } ?? false
         let iteratorID: KIRExprID
         if let iteratorCall = loopBinding.iteratorCall {
             let iteratorTemp = arena.appendTemporary(type: loopBinding.iteratorType)
@@ -993,6 +1016,7 @@ extension ControlFlowLowerer {
                 fallback: "iterator",
                 receiverExpr: iterableExpr,
                 receiverID: iterableID,
+                runtimeCalleeOverride: usesListIterator ? "kk_iterable_iterator" : nil,
                 result: iteratorTemp,
                 sema: sema,
                 arena: arena,
@@ -1003,13 +1027,6 @@ extension ControlFlowLowerer {
         } else {
             iteratorID = iterableID
         }
-        let listIteratorFastPath = concreteListIteratorFastPath(
-            loopBinding: loopBinding,
-            iterableType: sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        )
-
         let continueLabel = driver.ctx.makeLoopLabel()
         let breakLabel = driver.ctx.makeLoopLabel()
         instructions.append(.label(continueLabel))
@@ -1020,7 +1037,7 @@ extension ControlFlowLowerer {
             fallback: "hasNext",
             receiverExpr: nil,
             receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.hasNext,
+            runtimeCalleeOverride: usesListIterator ? "kk_iterator_hasNext" : nil,
             result: hasNextID,
             sema: sema,
             arena: arena,
@@ -1031,7 +1048,7 @@ extension ControlFlowLowerer {
         instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
-        return (iteratorID, listIteratorFastPath?.next, continueLabel, breakLabel)
+        return (iteratorID, usesListIterator ? "kk_list_iterator_next" : nil, continueLabel, breakLabel)
     }
 
     private func lowerCustomForExpr(
@@ -1141,35 +1158,6 @@ extension ControlFlowLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-    }
-
-    /// Preserve the concrete List for-loop fast path after Collection.iterator
-    /// becomes source-backed. Collection/Iterable receivers must keep the
-    /// generic iterator ABI because their runtime box can be list- or set-backed.
-    private func concreteListIteratorFastPath(
-        loopBinding: LoopIterationBinding,
-        iterableType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> (hasNext: String, next: String)? {
-        guard let iteratorCall = loopBinding.iteratorCall,
-              interner.resolve(
-                  resolvedLoopCallee(
-                      for: iteratorCall,
-                      sema: sema,
-                      interner: interner,
-                      fallback: "iterator"
-                  )
-              ) == "kk_list_iterator",
-              MemberRuntimeDispatch.collectionReceiverKind(
-                  receiverType: iterableType,
-                  sema: sema,
-                  interner: interner
-              ) == .list
-        else {
-            return nil
-        }
-        return ("kk_list_iterator_hasNext", "kk_list_iterator_next")
     }
 
     func lowerForDestructuringExpr(

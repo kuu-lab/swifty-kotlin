@@ -17,4 +17,4 @@ operator fun <V> MutableMap<in String, in V>.setValue(
     thisRef: Any?,
     property: kotlin.reflect.KProperty<*>,
     value: V
-) = null!!
+): Unit = null!!

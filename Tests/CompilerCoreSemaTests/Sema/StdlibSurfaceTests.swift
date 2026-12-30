@@ -205,6 +205,7 @@ struct StdlibSemaSnapshotArchiveTests {
 
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20",
@@ -369,6 +370,24 @@ struct StdlibSurfaceSpecTests {
             expected.isSubset(of: actual),
             "Missing expected stdlib surface specs: \(expected.subtracting(actual))"
         )
+    }
+
+    @Test func testNonSequenceSurfaceSpecsCannotOverrideCollectionReturningClassification() {
+        let interner = StringInterner()
+        let names = KnownCompilerNames(interner: interner)
+        for spec in StdlibSurfaceSpec.collectionHOFMembers where spec.ownerKind != .sequence {
+            let surfaceCollectionReturning: Bool = switch spec.returnStrategy {
+            case .destinationArgument, .list, .set, .map, .sequence, .receiver:
+                true
+            case .any, .nullableAny, .receiverElement, .nullableReceiverElement,
+                 .unit, .boolean, .int, .double:
+                false
+            }
+            let name = interner.intern(spec.memberName)
+            let collectionReturning = names.collectionReturningMembers.contains(name)
+            #expect(surfaceCollectionReturning == collectionReturning,
+                    "Conflicting collection-returning classification for \(spec.ownerKind).\(spec.memberName)")
+        }
     }
 
     @Test func testSequenceShuffledSourceOverloadsPreserveLegacyABIContracts() throws {

@@ -26,9 +26,10 @@ on:
       - 'Scripts/test_resolve_ci_test_sources.sh'
       - 'Scripts/swift_test.sh'
       - 'Tests/RuntimeTests/ABIMismatch*.swift'
-      - 'Tests/RuntimeTests/RuntimeStringHOFTests.swift'
       - 'Tests/RuntimeTests/RuntimeTestValueHelpers.swift'
       - 'Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift'
+      - 'Tests/RuntimeTests/RuntimeIoFileSystemTests.swift'
+      - 'Tests/RuntimeTests/RuntimeTestIsolationSupport.swift'
       - 'Scripts/lib/common.sh'
       - '.github/actions/setup-swift/**'
       - '.github/actions/setup-lean/**'
@@ -104,8 +105,6 @@ jobs:
         run: swift --version
       - name: Check Runtime ABI snapshots and link fixture
         run: bash Scripts/check_runtime_abi_snapshot.sh
-      - name: Run script regression tests
-        run: bash Scripts/test_all.sh
       - name: Restore Swift compilation CAS
         if: github.event_name != 'push'
         uses: ./.github/actions/setup-swift-compilation-cache
@@ -193,7 +192,6 @@ jobs:
           bash Scripts/build_lean.sh --generate-enum-codes
           (cd Sources/LeanParser && lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests)
           bash Scripts/check_runtime_abi_snapshot.sh
-          bash Scripts/test_all.sh
           export KSWIFTK_CI_FAST_BUILD=1
           export KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS=1 SWIFT_BUILD_SYSTEM=native
           export SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=0

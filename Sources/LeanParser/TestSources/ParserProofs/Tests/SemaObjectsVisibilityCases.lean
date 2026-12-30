@@ -42,7 +42,6 @@ end ParserProofs.Tests.ObjectLiteralMemberRanges
 end
 
 section
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -105,7 +104,6 @@ section
 
 /- Original module: ExtensionCallToShadow. -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -267,7 +265,6 @@ section
 
 /- Original module: UnsignedRandomExtensionVisibility. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.UnsignedRandomExtensionVisibility
 

@@ -3295,7 +3295,81 @@ private fun caseInheritedToStringVtableSlot() {
     println(c.toString())
 }
 
+private class ErasedThrowingEquality(val failure: IllegalStateException) {
+    var calls = 0
+    override fun equals(other: Any?): Boolean {
+        calls++
+        throw failure
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun <T> erasedGenericEqual(a: T, b: T): Boolean = a == b
+private fun <T> erasedGenericUnequal(a: T, b: T): Boolean = a != b
+private fun erasedAnyEqual(a: Any?, b: Any?): Boolean = a == b
+private fun erasedAnyUnequal(a: Any?, b: Any?): Boolean = a != b
+
+private fun explicitAnyEquals(a: Any, b: Any?): Boolean = a.equals(b)
+private fun <T : Any> explicitGenericEquals(a: T, b: Any?): Boolean = a.equals(b)
+private fun explicitSafeEquals(a: Any?, b: Any?): Boolean? = a?.equals(b)
+private fun explicitIntPeer(a: Any): Boolean = a.equals(0)
+private fun explicitDoublePeer(a: Any): Boolean = a.equals(-0.0)
+
+private fun caseErasedStructuralEqualityThrows() {
+    val failure = IllegalStateException("original equals")
+    val a = ErasedThrowingEquality(failure)
+    val b = ErasedThrowingEquality(failure)
+    try { println(erasedGenericEqual(a, b)) }
+    catch (caught: IllegalStateException) { println("generic-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedGenericUnequal(a, b)) }
+    catch (caught: IllegalStateException) { println("generic-ne:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, b)) }
+    catch (caught: IllegalStateException) { println("erased-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyUnequal(a, b)) }
+    catch (caught: IllegalStateException) { println("erased-ne:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, a)) }
+    catch (caught: IllegalStateException) { println("same-object:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, null)) }
+    catch (caught: IllegalStateException) { println("variable-null:${caught === failure}:${a.calls}") }
+    val erasedA: Any? = a
+    val erasedB: Any? = b
+    try { println(erasedA == erasedB) }
+    catch (caught: IllegalStateException) { println("local-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedA != erasedB) }
+    catch (caught: IllegalStateException) { println("local-ne:${caught === failure}:${a.calls}") }
+    println(erasedA == null)
+    println(erasedA === erasedB)
+    println(erasedAnyEqual(null, a))
+    println(erasedAnyEqual(null, null))
+    println(erasedGenericEqual("a", "a"))
+    println(erasedGenericUnequal("a", "a"))
+    println(erasedAnyUnequal(1, 2))
+    try { println(explicitAnyEquals(a, b)) }
+    catch (caught: IllegalStateException) { println("explicit:${caught === failure}:${a.calls}") }
+    try { println(explicitGenericEquals(a, a)) }
+    catch (caught: IllegalStateException) { println("explicit-generic-self:${caught === failure}:${a.calls}") }
+    try { println(explicitSafeEquals(a, null)) }
+    catch (caught: IllegalStateException) { println("explicit-safe-null:${caught === failure}:${a.calls}") }
+    try { println(a.equals(b)) }
+    catch (caught: IllegalStateException) { println("explicit-concrete:${caught === failure}:${a.calls}") }
+    println(explicitSafeEquals(null, a))
+    println(explicitAnyEquals(1, 1L))
+    println(explicitAnyEquals(1L, 1))
+    println(explicitAnyEquals(0, false))
+    println(explicitAnyEquals(-0.0, 0.0))
+    println(explicitAnyEquals(-0.0f, 0.0f))
+    println(explicitAnyEquals(Double.NaN, Double.NaN))
+    println(explicitAnyEquals(Float.NaN, Float.NaN))
+    println(explicitIntPeer(0))
+    println(explicitIntPeer(false))
+    println(explicitDoublePeer(-0.0))
+    println(explicitDoublePeer(0.0))
+    println(b.calls)
+}
+
 fun main() {
+    println("[erased_structural_equality_throws]")
+    caseErasedStructuralEqualityThrows()
     println("[inherited_to_string_virtual_call]")
     caseInheritedToStringVirtualCall()
     println("[inherited_to_string_vtable_slot]")

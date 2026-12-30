@@ -298,6 +298,7 @@ def acceptsProbedArgument (tag : UInt8) (first second : UInt64) : Bool :=
     | 7 => .unsignedIntegerLiteral first.toNat (integerParameter second)
     | _ => .incompatible)
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 @[export kswiftk_lean_function_callable_shape_accepts]
 def acceptsFromSwift (context : USize) (site : UInt8)
     (hasReceiver nonNull hasTypeArguments hasLabels hasSpread : Bool)
@@ -475,6 +476,7 @@ decreasing_by exact extendPairPathDecreases path lhs rhs cycle
 def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   typesMatchOnPath emptyPairPath ctx wildcards lhs rhs
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   typesMatch context wildcards lhs rhs
@@ -493,6 +495,7 @@ def tierCode : Tier → UInt8
 @[extern "kswiftk_lean_nominal_invoke_read_tier"]
 opaque readTier (context : USize) (tier : UInt8) : IO UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
 @[export kswiftk_lean_nominal_invoke_select_tier]
 def selectTier (context : USize) : IO UInt64 := do
   let selected ← select fun tier => do

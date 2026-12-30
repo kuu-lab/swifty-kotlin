@@ -6,6 +6,12 @@ struct MemberDeclarations {
     let nestedObjects: [DeclID]
 }
 
+private enum LinkedPlaceholderClaim {
+    case legacy
+    case invalid
+    case exact(link: String, parameters: [TypeID], result: TypeID, names: [InternedString])
+}
+
 struct OwnerContext {
     let fqName: [InternedString]
     let symbol: SymbolID
@@ -213,7 +219,24 @@ extension DataFlowSemaPhase {
                 expectedVisibility: visibility(from: funDecl.modifiers),
                 sourceFileID: sourceFileID,
                 sourceManager: sourceManager,
-                symbols: symbols
+                symbols: symbols,
+                exactLinkedShape: {
+                    guard sourceManager.origin(of: sourceFileID) == .bundledStdlib,
+                          sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
+                          let shape = BundledLinkedConcreteMemberSignature(declaration: declID, ownerFQName: ownerFQName, ast: ast)
+                    else { return .legacy }
+                    func resolve(_ ref: TypeRefID?) -> TypeID? {
+                        resolveTypeRef(ref, ast: ast, symbols: symbols, types: types,
+                            interner: interner, sourceManager: sourceManager,
+                            localTypeParameters: classLocalTypeParameters, relativeOwnerFQName: ownerFQName,
+                            currentPackageFQName: sourcePackageFQName, imports: sourceImports)
+                    }
+                    let parameters = funDecl.valueParams.compactMap { resolve($0.type) }
+                    guard parameters.count == shape.parameters.count,
+                          !parameters.contains(types.errorType), let result = resolve(funDecl.returnType),
+                          result != types.errorType else { return .invalid }
+                    return .exact(link: shape.link, parameters: parameters, result: result, names: shape.parameters.map(\.name))
+                }
             ) {
                 memberSymbol = existingSyntheticFunction
                 symbols.removeFlags(.synthetic, for: memberSymbol)
@@ -347,7 +370,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 explicit
             } else {
@@ -405,7 +429,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             )
             symbols.setFunctionSignature(
                 FunctionSignature(
@@ -653,7 +678,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) ?? types.nullableAnyType
             if propertyDecl.isSynthesizedPrimaryConstructorProperty,
                let constructor = symbols.lookupAll(fqName: ownerFQName + [interner.intern("<init>")])
@@ -702,6 +728,13 @@ extension DataFlowSemaPhase {
                 fallbackType: types.anyType
             )
 
+            if isStorageFreeLinkedReadOnlyMember(
+                propertyDecl, owner: symbols.symbol(ownerSymbol), symbol: memberSymbol,
+                symbols: symbols, sourceFileID: sourceFileID, sourceManager: sourceManager
+            ) {
+                symbols.insertFlags(.sourceStorageFreeExternalGetter, for: memberSymbol)
+            }
+
             let linkedAccessors = linkedExternalMutableMemberAccessors(
                 propertyDecl, owner: symbols.symbol(ownerSymbol),
                 classTypeParameterSymbols: classTypeParameterSymbols, propertyType: resolvedType,
@@ -722,7 +755,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 symbols.insertFlags(.memberExtension, for: memberSymbol)
                 symbols.setExtensionPropertyReceiverType(receiverType, for: memberSymbol)
@@ -834,9 +868,20 @@ extension DataFlowSemaPhase {
                 && propertyDecl.initializer == nil
                 && !hasExplicitBackingField
                 && !getterUsesBackingField
+            // A fully custom mutable member with no field use is also
+            // computed storage-free. Keep a field for default accessors,
+            // explicit storage, and either accessor's references to `field`.
+            let isComputedMutable = propertyDecl.isVar
+                && propertyDecl.receiverType == nil
+                && propertyDecl.initializer == nil
+                && !hasExplicitBackingField
+                && declarationPositionValidator.accessorHasBody(propertyDecl.getter)
+                && declarationPositionValidator.accessorHasBody(propertyDecl.setter)
+                && !getterUsesBackingField
+                && !declarationPositionValidator.accessorUsesBackingField(propertyDecl.setter)
             let needsBackingField = !isAbstractProperty && !isInterfaceOwner && (
                 hasExplicitBackingField
-                || (!isGetterOnlyComputed
+                || (!isGetterOnlyComputed && !isComputedMutable
                     && (propertyDecl.getter != nil || propertyDecl.setter != nil))
             )
             if needsBackingField, propertyDecl.delegateExpression == nil {
@@ -1689,25 +1734,39 @@ extension DataFlowSemaPhase {
         expectedVisibility: Visibility,
         sourceFileID: FileID,
         sourceManager: SourceManager,
-        symbols: SymbolTable
+        symbols: SymbolTable,
+        exactLinkedShape: () -> LinkedPlaceholderClaim
     ) -> SymbolID? {
-        let isBundledSource = sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true
-        guard isBundledSource else {
-            return nil
-        }
-
-        return symbols.lookupAll(fqName: fqName).first { symbolID in
+        guard sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true else { return nil }
+        let siblings = symbols.lookupAll(fqName: fqName).filter { symbolID in
             guard let symbol = symbols.symbol(symbolID),
-                  symbol.kind == .function,
-                  symbol.flags.contains(.synthetic),
-                  symbol.visibility == expectedVisibility,
+                  symbol.kind == .function, symbol.visibility == expectedVisibility,
                   symbols.parentSymbol(for: symbolID) == ownerSymbol,
-                  let signature = symbols.functionSignature(for: symbolID),
-                  signature.parameterTypes.count == valueParamCount
-            else {
-                return false
+                  let signature = symbols.functionSignature(for: symbolID)
+            else { return false }
+            return signature.parameterTypes.count == valueParamCount
+        }
+        let placeholders = siblings.filter { symbols.symbol($0)?.flags.contains(.synthetic) == true }
+        // A same-arity sibling may already have been claimed by a prior source
+        // declaration. Count the complete family, not just remaining stubs.
+        guard siblings.count > 1, !placeholders.isEmpty else { return placeholders.first }
+        switch exactLinkedShape() {
+        case .legacy:
+            return placeholders.first
+        case .invalid:
+            return nil
+        case let .exact(link, parameters, result, names):
+            let matches = placeholders.filter { id in
+                guard let signature = symbols.functionSignature(for: id) else { return false }
+                return symbols.externalLinkName(for: id) == link
+                    && signature.parameterTypes == parameters && signature.returnType == result
+                    && signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
+                    && signature.contextParameterTypes.isEmpty && !signature.isSuspend
+                    && !signature.valueParameterHasDefaultValues.contains(true)
+                    && !signature.valueParameterIsVararg.contains(true)
+                    && signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name } == names
             }
-            return true
+            return matches.count == 1 ? matches.first : nil
         }
     }
 

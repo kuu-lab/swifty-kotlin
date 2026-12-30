@@ -1,3 +1,4 @@
+import RuntimeABI
 
 extension CoroutineLoweringPass {
     func rewriteFlowInstructions(

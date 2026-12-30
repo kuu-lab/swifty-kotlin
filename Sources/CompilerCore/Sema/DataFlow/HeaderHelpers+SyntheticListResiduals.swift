@@ -9,10 +9,11 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty) -> SymbolID {
         let listName = interner.intern("List")
         let listFQName = kotlinCollectionsPkg + [listName]
-        // lookupNominal: `kotlin.collections.List` also names the bundled
-        // `List(size, init)` factory; the factory must never receive nominal
-        // decoration or own the List member shells (KUU-3246).
-        let listInterfaceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: listFQName) {
+        // The factory-only artifact can expose List without its interface.
+        // Require the actual interface, not lookupNominal's callable fallback.
+        let listInterfaceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: listFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -26,11 +27,9 @@ extension DataFlowSemaPhase {
         }
 
         let listTypeParamSymbol = types.nominalTypeParameterSymbols(for: listInterfaceSymbol).first
-            ?? ensureSyntheticTypeParameterSymbol(
-                named: "E",
-                in: listFQName,
-                symbols: symbols,
-                interner: interner
+            ?? defineSyntheticInterfaceTypeParameter(
+                named: "E", owner: listInterfaceSymbol, ownerFQName: listFQName,
+                symbols: symbols, interner: interner
             )
         let listTypeParamType = types.make(.typeParam(TypeParamType(
             symbol: listTypeParamSymbol,
@@ -73,18 +72,16 @@ extension DataFlowSemaPhase {
             listFQName: listFQName,
             listInterfaceSymbol: listInterfaceSymbol,
             listTypeParamSymbol: listTypeParamSymbol,
-            listTypeParamType: listTypeParamType
+            listTypeParamType: listTypeParamType,
+            bundledIndex: bundledIndex
         )
         return listInterfaceSymbol
     }
 
     /// Register the `size`/`iterator` residual members on `kotlin.collections.List`.
-    /// Unlike `get`, these must NOT be skipped when bundled source declares them:
-    /// the source declarations claim the synthetic symbols (keeping the runtime
-    /// link names) the same way `Collection.size`/`Collection.iterator` do —
-    /// `@KsSymbolName` cannot attach a link to a property, and an unlinked
-    /// source-declared `iterator` would route through virtual itable dispatch
-    /// that built-in runtime list boxes never register for (BUG-166).
+    /// Checked source-linked declarations own their signatures and ABI.
+    /// Keep residuals when the corresponding checked source declaration is
+    /// absent or its migration is not yet complete.
     private func registerListSizeAndIterator(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -93,7 +90,8 @@ extension DataFlowSemaPhase {
         listFQName: [InternedString],
         listInterfaceSymbol: SymbolID,
         listTypeParamSymbol: SymbolID,
-        listTypeParamType: TypeID
+        listTypeParamType: TypeID,
+        bundledIndex: BundledDeclarationIndex
     ) {
         // Registered inline because size is a .property, not a function.
         // The link is the Collection-level bridge, not __kk_list_size:
@@ -105,7 +103,10 @@ extension DataFlowSemaPhase {
         // Kotlin-defined implementations via runtimeSourceCollectionSize.
         let sizeName = interner.intern("size")
         let sizeFQName = listFQName + [sizeName]
-        if symbols.lookup(fqName: sizeFQName) == nil {
+        if symbols.lookup(fqName: sizeFQName) == nil,
+           !bundledIndex.containsSourceLinkedMemberProperty(
+               owner: listFQName, name: sizeName, link: "__kk_list_size_checked"
+           ) {
             let sizeSymbol = symbols.define(
                 kind: .property,
                 name: sizeName,
@@ -123,7 +124,7 @@ extension DataFlowSemaPhase {
         let iteratorName = interner.intern("iterator")
         let iteratorMemberFQName = listFQName + [iteratorName]
         if symbols.lookup(fqName: iteratorMemberFQName) == nil,
-           let iteratorSymbol = symbols.lookup(fqName: iteratorFQName)
+           let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols)
         {
             let iteratorReturnType = types.make(.classType(ClassType(
                 classSymbol: iteratorSymbol,
@@ -213,24 +214,13 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let abstractListName = interner.intern("AbstractList")
         let abstractListFQName = kotlinCollectionsPkg + [abstractListName]
-        let abstractListSymbol: SymbolID = if let existing = symbols.lookup(fqName: abstractListFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .class,
-                name: abstractListName,
-                fqName: abstractListFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .abstractType]
-            )
-        }
+        let abstractListSymbol = ensureSyntheticAbstractCollectionClass(
+            name: abstractListName, fqName: abstractListFQName, symbols: symbols
+        )
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
-            in: abstractListFQName,
-            symbols: symbols,
-            interner: interner
+        let typeParamSymbol = ensureSyntheticAbstractCollectionTypeParameter(
+            owner: abstractListSymbol, fqName: abstractListFQName,
+            symbols: symbols, types: types, interner: interner
         )
         let typeParamType = types.make(.typeParam(TypeParamType(
             symbol: typeParamSymbol,

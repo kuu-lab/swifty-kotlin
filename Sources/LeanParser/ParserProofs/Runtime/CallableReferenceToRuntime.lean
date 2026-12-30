@@ -301,16 +301,16 @@ namespace ParserProofs.Runtime.CallableReferenceTargetFFI
 open ParserProofs.CallableReferenceTarget
 
 @[extern "kswiftk_lean_callable_reference_read_candidate"]
-private opaque readCandidate (context index : USize) : UInt32
+opaque readCandidate (context index : USize) : UInt32
 
 @[extern "kswiftk_lean_callable_reference_expected_context"]
-private opaque expectedContextCode (context : USize) : IO UInt8
+opaque expectedContextCode (context : USize) : IO UInt8
 
 @[extern "kswiftk_lean_callable_reference_probe_binding"]
-private opaque bindingCode (context : USize) (probe : UInt8) (candidate : UInt32) : IO UInt8
+opaque bindingCode (context : USize) (probe : UInt8) (candidate : UInt32) : IO UInt8
 
 @[extern "kswiftk_lean_callable_reference_allows_unmatched"]
-private opaque allowsUnmatched (context : USize) (candidate : UInt32) : IO Bool
+opaque allowsUnmatched (context : USize) (candidate : UInt32) : IO Bool
 
 private def expectedContext (context : USize) : IO ExpectedContext := do
   return match ← expectedContextCode context with
@@ -332,6 +332,7 @@ private def bindingFor (context : USize) (probe : Probe) (candidate : Nat) : IO 
   | 4 => some ⟨true, true⟩
   | _ => none
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.CallableReferenceTargetFFI.compute ParserProofs.Runtime.CallableReferenceTargetFFI.readCandidate ParserProofs.Runtime.CallableReferenceTargetFFI.expectedContextCode ParserProofs.Runtime.CallableReferenceTargetFFI.bindingCode ParserProofs.Runtime.CallableReferenceTargetFFI.allowsUnmatched
 @[export kswiftk_lean_callable_reference_target_compute]
 def compute (context count : USize) : IO UInt64 := do
   let candidates := (List.range count.toNat).map fun index =>

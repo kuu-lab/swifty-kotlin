@@ -86,6 +86,7 @@ open ParserProofs.JVMContextResolution
 @[extern "kswiftk_lean_jvm_context_probe"]
 opaque probe (context : USize) (kind : UInt8) (index : USize) : IO UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.JVMContextResolutionFFI.compute ParserProofs.Runtime.JVMContextResolutionFFI.probe
 @[export kswiftk_lean_jvm_context_resolution_compute]
 def compute (context : USize) (hasBoundSymbol : UInt8) (scopeCount implicitCount : USize) : IO UInt64 := do
   let compatible (query : Query) : IO Bool := do
@@ -208,6 +209,7 @@ private def parameterAt (values : Array UInt64) (index : Nat) : ParserProofs.JVM
     typeIsTypeParam := bit flags 2
     hasDefault := bit flags 3
     defaultIsLambdaLiteral := bit flags 4
+    isVararg := bit flags 5
   }
 
 private def expressionKind (value : Nat) : ParserProofs.JVMInlineArgumentPlan.ExpressionKind :=
@@ -229,10 +231,12 @@ private def explicitActionCode : ParserProofs.JVMInlineArgumentPlan.ExplicitActi
   | .inlineLiteral => 1
   | .forwardedInlineLambda => 2
   | .ordinaryValue => 3
+  | .varargValue => 4
 
 private def defaultActionCode : ParserProofs.JVMInlineArgumentPlan.DefaultAction → UInt64
   | .inlineLiteral => 1
   | .ordinaryValue => 2
+  | .emptyVararg => 3
 
 private def errorCode : ParserProofs.JVMInlineArgumentPlan.PlanError → UInt64
   | .invalidArgumentMapping => 1

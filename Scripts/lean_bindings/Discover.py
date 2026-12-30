@@ -84,10 +84,15 @@ def discover(runtime_dir: Path):
         for line in lines:
             if not line.startswith(DIRECTIVE):
                 continue
-            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=2)
+            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=6)
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
-            if abi not in ("word", "scalar", "borrowedTokenScan") or len(fields) > 2:
+            callbacks = fields[2:]
+            if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
+                counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}[abi]
+                if len(callbacks) not in counts or not FUNCTION.fullmatch(fn) or not all(FUNCTION.fullmatch(callback) for callback in callbacks):
+                    raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
+            elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             if not fn:
                 if namespace not in lines:
@@ -102,7 +107,7 @@ def discover(runtime_dir: Path):
             if operation in first_occurrence:
                 raise ValueError(f"Duplicate -- @describe {abi} {fn} in {file}; first declared in {first_occurrence[operation]}")
             first_occurrence[operation] = file
-            describes.append(f"#describe {abi} {fn}")
+            describes.append(f"#describe {abi} {fn}" + (" " + " ".join(callbacks) if callbacks else ""))
             has_describe = True
         if has_describe:
             modules.append(f"ParserProofs.Runtime.{module}")

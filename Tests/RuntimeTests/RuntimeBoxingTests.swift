@@ -257,6 +257,33 @@ struct RuntimeBoxingTests {
     }
 
     @Test
+    func ordinaryUnboxPreservesExactTypedPayloadsAndMismatches() {
+        let float = Float(bitPattern: 0x7FC0_0001)
+        let double = Double(bitPattern: 0x7FF8_0000_0000_0001)
+        let floatBits = Int(float.bitPattern)
+        let doubleBits = Int(bitPattern: UInt(double.bitPattern))
+        let mismatched = [registerRuntimeObject(RuntimeStringBox("not a primitive")),
+                          kk_box_bool(1)]
+        let rows: [(unbox: (Int) -> Int, tagged: Int, untagged: Int, expected: Int)] = [
+            (kk_unbox_long, kk_box_long_nonnull(Int.min), registerRuntimeObject(RuntimeLongBox(Int.min)), Int.min),
+            (kk_unbox_ulong, kk_box_ulong_nonnull(-1), registerRuntimeObject(RuntimeULongBox(-1)), -1),
+            (kk_unbox_float, kk_box_float(floatBits), registerRuntimeObject(RuntimeFloatBox(float)), floatBits),
+            (kk_unbox_double, kk_box_double_nonnull(doubleBits), registerRuntimeObject(RuntimeDoubleBox(double)), doubleBits),
+            (kk_unbox_char, kk_box_char(0xD800), registerRuntimeObject(RuntimeCharBox(0xD800)), 0xD800),
+        ]
+        for row in rows {
+            #expect(runtimePrimitiveBoxBasePointer(from: row.tagged) != nil)
+            #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: row.tagged)))
+            #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: row.untagged)))
+            #expect(row.unbox(row.tagged) == row.expected)
+            #expect(row.unbox(row.untagged) == row.expected)
+            for raw in [0, 17, -17, runtimeNullSentinelInt] + mismatched {
+                #expect(row.unbox(raw) == raw)
+            }
+        }
+    }
+
+    @Test
     func testMultipleBoxedIntsAreIndependent() {
         let boxed1 = kk_box_int(10)
         let boxed2 = kk_box_int(20)
@@ -290,6 +317,46 @@ struct RuntimeBoxingTests {
         #expect(kk_unbox_double_static(doubleBox) == doubleBits)
         #expect(kk_unbox_bool_static(boolBox) == 1)
         #expect(kk_unbox_char_static(charBox) == 0x1F600)
+    }
+
+    @Test
+    func staticUnboxExportsMatchOrdinaryRegisteredAndRawInputs() {
+        let floatBits = Int(Float(-0.0).bitPattern)
+        let doubleBits = Int(bitPattern: UInt(Double(-0.0).bitPattern))
+        let cases: [(plain: (Int) -> Int, specialized: (Int) -> Int,
+                     tagged: Int, untagged: Int, expected: Int, raw: Int, rawExpected: Int)] = [
+            (kk_unbox_int, kk_unbox_int_static, kk_box_int_static(-9),
+             registerRuntimeObject(RuntimeIntBox(-9)), -9, 17, 17),
+            (kk_unbox_bool, kk_unbox_bool_static, kk_box_bool_static(0),
+             registerRuntimeObject(RuntimeBoolBox(false)), 0, 17, 1),
+            (kk_unbox_long, kk_unbox_long_static, kk_box_long_nonnull_static(Int.min),
+             registerRuntimeObject(RuntimeLongBox(Int.min)), Int.min, -17, -17),
+            (kk_unbox_ulong, kk_unbox_ulong_static, kk_box_ulong_nonnull_static(Int.min),
+             registerRuntimeObject(RuntimeULongBox(Int.min)), Int.min, -1, -1),
+            (kk_unbox_float, kk_unbox_float_static, kk_box_float_static(floatBits),
+             registerRuntimeObject(RuntimeFloatBox(-0.0)), floatBits, floatBits, floatBits),
+            (kk_unbox_double, kk_unbox_double_static, kk_box_double_nonnull_static(doubleBits),
+             registerRuntimeObject(RuntimeDoubleBox(-0.0)), doubleBits, doubleBits, doubleBits),
+            (kk_unbox_double_nonnull, kk_unbox_double_nonnull_static, kk_box_double_nonnull_static(doubleBits),
+             registerRuntimeObject(RuntimeDoubleBox(-0.0)), doubleBits, doubleBits, doubleBits),
+            (kk_unbox_char, kk_unbox_char_static, kk_box_char_static(90),
+             registerRuntimeObject(RuntimeCharBox(90)), 90, 65, 65),
+        ]
+        for row in cases {
+            #expect(runtimePrimitiveBoxBasePointer(from: row.tagged) != nil)
+            #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: row.tagged)))
+            #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: row.untagged)))
+            for boxed in [row.tagged, row.untagged] {
+                #expect(row.plain(boxed) == row.expected)
+                #expect(row.specialized(boxed) == row.expected)
+            }
+            #expect(row.plain(row.raw) == row.rawExpected)
+            #expect(row.specialized(row.raw) == row.rawExpected)
+            #expect(row.plain(0) == 0)
+            #expect(row.specialized(0) == 0)
+            #expect(row.plain(runtimeNullSentinelInt) == runtimeNullSentinelInt)
+            #expect(row.specialized(runtimeNullSentinelInt) == runtimeNullSentinelInt)
+        }
     }
 
     @Test

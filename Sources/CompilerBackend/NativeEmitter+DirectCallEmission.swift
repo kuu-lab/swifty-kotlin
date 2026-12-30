@@ -351,6 +351,13 @@ extension NativeEmitter.FunctionEmissionContext {
 
         let calleeName = interner.resolve(callee)
         let hasValidSymbol = symbol.map { $0 != .invalid } == true
+        let calleeIsRuntimeName = calleeName.hasPrefix("kk_")
+            || calleeName.hasPrefix("__kk_")
+        // Do not let builtin emission preempt an exact selected source body.
+        let isSelectedOrdinaryRuntimeSpelling = calleeIsRuntimeName && symbol.map { selected in
+            internalFunctions.contains(selected)
+                && symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(selected, named: callee) == true
+        } == true
         // Reified enum intrinsics survive only in unspecialized template
         // bodies. Their serialized KIR is expanded by consumers, while
         // the native fallback must not reference a bodyless stdlib stub.
@@ -405,7 +412,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
 
-        if !isResolvedBareLength, emitBuiltinCall(
+        if !isResolvedBareLength, !isSelectedOrdinaryRuntimeSpelling, emitBuiltinCall(
             calleeName: externalCalleeName,
             argumentValues: argumentValues,
             argumentTypes: argumentTypes,
@@ -488,8 +495,6 @@ extension NativeEmitter.FunctionEmissionContext {
             || calleeName == "__kk_sequence_builder_yieldAll"
             || calleeName == "__kk_sequence_builder_yieldAll_checked"
         // Lowering may retarget a call to a runtime bridge while retaining the source symbol for inline bookkeeping. Binding that symbol would call the source body with the bridge's argument shape.
-        let calleeIsRuntimeName = calleeName.hasPrefix("kk_")
-            || calleeName.hasPrefix("__kk_")
         let calleeLookupKey = NativeEmitter.FunctionLookupKey(
             name: calleeName,
             parameterCount: argumentValues.count

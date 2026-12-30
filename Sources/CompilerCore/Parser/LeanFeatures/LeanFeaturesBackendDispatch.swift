@@ -149,19 +149,13 @@ package enum LeanJVMRawClassfile {
         package let stackMap: Range<Int>?
     }
 
-    private typealias MatchName = @convention(c) (UnsafeMutableRawPointer, UInt16) -> UInt8
-    private typealias EmitRow = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int, Int) -> Void
-    private typealias RawScanner = @convention(c) (
-        UnsafePointer<UInt8>?, Int, Int, UnsafeMutableRawPointer, MatchName, EmitRow, UnsafeMutablePointer<Int>
-    ) -> UInt64
-
     private struct RawScanCallbacks {
         let matchesName: (Int) -> Bool
         let emitRow: (Int, Int, Int, Int) -> Void
     }
 
-    private static let rawMethodScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
-    private static let rawCodeScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
+    private static let rawMethodScanner = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolveFeatureSymbol, kind: .method)
+    private static let rawCodeScanner = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolveFeatureSymbol, kind: .code)
 
     package static func scanJVMRawMethod(
         _ bytes: [UInt8], at start: Int, codeNameIndices: Set<Int>
@@ -199,7 +193,7 @@ package enum LeanJVMRawClassfile {
     }
 
     private static func scanJVMRawLayout(
-        _ scanner: RawScanner?,
+        _ scanner: JVMRawBorrowedByteEventScan?,
         _ bytes: [UInt8],
         start: Int,
         end: Int,
@@ -213,7 +207,7 @@ package enum LeanJVMRawClassfile {
         let status = bytes.withUnsafeBufferPointer { input in
             words.withUnsafeMutableBufferPointer { output in
                 withUnsafeMutablePointer(to: &callbacks) { state in
-                    scan(
+                    scan.call(
                         input.baseAddress, start, end, state,
                         { state, name in
                             state.assumingMemoryBound(to: RawScanCallbacks.self).pointee.matchesName(Int(name)) ? 1 : 0
@@ -1261,14 +1255,8 @@ extension LeanParser {
         fileprivate(set) var classifiers: [TypeID] = []
     }
 
-    private typealias ComponentQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias EmitComponent = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias PlanArrayComponent = @convention(c) (
-        UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
-    ) -> Int32
-
-    private static let arrayComponentPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
+    private static let arrayComponentPlanEntry = RuntimeArrayComponentBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
     private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
         resolve: resolveFeatureSymbol
@@ -1277,7 +1265,22 @@ extension LeanParser {
     private struct ArrayComponentIO {
         let sema: SemaModule
         let interner: StringInterner
+        let declaredCallableSignature: FunctionSignature?
         var plan = RuntimeArrayComponentPlan()
+
+        private func firstBound(of symbol: SymbolID) -> TypeID? {
+            // Imported callable type-parameter IDs are producer-local encoded
+            // indices. Use the selected declaration's own bound row rather than
+            // populating a compilation-wide table with those IDs.
+            if let signature = declaredCallableSignature,
+               let index = signature.typeParameterSymbols.firstIndex(of: symbol),
+               index >= signature.classTypeParameterCount,
+               signature.typeParameterUpperBoundsList.indices.contains(index)
+            {
+                return signature.typeParameterUpperBoundsList[index].first
+            }
+            return sema.symbols.typeParameterUpperBound(for: symbol)
+        }
 
         func query(_ operation: UInt8, _ id: UInt32) -> UInt64 {
             let rawID = Int32(bitPattern: id)
@@ -1292,8 +1295,8 @@ extension LeanParser {
             case 2:
                 return sema.symbols.symbol(symbol)?.flags.contains(.reifiedTypeParameter) == true ? 1 : 0
             case 3:
-                guard let firstBound = sema.symbols.typeParameterUpperBound(for: symbol) else { return 0 }
-                return (1 << 32) | UInt64(UInt32(bitPattern: firstBound.rawValue))
+                guard let bound = firstBound(of: symbol) else { return 0 }
+                return (1 << 32) | UInt64(UInt32(bitPattern: bound.rawValue))
             case 4:
                 return LeanParser.encodeArrayProjection(referenceArrayComponentProjection(type, sema: sema, interner: interner))
             default:
@@ -1322,14 +1325,17 @@ extension LeanParser {
     }
 
     static func runtimeArrayComponentPlan(
-        for type: TypeID, useReifiedToken: Bool, sema: SemaModule, interner: StringInterner
+        for type: TypeID, useReifiedToken: Bool,
+        declaredCallableSignature: FunctionSignature? = nil, sema: SemaModule, interner: StringInterner
     ) -> RuntimeArrayComponentPlan {
         guard let compute = arrayComponentPlanEntry else {
             preconditionFailure("Lean array component planning is unavailable")
         }
-        var io = ArrayComponentIO(sema: sema, interner: interner)
+        var io = ArrayComponentIO(
+            sema: sema, interner: interner, declaredCallableSignature: declaredCallableSignature
+        )
         let success = withUnsafeMutablePointer(to: &io) { context in
-            compute(
+            compute.call(
                 UnsafeMutableRawPointer(context), UInt32(bitPattern: type.rawValue),
                 UInt32(bitPattern: sema.types.anyType.rawValue), useReifiedToken ? 1 : 0,
                 { context, operation, id in

@@ -5,14 +5,8 @@ import Foundation
 extension LeanParser {
     typealias ComponentExtensionFacts = (isFunction: Bool, isOperator: Bool, receiverMatches: Bool)
 
-    private typealias LoadComponentFallback = @convention(c) (UnsafeMutableRawPointer) -> Int
-    private typealias ReadComponentCandidate = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias SelectComponentExtension = @convention(c) (
-        UnsafeMutableRawPointer, Int, LoadComponentFallback, ReadComponentCandidate
-    ) -> UInt64
-
-    private static let componentExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_select_component_extension", as: SelectComponentExtension.self
+    private static let componentExtensionEntry = ComponentExtensionBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ComponentExtensionInput {
@@ -29,7 +23,7 @@ extension LeanParser {
         let select = requireLeanResult(componentExtensionEntry)
         var input = ComponentExtensionInput(candidates: scoped, fallback: fallback, facts: facts)
         let selected = withUnsafeMutablePointer(to: &input) { pointer in
-            select(
+            select.call(
                 UnsafeMutableRawPointer(pointer), scoped.count,
                 { context in
                     let input = context.assumingMemoryBound(to: ComponentExtensionInput.self)
@@ -155,12 +149,8 @@ extension LeanParser {
         case applicable = 2
     }
 
-    private typealias ReadNominalInvokeTier =
-        @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
-    private typealias SelectNominalInvokeTier =
-        @convention(c) (UnsafeRawPointer, ReadNominalInvokeTier) -> UInt64
-    private static let selectNominalInvokeTierEntry = featureSymbol(
-        "kswiftk_lean_parser_nominal_invoke_select_tier", as: SelectNominalInvokeTier.self
+    private static let selectNominalInvokeTierEntry = NominalInvokeBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
     private static let nominalInvokeLambdaMatchEntry = NominalInvokeApplicabilityFFIScalar(
         resolve: resolveFeatureSymbol
@@ -172,7 +162,7 @@ extension LeanParser {
         let entry = requireLeanResult(selectNominalInvokeTierEntry)
         let selected = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { context in
-                entry(context) { context, tier in
+                entry.call(context) { context, tier in
                     let read = context.assumingMemoryBound(
                         to: ((NominalInvokeTier) -> NominalInvokeTierStatus).self
                     ).pointee

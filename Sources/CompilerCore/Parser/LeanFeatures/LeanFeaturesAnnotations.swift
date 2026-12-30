@@ -1,14 +1,8 @@
 import Foundation
 
 extension LeanParser {
-    private typealias ReadAnnotationNode = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadAnnotationArgument = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt32
-    private typealias CheckAnnotationConstant = @convention(c) (
-        UInt32, UnsafeRawPointer, ReadAnnotationNode, ReadAnnotationArgument
-    ) -> UInt64
-
-    private static let annotationConstantEntry = featureSymbol(
-        "kswiftk_lean_parser_annotation_constant", as: CheckAnnotationConstant.self
+    private static let annotationConstantEntry = AnnotationConstantBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private struct AnnotationConstantInput {
@@ -41,7 +35,7 @@ extension LeanParser {
         kind?.annotationNodeSymbolKindCode ?? AnnotationNodeSymbolKindCode.other.rawValue
     }
 
-    private static let readAnnotationNode: ReadAnnotationNode = { state, rawID in
+    private static let readAnnotationNode: AnnotationConstantBorrowedMultiQueryScan.Query0 = { state, rawID in
         let input = state.assumingMemoryBound(to: AnnotationConstantInput.self).pointee
         let id = ExprID(rawValue: Int32(bitPattern: rawID))
         guard let expression = input.ctx.ast.arena.expr(id) else { return AnnotationNodeShape.invalid.rawValue }
@@ -87,7 +81,7 @@ extension LeanParser {
         }
     }
 
-    private static let readAnnotationArgument: ReadAnnotationArgument = { state, rawID, index in
+    private static let readAnnotationArgument: AnnotationConstantBorrowedMultiQueryScan.Query1 = { state, rawID, index in
         let input = state.assumingMemoryBound(to: AnnotationConstantInput.self).pointee
         let id = ExprID(rawValue: Int32(bitPattern: rawID))
         switch input.ctx.ast.arena.expr(id) {
@@ -107,7 +101,7 @@ extension LeanParser {
         guard let check = annotationConstantEntry else { return nil }
         let input = AnnotationConstantInput(ctx: ctx, names: KnownCompilerNames(interner: ctx.interner), folds: folds)
         let result = withUnsafePointer(to: input) {
-            check(UInt32(bitPattern: root.rawValue), UnsafeRawPointer($0), readAnnotationNode, readAnnotationArgument)
+            check.call(UInt32(bitPattern: root.rawValue), UnsafeRawPointer($0), readAnnotationNode, readAnnotationArgument)
         }
         switch result {
         case 0: return false
@@ -259,12 +253,12 @@ extension LeanParser {
 extension LeanParser {
     /// Runs the Lean delimiter-stripping plan over the literal's UTF-8 bytes.
     /// Returns `(start, stop, isRaw)` byte offsets into the input, or nil when
-    /// the literal is malformed for its provenance.
+    /// the literal has malformed delimiters.
     static func annotationStringLiteral(
-        bytes: [UInt8], legacy: Bool
+        bytes: [UInt8]
     ) -> (start: Int, stop: Int, isRaw: Bool)?? {
         guard let result = runScan(AnnotationStringLiteralInput(
-            bytes: bytes, legacy: legacy ? 1 : 0
+            bytes: bytes
         )), result.words.count == 4 else { return nil }
         let found = result.words[0]
         guard found <= 1 else { return nil }
@@ -746,20 +740,10 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitJVMAnnotationEntry = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Void
-    private typealias ScanJVMAnnotationValue = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutableRawPointer, EmitJVMAnnotationEntry
-    ) -> UInt
-    private typealias ReadJVMAnnotationConstant = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-
-    private static let jvmAnnotationValueEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_annotation_value", as: ScanJVMAnnotationValue.self
-    )
-    private static let jvmAnnotationConstantEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_annotation_constant", as: ReadJVMAnnotationConstant.self
-    )
+    private static let jvmAnnotationValueEntry =
+        JVMAnnotationValueBorrowedByteQuery(resolve: resolveFeatureSymbol)
+    private static let jvmAnnotationConstantEntry =
+        JVMAnnotationConstantBorrowedByteQuery(resolve: resolveFeatureSymbol)
 
     enum JVMAnnotationEntryKind: UInt8 {
         case constant = 1
@@ -794,7 +778,7 @@ extension LeanParser {
         var entries: [JVMAnnotationEntry] = []
         let consumed = bytes.withUnsafeBufferPointer { buffer in
             withUnsafeMutablePointer(to: &entries) { output in
-                scan(buffer.baseAddress, buffer.count, skip ? 1 : 0, output) { context, word in
+                scan.call(buffer.baseAddress, buffer.count, skip ? 1 : 0, output) { context, word in
                     context.assumingMemoryBound(to: [JVMAnnotationEntry].self).pointee.append(JVMAnnotationEntry(word))
                 }
             }
@@ -808,7 +792,7 @@ extension LeanParser {
         let read = requireLeanResult(jvmAnnotationConstantEntry)
         var bits: UInt64 = 0
         let status = bytes.withUnsafeBufferPointer { buffer in
-            read(buffer.baseAddress, buffer.count, wide ? 1 : 0, &bits)
+            read.call(buffer.baseAddress, buffer.count, wide ? 1 : 0, &bits)
         }
         precondition(status == 1, "Invalid Lean JVM annotation constant result")
         return bits

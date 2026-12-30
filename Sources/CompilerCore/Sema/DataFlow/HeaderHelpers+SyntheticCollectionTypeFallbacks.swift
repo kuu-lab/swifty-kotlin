@@ -1,14 +1,69 @@
+/// The selected iterator interface owns the nominal type; a same-name
+/// factory is only a callable. Keep bootstrap and use-site lookup aligned.
+func lookupCollectionIteratorInterface(fqName: [InternedString], symbols: SymbolTable) -> SymbolID? {
+    symbols.lookupAll(fqName: fqName).first { symbols.symbol($0)?.kind == .interface }
+}
+
 extension DataFlowSemaPhase {
+    /// A same-name factory is a callable, not the abstract class that owns
+    /// constructors, type parameters, and collection inheritance.
+    func ensureSyntheticAbstractCollectionClass(
+        name: InternedString,
+        fqName: [InternedString],
+        symbols: SymbolTable
+    ) -> SymbolID {
+        if let existing = symbols.lookupAll(fqName: fqName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) {
+            return existing
+        }
+        return symbols.define(
+            kind: .class, name: name, fqName: fqName, declSite: nil,
+            visibility: .public, flags: [.synthetic, .abstractType]
+        )
+    }
+
+    func ensureSyntheticAbstractCollectionTypeParameter(
+        owner: SymbolID,
+        fqName: [InternedString],
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> SymbolID {
+        // Keep the legacy binder spelling unless a same-name factory can own
+        // that spelling. Reuse an already registered class binder; otherwise
+        // use the ordinary class-header owner namespace for a collision.
+        if symbols.lookupAll(fqName: fqName).contains(where: {
+            symbols.symbol($0)?.kind == .function
+        }) {
+            if let existing = types.nominalTypeParameterSymbols(for: owner).first {
+                return existing
+            }
+            let name = interner.intern("E")
+            if !symbols.lookupAll(fqName: fqName + [name]).isEmpty {
+                return symbols.define(
+                    kind: .typeParameter, name: name,
+                    fqName: fqName + [interner.intern("$class\(owner.rawValue)"), name],
+                    declSite: nil, visibility: .private, flags: []
+                )
+            }
+        }
+        return ensureSyntheticTypeParameterSymbol(
+            named: "E", in: fqName, symbols: symbols, interner: interner
+        )
+    }
+
     private func registerSyntheticCollectionType(
         owner: SymbolID,
         in ownerFQName: [InternedString],
         variance: TypeVariance,
         supertypes: [(parent: SymbolID, variance: TypeVariance)],
+        typeParameterSymbol: SymbolID? = nil,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
     ) -> (symbol: SymbolID, type: TypeID) {
-        let typeParameter = ensureSyntheticTypeParameterSymbol(
+        let typeParameter = typeParameterSymbol ?? ensureSyntheticTypeParameterSymbol(
             named: "E",
             in: ownerFQName,
             symbols: symbols,
@@ -80,6 +135,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [TypeID],
             returnType: TypeID,
             flags: SymbolFlags,
+            valueParameterNames: [String] = [],
             externalLinkName: String? = nil
         ) {
             let memberName = interner.intern(name)
@@ -98,11 +154,18 @@ extension DataFlowSemaPhase {
             if let externalLinkName {
                 symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
             }
+            let valueParameterSymbols = defineSyntheticCollectionValueParameters(
+                names: valueParameterNames, memberSymbol: memberSymbol,
+                memberFQName: memberFQName, symbols: symbols, interner: interner
+            )
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: collectionReceiverType,
                     parameterTypes: parameterTypes,
                     returnType: returnType,
+                    valueParameterSymbols: valueParameterSymbols,
+                    valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
+                    valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count),
                     typeParameterSymbols: [typeParamSymbol],
                     classTypeParameterCount: 1
                 ),
@@ -161,11 +224,12 @@ extension DataFlowSemaPhase {
             parameterTypes: [typeParamType],
             returnType: types.booleanType,
             flags: [.synthetic, .operatorFunction],
+            valueParameterNames: ["element"],
             externalLinkName: "kk_op_contains"
         )
 
         let iteratorFQName = kotlinCollectionsPkg + [interner.intern("Iterator")]
-        if let iteratorSymbol = symbols.lookup(fqName: iteratorFQName) {
+        if let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols) {
             let iteratorReturnType = types.make(.classType(ClassType(
                 classSymbol: iteratorSymbol,
                 args: [.out(typeParamType)],
@@ -190,6 +254,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [collectionParameterType],
             returnType: types.booleanType,
             flags: [.synthetic],
+            valueParameterNames: ["elements"],
             externalLinkName: "__kk_collection_containsAll_checked"
         )
 
@@ -205,24 +270,19 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let abstractCollectionName = interner.intern("AbstractCollection")
         let abstractCollectionFQName = kotlinCollectionsPkg + [abstractCollectionName]
-        let abstractCollectionSymbol: SymbolID = if let existing = symbols.lookup(fqName: abstractCollectionFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .class,
-                name: abstractCollectionName,
-                fqName: abstractCollectionFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .abstractType]
-            )
-        }
+        let abstractCollectionSymbol = ensureSyntheticAbstractCollectionClass(
+            name: abstractCollectionName, fqName: abstractCollectionFQName, symbols: symbols
+        )
 
         let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
             owner: abstractCollectionSymbol,
             in: abstractCollectionFQName,
             variance: .out,
             supertypes: [(parent: collectionInterfaceSymbol, variance: .out)],
+            typeParameterSymbol: ensureSyntheticAbstractCollectionTypeParameter(
+                owner: abstractCollectionSymbol, fqName: abstractCollectionFQName,
+                symbols: symbols, types: types, interner: interner
+            ),
             symbols: symbols,
             types: types,
             interner: interner
@@ -353,6 +413,25 @@ extension DataFlowSemaPhase {
         )
     }
 
+    private func defineSyntheticCollectionValueParameters(
+        names: [String], memberSymbol: SymbolID, memberFQName: [InternedString],
+        symbols: SymbolTable, interner: StringInterner
+    ) -> [SymbolID] {
+        names.map { parameterName in
+            let interned = interner.intern(parameterName)
+            let parameterSymbol = symbols.define(
+                kind: .valueParameter,
+                name: interned,
+                fqName: memberFQName + [interned],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(memberSymbol, for: parameterSymbol)
+            return parameterSymbol
+        }
+    }
+
     func registerSyntheticMutableCollectionStub(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -423,20 +502,10 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
             }
 
-            var valueParameterSymbols: [SymbolID] = []
-            for parameterName in valueParameterNames {
-                let interned = interner.intern(parameterName)
-                let parameterSymbol = symbols.define(
-                    kind: .valueParameter,
-                    name: interned,
-                    fqName: memberFQName + [interned],
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(memberSymbol, for: parameterSymbol)
-                valueParameterSymbols.append(parameterSymbol)
-            }
+            let valueParameterSymbols = defineSyntheticCollectionValueParameters(
+                names: valueParameterNames, memberSymbol: memberSymbol,
+                memberFQName: memberFQName, symbols: symbols, interner: interner
+            )
 
             symbols.setFunctionSignature(
                 FunctionSignature(
@@ -503,34 +572,27 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        collectionInterfaceSymbol: SymbolID,
+        abstractCollectionSymbol: SymbolID,
         mutableCollectionInterfaceSymbol: SymbolID
-    ) {
+    ) -> SymbolID {
         let abstractMutableCollectionName = interner.intern("AbstractMutableCollection")
         let abstractMutableCollectionFQName = kotlinCollectionsPkg + [abstractMutableCollectionName]
-        let abstractMutableCollectionSymbol: SymbolID = if let existing = symbols.lookup(fqName: abstractMutableCollectionFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .class,
-                name: abstractMutableCollectionName,
-                fqName: abstractMutableCollectionFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .abstractType]
-            )
-        }
+        let abstractMutableCollectionSymbol = ensureSyntheticAbstractCollectionClass(
+            name: abstractMutableCollectionName, fqName: abstractMutableCollectionFQName, symbols: symbols
+        )
 
-        let abstractCollectionFQName = kotlinCollectionsPkg + [interner.intern("AbstractCollection")]
-        let readonlyCollectionSupertype = symbols.lookup(fqName: abstractCollectionFQName) ?? collectionInterfaceSymbol
         let (typeParamSymbol, typeParamType) = registerSyntheticCollectionType(
             owner: abstractMutableCollectionSymbol,
             in: abstractMutableCollectionFQName,
             variance: .invariant,
             supertypes: [
-                (parent: readonlyCollectionSupertype, variance: .out),
+                (parent: abstractCollectionSymbol, variance: .out),
                 (parent: mutableCollectionInterfaceSymbol, variance: .invariant),
             ],
+            typeParameterSymbol: ensureSyntheticAbstractCollectionTypeParameter(
+                owner: abstractMutableCollectionSymbol, fqName: abstractMutableCollectionFQName,
+                symbols: symbols, types: types, interner: interner
+            ),
             symbols: symbols,
             types: types,
             interner: interner
@@ -569,20 +631,56 @@ extension DataFlowSemaPhase {
                 for: initSymbol
             )
         }
+        return abstractMutableCollectionSymbol
     }
 
+
+    private func ensureSyntheticCollectionIteratorInterface(
+        name: InternedString,
+        fqName: [InternedString],
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> (SymbolID, SymbolID) {
+        let owner = lookupCollectionIteratorInterface(fqName: fqName, symbols: symbols) ?? symbols.define(
+            kind: .interface, name: name, fqName: fqName, declSite: nil,
+            visibility: .public, flags: [.synthetic]
+        )
+        let parameterName = interner.intern("T")
+        let legacyFQName = fqName + [parameterName]
+        // A same-name factory can also own the old unqualified T path.
+        // Preserve the registered interface binder and use the ordinary
+        // interface-header owner namespace only for an actual collision.
+        let hasFactory = symbols.lookupAll(fqName: fqName).contains {
+            symbols.symbol($0)?.kind == .function
+        }
+        if hasFactory, let existing = types.nominalTypeParameterSymbols(for: owner).first {
+            return (owner, existing)
+        }
+        let parameterFQName = hasFactory && !symbols.lookupAll(fqName: legacyFQName).isEmpty
+            ? fqName + [interner.intern("$iface\(owner.rawValue)"), parameterName]
+            : legacyFQName
+        let parameter = symbols.lookup(fqName: parameterFQName) ?? symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: parameterFQName,
+            declSite: nil, visibility: .private, flags: []
+        )
+        return (owner, parameter)
+    }
 
     func registerSyntheticIterableStub(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinCollectionsPkg: [InternedString]
+        kotlinCollectionsPkg: [InternedString],
+        bundledIndex: BundledDeclarationIndex = .empty
     ) -> SymbolID {
         let iterableName = interner.intern("Iterable")
         let iterableFQName = kotlinCollectionsPkg + [iterableName]
-        // lookupNominal: `kotlin.collections.Iterable` also names the bundled
-        // `Iterable(iterator)` factory (KUU-3246).
-        let iterableInterfaceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: iterableFQName) {
+        // A factory-only artifact can expose the callable without the
+        // nominal. Only its real interface may own iteration and inheritance.
+        let iterableInterfaceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: iterableFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -595,12 +693,15 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
-            in: iterableFQName,
-            symbols: symbols,
-            interner: interner
-        )
+        let typeParamSymbol: SymbolID
+        if let existing = types.nominalTypeParameterSymbols(for: iterableInterfaceSymbol).first {
+            typeParamSymbol = existing
+        } else {
+            typeParamSymbol = defineSyntheticInterfaceTypeParameter(
+                named: "E", owner: iterableInterfaceSymbol, ownerFQName: iterableFQName,
+                symbols: symbols, interner: interner
+            )
+        }
         if !symbols.isSourceBackedSymbol(iterableInterfaceSymbol) {
             types.setNominalTypeParameterSymbols([typeParamSymbol], for: iterableInterfaceSymbol)
             types.setNominalTypeParameterVariances([.out], for: iterableInterfaceSymbol)
@@ -608,32 +709,10 @@ extension DataFlowSemaPhase {
 
         let iteratorName = interner.intern("Iterator")
         let iteratorFQName = kotlinCollectionsPkg + [iteratorName]
-        let iteratorSymbol: SymbolID = if let existing = symbols.lookup(fqName: iteratorFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .interface,
-                name: iteratorName,
-                fqName: iteratorFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        let itTypeParamName = interner.intern("T")
-        let itTypeParamFQName = iteratorFQName + [itTypeParamName]
-        let itTypeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: itTypeParamFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: itTypeParamName,
-                fqName: itTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let (iteratorSymbol, itTypeParamSymbol) = ensureSyntheticCollectionIteratorInterface(
+            name: iteratorName, fqName: iteratorFQName,
+            symbols: symbols, types: types, interner: interner
+        )
         types.setNominalTypeParameterSymbols([itTypeParamSymbol], for: iteratorSymbol)
         types.setNominalTypeParameterVariances([.out], for: iteratorSymbol)
         let iteratorTypeParamType = types.make(.typeParam(TypeParamType(
@@ -678,7 +757,6 @@ extension DataFlowSemaPhase {
 
         let iterFnName = interner.intern("iterator")
         let iterFnFQName = iterableFQName + [iterFnName]
-        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         if symbols.lookup(fqName: iterFnFQName) == nil,
            !bundledIndex.contains(owner: iterableFQName, name: iterFnName, arity: 0)
         {
@@ -734,28 +812,10 @@ extension DataFlowSemaPhase {
 
         let mutableIteratorName = interner.intern("MutableIterator")
         let mutableIteratorFQName = kotlinCollectionsPkg + [mutableIteratorName]
-        let mutableIteratorSymbol: SymbolID = if let existing = symbols.lookup(fqName: mutableIteratorFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .interface, name: mutableIteratorName, fqName: mutableIteratorFQName,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        let mutableIteratorTypeParamName = interner.intern("T")
-        let mutableIteratorTypeParamFQName = mutableIteratorFQName + [mutableIteratorTypeParamName]
-        let mutableIteratorTypeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: mutableIteratorTypeParamFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: mutableIteratorTypeParamName,
-                fqName: mutableIteratorTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let (mutableIteratorSymbol, mutableIteratorTypeParamSymbol) = ensureSyntheticCollectionIteratorInterface(
+            name: mutableIteratorName, fqName: mutableIteratorFQName,
+            symbols: symbols, types: types, interner: interner
+        )
         let mutableIteratorTypeParamType = types.make(.typeParam(TypeParamType(
             symbol: mutableIteratorTypeParamSymbol,
             nullability: .nonNull
@@ -774,7 +834,10 @@ extension DataFlowSemaPhase {
 
         let removeName = interner.intern("remove")
         let removeFQName = mutableIteratorFQName + [removeName]
-        if symbols.lookup(fqName: removeFQName) == nil {
+        if symbols.lookup(fqName: removeFQName) == nil,
+           !(bundledIndex.containsNominal(fqName: mutableIteratorFQName)
+             && bundledIndex.contains(owner: mutableIteratorFQName, name: removeName, arity: 0))
+        {
             defineNoArgMember(
                 name: removeName, fqName: removeFQName,
                 owner: mutableIteratorSymbol, receiver: mutableIteratorReceiverType, returns: types.unitType,
@@ -791,7 +854,8 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        iterableInterfaceSymbol: SymbolID
+        iterableInterfaceSymbol: SymbolID,
+        bundledIndex: BundledDeclarationIndex = .empty
     ) -> SymbolID {
         let mutableIterableName = interner.intern("MutableIterable")
         let mutableIterableFQName = kotlinCollectionsPkg + [mutableIterableName]
@@ -832,7 +896,7 @@ extension DataFlowSemaPhase {
         )))
 
         let mutableIteratorFQName = kotlinCollectionsPkg + [interner.intern("MutableIterator")]
-        guard let mutableIteratorSymbol = symbols.lookup(fqName: mutableIteratorFQName) else {
+        guard let mutableIteratorSymbol = lookupCollectionIteratorInterface(fqName: mutableIteratorFQName, symbols: symbols) else {
             assertionFailure("MutableIterator must be registered before MutableIterable")
             return mutableIterableSymbol
         }
@@ -844,7 +908,10 @@ extension DataFlowSemaPhase {
 
         let iteratorName = interner.intern("iterator")
         let iteratorFQName = mutableIterableFQName + [iteratorName]
-        if symbols.lookup(fqName: iteratorFQName) == nil {
+        if symbols.lookup(fqName: iteratorFQName) == nil,
+           !(bundledIndex.containsNominal(fqName: mutableIterableFQName)
+             && bundledIndex.contains(owner: mutableIterableFQName, name: iteratorName, arity: 0))
+        {
             let iteratorSymbol = symbols.define(
                 kind: .function,
                 name: iteratorName,
@@ -876,10 +943,13 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> SymbolID {
         let requestedSequenceFQName = packageFQName + [interner.intern("Sequence")]
-        // lookupNominal: `kotlin.sequences.Sequence` also names the bundled
-        // `Sequence(iterator)` factory; the factory is source-backed yet is
-        // not the nominal this stub must reuse (KUU-3246).
-        if let existing = symbols.lookupNominal(fqName: requestedSequenceFQName),
+        // A factory-only artifact may expose the callable before the
+        // nominal. lookupNominal's compatibility fallback can return that
+        // function; only the actual Sequence interface owns this bootstrap.
+        let requestedInterface = symbols.lookupAll(fqName: requestedSequenceFQName).first {
+            symbols.symbol($0)?.kind == .interface
+        }
+        if let existing = requestedInterface,
            symbols.isSourceBackedSymbol(existing) {
             return existing
         }
@@ -903,7 +973,9 @@ extension DataFlowSemaPhase {
 
         let sequenceName = interner.intern("Sequence")
         let sequenceFQName = kotlinSequencesPkg + [sequenceName]
-        let sequenceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: sequenceFQName) {
+        let sequenceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: sequenceFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -916,21 +988,21 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let seqTypeParamName = interner.intern("T")
-        let seqTypeParamFQName = sequenceFQName + [seqTypeParamName]
-        if symbols.lookup(fqName: seqTypeParamFQName) == nil {
-            let seqTypeParamSymbol = symbols.define(
-                kind: .typeParameter,
-                name: seqTypeParamName,
-                fqName: seqTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
+        // The ordinary factory can also declare Sequence.T. Reuse only the
+        // binder registered on this nominal, never the shared FQName.
+        let seqTypeParamSymbol: SymbolID?
+        if let existing = types.nominalTypeParameterSymbols(for: sequenceSymbol).first {
+            seqTypeParamSymbol = existing
+        } else if !symbols.isSourceBackedSymbol(sequenceSymbol) {
+            let parameter = defineSyntheticInterfaceTypeParameter(
+                named: "T", owner: sequenceSymbol, ownerFQName: sequenceFQName,
+                symbols: symbols, interner: interner
             )
-            if !symbols.isSourceBackedSymbol(sequenceSymbol) {
-                types.setNominalTypeParameterSymbols([seqTypeParamSymbol], for: sequenceSymbol)
-                types.setNominalTypeParameterVariances([.out], for: sequenceSymbol)
-            }
+            types.setNominalTypeParameterSymbols([parameter], for: sequenceSymbol)
+            types.setNominalTypeParameterVariances([.out], for: sequenceSymbol)
+            seqTypeParamSymbol = parameter
+        } else {
+            seqTypeParamSymbol = nil
         }
 
         let iterFnName = interner.intern("iterator")
@@ -941,13 +1013,13 @@ extension DataFlowSemaPhase {
             arity: 0
         )
         if !hasSourceIterator, symbols.lookup(fqName: iterFnFQName) == nil {
-            if let seqTypeParamSymbol = symbols.lookup(fqName: seqTypeParamFQName) {
+            if let seqTypeParamSymbol {
                 let seqTypeParamType = types.make(.typeParam(TypeParamType(
                     symbol: seqTypeParamSymbol, nullability: .nonNull
                 )))
                 let iteratorName = interner.intern("Iterator")
                 let iteratorFQName = kotlinCollectionsPkg + [iteratorName]
-                if let iteratorSymbol = symbols.lookup(fqName: iteratorFQName) {
+                if let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols) {
                     let iteratorReturnType = types.make(.classType(ClassType(
                         classSymbol: iteratorSymbol,
                         args: [.out(seqTypeParamType)],

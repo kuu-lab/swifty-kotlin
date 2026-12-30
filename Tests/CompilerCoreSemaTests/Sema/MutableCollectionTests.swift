@@ -175,7 +175,7 @@ struct MutableListDispatchContractTests {
         defer { try? fm.removeItem(at: directory) }
         let target = ctx.options.target
         let manifest = """
-        {"formatVersion":2,"moduleName":"CollectionGraph","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
+        {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"CollectionGraph","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
         """
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: directory.appendingPathComponent("metadata.bin"))
@@ -216,6 +216,10 @@ struct MutableListDispatchContractTests {
         let iterable = try importedSymbol("MutableIterable")
         let owner = try importedSymbol("MutableList")
         let parameter = try #require(imported.types.nominalTypeParameterSymbols(for: owner).first)
+        // Ordinary metadata already provides the authoritative binder. A bare
+        // bootstrap E must not appear as an extra unowned type parameter.
+        let legacyBinder = ["kotlin", "collections", "MutableList", "E"].map(importedContext.interner.intern)
+        #expect(imported.symbols.lookupAll(fqName: legacyBinder).allSatisfy { $0 == parameter })
         let parameterType = imported.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
         #expect(imported.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true)
         #expect(Set(imported.symbols.directSupertypes(for: owner)) == [list, collection])

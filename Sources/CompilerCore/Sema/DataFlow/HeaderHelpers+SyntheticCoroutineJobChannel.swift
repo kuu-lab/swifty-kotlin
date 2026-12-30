@@ -14,13 +14,10 @@ extension DataFlowSemaPhase {
         let coroutineScopeSymbol = context.coroutineScopeSymbol!
         let coroutineScopeType = context.coroutineScopeType!
         let deferredSymbol = context.deferredSymbol!
-        let deferredType = context.deferredType!
 
-        // STDLIB-CORO-078: `ReceiveChannel<T>` is the read-only view of `Channel<T>`
-        // that `produce { }` returns in real kotlinx.coroutines. Registered as a
-        // type alias (rather than a separate interface) so send/receive/close/
-        // isClosedForReceive/for-loop iteration resolve through the same Channel
-        // member lookup instead of duplicating it for a second symbol.
+        // ReceiveChannel.kt owns the compatibility alias when source or
+        // imported metadata is available. Keep the old alias only for the
+        // declaration-free bootstrap.
         let receiveChannelName = interner.intern("ReceiveChannel")
         let receiveChannelFQName = channelsPkg + [receiveChannelName]
         if symbols.lookup(fqName: receiveChannelFQName) == nil {
@@ -68,18 +65,18 @@ extension DataFlowSemaPhase {
         jobMember("cancel", "kk_job_cancel", arity: 0, parameters: [], ret: types.unitType)
         jobMember("cancel", "kk_job_cancel_with_cause", arity: 1, parameters: [(name: "cause", type: types.nullableAnyType)], ret: types.unitType)
         jobMember("join", "kk_job_join", arity: 0, parameters: [], ret: types.unitType)
-        jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
         let jobFQName = coroutinesPkg + [interner.intern("Job")]
-        // The bundled Job interface exposes no value completion: CompletableJob
+        // The bundled Job interface exposes no completion methods: CompletableJob
         // and CompletableDeferred own their respective completion signatures.
         // Keep the old undeclared bootstrap only without a nominal declaration.
         if !bundledIndex.containsNominal(fqName: jobFQName),
            !symbols.isSourceBackedSymbol(jobSymbol),
            !symbols.hasPendingImportedNominalMetadata(for: jobSymbol)
         {
+            jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
             jobMember("complete", "kk_job_complete", arity: 1, parameters: [(name: "value", type: types.anyType)], ret: types.booleanType)
+            jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
         }
-        jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
 
         // Job.kt supplies these runtime-linked property declarations when
         // bundled; synthesize only the stdlib-free surface.
@@ -163,21 +160,49 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        if !symbols.isSourceBackedSymbol(deferredSymbol) {
-            let deferredMembers = coroutineMemberRows(of: deferredSymbol, type: deferredType, symbols: symbols, interner: interner)
-            deferredMembers.fn("await", "kk_kxmini_async_await", ret: types.anyType)
+        let deferredParameters = types.nominalTypeParameterSymbols(for: deferredSymbol)
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Deferred")], name: interner.intern("await"), arity: 0),
+           !symbols.isSourceBackedSymbol(deferredSymbol),
+           !symbols.hasPendingImportedNominalMetadata(for: deferredSymbol),
+           deferredParameters.count == 1
+        {
+            let element = types.make(.typeParam(TypeParamType(symbol: deferredParameters[0], nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: deferredSymbol, args: [.invariant(element)], nullability: .nonNull
+            )))
+            let deferredMembers = coroutineMemberRows(of: deferredSymbol, type: receiver, symbols: symbols, interner: interner)
+            deferredMembers.fn(
+                "await", "kk_kxmini_async_await", ret: element,
+                typeParameterSymbols: deferredParameters, classTypeParameterCount: 1, isSuspend: true
+            )
         }
-        let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
-        let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
-            types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
-        } ?? types.anyType
-        channelMembers.fn(
-            "receive",
-            "kk_channel_receive",
-            ret: channelElementType,
-            typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
-            classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
-            isSuspend: true
-        )
+        let channelFQName = channelsPkg + [interner.intern("Channel")]
+        let declaresReceive = bundledIndex.containsNominal(fqName: channelFQName)
+            && bundledIndex.contains(owner: channelFQName, name: interner.intern("receive"), arity: 0)
+        var inheritsImportedReceive = false
+        if !declaresReceive, let jvmImports = context.jvmImports {
+            let owner = channelFQName.map(interner.resolve).joined(separator: "/")
+            inheritsImportedReceive = jvmImports.projectedDirectInterfaceSuspendMemberOwners(
+                owner: owner, name: "receive", arity: 0
+            ).contains { parent in
+                let fqName = parent.split(separator: "/").map { interner.intern(String($0)) }
+                return bundledIndex.containsNominal(fqName: fqName)
+                    && bundledIndex.contains(owner: fqName, name: interner.intern("receive"), arity: 0)
+            }
+        }
+        if !declaresReceive && !inheritsImportedReceive {
+            let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
+            let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            } ?? types.anyType
+            channelMembers.fn(
+                "receive",
+                "kk_channel_receive",
+                ret: channelElementType,
+                typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
+                classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
+                isSuspend: true
+            )
+        }
     }
 }

@@ -190,3 +190,140 @@ private func methodIdentityTypesMatch(
         candidate, interface, types: types, allowTypeParameterWildcards: allowTypeParameterWildcards
     )
 }
+
+
+/// A compiler fallback and a source-linked sibling sharing a runtime entry
+/// are not necessarily duplicate declarations. Compare their actual generic
+/// extension shapes after alpha-aligning the function binders, not their
+/// erased nominal names. Stay conservative outside this exact linked shape.
+func areDistinctLinkedGenericExtensionOverloads(
+    fallback: SymbolID, ordinary: SymbolID, symbols: SymbolTable, types: TypeSystem,
+    sourceManager: SourceManager?
+) -> Bool {
+    guard fallback != ordinary,
+          let fallbackDecl = symbols.symbol(fallback), fallbackDecl.kind == .function,
+          fallbackDecl.flags.contains(.synthetic), !symbols.isSourceBackedSymbol(fallback),
+          let ordinaryDecl = symbols.symbol(ordinary), ordinaryDecl.kind == .function,
+          symbols.isSourceBackedSymbol(ordinary), !symbols.isSyntheticStubSymbol(ordinary),
+          hasStdlibExtensionDeclarationAuthority(ordinary, declaration: ordinaryDecl,
+              symbols: symbols, sourceManager: sourceManager),
+          fallbackDecl.fqName == ordinaryDecl.fqName,
+          fallbackDecl.flags.contains(.operatorFunction) == ordinaryDecl.flags.contains(.operatorFunction),
+          let link = symbols.externalLinkName(for: fallback), !link.isEmpty,
+          symbols.externalLinkName(for: ordinary) == link,
+          let left = symbols.functionSignature(for: fallback),
+          let right = symbols.functionSignature(for: ordinary),
+          left.classTypeParameterCount == 0, right.classTypeParameterCount == 0,
+          !left.typeParameterSymbols.isEmpty,
+          left.typeParameterSymbols.count == right.typeParameterSymbols.count,
+          let leftReceiver = left.receiverType, let rightReceiver = right.receiverType,
+          left.parameterTypes.count == right.parameterTypes.count,
+          left.contextReceiverTypes.isEmpty, right.contextReceiverTypes.isEmpty,
+          left.contextParameterTypes.isEmpty, right.contextParameterTypes.isEmpty,
+          left.reifiedTypeParameterIndices.isEmpty, right.reifiedTypeParameterIndices.isEmpty,
+          !left.isSuspend, !right.isSuspend, left.canThrow == right.canThrow,
+          left.valueParameterHasDefaultValues == right.valueParameterHasDefaultValues,
+          left.valueParameterIsVararg == right.valueParameterIsVararg
+    else { return false }
+    func aligned(_ type: TypeID) -> TypeID {
+        alphaAlignedMethodType(type, sourceParameters: right.typeParameterSymbols,
+                               targetParameters: left.typeParameterSymbols, types: types)
+    }
+    guard leftReceiver == aligned(rightReceiver), left.returnType == aligned(right.returnType) else { return false }
+    let rightParameters = right.parameterTypes.map(aligned)
+    if left.parameterTypes != rightParameters {
+        // Only fixed non-null primitive argument differences are proven
+        // distinct here; do not guess about projected/generic parameters.
+        return zip(left.parameterTypes, rightParameters).allSatisfy { lhs, rhs in
+            if lhs == rhs { return true }
+            guard case .primitive(_, .nonNull) = types.kind(of: lhs),
+                  case .primitive(_, .nonNull) = types.kind(of: rhs) else { return false }
+            return true
+        }
+    }
+    let leftBounds = methodTypeParameterBounds(left, types: types)
+    let rightBounds = methodTypeParameterBounds(right, types: types).map { $0.map(aligned) }
+    return !methodUpperBoundSetsMatch(leftBounds, rightBounds, types: types)
+}
+
+/// Only treat a linked fallback as a distinct source overload when every
+/// ordinary same-name candidate can be proven distinct. A true source twin
+/// must still shadow it and retain the duplicate-registration diagnostic.
+func hasOnlyDistinctLinkedGenericExtensionOverloads(
+    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem,
+    sourceManager: SourceManager?
+) -> Bool {
+    guard let declaration = symbols.symbol(fallback), declaration.kind == .function,
+          declaration.flags.contains(.synthetic), !symbols.isSourceBackedSymbol(fallback),
+          symbols.externalLinkName(for: fallback)?.isEmpty == false,
+          let signature = symbols.functionSignature(for: fallback),
+          signature.receiverType != nil, !signature.typeParameterSymbols.isEmpty
+    else { return false }
+    let ordinary = symbols.lookupAll(fqName: declaration.fqName).filter { id in
+        id != fallback && symbols.symbol(id)?.kind == .function
+            && symbols.isSourceBackedSymbol(id) && !symbols.isSyntheticStubSymbol(id)
+    }
+    return !ordinary.isEmpty && ordinary.allSatisfy {
+        areDistinctLinkedGenericExtensionOverloads(fallback: fallback, ordinary: $0, symbols: symbols, types: types, sourceManager: sourceManager)
+    }
+}
+
+
+/// Only genuine authored or imported stdlib declarations can establish the
+/// authority of a linked compiler fallback. Reserved annotations on a rejected
+/// project declaration are not a trust boundary.
+private func hasStdlibExtensionDeclarationAuthority(
+    _ id: SymbolID, declaration: SemanticSymbol, symbols: SymbolTable, sourceManager: SourceManager?
+) -> Bool {
+    symbols.isImportedStdlibSymbol(id) ||
+        (!declaration.flags.contains(.importedLibrary) && declaration.declSite.map {
+            sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+        } == true)
+}
+
+/// An explicit package import can retain a linked, concrete operator fallback
+/// only when a trusted linked sibling exists and every ordinary peer is
+/// provably a different overload. Do not change default import precedence.
+func hasOnlyDistinctLinkedConcreteOperatorOverloads(
+    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?
+) -> Bool {
+    guard let declaration = symbols.symbol(fallback), declaration.kind == .function,
+          declaration.flags.contains(.synthetic), declaration.flags.contains(.operatorFunction),
+          !symbols.isSourceBackedSymbol(fallback),
+          let link = symbols.externalLinkName(for: fallback), !link.isEmpty,
+          let left = symbols.functionSignature(for: fallback),
+          left.typeParameterSymbols.isEmpty, left.classTypeParameterCount == 0,
+          let leftReceiver = left.receiverType,
+          left.contextReceiverTypes.isEmpty, left.contextParameterTypes.isEmpty,
+          !left.isSuspend, !left.valueParameterHasDefaultValues.contains(true),
+          !left.valueParameterIsVararg.contains(true)
+    else { return false }
+    let ordinary = symbols.lookupAll(fqName: declaration.fqName).filter { id in
+        id != fallback && symbols.symbol(id)?.kind == .function
+            && symbols.isSourceBackedSymbol(id) && !symbols.isSyntheticStubSymbol(id)
+    }
+    guard ordinary.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
+    return ordinary.allSatisfy { id in
+        guard let peer = symbols.symbol(id), peer.flags.contains(.operatorFunction),
+              hasStdlibExtensionDeclarationAuthority(id, declaration: peer, symbols: symbols, sourceManager: sourceManager),
+              let right = symbols.functionSignature(for: id), let rightReceiver = right.receiverType,
+              right.classTypeParameterCount == 0, right.contextReceiverTypes.isEmpty,
+              right.contextParameterTypes.isEmpty, !right.isSuspend,
+              !right.valueParameterHasDefaultValues.contains(true), !right.valueParameterIsVararg.contains(true),
+              left.parameterTypes.count == right.parameterTypes.count
+        else { return false }
+        if types.areDistinctConcreteInvariantExtensionReceivers(leftReceiver, rightReceiver)
+            || types.haveDistinctInvariantReceiverArgumentNominals(leftReceiver, rightReceiver) {
+            return true
+        }
+        guard leftReceiver == rightReceiver, left.returnType == right.returnType,
+              right.typeParameterSymbols.isEmpty, left.parameterTypes != right.parameterTypes
+        else { return false }
+        return zip(left.parameterTypes, right.parameterTypes).allSatisfy { lhs, rhs in
+            if lhs == rhs { return true }
+            guard case .primitive(_, .nonNull) = types.kind(of: lhs),
+                  case .primitive(_, .nonNull) = types.kind(of: rhs) else { return false }
+            return true
+        }
+    }
+}

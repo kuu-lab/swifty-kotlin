@@ -358,15 +358,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerCInteropUnsignedVarStubs(
-            cinteropPkg: cinteropPkg,
-            cValuesSymbol: cValuesSymbol,
-            cPointerSymbol: cPointerSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
         let cPointerStarType = registerCInteropCPointerMembers(
             cinteropPkg: cinteropPkg,
             cPointerSymbol: cPointerSymbol,

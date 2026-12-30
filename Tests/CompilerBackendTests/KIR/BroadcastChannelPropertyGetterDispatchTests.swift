@@ -117,7 +117,6 @@ struct BroadcastChannelPropertyGetterDispatchTests {
             """,
             moduleName: "BroadcastChannelPropertyGetterDispatch",
             expected: "false\ntrue\n",
-            allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
         )
     }

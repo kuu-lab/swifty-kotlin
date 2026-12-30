@@ -1,3 +1,5 @@
+import RuntimeABI
+
 private let runtimeFlowFactoryNames: Set<String> = [
     "kk_flow_create", "kk_channel_flow_create", "kk_callback_flow_create",
     "__kk_flow_zip", "__kk_flow_combine", "__kk_flow_merge",
@@ -38,7 +40,9 @@ extension CoroutineLoweringPass {
             } else {
                 constantValue(tagExpr)
             }
-            guard let tag, tag != RuntimeFlowTag.emit.rawValue, RuntimeFlowTag(rawValue: tag) != nil else {
+            // onCompletion is a runtime-only tag, not an owned compiler Flow factory.
+            guard let tag, let operation = RuntimeFlowTag(rawValue: tag),
+                  operation != .emit, operation != .onCompletion else {
                 return .borrowed
             }
             return .fresh

@@ -99,6 +99,7 @@ public struct WasmEmissionResult: Sendable {
     public let bytes: [UInt8]
     public let unresolvedCallees: [WasmStubRecord]
     public var stubbedCallees: [String] { unresolvedCallees.map(\.callee) }
+    public let directlyReachedStubs: [String]
 }
 
 final class WasmModuleContext {
@@ -138,6 +139,7 @@ final class WasmModuleContext {
     var unicodeCharPropertiesOffset: Int64?
 
     private(set) var unresolvedCallees: [WasmStubRecord] = []
+    private(set) var stubCalleeByFunctionIndex: [Int: String] = [:]
     var notes: [String] = []
     var clockTimeGetImport: Int?
     var randomGetImport: Int?
@@ -321,6 +323,13 @@ final class WasmModuleContext {
         return result
     }
 
+    func selectedOrdinarySourceFunctionIndex(symbol: SymbolID?, callee: InternedString) -> Int? {
+        guard let symbol, let index = functionIndexBySymbol[symbol],
+              symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(symbol, named: callee) == true
+        else { return nil }
+        return index
+    }
+
     func resolveCallee(
         name: String,
         symbol: SymbolID?,
@@ -350,6 +359,10 @@ final class WasmModuleContext {
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
+        if isRuntimeName, let symbol,
+           let index = selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: interner.intern(name)) {
+            return .direct(index)
+        }
         if !isRuntimeName,
            let symbol,
            let index = functionIndexBySymbol[symbol]
@@ -383,7 +396,7 @@ final class WasmModuleContext {
         if let helper = stdlibShimName(for: name, argumentTypes: argumentTypes) {
             return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
         }
-        if let symbol, let thunk = memberThunkInfo(for: symbol) {
+        if let symbol, let thunk = slotThunk(for: symbol) {
             return .emittedHelper(
                 emittedHelperIndex(for: thunk.helper, argumentCount: thunk.arity)
             )
@@ -433,7 +446,7 @@ final class WasmModuleContext {
                 candidate = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
                     .map { ($0, argumentCount) }
             case .memberThunk:
-                candidate = memberThunkInfo(for: symbol).map { ($0.helper, $0.arity) }
+                candidate = slotThunk(for: symbol)
             }
             if let candidate {
                 return .emittedHelper(emittedHelperIndex(for: candidate.helper, argumentCount: candidate.arity))
@@ -1325,8 +1338,17 @@ final class WasmModuleContext {
         return placement.offset
     }
 
-    func memberThunkInfo(for symbol: SymbolID) -> LeanWasmMemberThunk? {
-        guard let symbols else { return nil }
+    func slotThunk(for symbol: SymbolID) -> (helper: String, arity: Int)? {
+        guard let thunk = memberThunkInfo(for: symbol) else { return nil }
+        guard let symbols, let member = symbols.symbol(memberDeclaration(for: symbol)),
+              member.fqName.dropLast().map(interner.resolve) == ["kotlin", "collections", "HashMap"],
+              WasmRuntimeHelpers.hashMapMemberHelpers.contains(thunk.helper)
+        else { return (thunk.helper, thunk.arity) }
+        return (WasmRuntimeHelpers.hashMapMemberPrefix + thunk.helper, thunk.arity)
+    }
+
+    private func memberDeclaration(for symbol: SymbolID) -> SymbolID {
+        guard let symbols else { return symbol }
         var lookup = symbol
         if let owner = symbols.accessorOwnerProperty(for: symbol)
             ?? SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(symbol) {
@@ -1335,6 +1357,12 @@ final class WasmModuleContext {
             let owner = SyntheticSymbolScheme.originalPropertySymbolFromSetterAccessor(symbol)
             if owner.rawValue >= 0 { lookup = owner }
         }
+        return lookup
+    }
+
+    func memberThunkInfo(for symbol: SymbolID) -> LeanWasmMemberThunk? {
+        guard let symbols else { return nil }
+        let lookup = memberDeclaration(for: symbol)
         guard let sem = symbols.symbol(lookup) else { return nil }
         return resolveWasmMemberThunkWithLean(
             fqName: sem.fqName.map(interner.resolve),
@@ -1404,13 +1432,7 @@ final class WasmModuleContext {
         ) {
             module.setBody(body, forFunctionIndex: index)
         } else {
-            // A recognized helper may be unavailable for this target (for
-            // example, WASI console output in a non-WASI module). Report the
-            // same zero-return fallback as an unrecognized runtime callee.
-            recordStub(name, argumentCount: argumentCount, reason: failureReason)
-            var code = WasmCode()
-            code.i64Const(0)
-            module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
+            installTrapStub(name, argumentCount: argumentCount, reason: failureReason, index: index)
         }
         return index
     }
@@ -1421,6 +1443,21 @@ final class WasmModuleContext {
         ))
     }
 
+    private func emitStderrWrite(_ message: String, into code: inout WasmCode) {
+        let bytes = Array(message.utf8)
+        let text = dataOffset(for: bytes)
+        let vector = [UInt32(truncatingIfNeeded: text), UInt32(bytes.count), 0].flatMap { word in
+            (0..<4).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) }
+        }
+        let vectorOffset = Int32(truncatingIfNeeded: dataOffset(for: vector))
+        code.i32Const(2)
+        code.i32Const(vectorOffset)
+        code.i32Const(1)
+        code.i32Const(vectorOffset + 8)
+        code.call(fdWriteImport)
+        code.op(WasmOpcode.drop)
+    }
+
     func stubIndex(
         for name: String, argumentCount: Int, reason: WasmStubReason = .unknownCallee
     ) -> Int {
@@ -1428,11 +1465,19 @@ final class WasmModuleContext {
         if let existing = stubIndexByNameArity[key] { return existing }
         let index = module.addFunction(type: .i64Signature(argumentCount), name: "$stub_\(name)")
         stubIndexByNameArity[key] = index
-        recordStub(name, argumentCount: argumentCount, reason: reason)
-        var code = WasmCode()
-        code.i64Const(0)
-        module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
+        installTrapStub(name, argumentCount: argumentCount, reason: reason, index: index)
         return index
+    }
+
+    private func installTrapStub(_ name: String, argumentCount: Int, reason: WasmStubReason, index: Int) {
+        recordStub(name, argumentCount: argumentCount, reason: reason)
+        stubCalleeByFunctionIndex[index] = name
+        var code = WasmCode()
+        if fdWriteImport >= 0 {
+            emitStderrWrite("Unimplemented wasm runtime callee: \(name)\n", into: &code)
+        }
+        code.op(WasmOpcode.unreachable)
+        module.setBody(WasmRuntimeHelpers.finish(code: &code, extraLocals: 0), forFunctionIndex: index)
     }
 }
 
@@ -1477,7 +1522,7 @@ public struct WasmEmitter {
         dispatchErrorBody.u(0)
         dispatchErrorBody.op(WasmOpcode.unreachable)
         dispatchErrorBody.op(WasmOpcode.end)
-        ctx.module.setBody(dispatchErrorBody.bytes, forFunctionIndex: dispatchErrorIndex)
+        ctx.module.setBody(WasmFunctionBody(bytes: dispatchErrorBody.bytes), forFunctionIndex: dispatchErrorIndex)
         _ = ctx.module.tableSlot(forFunction: dispatchErrorIndex)
 
         var ambiguous: Set<String> = []
@@ -1575,9 +1620,14 @@ public struct WasmEmitter {
         for export in exports.functions {
             ctx.module.addExport(name: export.name, kind: .function, index: candidates[export.position].index)
         }
+        var roots = exports.functions.map { candidates[$0.position].index }
         if let entryIndex, let exportName = exports.entryName {
-            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex, exportName: exportName)
+            roots = [emitEntryWrapper(ctx: ctx, entryIndex: entryIndex, exportName: exportName)]
         }
+        let directlyReached = ctx.module.functionsReachedByDirectCalls(from: roots)
+        let directlyReachedStubs = ctx.stubCalleeByFunctionIndex
+            .filter { directlyReached.contains($0.key) }
+            .values.sorted()
 
         // Memory sizing: data segments are placed as they are discovered, so
         // the heap base is fixed now that all bodies are emitted. `$__kk_alloc`
@@ -1598,12 +1648,12 @@ public struct WasmEmitter {
         if !unresolvedCallees.isEmpty {
             let dumpAll = ProcessInfo.processInfo.environment["KSWIFTK_WASM_ALL_STUBS"] != nil
             let previewRecords = dumpAll ? unresolvedCallees : Array(ctx.unresolvedCallees.prefix(8))
-            let preview = previewRecords.map(\.callee).joined(separator: ", ")
+            let names = unresolvedCallees.map(\.callee).joined(separator: ", ")
             let details = previewRecords.sorted(by: WasmStubRecord.precedes)
                 .map(\.diagnosticSummary).joined(separator: ", ")
             diagnostics?.warning(
                 "KSWIFTK-WASM-0001",
-                "\(unresolvedCallees.count) runtime callee(s) have no wasm implementation yet and were stubbed to return 0: \(preview)\(unresolvedCallees.count > 8 ? ", ..." : ""); unresolved calls: \(details)",
+                "\(unresolvedCallees.count) runtime callee(s) have no wasm implementation yet and trap when called: \(names); unresolved calls: \(details)",
                 range: nil
             )
         }
@@ -1613,11 +1663,12 @@ public struct WasmEmitter {
 
         return WasmEmissionResult(
             bytes: ctx.module.encode(),
-            unresolvedCallees: unresolvedCallees
+            unresolvedCallees: unresolvedCallees,
+            directlyReachedStubs: directlyReachedStubs
         )
     }
 
-    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int, exportName: String) {
+    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int, exportName: String) -> Int {
         var code = WasmCode()
         code.call(entryIndex)
         code.op(WasmOpcode.drop)
@@ -1661,5 +1712,6 @@ public struct WasmEmitter {
         )
         ctx.module.setBody(body, forFunctionIndex: index)
         ctx.module.addExport(name: exportName, kind: .function, index: index)
+        return index
     }
 }

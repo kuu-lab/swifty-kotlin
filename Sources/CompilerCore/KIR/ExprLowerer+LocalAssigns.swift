@@ -1,4 +1,17 @@
 extension ExprLowerer {
+    /// Ordinary FunctionN slots that can hold materialized values and be
+    /// invoked through the existing runtime callable path.
+    func ordinaryLocalFunctionStorageType(
+        for symbol: SymbolID, type: TypeID, sema: SemaModule
+    ) -> FunctionType? {
+        guard sema.symbols.symbol(symbol)?.kind == .local,
+              case let .functionType(function) = sema.types.kind(of: sema.types.makeNonNullable(type)),
+              !function.isSuspend, function.contextReceivers.isEmpty,
+              function.receiver == nil, function.params.count <= 6
+        else { return nil }
+        return function
+    }
+
     func lowerLocalAssign(
         valueExpr: ExprID,
         exprID: ExprID,
@@ -54,7 +67,43 @@ extension ExprLowerer {
             instructions: &instructions
         )
         if let symbol = sema.bindings.identifierSymbols[exprID] {
-            if let delegateStorageID = driver.ctx.localDelegateStorage(for: symbol),
+            // Writes to mutable or deferred immutable locals must store the
+            // runtime callable, not a target that only exists on the path
+            // currently being lowered. Materialize before captured-cell
+            // storage as well as ordinary local-slot storage.
+            let localFunctionType = if driver.ctx.localDelegateStorage(for: symbol) == nil,
+                                       sema.symbols.symbol(symbol)?.kind == .local
+            {
+                ordinaryLocalFunctionStorageType(
+                    for: symbol,
+                    type: driver.ctx.localDeclaredType(for: symbol)
+                        ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema),
+                    sema: sema
+                )
+            } else {
+                nil as FunctionType?
+            }
+            let valueID = if let functionType = localFunctionType {
+                driver.callLowerer.materializeFunctionValueArgument(
+                    loweredArgID: valueID, argExprID: valueExpr, functionType: functionType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            } else {
+                valueID
+            }
+            if let extensionReceiver = sema.symbols.extensionPropertyReceiverType(for: symbol),
+               let setter = sema.symbols.extensionPropertySetterAccessor(for: symbol),
+               sema.bindings.callBinding(for: exprID)?.chosenCallee == setter,
+               let receiverID = implicitExtensionPropertyReceiverExpr(
+                   for: exprID, extensionReceiverType: extensionReceiver, sema: sema, arena: arena
+               )
+            {
+                driver.callLowerer.appendMemberPropertySetterCall(
+                    setterSymbol: setter, receiverID: receiverID, valueID: valueID,
+                    callExprID: exprID, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
+                )
+            } else if let delegateStorageID = driver.ctx.localDelegateStorage(for: symbol),
                let setValueSymbol = sema.symbols.delegateSetValueSymbol(for: symbol)
             {
                 let setterArgs = driver.memberLowerer.buildLocalDelegateAccessorArgs(
@@ -414,29 +463,25 @@ extension ExprLowerer {
                     driver.ctx.setLocalValue(valueID, for: symbol)
                 }
             } else {
+                let localType = driver.ctx.localDeclaredType(for: symbol)
+                    ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
+                let storedCallableInfo = localFunctionType == nil
+                    ? driver.ctx.callableValueInfo(for: valueID)
+                    : nil
                 if let storageID = driver.ctx.localValue(for: symbol) {
                     instructions.append(.copy(from: valueID, to: storageID))
-                    // Reassigning a callable-typed local to a different lambda/function
-                    // reference must overwrite storageID's callableValueInfo too, or a
-                    // later call through this local would still invoke the previous value.
-                    if let callableInfo = driver.ctx.callableValueInfo(for: valueID) {
-                        driver.ctx.callableValueInfoByExprID[storageID] = callableInfo
-                    } else {
-                        driver.ctx.callableValueInfoByExprID.removeValue(forKey: storageID)
-                    }
+                    // Ordinary stored callable locals remain opaque; other
+                    // storage contracts retain their current metadata policy.
+                    driver.ctx.callableValueInfoByExprID[storageID] = storedCallableInfo
                 } else {
                     // An initializer-less local has no storage until this
                     // assignment. Bind it to a slot of its declared type
                     // instead of aliasing the RHS register: later writes to
                     // either variable update that register in place.
-                    let localSlot = arena.appendTemporary(
-                        type: driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
-                    )
+                    let localSlot = arena.appendTemporary(type: localType)
                     instructions.append(.copy(from: valueID, to: localSlot))
                     driver.ctx.setLocalValue(localSlot, for: symbol)
-                    if let callableInfo = driver.ctx.callableValueInfo(for: valueID) {
-                        driver.ctx.callableValueInfoByExprID[localSlot] = callableInfo
-                    }
+                    driver.ctx.callableValueInfoByExprID[localSlot] = storedCallableInfo
                 }
             }
         }

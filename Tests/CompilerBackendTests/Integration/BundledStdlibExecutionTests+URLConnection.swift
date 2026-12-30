@@ -91,8 +91,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "302\n200\n65\n500\ntrue\n69\ntrue\ntrue\ntrue\n3\n",
-            moduleName: "URLConnectionHeaders",
-            allowDefaultStdlibLibrary: false
+            moduleName: "URLConnectionHeaders"
         )
     }
 }

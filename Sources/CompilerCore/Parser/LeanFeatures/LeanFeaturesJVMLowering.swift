@@ -364,13 +364,8 @@ extension LeanParser {
         case unavailable
     }
 
-    private typealias ProbeJVMContext = @convention(c) (UnsafeMutableRawPointer, UInt8, Int) -> UInt8
-    private typealias JVMContextResolutionEntry = @convention(c) (
-        UnsafeMutableRawPointer, ProbeJVMContext, UInt8, Int, Int
-    ) -> UInt64
-
-    private static let jvmContextResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_context_resolution", as: JVMContextResolutionEntry.self
+    private static let jvmContextResolutionEntry = JVMContextBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class JVMContextProbe {
@@ -395,7 +390,7 @@ extension LeanParser {
             return true
         }
         let status = withExtendedLifetime(probe) {
-            resolve(Unmanaged.passUnretained(probe).toOpaque(), { state, kind, index in
+            resolve.call(Unmanaged.passUnretained(probe).toOpaque(), { state, kind, index in
                 let probe = Unmanaged<JVMContextProbe>.fromOpaque(state).takeUnretainedValue()
                 let query: JVMContextQuery
                 switch kind {
@@ -538,6 +533,7 @@ extension LeanParser {
         let typeIsTypeParam: Bool
         let hasDefault: Bool
         let defaultIsLambdaLiteral: Bool
+        let isVararg: Bool
     }
 
     enum JVMInlineArgumentExpressionKind: UInt64, Equatable, Sendable {
@@ -557,11 +553,13 @@ extension LeanParser {
         case inlineLiteral
         case forwardedInlineLambda
         case ordinaryValue
+        case varargValue
     }
 
     enum JVMInlineArgumentDefaultAction: Equatable, Sendable {
         case inlineLiteral
         case ordinaryValue
+        case emptyVararg
     }
 
     struct JVMInlineArgumentExplicitStep: Equatable, Sendable {
@@ -603,6 +601,7 @@ extension LeanParser {
             if parameter.typeIsTypeParam { flags |= 4 }
             if parameter.hasDefault { flags |= 8 }
             if parameter.defaultIsLambdaLiteral { flags |= 16 }
+            if parameter.isVararg { flags |= 32 }
             words.append(flags)
         }
         for argument in arguments {
@@ -621,9 +620,10 @@ extension LeanParser {
 
     private static func decodeInlineArgumentPlan(
         _ output: [UInt64],
-        parameterCount: Int,
+        parameters: [JVMInlineArgumentParameterFacts],
         argumentCount: Int
     ) -> JVMInlineArgumentPlanOutcome? {
+        let parameterCount = parameters.count
         guard output.count >= 4 else { return nil }
         if output[0] == 0 {
             guard output.count == 4 else { return nil }
@@ -642,6 +642,7 @@ extension LeanParser {
 
         var offset = 4
         var explicit: [JVMInlineArgumentExplicitStep] = []
+        var supplied = Set<Int>()
         explicit.reserveCapacity(explicitCount)
         for expectedSourceIndex in 0 ..< explicitCount {
             guard offset + 3 <= output.count else { return nil }
@@ -650,12 +651,16 @@ extension LeanParser {
             case 1: action = .inlineLiteral
             case 2: action = .forwardedInlineLambda
             case 3: action = .ordinaryValue
+            case 4: action = .varargValue
             default: return nil
             }
             guard let sourceIndex = Int(exactly: output[offset + 1]),
                   let parameterIndex = Int(exactly: output[offset + 2]),
                   sourceIndex == expectedSourceIndex,
                   parameterIndex >= 0, parameterIndex < parameterCount else { return nil }
+            let isVararg = parameters[parameterIndex].isVararg
+            guard (action == .varargValue) == isVararg else { return nil }
+            guard supplied.insert(parameterIndex).inserted || isVararg else { return nil }
             explicit.append(JVMInlineArgumentExplicitStep(sourceIndex: sourceIndex, parameterIndex: parameterIndex, action: action))
             offset += 3
         }
@@ -668,19 +673,21 @@ extension LeanParser {
             switch output[offset] {
             case 1: action = .inlineLiteral
             case 2: action = .ordinaryValue
+            case 3: action = .emptyVararg
             default: return nil
             }
             guard let parameterIndex = Int(exactly: output[offset + 1]),
                   parameterIndex >= 0, parameterIndex < parameterCount else { return nil }
+            let parameter = parameters[parameterIndex]
+            guard (action == .emptyVararg) == (parameter.isVararg && !parameter.hasDefault),
+                  parameter.hasDefault || parameter.isVararg else { return nil }
             defaults.append(JVMInlineArgumentDefaultStep(parameterIndex: parameterIndex, action: action))
             offset += 2
         }
         guard offset == output.count else { return nil }
 
-        let supplied = Set(explicit.map(\.parameterIndex))
         let expectedDefaults = (0 ..< parameterCount).filter { !supplied.contains($0) }
-        guard supplied.count == explicit.count,
-              defaults.map(\.parameterIndex) == expectedDefaults else { return nil }
+        guard defaults.map(\.parameterIndex) == expectedDefaults else { return nil }
         return .valid(JVMInlineArgumentPlan(explicit: explicit, defaults: defaults))
     }
 
@@ -693,20 +700,13 @@ extension LeanParser {
             JVMInlineArgumentPlanInput(values: input),
             capacityBoost: 4 + arguments.count * 3 + parameters.count * 2
         ) else { return nil }
-        return decodeInlineArgumentPlan(result.words, parameterCount: parameters.count, argumentCount: arguments.count)
+        return decodeInlineArgumentPlan(result.words, parameters: parameters, argumentCount: arguments.count)
     }
 }
 
 extension LeanParser {
-    private typealias LoadMetadataType = @convention(c) (UnsafeMutableRawPointer, UInt64) -> UInt64
-    private typealias ReadMetadataTypeChild = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias FinishMetadataType = @convention(c) (UnsafeMutableRawPointer, UInt64, UInt8) -> UInt8
-    private typealias ExpandMetadataType = @convention(c) (
-        UInt64, Int, Int, UnsafeMutableRawPointer, LoadMetadataType, ReadMetadataTypeChild, FinishMetadataType
-    ) -> Int32
-
-    private static let expandMetadataTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_expand_jvm_metadata_type", as: ExpandMetadataType.self
+    private static let expandMetadataTypeEntry = JVMMetadataIndexedTypesBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class MetadataTypeCallbacks {
@@ -728,7 +728,7 @@ extension LeanParser {
         guard let expand = expandMetadataTypeEntry else { return false }
         let callbacks = MetadataTypeCallbacks(load: load, finish: finish)
         return withExtendedLifetime(callbacks) {
-            expand(root, tableSize, firstNullable, Unmanaged.passUnretained(callbacks).toOpaque(), { state, reference in
+            expand.call(root, tableSize, firstNullable, Unmanaged.passUnretained(callbacks).toOpaque(), { state, reference in
                 let callbacks = Unmanaged<MetadataTypeCallbacks>.fromOpaque(state).takeUnretainedValue()
                 guard let shape = callbacks.load(reference) else { return UInt64.max }
                 callbacks.children = shape.children

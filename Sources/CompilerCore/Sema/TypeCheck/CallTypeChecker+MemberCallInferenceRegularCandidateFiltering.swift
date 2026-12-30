@@ -9,6 +9,7 @@ extension CallTypeChecker {
         // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
         if requiresDeclaredCollectionCallbackShape(
+            request.id,
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
@@ -63,8 +64,6 @@ extension CallTypeChecker {
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
         isNullLiteralReceiver: Bool,
-        isFlowReceiver: Bool,
-        flowElementType: TypeID,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -94,20 +93,41 @@ extension CallTypeChecker {
         }
         let (visible, invisible) = request.ctx.filterByVisibility(
             resolvedCandidates,
-            protectedAccessReceiverType: memberLookupType
+            protectedAccessReceiverType: memberLookupType,
+            usageRange: request.range
         )
         let nullableAnyMember: LeanBindings.NullableAnyExtensionFallback.MemberName = switch request.calleeName {
         case request.knownNames.toString: .toString
         case request.knownNames.hashCode: .hashCode
         default: .other
         }
+        // A bare type parameter with nullable bounds can use the same
+        // nullable extension as an explicitly nullable receiver.
+        let receiverMayBeNull = request.sema.types.canHoldNull(receiverType)
         let nullableAnyFallbackShape = !isClassNameReceiver
             && !request.safeCall
             && request.args.isEmpty
             && request.explicitTypeArgs.isEmpty
             && request.ast.arena.isExplicitCall(request.id)
-            && request.sema.types.nullability(of: receiverType) == .nullable
+            && receiverMayBeNull
             && nullableAnyMember != .other
+        // The real nullable extension participates in ordinary scope lookup.
+        // The unbound compatibility result is only for builds without that
+        // declaration (including the stdlib-free bootstrap).
+        let hasDeclaredNullableAnyExtension = nullableAnyFallbackShape
+            && request.sema.symbols.lookupAll(fqName: [request.knownNames.kotlin, request.calleeName]).contains { candidate in
+                guard request.sema.symbols.isSourceBackedSymbol(candidate),
+                      !request.sema.symbols.isSyntheticStubSymbol(candidate),
+                      let symbol = request.sema.symbols.symbol(candidate),
+                      let signature = request.sema.symbols.functionSignature(for: candidate),
+                      signature.receiverType == request.sema.types.nullableAnyType,
+                      signature.parameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+                      signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                      !signature.isSuspend
+                else { return false }
+                return request.sema.symbols.isImportedStdlibSymbol(candidate)
+                    || symbol.declSite.map { driver.sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } == true
+            }
         // A zero-argument call can bind a declaration with omitted defaults
         // or an empty vararg. Use the ordinary argument mapper instead of
         // treating only zero-parameter declarations as applicable.
@@ -147,7 +167,7 @@ extension CallTypeChecker {
                 ctx: request.sema
             ).viableCandidates.isEmpty
         }
-        let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
+        let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape && !hasDeclaredNullableAnyExtension
             ? collectExtensionCallCandidates(
                 named: request.calleeName,
                 memberLookupType: memberLookupType,
@@ -164,17 +184,17 @@ extension CallTypeChecker {
                 }
             ).filter(nullableExtensionAcceptsCall)
             : []
-        let hasApplicableNullableExtension = nullableAnyFallbackShape
+        let hasApplicableNullableExtension = nullableAnyFallbackShape && !hasDeclaredNullableAnyExtension
             && (!applicableNullableExtensionCandidates.isEmpty
                 || visible.contains(where: nullableExtensionAcceptsCall))
-        if let resultType = NullableAnyExtensionFallbackPolicy.resultType(
+        if !hasDeclaredNullableAnyExtension, let resultType = NullableAnyExtensionFallbackPolicy.resultType(
             isClassNameReceiver: isClassNameReceiver,
             safeCall: request.safeCall,
             hasArguments: !request.args.isEmpty,
             hasExplicitTypeArguments: !request.explicitTypeArgs.isEmpty,
             isExplicitCall: request.ast.arena.isExplicitCall(request.id),
             hasInvisibleCandidates: !invisible.isEmpty,
-            receiverNullable: request.sema.types.nullability(of: receiverType) == .nullable,
+            receiverNullable: receiverMayBeNull,
             member: nullableAnyMember,
             hasApplicableNullableExtension: hasApplicableNullableExtension,
             types: request.sema.types
@@ -270,8 +290,6 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isFlowReceiver: isFlowReceiver,
-                flowElementType: flowElementType,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals

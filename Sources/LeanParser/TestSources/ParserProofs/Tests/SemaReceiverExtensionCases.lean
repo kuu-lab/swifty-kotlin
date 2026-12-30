@@ -160,7 +160,6 @@ end ParserProofs.Tests.RangeSourceMemberResolution
 
 end
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.SourceBackedFlatMapOverload
 

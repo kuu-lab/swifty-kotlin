@@ -1,3 +1,4 @@
+import RuntimeABI
 
 extension CallLowerer {
     // - findAssociatedObject takes a reified type argument,
@@ -373,6 +374,7 @@ extension CallLowerer {
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration,
            callee == "transform", args.count == 1,
+           sema.bindings.callableValueCalls[exprID] == nil,
            !(sema.bindings.callBindings[exprID].map { binding in
                sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
                    && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
@@ -391,7 +393,7 @@ extension CallLowerer {
                 shared: shared,
                 emit: &instructions
             )
-            let transformTag: Int64 = 11
+            let transformTag = RuntimeFlowTag.transform.rawValue
             let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
             instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
             instructions.append(.call(
@@ -400,26 +402,6 @@ extension CallLowerer {
                 result: result,
                 canThrow: false
             ))
-            return result
-        }
-
-        if callee == "cancel",
-           let receiverType = sema.bindings.exprTypes[receiverExpr],
-           isCoroutineContextReceiverType(receiverType, sema: sema, interner: interner)
-        {
-            let receiverID = driver.lowerExpr(
-                receiverExpr,
-                shared: shared,
-                emit: &instructions
-            )
-            let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.unitType
-            let result = arena.appendTemporary(type: resultType
-            )
-            let loweredArgs: [KIRExprID] = args.count == 1
-                ? [driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)]
-                : []
-            let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
-            instructions.append(.call(callee: runtimeCallee, arguments: [receiverID] + loweredArgs, result: result, canThrow: false))
             return result
         }
 

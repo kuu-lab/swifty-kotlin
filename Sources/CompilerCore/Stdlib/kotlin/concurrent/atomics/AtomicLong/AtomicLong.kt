@@ -8,26 +8,6 @@
 
 package kotlin.concurrent.atomics
 
-import kotlin.internal.KsSymbolName
-
-@KsSymbolName("__kk_atomic_long_compareAndExchange")
-private external fun AtomicLong.__kkAtomicLongCompareAndExchange(
-    expectedValue: Long,
-    newValue: Long
-): Long
-
-@KsSymbolName("__kk_atomic_long_exchange")
-private external fun AtomicLong.__kkAtomicLongExchange(newValue: Long): Long
-
-@KsSymbolName("__kk_atomic_long_fetchAndAdd")
-private external fun AtomicLong.__kkAtomicLongFetchAndAdd(delta: Long): Long
-
-@KsSymbolName("__kk_atomic_long_load")
-private external fun AtomicLong.__kkAtomicLongLoad(): Long
-
-@KsSymbolName("__kk_atomic_long_store")
-private external fun AtomicLong.__kkAtomicLongStore(value: Long): Int
-
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.addAndFetch(delta: Long): Long =
@@ -36,17 +16,17 @@ public fun AtomicLong.addAndFetch(delta: Long): Long =
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.compareAndExchange(expectedValue: Long, newValue: Long): Long =
-    __kkAtomicLongCompareAndExchange(expectedValue, newValue)
+    this.compareAndExchange(expectedValue, newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.exchange(newValue: Long): Long =
-    __kkAtomicLongExchange(newValue)
+    this.exchange(newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.fetchAndAdd(delta: Long): Long =
-    __kkAtomicLongFetchAndAdd(delta)
+    this.fetchAndAdd(delta)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
@@ -61,15 +41,15 @@ public fun AtomicLong.fetchAndIncrement(): Long =
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.load(): Long =
-    __kkAtomicLongLoad()
+    this.load()
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.store(value: Long): Unit {
-    __kkAtomicLongStore(value)
+    this.store(newValue = value)
 }
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicLong.toString(): String =
-    __kkAtomicLongLoad().toString()
+    this.load().toString()

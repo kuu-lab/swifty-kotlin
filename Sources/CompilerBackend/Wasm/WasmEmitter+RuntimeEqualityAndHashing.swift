@@ -401,6 +401,7 @@ extension WasmRuntimeHelpers {
         code.elementAddress(array: bHeap, index: iL)
         code.i64Load(offset: 0)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitReturnIfThrown(&code, ctx: ctx)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.i64Const(0)
@@ -472,6 +473,15 @@ extension WasmRuntimeHelpers {
         // missing key and a present-null value are distinguished via
         // `__kk_map_contains_key` exactly like the JVM's get+containsKey pair.
         do {
+            for (operand, typeLocal) in [(0, paL), (1, pbL)] {
+                emitForHashMapClassObject(&code, ctx: ctx, local: operand) { code in
+                    code.localGet(operand)
+                    emitHelperCall(&code, ctx: ctx, "__kk_hash_map_storage", 1)
+                    code.localSet(operand)
+                    emitLoadAt(&code, baseLocal: operand, byteOffset: L.typeIDOffset)
+                    code.localSet(typeLocal)
+                }
+            }
             for side in [paL, pbL] {
                 emitNominalMembership(&code, local: side, names: mapNominalNames)
             }

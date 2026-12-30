@@ -4,6 +4,52 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func jvmFileTemporaryLifecycleReachesOrdinaryJdkMethods(mode: EmitMode) throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let source = """
+            import java.io.File
+            import java.io.IOException
+
+            fun main(args: Array<String>) {
+                val directory = File(args[0])
+                val file = File.createTempFile("scope", ".txt", directory)
+                try {
+                    println(file.isFile())
+                    println(file.getName().startsWith("scope"))
+                    println(file.getName().endsWith(".txt"))
+                    println(file.getParentFile()!!.getCanonicalPath() == directory.getCanonicalPath())
+                    try {
+                        File.createTempFile("ab", null, directory).delete()
+                        println(false)
+                    } catch (e: IllegalArgumentException) {
+                        println(true)
+                    }
+                    try {
+                        File.createTempFile("scope", null, file).delete()
+                        println(false)
+                    } catch (e: IOException) {
+                        println(true)
+                    }
+                } finally {
+                    println(file.delete())
+                }
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(
+                root: root, sources: [("Main.kt", source)],
+                name: mode == .jvmJar ? "app.jar" : "classes", mode: mode,
+                classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let run = try java(["-Xverify:all", "-cp", app.path + ":" + runtime, "MainKt", root.path])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == String(repeating: "true\n", count: 7))
+            #expect(run.stderr.isEmpty)
+        }
+    }
+
     @Test
     func jvmFileParentConstructorAndDirectoryMembersReachTheJdk() throws {
         let library = try ownStdlibLibrary()

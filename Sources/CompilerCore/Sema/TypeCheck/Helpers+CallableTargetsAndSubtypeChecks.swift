@@ -160,22 +160,18 @@ extension TypeCheckHelpers {
         } else {
             isAnonymous = false
         }
+        var receiver: TypeID?
         if !bindReceiver, let receiverType = unboundReceiverType ?? signature.receiverType {
+            let input = boundReceiver?.receiverType ?? receiverType
             if isAnonymous {
-                return sema.types.make(.functionType(FunctionType(
-                    contextReceivers: signature.contextParameterTypes,
-                    receiver: boundReceiver?.receiverType ?? receiverType,
-                    params: params,
-                    returnType: returnType,
-                    isSuspend: signature.isSuspend,
-                    isCallableReference: false,
-                    nullability: .nonNull
-                )))
+                receiver = input
+            } else {
+                params.insert(input, at: 0)
             }
-            params.insert(boundReceiver?.receiverType ?? receiverType, at: 0)
         }
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: signature.contextParameterTypes,
+            receiver: receiver,
             params: params,
             returnType: returnType,
             isSuspend: signature.isSuspend,
@@ -407,7 +403,12 @@ extension TypeCheckHelpers {
         var relaxedType: TypeID?
         var expectedFunction: FunctionType?
 
-        return LeanParser.chooseCallableReferenceTarget(
+        // The existing exact probe visits every candidate. Preserve its top
+        // rank (direct concrete) witnesses so ordinary parameter specificity
+        // can resolve a proven tie without rerunning contextual inference.
+        var exactConcrete: Set<SymbolID> = []
+        var comparableParameters: [SymbolID: [TypeID]] = [:]
+        let selected = LeanParser.chooseCallableReferenceTarget(
             candidates: candidates,
             expectedContext: {
                 guard let expectedType else { return .unconstrained }
@@ -461,7 +462,30 @@ extension TypeCheckHelpers {
                     sema: sema
                 ) else { return .none }
                 switch (binding.requiresAdapter, signature.typeParameterSymbols.isEmpty) {
-                case (false, true): return .directConcrete
+                case (false, true):
+                    if probe == .exactFunction {
+                        exactConcrete.insert(symbolID)
+                        if !binding.isSignatureAdapted,
+                           let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
+                           !symbol.flags.contains(.localFunction),
+                           sema.symbols.isSourceBackedSymbol(symbolID),
+                           !sema.symbols.isSyntheticStubSymbol(symbolID),
+                           sema.symbols.parentSymbol(for: symbolID).map({
+                               sema.symbols.symbol($0)?.kind == .package
+                           }) != false,
+                           signature.receiverType == nil,
+                           signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                           !signature.isSuspend, !signature.valueParameterHasDefaultValues.contains(true),
+                           !signature.valueParameterIsVararg.contains(true),
+                           signature.parameterTypes.allSatisfy({
+                               !sema.types.typeContainsAnyTypeParamIncludingCaptured($0)
+                                   && !LeanParser.nestedCallTypeContains(.error, in: $0, types: sema.types, depth: 0)
+                           })
+                        {
+                            comparableParameters[symbolID] = signature.parameterTypes
+                        }
+                    }
+                    return .directConcrete
                 case (false, false): return .directGeneric
                 case (true, true): return .adapterConcrete
                 case (true, false): return .adapterGeneric
@@ -484,6 +508,23 @@ extension TypeCheckHelpers {
                     } == true
             }
         )
+        guard let selected, exactConcrete.contains(selected), exactConcrete.count > 1,
+              exactConcrete.count == comparableParameters.count,
+              let expectedType, case let .functionType(expected) = sema.types.kind(of: expectedType),
+              expected.receiver == nil, expected.contextReceivers.isEmpty, !expected.isSuspend,
+              !sema.types.typeContainsAnyTypeParamIncludingCaptured(expectedType),
+              !LeanParser.nestedCallTypeContains(.error, in: expectedType, types: sema.types, depth: 0)
+        else { return selected }
+        let resolver = OverloadResolver()
+        // All candidates here have the same highest exact priority. A unique
+        // strict dominator wins; incomparable parameters are ambiguous.
+        // Return nil directly rather than retrying relaxed return matching.
+        let strongest = comparableParameters.filter { lhs, lhsParameters in
+            comparableParameters.allSatisfy { rhs, rhsParameters in
+                lhs == rhs || resolver.isMoreSpecific(lhsParameters, than: rhsParameters, typeSystem: sema.types)
+            }
+        }
+        return strongest.count == 1 ? strongest.first?.key : nil
     }
 
     func contextualCallableFunctionType(
@@ -722,6 +763,10 @@ extension TypeCheckHelpers {
                 guard (0 ... parameterCount).contains(firstIndex) else { return false }
                 return (firstIndex ..< parameterCount).allSatisfy { hasDefaults[$0] || isVararg[$0] }
             }
+            // Both packed and scalar shapes use the already validated expected
+            // function's same input layout.
+            let expectedInputs = expected.contextReceivers
+                + (expected.receiver.map { [$0] } ?? []) + expected.params
             func makeShape(
                 sourceParameterCount: Int,
                 scalarVarargCount: Int? = nil,
@@ -750,35 +795,30 @@ extension TypeCheckHelpers {
                     }
                 }
                 var requiresErasedPrimitiveInputAdapter = false
-                if case let .functionType(expectedFunction) = types.kind(of: expectedFunctionType) {
-                    let expectedInputs = expectedFunction.contextReceivers
-                        + (expectedFunction.receiver.map { [$0] } ?? [])
-                        + expectedFunction.params
-                    for sourceParameterIndex in 0 ..< sourceParameterCount {
-                        let shapeIndex = receiverOffset + sourceParameterIndex
-                        let expectedIndex = expectedFunction.contextReceivers.count
-                            + receiverOffset + sourceParameterIndex
-                        guard params.indices.contains(shapeIndex),
-                              expectedInputs.indices.contains(expectedIndex)
-                        else {
-                            continue
-                        }
-                        let expectedType = expectedInputs[expectedIndex]
-                        let targetKind = types.kind(of: types.makeNonNullable(params[shapeIndex]))
-                        let expectedKind = types.kind(of: types.makeNonNullable(expectedType))
-                        guard case .primitive = expectedKind else { continue }
-                        switch targetKind {
-                        case .any:
-                            params[shapeIndex] = expectedType
-                        case let .typeParam(parameter):
-                            if !signature.typeParameterSymbols.contains(parameter.symbol) {
-                                params[shapeIndex] = expectedType
-                            }
-                        default:
-                            continue
-                        }
-                        requiresErasedPrimitiveInputAdapter = true
+                for sourceParameterIndex in 0 ..< sourceParameterCount {
+                    let shapeIndex = receiverOffset + sourceParameterIndex
+                    let expectedIndex = expected.contextReceivers.count
+                        + receiverOffset + sourceParameterIndex
+                    guard params.indices.contains(shapeIndex),
+                          expectedInputs.indices.contains(expectedIndex)
+                    else {
+                        continue
                     }
+                    let expectedType = expectedInputs[expectedIndex]
+                    let targetKind = types.kind(of: types.makeNonNullable(params[shapeIndex]))
+                    let expectedKind = types.kind(of: types.makeNonNullable(expectedType))
+                    guard case .primitive = expectedKind else { continue }
+                    switch targetKind {
+                    case .any:
+                        params[shapeIndex] = expectedType
+                    case let .typeParam(parameter):
+                        if !signature.typeParameterSymbols.contains(parameter.symbol) {
+                            params[shapeIndex] = expectedType
+                        }
+                    default:
+                        continue
+                    }
+                    requiresErasedPrimitiveInputAdapter = true
                 }
                 let functionType = types.make(.functionType(FunctionType(
                     contextReceivers: contextArgumentTypes.isEmpty ? base.contextReceivers : [],
@@ -818,8 +858,6 @@ extension TypeCheckHelpers {
                   (varargIndex + 1 ..< parameterCount).allSatisfy({ hasDefaults[$0] })
             else { return shapes }
 
-            let expectedInputs = expected.contextReceivers
-                + (expected.receiver.map { [$0] } ?? []) + expected.params
             let expectedVarargIndex = expected.contextReceivers.count
                 + receiverOffset + varargIndex
             let arrayShapedVarargContext: Bool = if let interner,
@@ -870,7 +908,7 @@ extension TypeCheckHelpers {
                     typeVariables: typeVars,
                     sema: sema
                 )
-            } ?? expectedFunctionType
+            }
             guard !typeVars.isEmpty else {
                 guard callableReferenceTypeMatches(
                     inferredType,
@@ -914,9 +952,9 @@ extension TypeCheckHelpers {
                         typeSystem: types, blameRange: nil
                     )
                 }
-            } else if let expectedFunctionType {
+            } else if let matchingExpectedFunctionType {
                 constraints = resolver.decomposeSubtypeConstraint(
-                    subtype: inferredType, supertype: matchingExpectedFunctionType ?? expectedFunctionType,
+                    subtype: inferredType, supertype: matchingExpectedFunctionType,
                     typeVarBySymbol: typeVars, typeSystem: types, blameRange: nil
                 )
             } else if let expectedCallableReferenceReturnType,

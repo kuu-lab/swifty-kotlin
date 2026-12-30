@@ -167,14 +167,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadTypeVariableNode = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt64
-    private typealias ReadTypeVariableChild = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias TypeVariableSearch = @convention(c) (
-        UInt32, UnsafeMutableRawPointer, LoadTypeVariableNode, ReadTypeVariableChild
-    ) -> Int32
-
-    private static let typeVariableSearchEntry = featureSymbol(
-        "kswiftk_lean_parser_contains_type_variable", as: TypeVariableSearch.self
+    private static let typeVariableSearchEntry = TypeVariableSearchBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     enum TypeVariableNode {
@@ -230,7 +224,7 @@ extension LeanParser {
         guard let search = typeVariableSearchEntry else { return nil }
         let io = TypeVariableIO(loadNode: loadNode)
         let result = withExtendedLifetime(io) {
-            search(
+            search.call(
                 UInt32(bitPattern: root.rawValue), Unmanaged.passUnretained(io).toOpaque(),
                 { context, rawID in
                     let io = Unmanaged<TypeVariableIO>.fromOpaque(context).takeUnretainedValue()
@@ -698,16 +692,11 @@ extension LeanParser {
         case inheritAbstract = 8
     }
 
-    private typealias MemberQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt
-    private typealias InheritAbstractActualMemberFlags = @convention(c) (
-        UnsafeMutableRawPointer, MemberQuery, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt8
-
-    private static let inheritAbstractActualMemberFlagsEntry = featureSymbol(
-        "kswiftk_lean_parser_inherit_abstract_actual_member_flags", as: InheritAbstractActualMemberFlags.self
+    private static let inheritAbstractActualMemberFlagsEntry = AbstractActualMemberBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let abstractActualMemberQuery: MemberQuery = { context, rawQuery, expected, actual in
+    private static let abstractActualMemberQuery: AbstractActualMemberBorrowedQueryScan.Query = { context, rawQuery, expected, actual in
         guard let query = AbstractActualMemberQuery(rawValue: rawQuery) else {
             preconditionFailure("Lean requested an invalid abstract actual member query")
         }
@@ -728,7 +717,7 @@ extension LeanParser {
         let succeeded = withoutActuallyEscaping(query) { query in
             var callback = query
             return withUnsafeMutablePointer(to: &callback) { context in
-                inherit(
+                inherit.call(
                     UnsafeMutableRawPointer(context), abstractActualMemberQuery,
                     expectIsClass ? 1 : 0, actualIsClass ? 1 : 0,
                     expectIsAbstract ? 1 : 0, actualIsAbstract ? 1 : 0
@@ -776,17 +765,15 @@ extension LeanParser {
         case defaultImport = 5
     }
 
-    private typealias ClassifierQuery = @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
-    private typealias ClassifierEntry = @convention(c) (UnsafeRawPointer, ClassifierQuery) -> UInt64
-    private static let classifierLookupEntry = featureSymbol(
-        "kswiftk_lean_parser_classifier_lookup", as: ClassifierEntry.self
+    private static let classifierLookupEntry = ClassifierLookupBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func classifierLookup(query: (ClassifierLookupQuery) -> UInt8) -> ClassifierLookupWinner? {
         guard let entry = classifierLookupEntry else { return nil }
         return withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { context in
-                let winner = entry(context) { context, operation in
+                let winner = entry.call(context) { context, operation in
                     let query = context.assumingMemoryBound(to: ((ClassifierLookupQuery) -> UInt8).self).pointee
                     return query(ClassifierLookupQuery(rawValue: operation)!)
                 }
@@ -917,15 +904,8 @@ extension LeanParser {
     typealias ConstraintSolutionEmit = @convention(c) (
         UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt32
     ) -> Void
-    private typealias ConstraintSolutionSelection = @convention(c) (
-        UnsafePointer<UInt64>?, Int, Int, UInt32, UnsafeMutableRawPointer,
-        ConstraintSolutionCandidate, ConstraintSolutionCandidate,
-        ConstraintSolutionSubtype, ConstraintSolutionEmit
-    ) -> Int32
-
-    private static let constraintSolutionSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_select_constraint_solutions", as: ConstraintSolutionSelection.self
-    )
+    private static let constraintSolutionSelectionEntry =
+        ConstraintSolutionBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func selectConstraintSolutions(
         input: [UInt64],
@@ -942,7 +922,7 @@ extension LeanParser {
         let (inputCount, overflow) = rowCount.multipliedReportingOverflow(by: 4)
         guard !overflow, input.count == inputCount else { return false }
         return input.withUnsafeBufferPointer { buffer in
-            entry(
+            entry.call(
                 buffer.baseAddress, buffer.count, rowCount, errorType, context,
                 lowerCandidate, upperCandidate, isSubtype, emit
             ) == 1

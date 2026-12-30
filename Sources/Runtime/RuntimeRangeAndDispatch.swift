@@ -733,15 +733,51 @@ func runtimeSourceIterableIterator(
     return iterRaw
 }
 
+/// Checked collection read: prefer the ordinary source implementation,
+/// including on a source object with native backing. A thrown source
+/// implementation must never fall through to the backing operation.
+@inline(__always)
+func runtimeCheckedCollectionRead(
+    outThrown: UnsafeMutablePointer<Int>?,
+    source: (UnsafeMutablePointer<Int>) -> Int?,
+    native: () throws -> Int?,
+    missingMessage: String
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let value = source(&thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let value { return value }
+        guard let value = try native() else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: missingMessage))
+        }
+        return value
+    }
+}
+
 @_cdecl("kk_iterable_iterator")
 public func kk_iterable_iterator(_ iterableRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
+        let object = resolveRuntimeObjectHandle(iterableRaw)
+        if object is RuntimeListBox || object is RuntimeSetBox {
+            return kk_list_iterator(iterableRaw)
+        }
         if runtimeIteratorBuilderBox(from: iterableRaw) != nil {
             return iterableRaw
         }
         if runtimeSequenceBox(from: iterableRaw) != nil {
             let elements = runtimeSequenceSourceElementsOrPanic(from: iterableRaw, caller: #function)
             return registerRuntimeObject(RuntimeListIteratorBox(elements: elements))
+        }
+        if object is RuntimeObjectBox {
+            if let sourceIterator = runtimeSourceIterableIterator(iterableRaw, outThrown: outThrown) {
+                return sourceIterator
+            }
+            if let outThrown, outThrown.pointee != 0 {
+                return 0
+            }
         }
         if runtimeListBox(from: iterableRaw) != nil || runtimeSetBox(from: iterableRaw) != nil {
             return kk_list_iterator(iterableRaw)
@@ -900,6 +936,9 @@ public func kk_range_for_in_next(_ iterRaw: Int) -> Int {
 public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return listIterator.index < listIterator.values.count ? 1 : 0
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.hasNext(outThrown: outThrown) ? 1 : 0
         }
@@ -908,9 +947,6 @@ public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointe
         }
         if let rangeIterator = object as? RuntimeRangeIteratorBox {
             return runtimeRangeIteratorHasNext(rangeIterator)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_hasNext(iterRaw)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_hasNext(iterRaw)
@@ -965,6 +1001,9 @@ func runtimeRangeIterableElements(_ range: RuntimeRangeBox) -> [Int] {
 public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return runtimeListIteratorAdvance(listIterator, outThrown)
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.next(outThrown: outThrown)
         }
@@ -985,9 +1024,6 @@ public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<I
                 break
             }
             return runtimeRangeErasedElement(value, kind: rangeIterator.kind)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_next(iterRaw, outThrown)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_next(iterRaw, outThrown)
@@ -1289,20 +1325,20 @@ public func __kk_char_range_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown:
 
 // Keep the Char-specific wrapping traversal and box each element at its
 // original visit, rather than materializing an intermediate raw-value list.
-private func runtimeTraverseCharRange(_ range: RuntimeRangeBox, _ visit: (Int) -> Void) {
+private func runtimeTraverseCharRange(_ range: RuntimeRangeBox, _ visit: (Int) throws -> Bool) rethrows {
     let first = kk_unbox_char(range.first)
     let last = kk_unbox_char(range.last)
     if range.step > 0 {
         var current = first
         while current <= last {
-            visit(current)
+            if try !visit(current) { break }
             if current == last { break }
             current &+= range.step
         }
     } else if range.step < 0 {
         var current = first
         while current >= last {
-            visit(current)
+            if try !visit(current) { break }
             if current == last { break }
             current &+= range.step
         }
@@ -1317,6 +1353,7 @@ public func kk_char_range_toList(_ rangeRaw: Int) -> Int {
     var elements: [Int] = []
     runtimeTraverseCharRange(range) { current in
         elements.append(kk_box_char(current))
+        return true
     }
     return registerRuntimeObject(RuntimeListBox(elements: elements))
 }
@@ -1328,26 +1365,11 @@ public func kk_char_range_forEach(_ rangeRaw: Int, _ fnPtr: Int, _ closureRaw: I
     runtimeThrowingBridge(outThrown) {
         guard let range = runtimeRangeBox(from: rangeRaw) else { return 0 }
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
-        if range.step > 0 {
-            var current = first
-            while current <= last {
-                var thrown = 0
-                _ = lambda(closureRaw, current, &thrown)
-                if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-                if current == last { break }
-                current &+= range.step
-            }
-        } else if range.step < 0 {
-            var current = first
-            while current >= last {
-                var thrown = 0
-                _ = lambda(closureRaw, current, &thrown)
-                if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-                if current == last { break }
-                current &+= range.step
-            }
+        try runtimeTraverseCharRange(range) { current in
+            var thrown = 0
+            _ = lambda(closureRaw, current, &thrown)
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            return true
         }
         return 0
     }
@@ -1366,26 +1388,10 @@ public func kk_char_range_take(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMut
             return registerRuntimeObject(RuntimeListBox(elements: []))
         }
         guard n > 0 else { return registerRuntimeObject(RuntimeListBox(elements: [])) }
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
         var elements: [Int] = []
-        var taken = 0
-        if range.step > 0 {
-            var current = first
-            while current <= last && taken < n {
-                elements.append(kk_box_char(current))
-                if current == last { break }
-                current &+= range.step
-                taken += 1
-            }
-        } else if range.step < 0 {
-            var current = first
-            while current >= last && taken < n {
-                elements.append(kk_box_char(current))
-                if current == last { break }
-                current &+= range.step
-                taken += 1
-            }
+        runtimeTraverseCharRange(range) { current in
+            elements.append(kk_box_char(current))
+            return elements.count < n
         }
         return registerRuntimeObject(RuntimeListBox(elements: elements))
         }
@@ -1407,6 +1413,7 @@ public func kk_char_range_drop(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMut
         var skipped = 0
         runtimeTraverseCharRange(range) { current in
             if skipped >= n { elements.append(kk_box_char(current)) } else { skipped += 1 }
+            return true
         }
         return registerRuntimeObject(RuntimeListBox(elements: elements))
         }
@@ -1420,6 +1427,7 @@ public func kk_char_range_sorted(_ rangeRaw: Int) -> Int {
     var elements: [Int] = []
     runtimeTraverseCharRange(range) { current in
         elements.append(kk_box_char(current))
+        return true
     }
     elements.sort { kk_unbox_char($0) < kk_unbox_char($1) }
     return registerRuntimeObject(RuntimeListBox(elements: elements))

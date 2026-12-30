@@ -23,6 +23,44 @@ private let progressionRandomLongBits: @convention(c) (Int, UnsafeMutablePointer
     return kk_box_long(1)
 }
 
+private final class RandomDispatchProbe {
+    var calls: [String] = []
+}
+
+private let randomDispatchInt: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, until, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomDispatchProbe.self) else { return 0 }
+    probe.calls.append("int:\(until):\(thrown == nil)")
+    return until - 1
+}
+
+private let randomDispatchIntBits: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomDispatchProbe.self) else { return 0 }
+    probe.calls.append("intBits:\(thrown == nil)")
+    return Int(Int32.min)
+}
+
+private let randomDispatchLongBits: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomDispatchProbe.self) else { return 0 }
+    probe.calls.append("longBits:\(thrown == nil)")
+    return kk_box_long(Int.min + 1)
+}
+
+private let randomDispatchIntRange: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, from, until, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomDispatchProbe.self) else { return 0 }
+    probe.calls.append("intRange:\(from):\(until):\(thrown == nil)")
+    if until <= from {
+        thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "custom range rejected")
+        return 0
+    }
+    return until - 1
+}
+
+private let randomDispatchLongRange: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, from, until, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomDispatchProbe.self) else { return 0 }
+    probe.calls.append("longRange:\(from):\(until):\(thrown == nil)")
+    return kk_box_long(until - 1)
+}
+
 @Suite
 struct RuntimeRangeRandomTests {
     @Test
@@ -209,5 +247,56 @@ struct RuntimeRangeRandomTests {
         #expect(thrown == 0)
     }
 
+
+    @Test
+    func testRandomDispatchPreservesFallbackAndActualInterfaceMethods() throws {
+        let probe = RandomDispatchProbe()
+        let raw = registerRuntimeObject(probe)
+        defer { _ = runtimeReleaseObject(raw) }
+        let entries: [(String, Int)] = [
+            ("RandomSource", unsafeBitCast(randomDispatchInt, to: Int.self)),
+            ("RandomIntBitsSource", unsafeBitCast(randomDispatchIntBits, to: Int.self)),
+            ("RandomLongSource", unsafeBitCast(randomDispatchLongBits, to: Int.self)),
+            ("RandomIntRangeSource", unsafeBitCast(randomDispatchIntRange, to: Int.self)),
+            ("RandomLongRangeSource", unsafeBitCast(randomDispatchLongRange, to: Int.self)),
+        ]
+
+        // Receiver zero and a real receiver without methods both retain
+        // system fallback. Singleton ranges make the value deterministic.
+        for receiver in [0, raw] {
+            var thrown = 999
+            #expect(runtimeRandomNextIntBelow(receiver, 1) == 0)
+            #expect(Int(Int32.min)...Int(Int32.max) ~= runtimeRandomNextIntBits(receiver))
+            _ = runtimeRandomNextBits64(receiver)
+            #expect(runtimeRandomNextIntRange(receiver, from: 4, until: 5, outThrown: &thrown) == 4)
+            #expect(thrown == 0)
+            #expect(runtimeRandomNextLongRange(receiver, from: 9, until: 10) == 9)
+            #expect(runtimeRandomNextLongRange(receiver, from: 9, until: 9) == 9)
+            #expect(runtimeRandomNextIntRange(receiver, from: 9, until: 9, outThrown: &thrown) == 0)
+            let exception = try #require(runtimeThrowableBox(from: thrown))
+            #expect(exception.message == (receiver == 0 ? "bound must be greater than origin" : "Random range is empty: [9, 9)."))
+        }
+        #expect(probe.calls.isEmpty)
+
+        for (slot, entry) in entries.enumerated() {
+            _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: "kotlin.random." + entry.0)), slot)
+            _ = kk_object_register_itable_method(raw, slot, 0, entry.1)
+        }
+
+        var thrown = 999
+        #expect(runtimeRandomNextIntBelow(raw, 7) == 6)
+        #expect(runtimeRandomNextIntBits(raw) == Int(Int32.min))
+        #expect(runtimeRandomNextBits64(raw) == UInt64(bitPattern: Int64.min + 1))
+        #expect(runtimeRandomNextIntRange(raw, from: 10, until: 15, outThrown: &thrown) == 14)
+        #expect(thrown == 0)
+        #expect(runtimeRandomNextIntRange(raw, from: 10, until: 9, outThrown: &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "custom range rejected")
+        #expect(runtimeRandomNextLongRange(raw, from: -15, until: -10) == -11)
+        #expect(runtimeRandomNextLongRange(raw, from: -15, until: -15) == -15)
+        #expect(probe.calls == [
+            "int:7:true", "intBits:true", "longBits:true", "intRange:10:15:false",
+            "intRange:10:9:false", "longRange:-15:-10:true",
+        ])
+    }
 }
 #endif

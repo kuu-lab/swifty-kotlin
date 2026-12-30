@@ -108,8 +108,8 @@ extension CallTypeChecker {
 }
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func lookupStdlibSymbol(_ name: String, symbols: SymbolTable, interner: StringInterner) -> SymbolID? {
-        checker.lookupStdlibSymbol(name, symbols: symbols, interner: interner)
+    func lookupStdlibSymbol(_ fqName: [InternedString]) -> SymbolID? {
+        checker.lookupStdlibSymbol(fqName, symbols: sema.symbols)
     }
 
     func makeSyntheticSequenceType(
@@ -182,7 +182,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             elementType: elementType,
             expectedType: expectedType,
             sema: sema,
-            interner: interner,
+            knownNames: knownNames,
             ast: ast
         )
     }
@@ -213,6 +213,23 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         interner: StringInterner
     ) -> Bool {
         checker.isCollectionLikeType(receiverType, sema: sema, interner: interner)
+    }
+
+    /// Reuse ordinary argument typing after a non-contextual callback
+    /// expression has been inferred by the existing HOF path. Do not invoke
+    /// inference again; regular resolution reuses this argument's binding.
+    func handOffInferredLexicalAggregateCallback(locals: LocalBindings) -> Bool {
+        guard ctx.builderInference == nil, args.count == 1,
+              let expression = ast.arena.expr(args[0].expr),
+              !expression.isLambdaOrCallableRef
+        else { return false }
+        if case .nameRef = expression { return false }
+        guard checker.hasLexicalAggregateCallbackCandidate(
+            named: calleeName, knownNames: knownNames, receiverType: receiverType,
+            args: args, range: range, ctx: ctx, locals: locals
+        ) else { return false }
+        didReturnNil = true
+        return true
     }
 
     func extensionSyntheticFallbackReceiverMatches(

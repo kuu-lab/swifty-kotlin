@@ -1,34 +1,15 @@
 
 extension CallTypeChecker {
 
-    func lookupStdlibSymbol(_ name: String, symbols: SymbolTable, interner: StringInterner) -> SymbolID? {
-        // KUU-3084: a short-name lookup can select a different nominal List
-        // when a compiled artifact registers same-named declarations in a
-        // different order. Synthetic results must use the classifier resolved
-        // by source-level kotlin.collections.List annotations.
-        if name == "List" || name == "MutableList" {
-            return symbols.lookupNominal(fqName: [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern(name),
-            ])
-        }
-
-        // KUU-3257: `kotlin.collections.List` names both the interface and the
-        // `List(size, init)` factory function. `byShortName` preserves
-        // registration order, and the stdlib sema snapshot registers the
-        // function first — building `List<T>` on the function symbol then
-        // breaks subtype checks (e.g. `sorted().joinToString` left
-        // unbound). Prefer a nominal classifier like `lookupNominal` does.
-        let candidates = symbols.lookupByShortName(interner.intern(name))
-        return candidates.first(where: { id in
-            switch symbols.symbol(id)?.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                true
-            default:
-                false
-            }
-        }) ?? candidates.first
+    func lookupStdlibSymbol(_ fqName: [InternedString], symbols: SymbolTable) -> SymbolID? {
+        // Retained collection result/bound types must name their canonical
+        // classifiers, even when an imported library registers a homonym or
+        // a same-FQName factory before the declaration.
+        guard let candidate = symbols.lookupNominal(fqName: fqName),
+              let kind = symbols.symbol(candidate)?.kind,
+              kind == .class || kind == .interface
+        else { return nil }
+        return candidate
     }
 
     func preferCollectionToListCandidates(
@@ -440,6 +421,16 @@ extension CallTypeChecker {
             sema: sema
         ) else {
             return false
+        }
+        // A nullable-capable T is a subtype of a nullable declared
+        // receiver even when it has no explicit upper-bound declaration.
+        // Stripping the declaration's nullability would change that proof
+        // into T <: Any, incorrectly discarding the lexical extension.
+        if case .typeParam = sema.types.kind(of: callSiteReceiver),
+           sema.types.canHoldNull(callSiteReceiver),
+           sema.types.isSubtype(callSiteReceiver, declaredReceiver)
+        {
+            return true
         }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)

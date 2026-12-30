@@ -750,13 +750,8 @@ extension LeanParser {
     }
 
     private typealias LateinitQueryBody = (LateinitQuery, UInt64) -> UInt64
-    private typealias ReadLateinitFact = @convention(c) (UnsafeRawPointer, UInt8, UInt64) -> UInt64
-    private typealias ComputeLateinitDecision = @convention(c) (
-        UnsafeRawPointer, UInt8, UInt64, UInt64, Int, ReadLateinitFact
-    ) -> Int32
-
-    private static let lateinitDecisionEntry = featureSymbol(
-        "kswiftk_lean_parser_lateinit_is_initialized", as: ComputeLateinitDecision.self
+    private static let lateinitDecisionEntry = LateinitBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static let absentLateinitID = UInt64.max
@@ -773,7 +768,7 @@ extension LeanParser {
         let compute = requireLeanResult(lateinitDecisionEntry)
         return withoutActuallyEscaping(query) { query in
             withUnsafePointer(to: query) { context in
-                let raw = compute(
+                let raw = compute.call(
                     UnsafeRawPointer(context), literal ? 1 : 0, idWord(file.rawValue),
                     idWord(enclosingClass?.rawValue), symbolCount,
                     { context, kind, id in
@@ -788,16 +783,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadOverrideMembers = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int
-    private typealias ReadOverrideMember = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias EmitOverrideCandidate = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias CollectOverrideCandidates = @convention(c) (
-        UInt32, UnsafeMutableRawPointer, LoadOverrideMembers, ReadOverrideMember, EmitOverrideCandidate
-    ) -> Int32
-
-    private static let nearestOverrideCandidatesEntry = featureSymbol(
-        "kswiftk_lean_parser_nearest_override_candidates", as: CollectOverrideCandidates.self
-    )
+    private static let nearestOverrideCandidatesEntry =
+        NearestOverrideCandidatesBorrowedArrayQuery(resolve: resolveFeatureSymbol)
 
     private final class OverrideCandidateLookup {
         let parents: (SymbolID) -> [SymbolID]
@@ -819,7 +806,7 @@ extension LeanParser {
         guard let collect = nearestOverrideCandidatesEntry else { return nil }
         let lookup = OverrideCandidateLookup(parents: parents, matches: matches)
         let success = withExtendedLifetime(lookup) {
-            collect(
+            collect.call(
                 UInt32(bitPattern: owner.rawValue), Unmanaged.passUnretained(lookup).toOpaque(),
                 { context, rawOwner, wantMatches in
                     let lookup = Unmanaged<OverrideCandidateLookup>.fromOpaque(context).takeUnretainedValue()
@@ -842,15 +829,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let nominalLayoutOrderEntry = featureSymbol("kswiftk_lean_parser_nominal_layout_order", as: ComputeNominalLayoutOrder.self)
-
-    private typealias LoadNominalParents = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Int
-    private typealias ReadNominalParent = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias EmitNominalLayout = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias ComputeNominalLayoutOrder = @convention(c) (
-        UnsafePointer<UInt32>, Int, UInt64, UInt64, UnsafeMutableRawPointer,
-        LoadNominalParents, ReadNominalParent, EmitNominalLayout
-    ) -> Int32
+    private static let nominalLayoutOrderEntry = NominalLayoutOrderBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
+    )
 
     enum NominalLayoutIssue: UInt8 {
         case cycle = 1
@@ -884,7 +865,7 @@ extension LeanParser {
         let rootIDs = roots.map { UInt32(bitPattern: $0.rawValue) }
         let success = withExtendedLifetime(io) {
             rootIDs.withUnsafeBufferPointer { rootBuffer in
-                nominalLayoutOrder(
+                nominalLayoutOrder.call(
                     rootBuffer.baseAddress!, rootBuffer.count, UInt64(clamping: maxDepth),
                     UInt64(clamping: maxTypes), Unmanaged.passUnretained(io).toOpaque(),
                     { context, node in
@@ -1279,17 +1260,11 @@ enum LeanDiamondOverride {
 // MARK: - ActualTypeAlias
 
 extension LeanParser {
-    private typealias AliasLookup = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias AliasTarget = @convention(c) (UnsafeMutableRawPointer, AliasLookup, UInt32, UInt8) -> UInt64
-    private typealias AliasMember = @convention(c) (
-        UnsafeMutableRawPointer, AliasLookup, UInt32, UInt8, UInt32, UInt8
-    ) -> UInt64
-
-    private static let actualTypeAliasTargetEntry = featureSymbol(
-        "kswiftk_lean_parser_actual_typealias_target", as: AliasTarget.self
+    private static let actualTypeAliasTargetEntry = ActualTypeAliasTargetBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
-    private static let actualTypeAliasMemberEntry = featureSymbol(
-        "kswiftk_lean_parser_actual_typealias_member", as: AliasMember.self
+    private static let actualTypeAliasMemberEntry = ActualTypeAliasMemberBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private enum AliasLookupField: UInt8 {
@@ -1329,7 +1304,7 @@ extension LeanParser {
         }
     }
 
-    private static let readAliasFact: AliasLookup = { context, field, id in
+    private static let readAliasFact: ActualTypeAliasTargetBorrowedQueryScan.Query = { context, field, id in
         let lookup = Unmanaged<ActualTypeAliasLookup>.fromOpaque(context).takeUnretainedValue()
         return lookup.read(AliasLookupField(rawValue: field)!, SymbolID(rawValue: Int32(bitPattern: id)))
     }
@@ -1340,7 +1315,7 @@ extension LeanParser {
         context: UnsafeMutableRawPointer
     ) -> SymbolID? {
         let resolve = requireLeanResult(actualTypeAliasTargetEntry)
-        let result = resolve(context, readAliasFact, UInt32(bitPattern: start.rawValue), resolveMemberOwner ? 1 : 0)
+        let result = resolve.call(context, readAliasFact, UInt32(bitPattern: start.rawValue), resolveMemberOwner ? 1 : 0)
         precondition(result != UInt64.max, "Lean actual typealias resolution failed")
         return UInt32(exactly: result).map { SymbolID(rawValue: Int32(bitPattern: $0)) }
     }
@@ -1370,7 +1345,7 @@ extension LeanParser {
             let expectedKind = symbolKindTransportOrdinal(expectMember.kind)
             let name = actualOwner.fqName + [expectMember.name]
             return symbols.lookupAll(fqName: name).compactMap { symbols.symbol($0) }.filter { member in
-                let result = matches(
+                let result = matches.call(
                     context, readAliasFact, owner, expectedKind,
                     UInt32(bitPattern: member.id.rawValue), symbolKindTransportOrdinal(member.kind)
                 )
