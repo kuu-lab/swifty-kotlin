@@ -1,5 +1,7 @@
 import Foundation
+@testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -40,6 +42,75 @@ struct ScopeCallablePropertyPriorityTests {
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == expected)
+    }
+
+    @Test(arguments: [false, true], [
+        "inapplicableBound", "inapplicableUnbound", "nearBound", "localNonextension", "directControl",
+        "nearApplicableControl", "qualifiedDirect", "qualifiedInapplicable", "explicitAliasDirect",
+        "explicitAliasInapplicable", "privateHidden", "privateLocal",
+    ])
+    func propertyReferenceLookupSkipsReceiverInapplicableTiers(imported: Bool, mode: String) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("ReferenceScope.kklib")
+        let model = """
+            package lib
+            class V(val n: Int)
+            class Other
+            val V.item: Int get() = n
+            private val V.hidden: Int get() = n
+            """
+        func addModel(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Model.kt", contents: Data(model.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "ReferenceScope", emit: .library,
+                outputPath: artifact.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addModel(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/property-reference-scope.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addModel(ctx) }
+        let declaration = switch mode {
+        case "inapplicableBound": "val Other.item: String get() = \"near\"\nfun ref(v: V): () -> Int = v::item"
+        case "inapplicableUnbound": "val Other.item: String get() = \"near\"\nfun ref(): (V) -> Int = V::item"
+        case "nearBound": "val Other.item: String get() = \"near\"\nfun ref(v: Other): () -> String = v::item"
+        case "localNonextension": "fun ref(v: V): () -> Int { val item = 0; return v::item }"
+        case "nearApplicableControl": "val V.item: String get() = \"near\"\nfun ref(v: V): () -> String = v::item"
+        case "qualifiedDirect": "fun ref(): (V) -> Int = lib.V::item"
+        case "qualifiedInapplicable": "val Other.item: String get() = \"near\"\nfun ref(): (V) -> Int = lib.V::item"
+        case "explicitAliasDirect": "import lib.item as aliasItem\nfun ref(v: V): () -> Int = v::aliasItem"
+        case "explicitAliasInapplicable": "import lib.item as aliasItem\nval Other.aliasItem: String get() = \"near\"\nfun ref(v: V): () -> Int = v::aliasItem"
+        case "privateHidden": "fun ref(v: V): () -> Int = v::hidden"
+        case "privateLocal": "private val V.localProperty: Int get() = n\nfun ref(v: V): () -> Int = v::localProperty"
+        default: "fun ref(v: V): () -> Int = v::item"
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(("package app\nimport lib.*\n" + declaration).utf8))
+        try runSema(ctx)
+        if mode == "privateHidden" {
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let reference = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        let expectedProperty = switch mode {
+        case "nearBound", "nearApplicableControl": "app.item"
+        case "privateLocal": "app.localProperty"
+        default: "lib.item"
+        }
+        let property = try #require(ctx.symbol(expectedProperty))
+        #expect(sema.bindings.identifierSymbol(for: reference) == property)
+        #expect(sema.bindings.callableRefKind(for: reference) == .propertyRef)
+        #expect(sema.bindings.isUnboundCallableRef(reference) == ["inapplicableUnbound", "qualifiedDirect", "qualifiedInapplicable"].contains(mode))
     }
 
     @Test(arguments: ["explicit", "alias", "wildcard", "explicitFunction", "aliasFunction", "sameTierFunction", "missing"])
