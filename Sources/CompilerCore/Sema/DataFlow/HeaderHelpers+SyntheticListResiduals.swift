@@ -9,10 +9,11 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty) -> SymbolID {
         let listName = interner.intern("List")
         let listFQName = kotlinCollectionsPkg + [listName]
-        // lookupNominal: `kotlin.collections.List` also names the bundled
-        // `List(size, init)` factory; the factory must never receive nominal
-        // decoration or own the List member shells (KUU-3246).
-        let listInterfaceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: listFQName) {
+        // The factory-only artifact can expose List without its interface.
+        // Require the actual interface, not lookupNominal's callable fallback.
+        let listInterfaceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: listFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -26,11 +27,9 @@ extension DataFlowSemaPhase {
         }
 
         let listTypeParamSymbol = types.nominalTypeParameterSymbols(for: listInterfaceSymbol).first
-            ?? ensureSyntheticTypeParameterSymbol(
-                named: "E",
-                in: listFQName,
-                symbols: symbols,
-                interner: interner
+            ?? defineSyntheticInterfaceTypeParameter(
+                named: "E", owner: listInterfaceSymbol, ownerFQName: listFQName,
+                symbols: symbols, interner: interner
             )
         let listTypeParamType = types.make(.typeParam(TypeParamType(
             symbol: listTypeParamSymbol,
