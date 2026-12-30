@@ -151,8 +151,7 @@ private def legacyCommaJoin : List String → String
   | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
 
 -- The replacement preserves every possible list of strings, not only the fixtures.
-private theorem intercalate_eq_legacy (items : List String) :
-    String.intercalate ", " items = legacyCommaJoin items := by
+example (items : List String) : commaJoin items = legacyCommaJoin items := by
   cases items with
   | nil => rfl
   | cons first rest => exact intercalate_eq_foldl rest first
