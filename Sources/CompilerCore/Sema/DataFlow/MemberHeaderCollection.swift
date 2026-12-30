@@ -861,9 +861,20 @@ extension DataFlowSemaPhase {
                 && propertyDecl.initializer == nil
                 && !hasExplicitBackingField
                 && !getterUsesBackingField
+            // A fully custom mutable member with no field use is also
+            // computed storage-free. Keep a field for default accessors,
+            // explicit storage, and either accessor's references to `field`.
+            let isComputedMutable = propertyDecl.isVar
+                && propertyDecl.receiverType == nil
+                && propertyDecl.initializer == nil
+                && !hasExplicitBackingField
+                && declarationPositionValidator.accessorHasBody(propertyDecl.getter)
+                && declarationPositionValidator.accessorHasBody(propertyDecl.setter)
+                && !getterUsesBackingField
+                && !declarationPositionValidator.accessorUsesBackingField(propertyDecl.setter)
             let needsBackingField = !isAbstractProperty && !isInterfaceOwner && (
                 hasExplicitBackingField
-                || (!isGetterOnlyComputed
+                || (!isGetterOnlyComputed && !isComputedMutable
                     && (propertyDecl.getter != nil || propertyDecl.setter != nil))
             )
             if needsBackingField, propertyDecl.delegateExpression == nil {
