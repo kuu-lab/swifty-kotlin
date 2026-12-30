@@ -371,6 +371,22 @@ public func kk_box_long_nonnull(_ value: Int) -> Int {
     }
 }
 
+@inline(__always)
+private func runtimeUnbox<T: AnyObject>(
+    _ obj: Int, as type: T.Type, caller: StaticString, boxName: StaticString, extract: (T) -> Int
+) -> Int {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: obj),
+          runtimeIsRegisteredObjectPointer(UInt(bitPattern: pointer))
+    else { return obj }
+    if let box = tryCast(pointer, to: type) {
+        return extract(box)
+    }
+    #if DEBUG
+    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: \(caller) called on non-\(boxName) object (0x\(String(obj, radix: 16)))")
+    #endif
+    return obj
+}
+
 @_cdecl("kk_unbox_long")
 public func kk_unbox_long(_ obj: Int) -> Int {
     // NOTE: no early-return for runtimeNullSentinelInt (Int64.min == Long.MIN_VALUE).
@@ -379,16 +395,7 @@ public func kk_unbox_long(_ obj: Int) -> Int {
     // Returning 0 here was wrong: it caused Double.NEGATIVE_INFINITY.roundToLong()
     // to produce 0 instead of Long.MIN_VALUE (__kk_double_roundToLong returns Int.min
     // raw, which the KIR passes through kk_unbox_long).
-    guard let objPointer = UnsafeMutableRawPointer(bitPattern: obj) else { return 0 }
-    let isObjectPointer = runtimeIsRegisteredObjectPointer(UInt(bitPattern: objPointer))
-    guard isObjectPointer else { return obj }
-    if let longBox = tryCast(objPointer, to: RuntimeLongBox.self) {
-        return longBox.value
-    }
-    #if DEBUG
-    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: kk_unbox_long called on non-LongBox object (0x\(String(obj, radix: 16)))")
-    #endif
-    return obj
+    return runtimeUnbox(obj, as: RuntimeLongBox.self, caller: "kk_unbox_long", boxName: "LongBox", extract: \.value)
 }
 
 @_cdecl("kk_box_ulong")
@@ -415,16 +422,7 @@ public func kk_box_ulong_nonnull(_ value: Int) -> Int {
 
 @_cdecl("kk_unbox_ulong")
 public func kk_unbox_ulong(_ obj: Int) -> Int {
-    guard let objPointer = UnsafeMutableRawPointer(bitPattern: obj) else { return 0 }
-    let isObjectPointer = runtimeIsRegisteredObjectPointer(UInt(bitPattern: objPointer))
-    guard isObjectPointer else { return obj }
-    if let ulongBox = tryCast(objPointer, to: RuntimeULongBox.self) {
-        return ulongBox.value
-    }
-    #if DEBUG
-    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: kk_unbox_ulong called on non-ULongBox object (0x\(String(obj, radix: 16)))")
-    #endif
-    return obj
+    return runtimeUnbox(obj, as: RuntimeULongBox.self, caller: "kk_unbox_ulong", boxName: "ULongBox", extract: \.value)
 }
 
 @_cdecl("kk_box_float")
@@ -444,16 +442,7 @@ public func kk_box_float(_ value: Int) -> Int {
 @_cdecl("kk_unbox_float")
 public func kk_unbox_float(_ obj: Int) -> Int {
     if obj == runtimeNullSentinelInt { return obj }
-    guard let objPointer = UnsafeMutableRawPointer(bitPattern: obj) else { return obj }
-    let isObjectPointer = runtimeIsRegisteredObjectPointer(UInt(bitPattern: objPointer))
-    guard isObjectPointer else { return obj }
-    if let floatBox = tryCast(objPointer, to: RuntimeFloatBox.self) {
-        return Int(floatBox.value.bitPattern)
-    }
-    #if DEBUG
-    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: kk_unbox_float called on non-FloatBox object (0x\(String(obj, radix: 16)))")
-    #endif
-    return obj
+    return runtimeUnbox(obj, as: RuntimeFloatBox.self, caller: "kk_unbox_float", boxName: "FloatBox", extract: { Int($0.value.bitPattern) })
 }
 
 @_cdecl("kk_box_double")
@@ -488,16 +477,7 @@ public func kk_box_double_nonnull(_ value: Int) -> Int {
 @_cdecl("kk_unbox_double")
 public func kk_unbox_double(_ obj: Int) -> Int {
     if obj == runtimeNullSentinelInt { return obj }
-    guard let objPointer = UnsafeMutableRawPointer(bitPattern: obj) else { return obj }
-    let isObjectPointer = runtimeIsRegisteredObjectPointer(UInt(bitPattern: objPointer))
-    guard isObjectPointer else { return obj }
-    if let doubleBox = tryCast(objPointer, to: RuntimeDoubleBox.self) {
-        return Int(bitPattern: UInt(truncatingIfNeeded: doubleBox.value.bitPattern))
-    }
-    #if DEBUG
-    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: kk_unbox_double called on non-DoubleBox object (0x\(String(obj, radix: 16)))")
-    #endif
-    return obj
+    return runtimeUnbox(obj, as: RuntimeDoubleBox.self, caller: "kk_unbox_double", boxName: "DoubleBox", extract: { Int(bitPattern: UInt(truncatingIfNeeded: $0.value.bitPattern)) })
 }
 
 @_cdecl("kk_unbox_double_nonnull")
@@ -521,16 +501,7 @@ public func kk_box_char(_ value: Int) -> Int {
 @_cdecl("kk_unbox_char")
 public func kk_unbox_char(_ obj: Int) -> Int {
     if obj == runtimeNullSentinelInt { return obj }
-    guard let objPointer = UnsafeMutableRawPointer(bitPattern: obj) else { return obj }
-    let isObjectPointer = runtimeIsRegisteredObjectPointer(UInt(bitPattern: objPointer))
-    guard isObjectPointer else { return obj }
-    if let charBox = tryCast(objPointer, to: RuntimeCharBox.self) {
-        return charBox.value
-    }
-    #if DEBUG
-    print("KSwiftK warning [\(runtimePanicDiagnosticCode)]: kk_unbox_char called on non-CharBox object (0x\(String(obj, radix: 16)))")
-    #endif
-    return obj
+    return runtimeUnbox(obj, as: RuntimeCharBox.self, caller: "kk_unbox_char", boxName: "CharBox", extract: \.value)
 }
 
 @_cdecl("kk_box_int_static")
