@@ -791,7 +791,7 @@ extension CallTypeChecker {
             return nil
         }
         guard ctx.builderInference == nil,
-              let plan = BootstrapListWindowedArguments.resolve(
+              let plan = BootstrapWindowedArguments.resolve(
                   args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
               ),
               let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)

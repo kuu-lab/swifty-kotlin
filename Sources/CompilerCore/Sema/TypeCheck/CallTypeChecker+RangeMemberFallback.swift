@@ -298,13 +298,18 @@ extension CallTypeChecker {
         // The bootstrap window operation has only scalar parameters. A
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
-            for argument in args {
-                if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    return nil
-                }
-                let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                if case .functionType = sema.types.kind(of: type) { return nil }
-                if sema.types.nominalFunctionType(for: type) != nil { return nil }
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  let plan = BootstrapWindowedArguments.resolveScalar(
+                      args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
+                  )
+            else { return nil }
+            for (index, argument) in args.enumerated() {
+                guard let parameter = plan.argumentByParameter.first(where: { $0.value == index })?.key
+                else { return nil }
+                let expected = parameter == 2 ? sema.types.booleanType : sema.types.intType
+                let inferred = sema.bindings.exprType(for: argument.expr)
+                    ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
+                guard sema.types.isSubtype(inferred, expected) else { return nil }
             }
         }
 

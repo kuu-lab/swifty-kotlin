@@ -577,7 +577,8 @@ extension CallLowerer {
         sourceArgLabels: [InternedString?] = [],
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
-        unboundCompatibilityCallee: InternedString? = nil
+        unboundCompatibilityCallee: InternedString? = nil,
+        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -910,16 +911,20 @@ extension CallLowerer {
             interner: interner, instructions: &instructions
         )
         if loweredCalleeText == "__kk_range_windowed",
-           chosenCallee == nil,
-           (1...2).contains(sourceArgExprs.count),
-           finalArguments.count == sourceArgExprs.count + 1
+           chosenCallee == nil, let plan = bootstrapRangeWindowedPlan,
+           let sizeIndex = plan.argumentByParameter[0],
+           sourceArgumentIDs.indices.contains(sizeIndex)
         {
-            let defaults: [Int64] = sourceArgExprs.count == 1 ? [1, 0] : [0]
-            for value in defaults {
-                let argument = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                instructions.append(.constValue(result: argument, value: .intLiteral(value)))
-                finalArguments.append(argument)
+            func argument(_ parameter: Int, defaultValue: Int64) -> KIRExprID {
+                if let index = plan.argumentByParameter[parameter] {
+                    return sourceArgumentIDs[index]
+                }
+                let value = arena.appendExpr(.intLiteral(defaultValue), type: sema.types.intType)
+                instructions.append(.constValue(result: value, value: .intLiteral(defaultValue)))
+                return value
             }
+            finalArguments = [receiver.loweredID, sourceArgumentIDs[sizeIndex],
+                              argument(1, defaultValue: 1), argument(2, defaultValue: 0)]
         }
         if loweredCalleeText == "__kk_double_range_contains",
            sourceArgExprs.count == 1,
