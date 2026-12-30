@@ -127,8 +127,7 @@ package struct KlibContainer {
             guard let entry = archive.entry(named: component + "/" + relativePath) else { return false }
             return !entry.isDirectory
         case .directory:
-            guard resolvedDirectoryURL(relativePath) != nil else { return false }
-            return true
+            return resolvedDirectoryURL(relativePath) != nil
         }
     }
 
