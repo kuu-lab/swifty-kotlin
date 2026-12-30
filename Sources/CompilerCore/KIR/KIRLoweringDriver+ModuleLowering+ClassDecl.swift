@@ -1205,10 +1205,7 @@ extension KIRLoweringDriver {
                interner: shared.interner
            )
         {
-            body.append(.call(
-                callee: populateCallee, arguments: argIDs, result: result,
-                canThrow: populateCallee != shared.interner.intern("__kk_mutable_map_putAll")
-            ))
+            body.append(.call(callee: populateCallee, arguments: argIDs, result: result, canThrow: true))
             return
         }
         body.append(.call(symbol: target, callee: shared.interner.intern("<init>"), arguments: argIDs, result: result, canThrow: false))

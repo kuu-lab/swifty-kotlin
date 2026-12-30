@@ -29,7 +29,7 @@ extension ControlFlowLowerer {
         instructions: inout [KIRInstruction]
     ) {
         if let runtimeCalleeOverride {
-            instructions.append(.call(callee: interner.intern(runtimeCalleeOverride), arguments: [receiverID], result: result, canThrow: false))
+            instructions.append(.call(callee: interner.intern(runtimeCalleeOverride), arguments: [receiverID], result: result, canThrow: true))
             return
         }
         let calleeName = resolvedLoopCallee(for: callBinding, sema: sema, interner: interner, fallback: fallback)
@@ -985,6 +985,9 @@ extension ControlFlowLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        let usesListIterator = loopBinding.iteratorCall.map {
+            resolvedLoopCallee(for: $0, sema: sema, interner: interner, fallback: "iterator") == interner.intern("kk_list_iterator")
+        } ?? false
         let iteratorID: KIRExprID
         if let iteratorCall = loopBinding.iteratorCall {
             let iteratorTemp = arena.appendTemporary(type: loopBinding.iteratorType)
@@ -993,6 +996,7 @@ extension ControlFlowLowerer {
                 fallback: "iterator",
                 receiverExpr: iterableExpr,
                 receiverID: iterableID,
+                runtimeCalleeOverride: usesListIterator ? "kk_iterable_iterator" : nil,
                 result: iteratorTemp,
                 sema: sema,
                 arena: arena,
@@ -1003,13 +1007,6 @@ extension ControlFlowLowerer {
         } else {
             iteratorID = iterableID
         }
-        let listIteratorFastPath = concreteListIteratorFastPath(
-            loopBinding: loopBinding,
-            iterableType: sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        )
-
         let continueLabel = driver.ctx.makeLoopLabel()
         let breakLabel = driver.ctx.makeLoopLabel()
         instructions.append(.label(continueLabel))
@@ -1020,7 +1017,7 @@ extension ControlFlowLowerer {
             fallback: "hasNext",
             receiverExpr: nil,
             receiverID: iteratorID,
-            runtimeCalleeOverride: listIteratorFastPath?.hasNext,
+            runtimeCalleeOverride: usesListIterator ? "kk_iterator_hasNext" : nil,
             result: hasNextID,
             sema: sema,
             arena: arena,
@@ -1031,7 +1028,7 @@ extension ControlFlowLowerer {
         instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
-        return (iteratorID, listIteratorFastPath?.next, continueLabel, breakLabel)
+        return (iteratorID, usesListIterator ? "kk_list_iterator_next" : nil, continueLabel, breakLabel)
     }
 
     private func lowerCustomForExpr(
@@ -1141,35 +1138,6 @@ extension ControlFlowLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-    }
-
-    /// Preserve the concrete List for-loop fast path after Collection.iterator
-    /// becomes source-backed. Collection/Iterable receivers must keep the
-    /// generic iterator ABI because their runtime box can be list- or set-backed.
-    private func concreteListIteratorFastPath(
-        loopBinding: LoopIterationBinding,
-        iterableType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> (hasNext: String, next: String)? {
-        guard let iteratorCall = loopBinding.iteratorCall,
-              interner.resolve(
-                  resolvedLoopCallee(
-                      for: iteratorCall,
-                      sema: sema,
-                      interner: interner,
-                      fallback: "iterator"
-                  )
-              ) == "kk_list_iterator",
-              MemberRuntimeDispatch.collectionReceiverKind(
-                  receiverType: iterableType,
-                  sema: sema,
-                  interner: interner
-              ) == .list
-        else {
-            return nil
-        }
-        return ("kk_list_iterator_hasNext", "kk_list_iterator_next")
     }
 
     func lowerForDestructuringExpr(
