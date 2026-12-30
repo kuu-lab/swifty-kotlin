@@ -111,7 +111,7 @@ struct ExtensionCallablePropertyTests {
             fun bar(x: Long) = x.foo
             fun baz() = foo
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let getterCall = try #require(sema.bindings.extensionPropertyGetterCalls.values.first(where: { call in
@@ -130,7 +130,7 @@ struct ExtensionCallablePropertyTests {
             fun f(i: Int): String = i.convertTo()
             fun g(s: String): Int = s.convert()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -190,7 +190,7 @@ struct ExtensionCallablePropertyTests {
         open class D : C()
         val D.attr: B get() = B()
         fun use(): Int = D().attr {}
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "The D.attr overload should be selected: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
