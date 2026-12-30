@@ -222,29 +222,6 @@ extension CallTypeChecker {
             return receiverElementType
         }
 
-        if memberName == knownNames.plus || memberName == knownNames.minus {
-            if case let .classType(entryType) = sema.types.kind(of: receiverElementType),
-               entryType.args.count >= 2
-            {
-                let keyArg = entryType.args[0]
-                let valueArg = entryType.args[1]
-                if let mapSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapFQName) {
-                    // Map.Entry<out K, out V> declares K covariantly, but the enclosing
-                    // Map<K, V> declares K invariant. Reusing keyArg's `.out` projection
-                    // as-is here would make this reconstructed type a strict supertype of
-                    // Map<K, V>, which callers expecting the exact type (e.g. a data class
-                    // copy() parameter) would then reject. Project K back to `.invariant`.
-                    let keyType: TypeID = collectionFallbackProjectedType(keyArg, sema: sema)
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: mapSymbol,
-                        args: [.invariant(keyType), valueArg],
-                        nullability: .nonNull
-                    )))
-                }
-            }
-            return sema.types.anyType
-        }
-
         if memberName == knownNames.min {
             return receiverElementType
         }

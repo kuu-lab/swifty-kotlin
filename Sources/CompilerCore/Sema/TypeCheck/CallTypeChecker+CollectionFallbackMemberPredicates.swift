@@ -223,9 +223,6 @@ extension CallTypeChecker {
         if collectionSpecificMembers.contains(memberName) {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
-        if memberName == knownNames.minus {
-            return isListReceiver || isSetReceiver
-        }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
         }
@@ -278,11 +275,6 @@ extension CallTypeChecker {
         }
 
         let collectionReturningMembers = knownNames.collectionReturningMembers
-        if memberName == knownNames.plus ||
-            memberName == knownNames.minus
-        {
-            return isMapReceiver
-        }
         return collectionReturningMembers.contains(memberName)
     }
 
@@ -370,8 +362,6 @@ extension CallTypeChecker {
             ) && argCount == 1
         case knownNames.clear:
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
-        case knownNames.minus:
-            return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
