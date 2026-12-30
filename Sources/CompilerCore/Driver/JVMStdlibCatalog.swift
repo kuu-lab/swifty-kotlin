@@ -76,6 +76,9 @@ package enum JVMStdlibCatalog {
         /// Binary JDK owners whose declaration contract is authored in this
         /// catalog entry rather than generated from the platform classfile.
         let jdkNominalBindings: [String]?
+        /// Exact Kotlin nominal owners whose authored signatures are retained
+        /// when matching their existing JVM classfile methods.
+        let preserveAuthoredMemberSignaturesFor: Set<[String]>?
 
         var needsTextLibraryBinding: Bool {
             runtimeFacade != nil || legacyFunctionFacade != nil
@@ -222,6 +225,9 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            if let owners = declaration.preserveAuthoredMemberSignaturesFor, !owners.isEmpty {
+                ctx.jvmCatalogAuthoredMemberSignatureOwners[file] = owners
+            }
             for owner in declaration.jdkNominalBindings ?? [] {
                 guard ctx.jvmCatalogJDKNominalFiles.updateValue(file, forKey: owner) == nil else {
                     throw JVMFrontendError(message: "Duplicate JVM catalog JDK nominal owner: " + owner)
@@ -239,13 +245,13 @@ package enum JVMStdlibCatalog {
         }
     }
 
-    /// AbstractList is the authored Kotlin ABI surface, even when a matching
-    /// classfile member uses a platform signature. Require real catalog
-    /// ownership and the nominal identity rather than the virtual filename.
+    /// Only the actual catalog entry and its declared nominal owner may
+    /// retain authored Kotlin types when binding a classfile member.
     static func preservesAuthoredMemberSignature(file: FileID, ownerFQName: [InternedString],
                                                   in ctx: CompilationContext) -> Bool {
-        ctx.jvmStdlibDeclarationFiles.contains(file)
-            && ownerFQName == ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
+        guard ctx.jvmStdlibDeclarationFiles.contains(file),
+              let owners = ctx.jvmCatalogAuthoredMemberSignatureOwners[file] else { return false }
+        return owners.contains(ownerFQName.map(ctx.interner.resolve))
     }
 
     private static func userSourcesUseKotlinPath(in ctx: CompilationContext) -> Bool {

@@ -395,12 +395,18 @@ struct JVMStdlibCatalogTests {
         let context = CompilationContext(options: options, sourceManager: sources,
             diagnostics: DiagnosticEngine(), interner: StringInterner())
         let catalog = sources.addFile(path: "RenamedCatalog.kt", contents: Data(), origin: .residualStdlib)
+        let otherCatalog = sources.addFile(path: "OtherCatalog.kt", contents: Data(), origin: .residualStdlib)
         let platform = sources.addFile(path: "RenamedJDK.kt", contents: Data(), origin: .residualStdlib)
         let imported = sources.addFile(path: "RenamedCoroutine.kt", contents: Data(), origin: .residualStdlib)
         let ordinaryImport = sources.addFile(path: "OrdinaryImport.kt", contents: Data(), origin: .residualStdlib)
         let fake = sources.addFile(path: "<kswiftk-jvm>/abstractList.kt", contents: Data())
         let residualLookalike = sources.addFile(path: "<kswiftk-jvm>/platform/fake.kt", contents: Data(), origin: .residualStdlib)
-        context.jvmStdlibDeclarationFiles.insert(catalog)
+        context.jvmStdlibDeclarationFiles.formUnion([catalog, otherCatalog])
+        let authoredOwner = ["kotlin", "collections", "AbstractList"]
+        context.jvmCatalogAuthoredMemberSignatureOwners[catalog] = [authoredOwner]
+        let otherOwner = ["fixture", "AnotherNominal"]
+        context.jvmCatalogAuthoredMemberSignatureOwners[otherCatalog] = [otherOwner]
+        context.jvmCatalogAuthoredMemberSignatureOwners[fake] = [authoredOwner]
         context.jvmJDKPlatformDeclarationFiles.insert(platform)
         let index = JVMClasspathIndex()
         index.sourceClasses[imported] = JVMClassInfo(name: "kotlinx/coroutines/Job", flags: 1,
@@ -422,10 +428,35 @@ struct JVMStdlibCatalogTests {
         #expect(!context.needsEarlyJVMNominalHeaders(for: ordinaryImport))
         #expect(!context.needsEarlyJVMNominalHeaders(for: fake))
         #expect(!context.needsEarlyJVMNominalHeaders(for: residualLookalike))
-        let owner = ["kotlin", "collections", "AbstractList"].map(context.interner.intern)
+        let owner = authoredOwner.map(context.interner.intern)
         #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: owner, in: context))
-        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: fake, ownerFQName: owner, in: context))
+        for unclaimed in [otherCatalog, platform, imported, ordinaryImport, fake, residualLookalike] {
+            #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: unclaimed, ownerFQName: owner, in: context))
+        }
+        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: otherCatalog, ownerFQName: otherOwner.map(context.interner.intern), in: context))
         #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: ["fake"].map(context.interner.intern), in: context))
+        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog,
+            ownerFQName: ["kotlin.collections", "AbstractList"].map(context.interner.intern), in: context))
+    }
+
+    @Test
+    func authoredMemberSignatureOwnersComeFromInjectedCatalogEntry() throws {
+        let options = CompilerOptions(moduleName: "CatalogHeaders", inputs: [], outputPath: "probe.jar",
+                                      emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+        let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
+                                     diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let manifest = try JVMStdlibCatalog.manifest()
+        let owner = ["kotlin", "collections", "AbstractList"]
+        let entries = manifest.declarations.filter { $0.preserveAuthoredMemberSignaturesFor?.contains(owner) == true }
+        #expect(entries.count == 1)
+        let entry = try #require(entries.first)
+        #expect(entry.path == "declarations/AbstractList.kt")
+        try JVMStdlibCatalog.injectDeclarations(into: ctx)
+        let files = ctx.jvmStdlibDeclarationFiles.filter { ctx.sourceManager.path(of: $0) == entry.virtualPath }
+        #expect(files.count == 1)
+        let file = try #require(files.first)
+        #expect(ctx.jvmCatalogAuthoredMemberSignatureOwners == [file: [owner]])
+        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: file, ownerFQName: owner.map(ctx.interner.intern), in: ctx))
     }
 
     @Test

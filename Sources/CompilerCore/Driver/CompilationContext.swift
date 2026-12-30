@@ -43,6 +43,8 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
     /// Actual authored catalog FileID for each explicitly linked JDK nominal.
     var jvmCatalogJDKNominalFiles: [String: FileID] = [:]
+    /// Authored Kotlin nominal signature ownership captured by catalog injection.
+    var jvmCatalogAuthoredMemberSignatureOwners: [FileID: Set<[String]>] = [:]
     package var androidPreparation: AndroidPreparationAttachment?
     /// Generated app and library R classes selected by the JVM classpath.
     /// Both compilation and packaging use that single precedence decision.
