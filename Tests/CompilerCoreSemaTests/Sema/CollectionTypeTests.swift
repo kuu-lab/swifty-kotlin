@@ -9,38 +9,56 @@ import RuntimeABI
 struct CollectionMarkerDeclarationTests {
     @Test
     func syntheticIteratorMembersKeepSourceGatesAndCallableShapes() throws {
-        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
-        defer { BundledSyntheticStubRegistration.bundledIndex = previousIndex }
         let rows: [(owner: String, member: String, canThrow: Bool, isOperator: Bool)] = [
             ("Iterable", "iterator", true, true),
             ("Iterator", "hasNext", false, true),
             ("Iterator", "next", false, true),
             ("MutableIterator", "remove", false, false),
         ]
-        for bundled in [false, true] {
+        for (bundled, hasSourceNominals) in [(false, false), (true, false), (true, true)] {
             let phase = DataFlowSemaPhase()
             let interner = StringInterner()
             let symbols = SymbolTable()
             let types = TypeSystem()
             types.symbolTable = symbols
             let packagePath = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+            let mutableIterablePath = packagePath + [interner.intern("MutableIterable")]
+            let mutableIterableKey = BundledMemberKey(ownerFQName: mutableIterablePath, name: interner.intern("iterator"), arity: 0)
             let keys = Set(rows.map {
                 BundledMemberKey(ownerFQName: packagePath + [interner.intern($0.owner)],
                                  name: interner.intern($0.member), arity: 0)
-            })
-            BundledSyntheticStubRegistration.bundledIndex = bundled
-                ? BundledDeclarationIndex(keys: keys) : .empty
+            }).union([mutableIterableKey])
+            let index = bundled
+                ? BundledDeclarationIndex(keys: keys, nominalFQNames: hasSourceNominals ? Set(keys.map(\.ownerFQName)) : []) : .empty
             var previousIDs: [SymbolID] = []
             for _ in 0 ..< 2 {
-                _ = phase.registerSyntheticIterableStub(
-                    symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: packagePath
+                let iterable = phase.registerSyntheticIterableStub(
+                    symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: packagePath, bundledIndex: index
                 )
+                let mutableIterable = phase.registerSyntheticMutableIterableStub(
+                    symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: packagePath,
+                    iterableInterfaceSymbol: iterable, bundledIndex: index
+                )
+                let mutableCandidates = symbols.lookupAll(fqName: mutableIterablePath + [mutableIterableKey.name])
+                #expect(mutableCandidates.count == (hasSourceNominals ? 0 : 1))
+                if !hasSourceNominals {
+                    let member = try #require(mutableCandidates.first)
+                    let signature = try #require(symbols.functionSignature(for: member))
+                    #expect(symbols.parentSymbol(for: member) == mutableIterable)
+                    #expect(symbols.symbol(member)?.flags.contains(.operatorFunction) == true)
+                    #expect(signature.parameterTypes.isEmpty)
+                    guard case let .classType(result) = types.kind(of: signature.returnType) else {
+                        Issue.record("MutableIterable.iterator must return a MutableIterator")
+                        continue
+                    }
+                    #expect(result.classSymbol == symbols.lookupNominal(fqName: packagePath + [interner.intern("MutableIterator")]))
+                }
                 var ids: [SymbolID] = []
                 for row in rows {
                     let ownerPath = packagePath + [interner.intern(row.owner)]
                     let owner = try #require(symbols.lookupNominal(fqName: ownerPath))
                     let candidates = symbols.lookupAll(fqName: ownerPath + [interner.intern(row.member)])
-                    if bundled, row.member != "remove" {
+                    if bundled && (row.member != "remove" || hasSourceNominals) {
                         #expect(candidates.isEmpty)
                         continue
                     }
@@ -86,6 +104,88 @@ struct CollectionMarkerDeclarationTests {
                     #expect(ids == previousIDs)
                 }
                 previousIDs = ids
+            }
+        }
+    }
+
+    @Test
+    func declaredMutableIteratorMembersOwnOrdinaryCalls() throws {
+        try withTemporaryFile(contents: """
+        class Counter : MutableIterator<Int> {
+            var value = 0
+            override fun hasNext(): Boolean = value < 2
+            override fun next(): Int { value++; return value }
+            override fun remove() { value = 2 }
+        }
+        class Values : MutableIterable<Int> {
+            override fun iterator(): MutableIterator<Int> = Counter()
+        }
+        fun consume(values: MutableIterable<Int>): Int {
+            val iterator = values.iterator()
+            val first = iterator.next()
+            iterator.remove()
+            return first
+        }
+        fun MutableIterable<Int>.implicit() { iterator().remove() }
+        fun iterate(values: MutableIterable<Int>): Int {
+            var result = 0
+            for (value in values) result += value
+            return result
+        }
+        """) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            for name in ["MutableIterator", "MutableIterable"] {
+                let source = try #require(sources.first { $0.path == "__bundled_kotlin/collections/\(name).kt" })
+                _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+            }
+            try runToLowering(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let types = sema.types
+            let pkg = ["kotlin", "collections"].map(ctx.interner.intern)
+            var sourceMembers: [String: SymbolID] = [:]
+            for (name, memberName) in [("MutableIterator", "remove"), ("MutableIterable", "iterator")] {
+                let path = pkg + [ctx.interner.intern(name)]
+                let owner = try #require(sema.symbols.lookupNominal(fqName: path))
+                let candidates = sema.symbols.lookupAll(fqName: path + [ctx.interner.intern(memberName)])
+                try #require(candidates.count == 1)
+                let member = try #require(candidates.first)
+                sourceMembers[memberName] = member
+                let info = try #require(sema.symbols.symbol(member))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(!sema.symbols.isSyntheticStubSymbol(member))
+                #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == "__bundled_kotlin/collections/\(name).kt")
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(sema.symbols.externalLinkName(for: member) == nil)
+                if memberName == "remove" {
+                    #expect(signature.returnType == types.unitType)
+                } else {
+                    #expect(info.flags.contains(.operatorFunction))
+                    guard case let .classType(returned) = types.kind(of: signature.returnType) else {
+                        Issue.record("MutableIterable.iterator must return a MutableIterator")
+                        continue
+                    }
+                    let iterator = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("MutableIterator")]))
+                    #expect(returned.classSymbol == iterator)
+                }
+            }
+            let kir = try #require(ctx.kir)
+            let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration else { return nil }
+                return function
+            }
+            for functionName in ["consume", "implicit"] {
+                let function = try #require(functions.first { ctx.interner.resolve($0.name) == functionName })
+                let dispatched = Set(function.body.compactMap { instruction -> SymbolID? in
+                    guard case let .virtualCall(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
+                    return symbol
+                })
+                for memberName in ["iterator", "remove"] {
+                    let declared = try #require(sourceMembers[memberName])
+                    #expect(dispatched.contains(declared), "\(functionName) dispatches the ordinary \(memberName) member")
+                }
             }
         }
     }

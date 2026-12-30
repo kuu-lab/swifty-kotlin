@@ -893,6 +893,7 @@ struct LinkPhaseIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NativePlus",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",

@@ -169,6 +169,8 @@ struct ProjectedExtensionReceiverTests {
     fun <T> Box<T>.snapshot(): Box<T> = this
     fun <T> Box<T>?.nullableSnapshot(): Box<T>? = this
     fun <T> Box<T>.accept(value: T): T = value
+    fun <T> Box<T>.acceptNullable(value: T?): T? = value
+    fun <T> Box<T>.acceptMany(vararg value: T): Int = value.size
     fun <T> Box<T>.merge(other: Box<T>): Box<T> = other
     """
 
@@ -188,6 +190,14 @@ struct ProjectedExtensionReceiverTests {
     @Test(arguments: [
         "fun use(box: Box<out String>): Any? = box.accept(\"value\")",
         "fun use(box: Box<out String>): Box<String> = box.snapshot<String>()",
+        "fun use(box: Box<out String?>): Any? = box.accept(null)",
+        "fun use(box: Box<*>): Any? = box.accept(null)",
+        "fun use(box: Box<in String>): Any? = box.accept(null)",
+        "fun use(box: Box<in String>, value: String?): Any? = box.accept(value)",
+        "fun <T> use(box: Box<in T>): Any? = box.accept(null)",
+        "fun use(box: Box<out String?>): Int = box.acceptMany(null)",
+        "fun use(box: Box<in String>, value: Array<String?>): Int = box.acceptMany(*value)",
+        "fun use(box: Box<in String>, value: Array<String?>): Int = box.acceptMany(value = value)",
     ])
     func outCaptureCannotBeWrittenOrOverriddenByTypeArgument(_ declaration: String) throws {
         let ctx = makeContextFromSource(Self.declarations + "\n" + declaration)
@@ -212,6 +222,16 @@ struct ProjectedExtensionReceiverTests {
         fun readIn(box: Box<in String>): Any? = box.snapshot().value
         fun readStar(box: Box<*>): Any? = box.snapshot().value
         fun writeIn(box: Box<in String>): Any? = box.accept("value")
+        fun writeNullableIn(box: Box<in String?>, value: String?): Any? = box.accept(value)
+        fun writeNullableInvariant(box: Box<String?>): String? = box.accept(null)
+        fun explicitNullableOut(box: Box<out String?>): Any? = box.acceptNullable(null)
+        fun explicitNullableStar(box: Box<*>): Any? = box.acceptNullable(null)
+        fun bottomOut(box: Box<out String?>, value: Nothing): Any? = box.accept(value)
+        fun spreadNullableIn(box: Box<in String?>, values: Array<String?>): Int = box.acceptMany(*values)
+        fun spreadNullableInvariant(box: Box<String?>, values: Array<String?>): Int = box.acceptMany(*values)
+        fun emptyOut(box: Box<out String?>): Int = box.acceptMany()
+        fun <T> writeGenericIn(box: Box<in T>, value: T): Any? = box.accept(value)
+        fun <T> writeGenericInvariant(box: Box<T>, value: T): T = box.accept(value)
         fun keepOut(box: Box<out String>): Box<out String> = box.snapshot()
         fun keepIn(box: Box<in String>): Box<in String> = box.snapshot()
         fun keepStar(box: Box<*>): Box<*> = box.snapshot()

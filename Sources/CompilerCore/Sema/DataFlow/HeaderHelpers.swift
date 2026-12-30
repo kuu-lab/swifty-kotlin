@@ -1578,7 +1578,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: currentPackageFQName,
                 imports: imports,
                 diagnostics: diagnostics,
-                usageRange: declSite
+                usageRange: declSite,
+                allowsBundledPlatformType: true
             ) ?? fallbackType
             paramTypes.append(resolvedType)
             paramSymbols.append(paramSymbol)
@@ -1932,8 +1933,8 @@ extension DataFlowSemaPhase {
             if !symbols.lookupAll(fqName: memberFQName).isEmpty { continue }
 
             var paramSymbols: [SymbolID] = []
-            for (i, paramType) in spec.params.enumerated() {
-                let pName = interner.intern("p\(i)")
+            for paramType in spec.params {
+                let pName = interner.intern("other")
                 let pSym = symbols.define(
                     kind: .valueParameter, name: pName,
                     fqName: memberFQName + [pName],

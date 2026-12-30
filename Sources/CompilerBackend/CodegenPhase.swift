@@ -151,12 +151,10 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             assertionsMode: ctx.options.assertionsMode
         )
-        // Keep WasmEmitter available for backend inspection, but never
-        // publish an executable containing its unresolved zero-return stubs.
-        guard result.stubbedCallees.isEmpty else {
+        guard result.directlyReachedStubs.isEmpty else {
             ctx.diagnostics.error(
                 "KSWIFTK-WASM-0006",
-                "Cannot emit a Wasm executable with unresolved runtime callees; see KSWIFTK-WASM-0001.",
+                "Cannot emit a Wasm executable that directly calls unimplemented runtime callees: \(result.directlyReachedStubs.joined(separator: ", ")).",
                 range: nil
             )
             throw CompilerPipelineError.outputUnavailable
@@ -214,14 +212,16 @@ public final class CodegenPhase: CompilerPhase {
             bitcodePath = nil
         }
         let relativeObjectPaths: [String]
+        let runtimeCallbackRawSymbols: Set<SymbolID>?
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
             // native linking and `WasmEmitter` lowers directly from KIR), so
             // invoking LLVM to emit a wasm32 object file wastes gigabytes of
             // memory and several minutes for an unused binary.
             relativeObjectPaths = []
+            runtimeCallbackRawSymbols = nil
         } else {
-            relativeObjectPaths = try backend.emitLibraryObjects(
+            let emission = try backend.emitLibraryObjects(
                 module: module,
                 outputObjectsDir: objectsDir,
                 interner: ctx.interner,
@@ -240,6 +240,8 @@ public final class CodegenPhase: CompilerPhase {
                 reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )
+            relativeObjectPaths = emission.paths
+            runtimeCallbackRawSymbols = emission.runtimeCallbackRawSymbols
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
         }
 
@@ -292,7 +294,10 @@ public final class CodegenPhase: CompilerPhase {
         manifestString = manifestString.replacingOccurrences(of: "\" : \"", with: "\": \"")
 
         try withSubPhaseTiming("libraryMetadata", timer: ctx.phaseTimer) {
-            let metadata = makeMetadata(ctx: ctx, module: module, functionLinkInfo: functionLinkInfo)
+            let metadata = makeMetadata(
+                ctx: ctx, module: module, functionLinkInfo: functionLinkInfo,
+                runtimeCallbackRawSymbols: runtimeCallbackRawSymbols
+            )
             if ctx.options.stdlibOnly, metadata.bundledMemberIndex == nil {
                 throw CompilerPipelineError.invalidInput("Stdlib artifact requires Sema declaration metadata.")
             }
@@ -347,7 +352,7 @@ public final class CodegenPhase: CompilerPhase {
         )
     }
 
-    private struct FunctionLinkInfo {
+    struct FunctionLinkInfo {
         var functionLinkNamesBySymbol: [SymbolID: String] = [:]
         var inlineFunctionSymbols: Set<SymbolID> = []
         /// `isInlineOnly` declarations (e.g. lambdas carrying a non-local
@@ -357,7 +362,7 @@ public final class CodegenPhase: CompilerPhase {
         var unemittedFunctionSymbols: Set<SymbolID> = []
     }
 
-    private func makeFunctionLinkInfo(
+    func makeFunctionLinkInfo(
         module: KIRModule,
         ctx: CompilationContext,
         fileFacadeNamesByFileID: [Int32: String]
@@ -366,21 +371,28 @@ public final class CodegenPhase: CompilerPhase {
         guard let sema = ctx.sema else {
             return info
         }
+        // Only library metadata needs these names. Runtime reflection uses
+        // the inline set, and the native emitter declares its own symbols.
+        // Preserve the early annotation lookups when imported metadata may load.
+        let includeLibraryLinks = ctx.options.emit == .library
+            || sema.symbols.hasLazySymbolMaterialization
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
             }
-            info.functionLinkNamesBySymbol[function.symbol] = CodegenSymbolSupport.cFunctionSymbol(
-                for: function,
-                interner: ctx.interner,
-                moduleName: ctx.options.moduleName,
-                symbols: sema.symbols,
-                fileFacadeNamesByFileID: fileFacadeNamesByFileID
-            )
+            if includeLibraryLinks {
+                info.functionLinkNamesBySymbol[function.symbol] = CodegenSymbolSupport.cFunctionSymbol(
+                    for: function,
+                    interner: ctx.interner,
+                    moduleName: ctx.options.moduleName,
+                    symbols: sema.symbols,
+                    fileFacadeNamesByFileID: fileFacadeNamesByFileID
+                )
+            }
             if function.isInline {
                 info.inlineFunctionSymbols.insert(function.symbol)
             }
-            if function.isInlineOnly {
+            if includeLibraryLinks && function.isInlineOnly {
                 info.unemittedFunctionSymbols.insert(function.symbol)
             }
         }
@@ -942,7 +954,8 @@ public final class CodegenPhase: CompilerPhase {
     private func makeMetadata(
         ctx: CompilationContext,
         module: KIRModule,
-        functionLinkInfo: FunctionLinkInfo
+        functionLinkInfo: FunctionLinkInfo,
+        runtimeCallbackRawSymbols: Set<SymbolID>?
     ) -> (data: Data, bundledMemberIndex: Data?) {
         guard let sema = ctx.sema else {
             return (MetadataEncoder().serializeCompactIndexed([]), nil)
@@ -959,7 +972,9 @@ public final class CodegenPhase: CompilerPhase {
             module: module,
             interner: ctx.interner,
             typeSystem: ctx.sema?.types,
-            symbols: ctx.sema?.symbols
+            symbols: ctx.sema?.symbols,
+            libraryRawSymbols: sema.symbols.hasLazySymbolMaterialization ? nil : runtimeCallbackRawSymbols,
+            phaseTimer: ctx.phaseTimer
         )
         var objectInitializerLinkNames: [SymbolID: String] = [:]
         var companionInitializerLinkNames: [SymbolID: String] = [:]

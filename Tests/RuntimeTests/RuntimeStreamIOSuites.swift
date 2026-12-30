@@ -155,6 +155,17 @@ struct RuntimeKotlinReaderRefillTests {
         #expect(state[0] == 4)
     }
 
+    @Test func readTextDrainsExistingStagingBeforeRequestingKotlinBufferLength() throws {
+        let (reader, state) = source()
+        #expect(reader.ready())
+        #expect(state[0] == 1 && state[4] == 4096)
+        #expect(reader.read() == 0x41)
+        let remaining = try reader.readText()
+        #expect(remaining == runtimeKotlinStringFromUTF16CodeUnits([0xD83D, 0xDE00, 0x0D, 0x0A, 0x42]))
+        #expect(state[0] == 4 && state[4] == 8192)
+        #expect(reader.thrown == 0)
+    }
+
     @Test func refillFailurePreservesOriginalThrowableAndDoesNotRetry() throws {
         let failure = runtimeAllocateIOException(message: "original reader refill failure")
         let (reader, state) = source(failure: failure)

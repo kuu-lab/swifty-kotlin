@@ -118,22 +118,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             ) else { return }
             phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "KMutableProperty0FunctionSupertypePatch") { phase, symbols, types, interner, context in
-            guard !context.bundledIndex.contains(
-                ownerFQName: context.kotlinPkg + [interner.intern("reflect"), interner.intern("KProperty0")],
-                name: interner.intern("get"),
-                arity: 0
-            ) else { return }
-            phase.patchKMutableProperty0FunctionSupertype(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "KMutableProperty1FunctionSupertypePatch") { phase, symbols, types, interner, context in
-            guard !context.bundledIndex.contains(
-                ownerFQName: context.kotlinPkg + [interner.intern("reflect"), interner.intern("KProperty0")],
-                name: interner.intern("get"),
-                arity: 0
-            ) else { return }
-            phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,

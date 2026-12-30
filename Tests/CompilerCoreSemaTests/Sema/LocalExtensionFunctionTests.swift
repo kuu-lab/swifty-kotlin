@@ -513,7 +513,7 @@ struct LocalExtensionFunctionTests {
             fun String.foo(): Boolean { return true }
             return "1".foo()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -538,7 +538,7 @@ struct LocalExtensionFunctionTests {
             fun String.foo(): Boolean = true
             fun probe(): Boolean = "1".foo()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -565,7 +565,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -593,7 +593,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

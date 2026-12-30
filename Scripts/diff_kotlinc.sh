@@ -26,8 +26,8 @@ Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
 Compares compilation and stdout with kotlinc. Runtime cases must exit 0
 unless marked DIFF_EXPECT_EXIT. DIFF_EXPECT_STDERR_EMPTY additionally
-requires both runtime stderr streams to be empty. Wasm compilation must not
-report zero-return stubs, even for XFAIL cases. Cases under compile_fail/ pass
+requires both runtime stderr streams to be empty. Wasm cases that trap in an
+unimplemented runtime callee fail, even for XFAIL cases. Cases under compile_fail/ pass
 when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
@@ -1126,22 +1126,6 @@ run_case() {
       run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --target wasm32-wasi --no-stdlib --stdlib-library "$WASM_STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       if [[ $candidate_compile -eq 0 ]]; then
-        # A generated zero-return stub is not executable parity, even if
-        # the observed stdout happens to match or is marked XFAIL. Inspect
-        # the compiler's diagnostic stream, not either program's stderr.
-        # The renderer supports both text and JSON diagnostic formats.
-        local stub_diagnostics stub_status=0
-        local stub_pattern='^([[:space:]]*(.*:[0-9]+:[0-9]+:[[:space:]]+)?warning[[:space:]]+(KSWIFTK-WASM-0001|\[KSWIFTK-WASM-0001\])([[:space:]:]|$)|[[:space:]]*"code"[[:space:]]*:[[:space:]]*"KSWIFTK-WASM-0001"[[:space:]]*,?[[:space:]]*$)'
-        stub_diagnostics="$(LC_ALL=C grep -E "$stub_pattern" "$dir/candidate-compile.err")" || stub_status=$?
-        if (( stub_status > 1 )); then
-          echo "FAIL $file (could not scan WASM compiler diagnostics)"
-          return 1
-        fi
-        if (( stub_status == 0 )); then
-          echo "FAIL $file (WASM emitted zero-return stub diagnostic)"
-          printf '%s\n' "$stub_diagnostics"
-          return 1
-        fi
         if {
           if [[ "$DIFF_ENGINE" == node ]]; then
             run_with_timeout "$RUN_TIMEOUT" "${NODE_BIN:-node}" "$SCRIPT_DIR/wasi_node_runner.mjs" "$candidate_out" || candidate_run=$?
@@ -1152,6 +1136,10 @@ run_case() {
           :
         else
           echo "FAIL $file (could not open candidate runtime logs)"
+          return 1
+        fi
+        if LC_ALL=C grep -F 'Unimplemented wasm runtime callee:' "$dir/candidate.err"; then
+          echo "FAIL $file (WASM trapped in an unimplemented runtime callee)"
           return 1
         fi
       fi

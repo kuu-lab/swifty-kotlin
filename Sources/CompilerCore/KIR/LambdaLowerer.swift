@@ -4,6 +4,9 @@ struct KIRCallableValueInfo {
     let captureArguments: [KIRExprID]
     let hasClosureParam: Bool
     let unboxedSymbol: SymbolID?
+    /// Exact directly initialized immutable lambda local (not a copied alias
+    /// or a deferred assignment). Only typed invocation may consume this proof.
+    var directlyInitializedImmutableLocal: SymbolID? = nil
     /// The expression is already a heap function-value object — a
     /// `kk_function_create_N` box or a callable-ref tag target that shares
     /// its handle — rather than a bare `(fnPtr, closureRaw)` pair awaiting

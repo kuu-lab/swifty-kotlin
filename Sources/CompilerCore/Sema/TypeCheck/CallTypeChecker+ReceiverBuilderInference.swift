@@ -186,49 +186,112 @@ extension CallTypeChecker {
     }
 
     func inferPostponedImplicitReceiverExtension(
-        _ id: ExprID, candidate: SymbolID, implicitReceiver: TypeID,
+        _ id: ExprID, candidates: [SymbolID], implicitReceiver: TypeID,
         args: [CallArgument], argumentTypes: [TypeID], range: SourceRange,
         calleeName: InternedString, explicitTypeArgs: [TypeID], expectedType: TypeID?,
         ctx: TypeInferenceContext
     ) -> TypeID? {
         let sema = ctx.sema
         guard let session = ctx.builderInference, !session.isFinalized,
-              let signature = sema.symbols.functionSignature(for: candidate),
-              let declaredReceiver = signature.receiverType,
-              isScopeExtensionCandidate(candidate, ctx: ctx)
-                  || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-              let constraints = deferredBuilderReceiverConstraints(
-                  callSiteReceiver: implicitReceiver, declaredReceiver: declaredReceiver,
-                  ctx: ctx, blameRange: range
-              )
+              session.mentionsVariable(implicitReceiver, types: sema.types),
+              !argumentTypes.contains(sema.types.errorType),
+              candidates.allSatisfy({
+                  isScopeExtensionCandidate($0, ctx: ctx)
+                      || sema.symbols.memberExtensionOwnerSymbol(for: $0) != nil
+              })
         else { return nil }
-        let combined = session.constraints + constraints
-        let solution = solveUsedBuilderVariables(combined, ctx: ctx)
-        guard solution.isSuccess else { return nil }
-        let resolvedReceiver = sema.types.substituteTypeParameters(
-            in: implicitReceiver, substitution: solution.substitution,
-            typeVarBySymbol: session.typeVarBySymbol
-        )
+        // Overload probes use already-inferred ordinary arguments, rather
+        // than re-typechecking a lambda against one speculative candidate.
+        if candidates.count > 1,
+           args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }) {
+            return nil
+        }
         let arguments = zip(args, argumentTypes).map {
             CallArg.source($0.0, type: $0.1, callRange: range, ast: ctx.ast)
         }
-        let resolved = ctx.resolver.resolveCall(
-            candidates: [candidate],
-            call: CallExpr(
-                range: range, calleeName: calleeName, args: arguments, explicitTypeArgs: explicitTypeArgs,
-                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            ),
-            expectedType: expectedType, implicitReceiverType: resolvedReceiver, ctx: sema
-        )
-        guard resolved.chosenCallee == candidate, resolved.diagnostic == nil else { return nil }
-        session.constraints.append(contentsOf: constraints)
-        let result = sema.types.substituteTypeParameters(
-            in: signature.returnType,
-            substitution: resolved.substitutedTypeArguments,
-            typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        )
-        sema.bindings.bindExprType(id, type: result)
-        return result
+        var viable: [(constraints: [VariableConstraint], result: TypeID)] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType
+            else { continue }
+            let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            var specializedReceiver = declaredReceiver
+            // The inner extension's generic parameters belong to this call,
+            // not the enclosing builder session. Seed them from the actual
+            // value arguments before decomposing the builder receiver.
+            if !variables.isEmpty, signature.classTypeParameterCount == 0,
+               signature.typeParameterSymbols.contains(where: {
+                   sema.types.typeContainsTypeParam(declaredReceiver, symbol: $0)
+               }) {
+                guard !args.contains(where: {
+                    $0.isSpread || ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true
+                }), !signature.valueParameterIsVararg.contains(true),
+                    let mapping = ctx.resolver.buildParameterMapping(
+                        signature: signature, callArgs: arguments,
+                        symbols: sema.symbols, typeSystem: sema.types
+                    )
+                else { return nil }
+                var substitution: [TypeVarID: TypeID]
+                if explicitTypeArgs.isEmpty {
+                    var knownArguments: [Int: TypeID] = [:]
+                    for (argumentIndex, parameterIndex) in mapping {
+                        knownArguments[parameterIndex] = argumentTypes[argumentIndex]
+                    }
+                    substitution = ctx.resolver.probeArgumentTypeSubstitution(
+                        signature: signature, typeVarBySymbol: variables,
+                        knownArgumentTypes: knownArguments, typeSystem: sema.types,
+                        blameRange: range
+                    )
+                } else {
+                    guard explicitTypeArgs.count == signature.typeParameterSymbols.count else { continue }
+                    substitution = [:]
+                    for (symbol, type) in zip(signature.typeParameterSymbols, explicitTypeArgs) {
+                        if let variable = variables[symbol] { substitution[variable] = type }
+                    }
+                }
+                specializedReceiver = sema.types.substituteTypeParameters(
+                    in: declaredReceiver, substitution: substitution,
+                    typeVarBySymbol: variables
+                )
+                // An unconstrained inner receiver cannot be used as concrete
+                // builder evidence, and must not be ignored in an overload set.
+                guard !signature.typeParameterSymbols.contains(where: {
+                    sema.types.typeContainsTypeParam(specializedReceiver, symbol: $0)
+                }) else { return nil }
+            }
+            let constraints = deferredBuilderReceiverConstraints(
+                callSiteReceiver: implicitReceiver, declaredReceiver: specializedReceiver,
+                ctx: ctx, blameRange: range
+            ) ?? []
+            let combined = session.constraints + constraints
+            let solution = solveUsedBuilderVariables(combined, ctx: ctx)
+            guard solution.isSuccess else { continue }
+            let resolvedReceiver = sema.types.substituteTypeParameters(
+                in: implicitReceiver, substitution: solution.substitution,
+                typeVarBySymbol: session.typeVarBySymbol
+            )
+            let resolved = ctx.resolver.resolveCall(
+                candidates: [candidate],
+                call: CallExpr(
+                    range: range, calleeName: calleeName, args: arguments, explicitTypeArgs: explicitTypeArgs,
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: expectedType, implicitReceiverType: resolvedReceiver, ctx: sema
+            )
+            guard resolved.chosenCallee == candidate, resolved.diagnostic == nil else { continue }
+            let result = sema.types.substituteTypeParameters(
+                in: signature.returnType, substitution: resolved.substitutedTypeArguments,
+                typeVarBySymbol: variables
+            )
+            viable.append((constraints, result))
+        }
+        // A rejected/ambiguous candidate must never constrain the builder.
+        // Leave final binding and overload ranking to the normal second pass.
+        guard viable.count == 1, let chosen = viable.first, !chosen.constraints.isEmpty
+        else { return nil }
+        session.constraints.append(contentsOf: chosen.constraints)
+        sema.bindings.bindExprType(id, type: chosen.result)
+        return chosen.result
     }
 
     func resolvedBuilderInferenceType(_ type: TypeID, ctx: TypeInferenceContext) -> TypeID {

@@ -97,6 +97,44 @@ extension CallLowerer {
         return result
     }
 
+    /// A directly initialized noncapturing immutable local has a known typed
+    /// body, even though its function object also owns an erased adapter.
+    /// Select that body only when the invocation is literally its raw signature;
+    /// preserve the original object and adapter for all other uses.
+    private func exactTypedImmutableLocalCallable(
+        _ info: KIRCallableValueInfo?,
+        binding: CallableValueCallBinding?,
+        loweredArgIDs: [KIRExprID],
+        boundType: TypeID?,
+        sema: SemaModule,
+        arena: KIRArena
+    ) -> KIRCallableValueInfo? {
+        guard let info, info.isFunctionValueBox,
+              let binding, case let .localValue(local)? = binding.target,
+              local == info.directlyInitializedImmutableLocal,
+              let original = info.unboxedSymbol,
+              let function = arena.function(for: original),
+              (arena.lambdaCaptureArgsBySymbol[original] ?? []).isEmpty,
+              !function.isSuspend,
+              case let .functionType(type) = sema.types.kind(of: binding.functionType),
+              type.nullability == .nonNull, !type.isSuspend,
+              type.receiver == nil, type.contextReceivers.isEmpty,
+              binding.contextArgumentCount == 0, binding.receiverArgumentOffset == 0,
+              binding.extensionCallableExpr == nil, binding.implicitInvokeReceiverExpr == nil,
+              function.params.map(\.type) == type.params,
+              function.returnType == type.returnType, boundType == type.returnType,
+              loweredArgIDs.count == type.params.count,
+              binding.parameterMapping.count == type.params.count,
+              type.params.indices.allSatisfy({ binding.parameterMapping[$0] == $0 }),
+              zip(loweredArgIDs, type.params).allSatisfy({ arena.exprType($0.0) == $0.1 }),
+              (type.params + [type.returnType]).allSatisfy({
+                  if case .primitive(_, .nonNull) = sema.types.kind(of: $0) { return true }
+                  return false
+              })
+        else { return nil }
+        return KIRCallableValueInfo(symbol: original, callee: function.name, captureArguments: [], hasClosureParam: false)
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     func lowerResolvedCallBody(
         _ exprID: ExprID,
@@ -139,6 +177,18 @@ extension CallLowerer {
             sema: sema,
             erasedLambdaReturnClaims: driver.ctx.erasedLambdaReturnClaimStack
         )
+        let loweredCallable = if chosen == nil, callBinding == nil, !preservesErasedGenericResult,
+                                 leadingArguments.isEmpty, explicitReceiverOverride == nil,
+                                 outerReceiverOverride == nil, localFunctionCaptureArguments == nil
+        {
+            exactTypedImmutableLocalCallable(
+                loweredCallable, binding: callableValueCallBinding,
+                loweredArgIDs: loweredArgIDs, boundType: boundType,
+                sema: sema, arena: arena
+            ) ?? loweredCallable
+        } else {
+            loweredCallable
+        }
         let result = arena.appendTemporary(
             type: preservesErasedGenericResult
                 ? sema.types.nullableAnyType

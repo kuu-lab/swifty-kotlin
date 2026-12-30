@@ -5,8 +5,8 @@ import Testing
 
 @Suite
 struct NativePartitionGlobalPlanTests {
-    @Test
-    func sharedGlobalPlanMatchesSerialDefinitionsAndDeclarations() throws {
+    @Test(arguments: [0, 512])
+    func sharedGlobalPlanMatchesSerialDefinitionsAndDeclarations(noiseCount: Int) throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -28,11 +28,39 @@ struct NativePartitionGlobalPlanTests {
         try #require(privateFirst != privateSecond)
         let imported = property("a", imported: true)
         let referenced = property("referenced", imported: true)
+        symbols.setAnnotations([MetadataAnnotationRecord(annotationFQName: "kotlin.native.concurrent.ThreadLocal")], for: referenced)
+        func define(_ name: String, kind: SymbolKind, imported: Bool = false) -> SymbolID {
+            let interned = interner.intern(name)
+            return symbols.define(kind: kind, name: interned, fqName: [package, interned],
+                                  declSite: nil, visibility: .public, flags: imported ? [.importedLibrary] : [])
+        }
+        let initializer = define("initializer", kind: .function)
+        let weakSourceObject = define("weakSourceObject", kind: .object)
+        let initializedSourceObject = define("initializedSourceObject", kind: .object)
+        symbols.setObjectInitializerSymbol(initializer, for: initializedSourceObject)
+        let importedObject = define("importedObject", kind: .object, imported: true)
+        symbols.setObjectInitializerSymbol(initializer, for: importedObject)
+        let enumOwner = define("enumOwner", kind: .enumClass, imported: true)
+        let weakEnumEntry = define("weakEnumEntry", kind: .field, imported: true)
+        symbols.setParentSymbol(enumOwner, for: weakEnumEntry)
+        let companionOwner = define("companionOwner", kind: .class)
+        let weakCompanion = define("weakCompanion", kind: .object)
+        symbols.setCompanionObjectSymbol(weakCompanion, for: companionOwner)
+        symbols.setParentSymbol(companionOwner, for: weakCompanion)
+        let sourceField = define("sourceField", kind: .field)
+        let eligible = Set([imported, referenced, weakSourceObject, importedObject, weakEnumEntry, weakCompanion])
+        let ineligible: [SymbolID] = [ordinary, initializedSourceObject, sourceField, SymbolID(rawValue: 900_000), .invalid]
+        for symbol in Array(eligible) + ineligible {
+            _ = arena.appendExpr(.symbolRef(symbol), type: types.intType)
+        }
+        let noiseKinds: [SymbolKind] = [.local, .valueParameter, .function, .typeParameter]
+        for index in 0 ..< noiseCount {
+            let symbol = define("unrelatedLongGlobalLikeName\(index)", kind: noiseKinds[index % noiseKinds.count], imported: index.isMultiple(of: 2))
+            _ = arena.appendExpr(.symbolRef(symbol), type: types.intType)
+        }
         for (symbol, threadLocal) in [(ordinary, false), (privateSecond, true), (privateFirst, false), (imported, false)] {
             _ = arena.appendDecl(.global(KIRGlobal(symbol: symbol, type: types.intType, isThreadLocal: threadLocal)))
         }
-        _ = arena.appendExpr(.symbolRef(referenced), type: types.intType)
-        _ = arena.appendExpr(.symbolRef(imported), type: types.intType)
         let emitter = NativeEmitter(
             target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
             module: KIRModule(files: [], arena: arena), interner: interner,
@@ -40,7 +68,9 @@ struct NativePartitionGlobalPlanTests {
         )
         let plan = emitter.makeGlobalDeclarationPlan()
         #expect(plan.declarations.count == 4)
-        #expect(plan.importedReferences.count == 2)
+        #expect(emitter.importedGlobalReferenceCandidates.count == eligible.count + ineligible.count + noiseCount)
+        #expect(Set(plan.importedReferences.map(\.symbol)) == eligible)
+        #expect(plan.importedReferences.map(\.slotName) == plan.importedReferences.map(\.slotName).sorted())
         #expect(plan.declarations.map(\.slotName) == plan.declarations.map(\.slotName).sorted())
         #expect(Set(plan.declarations.map(\.slotName)).count == 4)
         func emit(plan: NativeEmitter.GlobalDeclarationPlan?, definitions: Bool) throws -> String {
@@ -57,14 +87,19 @@ struct NativePartitionGlobalPlanTests {
                 llvmModule: module, int64Type: int64, emitDefinitions: definitions,
                 globalVariables: &globalVariables, plan: plan
             )
-            #expect(Set(globalVariables.keys) == Set([ordinary, privateFirst, privateSecond, imported, referenced]))
+            #expect(Set(globalVariables.keys) == eligible.union([ordinary, privateFirst, privateSecond]))
             return try #require(bindings.printModule(module))
         }
         for definitions in [false, true] {
             let serial = try emit(plan: nil, definitions: definitions)
             #expect(try emit(plan: plan, definitions: definitions) == serial)
             #expect(try emit(plan: plan, definitions: definitions) == serial)
-            #expect(serial.contains("thread_local"))
+            #expect(serial.split(separator: "\n").contains { $0.contains("sample_referenced") && $0.contains("thread_local") })
+            if definitions {
+                for name in ["weakSourceObject", "weakEnumEntry", "weakCompanion"] {
+                    #expect(serial.split(separator: "\n").contains { $0.contains("sample_\(name)") && $0.contains("weak") })
+                }
+            }
         }
     }
 }

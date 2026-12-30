@@ -13,7 +13,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     override val parameters: List<KParameter> get() {
         if (!isConst) return super.parameters
         if (bound || !metadata.isClass) return emptyList()
-        return listOf(RuntimeParameter(this, 0, null, false, emptyList()))
+        return listOf(RuntimeParameter(this, 0, null, false, false, emptyList()))
     }
     override val annotations: List<Annotation> get() {
         val signature = metadata.propertySignature(propertyNode, 2)

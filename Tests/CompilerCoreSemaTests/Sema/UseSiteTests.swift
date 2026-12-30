@@ -87,11 +87,21 @@ struct UseSiteVarianceFlowTests {
         fun multiple(a: Multi<*, *>): Any? = a.fooBoth("K", "V")
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, bundledStdlibFiles: ["kotlin/UnsafeVariance.kt"])
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("kotlin.UnsafeVariance"))
+        let symbol = try #require(sema.symbols.symbol(marker))
+        let file = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(symbol.kind == .annotationClass)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/UnsafeVariance.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test

@@ -7,12 +7,14 @@ import Testing
 extension JVMBackendTests {
     @Test
     func frameworkRuntimeCapabilitiesRequireClassAndMethodShapes() throws {
-        for composeAvailable in [true, false] {
+        #expect(JVMFrameworkClasspathExposureRules.runtimeProbes.map(\.capability) == [.compose, .metro])
+        #expect(WorkManagerPlugin().jvmClasspathRuntimeProbe == nil)
+        for (composeAvailable, metroAvailable) in [(true, false), (false, true), (true, true), (false, false)] {
             try withWorkspace { root in
                 let composerStart = composeAvailable
                     ? "void startReplaceableGroup(int key);"
                     : "static void startReplaceableGroup(int key) {}"
-                let factory = composeAvailable ? "class Factory {}" : "@interface Factory {}"
+                let factory = metroAvailable ? "@interface Factory {}" : "class Factory {}"
                 let fixtures = [
                     "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); void implementationDetail(); }",
                     "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
@@ -22,6 +24,10 @@ extension JVMBackendTests {
                     "SnapshotIntStateKt.java": "package androidx.compose.runtime; public class SnapshotIntStateKt { public static MutableIntState mutableIntStateOf(int value) { return null; } }",
                     "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
                     "DependencyGraph.java": "package dev.zacsweers.metro; public @interface DependencyGraph { \(factory) }",
+                    "Function2.java": "package kotlin.jvm.functions; public interface Function2 {}",
+                    "ComposableLambda.java": "package androidx.compose.runtime.internal; public interface ComposableLambda {}",
+                    "ComposableLambdaKt.java": "package androidx.compose.runtime.internal; public class ComposableLambdaKt { public static ComposableLambda composableLambdaInstance(int key, boolean tracked, Object block) { return null; } }",
+                    "ComposeView.java": "package androidx.compose.ui.platform; public class ComposeView { public void setContent(kotlin.jvm.functions.Function2 content) {} public void setContent(int ignored) {} }",
                     "Unrelated.java": "package fixture; public class Unrelated {}",
                 ]
                 for (name, source) in fixtures {
@@ -30,13 +36,15 @@ extension JVMBackendTests {
                 let compiled = try jvmTool("javac", ["--release", "8", "-d", "classes"] + fixtures.keys.sorted(), root: root)
                 try #require(compiled.exitCode == 0, "\(compiled.stderr)")
                 let index = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
-                let expected: Set<JVMClasspathRuntimeCapability> = composeAvailable ? [.compose] : [.metro]
+                var expected: Set<JVMClasspathRuntimeCapability> = []
+                if composeAvailable { expected.insert(.compose) }
+                if metroAvailable { expected.insert(.metro) }
                 #expect(index.runtimeCapabilities == expected)
                 #expect(index.hasComposeRuntime == composeAvailable)
                 #expect(index.classes["androidx/compose/runtime/Composer"] != nil)
                 #expect(index.classes["dev/zacsweers/metro/DependencyGraph$Factory"] != nil)
                 #expect(index.lazyClassNames.contains("androidx/compose/runtime/Composer") == composeAvailable)
-                #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") != composeAvailable)
+                #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") == metroAvailable)
                 #expect(!index.lazyClassNames.contains("fixture/Unrelated"))
 
                 let composer = try #require(index.classes["androidx/compose/runtime/Composer"])
@@ -82,6 +90,45 @@ extension JVMBackendTests {
                     #expect(composerProjection == nil)
                     #expect(primitiveProjection == nil)
                     #expect(genericProjection == nil)
+                }
+                let viewOwner = "androidx/compose/ui/platform/ComposeView"
+                let view = try #require(index.classes[viewOwner])
+                let content = try #require(view.methods.first { $0.name == "setContent" && $0.descriptor == "(Lkotlin/jvm/functions/Function2;)V" })
+                let overload = try #require(view.methods.first { $0.name == "setContent" && $0.descriptor == "(I)V" })
+                #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(unrelated, in: index) == nil)
+                #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, named: "unrelated", in: index) == nil)
+                let supplemental = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, named: "setContent", in: index)
+                if composeAvailable {
+                    let projection = try #require(supplemental)
+                    #expect(projection.source == "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n")
+                    #expect(projection.replaces(content))
+                    #expect(!projection.replaces(overload))
+                    let symbol = SymbolID(rawValue: 1)
+                    #expect(!projection.bind(name: "unrelated", symbol: symbol, in: index))
+                    #expect(index.methods[symbol] == nil)
+                    #expect(!index.composeContentSymbols.contains(symbol))
+                    #expect(projection.bind(name: "setContent", symbol: symbol, in: index))
+                    #expect(index.methods[symbol]?.owner == viewOwner)
+                    #expect(index.methods[symbol]?.descriptor == content.descriptor)
+                    #expect(index.methods[symbol]?.isStatic == false)
+                    #expect(index.composeContentSymbols.contains(symbol))
+
+                    index.classes[viewOwner]?.methods.removeAll { $0.descriptor == content.descriptor }
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[viewOwner] = view
+                    index.classes[viewOwner]?.methods = view.methods.map { candidate in
+                        var method = candidate
+                        if method.descriptor == content.descriptor { method.isProtected = true }
+                        return method
+                    }
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[viewOwner] = view
+                    let lambdaFactory = index.classes[JVMCompose.lambdaFacade]
+                    index.classes[JVMCompose.lambdaFacade]?.methods.removeAll()
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[JVMCompose.lambdaFacade] = lambdaFactory
+                } else {
+                    #expect(supplemental == nil)
                 }
                 let facade = try #require(index.classes["androidx/compose/runtime/ComposablesKt"])
                 let composerGetter = try #require(facade.methods.first { $0.name == "getCurrentComposer" })
@@ -477,6 +524,48 @@ extension JVMBackendTests {
                 classpath: [root.appendingPathComponent("fixture.jar").path]
             )
             try #require(exit == 0, "\(diagnostics.map(\.message))")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func lazyInheritedSignaturesJoinDependencyClosure(coveredParent: Bool) throws {
+        try withWorkspace { root in
+            let parent = coveredParent ? "Covered" : "Hidden"
+            let visibility = coveredParent ? "public " : ""
+            let fixtures = [
+                "\(parent).java": "package fixture; \(visibility)class \(parent) { public static Dependency inherited() { return null; } }",
+                "Visible.java": "package fixture; public class Visible extends \(parent) {}",
+                "Dependency.java": "package fixture; public class Dependency { public Another next() { return null; } }",
+                "Another.java": "package fixture; public class Another { public Dependency back() { return null; } }",
+                "Unused.java": "package fixture; public class Unused {}",
+            ]
+            for (name, source) in fixtures {
+                try source.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let compiled = try jvmTool("javac", ["--release", "8", "-d", "classes"] + fixtures.keys.sorted(), root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let sources = SourceManager()
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "LazyInheritedSignatures", inputs: ["App.kt"], outputPath: root.appendingPathComponent("out").path,
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            ), sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            if coveredParent {
+                let id = sources.addFile(path: "Covered.kt", contents: Data("package fixture\nopen class Covered".utf8), origin: .residualStdlib)
+                ctx.jvmStdlibDeclarationFiles.insert(id)
+            }
+            _ = sources.addFile(path: "App.kt", contents: Data("import fixture.Visible\nfun probe() = Visible.inherited()".utf8))
+            let index = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path], automaticLazyClasspathMemberLimit: 1)
+            try index.inject(into: ctx)
+            let visible = try #require(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Visible.kt"))
+            let stub = String(decoding: sources.contents(of: visible), as: UTF8.self)
+            #expect(stub.contains("`inherited`(): `fixture`.`Dependency`"))
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Dependency.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Another.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Unused.kt") == nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/\(parent).kt") == nil)
+            let methods = index.classes["fixture/Visible"]?.methods.filter { $0.name == "inherited" }
+            #expect(methods?.count == 1)
+            #expect(methods?.first?.descriptor == "()Lfixture/Dependency;")
         }
     }
 

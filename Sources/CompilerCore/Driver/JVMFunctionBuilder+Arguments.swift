@@ -69,6 +69,20 @@ extension JVMFunctionBuilder {
         }
     }
 
+    /// Collect an explicit vararg value using the same immediate reference
+    /// spread snapshot semantics for ordinary calls and inline expansion.
+    func varargInput(_ source: JVMValue, argument: CallArgument, element: JVMValueType) throws -> (JVMValue, Bool) {
+        let spread = argument.isSpread || argument.label != nil && source.type.referenceName?.hasPrefix("[") == true
+        if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
+            let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
+            let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
+            let snapshot = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased,
+                                       arguments: [source, textLength(source)], resolved: array)!
+            return (snapshot, true)
+        }
+        return (source, spread)
+    }
+
     /// Evaluate explicit arguments in source order, then arrange parameter slots.
     /// Missing values are placeholders; the callee's default bridge evaluates
     /// defaults in declaration order after all explicit expressions have run.
@@ -169,13 +183,7 @@ extension JVMFunctionBuilder {
             }
             if isVararg {
                 guard let element = varargElement else { throw fail("Missing JVM vararg component type.", id) }
-                let spread = arg.isSpread || arg.label != nil && source.type.referenceName?.hasPrefix("[") == true
-                if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
-                    let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
-                    let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
-                    source = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased, arguments: [source, textLength(source)], resolved: array)!
-                }
-                varargValues.append((source, spread))
+                varargValues.append(try varargInput(source, argument: arg, element: element))
                 continue
             }
             guard !arg.isSpread else { throw fail("JVM vararg spreading is unsupported.", id) }

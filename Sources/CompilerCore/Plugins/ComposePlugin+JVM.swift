@@ -6,7 +6,6 @@ extension JVMClasspathIndex {
     static let composeView = "androidx/compose/ui/platform/ComposeView"
     static let mutableIntState = "androidx/compose/runtime/MutableIntState"
     static let mutableState = "androidx/compose/runtime/MutableState"
-    static let compositionLocal = "androidx/compose/runtime/CompositionLocal"
     static let primitiveComposeStates: [(type: String, getter: String, carrier: String)] = [
         ("Double", "DoubleValue", "D"), ("Float", "FloatValue", "F"),
         ("Int", "IntValue", "I"), ("Long", "LongValue", "J"),
@@ -61,11 +60,6 @@ extension JVMClasspathIndex {
         guard hasComposableLambdaFactory else { return nil }
         return composeMethod(owner: Self.composeView, name: "setContent",
                              descriptor: "(Lkotlin/jvm/functions/Function2;)V", isStatic: false)
-    }
-
-    var compositionLocalGetter: JVMForeignMethod? {
-        composeMethod(owner: Self.compositionLocal, name: "getCurrent",
-                      descriptor: "(L\(JVMCompose.composer);I)Ljava/lang/Object;", isStatic: false)
     }
 
     var composeIntStateFactory: JVMForeignMethod? {
@@ -204,6 +198,8 @@ extension ComposePlugin {
     }
 
     static let currentComposerFileKey = JVMPluginFileStateKey(pluginID: ComposePlugin().id, declaration: "currentComposer")
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { Self.runtimeProbe }
+
     static let runtimeProbe = JVMClasspathRuntimeProbe(
         capability: .compose,
         classifiers: [
@@ -231,6 +227,17 @@ extension ComposePlugin {
             return .source("interface `\(name)`<T> { var value: T }\n")
         }
         return nil
+    }
+
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? {
+        guard (name == nil || name == "setContent"), info.name == JVMClasspathIndex.composeView,
+              let method = classpath.composeContentMethod else { return nil }
+        return JVMClasspathSupplementalMethodProjection(
+            sourceName: "setContent",
+            source: "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n",
+            method: method,
+            recordBinding: { $0.composeContentSymbols.insert($1) }
+        )
     }
 
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
