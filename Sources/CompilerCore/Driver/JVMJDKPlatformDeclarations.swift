@@ -481,6 +481,8 @@ extension JVMClasspathIndex {
                 external fun getName(): kotlin.String
                 external fun getModifiers(): Int
                 external fun get(receiver: Any?): Any?
+                external fun getType(): java.lang.Class<*>
+                external fun set(receiver: Any?, value: Any?)
                 external fun setBoolean(receiver: Any?, value: Boolean)
                 external fun setInt(receiver: Any?, value: Int)
             }
@@ -490,6 +492,8 @@ extension JVMClasspathIndex {
                 method("java/lang/reflect/Field", "getName", [], .string),
                 method("java/lang/reflect/Field", "getModifiers", [], .int),
                 method("java/lang/reflect/Field", "get", [object], object),
+                method("java/lang/reflect/Field", "getType", [], .reference("java/lang/Class", nullable: false)),
+                method("java/lang/reflect/Field", "set", [object, object], .unit),
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),
@@ -826,6 +830,7 @@ extension JVMClasspathIndex {
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
             method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
+            method(className, "getDeclaringClass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
             method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),
