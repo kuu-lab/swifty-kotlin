@@ -614,6 +614,13 @@ extension CallTypeChecker {
             return nil
         }
 
+        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
+               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
+           ) {
+            return nil
+        }
+
         if let expectation = collectionFallbackLambdaExpectation(
             memberName: calleeName,
             argCount: args.count,
