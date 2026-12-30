@@ -48,6 +48,45 @@ private func makeObservedSequence(error: Int = 0) -> (Int, Int) {
     return (sequence, iterator)
 }
 
+// The checked first probe and next callbacks advance independently, as in
+// the pinned Kotlin PlusIterableProbe differential fixture.
+private let concatHasNext: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let box = sourceBox(raw) else { return 0 }
+    box.elements[1] += 1
+    if box.elements[1] == box.elements[2] {
+        runtimeSetThrown(thrown, box.elements[4])
+        return 0
+    }
+    return box.elements[0] < 2 ? 1 : 0
+}
+private let concatNext: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let box = sourceBox(raw) else { return 0 }
+    let index = box.elements[0]
+    box.elements[0] += 1
+    if index + 1 == box.elements[3] {
+        runtimeSetThrown(thrown, box.elements[4])
+        return 0
+    }
+    guard index < 2 else { return runtimeThrowIteratorExhausted(thrown) }
+    return index == 0 ? runtimeNullSentinelInt : 1
+}
+
+private func makeConcatSource(acquireError: Int = 0, hasFailureAt: Int = 0, nextFailureAt: Int = 0, exception: Int = 0) -> (Int, Int) {
+    let iterator = kk_object_new(5, 0)
+    _ = kk_array_set(iterator, 2, hasFailureAt, nil)
+    _ = kk_array_set(iterator, 3, nextFailureAt, nil)
+    _ = kk_array_set(iterator, 4, exception, nil)
+    _ = kk_object_register_itable_iface(iterator, Int(iteratorInterface), 0)
+    _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(concatHasNext, to: Int.self))
+    _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(concatNext, to: Int.self))
+    let sequence = kk_object_new(3, 0)
+    _ = kk_array_set(sequence, 1, iterator, nil)
+    _ = kk_array_set(sequence, 2, acquireError, nil)
+    _ = kk_object_register_itable_iface(sequence, Int(sequenceInterface), 0)
+    _ = kk_object_register_itable_method(sequence, 0, 0, unsafeBitCast(acquireIterator, to: Int.self))
+    return (sequence, iterator)
+}
+
 // The source stores only a weak reference, not the actual newly allocated
 // iterator. This models a normal source Sequence.iterator() returning a new
 // object whose lifetime must be maintained by its caller.
@@ -69,6 +108,147 @@ private let nestedSourceTransform: @convention(c) (Int, Int, UnsafeMutablePointe
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeConstrainOnceSourceTests {
+    @Test func concatArrayIteratorReturnsLatestNestedSequenceIdentity() {
+        let first = kk_sequence_of_single(1)
+        let second = kk_sequence_of_single(2)
+        let emptyList = runtimeTestMakeList([])
+        let empty = kk_sequence_from_list(emptyList)
+        let array = kk_array_new(1)
+        _ = kk_array_set(array, 0, first, nil)
+        let concat = kk_sequence_plus(empty, array)
+        var thrown = 0
+        let iterator = kk_sequence_box_iterator(concat, &thrown)
+        let unused = kk_sequence_box_iterator(concat, &thrown)
+        defer {
+            for raw in [iterator, unused, concat, array, empty, emptyList, first, second] {
+                _ = kk_object_release(raw)
+            }
+        }
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        _ = kk_array_set(array, 0, second, nil)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == second)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(unused, &thrown) == 1)
+        _ = kk_array_set(array, 0, first, nil)
+        #expect(kk_sequence_iterator_next(unused, &thrown) == first)
+        #expect(kk_sequence_iterator_hasNext(unused, &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
+    @Test(arguments: [0, 1, 2, 3, 4])
+    func concatIteratorCachesAvailabilityNotElementsAndPreservesRetryOrder(failure: Int) throws {
+        let exception = runtimeAllocateIllegalStateException(message: "concat marker")
+        let (source, sourceIterator) = makeConcatSource(
+            acquireError: failure == 1 ? exception : 0,
+            hasFailureAt: failure == 2 ? 1 : (failure == 4 ? 2 : 0),
+            nextFailureAt: failure == 3 ? 1 : 0,
+            exception: exception
+        )
+        let array = kk_array_new(2)
+        _ = kk_array_set(array, 0, 4, nil)
+        _ = kk_array_set(array, 1, 8, nil)
+        let concat = kk_sequence_plus(source, array)
+        var thrown = 0
+        let iterator = kk_sequence_box_iterator(concat, &thrown)
+        try #require(iterator != 0)
+        let sourceState = try #require(sourceBox(source))
+        let state = try #require(sourceBox(sourceIterator))
+        #expect(sourceState.elements[0] == 0)
+        #expect(state.elements[0] == 0)
+        #expect(state.elements[1] == 0)
+        defer {
+            _ = kk_object_release(iterator)
+            _ = kk_object_release(concat)
+            _ = kk_object_release(array)
+            _ = kk_object_release(source)
+            _ = kk_object_release(sourceIterator)
+        }
+
+        if failure == 1 || failure == 2 {
+            #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+            #expect(thrown == exception)
+            #expect(sourceState.elements[0] == 1)
+            #expect(state.elements[0] == 0)
+            #expect(state.elements[1] == (failure == 1 ? 0 : 1))
+        } else {
+            #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(thrown == 0)
+            #expect(sourceState.elements[0] == 1)
+            #expect(state.elements[1] == 1)
+            #expect(state.elements[0] == 0)
+            let first = kk_sequence_iterator_next(iterator, &thrown)
+            if failure == 3 {
+                #expect(first == 0)
+                #expect(thrown == exception)
+            } else {
+                #expect(first == runtimeNullSentinelInt)
+                #expect(thrown == 0)
+            }
+            #expect(state.elements[0] == 1)
+            #expect(state.elements[1] == 1)
+            if failure == 4 {
+                #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+                #expect(thrown == exception)
+                #expect(state.elements[0] == 1)
+                #expect(state.elements[1] == 2)
+            }
+            #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(thrown == 0)
+            #expect(state.elements[1] == (failure == 4 ? 3 : 2))
+            #expect(kk_sequence_iterator_next(iterator, &thrown) == 1)
+            #expect(state.elements[0] == 2)
+        }
+
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        _ = kk_array_set(array, 0, runtimeNullSentinelInt, nil)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        _ = kk_array_set(array, 1, 100, nil)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 100)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 0)
+        #expect(try #require(resolveRuntimeHandle(thrown, as: RuntimeThrowableBox.self)).exceptionFQName == "kotlin.NoSuchElementException")
+        #expect(sourceState.elements[0] == 1)
+        #expect(state.elements[1] == (failure == 1 ? 0 : failure == 2 ? 1 : failure == 4 ? 4 : 3))
+    }
+
+    @Test func concatIteratorRetainsExhaustedCurrentWhenNewSourceProbeThrows() throws {
+        let exception = runtimeAllocateIllegalStateException(message: "right probe")
+        let (left, leftIterator) = makeConcatSource()
+        let (right, rightIterator) = makeConcatSource(hasFailureAt: 1, exception: exception)
+        let concat = kk_sequence_plus(left, right)
+        var thrown = 0
+        let iterator = kk_sequence_box_iterator(concat, &thrown)
+        let leftState = try #require(sourceBox(leftIterator))
+        let rightState = try #require(sourceBox(rightIterator))
+        defer {
+            for raw in [iterator, concat, left, leftIterator, right, rightIterator] {
+                _ = kk_object_release(raw)
+            }
+        }
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == 1)
+        #expect(leftState.elements[1] == 2)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(leftState.elements[1] == 3)
+        #expect(rightState.elements[1] == 1)
+        #expect(rightState.elements[0] == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(leftState.elements[1] == 4)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(leftState.elements[1] == 4)
+        #expect(rightState.elements[1] == 1)
+    }
+
     @Test(arguments: [false, true])
     func nestedCursorRootsFreshSourceIteratorOnlyForItsLifetime(flatMap: Bool) throws {
         let source = kk_object_new(2, 0)
@@ -117,6 +297,19 @@ struct RuntimeConstrainOnceSourceTests {
         #expect(thrown == 0)
         #expect(kk_sequence_box_iterator(constrained, &thrown) == 0)
         #expect(thrown != 0)
+
+        if !flatMap {
+            #expect(kk_sequence_iterator_next(outer, &thrown) == 20)
+            #expect(kk_sequence_iterator_next(outer, &thrown) == 30)
+            #expect(kk_sequence_iterator_hasNext(outer, &thrown) == 1)
+            collectWithoutTransientReturnRoots()
+            try #require(kk_weak_ref_get(weak) != runtimeNullSentinelInt,
+                         "The original composite cursor retains exhausted acquired sources until owner release")
+            #expect(kk_sequence_iterator_next(outer, &thrown) == 9)
+            #expect(kk_sequence_iterator_hasNext(outer, &thrown) == 0)
+            collectWithoutTransientReturnRoots()
+            try #require(kk_weak_ref_get(weak) != runtimeNullSentinelInt)
+        }
 
         #expect(kk_object_release(outer) == 1)
         releasedOuter = true
