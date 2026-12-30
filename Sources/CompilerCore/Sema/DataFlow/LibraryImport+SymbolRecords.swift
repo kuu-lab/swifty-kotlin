@@ -251,6 +251,13 @@ extension DataFlowSemaPhase {
         let isKlib: Bool
         private let materializeBody: (() -> ImportedLibrarySymbolRecord?)?
         private(set) var isMaterialized: Bool
+        // One reference per binding; allocate the body box only for a demanded
+        // compatibility read (or a failed decode, whose failure must remain known).
+        private final class InspectedBody {
+            let record: ImportedLibrarySymbolRecord?
+            init(_ record: ImportedLibrarySymbolRecord?) { self.record = record }
+        }
+        private var inspectedBody: InspectedBody?
 
         init(
             record: ImportedLibrarySymbolRecord,
@@ -275,11 +282,31 @@ extension DataFlowSemaPhase {
             materializeBody != nil
         }
 
+        /// Layout compatibility can inspect a directly referenced producer's
+        /// record before its lazy semantic binding has been applied. Do not
+        /// move it into the materialized-signature normalization worklist.
+        func recordForLayoutCompatibility() -> ImportedLibrarySymbolRecord? {
+            if let inspectedBody { return inspectedBody.record }
+            if isMaterialized { return record }
+            let decoded = materializeBody?()
+            inspectedBody = InspectedBody(decoded)
+            return decoded
+        }
+
         @discardableResult
         func materialize() -> ImportedLibrarySymbolRecord {
             guard !isMaterialized else { return record }
-            if let materialized = materializeBody?() {
-                record = materialized
+            let decoded: ImportedLibrarySymbolRecord?
+            if let inspectedBody {
+                decoded = inspectedBody.record
+            } else {
+                decoded = materializeBody?()
+            }
+            if let decoded {
+                record = decoded
+                inspectedBody = nil
+            } else if inspectedBody == nil {
+                inspectedBody = InspectedBody(nil)
             }
             isMaterialized = true
             return record

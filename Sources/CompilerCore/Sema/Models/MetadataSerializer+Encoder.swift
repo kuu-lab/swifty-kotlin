@@ -1737,11 +1737,20 @@ package final class MetadataEncoder {
         types: TypeSystem? = nil,
         externalProviderSourceFileIDs: Set<Int32> = []
     ) -> String {
+        // Current project dependency members have compact shell shape records
+        // even after their bodies materialize. The layout may reference them
+        // without re-exporting their declarations in this module. Official
+        // .klib records and bundled stdlib members do not acquire this policy.
+        func isProjectDependencyMember(_ symbol: SemanticSymbol) -> Bool {
+            symbol.flags.contains(.importedLibrary)
+                && !symbols.isImportedStdlibSymbol(symbol.id)
+                && symbols.importedMemberIndexShape(for: symbol.id) != nil
+        }
         let pairs: [(String, Int)] = slots.compactMap { symbolID, slot in
             if let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(symbolID),
                let property = symbols.symbol(decoded.property)
             {
-                if let includedSymbolIDs, !includedSymbolIDs.contains(property.id) {
+                if let includedSymbolIDs, !includedSymbolIDs.contains(property.id), !isProjectDependencyMember(property) {
                     return nil
                 }
                 let fqName = property.fqName.map { interner.resolve($0) }.joined(separator: ".")
@@ -1750,7 +1759,7 @@ package final class MetadataEncoder {
                 return ("\(prefix)\(fqName)", slot)
             }
             if let property = symbols.symbol(symbolID), property.kind == .property {
-                if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID) {
+                if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID), !isProjectDependencyMember(property) {
                     return nil
                 }
                 let fqName = property.fqName.map { interner.resolve($0) }.joined(separator: ".")
@@ -1769,7 +1778,7 @@ package final class MetadataEncoder {
                 return nil
             }
             var externalRuntimeLink: String?
-            if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID) {
+            if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID), !isProjectDependencyMember(symbol) {
                 // Public synthetic interface members (e.g. MutableMap.put /
                 // putAll) are not exported as symbol records: consumers
                 // re-register them by fqName during residual synthesis, so
