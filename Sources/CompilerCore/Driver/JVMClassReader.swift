@@ -77,6 +77,7 @@ struct JVMForeignField {
     /// classfile carries one. Used to emit Kotlin `const`-style literals.
     var constantValue: JVMFieldConstant?
     var genericSignature: String?
+    var annotations: [JVMAnnotation] = []
     /// Collected from a supertype rather than declared on this classfile.
     var inherited = false
     var isStatic: Bool { access & 8 != 0 }
@@ -84,6 +85,7 @@ struct JVMForeignField {
     var isProtected: Bool { access & 0x0007 == 0x0004 }
     var isPackagePrivate: Bool { access & 0x0007 == 0 }
     var isFinal: Bool { access & 16 != 0 }
+    var isEnumEntry: Bool { access & 0x4009 == 0x4009 }
 }
 
 /// A `ConstantValue` field attribute resolved through the constant pool.
@@ -174,6 +176,11 @@ struct JVMClassReader {
                 field.constantValue = constants[Int(try u2())]
             } else if attribute == "Signature", size == 2 {
                 field.genericSignature = try text(Int(u2()))
+            } else if field.isEnumEntry, attribute == "RuntimeVisibleAnnotations" || attribute == "RuntimeInvisibleAnnotations" {
+                // Enum entries are projected as declarations, and their own
+                // annotations (including BINARY opt-in markers) belong to the
+                // physical field rather than the enum class.
+                field.annotations += try readAnnotations(visible: attribute == "RuntimeVisibleAnnotations", limit: end)
             } else {
                 try skip(Int(size))
             }
