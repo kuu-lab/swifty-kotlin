@@ -945,6 +945,12 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/uuid/ExperimentalUuidApi.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-uuid-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
       "path": "declarations/Pair.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pairs.kt",
       "excludeFromStdlibBuild": true,
