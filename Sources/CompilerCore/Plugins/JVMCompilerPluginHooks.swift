@@ -35,6 +35,19 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
+/// A verified classfile property getter and optional supplemental Kotlin source.
+struct JVMClasspathSupplementalPropertyProjection {
+    let sourceName: String
+    let source: String?
+    let getter: JVMForeignMethod
+}
+
+/// An exact parent type's Kotlin metadata argument substitutions.
+struct JVMClasspathSupertypeArgumentRewriteRule: Equatable, Sendable {
+    let parent: String
+    let replacements: [String: String]
+}
+
 /// A plugin-owned synthetic source slot. The state value is always a FileID,
 /// local to one JVMClasspathIndex and never shared across compilations.
 struct JVMPluginFileStateKey: Hashable, Sendable {
@@ -77,6 +90,25 @@ enum JVMClasspathNominalProjection {
     }
 }
 
+/// A supplemental source member and the exact classfile method it replaces.
+struct JVMClasspathSupplementalMethodProjection {
+    let sourceName: String
+    let source: String
+    let method: JVMForeignMethod
+    let recordBinding: (JVMClasspathIndex, SymbolID) -> Void
+
+    func replaces(_ candidate: JVMForeignMethod) -> Bool {
+        candidate.name == method.name && candidate.descriptor == method.descriptor
+    }
+
+    func bind(name: String, symbol: SymbolID, in classpath: JVMClasspathIndex) -> Bool {
+        guard name == sourceName else { return false }
+        classpath.methods[symbol] = method
+        recordBinding(classpath, symbol)
+        return true
+    }
+}
+
 /// A framework ABI may bind a method's result to one of its declaring
 /// class's bounded type variables. Ordinary classfile erasure handling is
 /// unchanged; these rules opt in only to an exact owner/signature shape.
@@ -87,6 +119,28 @@ struct JVMClasspathOwnerResultRule: Equatable, Sendable {
     func resultParameter(owner actualOwner: String, signature: String?) -> String? {
         guard actualOwner == owner, let signature else { return nil }
         return resultTypeParameters.first { signature.hasSuffix(")T\($0);") }
+    }
+}
+
+/// Imported library property reification, after inherited members are loaded.
+struct JVMClasspathImportedPropertyProjectionRule: Sendable {
+    let key: JVMPluginFileStateKey
+    let path: String
+    let source: String
+    let matches: @Sendable (JVMKotlinTopLevelProperty, JVMForeignMethod) -> Bool
+
+    func select(in classpath: JVMClasspathIndex) -> JVMForeignMethod? {
+        classpath.classes.values.sorted { $0.name < $1.name }.lazy
+            .flatMap(\.kotlinTopLevelProperties).first { matches($0.source, $0.getter) }?.getter
+    }
+
+    func register(in classpath: JVMClasspathIndex, sourceManager: SourceManager) throws -> (file: FileID, getter: JVMForeignMethod)? {
+        guard let getter = select(in: classpath) else { return nil }
+        guard let file = sourceManager.addGeneratedJVMDeclaration(
+            path: path, contents: Data(source.utf8), provenance: .importedProjection
+        ) else { throw JVMClassfileFormatError() }
+        classpath.setPluginFile(file, for: key)
+        return (file, getter)
     }
 }
 
@@ -115,14 +169,27 @@ enum JVMFrameworkClasspathExposureRules {
     // Compose projects initial UI contracts before the other frameworks.
     // Metro is injected last but has the first bound-call opportunity.
     private static let plugins: [any CompilerPlugin] = [compose] + frameworkPlugins + [metro]
+    static let runtimeProbes = plugins.compactMap(\.jvmClasspathRuntimeProbe)
     private static let loweringPlugins: [any CompilerPlugin] = [metro] + frameworkPlugins
     // Only Compose contributes the classfile source projection today. Avoid
     // running default no-op hooks for every class in a large Android archive.
     private static let sourceProjectionPlugins: [any CompilerPlugin] = [compose]
 
+    static let importedPropertyProjections = [CoroutineClasspathLibrary.contextIsActive]
+
+    static func replacesImportedProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod) -> Bool {
+        importedPropertyProjections.contains { $0.matches(property, getter) }
+    }
+
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
 
     static let ownerResultRules: [JVMClasspathOwnerResultRule] = plugins.flatMap { $0.jvmClasspathOwnerResultRules }
+
+    static let coveredLibraryNominals = CoroutineClasspathNominalPolicy.coveredNominals
+
+    static func allowsNominalCompanion(_ info: JVMClassInfo) -> Bool {
+        CoroutineClasspathNominalPolicy.allowsCompanion(info)
+    }
 
     static func ownerResultParameter(owner: String, signature: String?) -> String? {
         for rule in ownerResultRules {
@@ -140,6 +207,14 @@ enum JVMFrameworkClasspathExposureRules {
 
     static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
         plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
+    }
+
+    static let supertypeArgumentRewrites: [JVMClasspathSupertypeArgumentRewriteRule] =
+        plugins.flatMap { $0.jvmClasspathSupertypeArgumentRewriteRules }
+
+    static func rewriteSupertypeArguments(parent: String, arguments: [String]) -> [String]? {
+        guard let rule = supertypeArgumentRewrites.first(where: { $0.parent == parent }) else { return nil }
+        return arguments.map { rule.replacements[$0] ?? $0 }
     }
 
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
@@ -161,13 +236,38 @@ enum JVMFrameworkClasspathExposureRules {
         return nil
     }
 
+    static func supplementalMethodProjection(_ info: JVMClassInfo, named name: String? = nil, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathSupplementalMethodProjection(info, named: name, in: classpath) { return projection }
+        }
+        return nil
+    }
+
     static func exposesTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                         owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
         sourceProjectionPlugins.allSatisfy { $0.exposesJVMClasspathTopLevelProperty(property, getter: getter, owner: owner, in: classpath) }
     }
 
+    static func supplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathSupplementalPropertyProjection(info, in: classpath) { return projection }
+        }
+        return nil
+    }
+
     static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
         try firstLoweredCall { try $0.lowerJVMCall(context) }
+    }
+
+    static func facadeBindingFacts(_ method: JVMForeignMethod, in classpath: JVMClasspathIndex) -> JVMClasspathPluginBindingFacts {
+        ComposePlugin.facadeBindingFacts(method, in: classpath)
+    }
+
+    static func candidateBinding(classpath: JVMClasspathIndex, site: SourceRange, name: String, names: [String?],
+                                 signature: FunctionSignature, descriptorTypes: [JVMValueType], sema: SemaModule,
+                                 ctx: CompilationContext) -> JVMClasspathPluginCandidateBinding {
+        ComposePlugin.candidateBinding(classpath: classpath, site: site, name: name, names: names,
+            signature: signature, descriptorTypes: descriptorTypes, sema: sema, ctx: ctx)
     }
 
     /// Preserve the same ordered first-handled result, including a handled

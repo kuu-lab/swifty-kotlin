@@ -16,10 +16,14 @@ cp "$REPO_ROOT/Scripts/build_lean.sh" "$repo/Scripts/build_lean.sh"
 for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift \
   Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift \
   Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift \
-  Parser/LeanJVMABITypes.swift AST/ASTExprModels.swift; do
+  AST/ASTExprModels.swift; do
   mkdir -p "$repo/Sources/CompilerCore/$(dirname "$path")"
   touch "$repo/Sources/CompilerCore/$path"
 done
+mkdir -p "$repo/Sources/CompilerSyntaxModel"
+touch "$repo/Sources/CompilerSyntaxModel/PrimitiveType.swift"
+mkdir -p "$repo/Sources/CompilerJVMABI"
+touch "$repo/Sources/CompilerJVMABI/JVMValueType.swift"
 touch "$source/Bridge.c" "$source/BridgeSupport.h" "$source/Bridge/One.c" \
   "$source/lakefile.toml" "$source/lake-manifest.json" "$tools/Describe.lean"
 printf 'leanprover/lean4:v4.36.0\n' > "$source/lean-toolchain"

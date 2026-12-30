@@ -244,7 +244,7 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
     @KsSymbolName("kk_list_subList")
     public override external fun subList(fromIndex: Int, toIndex: Int): MutableList<E>
 
-    @KsSymbolName("__kk_collection_containsAll")
+    @KsSymbolName("__kk_collection_containsAll_checked")
     public override external fun containsAll(elements: Collection<E>): Boolean
 
     @Suppress("UNCHECKED_CAST")

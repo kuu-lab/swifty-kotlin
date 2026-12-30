@@ -254,28 +254,20 @@ extension JVMFunctionBuilder {
         let helper = JVMFunctionBuilder(program: program, declaration: FunDecl(range: arena.exprRange(id)!, name: context.interner.intern(wrapper.name), modifiers: [], body: .unit), reference: wrapper, owner: owner)
         helper.isStaticBody = true; helper.isSuspendBody = function.isSuspend
         let values = try wrapper.parameters.map { try helper.value($0) }
-        let dynamicInputs = Array(values.dropFirst(captures.count))
-        let contextCount = function.contextReceivers.count
+        let dynamicInputs = values.dropFirst(captures.count)
+        let contexts = dynamicInputs.prefix(function.contextReceivers.count)
+        var remaining = dynamicInputs.dropFirst(contexts.count)
         var implementationArguments = Array(values.prefix(plan.captures.count))
         if isExtension {
             if bound {
                 implementationArguments.append(values[plan.captures.count])
             } else {
-                guard dynamicInputs.indices.contains(contextCount) else { throw fail("JVM local reference receiver input mismatch.", id) }
-                implementationArguments.append(dynamicInputs[contextCount])
+                guard let receiver = remaining.popFirst() else { throw fail("JVM local reference receiver input mismatch.", id) }
+                implementationArguments.append(receiver)
             }
         }
-        for contextIndex in 0..<contextCount {
-            guard dynamicInputs.indices.contains(contextIndex) else { throw fail("JVM local reference context input mismatch.", id) }
-            implementationArguments.append(dynamicInputs[contextIndex])
-        }
-        let receiverInputCount = isExtension && !bound ? 1 : 0
-        let valueInputCount = inputs.count - contextCount - receiverInputCount
-        for parameterIndex in 0..<valueInputCount {
-            let inputIndex = contextCount + receiverInputCount + parameterIndex
-            guard dynamicInputs.indices.contains(inputIndex) else { throw fail("JVM local reference value input mismatch.", id) }
-            implementationArguments.append(dynamicInputs[inputIndex])
-        }
+        implementationArguments.append(contentsOf: contexts)
+        implementationArguments.append(contentsOf: remaining)
         guard implementationArguments.count == reference.parameters.count else { throw fail("JVM local reference implementation arity mismatch.", id) }
         let args = try zip(implementationArguments, reference.parameters).map { try helper.convert($0.0, to: $0.1) }
         let returned = reference.result == .unit ? nil : try helper.value(reference.result)
@@ -286,7 +278,12 @@ extension JVMFunctionBuilder {
         program.functionArities.insert(arity)
         var generated = try program.closureClass(name, captures: captures.enumerated().map { ("capture\($0.offset)", $0.element.type) }, inputs: inputs, result: result, helper: wrapper, suspend: function.isSuspend, superclass: function.isCallableReference ? "kotlin/jvm/internal/FunctionReferenceImpl" : "java/lang/Object")
         if function.isCallableReference {
-            try initializeLocalReferenceSuperclass(&generated, arity: arity, symbol: symbol, reference: reference)
+            let sourceName = program.sema.symbols.symbol(symbol).map { context.interner.resolve($0.name) } ?? reference.name
+            try initializeReferenceSuperclass(
+                &generated, arity: arity, bound: nil, sourceOwner: container,
+                sourceName: reference.name, displayName: sourceName,
+                sourceDescriptor: reference.descriptor, flags: 1
+            )
         }
         program.closureClasses.append(generated)
         let object = try constructJDK(name, parameters: captures.map(\.type), arguments: captures)
@@ -294,18 +291,5 @@ extension JVMFunctionBuilder {
             return try convert(object, to: .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false))
         }
         return try convert(object, to: program.expressionType(id))
-    }
-
-    private func initializeLocalReferenceSuperclass(_ generated: inout JVMClass, arity: Int, symbol: SymbolID, reference: JVMFunctionReference) throws {
-        var constructor = generated.functions[0]
-        var slot = constructor.locals.map { $0.slot + $0.type.width }.max() ?? 1
-        func temporary(_ type: JVMValueType) -> JVMValue { let input = JVMValue(slot: slot, type: type); slot += type.width; constructor.locals.append(input); return input }
-        let count = temporary(.int), klass = temporary(.reference("java/lang/Class", nullable: false)), name = temporary(.string), signature = temporary(.string), flags = temporary(.int)
-        let sourceName = program.sema.symbols.symbol(symbol).map { context.interner.resolve($0.name) } ?? reference.name
-        var code: [JVMInstruction] = [.constant(.int(Int32(arity)), count), .classLiteral(reference.owner!, klass), .constant(.string(sourceName), name), .callableSignature(reference.owner!, reference.name, reference.descriptor, signature), .constant(.int(1), flags)]
-        let types = [count.type, klass.type, name.type, signature.type, flags.type]
-        let target = JVMForeignMethod(owner: generated.superclass, name: "<init>", descriptor: "(" + types.map(\.descriptor).joined() + ")V", parameters: types, result: .reference(generated.superclass, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        code.append(.foreignCall(target, receiver: constructor.locals[0], arguments: [count, klass, name, signature, flags], result: nil))
-        constructor.instructions = code + constructor.instructions.dropFirst(); generated.functions[0] = constructor
     }
 }

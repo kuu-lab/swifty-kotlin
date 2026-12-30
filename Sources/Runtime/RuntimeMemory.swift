@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 
 #if canImport(Darwin)
     import Darwin
@@ -175,24 +176,29 @@ func runtimeJavaClassHandle(
     return winner
 }
 
+/// Java's eight signed primitive classes. Void, unsigned Kotlin types,
+/// and reference types retain the distinct behavior of each caller.
+private let runtimeJavaSignedPrimitives: [Int64: (name: String, wrapper: String)] = [
+    RuntimeTypeTokenEncoding.booleanBase: ("boolean", "java.lang.Boolean"),
+    RuntimeTypeTokenEncoding.byteBase: ("byte", "java.lang.Byte"),
+    RuntimeTypeTokenEncoding.shortBase: ("short", "java.lang.Short"),
+    RuntimeTypeTokenEncoding.intBase: ("int", "java.lang.Integer"),
+    RuntimeTypeTokenEncoding.longBase: ("long", "java.lang.Long"),
+    RuntimeTypeTokenEncoding.charBase: ("char", "java.lang.Character"),
+    RuntimeTypeTokenEncoding.floatBase: ("float", "java.lang.Float"),
+    RuntimeTypeTokenEncoding.doubleBase: ("double", "java.lang.Double"),
+]
+
+private func runtimeJavaSignedPrimitive(_ typeToken: Int) -> (name: String, wrapper: String)? {
+    runtimeJavaSignedPrimitives[Int64(truncatingIfNeeded: typeToken) & RuntimeTypeTokenEncoding.baseMask]
+}
+
 private func runtimeJavaWrapperClassName(typeToken: Int, kclassRaw: Int) -> String? {
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_kclass_qualified_name(kclassRaw)))
     if name == "java.lang.Void" || name == "kotlin.Nothing" {
         return "java.lang.Void"
     }
-
-    switch Int64(truncatingIfNeeded: typeToken) & RuntimeTypeTokenEncoding.baseMask {
-    case RuntimeTypeTokenEncoding.booleanBase: return "java.lang.Boolean"
-    case RuntimeTypeTokenEncoding.byteBase: return "java.lang.Byte"
-    case RuntimeTypeTokenEncoding.shortBase: return "java.lang.Short"
-    case RuntimeTypeTokenEncoding.intBase: return "java.lang.Integer"
-    case RuntimeTypeTokenEncoding.longBase: return "java.lang.Long"
-    case RuntimeTypeTokenEncoding.charBase: return "java.lang.Character"
-    case RuntimeTypeTokenEncoding.floatBase: return "java.lang.Float"
-    case RuntimeTypeTokenEncoding.doubleBase: return "java.lang.Double"
-    default:
-        return nil
-    }
+    return runtimeJavaSignedPrimitive(typeToken)?.wrapper
 }
 
 @_cdecl("__kk_kclass_java_object_type")
@@ -276,25 +282,19 @@ public func __kk_class_for_name(_ classNameRaw: Int) -> Int {
 
 @_cdecl("__kk_class_toString")
 public func __kk_class_toString(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return runtimeMakeStringRaw(box.displayText)
 }
 
 @_cdecl("__kk_class_kotlin")
 public func __kk_class_kotlin(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return __kk_kclass_create(box.typeToken, box.nameHint)
 }
 
 @_cdecl("__kk_class_declared_constructors")
 public func __kk_class_declared_constructors(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     let kclassRaw = __kk_kclass_create(box.typeToken, box.nameHint)
     let constructors = runtimeKConstructorRegistry.constructors(for: kclassRaw)
     let array = RuntimeArrayBox(length: constructors.count)
@@ -376,48 +376,27 @@ public func __kk_kclass_java_class(_ kclassRaw: Int) -> Int {
     guard let classifier = runtimeKClassBox(from: kclassRaw) else {
         runtimeStructuredPanic("invalid KClass handle")
     }
-    switch Int64(truncatingIfNeeded: classifier.typeToken) & RuntimeTypeTokenEncoding.baseMask {
-    case RuntimeTypeTokenEncoding.booleanBase, RuntimeTypeTokenEncoding.byteBase,
-         RuntimeTypeTokenEncoding.shortBase, RuntimeTypeTokenEncoding.intBase,
-         RuntimeTypeTokenEncoding.longBase, RuntimeTypeTokenEncoding.charBase,
-         RuntimeTypeTokenEncoding.floatBase, RuntimeTypeTokenEncoding.doubleBase:
+    if runtimeJavaSignedPrimitive(classifier.typeToken) != nil {
         return runtimeJavaPrimitiveClassHandle(
             typeToken: classifier.typeToken,
             nameHint: classifier.nameHint
         )
-    default:
-        break
     }
     return runtimeJavaClassHandle(typeToken: classifier.typeToken, nameHint: classifier.nameHint)
 }
 
 @_cdecl("__kk_class_canonical_name")
 public func __kk_class_canonical_name(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     if let canonicalName = box.canonicalNameOverride {
         return runtimeMakeStringRaw(canonicalName)
+    }
+    if let primitive = runtimeJavaSignedPrimitive(box.typeToken) {
+        return runtimeMakeStringRaw(primitive.name)
     }
     let base = Int64(truncatingIfNeeded: box.typeToken) & RuntimeTypeTokenEncoding.baseMask
     let canonicalName: String?
     switch base {
-    case RuntimeTypeTokenEncoding.booleanBase:
-        canonicalName = "boolean"
-    case RuntimeTypeTokenEncoding.charBase:
-        canonicalName = "char"
-    case RuntimeTypeTokenEncoding.byteBase:
-        canonicalName = "byte"
-    case RuntimeTypeTokenEncoding.shortBase:
-        canonicalName = "short"
-    case RuntimeTypeTokenEncoding.intBase:
-        canonicalName = "int"
-    case RuntimeTypeTokenEncoding.floatBase:
-        canonicalName = "float"
-    case RuntimeTypeTokenEncoding.longBase:
-        canonicalName = "long"
-    case RuntimeTypeTokenEncoding.doubleBase:
-        canonicalName = "double"
     case RuntimeTypeTokenEncoding.nullBase:
         canonicalName = "void"
     case RuntimeTypeTokenEncoding.anyBase:
@@ -445,13 +424,7 @@ public func __kk_kclass_java_primitive_type(_ kclassRaw: Int) -> Int {
     }
     let token = box.typeToken
     var canonicalNameOverride: String?
-    switch Int64(token) & RuntimeTypeTokenEncoding.baseMask {
-    case RuntimeTypeTokenEncoding.booleanBase, RuntimeTypeTokenEncoding.byteBase,
-         RuntimeTypeTokenEncoding.shortBase, RuntimeTypeTokenEncoding.intBase,
-         RuntimeTypeTokenEncoding.longBase, RuntimeTypeTokenEncoding.charBase,
-         RuntimeTypeTokenEncoding.floatBase, RuntimeTypeTokenEncoding.doubleBase:
-        break
-    default:
+    if runtimeJavaSignedPrimitive(token) == nil {
         let name = extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_kclass_qualified_name(kclassRaw)))
         guard name == "java.lang.Void" || name == "kotlin.Nothing" else {
             return runtimeNullSentinelInt

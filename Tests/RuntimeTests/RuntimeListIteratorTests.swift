@@ -20,20 +20,8 @@ private let kuu477IteratorNext: @convention(c) (Int, UnsafeMutablePointer<Int>?)
 final class RuntimeListIteratorTests {
     // MARK: - Helper Functions
 
-    private func makeList(_ elements: [Int]) -> Int {
-        let arrayRaw = kk_array_new(elements.count)
-        var thrown = 0
-        for (index, element) in elements.enumerated() {
-            _ = kk_array_set(arrayRaw, index, element, &thrown)
-            #expect(thrown == 0)
-        }
-        // `kk_list_of` freezes its box; mutation tests need the non-freezing
-        // ArrayList bridge.
-        return kk_array_list_of(arrayRaw, elements.count)
-    }
-
     private func makeListIterator(_ elements: [Int]) -> Int {
-        let listHandle = makeList(elements)
+        let listHandle = runtimeTestMakeList(elements)
         return kk_list_iterator(listHandle)
     }
 
@@ -355,7 +343,7 @@ final class RuntimeListIteratorTests {
 
     @Test
     func testPreviousDirectAndInterfaceChannelsRejectConcurrentModification() throws {
-        let list = makeList([0, 7])
+        let list = runtimeTestMakeList([0, 7])
         let cursor = kk_list_iterator(list)
         var thrown = 123
         #expect(kk_list_iterator_next(cursor, &thrown) == 0)
@@ -389,7 +377,7 @@ final class RuntimeListIteratorTests {
 
     @Test
     func testListIteratorCreation() {
-        let listHandle = makeList([10, 20, 30])
+        let listHandle = runtimeTestMakeList([10, 20, 30])
         let iterHandle = kk_list_iterator(listHandle)
 
         var elements: [Int] = []
@@ -441,7 +429,7 @@ final class RuntimeListIteratorTests {
 
     @Test
     func testMutableListIteratorMutationDispatchesThroughItable() throws {
-        let listHandle = makeList([1, 2, 3])
+        let listHandle = runtimeTestMakeList([1, 2, 3])
         let list = try #require(runtimeListBox(from: listHandle))
         let iterHandle = kk_list_iterator(listHandle)
         let interfaceTypeID = Int(runtimeStableNominalTypeID(
@@ -495,7 +483,7 @@ final class RuntimeListIteratorTests {
         #expect(thrown == 0)
         #expect(list.elements == [10, 2, 3])
 
-        let indexedListHandle = makeList([4, 5])
+        let indexedListHandle = runtimeTestMakeList([4, 5])
         var creationThrown = 0
         let indexedIterHandle = kk_list_iterator_at(indexedListHandle, 1, &creationThrown)
         #expect(creationThrown == 0)

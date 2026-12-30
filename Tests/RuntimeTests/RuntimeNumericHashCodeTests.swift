@@ -384,3 +384,93 @@ struct RuntimeNativeIdentityHashCodeTests {
     }
 }
 #endif
+
+#if canImport(Testing)
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeStoredStringHashTests {
+    private func dataClass(_ fields: [RuntimeValue]) throws -> Int {
+        let classID = Int(runtimeStableNominalTypeID(fqName: "sample.StoredHashFields"))
+        _ = kk_runtime_register_data_class(classID)
+        let raw = kk_object_new(fields.count + 2, classID)
+        let box = try #require(runtimeArrayBox(from: raw))
+        box.values = [RuntimeValue(raw: 0), RuntimeValue(raw: 0)] + fields
+        _ = kk_runtime_register_data_class_fields(classID, ((1 << fields.count) - 1) << 2)
+        return raw
+    }
+
+    private func flatValue(_ storage: RuntimeFlatStringStorage) -> RuntimeValue {
+        // Deliberately supply a non-authoritative hash; the UTF-16 payload
+        // of the flat ABI, not its cached hash word, is authoritative.
+        RuntimeValue(stringData: Int(bitPattern: storage.data),
+            length: storage.length, byteCount: storage.byteCount, hash: 123456)
+    }
+
+    @Test
+    func storedStringHashMatchesBoxedUTF16AndMixedFields() throws {
+        let cases: [[UInt16]] = [
+            [], [0], [65, 0, 66], [0x65, 0x301], [0xE9], [0xD83D, 0xDE00],
+            [0xD800], [0xDC00], [0xD800, 65, 0xDC00], [65, 97], [66, 66],
+        ]
+        for units in cases {
+            let encoded = runtimeKotlinStringFromUTF16CodeUnits(units)
+            let storage = RuntimeFlatStringStorage(encoded)
+            try withExtendedLifetime(storage) {
+                let boxed = registerRuntimeObject(RuntimeStringBox(encoded))
+                let fields = [flatValue(storage), RuntimeValue(raw: 1_099_511_627_776, anyFallbackTag: 8),
+                    RuntimeValue(charScalar: 65), RuntimeValue(raw: runtimeNullSentinelInt)]
+                let raw = try dataClass(fields)
+                let expectedStringHash = units.reduce(Int32(0)) { 31 &* $0 &+ Int32($1) }
+                #expect(kk_any_hashCode(boxed, 0) == Int(expectedStringHash))
+                let expected = [Int(expectedStringHash), 256, 65, 0]
+                    .dropFirst().reduce(expectedStringHash) { 31 &* $0 &+ Int32(truncatingIfNeeded: $1) }
+                let hash = kk_any_hashCode(raw, 0)
+                #expect(hash == Int(expected))
+                print("STORED_HASH=\(kk_any_hashCode(boxed, 0))|\(hash)")
+                var fallbackFields = fields
+                fallbackFields[0] = RuntimeValue(raw: boxed)
+                let fallbackRaw = try dataClass(fallbackFields)
+                #expect(kk_any_hashCode(fallbackRaw, 0) == Int(expected))
+            }
+        }
+        // The legacy raw Long.MIN payload is the runtime null sentinel; do
+        // not reinterpret it in this string-only change.
+        let rawSentinel = try dataClass([RuntimeValue(raw: Int.min, anyFallbackTag: 8)])
+        #expect(kk_any_hashCode(rawSentinel, 0) == kk_any_hashCode(Int.min, 8))
+        let boxedMin = registerRuntimeObject(RuntimeLongBox(Int.min))
+        let boxedMinField = try dataClass([RuntimeValue(raw: boxedMin)])
+        #expect(kk_any_hashCode(boxedMinField, 0) == -2_147_483_648)
+        var missing = RuntimeValue(stringData: 0, length: 0, byteCount: 0, hash: 123)
+        missing.anyFallbackTag = 2
+        let missingRaw = try dataClass([missing])
+        #expect(kk_any_hashCode(missingRaw, 0) == kk_any_hashCode(0, 2))
+
+        // Only an owned byte is read; lossy UTF-8 and a negative count keep
+        // the exact legacy decoder behavior.
+        let malformed = RuntimeFlatStringStorage("x")
+        malformed.data[0] = 0xFF
+        try withExtendedLifetime(malformed) {
+            var value = flatValue(malformed)
+            let malformedRaw = try dataClass([value])
+            #expect(kk_any_hashCode(malformedRaw, 0) == 0xFFFD)
+            value.payload2 = -1
+            let negativeCountRaw = try dataClass([value])
+            #expect(kk_any_hashCode(negativeCountRaw, 0) == 0)
+        }
+    }
+
+    @Test
+    func repeatedStructuralHashesDoNotRegisterStringBoxes() throws {
+        let storage = RuntimeFlatStringStorage("Aa")
+        try withExtendedLifetime(storage) {
+            let raw = try dataClass([flatValue(storage)])
+            let before = runtimeStorage.withGCLock { $0.objectPointers.count }
+            for _ in 0..<32 {
+                #expect(kk_any_hashCode(raw, 0) == 2112)
+            }
+            let after = runtimeStorage.withGCLock { $0.objectPointers.count }
+            print("STORED_STRING_HASH_REGISTERED_DELTA=\(after - before)")
+            #expect(after == before)
+        }
+    }
+}
+#endif

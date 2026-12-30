@@ -354,6 +354,13 @@ public func __kk_callable_ref_set_identity(_ callable: Int, _ targetRaw: Int, _ 
     }
 }
 
+@_cdecl("__kk_function_value_set_forwarded_identity")
+public func __kk_function_value_set_forwarded_identity(_ wrapper: Int, _ original: Int) {
+    guard wrapper != original, original != 0, let box = runtimeFunctionValueBox(from: wrapper) else { return }
+    let inner = runtimeFunctionValueBox(from: original)?.forwardedOriginal ?? 0
+    box.forwardedOriginal = inner != 0 ? inner : original
+}
+
 @_cdecl("__kk_function_value_set_callable_ref_identity")
 public func __kk_function_value_set_callable_ref_identity(
     _ callable: Int,

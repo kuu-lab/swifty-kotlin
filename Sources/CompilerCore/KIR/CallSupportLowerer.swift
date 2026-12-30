@@ -400,16 +400,14 @@ final class CallSupportLowerer {
         var contextArgumentExprs: [KIRExprID] = []
         var contextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = []
         for (contextSymbol, contextType) in contextParameters {
-            let expression = arena.appendExpr(.symbolRef(contextSymbol), type: contextType)
-            body.append(.constValue(result: expression, value: .symbolRef(contextSymbol)))
+            let expression = emitConstant(.symbolRef(contextSymbol), type: contextType, arena: arena, into: &body)
             driver.ctx.setLocalValue(expression, for: contextSymbol)
             driver.ctx.setLocalDeclaredType(contextType, for: contextSymbol)
             contextArgumentExprs.append(expression)
             contextReceiverValues.append(.init(type: contextType, exprID: expression))
         }
         for tokenSymbol in reifiedTokenSymbols {
-            let token = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-            body.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
+            let token = emitConstant(.symbolRef(tokenSymbol), type: intType, arena: arena, into: &body)
             driver.ctx.setLocalValue(token, for: tokenSymbol)
             driver.ctx.setLocalDeclaredType(intType, for: tokenSymbol)
         }
@@ -429,8 +427,7 @@ final class CallSupportLowerer {
         )
 
         for capture in captures {
-            let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-            body.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+            let captureExpr = emitConstant(.symbolRef(capture.param.symbol), type: capture.param.type, arena: arena, into: &body)
             if sema.symbols.delegateGetValueSymbol(for: capture.capturedSymbol) != nil {
                 driver.ctx.setLocalDelegateStorage(captureExpr, for: capture.capturedSymbol)
             } else if capture.isBoxedMutable {
@@ -445,8 +442,7 @@ final class CallSupportLowerer {
         }
 
         let maskExprs = maskSymbols.map { symbol in
-            let expression = arena.appendExpr(.symbolRef(symbol), type: maskType)
-            body.append(.constValue(result: expression, value: .symbolRef(symbol)))
+            let expression = emitConstant(.symbolRef(symbol), type: maskType, arena: arena, into: &body)
             return expression
         }
         let defaultMaskExprs = Array(maskExprs.prefix(defaultMask.words.count))
@@ -455,13 +451,11 @@ final class CallSupportLowerer {
         for i in 0 ..< paramCount {
             let paramSymbol = signature.valueParameterSymbols[i]
             let effectiveParamType = effectiveParameterTypes[i]
-            let paramExpr = arena.appendExpr(.symbolRef(paramSymbol), type: effectiveParamType)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(paramSymbol)))
+            let paramExpr = emitConstant(.symbolRef(paramSymbol), type: effectiveParamType, arena: arena, into: &body)
 
             if i < defaultExpressions.count, let defaultExprID = defaultExpressions[i] {
                 let bitValue = Int64(1) << (i % DefaultArgumentMask.bitsPerWord)
-                let bitMaskExpr = arena.appendExpr(.intLiteral(bitValue), type: maskType)
-                body.append(.constValue(result: bitMaskExpr, value: .intLiteral(bitValue)))
+                let bitMaskExpr = emitConstant(.intLiteral(bitValue), type: maskType, arena: arena, into: &body)
                 let selectedExpr = arena.appendTemporary(type: maskType)
                 body.append(.call(
                     callee: interner.intern("kk_bitwise_and"),
@@ -469,8 +463,7 @@ final class CallSupportLowerer {
                     result: selectedExpr,
                     canThrow: false
                 ))
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: maskType)
-                body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                let zeroExpr = emitConstant(.intLiteral(0), type: maskType, arena: arena, into: &body)
 
                 let skipLabel = driver.ctx.makeLoopLabel()
                 let afterLabel = driver.ctx.makeLoopLabel()
@@ -535,8 +528,7 @@ final class CallSupportLowerer {
         callArgs.append(contentsOf: contextArgumentExprs)
         callArgs.append(contentsOf: resolvedParamExprs)
         for tokenSym in reifiedTokenSymbols {
-            let tokenExpr = arena.appendExpr(.symbolRef(tokenSym), type: intType)
-            body.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSym)))
+            let tokenExpr = emitConstant(.symbolRef(tokenSym), type: intType, arena: arena, into: &body)
             callArgs.append(tokenExpr)
         }
 
@@ -595,8 +587,7 @@ final class CallSupportLowerer {
                 superCallBitExpr = maskExprs[maskExprs.count - 1]
             } else {
                 superCallBitValue = Int64(1) << DefaultArgumentMask.superCallMarkerBitIndex
-                let superCallBitMaskExpr = arena.appendExpr(.intLiteral(superCallBitValue), type: maskType)
-                body.append(.constValue(result: superCallBitMaskExpr, value: .intLiteral(superCallBitValue)))
+                let superCallBitMaskExpr = emitConstant(.intLiteral(superCallBitValue), type: maskType, arena: arena, into: &body)
                 superCallBitExpr = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("kk_bitwise_and"),
@@ -605,8 +596,7 @@ final class CallSupportLowerer {
                     canThrow: false
                 ))
             }
-            let superCallOneExpr = arena.appendExpr(.intLiteral(superCallBitValue), type: maskType)
-            body.append(.constValue(result: superCallOneExpr, value: .intLiteral(superCallBitValue)))
+            let superCallOneExpr = emitConstant(.intLiteral(superCallBitValue), type: maskType, arena: arena, into: &body)
 
             let directDispatchLabel = driver.ctx.makeLoopLabel()
             let afterDispatchLabel = driver.ctx.makeLoopLabel()
@@ -1124,8 +1114,7 @@ final class CallSupportLowerer {
                 at: paramIndex, functionSymbol: chosenCallee, signature: signature,
                 sema: sema, interner: interner
             )
-            let sentinel = arena.appendExpr(.intLiteral(0), type: sentinelType)
-            instructions.append(.constValue(result: sentinel, value: .intLiteral(0)))
+            let sentinel = emitConstant(.intLiteral(0), type: sentinelType, arena: arena, into: &instructions)
             normalized.append(sentinel)
         }
 
@@ -1308,21 +1297,19 @@ final class CallSupportLowerer {
             for (pairIdx, idx) in argIndices.enumerated() {
                 let isSpread = idx < spreadFlags.count && spreadFlags[idx]
                 let markerValue: Int64 = isSpread ? -1 : 1
-                let markerExpr = arena.appendExpr(.intLiteral(markerValue), type: intType)
-                instructions.append(.constValue(result: markerExpr, value: .intLiteral(markerValue)))
-                let markerIdxExpr = arena.appendExpr(.intLiteral(Int64(pairIdx * 2)), type: intType)
-                instructions.append(.constValue(result: markerIdxExpr, value: .intLiteral(Int64(pairIdx * 2))))
+                let markerExpr = emitConstant(.intLiteral(markerValue), type: intType, arena: arena, into: &instructions)
+                let markerIdxExpr = emitConstant(.intLiteral(Int64(pairIdx * 2)), type: intType, arena: arena, into: &instructions)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_set"),
                     arguments: [pairsArray, markerIdxExpr, markerExpr],
                     result: nil,
                     canThrow: false
                 ))
-                let valueIdxExpr = arena.appendExpr(.intLiteral(Int64(pairIdx * 2 + 1)), type: intType)
-                instructions.append(.constValue(result: valueIdxExpr, value: .intLiteral(Int64(pairIdx * 2 + 1))))
-                let elementValue = (isSpread || !boxPrimitiveElements)
-                    ? providedArguments[idx]
-                    : boxVarargElementIfNeeded(
+                let valueIdxExpr = emitConstant(.intLiteral(Int64(pairIdx * 2 + 1)), type: intType, arena: arena, into: &instructions)
+                let elementValue: KIRExprID = if isSpread {
+                    providedArguments[idx]
+                } else if boxPrimitiveElements {
+                    boxVarargElementIfNeeded(
                         providedArguments[idx],
                         types: types,
                         symbols: symbols,
@@ -1332,6 +1319,14 @@ final class CallSupportLowerer {
                         anyType: anyType,
                         instructions: &instructions
                     )
+                } else if let sema {
+                    UnsignedElementStore.convert(
+                        providedArguments[idx], arrayType: resultType,
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
+                } else {
+                    providedArguments[idx]
+                }
                 instructions.append(.call(
                     callee: interner.intern("kk_array_set"),
                     arguments: [pairsArray, valueIdxExpr, elementValue],
@@ -1339,8 +1334,7 @@ final class CallSupportLowerer {
                     canThrow: false
                 ))
             }
-            let pairCountExpr = arena.appendExpr(.intLiteral(Int64(pairsCount)), type: intType)
-            instructions.append(.constValue(result: pairCountExpr, value: .intLiteral(Int64(pairsCount))))
+            let pairCountExpr = emitConstant(.intLiteral(Int64(pairsCount)), type: intType, arena: arena, into: &instructions)
             let concatResult = arena.appendTemporary(type: anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_vararg_spread_concat"),
@@ -1362,10 +1356,9 @@ final class CallSupportLowerer {
             instructions: &instructions
         )
         for (slotIndex, argIndex) in argIndices.enumerated() {
-            let indexExpr = arena.appendExpr(.intLiteral(Int64(slotIndex)), type: intType)
-            instructions.append(.constValue(result: indexExpr, value: .intLiteral(Int64(slotIndex))))
-            let elementValue = boxPrimitiveElements
-                ? boxVarargElementIfNeeded(
+            let indexExpr = emitConstant(.intLiteral(Int64(slotIndex)), type: intType, arena: arena, into: &instructions)
+            let elementValue: KIRExprID = if boxPrimitiveElements {
+                boxVarargElementIfNeeded(
                     providedArguments[argIndex],
                     types: types,
                     symbols: symbols,
@@ -1375,7 +1368,14 @@ final class CallSupportLowerer {
                     anyType: anyType,
                     instructions: &instructions
                 )
-                : providedArguments[argIndex]
+            } else if let sema {
+                UnsignedElementStore.convert(
+                    providedArguments[argIndex], arrayType: resultType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            } else {
+                providedArguments[argIndex]
+            }
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
                 arguments: [arrayID, indexExpr, elementValue],
@@ -1445,8 +1445,7 @@ final class CallSupportLowerer {
         resultType: TypeID? = nil,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let countExpr = arena.appendExpr(.intLiteral(Int64(count)), type: intType)
-        instructions.append(.constValue(result: countExpr, value: .intLiteral(Int64(count))))
+        let countExpr = emitConstant(.intLiteral(Int64(count)), type: intType, arena: arena, into: &instructions)
         let arrayID = arena.appendTemporary(type: resultType ?? anyType)
         emitNonThrowingCall(
             callee: interner.intern("kk_array_new"),

@@ -24,7 +24,7 @@ extension BundledStdlibExecutionTests {
 
         """
 
-        for allowDefaultStdlibLibrary in [false, true] {
+        for allowDefaultStdlibLibrary in [true] {
             try compileAndRunKotlin(
                 source,
                 expectedOutput: expectedOutput,

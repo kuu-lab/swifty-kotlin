@@ -19,13 +19,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
             if checker.requiresDeclaredCollectionCallbackShape(
+                id,
                 named: calleeName, args: args, receiverType: receiverType, ctx: ctx
             ) {
                 didReturnNil = true
                 return nil
             }
             // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
-            // Nonempty calls and known nonnumeric elements need ordinary applicability.
+            // Ordinary applicability selects numeric and lexical declarations, including
+            // zero-argument calls and rejecting erased or unsupported elements.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                isCollectionReceiver, !isListReceiver, !isSetReceiver,
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
@@ -33,20 +35,59 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                receiver.args.count == 1,
                (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
                    || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
-               (!args.isEmpty || hasKnownNonnumericCollectionElement()),
                hasSourceBackedZeroArgumentIterableAggregate()
             {
                 didReturnNil = true
                 return nil
             }
+            // Canonical Sequence numeric aggregates already have monomorphic
+            // declarations. Ordinary applicability owns the return type and
+            // selection for both zero-argument and unusual-arity calls.
+            if (calleeName == knownNames.sum || calleeName == knownNames.average),
+               isSequenceReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(
+                   sema.types.makeNonNullable(receiverType), sema: sema
+               ),
+               owner.fqName == knownNames.kotlinSequenceFQName,
+               receiver.args.count == 1,
+               sema.symbols.lookupAll(
+                   fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+               ).contains(where: {
+                   guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
+                         let signature = sema.symbols.functionSignature(for: $0),
+                         signature.parameterTypes.isEmpty,
+                         let declaredReceiver = signature.receiverType
+                   else { return false }
+                   return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                       == knownNames.kotlinSequenceFQName
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
-                // A known nonnumeric List element type cannot use the legacy
-                // numeric result assumption. Let actual declarations reject
-                // the receiver or select an applicable lexical overload.
-                // Keep the bootstrap and erased-Any compatibility path.
+                // Typed List numeric aggregates have actual zero-argument Iterable numeric
+                // declarations. Let ordinary scope/overload applicability
+                // select them (or a nearer lexical extension), rather than
+                // deriving the result and binding a source symbol separately.
+                // The stdlib-free bootstrap keeps its existing path.
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
                    receiverClassifier.isConcreteListLikeType(receiverType),
-                   hasKnownNonnumericCollectionElement(),
+                   hasSourceBackedZeroArgumentIterableAggregate()
+                {
+                    didReturnNil = true
+                    return nil
+                }
+                // A known nonnumeric List element type cannot use the legacy
+                // numeric result assumption. In particular, once Deferred<T>
+                // preserves T, Any in a sum receiver is not evidence of Int.
+                // Let real declarations reject it or select a lexical overload;
+                // keep the separate bootstrap and partial-library compatibility paths.
+                let erasedSumElement = calleeName == knownNames.sum
+                    && (collectionElementType == sema.types.anyType || collectionElementType == sema.types.nullableAnyType)
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   (hasKnownNonnumericCollectionElement() || erasedSumElement),
                    sema.symbols.lookupAll(fqName: [
                        interner.intern("kotlin"), interner.intern("collections"), calleeName,
                    ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
@@ -62,11 +103,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         didReturnNil = true
                         return nil
                     }
-                    resultType = (isSequenceReceiver
+                    guard let selectedOrKnownType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
-                        ?? sema.types.intType
+                    else {
+                        // An erased or nonnumeric element is not evidence of an Int sum.
+                        didReturnNil = true
+                        return nil
+                    }
+                    resultType = selectedOrKnownType
                 case knownNames.average:
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
                         didReturnNil = true
@@ -75,33 +121,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = sema.types.doubleType
                 default: resultType = sema.types.anyType
                 }
-                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
-                    if receiverClassifier.isConcreteListLikeType(receiverType) {
-                        let bound = bindBundledListSourceFunction(
-                            typeArguments: [],
-                            receiverElementType: collectionElementType
-                        )
-                        // KSP-994 regression: `Deferred<T>.await()` can't recover `T`
-                        // statically (Deferred has no class-level type parameter; see
-                        // CallTypeChecker+CoroutineBuilderReturnType.swift), so a
-                        // `List<Deferred<T>>` mapped through `.map { it.await() }`
-                        // erases its element type to `Any` here. None of the
-                        // monomorphic `sum()` overloads declare an `Any` element, so
-                        // the call above never binds and would otherwise reach
-                        // codegen as an unresolved `sum` callee (link failure).
-                        // Fall back to the pre-migration assumption that an unknown
-                        // element type is `Int`, matching historical behavior.
-                        if !bound, collectionElementType == sema.types.anyType {
-                            _ = bindBundledListSourceFunction(
-                                typeArguments: [],
-                                receiverElementType: sema.types.intType
-                            )
-                        } else if !bound {
-                            _ = bindBundledIterableSumSource()
-                        }
-                    } else {
-                        _ = bindBundledIterableSumSource()
-                    }
+                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver,
+                   receiverClassifier.isConcreteListLikeType(receiverType)
+                {
+                    // The Iterable binding has already been attempted while
+                    // deriving resultType. A successful List-specific binding
+                    // can override it; a failed probe leaves the binding alone.
+                    _ = bindBundledListSourceFunction(
+                        typeArguments: [],
+                        receiverElementType: collectionElementType
+                    )
                 }
                 if calleeName == knownNames.average, !isSequenceReceiver {
                     let didBindAverageSource = if bindBundledListSourceFunction(
@@ -132,38 +161,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             } else {
-                // Source-backed numeric aggregates take no value arguments.
-                // Use ordinary resolution for nonempty calls (including
-                // lambda arguments) so lexical overloads are not swallowed.
+                // Numeric List aggregates take no value arguments. Ordinary
+                // applicability owns nonempty calls even without bundled
+                // declarations; lexical overloads may still accept them.
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
-                   receiverClassifier.isConcreteListLikeType(receiverType),
-                   sema.symbols.lookupAll(fqName: [
-                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
-                   ]).contains(where: {
-                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
-                   })
-                {
-                    didReturnNil = true
-                    return nil
-                }
-                if (calleeName == knownNames.sum || calleeName == knownNames.average),
-                   isSequenceReceiver,
-                   let (receiver, owner) = resolveClassTypeSymbol(
-                       sema.types.makeNonNullable(receiverType), sema: sema
-                   ),
-                   owner.fqName == knownNames.kotlinSequenceFQName,
-                   receiver.args.count == 1,
-                   sema.symbols.lookupAll(
-                       fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
-                   ).contains(where: {
-                       guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
-                             let signature = sema.symbols.functionSignature(for: $0),
-                             signature.parameterTypes.isEmpty,
-                             let declaredReceiver = signature.receiverType
-                       else { return false }
-                       return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
-                           == knownNames.kotlinSequenceFQName
-                   })
+                   receiverClassifier.isConcreteListLikeType(receiverType)
                 {
                     didReturnNil = true
                     return nil
@@ -197,6 +199,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
+
+                if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
 
                 if calleeName == knownNames.flatMap,
                    checker.requiresDeclaredCollectionFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)

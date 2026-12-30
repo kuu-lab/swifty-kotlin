@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 func runtimeThrowableBox(from raw: Int) -> RuntimeThrowableBox? {
     resolveRuntimeHandle(raw, as: RuntimeThrowableBox.self)
@@ -445,6 +446,22 @@ public func __kk_throwable_toString(
     }
 }
 
+private func runtimeWriteThrowableCause(
+    _ ptr: UnsafeMutableRawPointer, cause: Int, initialized: Bool
+) {
+    if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
+        throwable.cause = cause
+        throwable.causeInitialized = initialized
+    } else if let object = tryCast(ptr, to: RuntimeObjectBox.self) {
+        object.throwableCause = cause
+        object.throwableCauseInitialized = initialized
+        runtimeRegisterTypeEdge(
+            childTypeID: object.classID,
+            parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Throwable")
+        )
+    }
+}
+
 @_cdecl("__kk_throwable_setCause")
 public func __kk_throwable_setCause(_ throwableRaw: Int, _ causeRaw: Int) -> Int {
     guard throwableRaw != runtimeNullSentinelInt, throwableRaw != 0,
@@ -453,17 +470,7 @@ public func __kk_throwable_setCause(_ throwableRaw: Int, _ causeRaw: Int) -> Int
         return throwableRaw
     }
     let causeValue = (causeRaw == runtimeNullSentinelInt || causeRaw == 0) ? 0 : causeRaw
-    if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
-        throwable.cause = causeValue
-        throwable.causeInitialized = true
-    } else if let object = tryCast(ptr, to: RuntimeObjectBox.self) {
-        object.throwableCause = causeValue
-        object.throwableCauseInitialized = true
-        runtimeRegisterTypeEdge(
-            childTypeID: object.classID,
-            parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Throwable")
-        )
-    }
+    runtimeWriteThrowableCause(ptr, cause: causeValue, initialized: true)
     return throwableRaw
 }
 
@@ -516,17 +523,7 @@ public func __kk_throwable_initCause(
             )
             return throwableRaw
         }
-        if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
-            throwable.cause = causeValue
-            throwable.causeInitialized = true
-        } else if let object = tryCast(ptr, to: RuntimeObjectBox.self) {
-            object.throwableCause = causeValue
-            object.throwableCauseInitialized = true
-            runtimeRegisterTypeEdge(
-                childTypeID: object.classID,
-                parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Throwable")
-            )
-        }
+        runtimeWriteThrowableCause(ptr, cause: causeValue, initialized: true)
         return throwableRaw
     }
 }
@@ -549,17 +546,7 @@ public func __kk_throwable_adoptCause(_ throwableRaw: Int, _ sourceRaw: Int) -> 
     } else {
         return throwableRaw
     }
-    if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
-        throwable.cause = sourceCause
-        throwable.causeInitialized = sourceInitialized
-    } else if let object = tryCast(ptr, to: RuntimeObjectBox.self) {
-        object.throwableCause = sourceCause
-        object.throwableCauseInitialized = sourceInitialized
-        runtimeRegisterTypeEdge(
-            childTypeID: object.classID,
-            parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Throwable")
-        )
-    }
+    runtimeWriteThrowableCause(ptr, cause: sourceCause, initialized: sourceInitialized)
     return throwableRaw
 }
 

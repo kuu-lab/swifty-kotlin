@@ -8,39 +8,7 @@ public struct TypeID: Hashable, Sendable, Codable {
     }
 }
 
-public enum PrimitiveType: String, Hashable, Sendable, Codable {
-    case boolean
-    case char
-    case int
-    case long
-    case float
-    case double
-    case uint
-    case ulong
-    case ubyte
-    case ushort
-    case byte
-    case short
-}
-
 public extension PrimitiveType {
-    var kotlinName: String {
-        switch self {
-        case .boolean: "Boolean"
-        case .char: "Char"
-        case .int: "Int"
-        case .long: "Long"
-        case .float: "Float"
-        case .double: "Double"
-        case .uint: "UInt"
-        case .ulong: "ULong"
-        case .ubyte: "UByte"
-        case .ushort: "UShort"
-        case .byte: "Byte"
-        case .short: "Short"
-        }
-    }
-
     /// Primitives that can collide with `runtimeNullSentinelInt` inside a
     /// `P?`-typed slot: `Long.MIN_VALUE`, `ULong` 2^63 and `-0.0` bit-equal
     /// the sentinel directly, and `-0.0f` equals the sentinel's truncation

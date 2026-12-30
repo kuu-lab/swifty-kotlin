@@ -207,28 +207,7 @@ struct TypeRefParserTests {
         "@C (f: (Int) -> Int) -> Unit",
     ])
     func typeAnnotationFollowedByFunctionTypeParses(_ source: String) throws {
-        let lexed = lex(source)
-        let arena = ASTArena()
-        let result = try #require(TypeRefParserCore.parseTypeRefPrefix(
-            lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            options: .declaration,
-            diagnostics: lexed.diagnostics
-        ))
-        #expect(result.consumed == lexed.tokens.count - 1)
-        #expect(!lexed.diagnostics.hasError)
-        guard case let .annotated(base, annotations) = arena.typeRef(result.ref) else {
-            Issue.record("Expected an annotated type for \(source)")
-            return
-        }
-        #expect(annotations.count == 1)
-        #expect(annotations.first?.name == "C")
-        #expect(annotations.first?.arguments.isEmpty == true)
-        guard case .functionType = arena.typeRef(base) else {
-            Issue.record("Expected a function type base for \(source)")
-            return
-        }
+        try assertAnnotatedFunctionTypeWithoutArguments(source)
     }
 
     @Test(arguments: [
@@ -236,29 +215,7 @@ struct TypeRefParserTests {
         ("@T (x = 1) () -> Unit", "x=1"),
     ])
     func typeAnnotationArgumentListBeforeFunctionTypeParses(_ source: String, expectedArgument: String) throws {
-        let lexed = lex(source)
-        let arena = ASTArena()
-        let result = try #require(TypeRefParserCore.parseTypeRefPrefix(
-            lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            options: .declaration,
-            diagnostics: lexed.diagnostics
-        ))
-        #expect(result.consumed == lexed.tokens.count - 1)
-        #expect(!lexed.diagnostics.hasError)
-        guard case let .annotated(base, annotations) = arena.typeRef(result.ref) else {
-            Issue.record("Expected an annotated type for \(source)")
-            return
-        }
-        #expect(annotations.count == 1)
-        #expect(annotations.first?.name == "T")
-        let argument = try #require(annotations.first?.arguments.first)
-        #expect(argument == expectedArgument)
-        guard case .functionType = arena.typeRef(base) else {
-            Issue.record("Expected a function type base for \(source)")
-            return
-        }
+        try assertAnnotatedFunctionTypeWithArgument(source, expectedArgument: expectedArgument)
     }
 
     @Test
@@ -318,16 +275,7 @@ struct TypeRefParserTests {
         "@C() -> Unit",
     ])
     func typeAnnotationArgumentListFollowedByArrowIsRejected(_ source: String) {
-        let lexed = lex(source)
-        let arena = ASTArena()
-        let result = TypeRefParserCore.parseTypeRefPrefix(
-            lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            options: .declaration,
-            diagnostics: lexed.diagnostics
-        )
-        #expect(result == nil)
+        assertRejectedAnnotatedType(source)
     }
 
     @Test(arguments: [

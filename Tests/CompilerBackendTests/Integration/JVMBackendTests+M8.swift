@@ -5,6 +5,54 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func namedCompanionMetadataAndRelocatedFieldsShareTheSamePlan() throws {
+        let source = """
+        class Box {
+            class Nested
+            companion object Named {
+                const val LIMIT = 4
+                val plain: Int = 8
+                @JvmStatic fun inc(n: Int): Int = n + LIMIT
+            }
+        }
+        interface Face {
+            companion object Meta {
+                const val LIMIT = 6
+                val plain: Int = 10
+            }
+        }
+        fun main() {
+            println(Box.LIMIT)
+            println(Box.Named.plain)
+            println(Box.inc(2))
+            println(Face.LIMIT)
+            println(Face.Meta.plain)
+        }
+        """
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                let compiled = try compile(source, root: root, mode: mode)
+                try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+                let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "4\n8\n6\n6\n10\n")
+                for (owner, companion) in [("Box", "Named"), ("Face", "Meta")] {
+                    let info = try jvmTool("javap", ["-v", "-p", "-classpath", artifact, owner], root: root)
+                    #expect(info.exitCode == 0, "\(info.stderr)")
+                    #expect(info.stdout.contains("public static final " + owner + "$" + companion + " " + companion + ";"))
+                    #expect(info.stdout.contains("public static final int LIMIT;"))
+                    #expect(info.stdout.contains("d2=[") && info.stdout.contains("\""+companion+"\""))
+                    let singleton = try jvmTool("javap", ["-p", "-classpath", artifact, owner + "$" + companion], root: root)
+                    #expect(singleton.exitCode == 0, "\(singleton.stderr)")
+                    #expect(singleton.stdout.contains("int getPlain()"))
+                }
+            }
+        }
+    }
+
 
 
 

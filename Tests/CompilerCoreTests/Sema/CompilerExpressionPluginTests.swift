@@ -514,6 +514,56 @@ struct DynamicJvmPluginPolicyTests {
     }
 
     @Test
+    func inspectedNoArgOwnsOnlyAnUnambiguousAdmittedArtifact() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let noArgID = NoArgPlugin().id
+        let primary = root.appendingPathComponent("actual.jar")
+        let alias = root.appendingPathComponent("alias.jar")
+        let namesake = root.appendingPathComponent(noArgID)
+        let other = root.appendingPathComponent("other.jar")
+        let distinct = root.appendingPathComponent("distinct.jar")
+        try Data("primary".utf8).write(to: primary)
+        try Data("namesake".utf8).write(to: namesake)
+        try Data("other".utf8).write(to: other)
+        try Data("distinct".utf8).write(to: distinct)
+        try fm.createSymbolicLink(at: alias, withDestinationURL: primary)
+        let cache = DynamicJvmPluginCache()
+        let builtinIDs = CompilerPluginRegistry.builtins.map(\.id)
+        var inspected = 0
+        func load(_ jars: [URL], allowed: Bool = true, fail: Bool = false) -> [any CompilerPlugin] {
+            let options = makeCompilationContext(
+                inputs: [], frontendFlags: jars.map { "-Xplugin=\($0.path)" },
+                includeStdlib: false, allowDynamicJVMPlugins: allowed
+            ).options
+            return cache.plugins(for: options, inspect: { path in
+                inspected += 1
+                if fail { throw CocoaError(.fileReadUnknown) }
+                let file = URL(fileURLWithPath: path).lastPathComponent
+                let id = file == namesake.lastPathComponent ? "" : file == other.lastPathComponent ? "fixture" : noArgID
+                return JvmPluginInspectionResult(pluginId: id, commandLineProcessor: "", registrar: "", options: [])
+            })
+        }
+        #expect(load([primary], allowed: false).map(\.id) == builtinIDs)
+        #expect(inspected == 0)
+        #expect(load([primary], fail: true).map(\.id) == builtinIDs)
+        cache.clear()
+        let fallback = load([namesake])
+        #expect(fallback.contains { $0 is NoArgPlugin })
+        #expect(fallback.compactMap { $0 as? JvmCompilerPlugin }.map(\.id) == [noArgID])
+        let repeated = load([other, primary, alias, primary, namesake])
+        #expect(repeated.filter { !($0 is JvmCompilerPlugin) }.map(\.id) == builtinIDs.filter { $0 != noArgID })
+        let dynamic = repeated.compactMap { $0 as? JvmCompilerPlugin }
+        #expect(dynamic.map(\.descriptor.pluginId) == ["fixture", noArgID, ""])
+        #expect(dynamic[1].jarPath == primary.resolvingSymlinksInPath().standardizedFileURL.path)
+        let ambiguous = load([primary, distinct])
+        #expect(ambiguous.filter { !($0 is JvmCompilerPlugin) }.map(\.id) == builtinIDs)
+        #expect(ambiguous.compactMap { $0 as? JvmCompilerPlugin }.map(\.descriptor.pluginId) == [noArgID, noArgID])
+    }
+
+    @Test
     func builtInPluginOptionsDoNotRequireExternalPluginOptIn() {
         let ctx = makeCompilationContext(
             inputs: [], frontendFlags: ["plugin:org.jetbrains.kotlin.allopen:annotation=example.Open"],

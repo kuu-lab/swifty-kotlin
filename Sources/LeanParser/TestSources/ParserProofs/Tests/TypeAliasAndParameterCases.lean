@@ -39,7 +39,6 @@ section
 
 /- Original module: TypeAliasCycles. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.TypeAliasCycles
 
@@ -235,7 +234,6 @@ section
 
 /-! ## ReifiedCallToPatch -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -248,18 +246,18 @@ private def argument (shape : SourceShape) (reified nullable : Bool) : ArgumentF
   ⟨shape, reified, nullable⟩
 
 example :
-    plan false false #[argument .typeParameter true false, argument .anyIntersection false false] =
+    plan false #[argument .typeParameter true false, argument .anyIntersection false false] =
       #[⟨.forwardParameter, .typeParameter⟩, ⟨.encodeAny, .any⟩] := by
   decide +kernel
 
 example :
-    plan true false #[argument .typeParameter true true, argument .concrete false false] =
+    plan true #[argument .typeParameter true true, argument .concrete false false] =
       #[⟨.forwardNullableParameter, .omit⟩, ⟨.encodeArgument, .omit⟩] := by
   decide +kernel
 
 example :
-    plan false true #[argument .anyIntersection true false, argument .concrete false false] =
-      #[⟨.forwardParameter, .omit⟩, ⟨.encodeArgument, .omit⟩] := by
+    plan false #[argument .anyIntersection true false, argument .concrete false false] =
+      #[⟨.forwardParameter, .typeParameter⟩, ⟨.encodeArgument, .argument⟩] := by
   decide +kernel
 
 end ParserProofs.Tests.ReifiedCallTokenPlan

@@ -97,7 +97,7 @@ extension JVMProgramBuilder {
                    JVMClasspathIndex.primitiveArrays.values.contains(parameter) {
                     component = try varargComponentType(signature.parameterTypes[index])
                 } else {
-                    component = JVMClasspathIndex.boxed(parameter)
+                    component = parameter.boxedCarrier
                 }
                 explicitParameters[index] = .reference("[" + component.descriptor, nullable: false)
             }
@@ -196,12 +196,12 @@ extension JVMProgramBuilder {
                 && name == "contentToString" && receiver != nil && receiver?.unsignedName == nil
         }
 
-        func visit(_ ids: [DeclID], catalog: JVMStdlibCatalog.Declaration? = nil) throws {
+        func visit(_ ids: [DeclID], catalog: JVMTextLibrarySourceBinding? = nil) throws {
             for id in ids {
                 switch ast.arena.decl(id) {
                 case let .funDecl(f):
                     guard let catalog, let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    if f.isInline, catalog.excludeFromStdlibBuild, catalog.legacyInlineBodyOnly == true {
+                    if f.isInline, catalog.inlineBodyOnly {
                         inlineDeclarations[symbol] = f
                         continue
                     }
@@ -375,7 +375,11 @@ extension JVMProgramBuilder {
                             let defaultGetter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
                             let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
                             let getter: String
-                            if let accessor, let explicit = externalJvmName(for: accessor) {
+                            // The use-site @get:JvmName belongs to the property declaration,
+                            // not its synthesized accessor symbol. Share the producer's evaluator.
+                            if let explicit = try explicitAccessorJvmName(for: symbol, target: "get") {
+                                getter = explicit
+                            } else if let accessor, let explicit = externalJvmName(for: accessor) {
                                 getter = explicit
                             } else if let accessor, inlineDeclarations[accessor] != nil,
                                       receiverType.unsignedName != nil {
@@ -538,7 +542,7 @@ extension JVMProgramBuilder {
                     || catalog.legacyTextLibraryBinding == .regex
                 let hasLegacyFunctions = catalog.runtimeFacade == nil
                     && (catalog.legacyFunctionFacade != nil
-                        || (catalog.excludeFromStdlibBuild && catalog.legacyInlineBodyOnly == true))
+                        || catalog.inlineBodyOnly)
                 if hasLegacyMembers || hasLegacyFunctions {
                     let declarations = catalogDeclarations.filter { id in
                         switch ast.arena.decl(id) {
@@ -802,10 +806,10 @@ extension JVMFunctionBuilder {
             let object = try receiver.map(requireValue) ?? instance(id)
             return try textLength(object)
         }
-        if let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
-           case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
-           let site = program.sema.symbols.symbol(symbol)?.declSite,
+        if let site = program.sema.symbols.symbol(symbol)?.declSite,
            context.jvmImports?.declarationFiles.contains(site.start.file) == true,
+           let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
+           case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
            let initializer = property.initializer,
            case let .constant(literal) = try program.annotationConstant(initializer) {
             return try constant(literal, program.expressionType(id))

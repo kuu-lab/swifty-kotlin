@@ -8,27 +8,10 @@
 
 package kotlin.concurrent.atomics
 
-import kotlin.internal.KsSymbolName
-
-@KsSymbolName("__kk_atomic_bool_compareAndExchange")
-private external fun AtomicBoolean.__kkAtomicBoolCompareAndExchange(
-    expectedValue: Boolean,
-    newValue: Boolean
-): Boolean
-
-@KsSymbolName("__kk_atomic_bool_exchange")
-private external fun AtomicBoolean.__kkAtomicBoolExchange(newValue: Boolean): Boolean
-
-@KsSymbolName("__kk_atomic_bool_load")
-private external fun AtomicBoolean.__kkAtomicBoolLoad(): Boolean
-
-@KsSymbolName("__kk_atomic_bool_store")
-private external fun AtomicBoolean.__kkAtomicBoolStore(value: Boolean): Int
-
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicBoolean.compareAndExchange(expectedValue: Boolean, newValue: Boolean): Boolean =
-    __kkAtomicBoolCompareAndExchange(expectedValue, newValue)
+    this.compareAndExchange(expectedValue, newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
@@ -38,21 +21,21 @@ public fun AtomicBoolean.compareAndSet(expectedValue: Boolean, newValue: Boolean
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicBoolean.exchange(newValue: Boolean): Boolean =
-    __kkAtomicBoolExchange(newValue)
+    this.exchange(newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicBoolean.load(): Boolean =
-    __kkAtomicBoolLoad()
+    this.load()
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicBoolean.store(value: Boolean): Unit {
-    __kkAtomicBoolStore(value)
+    this.store(newValue = value)
 }
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun AtomicBoolean.toString(): String =
-    __kkAtomicBoolLoad().toString()
+    this.load().toString()
 

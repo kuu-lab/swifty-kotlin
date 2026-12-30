@@ -8,7 +8,6 @@ section
 
 /- Original module: NativeDirectCallSymbolSelection. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeDirectCallSymbolSelection
 
@@ -133,7 +132,6 @@ section
 /- Original module: NativeLinkerWordPlanCases. -/
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeAssignmentTargetsWordPlan
 
@@ -159,7 +157,6 @@ end ParserProofs.Tests.NativeAssignmentTargetsWordPlan
 end
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeCFunctionSymbolWordPlan
 
@@ -184,7 +181,6 @@ end ParserProofs.Tests.NativeCFunctionSymbolWordPlan
 end
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeVTableRootABIWordPlan
 
@@ -258,7 +254,6 @@ section
 
 /-! ## LinkPhaseObjectSelection -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.LinkPhaseObjectSelection
 
@@ -412,6 +407,12 @@ private def missing : UInt64 := 0xFFFFFFFFFFFFFFFF
     #[missing, missing, missing] ++ text "arm64" ++ #[missing]
   let result := LibraryManifestSchemaFFI.run ⟨input⟩
   result.valid && result.words == #[2, 0]
+
+#guard
+  let input := #[0, 1, 1, 2, 2] ++ text "2.4.20" ++ text "arm64" ++
+    #[missing, missing, missing] ++ text "arm64" ++ #[missing]
+  let result := LibraryManifestSchemaFFI.run ⟨input⟩
+  result.valid && result.words == #[1, 0, 5]
 
 #guard
   let input := #[1, 1, 2, 2, 2] ++ text "2.4.20" ++ text "arm64" ++

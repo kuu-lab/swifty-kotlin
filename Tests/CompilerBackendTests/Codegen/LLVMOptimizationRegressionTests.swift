@@ -300,6 +300,7 @@ struct LLVMOptimizationRegressionTests {
     @Test(arguments: [0, 2])
     func sourceInjectedStdlibRuntimeBridges(optimization: Int) throws {
         let source = """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
         enum class Entry { FIRST, SECOND }
 
         fun main() {
@@ -386,6 +387,7 @@ struct LLVMOptimizationRegressionTests {
     func branchingSuspendStateMachineRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         import kotlin.coroutines.*
+        import kotlinx.coroutines.runBlocking
 
         suspend fun branch(flag: Boolean): Int {
             if (flag) {
@@ -402,8 +404,8 @@ struct LLVMOptimizationRegressionTests {
         suspend fun branchFalse(): Int = branch(false)
 
         fun main() {
-            println(runBlocking(branchTrue))
-            println(runBlocking(branchFalse))
+            println(runBlocking { branchTrue() })
+            println(runBlocking { branchFalse() })
         }
         """
         try assertOutput(
@@ -421,12 +423,14 @@ struct LLVMOptimizationRegressionTests {
         optimization: OptimizationLevel,
         stdlibPath: String? = nil,
         stdlibFromSource: Bool = false,
-        target: TargetTriple? = nil
+        target: TargetTriple? = nil,
+        expectsDiagnosticErrors: Bool = false
     ) throws {
         try withTemporaryFile(contents: source) { path in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent("llvm-optimization-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let libraryPath: String?
             if stdlibFromSource {
                 libraryPath = nil
@@ -452,8 +456,10 @@ struct LLVMOptimizationRegressionTests {
                 interner: StringInterner()
             )
             try runToKIR(context)
+            try checkEarlyDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
+            try checkFinalDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LinkPhase().run(context)
 
             let result = try CommandRunner.run(executable: outputPath, arguments: [])

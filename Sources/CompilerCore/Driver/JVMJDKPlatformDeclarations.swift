@@ -86,7 +86,7 @@ extension JVMClasspathIndex {
             }
         }
         arraysSource += "\n                }\n            }\n"
-        let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+        var declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
             ("java/lang/Object", """
             package java.lang
             open class Object {
@@ -197,10 +197,6 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
-            ("java/lang/ClassLoader", """
-            package java.lang
-            abstract class ClassLoader protected constructor()
-            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -215,6 +211,16 @@ extension JVMClasspathIndex {
                 constructor(path: kotlin.String)
                 constructor(parent: kotlin.String, child: kotlin.String)
                 external fun getPath(): kotlin.String
+                external fun getName(): kotlin.String
+                external fun getParentFile(): File?
+                external fun getCanonicalPath(): kotlin.String
+                external fun isFile(): Boolean
+                external fun isDirectory(): Boolean
+                external fun mkdir(): Boolean
+                external fun delete(): Boolean
+                companion object {
+                    external fun createTempFile(prefix: kotlin.String, suffix: kotlin.String?, directory: File?): File
+                }
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/io/File", "<init>", [.string], .reference("java/io/File", nullable: false)),
@@ -223,6 +229,16 @@ extension JVMClasspathIndex {
                 method("java/io/File", "getPath", [], .string),
                 method("java/io/File", "getAbsolutePath", [], .string),
                 method("java/io/File", "mkdirs", [], .boolean),
+                method("java/io/File", "getName", [], .string),
+                method("java/io/File", "getParentFile", [], .reference("java/io/File", nullable: true)),
+                method("java/io/File", "getCanonicalPath", [], .string),
+                method("java/io/File", "isFile", [], .boolean),
+                method("java/io/File", "isDirectory", [], .boolean),
+                method("java/io/File", "mkdir", [], .boolean),
+                method("java/io/File", "delete", [], .boolean),
+                method("java/io/File", "createTempFile", [.string, .reference("java/lang/String", nullable: true),
+                                                           .reference("java/io/File", nullable: true)],
+                       .reference("java/io/File", nullable: false), staticMember: true),
             ]),
             ("java/lang/IllegalAccessError", """
             package java.lang
@@ -328,7 +344,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -351,7 +367,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -465,6 +481,8 @@ extension JVMClasspathIndex {
                 external fun getName(): kotlin.String
                 external fun getModifiers(): Int
                 external fun get(receiver: Any?): Any?
+                external fun getType(): java.lang.Class<*>
+                external fun set(receiver: Any?, value: Any?)
                 external fun setBoolean(receiver: Any?, value: Boolean)
                 external fun setInt(receiver: Any?, value: Int)
             }
@@ -474,6 +492,8 @@ extension JVMClasspathIndex {
                 method("java/lang/reflect/Field", "getName", [], .string),
                 method("java/lang/reflect/Field", "getModifiers", [], .int),
                 method("java/lang/reflect/Field", "get", [object], object),
+                method("java/lang/reflect/Field", "getType", [], .reference("java/lang/Class", nullable: false)),
+                method("java/lang/reflect/Field", "set", [object, object], .unit),
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),
@@ -565,7 +585,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -714,6 +734,29 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        // The empty shell is needed only when no JDK classfile is available
+        // (e.g. stdlib-only). Otherwise its real members and URLs belong to the
+        // classpath index, not this source projection.
+        if !hasClassFile("java/lang/ClassLoader") {
+            declarations.append(("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []))
+        }
+        // The stdlib producer has no JDK classpath. Its directory helper
+        // needs the real checked exception constructor; consumer builds
+        // continue to use the actual JDK classfile and all of its overloads.
+        if ctx.options.stdlibOnly && !hasClassFile("java/io/IOException") {
+            declarations.append(("java/io/IOException", """
+            package java.io
+            open class IOException : kotlin.Exception {
+                constructor(message: kotlin.String?) : super(message)
+            }
+            """, 0x0001, "java/lang/Exception", [
+                method("java/io/IOException", "<init>", [.reference("java/lang/String", nullable: true)],
+                       .reference("java/io/IOException", nullable: false)),
+            ]))
+        }
         let reflectionMethodName = "java/lang/reflect/Method"
         let methodMembers = [
             method(reflectionMethodName, "getName", [], .string),
@@ -752,7 +795,7 @@ extension JVMClasspathIndex {
             """
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[printStreamName] = info
@@ -774,7 +817,7 @@ extension JVMClasspathIndex {
             let path = "<kswiftk-jvm>/platform/" + name + ".kt"
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: path, contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[name] = info
@@ -787,6 +830,7 @@ extension JVMClasspathIndex {
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
             method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
+            method(className, "getDeclaringClass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
             method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),
@@ -839,7 +883,7 @@ extension JVMClasspathIndex {
                                     interfaces: ["java/io/Serializable"], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/util/Random.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[randomName] = info
@@ -868,7 +912,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/time/Instant.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[instantName] = info
@@ -895,7 +939,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/time/Duration.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[durationName] = info
@@ -909,8 +953,7 @@ extension JVMClasspathIndex {
         // The generic Kotlin declaration provides the Java collection shape;
         // associate its implicit constructor with the real JDK owner so a
         // fully qualified `java.util.ArrayList()` call is emitted as `new`.
-        let arrayListPath = "<kswiftk-jvm>/javaArrayList.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == arrayListPath }) {
+        if let file = ctx.jvmCatalogJDKNominalFiles["java/util/ArrayList"] {
             let info = classes["java/util/ArrayList"] ?? JVMClassInfo(
                 name: "java/util/ArrayList",
                 flags: 0x0001,
@@ -927,8 +970,7 @@ extension JVMClasspathIndex {
         // extend. Consumer builds resolve them from the real classpath; the
         // stdlib-only build has no classpath, so register the same erased
         // signatures when the file was injected and nothing provided them.
-        let javaCollectionsPath = "<kswiftk-jvm>/javaCollections.kt"
-        if ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.path(of: $0) == javaCollectionsPath }) {
+        if ctx.options.stdlibOnly {
             let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
             let set: JVMValueType = .reference("java/util/Set", nullable: false)
             let iterator: JVMValueType = .reference("java/util/Iterator", nullable: false)
@@ -939,6 +981,7 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractCollection", "size", [], .int),
                     method("java/util/AbstractCollection", "isEmpty", [], .boolean),
                     method("java/util/AbstractCollection", "contains", [object], .boolean),
+                    method("java/util/AbstractCollection", "containsAll", [collection], .boolean),
                     method("java/util/AbstractCollection", "iterator", [], iterator),
                 ]),
                 ("java/util/AbstractSet", [
@@ -982,7 +1025,8 @@ extension JVMClasspathIndex {
                 ]),
                 ("java/util/RandomAccess", []),
             ]
-            for (name, members) in collectionBases where classes[name] == nil {
+            for (name, members) in collectionBases
+            where ctx.jvmCatalogJDKNominalFiles[name] != nil && classes[name] == nil {
                 let isInterface = name == "java/util/ListIterator" || name == "java/util/RandomAccess"
                 classes[name] = JVMClassInfo(
                     name: name,

@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private struct RuntimeFormatSpecifier {
     let explicitArgumentIndex: Int?
@@ -762,18 +763,14 @@ private func runtimeFormatBooleanValue(_ value: RuntimeValue) -> String {
     return "true"
 }
 
+// The formatter validates the same RuntimeValue copy before these numeric
+// renderers. Non-boolean nulls take the separate string rendering path.
+// Keep dynamic boxed-payload fallbacks; validation does not retain the box.
 private func runtimeFormatIntegerValue(_ value: RuntimeValue) -> Int {
-    if value.tag == RuntimeValue.stringTag {
-        return Int(runtimeElementToString(value)) ?? 0
-    }
     return maybeUnbox(value.payload0)
 }
 
 private func runtimeFormatIntegerBitPattern(_ value: RuntimeValue) -> UInt64 {
-    guard value.tag != RuntimeValue.stringTag else {
-        return UInt64(bitPattern: Int64(runtimeFormatIntegerValue(value)))
-    }
-
     let argument = value.payload0
     if let pointer = UnsafeMutableRawPointer(bitPattern: argument),
        runtimeIsObjectPointer(pointer)
@@ -809,13 +806,7 @@ private func runtimeFormatIntegerBitPattern(_ value: RuntimeValue) -> UInt64 {
 }
 
 private func runtimeFormatDoubleValue(_ value: RuntimeValue) -> Double {
-    if value.tag == RuntimeValue.stringTag {
-        return Double(runtimeElementToString(value)) ?? 0
-    }
     let argument = value.payload0
-    if argument == runtimeNullSentinelInt {
-        return 0
-    }
     if let pointer = UnsafeMutableRawPointer(bitPattern: argument),
        runtimeIsObjectPointer(pointer)
     {
@@ -1017,6 +1008,16 @@ private func runtimeRenderFormattedFloatingPoint(
 
     let decimal = runtimeParseDecimalFloatingPoint(shortest)
     let alternateForm = specifier.flags.contains("#")
+    func scientific(
+        _ rounded: (digits: String, exponent: Int), omitFraction: Bool, uppercase: Bool
+    ) -> String {
+        let firstDigit = String(rounded.digits.prefix(1))
+        let fractionalDigits = String(rounded.digits.dropFirst())
+        let mantissa = omitFraction && !alternateForm ? firstDigit : firstDigit + "." + fractionalDigits
+        let marker = uppercase ? "E" : "e"
+        return sign + mantissa + marker + runtimeScientificExponent(rounded.exponent)
+    }
+
     switch specifier.normalizedConversion {
     case "f":
         let precision = specifier.precision ?? 6
@@ -1034,32 +1035,13 @@ private func runtimeRenderFormattedFloatingPoint(
         let (count, overflow) = precision.addingReportingOverflow(1)
         let safeCount = overflow ? precision : count
         let rounded = runtimeRoundedSignificantDigits(decimal, count: safeCount)
-        let firstDigit = String(rounded.digits.prefix(1))
-        let fractionalDigits = String(rounded.digits.dropFirst())
-        let mantissa: String
-        if precision == 0, !alternateForm {
-            mantissa = firstDigit
-        } else {
-            mantissa = firstDigit + "." + fractionalDigits
-        }
-        let exponent = runtimeScientificExponent(rounded.exponent)
-        let marker = specifier.conversion == "E" ? "E" : "e"
-        return sign + mantissa + marker + exponent
+        return scientific(rounded, omitFraction: precision == 0, uppercase: specifier.conversion == "E")
     case "g":
         let precision = max(1, specifier.precision ?? 6)
         let rounded = runtimeRoundedSignificantDigits(decimal, count: precision)
         let useScientific = rounded.exponent < -4 || rounded.exponent >= precision
         if useScientific {
-            let firstDigit = String(rounded.digits.prefix(1))
-            let fractionalDigits = String(rounded.digits.dropFirst())
-            let mantissa: String
-            if precision == 1, !alternateForm {
-                mantissa = firstDigit
-            } else {
-                mantissa = firstDigit + "." + fractionalDigits
-            }
-            let marker = specifier.conversion == "G" ? "E" : "e"
-            return sign + mantissa + marker + runtimeScientificExponent(rounded.exponent)
+            return scientific(rounded, omitFraction: precision == 1, uppercase: specifier.conversion == "G")
         }
 
         return sign + runtimeRenderRoundedFixed(
@@ -1270,15 +1252,6 @@ private func runtimeFormatArgumentIsNull(_ value: RuntimeValue) -> Bool {
     }
 }
 
-private func runtimeRenderOrNull(
-    _ value: RuntimeValue,
-    specifier: RuntimeFormatSpecifier,
-    render: () -> String
-) -> String {
-    let rendered = runtimeFormatArgumentIsNull(value) ? "null" : render()
-    return runtimeApplyStringWidth(rendered, specifier: specifier)
-}
-
 private func runtimeFormatHashCode(_ value: RuntimeValue) -> Int {
     switch value.tag {
     case RuntimeValue.stringTag:
@@ -1296,16 +1269,15 @@ private func runtimeFormatHashConversion(
     _ value: RuntimeValue,
     specifier: RuntimeFormatSpecifier
 ) -> String {
-    runtimeRenderOrNull(value, specifier: specifier) {
-        let hash32 = UInt32(bitPattern: Int32(truncatingIfNeeded: runtimeFormatHashCode(value)))
-        let hex = String(hash32, radix: 16)
-        let rendered = if let precision = specifier.precision {
-            String(hex.prefix(precision))
-        } else {
-            hex
-        }
-        return specifier.conversion.isUppercase ? rendered.uppercased() : rendered
+    let hash32 = UInt32(bitPattern: Int32(truncatingIfNeeded: runtimeFormatHashCode(value)))
+    let hex = String(hash32, radix: 16)
+    let rendered = if let precision = specifier.precision {
+        String(hex.prefix(precision))
+    } else {
+        hex
     }
+    let normalized = specifier.conversion.isUppercase ? rendered.uppercased() : rendered
+    return runtimeApplyStringWidth(normalized, specifier: specifier)
 }
 
 private struct RuntimeFormatDateTimeInstant {
@@ -1329,9 +1301,6 @@ private struct RuntimeFormatDateTimeInstant {
 }
 
 private func runtimeFormatDateTimeInstant(_ value: RuntimeValue) -> RuntimeFormatDateTimeInstant {
-    if value.tag == RuntimeValue.stringTag || value.tag == RuntimeValue.charTag {
-        return RuntimeFormatDateTimeInstant(epochMilliseconds: 0, nanoOfSecond: 0)
-    }
     let raw = value.payload0
     if let pointer = UnsafeMutableRawPointer(bitPattern: raw), runtimeIsObjectPointer(pointer) {
         if let instant = tryCast(pointer, to: RuntimeInstantBox.self) {
@@ -1358,20 +1327,19 @@ private func runtimeFormatDateTimeConversion(
     specifier: RuntimeFormatSpecifier,
     locale: Locale?
 ) -> String {
-    runtimeRenderOrNull(value, specifier: specifier) {
-        guard let suffix = specifier.dateTimeConversion else {
-            return "%t"
-        }
-        let dateLocale = locale ?? .current
-        let rendered = runtimeRenderDateTime(
-            runtimeFormatDateTimeInstant(value),
-            conversion: suffix,
-            locale: dateLocale
-        )
-        return specifier.conversion.isUppercase
-            ? rendered.uppercased(with: dateLocale)
-            : rendered
+    guard let suffix = specifier.dateTimeConversion else {
+        return runtimeApplyStringWidth("%t", specifier: specifier)
     }
+    let dateLocale = locale ?? .current
+    let rendered = runtimeRenderDateTime(
+        runtimeFormatDateTimeInstant(value),
+        conversion: suffix,
+        locale: dateLocale
+    )
+    let normalized = specifier.conversion.isUppercase
+        ? rendered.uppercased(with: dateLocale)
+        : rendered
+    return runtimeApplyStringWidth(normalized, specifier: specifier)
 }
 
 private func runtimeRenderDateTime(
@@ -1511,28 +1479,10 @@ public func __kk_string_format_flat(
     _ outHash: UnsafeMutablePointer<Int>?,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> UnsafeMutablePointer<UInt8>? {
-    return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
-        let template = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-        let arguments = runtimeArrayBox(from: argsArrayRaw)?.values
-            ?? runtimeListBox(from: argsArrayRaw)?.values
-            ?? []
-        do {
-            return runtimeRegisterFlatString(
-                try runtimeFormatString(template, values: arguments),
-                outLength: outLength,
-                outByteCount: outByteCount,
-                outHash: outHash
-            )
-        } catch let error as RuntimeFormatError {
-            outThrown?.pointee = runtimeAllocateFormatException(error)
-            outLength?.pointee = 0
-            outByteCount?.pointee = 0
-            outHash?.pointee = 0
-            return nil
-        } catch {
-            preconditionFailure("Unexpected format error")
-        }
-    }
+    __kk_string_format_locale_flat(
+        runtimeNullSentinelInt, data, length, byteCount, hash, argsArrayRaw,
+        outLength, outByteCount, outHash, outThrown
+    )
 }
 
 @_cdecl("__kk_string_format_locale_flat")

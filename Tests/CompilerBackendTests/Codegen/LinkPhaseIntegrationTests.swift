@@ -340,6 +340,7 @@ struct LinkPhaseIntegrationTests {
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString)
                     .path
+                defer { removeTestExecutable(atPath: outputPath) }
                 let appCtx = makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "ExternalLazyInitApp",
@@ -370,6 +371,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: librarySource) { libraryPath in
             let libraryBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: libraryBase) }
             let libraryCtx = makeCompilationContext(
                 inputs: [libraryPath],
                 moduleName: "ExtDemo",
@@ -394,6 +396,7 @@ struct LinkPhaseIntegrationTests {
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString)
                     .path
+                defer { removeTestExecutable(atPath: outputPath) }
                 let appCtx = makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "CrossModuleApp",
@@ -418,6 +421,7 @@ struct LinkPhaseIntegrationTests {
     func testLinkPhaseReportsMissingMainAndCanLinkExecutable() throws {
         try withTemporaryFile(contents: "fun notMain() = 0") { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "NoMain", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -431,6 +435,7 @@ struct LinkPhaseIntegrationTests {
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: out) }
             let options = CompilerOptions(
                 moduleName: "HasMain",
                 inputs: [path],
@@ -499,6 +504,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "TopLevelThrow", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -893,6 +899,7 @@ struct LinkPhaseIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NativePlus",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",
@@ -982,6 +989,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "DebugLink",
                 inputs: [path],
@@ -1064,6 +1072,7 @@ struct LinkPhaseIntegrationTests {
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension("out")
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "ExtensionOutput",
@@ -1099,6 +1108,7 @@ struct LinkPhaseIntegrationTests {
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension("o")
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "ObjectSuffixOutput",
@@ -1196,7 +1206,7 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 outputPath: outputPath,
                 emit: .executable,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: .O2,
                 frontendFlags: ["jobs=2", "codegen-parallel"],
                 includeStdlib: false,
@@ -1238,6 +1248,7 @@ struct LinkPhaseIntegrationTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "StringFormatBoxes",
@@ -1271,6 +1282,7 @@ struct LinkPhaseIntegrationTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "StringFormatScientific",

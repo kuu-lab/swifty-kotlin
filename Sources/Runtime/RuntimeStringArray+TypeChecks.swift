@@ -95,42 +95,33 @@ private func runtimePrimitiveBoxNominalTypeID(_ ptr: UnsafeMutableRawPointer) ->
         return nil
     }
     let ids = RuntimePrimitiveNominalTypeIDs.shared
+    let typeID: Int64
     if let intBox = tryCast(ptr, to: RuntimeIntBox.self), intBox.enumClassID == nil {
-        ids.registerEdgesOnce()
-        switch intBox.primitiveTypeBase {
-        case RuntimeTypeTokenEncoding.byteBase: return ids.byte
-        case RuntimeTypeTokenEncoding.shortBase: return ids.short
-        case RuntimeTypeTokenEncoding.uintBase: return ids.uint
-        case RuntimeTypeTokenEncoding.ubyteBase: return ids.ubyte
-        case RuntimeTypeTokenEncoding.ushortBase: return ids.ushort
-        default: return ids.int
+        typeID = switch intBox.primitiveTypeBase {
+        case RuntimeTypeTokenEncoding.byteBase: ids.byte
+        case RuntimeTypeTokenEncoding.shortBase: ids.short
+        case RuntimeTypeTokenEncoding.uintBase: ids.uint
+        case RuntimeTypeTokenEncoding.ubyteBase: ids.ubyte
+        case RuntimeTypeTokenEncoding.ushortBase: ids.ushort
+        default: ids.int
         }
+    } else if tryCast(ptr, to: RuntimeLongBox.self) != nil {
+        typeID = ids.long
+    } else if tryCast(ptr, to: RuntimeULongBox.self) != nil {
+        typeID = ids.ulong
+    } else if tryCast(ptr, to: RuntimeFloatBox.self) != nil {
+        typeID = ids.float
+    } else if tryCast(ptr, to: RuntimeDoubleBox.self) != nil {
+        typeID = ids.double
+    } else if tryCast(ptr, to: RuntimeCharBox.self) != nil {
+        typeID = ids.char
+    } else if tryCast(ptr, to: RuntimeBoolBox.self) != nil {
+        typeID = ids.boolean
+    } else {
+        return nil
     }
-    if tryCast(ptr, to: RuntimeLongBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.long
-    }
-    if tryCast(ptr, to: RuntimeULongBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.ulong
-    }
-    if tryCast(ptr, to: RuntimeFloatBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.float
-    }
-    if tryCast(ptr, to: RuntimeDoubleBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.double
-    }
-    if tryCast(ptr, to: RuntimeCharBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.char
-    }
-    if tryCast(ptr, to: RuntimeBoolBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.boolean
-    }
-    return nil
+    ids.registerEdgesOnce()
+    return typeID
 }
 
 private let runtimeBigDecimalNominalTypeID = runtimeStableNominalTypeID(fqName: "java.math.BigDecimal")
@@ -194,6 +185,20 @@ private func runtimeNominalTypeImplementsFunction(
     )
 }
 
+@inline(__always)
+private func runtimePrimitiveIs<Box: AnyObject>(
+    _ value: Int, _ type: Box.Type, whenUnboxed: Bool = true,
+    accepts: (Box) -> Bool = { _ in true }
+) -> Int {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: value), runtimeIsObjectPointer(pointer) else {
+        return whenUnboxed ? 1 : 0
+    }
+    guard runtimeObjectTypeID(rawValue: value) == nil, let box = tryCast(pointer, to: type) else {
+        return 0
+    }
+    return accepts(box) ? 1 : 0
+}
+
 @_cdecl("kk_op_is")
 public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
     let token = Int64(truncatingIfNeeded: typeToken)
@@ -234,22 +239,9 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         // are fixed to always box their operand before reaching here (see
         // ABILoweringPass's typeCheckValueCallees); see also the follow-up
         // tracking sequenceOf's missing element boxing.
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
+        return runtimePrimitiveIs(value, RuntimeIntBox.self) {
+            $0.enumClassID == nil && $0.primitiveTypeBase == base
         }
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjectPointer {
-            return 1
-        }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        guard let box = tryCast(ptr, to: RuntimeIntBox.self), box.enumClassID == nil else {
-            return 0
-        }
-        return box.primitiveTypeBase == base ? 1 : 0
 
     case RuntimeTypeTokenEncoding.functionBase:
         let (arity, isSuspend) = RuntimeTypeTokenEncoding.functionPayloadParts(payload)
@@ -315,84 +307,22 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         return 0
 
     case RuntimeTypeTokenEncoding.longBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeLongBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeLongBox.self)
 
     case RuntimeTypeTokenEncoding.ulongBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeULongBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeULongBox.self)
 
     case RuntimeTypeTokenEncoding.doubleBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeDoubleBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeDoubleBox.self)
 
     case RuntimeTypeTokenEncoding.floatBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeFloatBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeFloatBox.self)
 
     case RuntimeTypeTokenEncoding.charBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeCharBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeCharBox.self)
 
     case RuntimeTypeTokenEncoding.booleanBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return (value == 0 || value == 1) ? 1 : 0
-        }
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjectPointer {
-            return (value == 0 || value == 1) ? 1 : 0
-        }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeBoolBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeBoolBox.self, whenUnboxed: value == 0 || value == 1)
 
     case RuntimeTypeTokenEncoding.nullBase:
         return 0
@@ -401,6 +331,9 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         return runtimeIsUnitValue(value) ? 1 : 0
 
     case RuntimeTypeTokenEncoding.nominalBase:
+        func assignable(from sourceTypeID: Int64) -> Int {
+            runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: payload) ? 1 : 0
+        }
         if payload == runtimeStableNominalTypeID(fqName: "kotlin.coroutines.Continuation"),
            runtimeContinuationState(from: value) != nil
         {
@@ -454,23 +387,14 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
             return 0
         }
         if runtimeIsStringBoxPointer(ptr) {
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStringNominalTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStringNominalTypeID)
         }
         if let primitiveTypeID = runtimePrimitiveBoxNominalTypeID(ptr) {
-            return runtimeIsAssignable(
-                sourceTypeID: primitiveTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: primitiveTypeID)
         }
         if let rangeBox = runtimeRangeBox(from: value) {
             registerRangeTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeRangeBoxNominalTypeID(rangeBox.kind),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeRangeBoxNominalTypeID(rangeBox.kind))
         }
         let isFloatingRangeBox = runtimeStorage.withGCLock { state in
             state.objectPointers.contains(UInt(bitPattern: ptr))
@@ -480,12 +404,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         }
         if isFloatingRangeBox {
             registerRangeTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStableNominalTypeID(
-                    fqName: "kotlin.ranges.ClosedFloatingPointRange"
-                ),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.ranges.ClosedFloatingPointRange"))
         }
         // Range iterator handles (`(1..5).iterator()`) are likewise registered
         // without object type metadata. They are typed `kotlin.collections.Iterator`
@@ -497,12 +416,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         // interface checks (`is Iterator`, `as Iterator`) like kotlinc while
         // `is IntIterator`/`is MutableIterator` stay false.
         if runtimeRangeIteratorBox(from: value) != nil {
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStableNominalTypeID(
-                    fqName: "kotlin.collections.Iterator"
-                ),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator"))
         }
         if isDispatcherTag(value) {
             registerCoroutineDispatcherTypeEdgesOnce()
@@ -512,30 +426,18 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
                     ? "kotlinx.coroutines.MainCoroutineDispatcher"
                     : "kotlinx.coroutines.CoroutineDispatcher"
             )
-            return runtimeIsAssignable(
-                sourceTypeID: tagSourceTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: tagSourceTypeID)
         }
         if let jobFamilyTypeID = runtimeJobFamilyNominalTypeID(rawValue: value) {
             registerJobFamilyTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: jobFamilyTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: jobFamilyTypeID)
         }
         if let deepRecursiveTypeID = runtimeDeepRecursiveNominalTypeID(rawValue: value) {
-            return runtimeIsAssignable(
-                sourceTypeID: deepRecursiveTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: deepRecursiveTypeID)
         }
         if let channelFamilyTypeID = runtimeChannelFamilyNominalTypeID(rawValue: value) {
             registerChannelFamilyTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: channelFamilyTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: channelFamilyTypeID)
         }
         if let bigNumberBox = runtimeStorage.withGCLock({ state in
             state.objectPointers.contains(UInt(bitPattern: ptr))
@@ -543,10 +445,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
                 : nil
         }), bigNumberBox.kind == .decimal {
             registerBigDecimalTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeBigDecimalNominalTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeBigDecimalNominalTypeID)
         }
         let throwable = runtimeStorage.withGCLock { state in
             state.objectPointers.contains(UInt(bitPattern: ptr))

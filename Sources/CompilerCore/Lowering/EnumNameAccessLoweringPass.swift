@@ -13,6 +13,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         return module.usedCallees.contains(nameCallee)
             || module.usedCallees.contains(ordinalCallee)
             || module.usedCallees.contains(kkAnyMemberToStringCallee)
+            || module.usedCallees.contains(ctx.interner.intern("__kk_any_member_to_string_throwing"))
             || module.usedCallees.contains(where: { callee in
                 let name = ctx.interner.resolve(callee)
                 return helperPrefixes.contains(where: { name.hasPrefix($0) })
@@ -32,6 +33,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
 
         module.arena.transformFunctions { function in
             var newBody = KIRLoweringEmitContext()
+            var producerIndex = ProducerIndex()
             for (index, instruction) in function.body.enumerated() {
                 newBody.currentSourceRange = index < function.instructionLocations.count
                     ? function.instructionLocations[index]
@@ -42,6 +44,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     arena: module.arena,
                     interner: ctx.interner,
                     precedingInstructions: newBody.instructions,
+                    producerIndex: &producerIndex,
                     kkAnyMemberToStringCallee: kkAnyMemberToStringCallee
                 ) {
                     newBody.append(contentsOf: rewritten)
@@ -154,16 +157,19 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         arena: KIRArena,
         interner: StringInterner,
         precedingInstructions: [KIRInstruction],
+        producerIndex: inout ProducerIndex,
         kkAnyMemberToStringCallee: InternedString
     ) -> [KIRInstruction]? {
-        guard case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-              callee == kkAnyMemberToStringCallee,
+        guard case let .call(_, callee, arguments, result, _, thrownResult, _, _) = instruction,
+              callee == kkAnyMemberToStringCallee
+              || callee == interner.intern("__kk_any_member_to_string_throwing"),
               arguments.count == 1,
               let classSymbol = enumClassSymbol(
                   for: arguments[0],
                   sema: sema,
                   arena: arena,
-                  instructions: precedingInstructions
+                  instructions: precedingInstructions,
+                  producerIndex: &producerIndex
               ),
               let classSym = sema.symbols.symbol(classSymbol),
               let target = enumStringConversionTarget(
@@ -173,14 +179,16 @@ final class EnumNameAccessLoweringPass: LoweringPass {
             return nil
         }
 
-        return [.call(
+        let conversion = KIRInstruction.call(
             symbol: target.symbol,
             callee: target.name,
             arguments: [arguments[0]],
             result: result,
             canThrow: false,
             isSuperCall: false
-        )]
+        )
+        guard let thrownResult else { return [conversion] }
+        return [.constValue(result: thrownResult, value: .null), conversion]
     }
 
     private func rewriteEnumConstructorPropertyCall(
@@ -271,12 +279,14 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         for exprID: KIRExprID,
         sema: SemaModule,
         arena: KIRArena,
-        instructions: [KIRInstruction]
+        instructions: [KIRInstruction],
+        producerIndex: inout ProducerIndex
     ) -> SymbolID? {
         // If the value was produced by an anonymous runtime call (symbol == nil),
         // such as kk_array_get, it may already contain a name string rather than a
         // raw ordinal — skip the $enumOrdinalToName transform to avoid double-conversion.
-        let producer = latestProducer(of: exprID, in: instructions)
+        producerIndex.extend(with: instructions)
+        let producer = producerIndex.latestProducer(of: exprID, in: instructions)
         if case let .call(symbol, _, _, _, _, _, _, _)? = producer, symbol == nil {
             return nil
         }
@@ -286,30 +296,49 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         {
             return classType.classSymbol
         }
-        return enumClassSymbolFromProducer(producer, sema: sema, instructions: instructions)
+        return enumClassSymbolFromProducer(
+            producer, sema: sema, instructions: instructions, producerIndex: producerIndex
+        )
     }
 
-    private func latestProducer(of exprID: KIRExprID, in instructions: [KIRInstruction]) -> KIRInstruction? {
-        instructions.reversed().first { instruction in
-            switch instruction {
-            case let .call(_, _, _, result, _, _, _, _): result == exprID
-            case let .copy(_, to): to == exprID
-            default: false
+    // The rewritten prefix is append-only. Index it only on conversion demand,
+    // and keep the last matching call or copy for each result (not other writes).
+    private struct ProducerIndex {
+        private var indexedCount = 0
+        private var latestOffsets: [KIRExprID: Int] = [:]
+
+        mutating func extend(with instructions: [KIRInstruction]) {
+            for index in indexedCount..<instructions.count {
+                switch instructions[index] {
+                case let .call(_, _, _, result?, _, _, _, _):
+                    latestOffsets[result] = index
+                case let .copy(_, to):
+                    latestOffsets[to] = index
+                default:
+                    break
+                }
             }
+            indexedCount = instructions.count
+        }
+
+        func latestProducer(of exprID: KIRExprID, in instructions: [KIRInstruction]) -> KIRInstruction? {
+            latestOffsets[exprID].map { instructions[$0] }
         }
     }
 
     private func enumClassSymbolFromProducer(
         _ producer: KIRInstruction?,
         sema: SemaModule,
-        instructions: [KIRInstruction]
+        instructions: [KIRInstruction],
+        producerIndex: ProducerIndex
     ) -> SymbolID? {
         switch producer {
         case let .call(symbol, _, _, _, _, _, _, _)?:
             return symbol.flatMap { enumClassAncestor(of: $0, sema: sema) }
         case let .copy(from, _)?:
             return enumClassSymbolFromProducer(
-                latestProducer(of: from, in: instructions), sema: sema, instructions: instructions
+                producerIndex.latestProducer(of: from, in: instructions),
+                sema: sema, instructions: instructions, producerIndex: producerIndex
             )
         default:
             return nil

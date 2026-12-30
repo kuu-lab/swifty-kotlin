@@ -57,11 +57,12 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
 
     @KsSymbolName("kk_job_join")
     public override suspend fun join() {}
+    @Deprecated("Binary compatibility bridge; use join()", level = DeprecationLevel.HIDDEN)
     @KsSymbolName("kk_job_await_completion")
     public override suspend fun awaitCompletion() {}
 
     @KsSymbolName("kk_job_complete")
-    public override fun complete(value: Any): Boolean {
+    public open fun complete(value: Any): Boolean {
         if (completedState) return false
         completedState = true
         onCompletionInternal(value)

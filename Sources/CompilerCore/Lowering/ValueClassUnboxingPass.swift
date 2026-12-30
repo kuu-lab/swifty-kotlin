@@ -87,27 +87,34 @@ final class ValueClassUnboxingPass: LoweringPass {
             // offset and make the secondary-constructor extraction read the
             // box header instead of the payload (KUU-3830).
             var literalByExpr: [KIRExprID: Int64] = [:]
+            var stores: [(target: KIRExprID, offset: KIRExprID)] = []
+            var requiresExecution = false
             for instruction in function.body {
                 if case let .constValue(resultExpr, value) = instruction,
                    case let .intLiteral(literal) = value
                 {
                     literalByExpr[resultExpr] = literal
                 }
-            }
-            for instruction in function.body {
                 if case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                   callee == kk_array_set, arguments.count == 3,
-                   let offset = literalByExpr[arguments[1]],
+                   callee == kk_array_set, arguments.count == 3
+                {
+                    stores.append((arguments[0], arguments[1]))
+                }
+                if !requiresExecution, !instruction.isPureValueClassFieldInit(kk_array_set: kk_array_set) {
+                    requiresExecution = true
+                }
+            }
+            // Replay stores only after the final literal writes are known.
+            for store in stores {
+                if let offset = literalByExpr[store.offset],
                    let thisParam = function.params.first,
-                   case let .symbolRef(storeTarget) = module.arena.expr(arguments[0]),
+                   case let .symbolRef(storeTarget) = module.arena.expr(store.target),
                    storeTarget == thisParam.symbol
                 {
                     ctorUnderlyingFieldOffset[function.symbol] = offset
                 }
             }
-            if function.body.contains(where: {
-                !$0.isPureValueClassFieldInit(kk_array_set: kk_array_set)
-            }) {
+            if requiresExecution {
                 ctorsRequiringExecution.insert(function.symbol)
                 if let thisParam = function.params.first {
                     executingCtorThisSymbols.insert(thisParam.symbol)

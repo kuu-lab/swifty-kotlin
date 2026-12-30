@@ -215,13 +215,6 @@ extension KIRLoweringDriver {
         }
 
         withSubPhaseTiming("finalizeTopLevelInitializers", timer: compilationCtx.phaseTimer) {
-            emitSyntheticTopLevelExternalPropertyInitializers(
-                arena: arena,
-                sema: sema,
-                interner: compilationCtx.interner,
-                allTopLevelInitInstructions: &orderedTopLevelInitInstructions
-            )
-
             postProcessTopLevelInitializersAndDelegates(
                 ast: ast,
                 sema: sema,
@@ -575,61 +568,6 @@ extension KIRLoweringDriver {
         return declIDs
     }
 
-
-    private func emitSyntheticTopLevelExternalPropertyInitializers(
-        arena: KIRArena,
-        sema: SemaModule,
-        interner: StringInterner,
-        allTopLevelInitInstructions: inout KIRLoweringEmitContext
-    ) {
-        var existingGlobals: Set<SymbolID> = []
-        for declaration in arena.declarations {
-            guard case let .global(global) = declaration else { continue }
-            existingGlobals.insert(global.symbol)
-        }
-
-        for symbolInfo in sema.symbols.allSymbols()
-        where symbolInfo.kind == .property || symbolInfo.kind == .field || symbolInfo.kind == .backingField
-        {
-            let symbol = symbolInfo.id
-            guard let externalLinkName = sema.symbols.externalLinkNameIfKnown(for: symbol),
-                  !externalLinkName.isEmpty,
-                  !existingGlobals.contains(symbol)
-            else { continue }
-            let parentKind = sema.symbols.parentSymbolIfKnown(for: symbol).flatMap {
-                sema.symbols.symbol($0)?.kind
-            }
-            guard parentKind == nil || parentKind == .package || parentKind == .object,
-                  sema.symbols.backingFieldSymbol(for: symbol) == nil,
-                  !sema.symbols.hasExtensionPropertyReceiver(symbol),
-                  (!sema.symbols.hasPendingImportedMetadata(for: symbol)
-                      || sema.symbols.extensionPropertyReceiverType(for: symbol) == nil),
-                  let propertyType = sema.symbols.propertyType(for: symbol)
-            else {
-                continue
-            }
-
-            _ = arena.appendDecl(.global(KIRGlobal(symbol: symbol, type: propertyType)))
-            existingGlobals.insert(symbol)
-
-            let result = arena.appendTemporary(type: propertyType
-            )
-            let storage = arena.appendExpr(
-                .symbolRef(symbol),
-                type: propertyType
-            )
-
-            let getterArguments = externalGlobalPropertyGetterArguments(
-                for: symbol, sema: sema, arena: arena, into: &allTopLevelInitInstructions
-            )
-            allTopLevelInitInstructions.append(
-                .call(callee: interner.intern(externalLinkName), arguments: getterArguments, result: result, canThrow: false)
-            )
-            allTopLevelInitInstructions.append(
-                .copy(from: result, to: storage)
-            )
-        }
-    }
 
     private func appendImportedLibraryInitializerCalls(
         arena: KIRArena,

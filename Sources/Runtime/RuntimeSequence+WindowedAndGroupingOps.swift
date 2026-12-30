@@ -182,20 +182,14 @@ public func kk_sequence_toMap(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
             from: seqRaw,
             caller: #function,
             outThrown: outThrown
-        ) else {
+        ), (outThrown?.pointee ?? 0) == 0 else {
             return runtimeNullSentinelInt
         }
         var keys: [Int] = []
         var values: [Int] = []
         var keyIndexByRuntimeKey: [RuntimeElementKey: Int] = [:]
         for element in collected {
-            guard let pointer = UnsafeMutableRawPointer(bitPattern: element) else {
-                fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_sequence_toMap element is not a valid Pair handle")
-            }
-            let isObjectPointer = runtimeStorage.withGCLock { state in
-                state.objectPointers.contains(UInt(bitPattern: pointer))
-            }
-            guard isObjectPointer, let pair = tryCast(pointer, to: RuntimePairBox.self) else {
+            guard let pair = resolveRuntimeHandle(element, as: RuntimePairBox.self) else {
                 fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_sequence_toMap element is not a valid Pair handle")
             }
             let runtimeKey = RuntimeElementKey(value: pair.first)
@@ -299,29 +293,6 @@ public func kk_sequence_min(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int
         }
         return best
     }
-}
-
-@_cdecl("kk_sequence_flatten")
-public func kk_sequence_flatten(_ seqRaw: Int) -> Int {
-    var outerElements: [Int] = []
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            outerElements.append(elem)
-            return true
-        }
-    } else {
-        outerElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-    }
-    var result: [Int] = []
-    for subRaw in outerElements {
-        if let subList = runtimeListBox(from: subRaw) {
-            result.append(contentsOf: subList.elements)
-        } else if let subSeq = runtimeSequenceBox(from: subRaw) {
-            result.append(contentsOf: evaluateSequence(subSeq))
-        }
-    }
-    let newSeq = RuntimeSequenceBox(steps: [.source(elements: result)])
-    return registerRuntimeObject(newSeq)
 }
 
 // ABI CONTRACT:

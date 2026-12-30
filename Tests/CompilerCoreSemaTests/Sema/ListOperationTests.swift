@@ -258,12 +258,12 @@ struct ListReduceApplicabilityTests {
             #expect(invalidCalls.count == 1)
             let invalidCall = try #require(invalidCalls.first)
             let range = try #require(ast.arena.exprRange(invalidCall))
-            let diagnostics = ctx.errorDiagnostics.filter { $0.primaryRange.map { range.contains($0.start.offset) } == true }
+            let diagnostics = ctx.errorDiagnostics.filter { $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true }
             #expect(diagnostics.contains { ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code) })
             invalidRanges.append(range)
         }
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
-            diagnostic.primaryRange.map { range in invalidRanges.contains { $0.contains(range.start.offset) } } == true
+            diagnostic.primaryRange.map { range in invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) } } == true
         })
     }
 
@@ -392,7 +392,7 @@ struct ListSumOfSelectorTypeTests {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 continue
             }
@@ -429,7 +429,7 @@ struct ListSumOfSelectorTypeTests {
         #expect(invalidRanges.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 

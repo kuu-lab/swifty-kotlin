@@ -227,7 +227,7 @@ struct SerializationKindSemaTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion": 2, "moduleName": "SerializationMarkerDuplicate", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "SerializationMarkerDuplicate", "metadata": "metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let importedMarker = MetadataRecord(
             kind: .annotationClass,

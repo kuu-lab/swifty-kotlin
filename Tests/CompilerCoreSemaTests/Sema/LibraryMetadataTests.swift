@@ -70,7 +70,7 @@ struct LibraryMetadataSignatureParsingTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
         let manifest = """
-        { "formatVersion": 2, "moduleName": "Receivers", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Receivers", "metadata": "metadata.bin" }
         """
         let metadata = """
         symbols=4
@@ -135,7 +135,7 @@ struct LibraryMetadataSignatureParsingTests {
         defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
-        {"formatVersion": 2, "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
         """
         let record = MetadataRecord(
             kind: .function,
@@ -240,6 +240,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "DeepNest",
           "metadata": "metadata.bin"
         }
@@ -300,6 +301,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ValueClassDeepNest",
           "metadata": "metadata.bin"
         }
@@ -357,6 +359,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "AtDepthLimit",
           "metadata": "metadata.bin"
         }
@@ -470,6 +473,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ByteShortSig",
           "metadata": "metadata.bin"
         }

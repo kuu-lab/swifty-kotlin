@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
@@ -11,6 +13,29 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
+        // Linked generic properties use the same concrete token contract
+        // even when a normal accessor (e.g. the read half of an assignment)
+        // is selected instead of the direct member-read route.
+        if dispatch == nil,
+           let property = sema.symbols.accessorOwnerProperty(for: getterSymbol),
+           let link = sema.symbols.externalLinkName(for: property),
+           RuntimeABISpec.byName[link]?.propertyGetterResultTypeToken != nil
+        {
+            var arguments = [receiver]
+            let resultType = callExprID.flatMap { sema.bindings.exprTypes[$0] }
+                ?? arena.exprType(result) ?? sema.types.anyType
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &arguments, linkName: link, property: property,
+                resultType: resultType, receiverType: arena.exprType(receiver),
+                receiverDeclaration: nil, usageRange: nil,
+                sema: sema, interner: interner, arena: arena, instructions: &instructions
+            )
+            instructions.append(.call(
+                symbol: property, callee: interner.intern(link), arguments: arguments,
+                result: result, canThrow: false
+            ))
+            return
+        }
         let getterArguments = propertyAccessorArguments(
             for: getterSymbol,
             arguments: [receiver],
@@ -1648,6 +1673,42 @@ extension CallLowerer {
             && symbol.fqName.starts(with: names.kotlinRangesPackageFQName)
     }
 
+    /// The nominal spelling alone does not establish a RuntimeRangeBox ABI.
+    /// An unmarked receiver from a user-owned final class (including a project
+    /// library) must retain its selected ordinary getter. Marked range values
+    /// remain on the existing representation-sensitive path.
+    private func isUnmarkedUserNominalRangeGetter(
+        property: SymbolID,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        ast: ASTModule,
+        sema: SemaModule
+    ) -> Bool {
+        let symbols = sema.symbols
+        let bindings = sema.bindings
+        guard !bindings.isRangeExpr(receiverExpr),
+              !(bindings.identifierSymbol(for: receiverExpr).map(bindings.isRangeSymbol) ?? false),
+              case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+              let propertyInfo = symbols.symbol(property), propertyInfo.kind == .property,
+              let ownerID = symbols.parentSymbol(for: property),
+              ownerID == receiver.classSymbol,
+              let owner = symbols.symbol(ownerID), owner.kind == .class,
+              owner.flags.intersection([.openType, .abstractType]).isEmpty,
+              memberPropertyUsesAccessor(property, ast: ast, sema: sema)
+        else { return false }
+        let getter = symbols.extensionPropertyGetterAccessor(for: property)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+        guard !kirIsRuntimeBridgedCallee(getter, sema: sema) else { return false }
+        if owner.flags.contains(.importedLibrary), propertyInfo.flags.contains(.importedLibrary) {
+            return !symbols.isImportedStdlibSymbol(ownerID) && !symbols.isImportedStdlibSymbol(property)
+        }
+        guard let declaration = owner.declSite, let propertyDeclaration = propertyInfo.declSite,
+              let sourceManager = driver.ctx.sourceManager
+        else { return false }
+        return sourceManager.origin(of: symbols.sourceFileID(for: ownerID) ?? declaration.start.file) == .user
+            && sourceManager.origin(of: symbols.sourceFileID(for: property) ?? propertyDeclaration.start.file) == .user
+    }
+
     private func rangePropertyBridge(
         _ name: InternedString,
         exprID: ExprID,
@@ -1659,11 +1720,19 @@ extension CallLowerer {
     ) -> (callee: InternedString, canThrow: Bool)? {
         let member = interner.resolve(name)
         switch member {
-        case "start", "end", "endInclusive", "endExclusive", "first", "last", "step": break
+        case "start", "endInclusive", "endExclusive", "first", "last", "step": break
         default: return nil
         }
         guard !ast.arena.isExplicitCall(exprID) else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        if let property,
+           isUnmarkedUserNominalRangeGetter(
+               property: property, receiverExpr: receiverExpr, receiverType: receiverType,
+               ast: ast, sema: sema
+           )
+        {
+            return nil
+        }
         if member == "start" || member == "endInclusive" || member == "endExclusive",
            let endpoint = closedRangeInterfaceRuntimeName(
                memberName: member, receiverExpr: receiverExpr,
@@ -1693,7 +1762,7 @@ extension CallLowerer {
         switch member {
         case "start", "first":
             link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: false)
-        case "end", "endInclusive", "last":
+        case "endInclusive", "last":
             link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: true)
         case "endExclusive":
             return (interner.intern("__kk_range_endExclusive"), true)
@@ -1798,15 +1867,19 @@ extension CallLowerer {
         ) {
             propertyReadArguments.insert(dispatchReceiver, at: 0)
         }
-        if externalLinkName == "kk_cvar_cpointer_load" {
-            propertyReadArguments.append(cinteropCPointerPointeeTypeToken(
-                resultType: resultType,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions
-            ))
-        }
+        appendRuntimePropertyGetterResultTypeToken(
+            to: &propertyReadArguments,
+            linkName: externalLinkName,
+            property: propertySymbol,
+            resultType: resultType,
+            receiverType: sema.bindings.exprTypes[receiverExpr],
+            receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+            usageRange: ast.arena.exprRange(exprID),
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions
+        )
         instructions.append(.call(
             symbol: propertySymbol,
             callee: interner.intern(externalLinkName),
@@ -1827,34 +1900,10 @@ extension CallLowerer {
         )
     }
 
-    private func cinteropCPointerPointeeTypeToken(
-        resultType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        arena: KIRArena,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        var pointeeType: TypeID?
-        if case let .classType(pointerType) = sema.types.kind(of: resultType),
-           let cPointerSymbol = sema.symbols.lookup(fqName: [
-               interner.intern("kotlinx"), interner.intern("cinterop"), interner.intern("CPointer"),
-           ]),
-           pointerType.classSymbol == cPointerSymbol,
-           pointerType.args.count == 1
-        {
-            pointeeType = pointerType.args[0].projectionComponents.type
-        }
-        let token = pointeeType.map {
-            RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
-        } ?? 0
-        let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
-        instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
-        return tokenExpr
-    }
 
-    /// Only the selected Collection declaration can use this bridge. Keep
-    /// concrete List/Set/Array routes and user-declared accessors unchanged.
+    /// Prefer the actual selected source-linked checked property contract.
+    /// Keep the older Collection compatibility route only when the selected
+    /// declaration has no explicit checked ABI of its own.
     func checkedCollectionSizeGetter(
         _ property: SymbolID?,
         receiverType: TypeID?,
@@ -1866,7 +1915,18 @@ extension CallLowerer {
               let symbol = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: property) ?? property),
               symbol.kind == .property, symbol.name == names.size,
               let owner = sema.symbols.parentSymbol(for: symbol.id),
-              sema.symbols.symbol(owner)?.fqName == names.kotlinCollectionsCollectionFQName,
+              let ownerFQName = sema.symbols.symbol(owner)?.fqName
+        else { return nil }
+        // Use the selected declaration's own ABI rather than deriving a
+        // callee from its nominal receiver spelling. The old Collection
+        // compatibility route below remains for unlinked declarations.
+        if ownerFQName == names.kotlinCollectionsListFQName || ownerFQName == names.kotlinCollectionsCollectionFQName,
+           let link = sema.symbols.externalLinkName(for: symbol.id),
+           declaredExternalPropertyGetterCanThrow(property: symbol.id, linkName: link, argumentCount: 1, sema: sema)
+        {
+            return interner.intern(link)
+        }
+        guard ownerFQName == names.kotlinCollectionsCollectionFQName,
               let receiverType,
               unresolvedCollectionMemberCallee(
                   memberName: names.size, receiverType: sema.types.makeNonNullable(receiverType),

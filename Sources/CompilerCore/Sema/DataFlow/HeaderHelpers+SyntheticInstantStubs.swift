@@ -50,12 +50,12 @@ extension DataFlowSemaPhase {
         // synthetic registration runs. Reuse that symbol so imported
         // companion extension signatures and the source-level shorthand
         // (e.g. `Instant.fromEpochMilliseconds(...)`) resolve to one nominal type.
-        if let importedCompanion = symbols.lookupAll(fqName: companionFQName)
-            .compactMap({ symbols.symbol($0) })
-            .first(where: { $0.kind == .object || $0.kind == .class || $0.kind == .interface })
-        {
-            symbols.setParentSymbol(ownerSymbol, for: importedCompanion.id)
-            symbols.setCompanionObjectSymbol(importedCompanion.id, for: ownerSymbol)
+        if let importedCompanion = symbols.lookupAll(fqName: companionFQName).first(where: { symbolID in
+            guard let symbol = symbols.symbol(symbolID) else { return false }
+            return symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
+        }) {
+            symbols.setParentSymbol(ownerSymbol, for: importedCompanion)
+            symbols.setCompanionObjectSymbol(importedCompanion, for: ownerSymbol)
             return companionFQName
         }
         let companionSymbol = symbols.define(

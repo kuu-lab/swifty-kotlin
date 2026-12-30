@@ -523,7 +523,8 @@ private struct JVMSourceGrammar {
             try condition()
             if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.do)) {
-            try body(); try require(.keyword(.while)); try condition()
+            if kind != .keyword(.while) { try body() }
+            try require(.keyword(.while)); try condition()
         } else if take(.keyword(.for)) {
             try require(.symbol(.lParen))
             if take(.symbol(.lParen)) {
@@ -735,13 +736,11 @@ private struct JVMSourceGrammar {
         case .keyword(.this): index += 1; if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
         case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value):
             try name()
-            if kind == .symbol(.question), tokens.indices.contains(index + 2),
-               tokens[index - 1].range.end.offset == currentRange.start.offset,
+            if kind == .symbol(.question), !newlineBeforeCurrent(), tokens.indices.contains(index + 2),
                tokens[index + 1].kind == .symbol(.doubleColon),
-               currentRange.end.offset == tokens[index + 1].range.start.offset,
-               tokens[index + 2].kind.isLabelName,
-               tokens[index + 1].range.end.offset == tokens[index + 2].range.start.offset {
+               tokens[index + 2].kind.isLabelName {
                 index += 1
+                guard !newlineBeforeCurrent() else { throw Unsupported() }
             }
         case .stringQuote, .rawStringQuote, .multiDollarStringQuote, .multiDollarRawStringQuote:
             let quote = kind
@@ -778,10 +777,20 @@ private struct JVMSourceGrammar {
                     index += 1
                     repeat { try type() } while take(.symbol(.comma))
                     try require(.symbol(.greaterThan))
+                    if saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName,
+                       kind == .symbol(.question), !newlineBeforeCurrent(),
+                       tokens.indices.contains(index + 2),
+                       tokens[index + 1].kind == .symbol(.doubleColon),
+                       tokens[index + 2].kind.isLabelName {
+                        index += 1
+                        guard !newlineBeforeCurrent() else { throw Unsupported() }
+                        continue
+                    }
                     guard kind == .symbol(.lParen) || startsTrailingLambda()
                         || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
                             && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
-                            && tokens[index + 1].kind == .keyword(.class)) else { throw Unsupported() }
+                            && (tokens[index + 1].kind == .keyword(.class)
+                                || tokens[index + 1].kind.isLabelName)) else { throw Unsupported() }
                 } catch { index = saved; break }
             } else if take(.symbol(.lBracket)) {
                 repeat {

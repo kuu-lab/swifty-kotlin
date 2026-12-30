@@ -10,7 +10,9 @@ struct SyntheticDelegateStubRegistryContext {
     let bundledIndex: BundledDeclarationIndex
     let nativeSourceIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
+    var jvmImports: (any JVMSemaClasspathAttachment)? = nil
     let isJVMTarget: Bool
+    let isWasmTarget: Bool
 }
 
 private struct SyntheticDelegateStubRegistryEntry {
@@ -51,9 +53,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
-            phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
         },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
@@ -76,7 +75,9 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
-                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive
+                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive,
+                jvmImports: context.jvmImports,
+                isWasmTarget: context.isWasmTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Exception") { phase, symbols, types, interner, context in
@@ -118,26 +119,11 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             ) else { return }
             phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "KMutableProperty0FunctionSupertypePatch") { phase, symbols, types, interner, context in
-            guard !context.bundledIndex.contains(
-                ownerFQName: context.kotlinPkg + [interner.intern("reflect"), interner.intern("KProperty0")],
-                name: interner.intern("get"),
-                arity: 0
-            ) else { return }
-            phase.patchKMutableProperty0FunctionSupertype(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "KMutableProperty1FunctionSupertypePatch") { phase, symbols, types, interner, context in
-            guard !context.bundledIndex.contains(
-                ownerFQName: context.kotlinPkg + [interner.intern("reflect"), interner.intern("KProperty0")],
-                name: interner.intern("get"),
-                arity: 0
-            ) else { return }
-            phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,
-                isJVMTarget: context.isJVMTarget, bundledIndex: context.bundledIndex
+                isJVMTarget: context.isJVMTarget, isWasmTarget: context.isWasmTarget,
+                bundledIndex: context.bundledIndex
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
@@ -167,9 +153,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         },
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "CoroutineIntrinsics") { phase, symbols, types, interner in
-            phase.registerSyntheticCoroutineIntrinsicsStubs(symbols: symbols, types: types, interner: interner)
         },
         SyntheticStubRegistryEntry(name: "NativeRefRuntime") { phase, symbols, types, interner in
             phase.registerSyntheticNativeRefRuntimeStubs(symbols: symbols, types: types, interner: interner)

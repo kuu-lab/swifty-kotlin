@@ -1,5 +1,18 @@
 
+final class ReflectionRegistrationMemo {
+    var registeredClasses: Set<SymbolID> = []
+    var typeEdgeNodes: Set<SymbolID> = []
+}
+
 final class KIRLoweringContext {
+    // Source loading has completed before KIR; use the authoritative file
+    // provenance rather than reconstructing ownership from symbol spelling.
+    let sourceManager: SourceManager?
+
+    init(sourceManager: SourceManager? = nil) {
+        self.sourceManager = sourceManager
+    }
+
     struct ExceptionHandler {
         let exceptionSlot: KIRExprID
         let exceptionTypeSlot: KIRExprID
@@ -84,6 +97,7 @@ final class KIRLoweringContext {
 
     private var companionInitializerFunctions: [(symbol: SymbolID, name: InternedString)] = []
     private var reflectionInitializerFunctions: [(symbol: SymbolID, name: InternedString)] = []
+    private(set) var reflectionRegistrationMemo = ReflectionRegistrationMemo()
 
     private var objectLazyInitBySymbol: [SymbolID: ObjectLazyInit] = [:]
 
@@ -167,6 +181,12 @@ final class KIRLoweringContext {
         finallyBlockStack = snapshot.finallyBlockStack
         exceptionHandlerStack = snapshot.exceptionHandlerStack
         nextLoopLabel = snapshot.nextLoopLabel
+    }
+
+    func restoreScopeKeepingLabels(_ snapshot: ScopeSnapshot) {
+        let usedLabels = nextLoopLabel
+        restoreScope(snapshot)
+        nextLoopLabel = max(nextLoopLabel, usedLabels)
     }
 
     func withNewScope<T>(_ body: () throws -> T) rethrows -> T {
@@ -692,7 +712,26 @@ final class KIRLoweringContext {
         enumLazyInitByOwner[enumSymbol] = (symbol, name)
     }
 
+    private var cachedListEqualitySymbol: SymbolID?
+    private var listEqualityFQName: [InternedString]?
+
+    // The KIR driver has a module-local symbol table. Intern only the three
+    // nominal components once; cache a positive lookup, since an imported
+    // declaration can still be materialized on a later demand.
+    func listEqualityNominalSymbol(
+        symbols: SymbolTable, interner: StringInterner
+    ) -> SymbolID? {
+        if let cachedListEqualitySymbol { return cachedListEqualitySymbol }
+        let fqName = listEqualityFQName ?? OperatorLoweringPass.listEqualityFQName(interner: interner)
+        listEqualityFQName = fqName
+        let symbol = symbols.lookupNominal(fqName: fqName)
+        cachedListEqualitySymbol = symbol
+        return symbol
+    }
+
     func resetModuleState() {
+        cachedListEqualitySymbol = nil
+        listEqualityFQName = nil
         lambdaEnclosingClassNamesByFileID.removeAll(keepingCapacity: true)
         pendingGeneratedCallableDeclIDs.removeAll(keepingCapacity: true)
         callableValueInfoByExprID.removeAll(keepingCapacity: true)
@@ -704,6 +743,7 @@ final class KIRLoweringContext {
         throwableMessageBridgeSymbolsByGetter.removeAll(keepingCapacity: true)
         companionInitializerFunctions.removeAll(keepingCapacity: true)
         reflectionInitializerFunctions.removeAll(keepingCapacity: true)
+        reflectionRegistrationMemo = ReflectionRegistrationMemo()
         objectLazyInitBySymbol.removeAll(keepingCapacity: true)
         deferredObjectLazyInitSymbols.removeAll(keepingCapacity: true)
         objectInitializerSymbols.removeAll(keepingCapacity: true)

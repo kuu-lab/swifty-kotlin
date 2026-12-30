@@ -17,7 +17,7 @@ struct RuntimeRegexTests {
 
     private func regexFind(_ regexRaw: Int, input: String) -> Int {
         withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
     }
 
@@ -102,7 +102,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
 
         #expect(matchRaw != runtimeNullSentinelInt)
@@ -238,7 +238,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
         let lhsIndex = matchGroupIndex(matchRaw, name: "lhs")
         let rhsIndex = matchGroupIndex(matchRaw, name: "rhs")
@@ -330,7 +330,7 @@ struct RuntimeRegexTests {
         }
 
         let findRaw = withRuntimeTestScopedFlatString("123abc456") { data, length, byteCount, hash in
-            kk_regex_find_flat(wordRegex, data, length, byteCount, hash)
+            kk_regex_find_flat(wordRegex, data, length, byteCount, hash, 0)
         }
         #expect(findRaw != runtimeNullSentinelInt)
         #expect(matchValue(findRaw) == "abc")
@@ -382,7 +382,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let namedMatch = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
-            kk_regex_find_flat(namedRegex, data, length, byteCount, hash)
+            kk_regex_find_flat(namedRegex, data, length, byteCount, hash, 0)
         }
         let lhsIndex = matchGroupIndex(namedMatch, name: "lhs")
         #expect(lhsIndex == 1)
@@ -457,7 +457,7 @@ struct RuntimeRegexTests {
             kk_regex_create_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
-        let resultRaw = kk_string_replace_regex(makeStringRaw("ab"), regexRaw, makeStringRaw("-"), nil)
+        let resultRaw = kk_string_replace_regex(runtimeString("ab"), regexRaw, runtimeString("-"), nil)
         #expect(runtimeString(resultRaw) == "-a-b-")
     }
 
@@ -484,8 +484,8 @@ struct RuntimeRegexTests {
             for first in [false, true] {
                 thrown = 0
                 let result = first
-                    ? kk_string_replaceFirst_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
-                    : kk_string_replace_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
+                    ? kk_string_replaceFirst_regex(runtimeString(input), regex, runtimeString(template), &thrown)
+                    : kk_string_replace_regex(runtimeString(input), regex, runtimeString(template), &thrown)
                 if let expected = first ? expectedFirst : expectedAll {
                     #expect(thrown == 0, "template=\(template), first=\(first)")
                     #expect(runtimeStringUTF16CodeUnits(result) == Array(expected.utf16),
@@ -493,14 +493,6 @@ struct RuntimeRegexTests {
                 } else {
                     #expect(thrown != 0, "template=\(template), first=\(first)")
                 }
-            }
-        }
-    }
-
-    private func makeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-                Int(bitPattern: kk_string_from_utf8(pointer, Int32(value.utf8.count)))
             }
         }
     }

@@ -249,13 +249,22 @@ extension CallableReflectionTypeDisplayTests {
 
 @Suite
 struct CallableValueArgumentOrderTests {
-    @Test func memberAndNominalPropertyArgumentFreezeStopsAfterLastEffect() throws {
+    @Test func argumentFreezeStopsAfterLastEffect() throws {
         let ctx = try kirContext(from: """
         class ArgumentProbe {
             fun combine(a: Int, b: Int, c: Int, d: Int, e: Int): Int = a + b + c + d + e
             operator fun invoke(a: Int, b: Int, c: Int, d: Int, e: Int): Int = combine(a, b, c, d, e)
         }
         class ArgumentHolder(val action: ArgumentProbe)
+        fun combineTop(a: Int, b: Int, c: Int, d: Int, e: Int): Int = a + b + c + d + e
+        fun topChanging(): Int {
+            var x = 1
+            return combineTop(x, x, if (x == 1) { x = 2; 3 } else 4, x, x)
+        }
+        fun topStable(): Int {
+            var x = 1
+            return combineTop(x, x, 3, x, x)
+        }
         fun memberChanging(probe: ArgumentProbe): Int {
             var x = 1
             return probe.combine(x, x, if (x == 1) { x = 2; 3 } else 4, x, x)
@@ -277,11 +286,14 @@ struct CallableValueArgumentOrderTests {
         let module = try #require(ctx.kir)
         let property = try #require(sema.symbols.lookup(fqName: ["ArgumentHolder", "action"].map(ctx.interner.intern)))
         #expect(sema.bindings.invokeOperatorPropertyCalls.values.filter { $0.property == property }.count == 2)
-        for (name, member, changing) in [
-            ("memberChanging", "combine", true), ("memberStable", "combine", false),
-            ("propertyChanging", "invoke", true), ("propertyStable", "invoke", false),
+        for (name, path, changing) in [
+            ("memberChanging", ["ArgumentProbe", "combine"], true),
+            ("memberStable", ["ArgumentProbe", "combine"], false),
+            ("propertyChanging", ["ArgumentProbe", "invoke"], true),
+            ("propertyStable", ["ArgumentProbe", "invoke"], false),
+            ("topChanging", ["combineTop"], true), ("topStable", ["combineTop"], false),
         ] {
-            let selected = try #require(sema.symbols.lookup(fqName: ["ArgumentProbe", member].map(ctx.interner.intern)))
+            let selected = try #require(sema.symbols.lookup(fqName: path.map(ctx.interner.intern)))
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             let args = try #require(body.compactMap { instruction -> [KIRExprID]? in
                 switch instruction {
@@ -523,6 +535,62 @@ extension CallableInvokeABILeanTests {
         #expect(lowerer.resolveCallableRefTargetSymbol(
             exprID: bound, receiverExpr: childReceiver, memberName: fixture.interner.intern("probe"), sema: fixture.sema
         ) == childTarget)
+    }
+
+    @Test
+    func callableReferenceOwnerSearchHandlesDiamondCycleAndWideFrontier() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let lowerer = fixture.driver.lambdaLowerer
+        func nominal(_ name: String) -> (SymbolID, TypeID) {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: [name])
+            return (symbol, fixture.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull))))
+        }
+        func member(_ owner: String, _ name: String, receiver: TypeID) -> SymbolID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: [owner, name])
+            fixture.symbols.setFunctionSignature(
+                FunctionSignature(receiverType: receiver, parameterTypes: [], returnType: fixture.types.unitType),
+                for: symbol
+            )
+            return symbol
+        }
+        func select(_ name: String, on type: TypeID) -> SymbolID? {
+            let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), makeRange()), type: type, fixture: fixture)
+            let reference = appendTypedExpr(
+                .callableRef(receiver: receiver, member: fixture.interner.intern(name), range: makeRange()),
+                type: nil, fixture: fixture
+            )
+            return lowerer.resolveCallableRefTargetSymbol(
+                exprID: reference, receiverExpr: receiver,
+                memberName: fixture.interner.intern(name), sema: fixture.sema
+            )
+        }
+
+        let (top, topType) = nominal("Top")
+        let (left, _) = nominal("Left")
+        let (right, rightType) = nominal("Right")
+        let (bottom, bottomType) = nominal("Bottom")
+        fixture.symbols.setDirectSupertypes([top], for: left)
+        fixture.symbols.setDirectSupertypes([top], for: right)
+        fixture.symbols.setDirectSupertypes([left, right], for: bottom)
+        let topTarget = member("Top", "diamond", receiver: topType)
+        _ = member("Right", "diamond", receiver: rightType)
+        #expect(select("diamond", on: bottomType) == topTarget)
+
+        let (first, firstType) = nominal("First")
+        let (second, secondType) = nominal("Second")
+        let (third, thirdType) = nominal("Third")
+        fixture.symbols.setDirectSupertypes([second], for: first)
+        fixture.symbols.setDirectSupertypes([first, third], for: second)
+        let thirdTarget = member("Third", "cycle", receiver: thirdType)
+        #expect(select("cycle", on: firstType) == thirdTarget)
+        #expect(select("cycle", on: secondType) == thirdTarget)
+
+        let (root, rootType) = nominal("Root")
+        let siblings = (0 ..< 500).map { nominal("Sibling\($0)") }
+        fixture.symbols.setDirectSupertypes(siblings.map(\.0), for: root)
+        let lastTarget = member("Sibling499", "wide", receiver: siblings[499].1)
+        #expect(select("wide", on: rootType) == lastTarget)
+        #expect(select("absent", on: rootType) == nil)
     }
 }
 #endif

@@ -67,12 +67,76 @@ private def describeRecord (name : Name) : MetaM Json := do
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 
+elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let callbackName ← realizeGlobalConstNoOverloadWithInfo callback
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  unless env.getModuleIdxFor? callbackName == some moduleIdx do
+    throwError "borrowedQueryScan callback must belong to the operation's imported module"
+  let describeMachineIO (type : Expr) : MetaM (List String × String) := do
+    let mut parameters : List String := []
+    let mut result := type
+    for _ in [:5] do
+      match result with
+      | .forallE _ (.const field []) tail .default =>
+        unless [``USize, ``UInt8, ``UInt64].contains field do
+          throwError "borrowedQueryScan requires explicit bounded machine-width inputs"
+        parameters := parameters ++ [field.toString]
+        result := tail
+      | _ => break
+    let .app (.const io _) (.const value []) := result
+      | throwError "borrowedQueryScan requires a bounded IO result"
+    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
+      throwError "borrowedQueryScan requires a bounded IO result"
+    return (parameters, "IO " ++ value.toString)
+  let (parameters, result) ← describeMachineIO (← getConstInfo name).type
+  let (queryParameters, queryResult) ← describeMachineIO (← getConstInfo callbackName).type
+  unless (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
+      (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
+      queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") do
+    throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"
+  let query := Json.mkObj [("function", toJson callbackName.toString),
+    ("parameters", toJson queryParameters), ("result", toJson queryResult)]
+  let signature := Json.mkObj [("abi", toJson "borrowedQueryScan"), ("function", toJson name.toString),
+    ("parameters", toJson parameters), ("result", toJson result), ("callback", query)]
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  if abi.getId == `borrowedScalarEventScan then
+    -- Borrowed source bytes plus synchronous host classifier/event callbacks.
+    -- IO Unit is consumed exactly once by the generated C entry.
+    let .forallE _ (.const context []) (.forallE _ (.const count []) (.app (.const io _) (.const result [])) .default) .default :=
+      (← getConstInfo name).type
+      | throwError "borrowedScalarEventScan requires (USize, USize) -> IO Unit"
+    unless context == ``USize && count == ``USize && io == ``IO && result == ``Unit do
+      throwError "borrowedScalarEventScan requires (USize, USize) -> IO Unit"
+    let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+      ("parameters", toJson (["USize", "USize"] : List String)), ("result", toJson "IO Unit")]
+    IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+    return
+  if abi.getId == `borrowedScalarScan then
+    -- Synchronous borrowed byte scan, with the byte classifier supplied by
+    -- the generated C transport. No materialized ByteArray or IO result.
+    let .forallE _ (.const context []) (.forallE _ (.const count []) (.forallE _ (.const mode []) (.const result []) .default) .default) .default :=
+      (← getConstInfo name).type
+      | throwError "borrowedScalarScan requires (USize, USize, UInt8) -> USize"
+    unless context == ``USize && count == ``USize && mode == ``UInt8 && result == ``USize do
+      throwError "borrowedScalarScan requires (USize, USize, UInt8) -> USize"
+    let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+      ("parameters", toJson (["USize", "USize", "UInt8"] : List String)), ("result", toJson "USize")]
+    IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+    return
   if abi.getId == `borrowedTokenScan then
     -- Only explicit, bounded machine-width inputs are admissible. The
     -- generator independently matches each operation to its shipped shape.

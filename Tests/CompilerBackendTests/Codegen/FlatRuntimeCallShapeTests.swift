@@ -19,9 +19,10 @@ struct FlatRuntimeCallShapeTests {
         #expect(format.extraArgumentCount == 2)
         #expect(format.canThrow)
 
-        // The registry's effect flag is not sufficient to append an ABI slot.
+        // Lowercase is registered without a thrown channel, matching its
+        // actual flat ABI; locale formatting above keeps a real thrown slot.
         let lowercase = try #require(strings["kk_string_lowercase_flat"])
-        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == true)
+        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == false)
         #expect(!lowercase.canThrow)
 
         let legacy = try #require(scalars["__kk_string_builder_append_obj"])
@@ -113,7 +114,8 @@ struct RuntimeCallbackExpansionShapeTests {
                                    (decoySymbol, "decoyCallback"), (excludedSymbol, "excludedCallback")] {
                 _ = arena.appendDecl(.function(KIRFunction(
                     symbol: symbol, name: interner.intern(name), params: [],
-                    returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+                    returnType: symbol == futureSymbol ? types.make(.stringStruct(.nonNull)) : types.unitType,
+                    body: [.returnUnit], isSuspend: false, isInline: false
                 )))
             }
             _ = arena.appendDecl(.function(KIRFunction(
@@ -128,10 +130,117 @@ struct RuntimeCallbackExpansionShapeTests {
                     .returnUnit,
                 ], isSuspend: false, isInline: false
             )))
+            let module = KIRModule(files: [], arena: arena)
+            var fact: Set<SymbolID>?
+            let timer = PhaseTimer()
+            timer.beginPhase("Codegen")
             #expect(NativeEmitter.collectRuntimeCallbackRawABISymbols(
-                module: KIRModule(files: [], arena: arena), interner: interner
+                module: module, interner: interner, phaseTimer: timer,
+                reportLibraryRawSymbols: { fact = $0 }
             ) == [futureSymbol, flatSymbol])
+            #expect(fact == [futureSymbol, flatSymbol])
+            #expect(NativeEmitter.collectRuntimeCallbackRawStringReturnSymbols(
+                module: module, interner: interner, typeSystem: types,
+                libraryRawSymbols: fact, phaseTimer: timer
+            ) == [futureSymbol])
+            timer.endPhase()
+            #expect(timer.phaseRecords[0].subRecords.filter {
+                $0.name == "runtime callback ABI discovery"
+            }.count == 1)
+            #expect(NativeEmitter.collectRuntimeCallbackRawStringReturnSymbols(
+                module: module, interner: interner, typeSystem: types
+            ) == [futureSymbol])
         }
+    }
+
+    @Test(arguments: [false, true])
+    func callbackAliasDemandPreservesForwardCyclesAndRestrictedRoots(hasRestrictedCallbacks: Bool) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let future = try runtimeABICallee("future_invoke")
+        let callback = SymbolID(rawValue: 1)
+        let lambda = SymbolID(rawValue: 2)
+        let thunk = SymbolID(rawValue: 3)
+        let decoy = SymbolID(rawValue: 4)
+        let global = SymbolID(rawValue: 5)
+        for (symbol, name) in [
+            (callback, "futureCallback"),
+            (lambda, hasRestrictedCallbacks ? "kk_lambda_2" : "ordinaryLambdaDecoy"),
+            (thunk, hasRestrictedCallbacks ? "kk_top_level_string_callable_ref_3" : "ordinaryThunkDecoy"),
+            (decoy, "ordinaryReturnDecoy"),
+        ] {
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: symbol, name: interner.intern(name), params: [],
+                returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+            )))
+        }
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: global, type: types.anyType)))
+        let callbackRef = arena.appendExpr(.symbolRef(callback))
+        let lambdaRef = arena.appendExpr(.symbolRef(lambda))
+        let thunkRef = arena.appendExpr(.symbolRef(thunk))
+        let decoyRef = arena.appendExpr(.symbolRef(decoy))
+        let globalRef = arena.appendExpr(.symbolRef(global))
+        let first = arena.appendTemporary()
+        let second = arena.appendTemporary()
+        let lambdaAlias = arena.appendTemporary()
+        let thunkAlias = arena.appendTemporary()
+        let zero = arena.appendExpr(.intLiteral(0))
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 6), name: interner.intern("caller"), params: [],
+            returnType: types.anyType, body: [
+                // The first actual callback root precedes its alias edges.
+                // The cycle may not prevent visiting the concrete symbol.
+                .call(callee: interner.intern(future), arguments: [first, zero, zero],
+                      result: nil, canThrow: true),
+                .copy(from: second, to: first),
+                .copy(from: first, to: second),
+                .nullAssert(operand: callbackRef, result: second),
+                .copy(from: lambdaRef, to: lambdaAlias),
+                .call(callee: interner.intern("kk_array_set"), arguments: [zero, zero, lambdaAlias],
+                      result: nil, canThrow: false),
+                .copy(from: thunkRef, to: thunkAlias),
+                .copy(from: thunkAlias, to: globalRef),
+                .storeGlobal(value: thunkAlias, symbol: global),
+                .returnValue(lambdaAlias),
+            ], isSuspend: false, isInline: false
+        )))
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 7), name: interner.intern("decoyCaller"), params: [],
+            returnType: types.anyType, body: [
+                .copy(from: decoyRef, to: globalRef),
+                .storeGlobal(value: decoyRef, symbol: global),
+                .returnValue(decoyRef),
+            ], isSuspend: false, isInline: false
+        )))
+        let expected: Set<SymbolID> = hasRestrictedCallbacks ? [callback, lambda, thunk] : [callback]
+        #expect(NativeEmitter.collectRuntimeCallbackRawABISymbols(
+            module: KIRModule(files: [], arena: arena), interner: interner
+        ) == expected)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func libraryCallbackFactRequiresResolvedNamesAndNonlazySymbols(lazy: Bool, unresolved: Bool) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        if lazy { symbols.setLazyImportedMetadataLoader { _ in } }
+        let arena = KIRArena()
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 1),
+            name: unresolved ? InternedString(rawValue: Int32.max) : interner.intern("callback"),
+            params: [], returnType: TypeSystem().unitType, body: [.returnUnit],
+            isSuspend: false, isInline: false
+        )))
+        var called = false
+        var fact: Set<SymbolID>?
+        let module = KIRModule(files: [], arena: arena)
+        let selected = NativeEmitter.collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols,
+            reportLibraryRawSymbols: { called = true; fact = $0 }
+        )
+        #expect(called)
+        #expect(selected.isEmpty)
+        #expect((fact != nil) == (!lazy && !unresolved))
     }
 
     @Test

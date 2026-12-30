@@ -2,6 +2,43 @@ import RuntimeABI
 
 extension CallLowerer {
 
+    func unboundBootstrapListWindowChunkPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapListWindowChunkArguments? {
+        guard chosenCallee == nil,
+              let shape = BootstrapListWindowChunkArguments.Shape(rawValue: interner.resolve(calleeName)),
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              isConcreteListLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner),
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapListWindowChunkArguments.resolve(
+            shape: shape, args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
+    func unboundBootstrapRangeWindowedPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapListWindowChunkArguments? {
+        let name = interner.resolve(calleeName)
+        guard name == "windowed", chosenCallee == nil,
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              let kind = MemberRuntimeDispatch.rangeReceiverKind(
+                  receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+              ),
+              requireLeanResult(LeanParser.rangeMemberEligibility(
+                  receiver: kind, member: name, arity: args.count
+              )).resultFallback,
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapListWindowChunkArguments.resolveScalar(
+            args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,
@@ -14,6 +51,7 @@ extension CallLowerer {
         loweredReceiverID: KIRExprID,
         normalizedArgIDs: [KIRExprID],
         parameterMapping: [Int: Int],
+        bootstrapWindowChunkPlan: BootstrapListWindowChunkArguments? = nil,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
@@ -131,6 +169,42 @@ extension CallLowerer {
                     )
                     return [loweredReceiverID, windowedArguments.size, windowedArguments.step,
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
+                }
+
+                if let plan = bootstrapWindowChunkPlan, chosenCallee == nil {
+                    func mappedValue(_ parameter: Int) -> KIRExprID? {
+                        guard let index = plan.argumentByParameter[parameter], normalizedArgIDs.indices.contains(index)
+                        else { return nil }
+                        return normalizedArgIDs[index]
+                    }
+                    guard let size = mappedValue(0) else { return nil }
+                    let values: [KIRExprID]
+                    let scalarCallee: String
+                    let transformCallee: String
+                    switch plan.shape {
+                    case .windowed:
+                        values = [loweredReceiverID, size, mappedValue(1) ?? intLiteral(1), mappedValue(2) ?? intLiteral(0)]
+                        scalarCallee = "__kk_list_windowed"
+                        transformCallee = "__kk_list_windowed_transform"
+                    case .chunked:
+                        values = [loweredReceiverID, size]
+                        scalarCallee = "__kk_list_chunked"
+                        transformCallee = "__kk_list_chunked_transform"
+                    }
+                    guard let transformIndex = plan.transformArgument else {
+                        return appendBridgeCall(scalarCallee, values)
+                    }
+                    guard let transform = mappedValue(plan.shape.transformParameter), args.indices.contains(transformIndex) else { return nil }
+                    let expanded = addCollectionHOFClosureArguments(
+                        loweredArgIDs: [transform], argExprIDs: [args[transformIndex].expr],
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
+                    let (function, environment) = splitErasedTransformBridgeArgument(
+                        expanded[0], existingEnvPtrID: expanded.count == 2 ? expanded[1] : nil,
+                        argExprID: args[transformIndex].expr, sema: sema, arena: arena,
+                        interner: interner, instructions: &instructions
+                    )
+                    return appendBridgeCall(transformCallee, values + [function, environment])
                 }
 
                 switch calleeNameStr {

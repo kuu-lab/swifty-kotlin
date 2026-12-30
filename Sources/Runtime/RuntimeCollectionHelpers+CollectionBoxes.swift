@@ -298,12 +298,15 @@ func runtimeCheckedCollectionConversionValues(
         return outThrown.pointee == 0 ? [] : nil
     }
     var values: [RuntimeValue] = []
+    var pins = [RuntimeForeignCallbackPin(root: iterator)]
+    defer { withExtendedLifetime(pins) {} }
     while true {
         let hasNext = kk_iterator_hasNext(iterator, outThrown)
         guard outThrown.pointee == 0 else { return nil }
         if hasNext == 0 { return values }
         let element = kk_iterator_next(iterator, outThrown)
         guard outThrown.pointee == 0 else { return nil }
+        pins.append(RuntimeForeignCallbackPin(root: element))
         values.append(runtimeSourceIteratorValue(element, iteratorRaw: iterator))
     }
 }

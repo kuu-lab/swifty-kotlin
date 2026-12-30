@@ -5,8 +5,7 @@ extension BundledStdlibExecutionTests {
     func testMonotonicTimeSourceToString() throws {
         try compileAndRunKotlin(
             try diffCaseSource("time_source_monotonic_to_string.kt", file: #filePath),
-            expectedOutput: String(repeating: "TimeSource(System.nanoTime())\n", count: 7),
-            allowDefaultStdlibLibrary: false
+            expectedOutput: String(repeating: "TimeSource(System.nanoTime())\n", count: 7)
         )
     }
 
@@ -34,8 +33,7 @@ extension BundledStdlibExecutionTests {
                 println(derived.describe("string"))
             }
             """,
-            expectedOutput: "int\nint\nstring\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "int\nint\nstring\n"
         )
     }
 

@@ -2,6 +2,7 @@
 
 package kotlin.ranges
 
+import kotlin.collections.throwCountOverflow
 import kotlin.internal.KsSymbolName
 import kotlin.native.NoInline
 import kotlin.random.Random
@@ -45,18 +46,23 @@ public fun IntProgression.toList(): List<Int> {
     return result
 }
 
-@KsSymbolName("__kk_range_count")
 public fun IntProgression.count(): Int {
+    if (step > 0) {
+        if (first > last) return 0
+    } else if (step < 0) {
+        if (first < last) return 0
+    } else {
+        return 0
+    }
     // A signed Int progression can span all 32 bits even when its
     // cardinality fits in Int. Widen before subtracting or dividing.
-    val count = if (step > 0) {
-        if (first > last) 0L else (last.toLong() - first.toLong()) / step.toLong() + 1L
-    } else if (step < 0) {
-        if (first < last) 0L else (first.toLong() - last.toLong()) / (-step.toLong()) + 1L
+    val lastIndex = if (step > 0) {
+        (last.toLong() - first.toLong()) / step.toLong()
     } else {
-        0L
+        (first.toLong() - last.toLong()) / (-step.toLong())
     }
-    return count.toInt()
+    if (lastIndex >= Int.MAX_VALUE) throwCountOverflow()
+    return lastIndex.toInt() + 1
 }
 
 @KsSymbolName("__kk_range_sum")

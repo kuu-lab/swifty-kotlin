@@ -253,12 +253,84 @@ extension KotlinParser {
 
     func endsWithControlFlowCondition(_ children: [SyntaxChild]) -> Bool {
         LeanParser.endsWithControlFlowCondition(self, children: children)
+            && !Self.endsWithCatchCall(flattenedTokens(children))
     }
 
     static func endsWithControlFlowCondition<C: BidirectionalCollection>(
         _ tokens: C, diagnostics: DiagnosticEngine? = nil
     ) -> Bool where C.Element == Token {
         LeanParser.endsWithControlFlowCondition(tokens, diagnostics: diagnostics)
+            && !endsWithCatchCall(tokens)
+    }
+
+    static func endsWithCatchCall<C: BidirectionalCollection>(_ tokens: C) -> Bool where C.Element == Token {
+        var index = tokens.endIndex
+        var depth = 0
+        while index != tokens.startIndex {
+            tokens.formIndex(before: &index)
+            switch tokens[index].kind {
+            case .symbol(.rParen):
+                depth += 1
+            case .symbol(.lParen):
+                depth -= 1
+            default:
+                if depth == 0 { return false }
+            }
+            if depth == 0 { break }
+        }
+        guard index != tokens.startIndex else { return false }
+        tokens.formIndex(before: &index)
+        return tokens[index].kind == .keyword(.catch) && !endsWithOpenTryBlock(tokens[..<index])
+    }
+
+    static func endsWithOpenTryBlock<C: BidirectionalCollection>(_ tokens: C) -> Bool where C.Element == Token {
+        var index = tokens.endIndex
+        func previous() -> TokenKind? {
+            guard index != tokens.startIndex else { return nil }
+            tokens.formIndex(before: &index)
+            return tokens[index].kind
+        }
+        func skipGroup(opening: TokenKind, closing: TokenKind) -> Bool {
+            var depth = 1
+            while let kind = previous() {
+                if kind == closing {
+                    depth += 1
+                } else if kind == opening {
+                    depth -= 1
+                    if depth == 0 { return true }
+                }
+            }
+            return false
+        }
+        guard previous() == .symbol(.rBrace),
+              skipGroup(opening: .symbol(.lBrace), closing: .symbol(.rBrace))
+        else {
+            return false
+        }
+        switch previous() {
+        case .keyword(.try):
+            return true
+        case .symbol(.rParen):
+            return skipGroup(opening: .symbol(.lParen), closing: .symbol(.rParen))
+                && previous() == .keyword(.catch)
+                && previous() == .symbol(.rBrace)
+        default:
+            return false
+        }
+    }
+
+    func flattenedTokens(_ children: [SyntaxChild]) -> [Token] {
+        var tokens: [Token] = []
+        var pending: [SyntaxChild] = children.reversed()
+        while let child = pending.popLast() {
+            switch child {
+            case let .token(id):
+                if let token = arena.token(id) { tokens.append(token) }
+            case let .node(id):
+                pending.append(contentsOf: arena.children(of: id).reversed())
+            }
+        }
+        return tokens
     }
 
     var invalidRange: SourceRange {

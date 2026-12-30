@@ -118,6 +118,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     func testCodegenSuspendCoroutineReturnsResumedValue() throws {
         let source = """
         import kotlin.coroutines.*
+        import kotlinx.coroutines.runBlocking
 
         suspend fun probe(): Int {
             return suspendCoroutine<Int> { cont: Continuation<Int> ->
@@ -126,7 +127,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         }
 
         fun main() {
-            println(runBlocking(probe))
+            println(runBlocking { probe() })
         }
         """
 
@@ -137,6 +138,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     func testCodegenSuspendCoroutinePropagatesResumedException() throws {
         let source = """
         import kotlin.coroutines.*
+        import kotlinx.coroutines.runBlocking
 
         suspend fun probe(): Int {
             return suspendCoroutine<Int> { cont: Continuation<Int> ->
@@ -146,7 +148,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
 
         fun main() {
             try {
-                println(runBlocking(probe))
+                println(runBlocking { probe() })
             } catch (e: Throwable) {
                 println(e.message ?: "missing")
             }

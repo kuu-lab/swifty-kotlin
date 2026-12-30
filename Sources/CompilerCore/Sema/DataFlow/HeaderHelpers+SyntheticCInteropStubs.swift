@@ -247,9 +247,9 @@ extension DataFlowSemaPhase {
 
         let arenaBaseType = configureNominal(arenaBaseSymbol, flags: [.openType], supertypes: [autofreeScopeSymbol])
 
-        let arenaType = configureNominal(arenaSymbol, supertypes: [arenaBaseSymbol])
+        let arenaType = configureNominal(arenaSymbol, flags: [.opaqueRuntimeHandle], supertypes: [arenaBaseSymbol])
 
-        let memScopeType = configureNominal(memScopeSymbol, supertypes: [arenaBaseSymbol])
+        let memScopeType = configureNominal(memScopeSymbol, flags: [.opaqueRuntimeHandle], supertypes: [arenaBaseSymbol])
 
         registerCInteropMemScopedStub(
             cinteropPkg: cinteropPkg,
@@ -353,15 +353,6 @@ extension DataFlowSemaPhase {
             cStructVarSymbol: cStructVarSymbol,
             cEnumVarSymbol: cEnumVarSymbol,
             cVariableSymbol: cVariableSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
-        registerCInteropUnsignedVarStubs(
-            cinteropPkg: cinteropPkg,
-            cValuesSymbol: cValuesSymbol,
-            cPointerSymbol: cPointerSymbol,
             symbols: symbols,
             types: types,
             interner: interner

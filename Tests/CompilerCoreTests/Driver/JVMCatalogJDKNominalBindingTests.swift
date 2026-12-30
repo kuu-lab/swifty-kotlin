@@ -1,0 +1,167 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import Testing
+
+@Suite
+struct JVMCatalogJDKNominalBindingTests {
+    private let arrayList = "java/util/ArrayList"
+    private let collectionBases: Set<String> = [
+        "java/util/AbstractCollection", "java/util/AbstractSet", "java/util/AbstractList",
+        "java/util/AbstractMap", "java/util/ListIterator", "java/util/RandomAccess",
+    ]
+
+    private func makeContext(stdlibOnly: Bool) -> CompilationContext {
+        CompilationContext(
+            options: CompilerOptions(
+                moduleName: "CatalogJDKNominals", inputs: ["main.kt"], outputPath: "app.jar",
+                emit: .jvmJar, target: .hostDefault(), includeStdlib: false, stdlibOnly: stdlibOnly
+            ),
+            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func linkedJDKOwnersFollowActualCatalogFileIdentity(stdlibOnly: Bool) throws {
+        let context = makeContext(stdlibOnly: stdlibOnly)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        let expected = stdlibOnly ? collectionBases.union([arrayList]) : [arrayList]
+        #expect(Set(context.jvmCatalogJDKNominalFiles.keys) == expected)
+        let actualCatalogNames = try JVMStdlibCatalog.nominalNames(in: context)
+        #expect(expected.isSubset(of: actualCatalogNames))
+        #expect(Set(context.jvmCatalogJDKNominalFiles.values).isSubset(of: context.jvmStdlibDeclarationFiles))
+        let original = try #require(context.jvmCatalogJDKNominalFiles[arrayList])
+        let renamed = context.sourceManager.addFile(
+            path: "renamed-catalog.kt", contents: context.sourceManager.contents(of: original), origin: .residualStdlib
+        )
+        context.jvmStdlibDeclarationFiles.remove(original)
+        context.jvmStdlibDeclarationFiles.insert(renamed)
+        context.jvmCatalogJDKNominalFiles[arrayList] = renamed
+
+        // A real existing JDK class wins over synthetic metadata, but its
+        // source projection must be associated with the renamed FileID.
+        let index = JVMClasspathIndex()
+        let existing = JVMClassInfo(name: arrayList, flags: 0x0011, superclass: "fixture/Existing",
+                                    interfaces: [], methods: [])
+        index.classes[arrayList] = existing
+        let abstract = "java/util/AbstractList"
+        if stdlibOnly {
+            index.classes[abstract] = JVMClassInfo(name: abstract, flags: 0x0001, superclass: "fixture/Base",
+                                                    interfaces: [], methods: [])
+        }
+        try index.injectJDKPlatformDeclarations(into: context)
+        #expect(index.sourceClasses[renamed]?.name == arrayList)
+        #expect(index.sourceClasses[renamed]?.superclass == "fixture/Existing")
+        #expect(index.sourceClasses[original] == nil)
+        #expect(index.classes[arrayList]?.flags == 0x0011)
+        if stdlibOnly {
+            #expect(index.classes[abstract]?.superclass == "fixture/Base")
+            #expect(collectionBases.allSatisfy { index.classes[$0] != nil })
+            #expect(index.classes["java/util/AbstractCollection"]?.methods.map(\.descriptor) == [
+                "()V", "()I", "()Z", "(Ljava/lang/Object;)Z", "(Ljava/util/Collection;)Z", "()Ljava/util/Iterator;",
+            ])
+            let inherited = try #require(index.classes["java/util/AbstractCollection"]?.methods.first(where: { $0.name == "containsAll" }))
+            #expect(inherited.owner == "java/util/AbstractCollection")
+            #expect(inherited.descriptor == "(Ljava/util/Collection;)Z")
+            #expect(!inherited.isStatic && !inherited.isInterface && !inherited.isAbstract)
+        } else {
+            #expect(collectionBases.allSatisfy { index.classes[$0] == nil })
+        }
+    }
+
+    @Test
+    func unownedVirtualPathsCannotClaimJDKNominals() throws {
+        let context = makeContext(stdlibOnly: true)
+        let source = try JVMStdlibCatalog.read("declarations/JavaArrayList.kt")
+        let collections = try JVMStdlibCatalog.read("declarations/JavaCollections.kt")
+        let user = context.sourceManager.addFile(path: "<kswiftk-jvm>/javaArrayList.kt", contents: source, origin: .user)
+        _ = context.sourceManager.addFile(path: "<kswiftk-jvm>/javaCollections.kt", contents: collections, origin: .residualStdlib)
+        let index = JVMClasspathIndex()
+        try index.injectJDKPlatformDeclarations(into: context)
+        #expect(index.sourceClasses[user] == nil)
+        #expect(index.classes[arrayList] == nil)
+        #expect(collectionBases.allSatisfy { index.classes[$0] == nil })
+    }
+
+    @Test
+    func missingRealArrayListStillReceivesConstructorContract() throws {
+        let context = makeContext(stdlibOnly: false)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        let file = try #require(context.jvmCatalogJDKNominalFiles[arrayList])
+        let index = JVMClasspathIndex()
+        try index.injectJDKPlatformDeclarations(into: context)
+        #expect(index.sourceClasses[file]?.name == arrayList)
+        #expect(index.classes[arrayList]?.methods.map(\.descriptor) == ["()V"])
+    }
+    @Test
+    func jdkMapGetOverridesRetainIndexedOperatorAuthority() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func semaContext(_ source: String) throws -> CompilationContext {
+            let path = root.appendingPathComponent("main.kt")
+            try source.write(to: path, atomically: true, encoding: .utf8)
+            let context = CompilationContext(options: CompilerOptions(
+                moduleName: "JDKMapGet", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+                emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            // This tests declaration authority in Sema. The normal JVM
+            // frontend continues into executable indexed-call planning.
+            for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+                try phase.run(context)
+                if phase is SemaPhase || context.diagnostics.hasError { break }
+            }
+            return context
+        }
+        let good = try semaContext("""
+            class InheritedHash : java.util.HashMap<String,String>()
+            fun hash(m:java.util.HashMap<String,String>):String? = m["x"]
+            fun linked(m:java.util.LinkedHashMap<String,String>):String? = m["x"]
+            fun tree(m:java.util.TreeMap<String,String>):String? = m["x"]
+            fun inherited(m:InheritedHash):String? = m["x"]
+            fun direct(m:java.util.HashMap<String,String>):String? = m.get("x")
+            """)
+        try #require(!good.diagnostics.hasError, "\(good.diagnostics.diagnostics)")
+        let context = good
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("get")
+        var indexedOwners: [String] = []
+        var direct = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let isIndexed: Bool
+            switch ast.arena.expr(id) {
+            case .indexedAccess:
+                isIndexed = true
+            case let .memberCall(_, callee, _, _, _) where callee == name:
+                isIndexed = false
+            default:
+                continue
+            }
+            guard let range = ast.arena.exprRange(id), context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.flags.contains(.operatorFunction))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.stringType))
+            let owner = selected.fqName.dropLast().map(context.interner.resolve).joined(separator: ".")
+            if isIndexed {
+                indexedOwners.append(owner)
+            } else {
+                #expect(owner == "java.util.HashMap")
+                direct += 1
+            }
+        }
+        #expect(indexedOwners.sorted() == ["java.util.HashMap", "java.util.HashMap", "java.util.LinkedHashMap", "java.util.TreeMap"])
+        #expect(direct == 1)
+
+        let bad = try semaContext("""
+            class Own { fun get(key:String):String = key }
+            fun bad(o:Own) = o["x"]
+            """)
+        #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0432"])
+    }
+
+}
+#endif

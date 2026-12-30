@@ -94,6 +94,121 @@ extension DataFlowSemaPhase {
         }
     }
 
+    private struct BootstrapPrimitiveMemberContract {
+        let ownerName: String
+        let receiverType: TypeID
+        let name: String
+        let returnType: TypeID
+        let link: String
+    }
+
+    private func deprecatedNarrowCharConversionContracts(types: TypeSystem) -> [BootstrapPrimitiveMemberContract] {
+        [("Byte", types.byteType), ("Short", types.shortType)].map { owner, receiver in
+            BootstrapPrimitiveMemberContract(
+                ownerName: owner, receiverType: receiver, name: "toChar",
+                returnType: types.charType, link: "kk_int_to_char"
+            )
+        }
+    }
+
+    private func matchesAuthoredPrimitiveMember(
+        _ symbol: SymbolID, contract: BootstrapPrimitiveMemberContract,
+        symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        guard let info = symbols.symbol(symbol), info.kind == .function, info.visibility == .public,
+              info.fqName == [interner.intern("kotlin"), interner.intern(contract.name)],
+              !symbols.isSyntheticStubSymbol(symbol),
+              let signature = symbols.functionSignature(for: symbol),
+              signature.receiverType == contract.receiverType,
+              signature.parameterTypes.isEmpty, signature.returnType == contract.returnType,
+              signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend
+        else { return false }
+        // The authored deprecated member is a Kotlin language contract, not
+        // an arbitrary stdlib extension with the same spelling and shape.
+        // Keep the genuine declaration's metadata rather than substituting
+        // the bootstrap annotation payload or external link.
+        let annotations = symbols.annotations(for: symbol)
+        return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+            && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+    }
+
+    private func markAuthoredPrimitiveMemberAuthority(_ symbol: SymbolID, symbols: SymbolTable) {
+        // The compiler-owned signature supplies ordinary member lookup
+        // authority, not a new lexical owner. Preserve the actual package
+        // parent, FQName, body/ABI link and annotations for code generation.
+        symbols.insertFlags(.compilerDefinedMember, for: symbol)
+    }
+
+    // The source header already contains the genuine body and metadata. Match
+    // that exact declaration to the same primitive contract used for bootstrap,
+    // without creating a second member or claiming arbitrary primitive extensions.
+    func adoptBundledPrimitiveMemberIfOwned(
+        _ symbol: SymbolID, receiverType: TypeID,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let contract = deprecatedNarrowCharConversionContracts(types: types)
+            .first(where: { $0.receiverType == receiverType }),
+            matchesAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
+        else { return }
+        markAuthoredPrimitiveMemberAuthority(symbol, symbols: symbols)
+    }
+
+    // Numbers.kt owns these deprecated declarations whenever its source or
+    // compiled stdlib metadata is present. Bare compilation still has the
+    // Kotlin primitive members, including their source availability contract.
+    func registerBootstrapDeprecatedNarrowCharConversions(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString],
+        sourceIndex: BundledDeclarationIndex
+    ) {
+        let annotations = [
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.Deprecated",
+                arguments: [
+                    "\"Direct conversion to Char is deprecated. Use toInt().toChar() or Char constructor instead.\"",
+                    "ReplaceWith(\"this.toInt().toChar()\")",
+                ]
+            ),
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.DeprecatedSinceKotlin",
+                arguments: ["warningSince = \"1.5\"", "errorSince = \"2.3\""]
+            ),
+        ]
+        for contract in deprecatedNarrowCharConversionContracts(types: types) {
+            let ownerFQName = kotlinPkg + [interner.intern(contract.ownerName)]
+            let name = interner.intern(contract.name)
+            guard !sourceIndex.containsSourceTopLevelFunctionExtension(
+                ownerFQName: ownerFQName, name: name, arity: 0
+            ) else { continue }
+            if let imported = symbols.lookupAll(fqName: kotlinPkg + [name]).first(where: {
+                symbols.isImportedStdlibSymbol($0)
+                    && matchesAuthoredPrimitiveMember($0, contract: contract, symbols: symbols, interner: interner)
+            }) {
+                markAuthoredPrimitiveMemberAuthority(imported, symbols: symbols)
+                continue
+            }
+            let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
+            registerSyntheticFunctionStub(
+                named: contract.name,
+                ownerFQName: ownerFQName,
+                parentSymbol: owner,
+                receiverType: contract.receiverType,
+                parameters: [],
+                returnType: contract.returnType,
+                externalLinkName: contract.link,
+                annotations: annotations,
+                flags: [.synthetic, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func registerSyntheticArithmeticOperators(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -103,12 +218,21 @@ extension DataFlowSemaPhase {
         // Kotlin defines these as nominal primitive members. Keep older
         // package-level conversion adapters for their existing callers.
         typealias PrimitiveConversion = (String, TypeID, String)
-        // Narrow signed floating conversions and Double.toFloat already
-        // have ordinary source-backed Native declarations and bootstrap
-        // package adapters. Do not shadow them with nominal synthetic rows.
+        // Narrow signed floating conversions already have ordinary
+        // source-backed Native declarations and bootstrap adapters (Double's
+        // narrowing bootstrap is nominal). Do not shadow them here.
         let conversions: [(String, TypeID, [PrimitiveConversion])] = [
-            ("Byte", types.byteType, [("toByte", types.byteType, "kk_primitive_identity")]),
-            ("Short", types.shortType, [("toShort", types.shortType, "kk_primitive_identity")]),
+            ("Byte", types.byteType, [
+                ("toByte", types.byteType, "kk_primitive_identity"),
+                ("toShort", types.shortType, "kk_primitive_identity"),
+                ("toInt", types.intType, "kk_primitive_identity"),
+                ("toLong", types.longType, "kk_primitive_identity"),
+            ]),
+            ("Short", types.shortType, [
+                ("toShort", types.shortType, "kk_primitive_identity"),
+                ("toInt", types.intType, "kk_primitive_identity"),
+                ("toLong", types.longType, "kk_primitive_identity"),
+            ]),
             ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
             ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
             ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
@@ -312,32 +436,11 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        if symbols.companionObjectSymbol(for: ownerSymbol) != nil {
-            return
-        }
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
-            return
-        }
-        let companionName = interner.intern("Companion")
-        let companionFQName = ownerInfo.fqName + [companionName]
-        if let existing = symbols.lookupAll(fqName: companionFQName).first(where: { symbolID in
-            guard let symbol = symbols.symbol(symbolID) else { return false }
-            return symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
-        }) {
-            symbols.setParentSymbol(ownerSymbol, for: existing)
-            symbols.setCompanionObjectSymbol(existing, for: ownerSymbol)
-            return
-        }
-        let companionSymbol = symbols.define(
-            kind: .object,
-            name: companionName,
-            fqName: companionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .static]
+        // Primitive registration has always left an existing mapping intact.
+        guard symbols.companionObjectSymbol(for: ownerSymbol) == nil else { return }
+        _ = ensureSyntheticCompanionSymbol(
+            ownerSymbol: ownerSymbol, symbols: symbols, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: companionSymbol)
-        symbols.setCompanionObjectSymbol(companionSymbol, for: ownerSymbol)
     }
 }
 
@@ -476,49 +579,13 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticCoroutineIntrinsicsStubs(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
-        let kotlinCoroutinesPkg = ensureSyntheticCoroutinePackage(
-            kotlinPkg + [interner.intern("coroutines")],
-            symbols: symbols,
-            interner: interner
-        )
-        let intrinsicsPkg = ensureSyntheticCoroutinePackage(
-            kotlinCoroutinesPkg + [interner.intern("intrinsics")],
-            symbols: symbols,
-            interner: interner
-        )
-        let coroutineSuspendedName = interner.intern("COROUTINE_SUSPENDED")
-        let hasBundledCoroutineSuspended = BundledSyntheticStubRegistration.bundledIndex.contains(
-            ownerFQName: intrinsicsPkg,
-            name: coroutineSuspendedName,
-            arity: 0
-        )
-        if !hasBundledCoroutineSuspended {
-            registerSyntheticCoroutineTopLevelProperty(
-                named: "COROUTINE_SUSPENDED",
-                packageFQName: intrinsicsPkg,
-                returnType: types.anyType,
-                externalLinkName: "kk_coroutine_suspended",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-    }
-}
-
-extension DataFlowSemaPhase {
     func registerSyntheticDurationStubs(
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        let kotlinTimePkg = ensureDurationPackageHierarchy(
-            symbols: symbols,
-            interner: interner
+        // Intern both names before the first indexed lookup, as before.
+        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
+            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
         )
 
         let durationSymbol = ensureClassSymbol(
@@ -532,29 +599,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureDurationPackageHierarchy(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let kotlinName = interner.intern("kotlin")
-        let timeName = interner.intern("time")
-        let kotlinFQ: [InternedString] = [kotlinName]
-        if symbols.lookup(fqName: kotlinFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: kotlinName, fqName: kotlinFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        let kotlinTimeFQ: [InternedString] = [kotlinName, timeName]
-        if symbols.lookup(fqName: kotlinTimeFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: timeName, fqName: kotlinTimeFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        return kotlinTimeFQ
     }
 }
 
@@ -703,7 +747,7 @@ extension DataFlowSemaPhase {
             interner.intern("collections"),
             interner.intern("Iterator"),
         ]
-        guard let iteratorSymbol = symbols.lookup(fqName: iteratorFQName) else {
+        guard let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols) else {
             return types.anyType
         }
         return types.make(.classType(ClassType(
@@ -888,6 +932,25 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    /// String's non-null plus is a language member on the compiler's
+    /// structural String type, not the nullable kotlin.text extension.
+    func registerSyntheticStringOperators(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let owner = types.stringClassSymbol,
+              let declaration = symbols.symbol(owner)
+        else { return }
+        registerSyntheticFunctionStub(
+            named: "plus", ownerFQName: declaration.fqName, parentSymbol: owner,
+            receiverType: types.stringType,
+            parameters: [("other", types.nullableAnyType, false, false)],
+            returnType: types.stringType, externalLinkName: "__kk_string_plus",
+            flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+            matchReturnType: true,
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     func registerBootstrapStringComparison(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
@@ -926,9 +989,31 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
+    /// Use the ordinary interface-header owner namespace on a binder
+    /// collision, while preserving the historical bare spelling otherwise.
+    /// Call only when the interface has no registered nominal binder.
+    func defineSyntheticInterfaceTypeParameter(
+        named name: String,
+        owner: SymbolID,
+        ownerFQName: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> SymbolID {
+        let parameterName = interner.intern(name)
+        let legacyFQName = ownerFQName + [parameterName]
+        let fqName = symbols.lookupAll(fqName: legacyFQName).isEmpty
+            ? legacyFQName
+            : ownerFQName + [interner.intern("$iface\(owner.rawValue)"), parameterName]
+        return symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: fqName,
+            declSite: nil, visibility: .private, flags: []
+        )
+    }
+
     func ensureSyntheticTypeParameterSymbol(
         named name: String,
         in ownerFQName: [InternedString],
+        flags: SymbolFlags = [],
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
@@ -944,7 +1029,7 @@ extension DataFlowSemaPhase {
             fqName: fqName,
             declSite: nil,
             visibility: .private,
-            flags: []
+            flags: flags
         )
     }
 }

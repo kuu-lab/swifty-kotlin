@@ -232,19 +232,19 @@ private fun caseBitwiseOrAccumulatorLoop() {
     }
 }
 
-private open class MemberReceiverSnapshot(val value: Int) {
+private open class ReceiverSnapshot(val value: Int) {
     fun addDirect(operand: Int): Int = value + operand
     open fun addVirtual(operand: Int): Int = value + operand
 }
 
-private class DerivedMemberReceiverSnapshot(value: Int) : MemberReceiverSnapshot(value) {
+private class DerivedReceiverSnapshot(value: Int) : ReceiverSnapshot(value) {
     override fun addVirtual(operand: Int): Int = value + operand + 100
 }
 
 private fun caseMemberReceiverSnapshot() {
-    val first = MemberReceiverSnapshot(10)
-    val second = DerivedMemberReceiverSnapshot(20)
-    var selected: MemberReceiverSnapshot = first
+    val first = ReceiverSnapshot(10)
+    val second = DerivedReceiverSnapshot(20)
+    var selected: ReceiverSnapshot = first
     val direct = selected.addDirect(if (first !== second) { selected = second; 5 } else 0)
     println("direct_receiver=$direct:${selected === second}")
 
@@ -276,27 +276,27 @@ private class Fahrenheit(initial: Double) {
         }
 }
 
-private open class CompoundAssignmentReceiverSnapshot(initial: Int) {
+private open class MutableReceiverSnapshot(initial: Int) {
     var stored = initial
     open var custom = initial
         set(value) { field = value + 1 }
 }
 
-private class DerivedCompoundAssignmentReceiverSnapshot(initial: Int) : CompoundAssignmentReceiverSnapshot(initial) {
+private class DerivedMutableReceiverSnapshot(initial: Int) : MutableReceiverSnapshot(initial) {
     override var custom = initial
         set(value) { field = value + 100 }
 }
 
 private fun caseCompoundAssignmentReceiverSnapshot() {
-    val first = CompoundAssignmentReceiverSnapshot(10)
-    val second = DerivedCompoundAssignmentReceiverSnapshot(20)
-    var selected: CompoundAssignmentReceiverSnapshot = first
+    val first = MutableReceiverSnapshot(10)
+    val second = DerivedMutableReceiverSnapshot(20)
+    var selected: MutableReceiverSnapshot = first
     selected.stored += if (first !== second) { selected = second; 5 } else 0
     println("compound_stored=${first.stored}:${second.stored}")
     selected = first
     selected.custom += if (first !== second) { selected = second; 5 } else 0
     println("compound_custom=${first.custom}:${second.custom}")
-    val stable: CompoundAssignmentReceiverSnapshot = DerivedCompoundAssignmentReceiverSnapshot(20)
+    val stable: MutableReceiverSnapshot = DerivedMutableReceiverSnapshot(20)
     stable.stored += 2
     stable.custom += 1
     println("compound_stable=${stable.stored}:${stable.custom}")
@@ -321,21 +321,10 @@ fun caseCompoundAssignmentEvaluationOrder(): String {
     return "$receiverCalls|$value|${box.events.joinToString(",")}"
 }
 
-private open class MemberAssignmentReceiverSnapshot(initial: Int) {
-    var stored = initial
-    open var custom = initial
-        set(value) { field = value + 1 }
-}
-
-private class DerivedMemberAssignmentReceiverSnapshot(initial: Int) : MemberAssignmentReceiverSnapshot(initial) {
-    override var custom = initial
-        set(value) { field = value + 100 }
-}
-
 private fun caseMemberAssignmentReceiverSnapshot() {
-    val first = MemberAssignmentReceiverSnapshot(10)
-    val second = DerivedMemberAssignmentReceiverSnapshot(20)
-    var selected: MemberAssignmentReceiverSnapshot = first
+    val first = MutableReceiverSnapshot(10)
+    val second = DerivedMutableReceiverSnapshot(20)
+    var selected: MutableReceiverSnapshot = first
     selected.stored = if (first !== second) { selected = second; 42 } else 0
     println("stored=${first.stored}:${second.stored}")
     selected = first
@@ -354,27 +343,16 @@ fun caseCustomGetterSetterRead(): String {
     return "$before|${temperature.celsius}|${temperature.value}"
 }
 
-private open class SafeAssignmentReceiverSnapshot(initial: Int) {
-    var stored = initial
-    open var custom = initial
-        set(value) { field = value + 1 }
-}
-
-private class DerivedSafeAssignmentReceiverSnapshot(initial: Int) : SafeAssignmentReceiverSnapshot(initial) {
-    override var custom = initial
-        set(value) { field = value + 100 }
-}
-
 private fun caseSafeAssignmentReceiverSnapshot(present: Boolean) {
-    val first = SafeAssignmentReceiverSnapshot(10)
-    val second = DerivedSafeAssignmentReceiverSnapshot(20)
-    var selected: SafeAssignmentReceiverSnapshot? = if (present) first else null
+    val first = MutableReceiverSnapshot(10)
+    val second = DerivedMutableReceiverSnapshot(20)
+    var selected: MutableReceiverSnapshot? = if (present) first else null
     selected?.stored = if (first !== second) { selected = second; 42 } else 0
     println("safe_stored=${first.stored}:${second.stored}:${selected === second}")
     selected = if (present) first else null
     selected?.custom = if (first !== second) { selected = second; 42 } else 0
     println("safe_custom=${first.custom}:${second.custom}:${selected === second}")
-    val stable: SafeAssignmentReceiverSnapshot? = if (present) DerivedSafeAssignmentReceiverSnapshot(20) else null
+    val stable: MutableReceiverSnapshot? = if (present) DerivedMutableReceiverSnapshot(20) else null
     stable?.stored = 7
     stable?.custom = 7
     println("safe_stable=${stable?.stored}:${stable?.custom}")
@@ -1424,19 +1402,10 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
 }
 
 
-private open class SafeMemberReceiverSnapshot(val value: Int) {
-    fun addDirect(operand: Int): Int = value + operand
-    open fun addVirtual(operand: Int): Int = value + operand
-}
-
-private class DerivedSafeMemberReceiverSnapshot(value: Int) : SafeMemberReceiverSnapshot(value) {
-    override fun addVirtual(operand: Int): Int = value + operand + 100
-}
-
 private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
-    val first = SafeMemberReceiverSnapshot(10)
-    val second = DerivedSafeMemberReceiverSnapshot(20)
-    var selected: SafeMemberReceiverSnapshot? = if (present) first else null
+    val first = ReceiverSnapshot(10)
+    val second = DerivedReceiverSnapshot(20)
+    var selected: ReceiverSnapshot? = if (present) first else null
     val direct = selected?.addDirect(if (first !== second) { selected = second; 5 } else 0)
     println("safe_direct=$direct:${selected === second}")
 

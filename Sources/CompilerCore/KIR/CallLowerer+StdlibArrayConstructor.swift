@@ -56,7 +56,6 @@ extension CallLowerer {
         let deferredInitializerIndex = plan.deferInitializer ? initializerIndex : nil
 
         let intType = sema.types.intType
-        let boolType = sema.types.booleanType
         let anyType = sema.types.anyType
         let arrayNewCallee = interner.intern("kk_array_new_checked")
         let arrayTypeID = [
@@ -122,20 +121,11 @@ extension CallLowerer {
         let addCallee = interner.intern("kk_op_add")
         let unboxIntCallee = ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner)
 
-        let indexExpr = arena.appendTemporary(type: intType)
-        let oneExpr = arena.appendExpr(.intLiteral(1), type: intType)
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: indexExpr, value: .intLiteral(0)))
-        instructions.append(.constValue(result: oneExpr, value: .intLiteral(1)))
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
-
-        let conditionLabel = driver.ctx.makeLoopLabel()
-        let exitLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.label(conditionLabel))
-
-        let conditionExpr = arena.appendTemporary(type: boolType)
-        instructions.append(.call(callee: lessThanCallee, arguments: [indexExpr, sizeExpr], result: conditionExpr, canThrow: true))
-        instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
+        let loop = beginIntCountedLoop(
+            count: sizeExpr, sema: sema, lessThanCallee: lessThanCallee,
+            arena: arena, instructions: &instructions
+        )
+        let indexExpr = loop.index
 
         var lambdaResultExpr: KIRExprID?
         var deferredResultHasDeclaredOrdinalABI = false
@@ -182,7 +172,7 @@ extension CallLowerer {
             }
         } else {
             guard let actionExpr = evaluated[initializerIndex] else { return nil }
-            lambdaResultExpr = emitArrayInitializerCall(
+            lambdaResultExpr = emitIndexedFunctionValueCall(
                 actionExpr, index: indexExpr, indexType: intType, resultType: anyType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
@@ -211,24 +201,19 @@ extension CallLowerer {
                     sema: sema, into: &instructions
                 )
             } else {
-                storedValue = lambdaResult
+                storedValue = UnsignedElementStore.convert(
+                    lambdaResult, arrayType: sema.bindings.exprTypes[exprID],
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
             let setResult = arena.appendTemporary(type: anyType)
             instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
         }
 
-        let nextIndexBoxedExpr = arena.appendTemporary(type: intType)
-        instructions.append(.call(callee: addCallee, arguments: [indexExpr, oneExpr], result: nextIndexBoxedExpr, canThrow: true))
-        let nextIndexExpr = emitNonThrowingCall(
-            callee: unboxIntCallee,
-            arg: nextIndexBoxedExpr,
-            resultType: intType,
-            arena: arena,
-            into: &instructions
+        finishIntCountedLoop(
+            loop, addCallee: addCallee, unboxIntCallee: unboxIntCallee,
+            arena: arena, instructions: &instructions
         )
-        instructions.append(.copy(from: nextIndexExpr, to: indexExpr))
-        instructions.append(.jump(conditionLabel))
-        instructions.append(.label(exitLabel))
 
         return arrayExpr
     }
@@ -296,7 +281,7 @@ extension CallLowerer {
         return result.selected ? result : nil
     }
 
-    func emitArrayInitializerCall(
+    func emitIndexedFunctionValueCall(
         _ actionExpr: KIRExprID,
         index indexExpr: KIRExprID,
         indexType: TypeID,
@@ -349,8 +334,8 @@ extension CallLowerer {
         } else {
             // A plain function-typed value (parameter, property, ...)
             // carries no KIRCallableValueInfo fast path; dispatch it
-            // through the generic runtime invoke so the initializer
-            // actually runs instead of silently leaving zero-init slots.
+            // through the generic runtime invoke so the callback
+            // actually runs.
             // kk_function_invoke's argument slot is an erased `Any`
             // value, so the raw Int index must be boxed first — an init
             // whose declared parameter is broader than Int (e.g.

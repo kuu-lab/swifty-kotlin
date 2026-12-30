@@ -65,13 +65,19 @@ printf 'fun main() {}\n' > "$tmp/excluded.kt"
 python3 - "$tmp/artifacts" <<'PY'
 import json
 from pathlib import Path
+import struct
 import sys
 root = Path(sys.argv[1])
 manifest = {"formatVersion": 2, "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20", "compilerVersion": "0.1.0",
             "target": "wasm32-unknown-wasi", "objects": [], "metadata": "metadata.bin",
+            "sourceVarargStorageABI": "array-v1",
             "inlineKIRDir": "inline-kir", "stdlibManifestHash": "mock-source-hash",
             "bundledMemberIndex": "bundled-members.bin", "precomputedSyntheticStubs": True}
+
+# The current empty v3 index has one empty string in its string table.
+metadata_bytes = b"kklib-metadata-v3\n" + struct.pack("<IIIII", 0, 1, 4, 80, 0)
+member_index_bytes = b"KKMI" + struct.pack("<II", 2, 0)
 
 def create(name, data=None, metadata=True, inline=True, index=True):
     path = root / name
@@ -79,14 +85,18 @@ def create(name, data=None, metadata=True, inline=True, index=True):
     if data is not None:
         (path / "manifest.json").write_text(json.dumps(data))
     if metadata:
-        (path / "metadata.bin").write_bytes(b"mock metadata")
+        (path / "metadata.bin").write_bytes(metadata_bytes)
     if inline:
         (path / "inline-kir").mkdir()
     if index:
-        (path / "bundled-members.bin").write_bytes(b"mock member index")
+        (path / "bundled-members.bin").write_bytes(member_index_bytes)
     return path
 
 create("valid", manifest)
+create("missing-source-abi", {k: v for k, v in manifest.items() if k != "sourceVarargStorageABI"})
+for name, marker in (("wrong-source-abi", "old"), ("null-source-abi", None),
+                     ("number-source-abi", 1)):
+    create(name, dict(manifest, sourceVarargStorageABI=marker))
 create("empty", metadata=False, inline=False, index=False)
 create("malformed").joinpath("manifest.json").write_text("{")
 create("array", [])
@@ -127,6 +137,8 @@ create("missing-metadata", manifest, metadata=False)
 create("missing-inline", manifest, inline=False)
 create("missing-index", manifest, index=False)
 create("missing-index-field", {k: v for k, v in manifest.items() if k != "bundledMemberIndex"})
+create("missing-index-no-flag", {k: v for k, v in manifest.items()
+                              if k not in {"bundledMemberIndex", "precomputedSyntheticStubs"}})
 create("object-missing", dict(manifest, objects=["legacy.o"]))
 outside = root / "outside"
 outside.mkdir()
@@ -137,14 +149,23 @@ p = create("symlink-escape", manifest, metadata=False)
 p = create("manifest-escape")
 (p / "manifest.json").symlink_to(root / "valid" / "manifest.json")
 p = create("contained-symlink", manifest, metadata=False)
-(p / "payload.bin").write_bytes(b"mock metadata")
+(p / "payload.bin").write_bytes(metadata_bytes)
 (p / "metadata.bin").symlink_to("payload.bin")
-# LibraryDiscovery explicitly supports historical formatVersion 1, missing
-# metadata field (metadata.bin fallback), optional objects/profile/index.
+# Legacy stdlib no longer admitted. Keep current default metadata path and
+# object omission coverage independently of retired format/index.
 legacy = {k: v for k, v in manifest.items()
-          if k not in {"metadata", "objects", "bundledMemberIndex", "precomputedSyntheticStubs"}}
+          if k not in {"metadata", "objects", "bundledMemberIndex", "precomputedSyntheticStubs",
+                       "sourceVarargStorageABI"}}
 create("legacy", dict(legacy, formatVersion=1, kotlinLanguageVersion="2.3.10"), index=False)
+create("current-defaults", {k: v for k, v in manifest.items() if k not in {"metadata", "objects"}})
 create("minimal", dict(manifest, stdlibProfile="minimal"))
+create("legacy-text-metadata", manifest).joinpath("metadata.bin").write_text("symbols=0")
+create("truncated-compact-metadata", manifest).joinpath("metadata.bin").write_bytes(b"kklib-metadata-v3\n")
+create("truncated-compact-table", manifest).joinpath("metadata.bin").write_bytes(
+    b"kklib-metadata-v3\n" + struct.pack("<IIIII", 1, 1, 4, 80, 0))
+create("legacy-member-index", manifest).joinpath("bundled-members.bin").write_bytes(b"KKMI" + struct.pack("<II", 1, 0))
+create("truncated-member-index", manifest).joinpath("bundled-members.bin").write_bytes(b"KKMI" + struct.pack("<II", 2, 1))
+create("trailing-member-index", manifest).joinpath("bundled-members.bin").write_bytes(member_index_bytes + b"\0")
 PY
 export VALID_ARTIFACT="$tmp/artifacts/valid"
 
@@ -159,7 +180,7 @@ run_check() {
         exit 1
     fi
 }
-for name in empty malformed array wrong-target wrong-kind bad-format missing-module missing-hash missing-metadata missing-inline missing-index missing-index-field object-missing escape symlink-escape manifest-escape; do
+for name in empty malformed array wrong-target wrong-kind bad-format missing-module missing-hash missing-metadata missing-inline missing-index missing-index-field missing-index-no-flag legacy object-missing escape symlink-escape manifest-escape; do
     run_check 1 'Invalid WASM stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
     [[ ! -s "$TRACE" ]]
     printf 'PASS rejected %s before provisioning or compile\n' "$name"
@@ -191,7 +212,22 @@ run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/coroutines.kt" D
 run_check 1 'Invalid WASM stdlib artifact' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/empty"
 [[ ! -s "$TRACE" ]]
 printf 'PASS invalid explicit artifact prevents coroutine dependency fetch\n'
-for name in valid legacy minimal contained-symlink unique-escaped-target standard-numbers; do
+for name in legacy-text-metadata truncated-compact-metadata truncated-compact-table; do
+    run_check 1 'malformed or obsolete compact metadata' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+for name in legacy-member-index truncated-member-index trailing-member-index; do
+    run_check 1 'malformed or obsolete bundled member index' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+for name in missing-source-abi wrong-source-abi null-source-abi number-source-abi; do
+    run_check 1 'unsupported sourceVarargStorageABI; rebuild stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+for name in valid current-defaults minimal contained-symlink unique-escaped-target standard-numbers; do
     run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
     [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
     printf 'PASS accepted %s\n' "$name"
@@ -209,6 +245,9 @@ printf 'PASS duplicate generated manifest stops before candidate and stock compi
 run_check 1 'non-standard JSON constant in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/nonstandard-positive"
 [[ "$(cat "$TRACE")" == producer ]]
 printf 'PASS non-standard generated manifest stops before candidate and stock compile\n'
+run_check 1 'unsupported sourceVarargStorageABI; rebuild stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/missing-source-abi"
+[[ "$(cat "$TRACE")" == producer ]]
+printf 'PASS obsolete generated artifact stops before candidate and stock compile\n'
 run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1
 [[ "$(cat "$TRACE")" == $'producer\nstock\nreference-run\ncandidate\ncandidate-run' ]]
 printf 'PASS validated generated artifact runs ordinary parity\n'

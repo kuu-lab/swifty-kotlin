@@ -89,12 +89,18 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
-                    let pairType = sema.types.make(.classType(ClassType(
-                        classSymbol: pairSymbol,
-                        args: [.invariant(collectionElementType), .invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
+                // The actual zero-argument overload declares the nested Pair
+                // result. Do not synthesize it from short-name symbol lookup
+                // when ordinary generic receiver inference can select it.
+                if hasDeclaredZipOverload(pairOverload: true, allowInheritedIterableReceiver: true) {
+                    didReturnNil = true
+                    return nil
+                }
+                if let pairType = checker.makeCanonicalPairType(
+                    symbols: sema.symbols, types: sema.types,
+                    pairFQName: [knownNames.kotlin, knownNames.pair],
+                    firstType: collectionElementType, secondType: collectionElementType
+                ) {
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,
@@ -138,7 +144,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipTransformOverload(allowInheritedIterableReceiver: true) {
+                    if (explicitTypeArgs.count > 2
+                        && (receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver))
+                        || hasDeclaredZipOverload(allowInheritedIterableReceiver: true)
+                    {
                         didReturnNil = true
                         return nil
                     }
@@ -170,7 +179,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if explicitTypeArgs.isEmpty,
                    (requiresDeclaredValueApplicability || requiresDeclaredZipFactoryApplicability(actualArgumentType)),
-                   hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
+                   hasDeclaredZipOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
                     return nil
@@ -255,6 +264,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 1 else {
+                // List and Sequence require an actual applicable declaration
+                // for calls that do not have the standard selector shape.
+                if receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver {
+                    didReturnNil = true
+                    return nil
+                }
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
@@ -262,6 +277,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = iterableSumOfType
                 break
             }
+            if didReturnNil { return nil }
             let isListSumOf = receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
             let isSequenceSumOf = isSequenceReceiver
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
@@ -272,6 +288,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+            if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
             let selectorType = (isListSumOf || isSequenceSumOf)
                 ? inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
                 : sema.types.intType
@@ -421,7 +438,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return signature.returnType == actualArgumentType
     }
 
-    private func hasDeclaredZipTransformOverload(
+    private func hasDeclaredZipOverload(
+        pairOverload: Bool = false,
         allowNominalSet: Bool = false,
         allowInheritedIterableReceiver: Bool = false
     ) -> Bool {
@@ -448,11 +466,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.typeParameterSymbols.count == 2,
-                  signature.parameterTypes.count == 1,
-                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+                  signature.typeParameterSymbols.count == (pairOverload ? 1 : 2),
+                  signature.parameterTypes.count == (pairOverload ? 0 : 1)
             else { return false }
-            guard transform.params.count == 2 else { return false }
+            if pairOverload {
+                guard let declaredReceiver = signature.receiverType else { return false }
+                let expectedReceiver = isNominalSequence
+                    ? sequenceFQName
+                    : knownNames.kotlinCollectionsIterableFQName
+                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == expectedReceiver
+            }
+            guard case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0]),
+                  transform.params.count == 2
+            else { return false }
             if isNominalCollection || isNominalMutableCollectionFamily
                 || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet)
             {

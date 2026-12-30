@@ -216,30 +216,25 @@ extension ObjectLiteralAccessorCallTests {
     }
 }
 
-@Suite
-struct ObjectLiteralGetterOnlyPropertyTests {
-    private func objectLiteralProperties(_ source: String) throws -> [(name: String, decl: PropertyDecl)] {
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runFrontend(ctx)
-        let ast = try #require(ctx.ast)
-        var result: [(String, PropertyDecl)] = []
-        for expr in ast.arena.exprs {
-            guard case let .objectLiteral(_, declID, _) = expr,
-                  let declID,
-                  case let .objectDecl(objectDecl)? = ast.arena.decl(declID)
-            else { continue }
-            for propID in objectDecl.memberProperties {
-                if case let .propertyDecl(prop)? = ast.arena.decl(propID) {
-                    result.append((ctx.interner.resolve(prop.name), prop))
-                }
+private func objectLiteralProperties(_ source: String) throws -> [(name: String, decl: PropertyDecl)] {
+    let (ast, ctx) = try buildASTModule(from: source, includeStdlib: false)
+    var result: [(String, PropertyDecl)] = []
+    for expr in ast.arena.exprs {
+        guard case let .objectLiteral(_, declID, _) = expr,
+              let declID,
+              case let .objectDecl(objectDecl)? = ast.arena.decl(declID)
+        else { continue }
+        for propID in objectDecl.memberProperties {
+            if case let .propertyDecl(prop)? = ast.arena.decl(propID) {
+                result.append((ctx.interner.resolve(prop.name), prop))
             }
         }
-        return result
     }
+    return result
+}
 
+@Suite
+struct ObjectLiteralGetterOnlyPropertyTests {
     @Test func getterOnlyPropertyWithInferredTypeKeepsGetterBody() throws {
         let props = try objectLiteralProperties("""
         interface Counter { val name: String }
@@ -271,30 +266,6 @@ struct ObjectLiteralGetterOnlyPropertyTests {
 #if canImport(Testing)
 @Suite
 struct ObjectLiteralAnnotatedPropertyTests {
-    private func objectLiteralProperties(_ source: String) throws -> [(String, PropertyDecl)] {
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runFrontend(context)
-        let ast = try #require(context.ast)
-
-        return ast.arena.exprs.flatMap { expression -> [(String, PropertyDecl)] in
-            guard case let .objectLiteral(_, declID, _) = expression,
-                  let declID,
-                  case let .objectDecl(objectDecl)? = ast.arena.decl(declID)
-            else {
-                return []
-            }
-            return objectDecl.memberProperties.compactMap { propertyID in
-                guard case let .propertyDecl(property)? = ast.arena.decl(propertyID) else {
-                    return nil
-                }
-                return (context.interner.resolve(property.name), property)
-            }
-        }
-    }
-
     @Test
     func annotatedPropertiesAreRegisteredWithTheirAnnotations() throws {
         let properties = try objectLiteralProperties("""
@@ -318,12 +289,7 @@ struct ObjectLiteralAnnotatedPropertyTests {
 @Suite
 struct ObjectLiteralInitBlockTests {
     private func objectLiteralDecls(_ source: String) throws -> [ObjectDecl] {
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runFrontend(ctx)
-        let ast = try #require(ctx.ast)
+        let (ast, _) = try buildASTModule(from: source, includeStdlib: false)
         return ast.arena.exprs.compactMap { expr -> ObjectDecl? in
             guard case let .objectLiteral(_, declID, _) = expr,
                   let declID,
@@ -447,10 +413,7 @@ struct ObjectLiteralNestedInnerClassTests {
             println(o.g())
         }
         """
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

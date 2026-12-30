@@ -2,7 +2,7 @@ extension KIRLoweringDriver {
     func registerImportedEnumEnsureInitializers(sema: SemaModule, interner: StringInterner) {
         let ensureInitName = interner.intern(EnumPropertyHelperNames.ensureInitName)
 
-        for enumSymbol in sema.symbols.allSymbols() where enumSymbol.kind == .enumClass {
+        for enumSymbol in sema.symbols.symbolRecords(ofKind: .enumClass) {
             guard ctx.enumLazyInitByOwner[enumSymbol.id] == nil else { continue }
 
             let enumEnsureInit = sema.symbols.lookupAll(

@@ -289,7 +289,16 @@ private func runtimeUnitHashCode() -> Int {
 }
 
 private func runtimeStoredValueHash(_ value: RuntimeValue) -> Int {
-    kk_any_hashCode(value.legacyRawValue, Int(value.anyFallbackTag))
+    // Match legacyRawValue's decoding and RuntimeStringBox hash semantics
+    // without registering a fresh box on each structural hash. A nil data
+    // pointer still follows the legacy raw-zero/Any fallback path.
+    if value.tag == RuntimeValue.stringTag,
+       let data = UnsafePointer<UInt8>(bitPattern: value.payload0) {
+        return runtimeStringHashCode(runtimeStringFromFlatFields(
+            data: data, length: value.payload1, byteCount: value.payload2, hash: value.payload3
+        ))
+    }
+    return kk_any_hashCode(value.legacyRawValue, Int(value.anyFallbackTag))
 }
 
 private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMutablePointer<Int>?) -> Int {
@@ -442,6 +451,9 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
         let keyHash = Int32(truncatingIfNeeded: kk_any_hashCode(entry.key, 0))
         let valueHash = Int32(truncatingIfNeeded: kk_any_hashCode(entry.value, 0))
         return Int(keyHash ^ valueHash)
+    }
+    if let original = tryCast(pointer, to: RuntimeFunctionValueBox.self)?.forwardedOriginal, original != 0 {
+        return runtimeValueHash(original)
     }
     if let hash = runtimeCallableReferenceHashCode(value) {
         return hash
@@ -658,26 +670,38 @@ public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) 
     return kk_box_bool(equal ? 1 : 0)
 }
 
-@_cdecl("kk_any_member_to_string")
-public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+private func runtimeThrowableToStringOverride(_ raw: Int, outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer? {
     // Source-backed Throwable subclasses live in RuntimeObjectBox and keep the
     // flat String ABI in their vtable toString slot. Calling that slot through
     // the raw throwable dispatcher reads the aggregate as a handle (KUU-4545);
     // erased Any stringification must use the registered raw-string bridge.
-    if runtimeThrowableBox(from: raw) != nil,
-       let throwableMethod = runtimeThrowableVtableMethodRaw(
-           raw,
-           slot: RuntimeThrowableVtableSlot.toString
-       ) {
-        let method = unsafeBitCast(
-            throwableMethod,
-            to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        if let rendered = UnsafeMutableRawPointer(bitPattern: method(raw, nil)) {
-            return rendered
-        }
+    guard runtimeThrowableBox(from: raw) != nil,
+          let throwableMethod = runtimeThrowableVtableMethodRaw(
+              raw,
+              slot: RuntimeThrowableVtableSlot.toString
+          )
+    else {
+        return nil
     }
-    return kk_any_to_string(raw, 1)
+    let method = unsafeBitCast(
+        throwableMethod,
+        to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
+    )
+    return UnsafeMutableRawPointer(bitPattern: method(raw, outThrown))
+}
+
+@_cdecl("kk_any_member_to_string")
+public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+    runtimeThrowableToStringOverride(raw, outThrown: nil) ?? kk_any_to_string(raw, 1)
+}
+
+@_cdecl("__kk_any_member_to_string_throwing")
+public func __kk_any_member_to_string_throwing(_ raw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
+    var thrown = 0
+    let rendered = runtimeThrowableToStringOverride(raw, outThrown: &thrown)
+    outThrown?.pointee = thrown
+    if thrown != 0 { return runtimeMakeStringPointer("") }
+    return rendered ?? __kk_any_to_string_throwing(raw, 1, outThrown)
 }
 
 @_cdecl("kk_any_member_hashCode")
@@ -1158,64 +1182,38 @@ private func roundDoubleJava7(_ raw: Double) -> Int64 {
 // throw IllegalArgumentException when the receiver is NaN. Infinity / out-of-range
 // still saturate to MIN/MAX (no exception). These are therefore throwing callees
 // (outThrown appended by ABILoweringPass — they must NOT be in nonThrowingCallees).
-@_cdecl("__kk_float_roundToInt")
-public func __kk_float_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_float(value)
+@inline(__always)
+private func runtimeRoundChecked<T: BinaryFloatingPoint>(
+    _ value: @autoclosure () -> T, _ outThrown: UnsafeMutablePointer<Int>?, _ round: (T) -> Int64
+) -> Int64 {
+    runtimeThrowingBridge(outThrown) {
+        let raw = value()
         if raw.isNaN {
             outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
             return 0
         }
-        let r = roundFloatJava7(raw)
-        if r >= Int64(Int32.max) { return Int(Int32.max) }
-        if r <= Int64(Int32.min) { return Int(Int32.min) }
-        return Int(Int32(r))
+        return round(raw)
     }
+}
+
+@_cdecl("__kk_float_roundToInt")
+public func __kk_float_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    Int(Int32(clamping: runtimeRoundChecked(kk_bits_to_float(value), outThrown, roundFloatJava7)))
 }
 
 @_cdecl("__kk_double_roundToInt")
 public func __kk_double_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_double(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundDoubleJava7(raw)
-        if r >= Int64(Int32.max) { return Int(Int32.max) }
-        if r <= Int64(Int32.min) { return Int(Int32.min) }
-        return Int(Int32(r))
-    }
+    Int(Int32(clamping: runtimeRoundChecked(kk_bits_to_double(value), outThrown, roundDoubleJava7)))
 }
 
 @_cdecl("__kk_float_roundToLong")
 public func __kk_float_roundToLong(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_float(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundFloatJava7(raw)
-        if r >= Int64.max { return Int(Int64.max) }
-        if r <= Int64.min { return Int(Int64.min) }
-        return Int(r)
-    }
+    Int(runtimeRoundChecked(kk_bits_to_float(value), outThrown, roundFloatJava7))
 }
 
 @_cdecl("__kk_double_roundToLong")
 public func __kk_double_roundToLong(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_double(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundDoubleJava7(raw)
-        if r >= Int64.max { return Int(Int64.max) }
-        if r <= Int64.min { return Int(Int64.min) }
-        return Int(r)
-    }
+    Int(runtimeRoundChecked(kk_bits_to_double(value), outThrown, roundDoubleJava7))
 }
 
 
@@ -1454,7 +1452,7 @@ public func kk_op_dmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_double_to_bits(kk_bits_to_double(lhs).truncatingRemainder(dividingBy: kk_bits_to_double(rhs)))
 }
 
-private func runtimeDoubleFloorMod(_ lhs: Double, _ rhs: Double) -> Double {
+private func runtimeFloatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> T {
     let remainder = lhs.truncatingRemainder(dividingBy: rhs)
     if remainder == 0.0 || remainder.isNaN {
         return remainder
@@ -1467,7 +1465,7 @@ private func runtimeDoubleFloorMod(_ lhs: Double, _ rhs: Double) -> Double {
 
 @_cdecl("kk_op_dfloor_mod")
 public func kk_op_dfloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
-    kk_double_to_bits(runtimeDoubleFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
+    kk_double_to_bits(runtimeFloatingFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
 }
 
 @_cdecl("kk_op_deq")
@@ -1526,20 +1524,9 @@ public func kk_op_fmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(kk_bits_to_float(lhs).truncatingRemainder(dividingBy: kk_bits_to_float(rhs)))
 }
 
-private func runtimeFloatFloorMod(_ lhs: Float, _ rhs: Float) -> Float {
-    let remainder = lhs.truncatingRemainder(dividingBy: rhs)
-    if remainder == 0.0 || remainder.isNaN {
-        return remainder
-    }
-    if (remainder < 0.0 && rhs > 0.0) || (remainder > 0.0 && rhs < 0.0) {
-        return remainder + rhs
-    }
-    return remainder
-}
-
 @_cdecl("kk_op_ffloor_mod")
 public func kk_op_ffloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
-    kk_float_to_bits(runtimeFloatFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
+    kk_float_to_bits(runtimeFloatingFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
 }
 
 @_cdecl("kk_op_feq")
@@ -1651,11 +1638,20 @@ public func kk_op_uge(_ lhs: Int, _ rhs: Int) -> Int {
 }
 
 
-private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    if rhs == 0 {
-        outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-        return 0
+@inline(__always)
+private func runtimeDividing(
+    by rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?, _ body: () -> Int
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        if rhs == 0 {
+            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
+            return 0
+        }
+        return body()
     }
+}
+
+private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int) -> Int {
     if lhs == Int.min && rhs == -1 { return lhs }
     let quotient = lhs / rhs
     let remainder = lhs % rhs
@@ -1667,25 +1663,21 @@ private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutableP
 
 @_cdecl("kk_op_floor_div")
 public func kk_op_floor_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorDiv(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorDiv(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_lfloor_div")
 public func kk_op_lfloor_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorDiv(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorDiv(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_div")
 public func kk_op_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         if lhs == Int.min && rhs == -1 { return Int.min }
         return lhs / rhs
     }
@@ -1693,11 +1685,7 @@ public func kk_op_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<
 
 @_cdecl("kk_op_mod")
 public func kk_op_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         if lhs == Int.min && rhs == -1 { return 0 }
         return lhs % rhs
     }
@@ -1713,31 +1701,19 @@ public func kk_op_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<
 // zero-divisor must still throw ArithmeticException via outThrown.
 @_cdecl("kk_op_udiv")
 public func kk_op_udiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         return Int(bitPattern: UInt(bitPattern: lhs) / UInt(bitPattern: rhs))
     }
 }
 
 @_cdecl("kk_op_urem")
 public func kk_op_urem(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         return Int(bitPattern: UInt(bitPattern: lhs) % UInt(bitPattern: rhs))
     }
 }
 
-private func runtimeFloorMod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    if rhs == 0 {
-        outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-        return 0
-    }
+private func runtimeFloorMod(_ lhs: Int, _ rhs: Int) -> Int {
     if lhs == Int.min && rhs == -1 { return 0 }
     let remainder = lhs % rhs
     if remainder != 0 && ((lhs < 0) != (rhs < 0)) {
@@ -1748,15 +1724,15 @@ private func runtimeFloorMod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutableP
 
 @_cdecl("kk_op_floor_mod")
 public func kk_op_floor_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorMod(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorMod(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_lfloor_mod")
 public func kk_op_lfloor_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorMod(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorMod(lhs, rhs)
     }
 }
 

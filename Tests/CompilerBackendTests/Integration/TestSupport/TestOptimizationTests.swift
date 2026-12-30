@@ -46,7 +46,7 @@ struct TestOptimizationTests {
         func options(emit: EmitMode, explicit: OptimizationLevel? = nil) -> CompilerOptions {
             makeTestOptions(
                 moduleName: "TestOptimizationTests", inputs: [], outputPath: "unused",
-                emit: emit, allowDefaultStdlibLibrary: false, optLevel: explicit
+                emit: emit, optLevel: explicit
             )
         }
 

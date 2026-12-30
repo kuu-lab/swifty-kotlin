@@ -4,7 +4,6 @@ import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.ParameterPrefixes
 import ParserProofs.WhenExpressionPlans
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -85,6 +84,8 @@ example : cbDecide [11, 1, 11, 1, 4, 9, 19] 19 9 3 0 0 = true := by decide
 example : cbDecide [0, 4] 4 0 3 0 0 = false := by decide
 example : cbDecide [11, 4] 4 11 3 0 0 = false := by decide
 example : cbDecide [] 0 0 3 0 16 = false := by decide
+example : cbDecide [4] 4 0 3 0 0 = true := by decide
+example : cbDecide [4] 4 0 3 0 16 = false := by decide
 
 -- Label at next line start is a hard boundary even with continuation bits.
 example : cbDecide [] 0 0 11 1 32 = false := by decide

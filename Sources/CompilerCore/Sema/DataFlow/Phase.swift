@@ -103,6 +103,15 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         sema.resolveDemandedImportedInlineBodies =
             importDeferredWork.lazyLoaderState?.resolveDemandedInlineBodies
+        if !capturesImportedStdlibSnapshot {
+            sema.finishImportedSourceVTableCompatibility = { [weak symbols, weak types, diagnostics = ctx.diagnostics, interner = ctx.interner] in
+                guard let symbols, let types else { return }
+                self.finishImportedSourceVTableCompatibility(
+                    importDeferredWork, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
+                )
+            }
+        }
         if capturesImportedStdlibSnapshot {
             symbols.materializeAllIndexedLibraryState()
             // The snapshot serialises descriptors only; pending bindings are
@@ -208,8 +217,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
-                    projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
-                    isJVMTarget: ctx.options.emit.isJVM
+                    projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
+                    jvmImports: ctx.options.emit.isJVM ? ctx.jvmSemaImports : nil,
+                    isJVMTarget: ctx.options.emit.isJVM,
+                    isWasmTarget: ctx.options.target.isWasm
                 )
                 if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
                    !ctx.sourceManager.fileIDs().contains(where: {
@@ -225,8 +236,13 @@ final class DataFlowSemaPhase: CompilerPhase {
         // generated stdlib artifact supplies the rest of the synthetic surface.
         let kotlinPkg = [ctx.interner.intern("kotlin")]
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticStringOperators(symbols: symbols, types: types, interner: ctx.interner)
         registerSyntheticCharArithmetic(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticArithmeticOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerBootstrapDeprecatedNarrowCharConversions(
+            symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg,
+            sourceIndex: sourceBundledIndex
+        )
         registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
@@ -313,10 +329,14 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
-            symbols: symbols, types: types, interner: ctx.interner
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
+        registerCInteropPtrCompatibilityReplacements(sema: sema, sourceManager: ctx.sourceManager, interner: ctx.interner)
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
+        )
+        registerMissingCInteropLongToPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
@@ -329,12 +349,36 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropArrayCValuesFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        if !ctx.options.emit.isJVM {
+            registerMissingStringByteInputStreamFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
+        registerMissingWriterBufferedFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingCInteropWideStringFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
         registerMissingCInteropNativeNullPointerFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
         registerMissingCInteropDeferFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        if !ctx.options.emit.isJVM {
+            registerReaderReadTextFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
@@ -346,6 +390,12 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
+        if !ctx.options.emit.isJVM {
+            registerByteArrayInputStreamFallbacks(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
         ).first { symbols.symbol($0)?.kind == .interface }
@@ -367,6 +417,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("runValidationPasses", timer: ctx.phaseTimer) {
             runValidationPasses(ast: ast, symbols: symbols, bindings: bindings, types: types, ctx: ctx, sema: sema)
         }
+        sema.finishImportedSourceVTableCompatibility?()
+        sema.finishImportedSourceVTableCompatibility = nil
         if ctx.options.emit.isJVM {
             registerJvmSerializableSupertypes(
                 symbols: symbols,
@@ -666,10 +718,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 interner: ctx.interner, into: &predeclared
             )
         }
-        if let imports = ctx.jvmImports {
+        if let imports = ctx.jvmSemaImports {
             for (declaration, symbol) in predeclared {
                 guard let file = ast.arena.decl(declaration)?.range.start.file,
-                      let info = imports.sourceClasses[file], info.flags & 1 == 0,
+                      imports.isPackagePrivateImportedClass(file: file),
                       let package = symbols.jvmFilePackages[file] else { continue }
                 symbols.setJVMPackageAccess(package, for: symbol)
             }
@@ -734,7 +786,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         canonicalizeDeclarationAnnotations(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
-        sema.jvmClasspathStubFiles = Set(ctx.jvmImports?.sourceClasses.keys.map { $0 } ?? [])
+        sema.jvmClasspathStubFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
         withSubPhaseTiming("compilerPluginTransforms", timer: ctx.phaseTimer) {
             runCompilerPluginTransforms(
                 ast: ast, symbols: symbols, types: types, bindings: bindings,
@@ -772,11 +824,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 interner: ctx.interner
             )
         }
-        // KSP-944: MutableList's source declaration owns its official
-        // List/MutableCollection edges, while the retained compiler shell
-        // still supplies the MutableIterable residual compatibility edge.
-        withSubPhaseTiming("patchSourceBackedMutableListSupertypes", timer: ctx.phaseTimer) {
-            patchSourceBackedMutableListSupertypes(
+        // Source MutableList inherits MutableIterable through MutableCollection.
+        // Retain the direct compatibility edge only for legacy imported metadata.
+        withSubPhaseTiming("patchImportedMutableListSupertypes", timer: ctx.phaseTimer) {
+            patchImportedMutableListSupertypes(
                 symbols: symbols,
                 types: types,
                 interner: ctx.interner
@@ -823,21 +874,21 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         if ctx.options.emit.isJVM {
             registerJVMFileMembers(symbols: symbols, types: types, interner: ctx.interner)
-            do { try ctx.jvmImports?.bind(in: ctx, sema: sema) }
+            do { try ctx.jvmSemaImports?.bind(in: ctx, sema: sema) }
             catch { ctx.diagnostics.error("KSWIFTK-JVM-0003", "Cannot bind JVM classpath: \(error)", range: nil) }
         }
         withSubPhaseTiming("validateAbstractOverrides", timer: ctx.phaseTimer) {
             validateAbstractOverrides(
                 ast: ast, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         withSubPhaseTiming("validateDiamondOverrides", timer: ctx.phaseTimer) {
             validateDiamondOverrides(
                 ast: ast, symbols: symbols, bindings: bindings,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         // Expect/actual links must exist before override validation: the
@@ -865,7 +916,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 ast: ast, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
                 compilationModuleName: ctx.options.moduleName,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         withSubPhaseTiming("validateAnnotationTargets", timer: ctx.phaseTimer) {
@@ -960,11 +1011,14 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("synthesizeNominalLayouts", timer: ctx.phaseTimer) {
             synthesizeNominalLayouts(
                 symbols: symbols, types: types,
-                interner: ctx.interner, diagnostics: ctx.diagnostics
+                interner: ctx.interner, diagnostics: ctx.diagnostics,
+                bundledSourceFileIDs: Set(ctx.sourceManager.fileIDs().filter {
+                    ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+                }.map(\.rawValue))
             )
         }
         withSubPhaseTiming("attachCompilerMetadataAnnotations", timer: ctx.phaseTimer) {
-            let importedJVMFiles = ctx.jvmImports.map { Set($0.sourceClasses.keys) } ?? []
+            let importedJVMFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
             attachCompilerMetadataAnnotations(
                 symbols: symbols,
                 types: types,

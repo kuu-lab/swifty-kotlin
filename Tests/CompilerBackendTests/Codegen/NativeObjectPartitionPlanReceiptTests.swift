@@ -105,11 +105,12 @@ struct NativeObjectPartitionPlanReceiptTests {
                     try runToLowering(ctx)
                     try CodegenPhase().run(ctx)
                     let root = URL(fileURLWithPath: output + ".kklib")
-                    let all = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]))
+                    let all = try #require(FileManager.default.enumerator(atPath: root.path))
                     var files: [String: Data] = [:]
-                    for case let file as URL in all {
+                    for case let path as String in all {
+                        let file = root.appendingPathComponent(path)
                         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
-                        files[String(file.path.dropFirst(root.path.count + 1))] = try Data(contentsOf: file)
+                        files[path] = try Data(contentsOf: file)
                     }
                     #expect(files.keys.filter { $0.hasPrefix("objects/") }.count > 3)
                     #expect(files.keys.filter { $0.hasPrefix("inline-kir/") }.count == 2)

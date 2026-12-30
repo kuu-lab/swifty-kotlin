@@ -1,0 +1,18 @@
+//@ file PrimitiveArrayInitConstructors Boolean Byte Char Double Float Long Short
+//@ header
+package kotlin
+
+//@ body
+public inline fun {{T}}Array(size: Int, init: (Int) -> {{T}}): {{T}}Array {
+    val result = {{T}}Array(size)
+    var index = 0
+    while (index < size) {
+        result[index] = init(index)
+//@ only Long
+        index += 1
+//@ else
+        index++
+//@ end
+    }
+    return result
+}

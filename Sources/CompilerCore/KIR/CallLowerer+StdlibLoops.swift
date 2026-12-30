@@ -1,5 +1,52 @@
+// Shared control-flow shell; caller-specific evaluation stays at the call site.
+struct IntCountedLoop {
+    let index, one: KIRExprID
+    let conditionLabel, exitLabel, continueLabel: Int32
+    let indexType: TypeID
+}
 
 extension CallLowerer {
+    func beginIntCountedLoop(
+        count: KIRExprID, sema: SemaModule, lessThanCallee: InternedString,
+        needsContinueLabel: Bool = false, arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> IntCountedLoop {
+        let intType = sema.types.intType
+        let boolType = sema.types.booleanType
+        let index = arena.appendTemporary(type: intType)
+        let one = arena.appendExpr(.intLiteral(1), type: intType)
+        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
+        instructions.append(.constValue(result: index, value: .intLiteral(0)))
+        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+
+        let condition = driver.ctx.makeLoopLabel()
+        let exit = driver.ctx.makeLoopLabel()
+        // Only repeat consumes a third label ID.
+        let continueLabel = needsContinueLabel ? driver.ctx.makeLoopLabel() : condition
+        instructions.append(.label(condition))
+        let comparison = arena.appendTemporary(type: boolType)
+        instructions.append(.call(callee: lessThanCallee, arguments: [index, count], result: comparison, canThrow: true))
+        instructions.append(.jumpIfEqual(lhs: comparison, rhs: falseExpr, target: exit))
+        return IntCountedLoop(index: index, one: one, conditionLabel: condition, exitLabel: exit, continueLabel: continueLabel, indexType: intType)
+    }
+
+    func finishIntCountedLoop(
+        _ loop: IntCountedLoop, addCallee: InternedString, unboxIntCallee: InternedString,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) {
+        let nextIndexBoxedExpr = arena.appendTemporary(type: loop.indexType)
+        instructions.append(.call(callee: addCallee, arguments: [loop.index, loop.one], result: nextIndexBoxedExpr, canThrow: true))
+        let nextIndexExpr = emitNonThrowingCall(
+            callee: unboxIntCallee,
+            arg: nextIndexBoxedExpr,
+            resultType: loop.indexType, arena: arena, into: &instructions
+        )
+        instructions.append(.copy(from: nextIndexExpr, to: loop.index))
+        instructions.append(.jump(loop.conditionLabel))
+        instructions.append(.label(loop.exitLabel))
+    }
+
     func lowerRepeatCallExpr(
         _ exprID: ExprID,
         args sourceArgs: [CallArgument],
@@ -32,7 +79,6 @@ extension CallLowerer {
         }
 
         let intType = sema.types.intType
-        let boolType = sema.types.booleanType
         let unitType = sema.types.unitType
         let lessThanCallee = interner.intern("kk_op_lt")
         let addCallee = interner.intern("kk_op_add")
@@ -80,21 +126,13 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
-        let indexExpr = arena.appendTemporary(type: intType)
-        let oneExpr = arena.appendExpr(.intLiteral(1), type: intType)
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: indexExpr, value: .intLiteral(0)))
-        instructions.append(.constValue(result: oneExpr, value: .intLiteral(1)))
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
-
-        let conditionLabel = driver.ctx.makeLoopLabel()
-        let exitLabel = driver.ctx.makeLoopLabel()
-        let continueLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.label(conditionLabel))
-
-        let conditionExpr = arena.appendTemporary(type: boolType)
-        instructions.append(.call(callee: lessThanCallee, arguments: [indexExpr, countExpr], result: conditionExpr, canThrow: true))
-        instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
+        let loop = beginIntCountedLoop(
+            count: countExpr, sema: sema, lessThanCallee: lessThanCallee,
+            needsContinueLabel: true, arena: arena, instructions: &instructions
+        )
+        let indexExpr = loop.index
+        let continueLabel = loop.continueLabel
+        let exitLabel = loop.exitLabel
 
         if let actionExprNode,
            case let .lambdaLiteral(_, bodyExpr, lambdaLabel, _) = actionExprNode
@@ -128,31 +166,17 @@ extension CallLowerer {
                 driver.ctx.clearLocalValue(for: lambdaParamSymbol)
             }
         } else if let actionExpr = evaluatedAction {
-            if let callableInfo = driver.ctx.callableValueInfo(for: actionExpr) {
-                let actionResult = arena.appendTemporary(type: unitType)
-                instructions.append(.call(
-                    symbol: callableInfo.symbol,
-                    callee: callableInfo.callee,
-                    arguments: callableInfo.captureArguments + [indexExpr],
-                    result: actionResult,
-                    canThrow: false
-                ))
-            }
+            _ = emitIndexedFunctionValueCall(
+                actionExpr, index: indexExpr, indexType: intType, resultType: unitType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         instructions.append(.label(continueLabel))
-        let nextIndexBoxedExpr = arena.appendTemporary(type: intType)
-        instructions.append(.call(callee: addCallee, arguments: [indexExpr, oneExpr], result: nextIndexBoxedExpr, canThrow: true))
-        let nextIndexExpr = emitNonThrowingCall(
-            callee: unboxIntCallee,
-            arg: nextIndexBoxedExpr,
-            resultType: intType,
-            arena: arena,
-            into: &instructions
+        finishIntCountedLoop(
+            loop, addCallee: addCallee, unboxIntCallee: unboxIntCallee,
+            arena: arena, instructions: &instructions
         )
-        instructions.append(.copy(from: nextIndexExpr, to: indexExpr))
-        instructions.append(.jump(conditionLabel))
-        instructions.append(.label(exitLabel))
 
         return emitConstant(.unit, type: unitType, arena: arena, into: &instructions)
     }
