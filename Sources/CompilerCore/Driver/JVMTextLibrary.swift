@@ -196,12 +196,12 @@ extension JVMProgramBuilder {
                 && name == "contentToString" && receiver != nil && receiver?.unsignedName == nil
         }
 
-        func visit(_ ids: [DeclID], catalog: JVMStdlibCatalog.Declaration? = nil) throws {
+        func visit(_ ids: [DeclID], catalog: JVMTextLibrarySourceBinding? = nil) throws {
             for id in ids {
                 switch ast.arena.decl(id) {
                 case let .funDecl(f):
                     guard let catalog, let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    if f.isInline, catalog.excludeFromStdlibBuild, catalog.legacyInlineBodyOnly == true {
+                    if f.isInline, catalog.inlineBodyOnly {
                         inlineDeclarations[symbol] = f
                         continue
                     }
@@ -542,7 +542,7 @@ extension JVMProgramBuilder {
                     || catalog.legacyTextLibraryBinding == .regex
                 let hasLegacyFunctions = catalog.runtimeFacade == nil
                     && (catalog.legacyFunctionFacade != nil
-                        || (catalog.excludeFromStdlibBuild && catalog.legacyInlineBodyOnly == true))
+                        || catalog.inlineBodyOnly)
                 if hasLegacyMembers || hasLegacyFunctions {
                     let declarations = catalogDeclarations.filter { id in
                         switch ast.arena.decl(id) {
