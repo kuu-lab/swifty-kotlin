@@ -529,7 +529,9 @@ private let runtimeExceptionHandlerKeyRaw = runtimeRegisterObject(RuntimeExcepti
 
 @_cdecl("kk_exception_handler_key")
 public func kk_exception_handler_key() -> Int {
-    runtimeExceptionHandlerKeyRaw
+    runtimeTypedCoroutineContextKey(
+        runtimeExceptionHandlerKeyRaw, fqName: "kotlinx.coroutines.CoroutineExceptionHandler.Key"
+    )
 }
 
 func runtimeMergedContextExtras(
