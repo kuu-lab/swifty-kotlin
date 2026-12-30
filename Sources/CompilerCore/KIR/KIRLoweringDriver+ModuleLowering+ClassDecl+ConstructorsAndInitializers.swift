@@ -1783,8 +1783,16 @@ extension KIRLoweringDriver {
                     result: kpropResult,
                     canThrow: false
                 ))
+                // A generic runtime property's declaration-level reflection
+                // cannot recover an instantiated pointee from an erased handle.
+                // Keep its metadata and canonical identity; use the existing
+                // no-invocation bridge (which throws UnsupportedOperationException).
+                let typedIdentity = lambdaLowerer.typedPropertyReferenceIdentity(
+                    property: childID, sema: sema, interner: interner
+                )
                 let propertyReferenceAccessor = lambdaLowerer.ensurePropertyReferenceAccessor(
                     targetSymbol: childID,
+                    emitGetter: typedIdentity == nil,
                     ast: ast,
                     sema: sema,
                     arena: arena,
@@ -1840,6 +1848,7 @@ extension KIRLoweringDriver {
                         receiverCount: 1,
                         contextParameterCount: getterContextParameterTypes.count,
                         unboundMemberFunction: true,
+                        includeInvocation: typedIdentity == nil,
                         ast: ast,
                         sema: sema,
                         arena: arena,
@@ -1882,7 +1891,10 @@ extension KIRLoweringDriver {
                     )
                 }
                 if let accessor = propertyReferenceAccessor {
-                    let getterExpr = emitConstant(.symbolRef(accessor.getterSymbol), type: intType, arena: arena, into: &body)
+                    let getterExpr = emitConstant(
+                        typedIdentity.map(KIRExprKind.intLiteral) ?? .symbolRef(accessor.getterSymbol),
+                        type: intType, arena: arena, into: &body
+                    )
                     let propertyKindExpr = emitConstant(.intLiteral(1), type: intType, arena: arena, into: &body)
                     let noFlagsExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
                     body.append(.call(

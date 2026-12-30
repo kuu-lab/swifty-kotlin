@@ -1087,6 +1087,20 @@ extension CallLowerer {
             loweredReceiverID = snapshot
         }
 
+        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
+            chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
+        )
+        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
+        {
+            loweredReceiverID = freezeEvaluationOrderOperand(
+                loweredReceiverID, arena: arena, instructions: &instructions.instructions
+            )
+        }
+
+        var lastBootstrapMutatingArgumentIndex: Int?
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -1102,6 +1116,15 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
+            if bootstrapWindowedPlan != nil,
+               needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+               laterArgumentMayMutateState(
+                   after: argumentIndex, args: args, ast: ast,
+                   lastMutatingArgumentIndex: &lastBootstrapMutatingArgumentIndex
+               )
+            {
+                return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions.instructions)
+            }
             // Arguments are consumed after all source argument evaluations.
             // A later assignment must not change an earlier primitive value.
             guard argumentIndex + 1 < args.count,
@@ -1132,6 +1155,17 @@ extension CallLowerer {
             let snapshot = arena.appendTemporary(type: arena.exprType(raw))
             instructions.append(.copy(from: raw, to: snapshot))
             return snapshot
+        }
+        if let bootstrapWindowedPlan,
+           let lowered = lowerLegacyListWindowChunkCall(
+               receiverExpr: receiverExpr, calleeNameStr: calleeStr, args: args, ast: ast,
+               sema: sema, arena: arena, interner: interner, chosenCallee: chosen,
+               loweredReceiverID: loweredReceiverID, normalizedArgIDs: loweredArgIDs,
+               parameterMapping: [:], bootstrapWindowedPlan: bootstrapWindowedPlan,
+               result: memberResult, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(lowered, copyIfSame: false, emit: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,

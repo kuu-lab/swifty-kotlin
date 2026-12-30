@@ -11,6 +11,17 @@ public indirect enum JVMKotlinType {
     case parameter(Int, nullable: Bool, definitelyNotNull: Bool)
     case flexible(JVMKotlinType, JVMKotlinType)
     case function([JVMKotlinType], JVMKotlinType, receiver: JVMKotlinType?, nullable: Bool, isSuspend: Bool = false, context: [JVMKotlinType] = [], isComposable: Bool = false)
+
+    /// The physical callback carrier is determined by the root type, not
+    /// by function arguments nested inside an ordinary generic nominal.
+    /// Flexible types are represented by the same lower bound as projection.
+    package var isRootFunctionType: Bool {
+        switch self {
+        case .function: true
+        case .flexible(let lower, _): lower.isRootFunctionType
+        case .named, .parameter: false
+        }
+    }
 }
 public struct JVMKotlinTypeArgument {
     public let type: JVMKotlinType?

@@ -100,11 +100,11 @@ struct JVMMetadataIndexedTypesTests {
         let throughInline = named(1, [inlineArgument(named(1, [indexArgument(1)]))])
         let backThroughUpper = named(1) + integer(4, 0) + integer(8, 0)
         for types in [[selfCycle], [throughInline, backThroughUpper], []] {
-            #expect(throws: JVMClassReader.Invalid.self) {
+            #expect(throws: JVMClassfileFormatError.self) {
                 try result(names: names, types: types, resultFields: integer(7, 0))
             }
         }
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try result(names: names, types: [named(1, [indexArgument(128)])], resultFields: integer(7, 0))
         }
     }
@@ -137,7 +137,7 @@ struct JVMMetadataIndexedTypesTests {
         }
         #expect(TypeShape(decoded) == .named("fixture/Box", [], false))
         let excessive = chain(65)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try result(names: names, types: excessive.entries, resultFields: excessive.root)
         }
     }
@@ -346,7 +346,7 @@ struct JVMMetadataStringsTests {
     @Test(arguments: [[0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE9, 0x9B]] as [[UInt8]])
     func rejectsInvalidLiteralUTF8EvenWithValidPredefinedIndex(_ invalid: [UInt8]) {
         let record = bytes(6, invalid) + integer(2, 8)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMKotlinClassMetadata.read(annotation([record], ["fallback"], integer(4, 0)))
         }
     }
@@ -360,7 +360,7 @@ struct JVMMetadataStringsTests {
             annotation([], ["text"], integer(4, 1)),
         ]
         for annotation in malformed {
-            #expect(throws: JVMClassReader.Invalid.self) {
+            #expect(throws: JVMClassfileFormatError.self) {
                 try JVMKotlinClassMetadata.read(annotation)
             }
         }
@@ -428,7 +428,7 @@ struct JVMMetadataWireTests {
         [0x05, 0x0A, 0x03, 0x22, 0x01, 0x80],
     ] as [[UInt8]])
     func malformedWireRetainsInvalidClassError(_ bytes: [UInt8]) {
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMKotlinClassMetadata.read(annotation(bytes))
         }
     }
