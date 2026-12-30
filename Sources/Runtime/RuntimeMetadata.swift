@@ -136,8 +136,8 @@ public struct KotlinMetadata: Codable, Equatable, Sendable {
 
 extension KmValueParameter {
     init(_ box: RuntimeKParameterBox) {
-        let resolvedName = runtimeMetadataString(from: box.nameRaw)
-        let resolvedType = runtimeMetadataString(from: box.typeRaw)
+        let resolvedName = runtimeStringFromRaw(box.nameRaw)
+        let resolvedType = runtimeStringFromRaw(box.typeRaw)
         self.init(
             name: resolvedName?.isEmpty == true ? nil : resolvedName,
             type: resolvedType?.isEmpty == true ? nil : resolvedType,
@@ -151,12 +151,12 @@ extension KmFunction {
     init(_ box: RuntimeKFunctionBox, annotations: [KmAnnotation] = []) {
         let parameters = box.parameterRaws.compactMap(runtimeKParameterBox(from:)).map(KmValueParameter.init)
         self.init(
-            name: runtimeMetadataString(from: box.nameRaw) ?? "",
-            returnType: runtimeMetadataString(from: box.returnTypeRaw),
+            name: runtimeStringFromRaw(box.nameRaw) ?? "",
+            returnType: runtimeStringFromRaw(box.returnTypeRaw),
             valueParameters: parameters,
             annotations: annotations,
             isSuspend: box.isSuspend,
-            typeSignature: runtimeMetadataString(from: box.typeStringRaw)
+            typeSignature: runtimeStringFromRaw(box.typeStringRaw)
         )
     }
 }
@@ -164,31 +164,17 @@ extension KmFunction {
 extension KmConstructor {
     init(_ box: RuntimeKConstructorBox, annotations: [KmAnnotation] = []) {
         let parameters = box.parameterNameRaws.map { raw in
-            KmValueParameter(name: runtimeMetadataString(from: raw), type: nil, isOptional: false, kind: .value)
+            KmValueParameter(name: runtimeStringFromRaw(raw), type: nil, isOptional: false, kind: .value)
         }
-        let declaringClassName: String?
-        if let kclass = runtimeKClassBox(from: box.declaringClassRaw) {
-            declaringClassName = kclass.metadata?.qualifiedName ?? runtimeMetadataString(from: box.returnTypeRaw)
-        } else {
-            declaringClassName = runtimeMetadataString(from: box.returnTypeRaw)
-        }
+        let declaringClassName = runtimeKClassBox(from: box.declaringClassRaw)?.metadata?.qualifiedName
+            ?? runtimeStringFromRaw(box.returnTypeRaw)
         self.init(
-            name: runtimeMetadataString(from: box.nameRaw) ?? "<init>",
+            name: runtimeStringFromRaw(box.nameRaw) ?? "<init>",
             valueParameters: parameters,
             annotations: annotations,
             isPrimary: box.isPrimary,
-            visibility: runtimeMetadataString(from: box.visibilityRaw),
+            visibility: runtimeStringFromRaw(box.visibilityRaw),
             declaringClassName: declaringClassName
         )
     }
 }
-
-private func runtimeMetadataString(from raw: Int) -> String? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let ptr = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return extractString(from: ptr)
-}
-
