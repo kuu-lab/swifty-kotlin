@@ -372,6 +372,24 @@ struct StdlibSurfaceSpecTests {
         )
     }
 
+    @Test func testNonSequenceSurfaceSpecsCannotOverrideCollectionReturningClassification() {
+        let interner = StringInterner()
+        let names = KnownCompilerNames(interner: interner)
+        for spec in StdlibSurfaceSpec.collectionHOFMembers where spec.ownerKind != .sequence {
+            let surfaceCollectionReturning: Bool = switch spec.returnStrategy {
+            case .destinationArgument, .list, .set, .map, .sequence, .receiver:
+                true
+            case .any, .nullableAny, .receiverElement, .nullableReceiverElement,
+                 .unit, .boolean, .int, .double:
+                false
+            }
+            let name = interner.intern(spec.memberName)
+            let collectionReturning = names.collectionReturningMembers.contains(name)
+            #expect(surfaceCollectionReturning == collectionReturning,
+                    "Conflicting collection-returning classification for \(spec.ownerKind).\(spec.memberName)")
+        }
+    }
+
     @Test func testSequenceShuffledSourceOverloadsPreserveLegacyABIContracts() throws {
         let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)

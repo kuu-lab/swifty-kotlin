@@ -1,4 +1,6 @@
 extension DataFlowSemaPhase {
+    static let sourceMapEntriesLink = "__kk_map_entries_checked"
+
     func registerSyntheticMapRuntimeResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -42,7 +44,7 @@ extension DataFlowSemaPhase {
             fqName: kotlinCollectionsPkg + [interner.intern("Collection")]
         )
 
-        let sourceEntriesLink = "__kk_map_entries_checked"
+        let sourceEntriesLink = Self.sourceMapEntriesLink
         let entriesName = interner.intern("entries")
         if !bundledIndex.containsSourceLinkedMemberProperty(
             owner: mapFQName, name: entriesName, link: sourceEntriesLink
@@ -71,7 +73,11 @@ extension DataFlowSemaPhase {
             )))
             readOnlyMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
-        if let collectionSymbol {
+        let sourceValuesLink = "__kk_map_values_checked"
+        let valuesName = interner.intern("values")
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mapFQName, name: valuesName, link: sourceValuesLink
+        ), let collectionSymbol {
             let valuesType = types.make(.classType(ClassType(
                 classSymbol: collectionSymbol,
                 args: [.out(valueType)],
@@ -182,7 +188,9 @@ extension DataFlowSemaPhase {
             )))
             mutableMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
-        if let mutableCollectionSymbol = symbols.lookup(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mutableMapFQName, name: valuesName, link: sourceValuesLink
+        ), let mutableCollectionSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableCollection")]
         ) {
             let valuesType = types.make(.classType(ClassType(

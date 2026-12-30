@@ -48,6 +48,15 @@ private let runtimeObjectsThrowingEqualityOverride: @convention(c) (
     return 0
 }
 
+private let runtimeListCountingThrowingEqualityOverride: @convention(c) (
+    Int, Int, UnsafeMutablePointer<Int>?
+) -> Int = { lhs, _, outThrown in
+    _ = kk_array_set(lhs, 1, kk_array_get(lhs, 1, nil) + 1, nil)
+    outThrown?.pointee = kk_array_get(lhs, 0, nil)
+    // The channel, not the callback result, determines failure.
+    return 1
+}
+
 private let runtimeAnyEntryValueGetter: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
@@ -191,6 +200,52 @@ struct RuntimeAnyEqualityTests {
         #expect(thrown == 0)
         #expect(__kk_structural_eq_throwing(7, 7, &thrown) == kk_structural_eq(7, 7))
         #expect(thrown == 0)
+    }
+
+    @Test
+    func testCheckedListEqualityStopsAtFirstElementFailureAndPreservesIdentityRules() {
+        let failure = kk_illegal_state_exception_new()
+        func throwingObject(_ classID: Int) -> Int {
+            let object = kk_object_new(2, classID)
+            _ = kk_array_set(object, 0, failure, nil)
+            _ = kk_array_set(object, 1, 0, nil)
+            _ = kk_object_register_equals_override(
+                object, unsafeBitCast(runtimeListCountingThrowingEqualityOverride, to: Int.self)
+            )
+            return object
+        }
+        func list(_ values: [Int]) -> Int {
+            let array = kk_array_new(values.count)
+            for (index, value) in values.enumerated() {
+                _ = kk_array_set(array, index, value, nil)
+            }
+            return kk_list_of(array, values.count)
+        }
+        let first = throwingObject(0x51_41)
+        let later = throwingObject(0x51_42)
+        let left = list([first, later])
+        let right = list([1, 2])
+        var thrown = 123
+        #expect(__kk_structural_eq_throwing(left, right, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 1)
+        #expect(kk_array_get(later, 1, nil) == 0)
+        #expect(__kk_structural_eq_throwing(left, left, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_array_get(first, 1, nil) == 1)
+        #expect(__kk_structural_eq_throwing(list([first]), list([first]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 2)
+        #expect(__kk_structural_eq_throwing(list([first]), list([runtimeNullSentinelInt]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 3)
+        #expect(__kk_structural_eq_throwing(list([runtimeNullSentinelInt]), list([first]), &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(kk_array_get(first, 1, nil) == 3)
+        #expect(__kk_structural_eq_throwing(list([left]), list([right]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 4)
+        #expect(kk_array_get(later, 1, nil) == 0)
     }
 
     @Test

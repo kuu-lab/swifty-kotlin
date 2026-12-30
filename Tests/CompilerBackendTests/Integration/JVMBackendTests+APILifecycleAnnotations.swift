@@ -212,5 +212,105 @@ extension JVMBackendTests {
             #expect(String(decoding: data, as: UTF8.self).hasPrefix("package kotlin"))
         }
     }
+
+    @Test(arguments: [false, true])
+    func importedEnumEntryOptInRetainsFieldAndMarkerMetadata(officialProducer: Bool) throws {
+        try withWorkspace { root in
+            let markers = """
+            package markers
+            @RequiresOptIn(message = "experimental enum entry")
+            @Retention(AnnotationRetention.BINARY)
+            annotation class ExperimentalEntry
+            @RequiresOptIn(level = RequiresOptIn.Level.WARNING, message = "warning enum entry")
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class WarningEntry
+            @Retention(AnnotationRetention.BINARY)
+            annotation class OrdinaryEntry
+            """
+            let declaration = """
+            package fixture
+            import markers.*
+            enum class Mode {
+                NOW, @ExperimentalEntry LATER, @WarningEntry WARN, @OrdinaryEntry PLAIN
+            }
+            """
+            let runtime = try m11Runtime()
+            let runtimePaths = runtime.components(separatedBy: ":")
+            let provider = root.appendingPathComponent("provider.jar")
+            if officialProducer {
+                try markers.write(to: root.appendingPathComponent("Markers.kt"), atomically: true, encoding: .utf8)
+                try declaration.write(to: root.appendingPathComponent("Declaration.kt"), atomically: true, encoding: .utf8)
+                let compiled = try jvmTool("kotlinc", ["Markers.kt", "Declaration.kt", "-d", provider.path], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            } else {
+                let compiled = try m22Build(
+                    root: root, sources: [("Markers.kt", markers), ("Declaration.kt", declaration)],
+                    name: "provider.jar", classpath: runtimePaths
+                )
+                try #require(compiled.1 == 0, "\(compiled.2.map(\.message))")
+            }
+
+            // The actual producer metadata is the oracle for the reader.
+            let inspected = try jvmTool("javap", ["-v", "-p", "-cp", provider.path, "fixture.Mode"], root: root)
+            try #require(inspected.exitCode == 0, "\(inspected.stderr)")
+            let fieldSections = inspected.stdout.components(separatedBy: "\n\n")
+            let errorField = try #require(fieldSections.first { $0.contains("public static final fixture.Mode LATER;") })
+            let warningField = try #require(fieldSections.first { $0.contains("public static final fixture.Mode WARN;") })
+            #expect(errorField.contains("RuntimeInvisibleAnnotations") && errorField.contains("markers.ExperimentalEntry"))
+            #expect(warningField.contains("RuntimeVisibleAnnotations") && warningField.contains("markers.WarningEntry"))
+
+            // Force lazy projection, including marker definitions that no
+            // consuming source names, through the actual classfile reader.
+            let index = try JVMClasspathIndex.load([provider.path], automaticLazyClasspathMemberLimit: 0)
+            let ctx = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "ImportedOptInProjection", inputs: ["Consumer.kt"],
+                    outputPath: root.appendingPathComponent("projection.jar").path, emit: .jvmJar, target: .hostDefault()
+                ),
+                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = ctx.sourceManager.addFile(path: "Consumer.kt", contents: Data("import fixture.Mode\nfun use() = Mode.LATER".utf8))
+            try index.inject(into: ctx)
+            for name in ["ExperimentalEntry", "WarningEntry"] {
+                #expect(ctx.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/markers/\(name).kt") != nil)
+            }
+            let stubID = try #require(ctx.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/fixture/Mode.kt"))
+            let stub = String(decoding: ctx.sourceManager.contents(of: stubID), as: UTF8.self)
+                .replacingOccurrences(of: "`", with: "")
+            #expect(stub.contains("@markers.ExperimentalEntry"))
+            #expect(stub.contains("@markers.WarningEntry"))
+            #expect(!stub.contains("@markers.OrdinaryEntry"))
+
+            let classpath = runtimePaths + [provider.path]
+            let bad = try compile("""
+                package client
+                import fixture.Mode
+                import fixture.Mode.LATER
+                fun qualified() = Mode.LATER
+                fun imported() = LATER
+                """, root: root, classpath: classpath)
+            #expect(bad.0 == 1, "\(bad.1.map(\.message))")
+            let errors = bad.1.filter { $0.severity == .error }
+            #expect(errors.count == 2, "\(errors.map(\.message))")
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("experimental enum entry") })
+
+            let warning = try compile("""
+                import fixture.Mode
+                fun read() = Mode.WARN
+                """, root: root, classpath: classpath)
+            #expect(warning.0 == 0, "\(warning.1.map(\.message))")
+            #expect(warning.1.filter {
+                $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning && $0.message.contains("warning enum entry")
+            }.count == 1)
+
+            try assertJVMOutputInWorkspace("""
+                import fixture.Mode
+                import markers.ExperimentalEntry
+                @OptIn(ExperimentalEntry::class)
+                fun main() { println(Mode.LATER.name); println(Mode.NOW.name); println(Mode.PLAIN.name) }
+                """, root: root, expected: "LATER\nNOW\nPLAIN\n", classpath: classpath)
+        }
+    }
+
 }
 #endif

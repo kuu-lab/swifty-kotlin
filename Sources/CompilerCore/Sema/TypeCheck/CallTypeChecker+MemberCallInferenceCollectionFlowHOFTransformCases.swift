@@ -116,18 +116,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = sema.types.doubleType
                 default: resultType = sema.types.anyType
                 }
-                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
-                    if receiverClassifier.isConcreteListLikeType(receiverType) {
-                        let bound = bindBundledListSourceFunction(
-                            typeArguments: [],
-                            receiverElementType: collectionElementType
-                        )
-                        if !bound {
-                            _ = bindBundledIterableSumSource()
-                        }
-                    } else {
-                        _ = bindBundledIterableSumSource()
-                    }
+                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver,
+                   receiverClassifier.isConcreteListLikeType(receiverType)
+                {
+                    // The Iterable binding has already been attempted while
+                    // deriving resultType. A successful List-specific binding
+                    // can override it; a failed probe leaves the binding alone.
+                    _ = bindBundledListSourceFunction(
+                        typeArguments: [],
+                        receiverElementType: collectionElementType
+                    )
                 }
                 if calleeName == knownNames.average, !isSequenceReceiver {
                     let didBindAverageSource = if bindBundledListSourceFunction(

@@ -203,13 +203,6 @@ func runtimeTypeToken(forQualifiedName name: String) -> Int64 {
     }
 }
 
-private func runtimeReflectionStringRaw(_ string: String) -> Int {
-    let utf8 = Array(string.utf8)
-    return utf8.withUnsafeBufferPointer { buf in
-        Int(bitPattern: kk_string_from_utf8(buf.baseAddress!, Int32(buf.count)))
-    }
-}
-
 private func runtimeSplitTypeDisplayName(_ display: String) -> (base: String, args: [String])? {
     var trimmed = display.trimmingCharacters(in: .whitespaces)
     if trimmed.hasSuffix("?") {
@@ -273,16 +266,15 @@ private func runtimeKTypeForSupertypeDisplayName(
             isMarkedNullable: display.trimmingCharacters(in: .whitespaces).hasSuffix("?")
         ))
     }
-    let baseRaw = runtimeReflectionStringRaw(base)
+    let baseRaw = runtimeMakeUTF8StringRaw(base)
     let token = runtimeTypeToken(forQualifiedName: base)
     let classifierRaw = __kk_kclass_create(Int(token), baseRaw)
-    var argumentRaws: [Int] = []
-    for argDisplay in argDisplays {
+    let argumentRaws = argDisplays.map { argDisplay in
         let argRaw = runtimeKTypeForSupertypeDisplayName(
             argDisplay,
             typeParameterClassifiers: typeParameterClassifiers
         )
-        argumentRaws.append(runtimeKTypeProjectionCreate(typeRaw: argRaw, variance: .invariant))
+        return runtimeKTypeProjectionCreate(typeRaw: argRaw, variance: .invariant)
     }
     let typeNameRaw = (token & RuntimeTypeTokenEncoding.baseMask)
         == RuntimeTypeTokenEncoding.functionBase ? 0 : baseRaw

@@ -136,4 +136,98 @@ struct RuntimeCheckedSequenceMaterializationTests {
         #expect(runtimeTestListElements(kk_pair_first(unzipped)) == [7, 7])
         #expect(runtimeTestListElements(kk_pair_second(unzipped)) == [9, 9])
     }
+
+    @Test(arguments: ["plain", "delegated", "concat", "minus"], [false, true])
+    func sourceKindsPreserveTraversalAndTransformDispatch(kind: String, iterator: Bool) {
+        let (delegated, _) = sourceSequence(value: 2, failure: 0, phase: 0)
+        var roots = [RuntimeGCRootedValue(delegated)]
+        defer { withExtendedLifetime(roots) {} }
+        let plain = registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [2, 2])]))
+        roots.append(RuntimeGCRootedValue(plain))
+        let delegatedBox = registerRuntimeObject(RuntimeSequenceBox(steps: [.delegatedSource(raw: delegated)]))
+        roots.append(RuntimeGCRootedValue(delegatedBox))
+        let source: Int
+        let expected: [Int]
+        switch kind {
+        case "plain": source = plain; expected = [2, 2]
+        case "delegated": source = delegatedBox; expected = [2, 2]
+        case "concat": source = kk_sequence_plus_element(delegatedBox, 3); expected = [2, 2, 3]
+        default: source = kk_sequence_minus(delegatedBox, 2); expected = [2]
+        }
+        roots.append(RuntimeGCRootedValue(source))
+        let context = kk_array_new(1)
+        roots.append(RuntimeGCRootedValue(context))
+        _ = kk_array_set(context, 0, 0, nil)
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, value, thrown in
+            _ = kk_array_set(context, 0, kk_array_get(context, 0, nil) + 1, nil)
+            thrown?.pointee = 0
+            return value + 10
+        }
+        let mapped = kk_sequence_map(source, unsafeBitCast(transform, to: Int.self), context)
+        roots.append(RuntimeGCRootedValue(mapped))
+        #expect(kk_array_get(context, 0, nil) == 0)
+        var thrown = 0
+        var values: [Int] = []
+        if iterator {
+            let handle = kk_sequence_box_iterator(mapped, &thrown)
+            let iteratorRoot = RuntimeGCRootedValue(handle)
+            defer { withExtendedLifetime(iteratorRoot) {} }
+            while kk_sequence_iterator_hasNext(handle, &thrown) != 0 {
+                #expect(kk_sequence_iterator_hasNext(handle, &thrown) == 1)
+                values.append(kk_sequence_iterator_next(handle, &thrown))
+            }
+        } else {
+            values = runtimeTestListElements(kk_sequence_to_list(mapped, &thrown))
+        }
+        #expect(thrown == 0)
+        #expect(values == expected.map { $0 + 10 })
+        #expect(kk_array_get(context, 0, nil) == expected.count)
+    }
+}
+
+extension RuntimeCheckedSequenceMaterializationTests {
+    @Test(arguments: [false, true])
+    func indexedForwardingPreservesTakeAndExceptionBoundaries(fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let failureRoot = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(failureRoot) {} }
+        let context = kk_array_new(4)
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer { withExtendedLifetime(contextRoot) {} }
+        _ = kk_array_set(context, 0, 0, nil)
+        _ = kk_array_set(context, 1, 0, nil)
+        _ = kk_array_set(context, 2, 0, nil)
+        _ = kk_array_set(context, 3, fails ? failure : 0, nil)
+        let indexed: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, index, value, thrown in
+            _ = kk_array_set(context, 0, kk_array_get(context, 0, nil) + 1, nil)
+            let failure = kk_array_get(context, 3, nil)
+            if index == 1 && failure != 0 {
+                thrown?.pointee = failure
+                return 0
+            }
+            return index * 10 + value
+        }
+        let filter: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, value, _ in
+            _ = kk_array_set(context, 1, kk_array_get(context, 1, nil) + 1, nil)
+            return kk_box_bool(value == 1 ? 0 : 1)
+        }
+        let action: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, _, _ in
+            _ = kk_array_set(context, 2, kk_array_get(context, 2, nil) + 1, nil)
+            return 0
+        }
+        let seq = RuntimeSequenceBox(steps: [
+            .source(elements: [1, 2, 3, 4]),
+            .mapIndexedStep(fnPtr: unsafeBitCast(indexed, to: Int.self), closureRaw: context),
+            .filterStep(fnPtr: unsafeBitCast(filter, to: Int.self), closureRaw: context),
+            .onEachStep(fnPtr: unsafeBitCast(action, to: Int.self), closureRaw: context),
+            .takeStep(count: 2),
+        ])
+        var thrown = 0
+        let values = evaluateSequence(seq, outThrown: &thrown)
+        #expect(values == (fails ? [] : [12, 23]))
+        #expect(thrown == (fails ? failure : 0))
+        #expect(kk_array_get(context, 0, nil) == (fails ? 2 : 3))
+        #expect(kk_array_get(context, 1, nil) == (fails ? 1 : 3))
+        #expect(kk_array_get(context, 2, nil) == (fails ? 0 : 2))
+    }
 }

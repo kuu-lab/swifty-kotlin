@@ -596,13 +596,12 @@ extension LambdaLowerer {
         if let owner = sema.symbols.accessorOwnerProperty(for: targetSymbol) {
             return owner
         }
-        return sema.symbols.allSymbols().first { symbol in
-            symbol.kind == .property
-                && (sema.symbols.extensionPropertyGetterAccessor(for: symbol.id) == targetSymbol
-                    || sema.symbols.extensionPropertySetterAccessor(for: symbol.id) == targetSymbol
-                    || SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol.id) == targetSymbol
-                    || SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol.id) == targetSymbol)
-        }?.id
+        return sema.symbols.symbols(ofKind: .property).first { property in
+            sema.symbols.extensionPropertyGetterAccessor(for: property) == targetSymbol
+                || sema.symbols.extensionPropertySetterAccessor(for: property) == targetSymbol
+                || SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property) == targetSymbol
+                || SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property) == targetSymbol
+        }
     }
 
     func propertyDecl(

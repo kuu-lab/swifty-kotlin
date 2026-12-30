@@ -578,7 +578,7 @@ extension CallLowerer {
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
         unboundCompatibilityCallee: InternedString? = nil,
-        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
+        bootstrapRangeWindowedPlan: BootstrapListWindowChunkArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -1553,6 +1553,29 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> Bool {
         let receiverType = receiver.type(in: sema) ?? sema.types.anyType
+        if let chosenCallee,
+           sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_equals",
+           OperatorLoweringPass.isListEqualityReceiver(
+               receiverType, types: sema.types,
+               listEqualitySymbol: driver.ctx.listEqualityNominalSymbol(symbols: sema.symbols, interner: interner)
+           ),
+           arguments.count == 2, sourceArgExprs.count == 1 {
+            // Only the inherited builtin equals uses the runtime List path;
+            // a selected user/source override retains ordinary dispatch.
+            let rhsType = sema.bindings.exprTypes[sourceArgExprs[0]] ?? sema.types.anyType
+            let rhs = boxSentinelProneValueForAnyDispatch(
+                arguments[1], sourceType: rhsType, sema: sema, interner: interner,
+                arena: arena, into: &instructions
+            )
+            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+            instructions.append(.call(
+                callee: interner.intern("__kk_structural_eq_throwing"),
+                arguments: [receiver.loweredID, rhs], result: result,
+                canThrow: true, thrownResult: thrown
+            ))
+            driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
+            return true
+        }
         let linkName: String?
         if let chosenCallee {
             guard hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)

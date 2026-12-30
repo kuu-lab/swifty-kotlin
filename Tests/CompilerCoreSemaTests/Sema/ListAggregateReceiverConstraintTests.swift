@@ -4,6 +4,40 @@ import Testing
 
 @Suite
 struct ListAggregateReceiverConstraintTests {
+    @Test
+    func bareNumericListSumAndOrdinaryLexicalSumRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun listInt(xs: List<Int>): Int = xs.sum()
+            fun listLong(xs: List<Long>): Long = xs.sum()
+            fun listDouble(xs: List<Double>): Double = xs.sum()
+            fun safe(xs: List<Long>?): Long? = xs?.sum()
+            fun List<String>.sum(): String = "own"
+            fun own(xs: List<String>): String = xs.sum()
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            switch ast.arena.exprs[index] {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "sum" ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+        #expect(calls.count == 5)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.intType, sema.types.longType, sema.types.doubleType,
+            sema.types.makeNullable(sema.types.longType), sema.types.stringType,
+        ])
+        for id in calls.dropLast() {
+            #expect(sema.bindings.callBinding(for: id) == nil)
+        }
+        let own = try #require(calls.last)
+        let binding = try #require(sema.bindings.callBinding(for: own))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", "sum"])
+        #expect(binding.parameterMapping.isEmpty)
+    }
+
     @Test(arguments: [
         "listOf(\"a\", \"b\").sum()",
         "listOf(true, false).sum()",
