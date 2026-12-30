@@ -157,6 +157,23 @@ struct RuntimeInstantTests {
     }
 
     @Test
+    func testInstantCompareAndUntilKeepOperandOrder() {
+        let a = kk_instant_from_epoch_seconds(-1, 999_999_999)
+        let b = kk_instant_from_epoch_seconds(0, 0)
+        let c = kk_instant_from_epoch_seconds(0, 1)
+        #expect(kk_instant_epoch_seconds(a) == -1)
+        #expect(kk_instant_nano_of_second(a) == 999_999_999)
+        #expect(kk_instant_compare(a, b) == -1)
+        #expect(kk_instant_compare(b, a) == 1)
+        #expect(kk_instant_compare(b, c) == -1)
+        #expect(kk_instant_compare(c, b) == 1)
+        #expect(kk_instant_compare(a, a) == 0)
+        #expect(kk_instant_until(a, c) == kk_duration_toDuration_long(2, 0))
+        #expect(kk_instant_until(c, a) == kk_duration_toDuration_long(-2, 0))
+        #expect(kk_instant_until(a, a) == kk_duration_toDuration_long(0, 0))
+    }
+
+    @Test
     func testInstantDistantPropertiesUseKotlinThresholds() {
         let ordinary = kk_instant_from_epoch_millis(0)
         #expect(kk_instant_is_distant_past(ordinary) == 0)
