@@ -1475,6 +1475,7 @@ BORROWED_QUERY_SCAN_EXPORTS = {
 QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
 QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
 QUERY_RESULTS = {
+    "IO ByteArray": ("const uint8_t *", "UnsafeRawPointer?", None),
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
     "IO Bool": ("uint8_t", "UInt8", "lean_box"),
     "IO Unit": ("void", "Void", "lean_box"),
@@ -1529,6 +1530,22 @@ def borrowed_product_callback(context, symbol, field, args, result):
 
 
 def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False):
+    if result == "IO ByteArray":
+        if transform or guards:
+            raise ValueError("byte callback cannot also use transform or bounds")
+        declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
+        values = "".join(f", {arg}" for _, arg in args)
+        return [
+            f"lean_object *{symbol}(size_t context{declarations}) {{",
+            f"    const {context} *callbacks = (const {context} *)context;",
+            f'    if (!callbacks->{field}) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing borrowed byte callback")));',
+            "    size_t count = 0;",
+            f"    const uint8_t *bytes = callbacks->{field}(callbacks->state{values}, &count);",
+            "    lean_object *result = kswiftk_lean_bridge_copy_bytes(bytes, count);",
+            '    if (!result) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Invalid imported method signature byte buffer")));',
+            "    return lean_io_result_mk_ok(result);",
+            "}",
+        ]
     if result in QUERY_PRODUCT_RESULTS:
         if transform or guards:
             raise ValueError("product callback cannot also use a transform")
@@ -1871,6 +1888,16 @@ def borrowed_query_scans(operations):
 # Explicit ordered operation and callback ABI. The shared query callback
 # renderer handles each result representation, including parameterless loaders.
 MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": (
+        "ImportedMethodBorrowedMultiQueryScan", "kswiftk_lean_parser_resolve_imported_method",
+        "kswiftk_lean_imported_method_resolve", ["USize", "UInt64", "UInt8"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.ImportedMethodResolutionFFI.readWord", "kswiftk_lean_imported_method_read_word", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.ImportedMethodResolutionFFI.readSignature", "kswiftk_lean_imported_method_read_signature", ["UInt8", "USize"], "IO ByteArray"),
+            ("ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape", "kswiftk_lean_imported_method_load_shape", ["USize"], "IO UInt64"),
+        ],
+        ["words", "arg0", "arg1", "arg2", "state", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (
         "FunctionValueSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_function_value_sam_plan_v1",
         "kswiftk_lean_function_value_sam_plan", ["UInt8", "UInt64"], "IO UInt64",
@@ -2116,6 +2143,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # not a host callback. The registry preserves the physical count ABI even
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
+    "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
     "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
@@ -2130,6 +2158,7 @@ BORROWED_WORD_QUERY_INPUTS = {
 # A buffer may have fixed-width rows followed by a second counted region.
 # Describe its physical extent, with checked size_t arithmetic, not copies.
 BORROWED_WORD_QUERY_ROW_TAILS = {
+    "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": (5, None),
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (3, "arg2"),
 }
 
@@ -2182,6 +2211,12 @@ BORROWED_WORD_OUTPUT_HELPER = [
 
 # Some legacy ABIs expose individual result destinations. Validate them only
 # when Lean writes; operations that do not produce a binding leave them intact.
+# A legacy preparation-first entry may never invoke a host callback. Keep
+# unused nil callbacks legal, guard invoked callbacks in the adapter.
+MULTI_QUERY_LAZY_PREPARATION = {
+    "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve",
+}
+
 MULTI_QUERY_DIRECT_OUTPUTS = {
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (1, ("UInt64", "UInt64")),
 }
@@ -2253,12 +2288,14 @@ def borrowed_multi_query_scan(op):
         extent = count_arg
         if function in BORROWED_WORD_QUERY_ROW_TAILS:
             stride, tail = BORROWED_WORD_QUERY_ROW_TAILS[function]
-            if stride < 1 or tail == count_arg or inputs[args.index(tail)] != "USize" or count_type != "size_t":
+            if stride < 1 or count_type != "size_t" or (tail is not None and (tail == count_arg or inputs[args.index(tail)] != "USize")):
                 raise ValueError(f"unsupported borrowed word extent: {function}")
             extent = "word_count"
+            limit = "SIZE_MAX" if tail is None else f"(SIZE_MAX - {tail})"
+            trailing = "" if tail is None else f" + {tail}"
             extent_checks = [
-                f"    if ({count_arg} > (SIZE_MAX - {tail}) / {stride}) return UINT64_MAX;",
-                f"    size_t {extent} = {stride} * {count_arg} + {tail};",
+                f"    if ({count_arg} > {limit} / {stride}) return UINT64_MAX;",
+                f"    size_t {extent} = {stride} * {count_arg}{trailing};",
             ]
         if fixed_rows:
             row_arg, stride = fixed_rows
@@ -2336,6 +2373,9 @@ def borrowed_multi_query_scan(op):
             swift_result = "Int"
         c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
         swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
+        if output == "IO ByteArray":
+            c_types += ", size_t *"
+            swift_args += ", UnsafeMutablePointer<Int>"
         if product:
             leaves, _, outputs = product
             c_types += "".join(f", {QUERY_C_TYPES[leaves[i]]} *" for i in outputs)
@@ -2359,7 +2399,7 @@ def borrowed_multi_query_scan(op):
             else:
                 raise ValueError(f"unsupported callback bound: {function}")
         adapters.extend(borrowed_query_callback(context, query, field,
-                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards, lazy=bool(direct_output)))
+                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards, lazy=bool(direct_output) or function in MULTI_QUERY_LAZY_PREPARATION))
         alias = f"Query{i}"
         callback_state = "UnsafeRawPointer" if i in MULTI_QUERY_SWIFT_CONST_CALLBACKS.get(function, ()) else swift_state
         aliases.append(f"    typealias {alias} = @convention(c) ({callback_state}{swift_args}) -> {swift_result}")
@@ -2407,8 +2447,8 @@ def borrowed_multi_query_scan(op):
     if word_input:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
     preparation = []
-    if direct_output:
-        callback_guards = []
+    if direct_output or function in MULTI_QUERY_LAZY_PREPARATION:
+        callback_guards = [f"({extent} != 0 && !words)"] if word_input else []
         preparation = [f"    if (!kswiftk_lean_bridge_prepare_thread()) return {failure};"]
     elif fixed_rows:
         preparation = [f"    if (!kswiftk_lean_bridge_prepare_thread()) return {failure};"]

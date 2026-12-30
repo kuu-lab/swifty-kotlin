@@ -274,17 +274,18 @@ namespace ParserProofs.Runtime.ImportedMethodResolutionFFI
 open ImportedMethodResolution
 
 @[extern "kswiftk_lean_imported_method_read_word"]
-private opaque readWord (context : USize) (index : USize) : UInt64
+opaque readWord (context : USize) (index : USize) : UInt64
 
 @[extern "kswiftk_lean_imported_method_read_signature"]
-private opaque readSignature (context : USize) (source : UInt8) (index : USize) : IO ByteArray
+opaque readSignature (context : USize) (source : UInt8) (index : USize) : IO ByteArray
 
 @[extern "kswiftk_lean_imported_method_load_shape"]
-private opaque loadShape (context : USize) (index : USize) : IO UInt64
+opaque loadShape (context : USize) (index : USize) : IO UInt64
 
 private def decodeShape (tag arity : UInt64) : Option Shape :=
   if tag == 0 then none else some ⟨arity, tag == 2⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve ParserProofs.Runtime.ImportedMethodResolutionFFI.readWord ParserProofs.Runtime.ImportedMethodResolutionFFI.readSignature ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape
 @[export kswiftk_lean_imported_method_resolve]
 def resolve (context count : USize) (arity : UInt64) (isSuspend : UInt8) : IO UInt64 := do
   let mut candidates := []

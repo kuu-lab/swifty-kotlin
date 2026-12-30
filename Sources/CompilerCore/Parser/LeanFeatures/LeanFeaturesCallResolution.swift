@@ -1815,18 +1815,8 @@ extension LeanParser {
         }
     }
 
-    private typealias ReadImportedSignature = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeRawPointer?
-    private typealias LoadImportedMethodShape = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias ResolveImportedMethod = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UInt64, UInt8, UnsafeMutableRawPointer,
-        ReadImportedSignature, LoadImportedMethodShape
-    ) -> UInt64
-
-    private static let resolveImportedMethodEntry = featureSymbol(
-        "kswiftk_lean_parser_resolve_imported_method", as: ResolveImportedMethod.self
-    )
+    private static let resolveImportedMethodEntry =
+        ImportedMethodBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func resolveImportedMethod(
         shape: ImportedMethodShape,
@@ -1861,7 +1851,7 @@ extension LeanParser {
                 )
                 return withExtendedLifetime(lookup) {
                     words.withUnsafeBufferPointer { buffer in
-                        resolve(
+                        resolve.call(
                             buffer.baseAddress, candidates.count, shape.arityWord, shape.isSuspend ? 1 : 0,
                             Unmanaged.passUnretained(lookup).toOpaque(),
                             readImportedSignature, loadImportedMethodShape
@@ -1874,7 +1864,7 @@ extension LeanParser {
         return result == 0 ? nil : candidates[Int(result) - 1].symbol
     }
 
-    private static let readImportedSignature: ReadImportedSignature = { context, source, index, count in
+    private static let readImportedSignature: ImportedMethodBorrowedMultiQueryScan.Query1 = { context, source, index, count in
         let lookup = Unmanaged<ImportedMethodLookup>.fromOpaque(context).takeUnretainedValue()
         let signature: String?
         switch source {
@@ -1902,7 +1892,7 @@ extension LeanParser {
         return bytes.bytes
     }
 
-    private static let loadImportedMethodShape: LoadImportedMethodShape = { context, index in
+    private static let loadImportedMethodShape: ImportedMethodBorrowedMultiQueryScan.Query2 = { context, index in
         let lookup = Unmanaged<ImportedMethodLookup>.fromOpaque(context).takeUnretainedValue()
         guard let shape = lookup.loadShape(lookup.candidates[index].symbol) else { return .max }
         return (shape.arityWord << 1) | (shape.isSuspend ? 1 : 0)
