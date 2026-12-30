@@ -277,25 +277,19 @@ public func __kk_class_for_name(_ classNameRaw: Int) -> Int {
 
 @_cdecl("__kk_class_toString")
 public func __kk_class_toString(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return runtimeMakeStringRaw(box.displayText)
 }
 
 @_cdecl("__kk_class_kotlin")
 public func __kk_class_kotlin(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return __kk_kclass_create(box.typeToken, box.nameHint)
 }
 
 @_cdecl("__kk_class_declared_constructors")
 public func __kk_class_declared_constructors(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     let kclassRaw = __kk_kclass_create(box.typeToken, box.nameHint)
     let constructors = runtimeKConstructorRegistry.constructors(for: kclassRaw)
     let array = RuntimeArrayBox(length: constructors.count)
@@ -394,9 +388,7 @@ public func __kk_kclass_java_class(_ kclassRaw: Int) -> Int {
 
 @_cdecl("__kk_class_canonical_name")
 public func __kk_class_canonical_name(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     if let canonicalName = box.canonicalNameOverride {
         return runtimeMakeStringRaw(canonicalName)
     }
