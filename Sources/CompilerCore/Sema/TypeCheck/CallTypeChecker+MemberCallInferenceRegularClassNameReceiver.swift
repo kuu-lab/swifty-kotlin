@@ -776,6 +776,12 @@ extension CallTypeChecker {
             )
             return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
         }
+        if request.sema.symbols.symbol(symbol)?.kind == .field {
+            driver.helpers.checkDeclaredOptIn(
+                for: symbol, ctx: request.ctx, range: request.range,
+                diagnostics: request.ctx.sema.diagnostics
+            )
+        }
         request.sema.bindings.bindIdentifier(request.id, symbol: symbol)
         request.sema.bindings.bindExprType(request.id, type: type)
         return type
