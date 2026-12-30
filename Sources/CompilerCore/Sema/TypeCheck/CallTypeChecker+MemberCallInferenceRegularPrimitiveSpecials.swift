@@ -233,7 +233,9 @@ extension CallTypeChecker {
             }
         }
 
-        if request.args.isEmpty {
+        // The retained conversion signatures are nongeneric. Explicit type
+        // arguments belong to ordinary declaration applicability.
+        if request.args.isEmpty, request.explicitTypeArgs.isEmpty {
             let intType = request.sema.types.make(.primitive(.int, .nonNull))
             let longType = request.sema.types.make(.primitive(.long, .nonNull))
             let uintType = request.sema.types.make(.primitive(.uint, .nonNull))
