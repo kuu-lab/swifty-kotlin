@@ -409,3 +409,91 @@ struct ChunkedSizeCompatibilityTests {
         #expect(rethrowLabel == continueLabel + 1)
     }
 }
+
+
+@Suite
+struct BootstrapListWindowedCallbackABITests {
+    @Test
+    func safeWindowedEvaluatesMappedCallbacksOnlyInsideNonNullArm() throws {
+        let ctx = try kirContext(from: """
+        var calls = 0
+        fun factory(): (List<Int>)->String { calls++; return { "v" } }
+        fun size(): Int = 2
+        fun safe(xs: List<Int>?): List<String>? = xs?.windowed(transform=factory(), size=size())
+        fun scalar(xs: List<Int>?): List<List<Int>>? = xs?.windowed(step=2, size=3)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "safe", in: module, interner: ctx.interner)
+        let calls = kirCalls(in: body)
+        let bridge = try #require(calls.first {
+            ctx.interner.resolve($0.callee) == "__kk_list_windowed_transform"
+        })
+        let check = try #require(body.firstIndex {
+            if case .jumpIfNotNull = $0 { return true }
+            return false
+        })
+        let factories = calls.filter { ctx.interner.resolve($0.callee) == "factory" }
+        let sizes = calls.filter { ctx.interner.resolve($0.callee) == "size" }
+        try #require(factories.count == 1 && sizes.count == 1)
+        #expect(check < factories[0].index && factories[0].index < sizes[0].index && sizes[0].index < bridge.index)
+        try #require(bridge.arguments.count == 6)
+        #expect(bridge.arguments[1] == sizes[0].result)
+        let pointer = try #require(calls.first {
+            ctx.interner.resolve($0.callee) == "kk_function_value_fn_ptr"
+        }?.result)
+        let environment = try #require(calls.first {
+            ctx.interner.resolve($0.callee) == "kk_function_value_closure_raw"
+        }?.result)
+        #expect(bridge.arguments[4] == pointer && bridge.arguments[5] == environment)
+        let scalar = try findKIRFunctionBody(named: "scalar", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: scalar).contains {
+            ctx.interner.resolve($0.callee) == "__kk_list_windowed" && $0.arguments.count == 4
+        })
+    }
+
+    @Test
+    func typedCallbackUsesMappedRuntimeSlotsAndOpaqueExtraction() throws {
+        let ctx = try kirContext(from: """
+        var calls = 0
+        fun factory(): (List<Int>)->String { calls++; return { "v" } }
+        fun size(): Int = 2
+        fun reordered(xs: List<Int>): List<String> = xs.windowed(transform=factory(), size=size())
+        fun full(xs: List<Int>, transform:(List<Int>)->String):List<String> =
+            xs.windowed(2,1,false,transform)
+        fun scalar(xs: List<Int>):List<List<Int>> = xs.windowed(step=2, size=3)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["reordered", "full"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            let bridge = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "__kk_list_windowed_transform"
+            })
+            try #require(bridge.arguments.count == 6)
+            let pointer = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "kk_function_value_fn_ptr"
+            }?.result)
+            let environment = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "kk_function_value_closure_raw"
+            }?.result)
+            #expect(bridge.arguments[4] == pointer)
+            #expect(bridge.arguments[5] == environment)
+            #expect(bridge.canThrow)
+            if name == "reordered" {
+                let factory = calls.filter { ctx.interner.resolve($0.callee) == "factory" }
+                let size = calls.filter { ctx.interner.resolve($0.callee) == "size" }
+                try #require(factory.count == 1 && size.count == 1)
+                #expect(factory[0].index < size[0].index && size[0].index < bridge.index)
+                #expect(bridge.arguments[1] == size[0].result)
+            }
+        }
+        let scalar = try findKIRFunctionBody(named: "scalar", in: module, interner: ctx.interner)
+        let bridge = try #require(kirCalls(in: scalar).first {
+            ctx.interner.resolve($0.callee) == "__kk_list_windowed"
+        })
+        #expect(bridge.arguments.count == 4)
+        #expect(!kirCalls(in: scalar).contains {
+            ctx.interner.resolve($0.callee) == "__kk_list_windowed_transform"
+        })
+    }
+}

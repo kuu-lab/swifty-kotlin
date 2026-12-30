@@ -14,14 +14,16 @@ struct CoroutineJobSourceOwnershipTests {
             BundledSyntheticStubRegistration.types = previousTypes
             BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
         }
-        let blockedRows: [[(String, Int)]] = [
-            [],
-            [("start", 0), ("cancel", 0), ("join", 0), ("complete", 0)],
-            [("cancel", 1), ("complete", 1), ("awaitCompletion", 0), ("completeExceptionally", 1)],
-            [("start", 0), ("cancel", 0), ("cancel", 1), ("join", 0),
-             ("awaitCompletion", 0), ("complete", 0), ("completeExceptionally", 1)],
+        let blockedRows: [(hasSourceNominal: Bool, rows: [(String, Int)])] = [
+            (false, []),
+            (false, [("start", 0), ("cancel", 0), ("join", 0), ("complete", 0)]),
+            (false, [("cancel", 1), ("complete", 1), ("awaitCompletion", 0), ("completeExceptionally", 1)]),
+            (false, [("start", 0), ("cancel", 0), ("cancel", 1), ("join", 0),
+             ("awaitCompletion", 0), ("complete", 1), ("completeExceptionally", 1)]),
+            (true, []),
+            (true, [("complete", 0)]),
         ]
-        for blocked in blockedRows {
+        for (hasSourceNominal, blocked) in blockedRows {
             let phase = DataFlowSemaPhase()
             let symbols = SymbolTable()
             let types = TypeSystem()
@@ -31,7 +33,7 @@ struct CoroutineJobSourceOwnershipTests {
             let keys = Set(blocked.map { name, arity in
                 BundledMemberKey(ownerFQName: ownerPath, name: interner.intern(name), arity: arity)
             })
-            let bundledIndex = BundledDeclarationIndex(keys: keys)
+            let bundledIndex = BundledDeclarationIndex(keys: keys, nominalFQNames: hasSourceNominal ? [ownerPath] : [])
             BundledSyntheticStubRegistration.bundledIndex = bundledIndex
             BundledSyntheticStubRegistration.types = types
             BundledSyntheticStubRegistration.skippedCount = 0
@@ -52,7 +54,7 @@ struct CoroutineJobSourceOwnershipTests {
                 ("cancel", 1, [types.nullableAnyType], types.unitType),
                 ("join", 0, [], types.unitType),
                 ("awaitCompletion", 0, [], types.unitType),
-                ("complete", 0, [types.anyType], types.booleanType),
+                ("complete", 1, [types.anyType], types.booleanType),
                 ("completeExceptionally", 1, [types.nullableAnyType], types.booleanType),
             ]
             var previousIDs: [SymbolID] = []
@@ -62,7 +64,7 @@ struct CoroutineJobSourceOwnershipTests {
                 for name in ["start", "cancel", "join", "awaitCompletion", "complete", "completeExceptionally"] {
                     let nameID = interner.intern(name)
                     let expected = rows.filter {
-                        $0.name == name && !keys.contains(BundledMemberKey(
+                        $0.name == name && !(hasSourceNominal && name == "complete") && !keys.contains(BundledMemberKey(
                             ownerFQName: ownerPath, name: nameID, arity: $0.gateArity
                         ))
                     }

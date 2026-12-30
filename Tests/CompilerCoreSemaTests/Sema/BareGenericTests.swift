@@ -399,7 +399,7 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Int) {} }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -427,9 +427,19 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Any) = Unit }
-        """, includeStdlib: true)
+        """, bundledStdlibFiles: ["kotlin/Unit.kt"])
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let unit = try #require(ctx.symbol("kotlin.Unit"))
+        let symbol = try #require(sema.symbols.symbol(unit))
+        let file = try #require(sema.symbols.sourceFileID(for: unit))
+        #expect(symbol.kind == .object)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/Unit.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test
@@ -440,7 +450,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { var alias = X; alias += 1 }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0302" })
@@ -455,7 +465,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { X += 1 }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })

@@ -556,9 +556,8 @@ extension WasmCodegenTests {
 
         let unchangedElement = call("__kk_list_get", [readOnly, zero], into: &body)
         body.append(println(printlnRaw, unchangedElement))
-        // Storage ABI: a singleton map is frozen. Both direct storage
-        // mutations must return zero, set the raw thrown word to one, and
-        // preserve the original entry. Inspect the words, not a rendered exception.
+        let unsupportedMap = WasmRuntimeHelpers.stableNominalTypeID("kotlin.UnsupportedOperationException")
+        let unsupportedMapToken = constant(.intLiteral(Int64(bitPattern: UInt64(unsupportedMap) << 9 | 6)), into: &body)
         let mapKeys = call("kk_array_new", [one], into: &body)
         let mapValues = call("kk_array_new", [one], into: &body)
         _ = call("kk_array_set", [mapKeys, zero, key], into: &body)
@@ -571,7 +570,7 @@ extension WasmCodegenTests {
             let exception = arena.appendExpr(.unit)
             let result = call(helper, arguments, thrownResult: exception, into: &body)
             emitInteger(result)
-            emitInteger(exception)
+            emitInteger(call("kk_op_is", [exception, unsupportedMapToken], into: &body))
             emitInteger(call("__kk_map_size", [readOnlyMap], into: &body))
             body.append(println(printlnRaw, call("__kk_map_get", [readOnlyMap, key], into: &body)))
         }

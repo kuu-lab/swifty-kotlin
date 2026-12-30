@@ -119,7 +119,7 @@ private fun <T> MutableList<T>.filterInPlace(
     }
 
     if (writeIndex >= size) return false
-    var removeIndex = originalSize - 1
+    var removeIndex = size - 1
     while (removeIndex >= writeIndex) {
         removeAt(removeIndex)
         removeIndex--

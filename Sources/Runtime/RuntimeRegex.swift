@@ -1108,24 +1108,45 @@ public func kk_regex_find_flat(
     _ data: UnsafePointer<UInt8>?,
     _ length: Int,
     _ byteCount: Int,
-    _ hash: Int
+    _ hash: Int,
+    _ startIndex: Int
 ) -> Int {
     runtimeRegexFind(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+        startIndex: startIndex
     )
 }
 
 
-private func runtimeRegexFind(_ regexRaw: Int, input rawStr: String) -> Int {
+private func runtimeRegexFind(_ regexRaw: Int, input rawStr: String, startIndex: Int) -> Int {
     guard let regexBox = regexBoxFromRaw(regexRaw) else { return runtimeNullSentinelInt }
     let subject = RegexSubject(encoded: regexBox.normalizeIfNeeded(rawStr))
-    let range = NSRange(location: 0, length: subject.icuUnits.count)
-    guard let result = boundedFirstMatch(regexBox.regex, in: subject.icu, options: [], range: range) else {
+    return runtimeRegexSearch(regexBox, in: subject, fromUnitOffset: startIndex)
+}
+
+/// Finds the first match starting at or after a UTF-16 offset. The text before
+/// the offset stays visible: `NSRegularExpression` treats the search-range start
+/// as `^` / `$` and hides lookbehind / `\b` unless `.withoutAnchoringBounds`
+/// and `.withTransparentBounds` are set.
+private func runtimeRegexSearch(
+    _ regexBox: RuntimeRegexBox,
+    in subject: RegexSubject,
+    fromUnitOffset offset: Int
+) -> Int {
+    let utf16Count = subject.units.count
+    guard offset >= 0, offset <= utf16Count else { return runtimeNullSentinelInt }
+    let icuOffset = subject.icuLocation(forUnitOffset: offset)
+    let range = NSRange(location: icuOffset, length: subject.icuUnits.count - icuOffset)
+    guard let result = boundedFirstMatch(
+        regexBox.regex,
+        in: subject.icu,
+        options: [.withoutAnchoringBounds, .withTransparentBounds],
+        range: range
+    ) else {
         return runtimeNullSentinelInt
     }
-    let matchResult = makeMatchResult(from: result, in: subject, regexBox: regexBox)
-    return registerRuntimeMatchResult(matchResult)
+    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count))
 }
 
 @_cdecl("__kk_regex_findAll_flat")
@@ -1630,9 +1651,6 @@ private func matchResultGroup(_ matchRaw: Int, _ index: Int) -> RuntimeMatchGrou
 /// Continues on the original input from the previous match's exclusive UTF-16
 /// end (one unit later after a zero-length match), including a zero-width
 /// search at end of string so `$` and empty patterns can still match there.
-/// `NSRegularExpression` treats the search-range start as `^` / `$` and hides
-/// lookbehind / `\b` unless `.withoutAnchoringBounds` and `.withTransparentBounds`
-/// are set.
 @_cdecl("__kk_match_result_next")
 public func __kk_match_result_next(_ matchRaw: Int) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw),
@@ -1641,20 +1659,7 @@ public func __kk_match_result_next(_ matchRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
     let offset = matchResult.matchEndOffset + (matchResult.value.isEmpty ? 1 : 0)
-    let utf16Count = matchResult.inputUTF16Count
-    guard offset <= utf16Count else { return runtimeNullSentinelInt }
-    let subject = RegexSubject(icuSubject: inputString)
-    let icuOffset = subject.icuLocation(forUnitOffset: offset)
-    let range = NSRange(location: icuOffset, length: subject.icuUnits.count - icuOffset)
-    guard let result = boundedFirstMatch(
-        regexBox.regex,
-        in: subject.icu,
-        options: [.withoutAnchoringBounds, .withTransparentBounds],
-        range: range
-    ) else {
-        return runtimeNullSentinelInt
-    }
-    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count))
+    return runtimeRegexSearch(regexBox, in: RegexSubject(icuSubject: inputString), fromUnitOffset: offset)
 }
 
 

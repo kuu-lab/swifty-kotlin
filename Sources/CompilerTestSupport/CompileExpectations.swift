@@ -164,6 +164,7 @@ private func compileContext(
     emit: EmitMode,
     frontendFlags: [String],
     includeStdlib: Bool,
+    bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String?,
     allowDefaultStdlibLibrary: Bool,
     sourceLocation: Testing.SourceLocation
@@ -178,17 +179,28 @@ private func compileContext(
     let timing = testSemaTimingEnabled ? PhaseTimer() : nil
     timing?.beginPhase("TestSema.context")
     defer { timing?.printSummary() }
-    let ctx = makeCompilationContext(
-        inputs: fakePaths,
-        moduleName: moduleName,
-        emit: emit,
-        frontendFlags: frontendFlags,
-        includeStdlib: includeStdlib,
-        stdlibLibraryPath: stdlibLibraryPath,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-        reuseBundledStdlib: true,
-        timing: timing
-    )
+    let ctx: CompilationContext
+    if bundledStdlibFiles.isEmpty {
+        ctx = makeCompilationContext(
+            inputs: fakePaths,
+            moduleName: moduleName,
+            emit: emit,
+            frontendFlags: frontendFlags,
+            includeStdlib: includeStdlib,
+            stdlibLibraryPath: stdlibLibraryPath,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            reuseBundledStdlib: true,
+            timing: timing
+        )
+    } else {
+        guard !includeStdlib, stdlibLibraryPath == nil, !allowDefaultStdlibLibrary else {
+            throw ScopedBundledStdlibError.mixedStdlibConfiguration
+        }
+        ctx = try makeCompilationContext(
+            inputs: fakePaths, bundledStdlibFiles: bundledStdlibFiles,
+            moduleName: moduleName, emit: emit, frontendFlags: frontendFlags, timing: timing
+        )
+    }
     for (path, source) in zip(fakePaths, sources) {
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
     }
@@ -212,6 +224,7 @@ func semaContext(
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
     includeStdlib: Bool = false,
+    bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -224,6 +237,7 @@ func semaContext(
         emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
+        bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         sourceLocation: sourceLocation
@@ -237,6 +251,7 @@ func semaContext(
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
     includeStdlib: Bool = false,
+    bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -249,6 +264,7 @@ func semaContext(
         emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
+        bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         sourceLocation: sourceLocation
@@ -262,6 +278,7 @@ func kirContext(
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
     includeStdlib: Bool = false,
+    bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -274,6 +291,7 @@ func kirContext(
         emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
+        bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         sourceLocation: sourceLocation
@@ -287,6 +305,7 @@ func kirContext(
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
     includeStdlib: Bool = false,
+    bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -299,6 +318,7 @@ func kirContext(
         emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
+        bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         sourceLocation: sourceLocation

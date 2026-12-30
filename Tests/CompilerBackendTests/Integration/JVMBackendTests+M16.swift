@@ -5,6 +5,35 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func m16OfficialKotlinRegeneratesAnonymousReifiedReferenceAllocations(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let library = try compile("""
+            package api
+            inline fun <reified T> cast(v: Any?): T = v as T
+            interface Probe<T> { fun reference(): (Any?) -> T }
+            inline fun <reified T> probe(): Probe<T> = object: Probe<T> {
+                override fun reference(): (Any?) -> T = ::cast
+            }
+            """, root: root, mode: mode)
+            try #require(library.0 == 0, "\(library.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import api.*
+            fun main() {
+                println(probe<String>().reference()("yes"))
+                println(probe<Int?>().reference()(null))
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let classpath = root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime
+            let executed = try java(["-cp", classpath, "ConsumerKt"])
+            #expect(executed.stdout == "yes\nnull\n")
+            #expect(executed.stderr.isEmpty)
+        }
+    }
+
     @Test
     func m16OfficialKotlinConsumesReferencesAndAnonymousCaptures() throws {
         try withWorkspace { root in
@@ -120,6 +149,93 @@ extension JVMBackendTests {
             for cp in [artifact + ":" + runtime, runtime + ":" + artifact] {
                 #expect(try java(["-cp", cp, "HelloKt"]).stdout == "[Ljava.lang.Integer;\n[Ljava.lang.Integer;\njava.lang.String\n")
             }
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func m16OfficialKotlinRegeneratesEscapingContinuationOwners(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let library = try compile("""
+            package api
+            import kotlin.coroutines.*
+            class Gate {
+                var pending: Continuation<Int>? = null
+                suspend fun await(): Int = suspendCoroutine { pending = it }
+                fun release(n: Int) { pending!!.resume(n) }
+            }
+            interface Async {
+                suspend fun matches(v: Any?, gate: Gate): Boolean
+                suspend fun matches(v: Any?, gate: Gate, marker: Int): Boolean
+            }
+            inline fun <reified T> async(): Async = object: Async {
+                override suspend fun matches(v: Any?, gate: Gate): Boolean { gate.await(); return v is T }
+                override suspend fun matches(v: Any?, gate: Gate, marker: Int): Boolean { gate.await(); return marker == 7 && v is T }
+            }
+            """, root: root, mode: mode)
+            try #require(library.0 == 0, "\(library.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import api.*
+            import kotlin.coroutines.*
+            fun main() {
+                val gate = Gate()
+                val work: suspend () -> String = {
+                    val probe = async<String?>()
+                    println(probe.matches(null, gate))
+                    println(probe.matches("x", gate, 7))
+                    "done"
+                }
+                work.startCoroutine(object: Continuation<String> {
+                    override val context: CoroutineContext = EmptyCoroutineContext
+                    override fun resumeWith(result: Result<String>) { println(result.getOrThrow()) }
+                })
+                println("paused")
+                gate.release(1)
+                println("again")
+                gate.release(2)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let consumer = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime, "ConsumerKt"])
+            #expect(consumer.stdout == "paused\ntrue\nagain\ntrue\ndone\n")
+            #expect(consumer.stderr.isEmpty)
+
+            let entries: [String]
+            if mode == .jvmJar {
+                entries = try jvmTool("jar", ["tf", artifact], root: root).stdout.components(separatedBy: .newlines)
+            } else {
+                let enumerator = try #require(FileManager.default.enumerator(atPath: artifact))
+                entries = enumerator.allObjects.compactMap { $0 as? String }
+            }
+            let stateNames = entries.filter { $0.hasPrefix("api/HelloKt$async$1$matches$") && $0.hasSuffix(".class") }
+                .map { String($0.dropLast(6)).replacingOccurrences(of: "/", with: ".") }.sorted()
+            try #require(stateNames.count == 2)
+            try """
+            import java.lang.reflect.*;
+            import java.util.*;
+            public class StateMetadata {
+                public static void main(String[] args) throws Exception {
+                    Set<Integer> parameterCounts = new TreeSet<>();
+                    for (String name : args) {
+                        Class<?> state = Class.forName(name);
+                        Method enclosing = state.getEnclosingMethod();
+                        if (!state.isAnonymousClass() || Modifier.isPublic(state.getModifiers())
+                            || enclosing == null || !enclosing.getName().equals("matches")
+                            || !enclosing.getDeclaringClass().getName().equals("api.HelloKt$async$1")
+                            || state.getDeclaredField("v0").getType() != enclosing.getDeclaringClass()) {
+                            throw new AssertionError(name);
+                        }
+                        parameterCounts.add(enclosing.getParameterCount());
+                    }
+                    System.out.println(parameterCounts);
+                }
+            }
+            """.write(to: root.appendingPathComponent("StateMetadata.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["StateMetadata.java"], root: root)
+            let reflection = try java(["-cp", root.path + ":" + artifact + ":" + runtime, "StateMetadata"] + stateNames)
+            #expect(reflection.stdout == "[3, 4]\n")
+            #expect(reflection.stderr.isEmpty)
         }
     }
 
