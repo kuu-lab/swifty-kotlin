@@ -30,12 +30,11 @@ extension CallTypeChecker {
 
     private func stdlibSurfaceResultType(
         for spec: StdlibSurfaceSpec,
-        memberName: InternedString,
+        narrowsNullableElement: Bool,
         receiverElementType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
         switch spec.returnStrategy {
         case .any, .nullableAny, .receiver,
              .destinationArgument, .double, .list, .set, .map:
@@ -51,7 +50,7 @@ extension CallTypeChecker {
         case .int:
             return sema.types.intType
         case .sequence:
-            let elementType = memberName == knownNames.filterNotNull
+            let elementType = narrowsNullableElement
                 ? sema.types.makeNonNullable(receiverElementType)
                 : receiverElementType
             return makeSyntheticSequenceType(
@@ -74,7 +73,6 @@ extension CallTypeChecker {
         args: [CallArgument],
         ctx: TypeInferenceContext,
         sema: SemaModule,
-        expectedType: TypeID? = nil,
         interner: StringInterner
     ) -> TypeID {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -132,7 +130,7 @@ extension CallTypeChecker {
         ),
            let resultType = stdlibSurfaceResultType(
             for: surfaceSpec,
-            memberName: memberName,
+            narrowsNullableElement: memberName == knownNames.filterNotNull,
             receiverElementType: receiverElementType,
             sema: sema,
             interner: interner
@@ -401,14 +399,12 @@ extension CallTypeChecker {
     private func stdlibSurfaceLambdaExpectation(
         for spec: StdlibSurfaceSpec,
         receiverElementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
+        sema: SemaModule
     ) -> (argumentIndex: Int, expectedType: TypeID)? {
         guard case let .receiverElement(argumentIndex, returnStrategy) = spec.lambdaExpectation else {
             return nil
         }
         let parameterTypes = [receiverElementType]
-        _ = KnownCompilerNames(interner: interner)
         let returnType: TypeID
         switch returnStrategy {
         case .boolean:
@@ -457,8 +453,7 @@ extension CallTypeChecker {
            let surfaceExpectation = stdlibSurfaceLambdaExpectation(
             for: surfaceSpec,
             receiverElementType: receiverElementType,
-            sema: sema,
-            interner: interner
+            sema: sema
            ) {
             return surfaceExpectation
         }

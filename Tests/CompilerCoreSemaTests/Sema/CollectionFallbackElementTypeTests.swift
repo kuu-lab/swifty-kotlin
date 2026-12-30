@@ -44,6 +44,35 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
+    func catalogSequenceResultsNarrowOnlyFilterNotNull() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let sequence = fixture.sema.symbols.define(
+            kind: .interface,
+            name: fixture.interner.intern("Sequence"),
+            fqName: ["kotlin", "sequences", "Sequence"].map(fixture.interner.intern),
+            declSite: nil, visibility: .public, flags: []
+        )
+        let nullableElement = types.makeNullable(types.stringType)
+        for (member, element) in [
+            ("filterNotNull", types.stringType),
+            ("sortedDescending", nullableElement),
+            ("shuffled", nullableElement),
+        ] {
+            let result = fixture.driver.callChecker.collectionFallbackResultType(
+                memberName: fixture.interner.intern(member), receiverElementType: nullableElement,
+                isMapReceiver: false, isListReceiver: false, isSetReceiver: false,
+                isSequenceReceiver: true, args: [], ctx: ctx,
+                sema: fixture.sema, interner: fixture.interner
+            )
+            #expect(result == types.make(.classType(ClassType(
+                classSymbol: sequence, args: [.out(element)], nullability: .nonNull
+            ))))
+        }
+    }
+
+    @Test
     func nullableAliasAndDeclaredUpperBoundPreserveTheElementType() throws {
         let context = try semaContext(from: """
         package fallback
