@@ -23,21 +23,20 @@ struct RuntimeContextElementPair: Hashable {
     let element: Int
 }
 
-private nonisolated(unsafe) var runtimeEmptyCoroutineContextRaw: Int = 0
-
 private func runtimeNoteEmptyCoroutineContext(_ raw: Int) -> Bool {
-    guard raw != 0,
-          runtimeObjectTypeID(rawValue: raw) == runtimeEmptyCoroutineContextTypeID
-    else {
-        return false
+    guard raw != 0 else { return false }
+    return runtimeStorage.withMetadataLock { state in
+        guard state.objectTypeByPointer[UInt(bitPattern: raw)] == runtimeEmptyCoroutineContextTypeID else {
+            return false
+        }
+        state.emptyCoroutineContextRaw = raw
+        return true
     }
-    runtimeEmptyCoroutineContextRaw = raw
-    return true
 }
 
-func runtimeNoteEmptyCoroutineContextClassID(_ classID: Int, raw: Int) {
+func runtimeNoteEmptyCoroutineContextClassID(_ classID: Int, raw: Int, metadata: inout MetadataState) {
     if classID == Int(runtimeEmptyCoroutineContextTypeID) {
-        runtimeEmptyCoroutineContextRaw = raw
+        metadata.emptyCoroutineContextRaw = raw
     }
 }
 
@@ -729,9 +728,13 @@ public func kk_exception_handler_invoke(_ handlerRaw: Int, _ contextRaw: Int, _ 
 private func runtimeContextHandle(_ context: RuntimeCoroutineContext) -> Int {
     let elements = context.orderedElements
     if elements.isEmpty {
-        return runtimeEmptyCoroutineContextRaw != 0
-            ? runtimeEmptyCoroutineContextRaw
-            : runtimeRegisterObject(context)
+        let existing = runtimeStorage.withMetadataLock { state -> Int? in
+            guard let raw = state.emptyCoroutineContextRaw,
+                  state.objectTypeByPointer[UInt(bitPattern: raw)] == runtimeEmptyCoroutineContextTypeID
+            else { return nil }
+            return raw
+        }
+        return existing ?? runtimeRegisterObject(context)
     }
     if elements.count == 1 {
         return elements[0].element
