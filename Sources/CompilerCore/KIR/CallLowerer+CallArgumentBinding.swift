@@ -70,8 +70,7 @@ extension CallLowerer {
 
         let plan = requireLeanResult(LeanParser.runScan(ReifiedCallTokenPlanInput(
             facts: facts,
-            runtimeBridge: kirIsRuntimeBridgedCallee(chosenCallee, sema: sema),
-            legacyABI: false
+            runtimeBridge: kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
         ))).words
         precondition(plan.count == indices.count * 2, "Invalid Lean reified call token plan")
 
