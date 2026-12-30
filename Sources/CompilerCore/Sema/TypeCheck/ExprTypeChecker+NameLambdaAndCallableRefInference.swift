@@ -672,6 +672,43 @@ extension ExprTypeChecker {
             implicitMemberType = sema.types.intType
         }
         if nonNullReceiver == sema.types.charType, resolvedName == "code" {
+            // Native has a declarationless compatibility property here.
+            // A visible ordinary extension property must own the read first.
+            let ordinary = ctx.valueScopeLookup(name) { property in
+                guard let declaration = ctx.cachedSymbol(property),
+                      declaration.kind == .property,
+                      sema.symbols.isSourceBackedSymbol(property),
+                      !sema.symbols.isSyntheticStubSymbol(property),
+                      !ctx.isCandidateBlockedByDslMarker(property),
+                      !isHiddenByDeprecationOrVersionAnnotation(property, symbols: sema.symbols),
+                      sema.symbols.memberExtensionOwnerSymbol(for: property) == nil,
+                      sema.symbols.extensionPropertyGetterAccessor(for: property) != nil,
+                      ctx.visibilityChecker.isAccessible(
+                          declaration, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                      ),
+                      let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: property)
+                else { return false }
+                return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: receiverType, declaredReceiver: declaredReceiver, sema: sema
+                ) && driver.callChecker.implicitReceiverEntryNullabilityCompatible(
+                    callSiteReceiver: receiverType, declaredReceiver: declaredReceiver, sema: sema
+                )
+            }.matches
+            if ordinary.count == 1, let property = ordinary.first,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id),
+               let type = driver.callChecker.resolveExtensionPropertyGetter(
+                   id: id, calleeName: name, range: range, receiverType: receiverType,
+                   expectedType: nil, ctx: ctx, requireInScope: true,
+                   invocationCandidateFilter: { $0 == property }
+               )
+            {
+                if type != sema.types.errorType {
+                    sema.bindings.bindIdentifier(id, symbol: property)
+                    sema.bindings.bindExprType(id, type: type)
+                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: receiverType)
+                }
+                return type
+            }
             implicitMemberType = sema.types.intType
         }
         if implicitMemberType == nil,
