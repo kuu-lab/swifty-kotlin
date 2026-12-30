@@ -1381,12 +1381,23 @@ extension AnnotationSemanticTests {
         typealias Action = @ExtensionFunctionType Function2<String, Int, Unit>
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let ctx = try semaContext(
+            from: source, bundledStdlibFiles: ["kotlin/ExtensionFunctionType.kt"]
+        )
         #expect(ctx.diagnostics.diagnostics.isEmpty, "Expected extension function type source to compile cleanly, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let file = try #require(ast.files.first)
+        let marker = try #require(ctx.symbol("kotlin.ExtensionFunctionType"))
+        let markerSymbol = try #require(sema.symbols.symbol(marker))
+        let markerFile = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(markerSymbol.kind == .annotationClass)
+        #expect(!markerSymbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: markerFile) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: markerFile) == "__bundled_kotlin/ExtensionFunctionType.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let file = try #require(ast.files.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
 
         let interfaceDeclID = try #require(
             file.topLevelDecls.first(where: {

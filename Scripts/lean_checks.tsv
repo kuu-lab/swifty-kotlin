@@ -238,6 +238,7 @@ sema	^CompilerCoreSemaTests\.(SnapshotTypeReferenceLeanTests|FunctionBodySemaSna
 sema	^CompilerCoreSemaTests\.AbstractMemberDelegationTests/
 sema	^CompilerCoreSemaTests\.AnnotatedFunctionTypeLeanTests/
 sema	^CompilerCoreSemaTests\.AnnotationFactoryStageTests/
+sema	^CompilerCoreSemaTests\.AnnotationSemanticTests/testExtensionFunctionTypeResolvesInterfacePropertyAndTypeAlias	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreSemaTests\.AnnotationRepeatabilityLeanTests/
 sema	^CompilerCoreSemaTests\.ObjectDeclarationExposureTests/
 sema	^CompilerCoreSemaTests\.NullableFunctionValueInvocationTests/(acceptsNullSafeFunctionValueInvocation)\(	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
