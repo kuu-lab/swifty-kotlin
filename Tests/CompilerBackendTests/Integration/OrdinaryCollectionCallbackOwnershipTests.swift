@@ -41,15 +41,23 @@ struct OrdinaryCollectionCallbackOwnershipTests {
             try #require(result.exitCode == 0, "\(result.diagnostics)")
         }
         try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
-        try withTemporaryFile(contents: """
+        let imports = """
             package consumer
             import witness.addAll
-            """ + "\n" + Self.calls) { input in
+            """
+        try withTemporaryFile(contents: imports + "\n" + Self.calls) { input in
             let ctx = makeCompilationContext(inputs: [input], searchPaths: [dir.path],
                 includeStdlib: false, allowDefaultStdlibLibrary: false)
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             try checkCalls(ctx)
+        }
+        try withTemporaryFile(contents: imports + "\n" + Self.incompatibleCallbacks) { input in
+            let ctx = makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            try checkRejectedCalls(ctx, expectedCount: 2, ordinaryDiagnosticRecovery: true)
+            try checkDriverRejects(input, searchPaths: [dir.path])
         }
     }
 
@@ -90,12 +98,61 @@ struct OrdinaryCollectionCallbackOwnershipTests {
         #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == lexical })
     }
 
+    private static let incompatibleCallbacks = """
+        fun wrongInput(xs:MutableList<Int>)=xs.addAll(callback={x:String->x})
+        fun wrongArity(xs:MutableList<Int>?)=xs?.addAll(callback={x:Int,y:Int->x.toString()})
+        """
+
+    @Test
+    func incompatibleOrdinaryCallbackDoesNotAuthorizeCollectionValueRecovery() throws {
+        let source = Self.extensionSource + "\n" + Self.incompatibleCallbacks
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        try runSema(ctx)
+        try checkRejectedCalls(ctx, expectedCount: 2, ordinaryDiagnosticRecovery: true)
+        try withTemporaryFile(contents: source) { input in
+            try checkDriverRejects(input)
+        }
+    }
+
+    @Test
+    func declarationlessValueRecoveryDoesNotAcceptCallableArguments() throws {
+        let source = """
+            fun invalidRef(value:String):String=value
+            fun literal(xs:MutableList<Int>)=xs.addAll { 1 }
+            fun reference(xs:MutableList<Int>?)=xs?.addAll(::invalidRef)
+            """
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        try runSema(ctx)
+        try checkRejectedCalls(ctx, expectedCount: 2)
+        try withTemporaryFile(contents: source) { input in
+            try checkDriverRejects(input)
+        }
+    }
+
     @Test
     func wrongLabelDoesNotAuthorizeCollectionValueRecovery() throws {
         let ctx = makeContextFromSource(Self.extensionSource + "\n" + """
             fun wrongLabel(xs:MutableList<Int>)=xs.addAll(wrong={it.toString()})
             """, includeStdlib: false)
         try runSema(ctx)
+        try checkRejectedCalls(ctx, expectedCount: 1)
+    }
+
+    private func checkDriverRejects(_ input: String, searchPaths: [String] = []) throws {
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kir")
+        defer { try? FileManager.default.removeItem(at: output) }
+        let options = CompilerOptions(moduleName: "RejectedCallback", inputs: [input],
+            outputPath: output.path, emit: .kirDump, searchPaths: searchPaths,
+            target: defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+        #expect(result.exitCode != 0)
+        #expect(result.diagnostics.contains { $0.severity == .error })
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+    }
+
+    private func checkRejectedCalls(
+        _ ctx: CompilationContext, expectedCount: Int, ordinaryDiagnosticRecovery: Bool = false
+    ) throws {
         let ast = try #require(ctx.ast)
         let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
             switch expression {
@@ -104,12 +161,23 @@ struct OrdinaryCollectionCallbackOwnershipTests {
             default: return nil
             }
         }
-        #expect(calls.count == 1)
+        #expect(calls.count == expectedCount)
         let sema = try #require(ctx.sema)
         for call in calls {
             let range = try #require(ast.arena.exprRange(call))
             #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
-            #expect(sema.bindings.callBinding(for: call) == nil)
+            if ordinaryDiagnosticRecovery {
+                // Sema may retain the ordinary candidate for diagnostics,
+                // but must never fabricate the Boolean collection result.
+                let binding = try #require(sema.bindings.callBinding(for: call))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                #expect(symbol.fqName == ["witness", "addAll"].map(ctx.interner.intern))
+                let type = try #require(sema.bindings.exprType(for: call))
+                #expect([sema.types.stringType, sema.types.makeNullable(sema.types.stringType),
+                         sema.types.errorType].contains(type), "actual result: \(sema.types.renderType(type))")
+            } else {
+                #expect(sema.bindings.callBinding(for: call) == nil)
+            }
         }
     }
 }
