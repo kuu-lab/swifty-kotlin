@@ -257,7 +257,8 @@ struct NestedGenericConstructorExpectedTypeTests {
             fun box(value: Box<Thing>) {}
             fun main() { box(Box(Thing())) }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
+        assertBareNestedConstructorFixture(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
@@ -286,8 +287,20 @@ struct NestedGenericConstructorExpectedTypeTests {
         class Box<T>(val value: T)
         fun accept(value: Box<Thing>) {}
         fun test() { accept(Box(Other())) }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError)
+        assertBareNestedConstructorFixture(ctx)
+        #expect(ctx.errorDiagnostics.contains { diagnostic in
+            guard let range = diagnostic.primaryRange else { return false }
+            return ctx.sourceManager.lineColumn(of: range.start).line == 5
+        }, "The incompatible argument must fail at the user call, not due to missing library dependencies.")
+    }
+
+    private func assertBareNestedConstructorFixture(_ ctx: CompilationContext) {
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == ctx.options.inputs.count)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
     }
 }
 
