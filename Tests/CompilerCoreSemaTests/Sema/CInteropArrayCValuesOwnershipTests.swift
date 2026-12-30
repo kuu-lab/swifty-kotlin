@@ -6,6 +6,91 @@ import Testing
 @Suite
 struct CInteropArrayCValuesOwnershipTests {
     @Test
+    func syntheticPointerElementOperatorsPreserveBinderAndTypeAllocationOrder() throws {
+        let phase = DataFlowSemaPhase()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        func nominal(_ name: String) -> SymbolID {
+            phase.ensureClassSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+        }
+        let pointer = nominal("CPointer")
+        let pointerVar = nominal("CPointerVarOf")
+        let pointed = types.make(.classType(ClassType(classSymbol: nominal("CPointed"))))
+        let star = types.make(.classType(ClassType(classSymbol: pointer, args: [.star])))
+        let nativePtr = types.make(.classType(ClassType(classSymbol: nominal("NativePtr"))))
+        phase.registerCInteropPointerElementOperators(
+            cinteropPkg: pkg, cPointerSymbol: pointer, cPointedType: pointed,
+            cPointerStarType: star, nativePtrType: nativePtr, symbols: symbols, types: types, interner: interner
+        )
+        var previousBinder: SymbolID?
+        var previousReceiver: TypeID?
+        for op in ["plus", "set"] {
+            for (indexName, indexType) in [("int", types.intType), ("long", types.longType)] {
+                let binder = try #require(symbols.lookup(fqName: pkg + [op, "CPointerVarOf", indexName, "P"].map(interner.intern)))
+                let function = try #require(symbols.parentSymbol(for: binder))
+                let sig = try #require(symbols.functionSignature(for: function))
+                let receiver = try #require(sig.receiverType)
+                let p = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+                let pVar = types.make(.classType(ClassType(classSymbol: pointerVar, args: [.invariant(p)])))
+                if let previousBinder { #expect(previousBinder.rawValue < binder.rawValue) }
+                if let previousReceiver { #expect(previousReceiver.rawValue < p.rawValue) }
+                #expect(p.rawValue < pVar.rawValue && pVar.rawValue < receiver.rawValue)
+                #expect(symbols.typeParameterUpperBounds(for: binder) == [star])
+                #expect(sig.typeParameterSymbols == [binder] && sig.typeParameterUpperBoundsList == [[star]])
+                #expect(types.kind(of: receiver) == .classType(ClassType(
+                    classSymbol: pointer, args: [.invariant(pVar)], nullability: op == "plus" ? .nullable : .nonNull
+                )))
+                #expect(symbols.externalLinkName(for: function) == (op == "plus" ? "kk_cpointer_plus" : "kk_cpointer_set_cpointer"))
+                #expect(sig.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(interner.resolve) == (op == "plus" ? ["index"] : ["index", "value"]))
+                if op == "plus" {
+                    #expect(sig.parameterTypes == [indexType] && sig.returnType == receiver)
+                } else {
+                    let nullableP = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nullable)))
+                    #expect(pVar.rawValue < nullableP.rawValue && nullableP.rawValue < receiver.rawValue)
+                    #expect(sig.parameterTypes == [indexType, nullableP] && sig.returnType == types.unitType)
+                }
+                previousBinder = binder
+                previousReceiver = receiver
+            }
+        }
+    }
+
+    @Test
+    func barePointerElementPlusSetAndGetKeepSelectedLinks() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            import kotlinx.cinterop.CPointer as Ptr
+            fun generic(p: Ptr<CPointerVarOf<Ptr<CPointed>>>, value: Ptr<CPointed>?) {
+                val a = p + 1
+                val b = p.plus(index = 1L)
+                p[0] = value
+                p.set(index = 1L, value = null)
+                val c: CPointerVarOf<Ptr<CPointed>> = p[0]
+            }
+            fun concrete(p: Ptr<IntVar>) {
+                val a = p + 1
+                p[0] = 42
+                val b: IntVar = p[0L]
+            }
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let links = ast.arena.exprs.indices.compactMap { index -> String? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx), let callee = sema.bindings.callBinding(for: id)?.chosenCallee else { return nil }
+            return sema.symbols.externalLinkName(for: callee)
+        }
+        #expect(links.contains("kk_cpointer_plus"))
+        #expect(links.contains("kk_cpointer_set_cpointer"))
+        #expect(links.contains("kk_cpointer_set_int"))
+        #expect(links.contains("kk_cpointer_get"))
+    }
+
+    @Test
     func syntheticCInteropShapeRegistrationPreservesFirstTypeAllocationOrder() throws {
         let phase = DataFlowSemaPhase()
         let types = TypeSystem()

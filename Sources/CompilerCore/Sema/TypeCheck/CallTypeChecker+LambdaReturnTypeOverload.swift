@@ -701,6 +701,25 @@ extension CallTypeChecker {
                             else {
                                 continue
                             }
+                            // Result context can specialize a generic callback, but
+                            // must not replace the concrete receiverless lambda shape
+                            // already selected by ordinary contextual inference.
+                            if explicitTypeArgs.isEmpty, lambdaParams.isEmpty,
+                               !expectation.isInputOnly, !expectation.blocksRefinement,
+                               let ordinaryType = expectation.type,
+                               case let .functionType(ordinary) = sema.types.kind(of: ordinaryType),
+                               ordinary.receiver == nil, ordinary.params.isEmpty,
+                               ordinary.contextReceivers.isEmpty,
+                               ordinary.returnType == sema.types.unitType,
+                               !ordinary.isSuspend, ordinary.nullability == .nonNull,
+                               case let .functionType(specializedFunction) = sema.types.kind(of: specialized),
+                               specializedFunction.receiver != nil,
+                               !expectedTypeCandidates.contains(where: {
+                                   hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: sema)
+                               })
+                            {
+                                continue
+                            }
                             candidateExpectedTypes.append(specialized)
                         }
                         if !candidateExpectedTypes.isEmpty {
@@ -1293,6 +1312,7 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         boundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         forImplicitMemberApplicability: Bool = false,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:],
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
         let sema = ctx.sema
@@ -1350,7 +1370,7 @@ extension CallTypeChecker {
                 if implicitProjectedMemberWriteDiagnostic(
                     candidate: candidate, receiverType: effectiveReceiverType,
                     args: args, argumentTypes: actualTypes, parameterMapping: parameterMapping,
-                    range: callRange, ctx: ctx
+                    range: callRange, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
                 ) != nil {
                     return false
                 }

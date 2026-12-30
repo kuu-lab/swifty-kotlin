@@ -150,6 +150,7 @@ def nextScope (context : USize) : BaseIO (Option (ScopeKind × Bool)) := do
     | 5 => some (.starImport, hasMatches)
     | _ => none
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
 @[export kswiftk_lean_classifier_lookup_compute]
 def compute (context : USize) : IO UInt64 := do
   let winner ← select {
@@ -273,17 +274,18 @@ namespace ParserProofs.Runtime.ImportedMethodResolutionFFI
 open ImportedMethodResolution
 
 @[extern "kswiftk_lean_imported_method_read_word"]
-private opaque readWord (context : USize) (index : USize) : UInt64
+opaque readWord (context : USize) (index : USize) : UInt64
 
 @[extern "kswiftk_lean_imported_method_read_signature"]
-private opaque readSignature (context : USize) (source : UInt8) (index : USize) : IO ByteArray
+opaque readSignature (context : USize) (source : UInt8) (index : USize) : IO ByteArray
 
 @[extern "kswiftk_lean_imported_method_load_shape"]
-private opaque loadShape (context : USize) (index : USize) : IO UInt64
+opaque loadShape (context : USize) (index : USize) : IO UInt64
 
 private def decodeShape (tag arity : UInt64) : Option Shape :=
   if tag == 0 then none else some ⟨arity, tag == 2⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve ParserProofs.Runtime.ImportedMethodResolutionFFI.readWord ParserProofs.Runtime.ImportedMethodResolutionFFI.readSignature ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape
 @[export kswiftk_lean_imported_method_resolve]
 def resolve (context count : USize) (arity : UInt64) (isSuspend : UInt8) : IO UInt64 := do
   let mut candidates := []
@@ -345,14 +347,15 @@ namespace ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI
 open ImportedObjectDispatchReceivers
 
 @[extern "kswiftk_lean_imported_object_dispatch_read_word"]
-private opaque readWord (context index : USize) : UInt64
+opaque readWord (context index : USize) : UInt64
 
 @[extern "kswiftk_lean_imported_object_dispatch_query"]
-private opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
+opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
 
 private def optional (word : UInt64) : Option UInt64 :=
   if word == 0 then none else some word
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query
 @[export kswiftk_lean_imported_object_dispatch_resolve]
 def resolve (context : USize) (name : UInt64) (importCount candidateCount : USize) : IO UInt64 := do
   let mut imports := #[]

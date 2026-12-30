@@ -30,7 +30,9 @@ extension JVMProgramBuilder {
     }
 
     func prepareClassDelegates() throws {
-        for plan in classes.values.sorted(by: { $0.name < $1.name }) {
+        // Both passes use the fixed plan set; the first only adds delegate fields.
+        let orderedPlans = classes.values.sorted(by: { $0.name < $1.name })
+        for plan in orderedPlans {
             let entries = plan.declaration?.superTypeEntries ?? []
             let interfaces = sema.symbols.delegatedInterfaces(forClass: plan.symbol).sorted { left, right in
                 let a = sema.symbols.classDelegationExpr(forClass: plan.symbol, interface: left)
@@ -43,7 +45,7 @@ extension JVMProgramBuilder {
                 plan.delegateFields.append((symbol, expr, field))
             }
         }
-        for plan in classes.values.sorted(by: { $0.name < $1.name }) {
+        for plan in orderedPlans {
             for symbol in sema.symbols.classDelegationForwardingMethodSymbols(forClass: plan.symbol) {
                 guard let info = sema.symbols.classDelegationForwardingMethodInfo(for: symbol) else { throw JVMFrontendError(message: "Missing JVM delegated interface method binding.") }
                 let target = methods[info.interfaceMethodSymbol] ?? collectionInterfaceMethods[info.interfaceMethodSymbol] ?? context.jvmImports?.method(for: info.interfaceMethodSymbol)

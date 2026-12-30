@@ -358,6 +358,66 @@ extension CallTypeChecker {
         }
     }
 
+    /// A concrete lower-bound context is available only for an ordinary
+    /// nominal member's covariant projected write parameter. Use the same
+    /// variance proof as the diagnostic, not the receiver's readable upper.
+    func projectedNestedWriteLowerContext(
+        candidate: SymbolID, receiverType: TypeID, parameterIndex: Int,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard isRegularNominalScopeMember(candidate, ctx: ctx),
+              !allowsProjectedReceiverUnsafeVariance(candidate, sema: sema, interner: ctx.interner),
+              let signature = sema.symbols.functionSignature(for: candidate),
+              signature.classTypeParameterCount > 0,
+              signature.parameterTypes.indices.contains(parameterIndex),
+              let variance = sema.types.buildVarianceProjectionSubstitutions(
+                  receiverType: receiverType, signature: signature, symbols: sema.symbols
+              )
+        else { return nil }
+        let parameterType = signature.parameterTypes[parameterIndex]
+        let unsafeSymbols = signature.valueParameterUnsafeVarianceTypeParameterSymbols.indices.contains(parameterIndex)
+            ? signature.valueParameterUnsafeVarianceTypeParameterSymbols[parameterIndex] : []
+        let forbidden = variance.writeForbiddenSymbols.filter {
+            sema.types.typeContainsTypeParam(parameterType, symbol: $0) && !unsafeSymbols.contains($0)
+        }
+        return sema.types.projectedCovariantWriteLowerBound(
+            parameterType: parameterType, forbiddenOccurrences: forbidden,
+            nullableWriteSymbols: variance.nullableWriteSymbols
+        )
+    }
+
+    func projectedNestedWriteExpectedTypes(
+        candidates: [SymbolID], receiverType: TypeID, args: [CallArgument],
+        range: SourceRange, ctx: TypeInferenceContext
+    ) -> [Int: TypeID] {
+        guard !candidates.isEmpty, implicitReceiverMayForbidProjectedWrite(receiverType, sema: ctx.sema),
+              ctx.builderInference == nil
+        else { return [:] }
+        var result: [Int: TypeID] = [:]
+        for index in args.indices where !args[index].isSpread
+            && isInferableNestedCallExpr(args[index].expr, ast: ctx.ast) {
+            let contexts = candidates.compactMap { candidate -> TypeID? in
+                guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                      let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx),
+                      mapping.count == args.count,
+                      Set(mapping.values).count == signature.parameterTypes.count,
+                      let parameter = mapping[index],
+                      !signature.valueParameterIsVararg.indices.contains(parameter)
+                          || !signature.valueParameterIsVararg[parameter]
+                else { return nil }
+                return projectedNestedWriteLowerContext(
+                    candidate: candidate, receiverType: receiverType, parameterIndex: parameter, ctx: ctx
+                )
+            }
+            if contexts.count == candidates.count, let first = contexts.first,
+               contexts.allSatisfy({ $0 == first }) {
+                result[index] = first
+            }
+        }
+        return result
+    }
+
     /// Apply the same projected write authority as an explicitly qualified
     /// member when all supplied parameter types are already known. The
     /// contextual/omitted-argument paths retain their existing handling.
@@ -368,6 +428,7 @@ extension CallTypeChecker {
         argumentTypes: [TypeID],
         parameterMapping: [Int: Int],
         range: SourceRange,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:],
         ctx: TypeInferenceContext
     ) -> Diagnostic? {
         let sema = ctx.sema
@@ -388,6 +449,17 @@ extension CallTypeChecker {
                        .charLiteral, .stringLiteral, .boolLiteral, .nullLiteral:
                       return true
                   default:
+                      if let expected = projectedNestedExpectedTypes[index],
+                         let parameter = parameterMapping[index],
+                         expected == projectedNestedWriteLowerContext(
+                             candidate: candidate, receiverType: receiverType,
+                             parameterIndex: parameter, ctx: ctx
+                         ),
+                         isInferableNestedCallExpr(argument.expr, ast: ctx.ast),
+                         sema.bindings.exprType(for: argument.expr) == argumentTypes[index],
+                         !typeContainsErrorType(argumentTypes[index], sema: sema) {
+                          return true
+                      }
                       return isBoundFixedReturnWriteInput(
                           argument.expr, type: argumentTypes[index], ctx: ctx
                       )

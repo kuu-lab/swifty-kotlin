@@ -5,6 +5,39 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func classDelegationPreparationRetainsConstructorAndForwarderOrder() throws {
+        let source = """
+        interface Left { var value: Int; fun left(): Int }
+        interface Right { fun right(): Int }
+        class LeftImpl(override var value: Int) : Left {
+            override fun left(): Int = value + 1
+        }
+        class RightImpl(val seed: Int) : Right {
+            override fun right(): Int = seed + 2
+        }
+        fun leftFor(n: Int): Left { println("left"); return LeftImpl(n) }
+        fun rightFor(n: Int): Right { println("right"); return RightImpl(n) }
+        class Forward(seed: Int) : Right by rightFor(seed), Left by leftFor(seed)
+        class Reverse(seed: Int) : Left by leftFor(seed), Right by rightFor(seed)
+        fun main() {
+            val forward = Forward(10)
+            val reverse = Reverse(20)
+            forward.value = 30
+            println(forward.value)
+            println(forward.left())
+            println(forward.right())
+            println(reverse.left())
+            println(reverse.right())
+        }
+        """
+        try withWorkspace { root in
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                try runM10(source, expected: "right\nleft\nleft\nright\n30\n31\n12\n21\n22\n", mode: mode, root: root)
+            }
+        }
+    }
+
     func runM10(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL) throws {
         let result = try compile(source, root: root, mode: mode)
         #expect(result.0 == 0, "\(result.1.map(\.message))")

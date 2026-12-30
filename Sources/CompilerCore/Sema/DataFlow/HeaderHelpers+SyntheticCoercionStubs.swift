@@ -8,12 +8,11 @@ extension DataFlowSemaPhase {
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
-        if let kotlinPackageSymbol = symbols.lookup(fqName: kotlinPkg) {
-            let coercions = coercionRows(packageFQName: kotlinPkg, packageSymbol: kotlinPackageSymbol, symbols: symbols, interner: interner, types: types)
+        if symbols.lookup(fqName: kotlinPkg) != nil {
             // Native sources already own these actual Kotlin conversions.
             // Source-absent targets and bare mode use the compiler primitive
             // member, never a second package-level extension adapter.
-            let narrowAndUnsignedMembers: [(String, TypeID, String, TypeID, String)] = [
+            let signedConversionMembers: [(String, TypeID, String, TypeID, String)] = [
                 ("Int", types.intType, "toByte", types.byteType, "kk_int_to_byte"),
                 ("Int", types.intType, "toShort", types.shortType, "kk_int_to_short"),
                 ("Int", types.intType, "toUByte", types.ubyteType, "kk_int_to_ubyte"),
@@ -26,8 +25,13 @@ extension DataFlowSemaPhase {
                 ("Long", types.longType, "toUShort", types.ushortType, "kk_long_to_ushort"),
                 ("Long", types.longType, "toUInt", types.uintType, "kk_long_to_uint"),
                 ("Long", types.longType, "toULong", types.ulongType, "kk_long_to_ulong"),
+                ("Int", types.intType, "toLong", types.longType, "kk_int_to_long"),
+                ("Int", types.intType, "toFloat", types.floatType, "kk_int_to_float"),
+                ("Long", types.longType, "toInt", types.intType, "kk_long_to_int"),
+                ("Long", types.longType, "toFloat", types.floatType, "kk_long_to_float"),
+                ("Long", types.longType, "toDouble", types.doubleType, "kk_long_to_double"),
             ]
-            for (ownerName, receiver, name, result, link) in narrowAndUnsignedMembers {
+            for (ownerName, receiver, name, result, link) in signedConversionMembers {
                 let owner = kotlinPkg + [interner.intern(ownerName)]
                 guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(name), arity: 0) else {
                     continue
@@ -40,34 +44,6 @@ extension DataFlowSemaPhase {
                     matchReturnType: true, types: types, symbols: symbols, interner: interner
                 )
             }
-            let intOwner = kotlinPkg + [interner.intern("Int")]
-            coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
-            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
-                coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toFloat"), arity: 0
-            ) {
-                coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
-            }
-            let longOwner = kotlinPkg + [interner.intern("Long")]
-            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
-                coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toFloat"), arity: 0
-            ) {
-                coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toDouble"), arity: 0
-            ) {
-                coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
-            }
-
             let doubleOwner = kotlinPkg + [interner.intern("Double")]
             if !nativeSourceIndex.contains(owner: doubleOwner, name: interner.intern("toFloat"), arity: 0) {
                 // The bare compiler owns the genuine primitive member. The
@@ -82,92 +58,71 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            // Unsigned integer conversion functions (KUU-919). For
-            // conversions without bundled declarations, an
-            // implicit-receiver call such as `toShort()` inside
-            // `fun UShort.f()` had no receiver-matching `kotlin.toX` overload
-            // and failed overload resolution. Explicit receivers are already
-            // handled by the primitive-member fast path; these stubs expose
-            // the same surface to implicit-receiver calls. Same-type identity
-            // conversions (UByte.toUByte() etc.) have no runtime callee and
-            // are intentionally omitted.
-            let unsignedConversionStubs: [(
-                name: String,
-                link: String,
-                receiver: TypeID,
-                result: TypeID
-            )] = [
-                ("toByte", "kk_ubyte_to_byte", types.ubyteType, types.byteType),
-                ("toShort", "kk_ubyte_to_short", types.ubyteType, types.shortType),
-                ("toInt", "kk_ubyte_to_int", types.ubyteType, types.intType),
-                ("toLong", "kk_ubyte_to_long", types.ubyteType, types.longType),
-                ("toFloat", "kk_ubyte_to_float", types.ubyteType, types.floatType),
-                ("toDouble", "kk_ubyte_to_double", types.ubyteType, types.doubleType),
-                ("toUInt", "kk_ubyte_to_uint", types.ubyteType, types.uintType),
-                ("toULong", "kk_ubyte_to_ulong", types.ubyteType, types.ulongType),
-                ("toUShort", "kk_ubyte_to_ushort", types.ubyteType, types.ushortType),
-                ("toByte", "kk_ushort_to_byte", types.ushortType, types.byteType),
-                ("toShort", "kk_ushort_to_short", types.ushortType, types.shortType),
-                ("toInt", "kk_ushort_to_int", types.ushortType, types.intType),
-                ("toLong", "kk_ushort_to_long", types.ushortType, types.longType),
-                ("toFloat", "kk_ushort_to_float", types.ushortType, types.floatType),
-                ("toDouble", "kk_ushort_to_double", types.ushortType, types.doubleType),
-                ("toUByte", "kk_ushort_to_ubyte", types.ushortType, types.ubyteType),
-                ("toUInt", "kk_ushort_to_uint", types.ushortType, types.uintType),
-                ("toULong", "kk_ushort_to_ulong", types.ushortType, types.ulongType),
-                ("toByte", "kk_uint_to_byte", types.uintType, types.byteType),
-                ("toShort", "kk_uint_to_short", types.uintType, types.shortType),
-                ("toInt", "kk_uint_to_int", types.uintType, types.intType),
-                ("toLong", "kk_uint_to_long", types.uintType, types.longType),
-                ("toFloat", "kk_uint_to_float", types.uintType, types.floatType),
-                ("toDouble", "kk_uint_to_double", types.uintType, types.doubleType),
-                ("toUByte", "kk_uint_to_ubyte", types.uintType, types.ubyteType),
-                ("toUShort", "kk_uint_to_ushort", types.uintType, types.ushortType),
-                ("toULong", "kk_uint_to_ulong", types.uintType, types.ulongType),
-                ("toByte", "kk_ulong_to_byte", types.ulongType, types.byteType),
-                ("toShort", "kk_ulong_to_short", types.ulongType, types.shortType),
-                ("toInt", "kk_ulong_to_int", types.ulongType, types.intType),
-                ("toLong", "kk_ulong_to_long", types.ulongType, types.longType),
-                ("toFloat", "kk_ulong_to_float", types.ulongType, types.floatType),
-                ("toDouble", "kk_ulong_to_double", types.ulongType, types.doubleType),
-                ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
-                ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
+            // Authored Native declarations own these conversions when
+            // present; a bare primitive has the ordinary compiler-defined
+            // member instead of a package extension. Keep every raw ABI
+            // link explicit, including the ULong shared truncation bridge.
+            let unsignedConversions: [(String, TypeID, [(String, TypeID, String)])] = [
+                ("UByte", types.ubyteType, [
+                    ("toByte", types.byteType, "kk_ubyte_to_byte"),
+                    ("toShort", types.shortType, "kk_ubyte_to_short"),
+                    ("toInt", types.intType, "kk_ubyte_to_int"),
+                    ("toLong", types.longType, "kk_ubyte_to_long"),
+                    ("toFloat", types.floatType, "kk_ubyte_to_float"),
+                    ("toDouble", types.doubleType, "kk_ubyte_to_double"),
+                    ("toUInt", types.uintType, "kk_ubyte_to_uint"),
+                    ("toULong", types.ulongType, "kk_ubyte_to_ulong"),
+                    ("toUShort", types.ushortType, "kk_ubyte_to_ushort"),
+                ]),
+                ("UShort", types.ushortType, [
+                    ("toByte", types.byteType, "kk_ushort_to_byte"),
+                    ("toShort", types.shortType, "kk_ushort_to_short"),
+                    ("toInt", types.intType, "kk_ushort_to_int"),
+                    ("toLong", types.longType, "kk_ushort_to_long"),
+                    ("toFloat", types.floatType, "kk_ushort_to_float"),
+                    ("toDouble", types.doubleType, "kk_ushort_to_double"),
+                    ("toUByte", types.ubyteType, "kk_ushort_to_ubyte"),
+                    ("toUInt", types.uintType, "kk_ushort_to_uint"),
+                    ("toULong", types.ulongType, "kk_ushort_to_ulong"),
+                ]),
+                ("UInt", types.uintType, [
+                    ("toByte", types.byteType, "kk_uint_to_byte"),
+                    ("toShort", types.shortType, "kk_uint_to_short"),
+                    ("toInt", types.intType, "kk_uint_to_int"),
+                    ("toLong", types.longType, "kk_uint_to_long"),
+                    ("toFloat", types.floatType, "kk_uint_to_float"),
+                    ("toDouble", types.doubleType, "kk_uint_to_double"),
+                    ("toUByte", types.ubyteType, "kk_uint_to_ubyte"),
+                    ("toUShort", types.ushortType, "kk_uint_to_ushort"),
+                    ("toULong", types.ulongType, "kk_uint_to_ulong"),
+                ]),
+                ("ULong", types.ulongType, [
+                    ("toByte", types.byteType, "kk_ulong_to_byte"),
+                    ("toShort", types.shortType, "kk_ulong_to_short"),
+                    ("toInt", types.intType, "kk_ulong_to_int"),
+                    ("toLong", types.longType, "kk_ulong_to_long"),
+                    ("toFloat", types.floatType, "kk_ulong_to_float"),
+                    ("toDouble", types.doubleType, "kk_ulong_to_double"),
+                    ("toUByte", types.ubyteType, "kk_ulong_to_ubyte"),
+                    ("toUShort", types.ushortType, "kk_ulong_to_ushort"),
+                    // KSP-1533: truncate the shared raw 64-bit representation.
+                    ("toUInt", types.uintType, "kk_long_to_uint"),
+                ]),
             ]
-            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
-            let unsignedOwnerNames = [
-                types.ubyteType: "UByte", types.ushortType: "UShort",
-                types.uintType: "UInt", types.ulongType: "ULong",
-            ]
-            for stub in unsignedConversionStubs {
-                if let ownerName = unsignedOwnerNames[stub.receiver] {
-                    let owner = kotlinPkg + [interner.intern(ownerName)]
-                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
+            for (ownerName, receiver, conversions) in unsignedConversions {
+                let owner = kotlinPkg + [interner.intern(ownerName)]
+                for (name, result, link) in conversions {
+                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(name), arity: 0) else {
                         continue
                     }
-                    // Native's exact linked declarations own these conversions.
-                    // Source-absent narrow unsigned types use their genuine
-                    // primitive member instead of a package extension.
-                    if stub.receiver == types.ubyteType || stub.receiver == types.ushortType {
-                        registerSyntheticFunctionStub(
-                            named: stub.name, ownerFQName: owner,
-                            parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
-                            receiverType: stub.receiver, parameters: [], returnType: stub.result,
-                            externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
-                            matchReturnType: true, types: types, symbols: symbols, interner: interner
-                        )
-                        continue
-                    }
+                    registerSyntheticFunctionStub(
+                        named: name, ownerFQName: owner,
+                        parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                        receiverType: receiver, parameters: [], returnType: result,
+                        externalLinkName: link, flags: [.synthetic, .compilerDefinedMember],
+                        matchReturnType: true, types: types, symbols: symbols, interner: interner
+                    )
                 }
-                coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
-            }
-
-            // Source-backed on the Native stdlib lane; retain the same
-            // built-in conversion when that declaration isn't available.
-            // Use the source index: old artifacts may index synthetic records.
-            // The existing exact signature check handles imported overloads.
-            if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
-                // KSP-1533: truncate the shared raw 64-bit representation.
-                coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
             // Signed narrow conversion declarations are source-owned on
@@ -207,137 +162,9 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            let primitiveIdentities: [(name: String, type: TypeID)] = [
-                ("toByte", types.byteType),
-                ("toShort", types.shortType),
-                ("toLong", types.longType),
-                ("toFloat", types.floatType),
-                ("toDouble", types.doubleType),
-                ("toChar", types.charType),
-                ("toUByte", types.ubyteType),
-                ("toUShort", types.ushortType),
-                ("toUInt", types.uintType),
-                ("toULong", types.ulongType),
-            ]
-            for identity in primitiveIdentities {
-                coercions.fn(identity.name, "kk_primitive_identity", on: identity.type, ret: identity.type)
-            }
 
         }
 
     }
 
-    private func coercionRows(
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID,
-        symbols: SymbolTable,
-        interner: StringInterner,
-        types: TypeSystem
-    ) -> SyntheticCoercionRows {
-        SyntheticCoercionRows { name, externalLinkName, receiverType, parameters, returnType in
-            self.registerSyntheticCoercionFunction(
-                named: name, externalLinkName: externalLinkName, receiverType: receiverType,
-                parameters: parameters, returnType: returnType, packageFQName: packageFQName,
-                packageSymbol: packageSymbol, symbols: symbols, interner: interner, types: types
-            )
-        }
-    }
-
-    private func registerSyntheticCoercionFunction(
-        named name: String,
-        externalLinkName: String,
-        receiverType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID,
-        symbols: SymbolTable,
-        interner: StringInterner,
-        types: TypeSystem
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-
-        // KUU-2673: the existence check reads every candidate's signature.
-        // When some of them are still lazy imported shells, re-run this whole
-        // registration once the first such candidate materializes instead of
-        // decoding it eagerly.
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerSyntheticCoercionFunction(
-                named: name,
-                externalLinkName: externalLinkName,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                packageFQName: packageFQName,
-                packageSymbol: packageSymbol,
-                symbols: symbols,
-                interner: interner,
-                types: types
-            )
-        }) {
-            return
-        }
-
-        if symbols.lookupAll(fqName: functionFQName).contains(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else { return false }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameters.map(\.type)
-                && signature.returnType == returnType
-        }) {
-            return
-        }
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(packageSymbol, for: functionSymbol)
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var valueParameterSymbols: [SymbolID] = []
-        for param in parameters {
-            let paramName = interner.intern(param.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: paramName,
-                fqName: functionFQName + [paramName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameters.map(\.type),
-                returnType: returnType,
-                isSuspend: false,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameters.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameters.count)
-            ),
-            for: functionSymbol
-        )
-    }
-}
-
-struct SyntheticCoercionRows {
-    let register: (
-        _ name: String, _ externalLinkName: String, _ receiverType: TypeID,
-        _ parameters: [(name: String, type: TypeID)], _ returnType: TypeID
-    ) -> Void
-
-    func fn(
-        _ name: String, _ externalLinkName: String, on receiverType: TypeID,
-        _ parameters: [(name: String, type: TypeID)] = [], ret returnType: TypeID
-    ) {
-        register(name, externalLinkName, receiverType, parameters, returnType)
-    }
 }

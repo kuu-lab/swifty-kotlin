@@ -33,7 +33,7 @@ extension JVMFunctionBuilder {
         var tokenTypes: [TypeID]
         switch declaration.body {
         case let .expr(body, _): tokenTypes = reifiedCaptureTypes(body)
-        case let .block(body, _): tokenTypes = Array(Set(body.flatMap { reifiedCaptureTypes($0) })).sorted { $0.rawValue < $1.rawValue }
+        case let .block(body, _): tokenTypes = body.flatMap { reifiedCaptureTypes($0) }
         case .unit: throw fail("Inline reference requires a body.", id)
         }
         tokenTypes = Array(Set(tokenTypes + declaration.valueParams.compactMap(\.defaultValue).flatMap { reifiedCaptureTypes($0) })).sorted { $0.rawValue < $1.rawValue }
@@ -109,22 +109,15 @@ extension JVMFunctionBuilder {
         let arity = inputTypes.count + (function.isSuspend ? 1 : 0)
         program.functionArities.insert(arity)
         let sourceOwner = ref?.owner ?? method!.owner, sourceName = ref?.name ?? method!.name, sourceDescriptor = ref?.descriptor ?? method!.descriptor
-        var ctor = generated.functions[0]
-        var slot = ctor.locals.map { $0.slot + $0.type.width }.max() ?? 1
-        func temporary(_ type: JVMValueType) -> JVMValue { let v = JVMValue(slot: slot, type: type); slot += type.width; ctor.locals.append(v); return v }
-        let count = temporary(.int), klass = temporary(.reference("java/lang/Class", nullable: false)), methodName = temporary(.string), descriptor = temporary(.string), flags = temporary(.int)
         var adaptationFlags: Int32 = member ? 0 : 1
         if suspendConversion { adaptationFlags |= 4 }
         if unitConversion { adaptationFlags |= 8 }
-        let kotlinName = program.sema.symbols.symbol(symbol).map { context.interner.resolve($0.name) } ?? sourceName.components(separatedBy: "$unsigned$")[0]
-        var code: [JVMInstruction] = [.constant(.int(Int32(arity)), count), .classLiteral(sourceOwner, klass), .constant(.string(kotlinName), methodName), .callableSignature(sourceOwner, sourceName, sourceDescriptor, descriptor), .constant(.int(adaptationFlags), flags)]
-        var superArgs = [count]
-        if bound != nil { let object = temporary(.reference("java/lang/Object", nullable: true)); code.append(.copy(ctor.locals[1], object)); superArgs.append(object) }
-        superArgs += [klass, methodName, descriptor, flags]
-        let superMethod = JVMForeignMethod(owner: generated.superclass, name: "<init>", descriptor: "(" + superArgs.map { $0.type.descriptor }.joined() + ")V", parameters: superArgs.map(\.type), result: .reference(generated.superclass, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        code.append(.foreignCall(superMethod, receiver: ctor.locals[0], arguments: superArgs, result: nil))
-        ctor.instructions = code + ctor.instructions.dropFirst()
-        generated.functions[0] = ctor; program.closureClasses.append(generated)
+        try initializeReferenceSuperclass(
+            &generated, arity: arity, bound: bound, sourceOwner: sourceOwner, sourceName: sourceName,
+            displayName: program.sema.symbols.symbol(symbol).map { context.interner.resolve($0.name) },
+            sourceDescriptor: sourceDescriptor, flags: adaptationFlags
+        )
+        program.closureClasses.append(generated)
         return try constructJDK(name, parameters: captures.map { $0.1.type }, arguments: captures.map(\.1))
     }
 }

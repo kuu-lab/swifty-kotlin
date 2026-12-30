@@ -43,8 +43,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func importedValueClassArithmeticUsesPhysicalCarriers() throws {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func importedValueClassArithmeticUsesPhysicalCarriers(mode: EmitMode) throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
             let provider = """
@@ -57,6 +57,9 @@ extension JVMBackendTests {
                 operator fun times(other: Int): Dimension = Dimension(value * other)
                 operator fun div(other: Dimension): Float = value / other.value
                 fun shifted(other: Dimension): Dimension = Dimension(value - other.value)
+                companion object {
+                    @JvmStatic fun shifted(value: Int): Int = value + 100
+                }
             }
             fun dimension(value: Float): Dimension = Dimension(value)
             """
@@ -77,9 +80,14 @@ extension JVMBackendTests {
             #expect(plus.kotlinFunction?.valueMemberParameterDescriptors == nil)
             #expect(shifted.kotlinFunction?.valueMemberParameterDescriptors?.count == 1)
             #expect(shifted.kotlinFunction?.valueOperatorParameterDescriptors == nil)
+            let staticShifted = try #require(info.methods.first { $0.name == "shifted" && $0.descriptor == "(I)I" })
+            #expect(staticShifted.isStatic)
+            #expect(staticShifted.kotlinFunction?.valueOperatorParameterDescriptors == nil)
+            #expect(staticShifted.kotlinFunction?.valueMemberParameterDescriptors == nil)
             let classpath = [library.path, own.path]
             let source = """
             import fixture.dimension
+            import fixture.Dimension
             fun main() {
                 val one = dimension(2.0f)
                 val two = dimension(4.0f)
@@ -88,9 +96,10 @@ extension JVMBackendTests {
                 println(two.times(3).value)
                 println(two / one)
                 println(two.shifted(one).value)
+                println(Dimension.shifted(7))
             }
             """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "6.0\n3.0\n12.0\n2.0\n2.0\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode, classpath: classpath, expected: "6.0\n3.0\n12.0\n2.0\n2.0\n107\n")
         }
     }
 }
@@ -168,6 +177,40 @@ extension JVMBackendTests {
             """
             try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
                 classpath: classpath, expected: "42\n42\n1\ngetOrThrow\nnull\nnull\nexceptionOrNull\ntrue\ntrue\n99\nordinary\n")
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func unboundResultReferencesAcceptNominalInputWithoutCapturingReceiver(mode: EmitMode) throws {
+        let classpath = try m11Runtime().components(separatedBy: ":")
+        try withWorkspace { root in
+            let source = """
+            typealias MaybeString = String?
+            class Lookalike {
+                fun getOrThrow(): Int = 99
+                fun exceptionOrNull(): String = "ordinary"
+            }
+            fun main() {
+                val get = Result<Int>::getOrThrow
+                val err = Result<Int>::exceptionOrNull
+                println(get(Result.success(42)))
+                println(err(Result.success(42)))
+                println(get.name)
+                println(err.name)
+                val nullGet = Result<MaybeString>::getOrThrow
+                println(nullGet(Result.success<MaybeString>(null)))
+                val problem = IllegalArgumentException("failure")
+                val fail = Result.failure<Int>(problem)
+                println(err(fail) === problem)
+                try { get(fail); println("unexpected") } catch (e: Throwable) { println(e === problem) }
+                val other = Lookalike::getOrThrow
+                val otherError = Lookalike::exceptionOrNull
+                println(other(Lookalike()))
+                println(otherError(Lookalike()))
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                classpath: classpath, expected: "42\nnull\ngetOrThrow\nexceptionOrNull\nnull\ntrue\ntrue\n99\nordinary\n")
         }
     }
 

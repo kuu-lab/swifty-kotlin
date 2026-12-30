@@ -396,7 +396,7 @@ extension JVMProgramBuilder {
         return functions
     }
 
-    func decorateNominal(_ plan: JVMClassPlan, result: inout JVMClass) throws {
+    func decorateNominal(_ plan: JVMClassPlan, nestedPlans: [JVMClassPlan], result: inout JVMClass) throws {
         result.extraFields += plan.delegateFields.map { $0.2 } + Array(plan.propertyTokens.values).sorted { $0.name < $1.name } + plan.properties.compactMap { $0.2.delegateField }
         if let companionOwner = plan.companionOwner {
             result.properties = result.properties.map { property in
@@ -448,9 +448,10 @@ extension JVMProgramBuilder {
             result.outerName = nil
             result.innerName = nil
         }
-        result.nestedNames = classes.values.filter { $0.outer == plan.symbol && $0.enumParent == nil }.map { String($0.name.split(separator: "$").last!) }.sorted()
+        result.nestedNames = nestedPlans.map { String($0.name.split(separator: "$").last!) }.sorted()
         result.nestedNames += generatedDeclarations.nestedNames(for: plan)
-        result.companionName = classes.values.first(where: { $0.companionOwner == plan.symbol }).map { context.interner.resolve(sema.symbols.symbol($0.symbol)!.name) }
+        let companion = classes.values.first(where: { $0.companionOwner == plan.symbol })
+        result.companionName = companion.map { context.interner.resolve(sema.symbols.symbol($0.symbol)!.name) }
         if result.isSealed {
             let subclasses = sema.symbols.sealedSubclasses(for: plan.symbol)
                 ?? sema.symbols.directSubtypes(of: plan.symbol)
@@ -458,7 +459,7 @@ extension JVMProgramBuilder {
         }
         if plan.isObject && plan.companionOwner == nil { result.extraFields.append(singletonField(plan)) }
         if let storage = interfaceCompanionStorage(plan) { result.extraFields.append(storage) }
-        if let companion = classes.values.first(where: { $0.companionOwner == plan.symbol }) {
+        if let companion {
             result.extraFields.append(singletonField(companion))
             for (_, _, property) in companion.properties {
                 guard let field = property.field,

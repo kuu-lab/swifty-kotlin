@@ -5,9 +5,10 @@ extension CallTypeChecker {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> TypeID {
-        guard let symbol = symbols.lookupNominal(fqName: fqName) else {
-            return types.anyType
-        }
+        guard let symbol = symbols.lookupNominal(fqName: fqName),
+              let kind = symbols.symbol(symbol)?.kind,
+              kind == .class || kind == .interface
+        else { return types.anyType }
         return types.make(.classType(ClassType(
             classSymbol: symbol, args: args(), nullability: .nonNull
         )))

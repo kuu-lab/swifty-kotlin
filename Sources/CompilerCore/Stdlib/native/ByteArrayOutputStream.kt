@@ -17,4 +17,7 @@ public class ByteArrayOutputStream : OutputStream {
 
     @KsSymbolName("__kk_bytearray_output_stream_size")
     public external fun size(): Int
+
+    @kotlin.internal.KsSymbolName("__kk_bytearray_output_stream_to_string")
+    public final external override fun toString(): kotlin.String
 }

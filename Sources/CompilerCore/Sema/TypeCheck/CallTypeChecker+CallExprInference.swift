@@ -555,6 +555,44 @@ extension CallTypeChecker {
                 // re-infer, and re-pay for, the whole callee chain at every
                 // call-spine level (KUU-4342).
                 preInferredCallableCalleeType = calleeType
+                // An unparenthesized call can continue a safe selector's
+                // conditional evaluation. Only a selected ordinary member
+                // with a non-null callable result proves that the nullable
+                // expression type comes from the safe wrapper, not from the
+                // callable declaration itself.
+                if explicitTypeArgs.isEmpty,
+                   !ast.arena.isParenthesized(calleeID),
+                   case .safeMemberCall = calleeExpr,
+                   let selected = sema.bindings.callBinding(for: calleeID)?.chosenCallee,
+                   sema.symbols.symbol(selected)?.kind == .function,
+                   sema.symbols.isSourceBackedSymbol(selected),
+                   !sema.symbols.isSyntheticStubSymbol(selected),
+                   let signature = sema.symbols.functionSignature(for: selected),
+                   signature.typeParameterSymbols.isEmpty,
+                   case let .functionType(function) = sema.types.kind(of: signature.returnType),
+                   function.nullability == .nonNull, function.receiver == nil,
+                   function.contextReceivers.isEmpty, !function.isSuspend,
+                   sema.types.makeNullable(signature.returnType) == calleeType
+                {
+                    // Reuse safe invocation's conditional-argument flow and
+                    // nullable result; the callee was already inferred above.
+                    let result = inferMemberCallImpl(
+                        id, receiverID: calleeID, calleeName: knownNames.invoke,
+                        args: args, range: range, ctx: ctx, locals: &locals,
+                        expectedType: expectedType, explicitTypeArgs: [], safeCall: true,
+                        preInferredReceiverType: calleeType
+                    )
+                    if result != sema.types.errorType {
+                        guard sema.bindings.callableValueCallBinding(for: id) != nil else {
+                            sema.diagnostics.error(
+                                "KSWIFTK-SEMA-0002", "No viable overload found for call.", range: range
+                            )
+                            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                        }
+                        sema.bindings.markImplicitSafeChainInvoke(id)
+                    }
+                    return result
+                }
                 let argumentLabels = args.map(\.label)
                 let invokeCandidates = contextApplicableCallCandidates(
                     implicitInvokeOperatorCandidates(
@@ -650,7 +688,7 @@ extension CallTypeChecker {
             aliasConstructorArgumentContextTypes($0, explicitTypeArgs: explicitTypeArgs, sema: sema)
         } ?? explicitTypeArgs
         let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
-            calleeName: calleeName, args: args, candidates: argumentContextCandidates,
+            calleeName: calleeName, args: args, callRange: range, candidates: argumentContextCandidates,
             expectedType: expectedType, ctx: ctx
         )
         let expectedTypeHintIndices = prepareCallExprArgumentContexts(
@@ -668,6 +706,20 @@ extension CallTypeChecker {
             expectedTypeOverrides: &expectedTypeOverrides,
             lambdaContextOverrides: &lambdaContextOverrides
         )
+
+        // A projected write's covariant lower bound is an argument
+        // context, not the receiver's readable upper. Reuse the ordinary
+        // nested hint/rollback path when all mapped member candidates agree.
+        let projectedNestedExpectedTypes: [Int: TypeID]
+        if calleeName != nil, let receiver = argumentContextReceiverType {
+            projectedNestedExpectedTypes = projectedNestedWriteExpectedTypes(
+                candidates: argumentContextCandidates, receiverType: receiver,
+                args: args, range: range, ctx: ctx
+            )
+            expectedTypeOverrides.merge(projectedNestedExpectedTypes) { _, lower in lower }
+        } else {
+            projectedNestedExpectedTypes = [:]
+        }
 
         let callableValueType: TypeID? = if candidates.isEmpty, let calleeName {
             if let local = locals[calleeName] {
@@ -775,6 +827,7 @@ extension CallTypeChecker {
             preferredInheritedNestedConstructors: preferredInheritedNestedConstructors,
             outerNestedConstructorFallbacks: outerNestedConstructorFallbacks,
             expectedTypeOverrides: expectedTypeOverrides,
+            projectedNestedExpectedTypes: projectedNestedExpectedTypes,
             preparedArgs: preparedArgs,
             argTypes: argTypes
         ) {

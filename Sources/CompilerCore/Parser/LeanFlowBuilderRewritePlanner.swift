@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 enum LeanFlowBuilderRewritePlanner {
     enum Callee: UInt64 {
@@ -61,6 +62,8 @@ enum LeanFlowBuilderRewritePlanner {
     ) -> Input? {
         let calleeKind: Callee = if callee == names.flow {
             .flow
+        } else if callee == names.kkFlowCreate, argumentCount == 1 {
+            .flow
         } else if callee == ctx.interner.intern("channelFlow") {
             .channelFlow
         } else if callee == ctx.interner.intern("callbackFlow") {
@@ -76,6 +79,27 @@ enum LeanFlowBuilderRewritePlanner {
 
         let symbolRecord = symbol.flatMap { ctx.sema?.symbols.symbol($0) }
         let externalLinkName = symbol.flatMap { ctx.sema?.symbols.externalLinkName(for: $0) }
+        // An ordinary selected call (e.g. through an import alias) already
+        // carries the runtime link instead of the source spelling. Reuse
+        // the cold-builder plan only for its actual synthetic declaration
+        // and callable contract, not an arbitrary one-word runtime call.
+        if callee == names.kkFlowCreate {
+            guard let symbol, let sema = ctx.sema,
+                  let symbolRecord, symbolRecord.kind == .function,
+                  symbolRecord.flags.contains(.synthetic),
+                  let externalLinkName,
+                  externalLinkName == ctx.interner.resolve(callee),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.receiverType == nil, !signature.isSuspend,
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[0]),
+                  callback.inputCount == 0, callback.isSuspend,
+                  callback.nullability == .nonNull, callback.returnType == sema.types.unitType,
+                  let abi = RuntimeABISpec.byName[externalLinkName],
+                  !abi.isThrowing, abi.returnType == .intptr,
+                  abi.parameters.map(\.type) == [.intptr, .intptr]
+            else { return nil }
+        }
         let externalLink: ExternalLink
         switch externalLinkName {
         case "kk_channel_flow_create": externalLink = .channelFlowBridge

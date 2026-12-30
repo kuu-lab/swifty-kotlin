@@ -321,10 +321,7 @@ struct FunctionTypeCallableReceiverLeanTests {
     ) {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let expr = try #require(parser.parse())
         return (arena, expr, parser, lexed.diagnostics.diagnostics.count)
     }
