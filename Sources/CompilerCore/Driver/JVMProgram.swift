@@ -217,6 +217,7 @@ public struct JVMClass {
     public var sourceFileName: String? = nil
     public var emitMetadata = true
     package var isRuntimeFallback = false
+    package var escapesInline = false
     public var isObject = false
     public var isCompanion = false
     public var isData = false
