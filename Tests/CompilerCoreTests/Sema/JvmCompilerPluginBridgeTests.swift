@@ -229,6 +229,82 @@ struct JvmCompilerPluginBridgeTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func testNoArgSharedConstructorPreservesEachPluginPolicy(dynamic: Bool) throws {
+        if dynamic {
+            guard FileManager.default.fileExists(atPath: noArgJarPath) else { return }
+        }
+        let source = """
+        package com.example
+        annotation class Entity
+        interface Marker
+        open class Base<T>(val value: T? = null)
+        @Entity class Child<T>(value: T) : Marker, Base<T>(value)
+        open class Required(val value: Int)
+        @Entity class Missing(val input: Int) : Required(input)
+        """
+        try withTemporaryFiles(contents: [source]) { paths in
+            let options = [
+                "plugin:org.jetbrains.kotlin.noarg:annotation=com.example.Entity",
+                "plugin:org.jetbrains.kotlin.noarg:invokeInitializers=true",
+            ]
+            let flags = dynamic ? ["-Xplugin=\(noArgJarPath)"] + options : options
+            let ctx = makeCompilationContext(
+                inputs: paths, emit: .kirDump, frontendFlags: flags,
+                includeStdlib: false, allowDynamicJVMPlugins: dynamic
+            )
+            // Exercise each production entry point separately. The normal
+            // registry also installs the built-in plugin in dynamic mode.
+            if dynamic {
+                let plugins = ctx.compilerPlugins(using: { options in
+                    CompilerPluginRegistry.plugins(for: options).filter { !($0 is NoArgPlugin) }
+                })
+                try #require(plugins.contains { $0 is JvmCompilerPlugin })
+            }
+            try runSema(ctx)
+            #expect(ctx.compilerPlugins().contains { $0 is JvmCompilerPlugin } == dynamic)
+            let sema = try #require(ctx.sema)
+            let symbols = sema.symbols
+            let child = try #require(lookupSymbol(named: "Child", in: sema, interner: ctx.interner))
+            let base = try #require(lookupSymbol(named: "Base", in: sema, interner: ctx.interner))
+            let missing = try #require(lookupSymbol(named: "Missing", in: sema, interner: ctx.interner))
+            let childCtor = try #require(sema.pluginGeneratedConstructors.keys.first {
+                symbols.parentSymbol(for: $0) == child
+            })
+            let declaration = try #require(symbols.symbol(childCtor))
+            let signature = try #require(symbols.functionSignature(for: childCtor))
+            let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: childCtor))
+            #expect(declaration.visibility == .public)
+            #expect(declaration.flags.contains(.synthetic))
+            #expect(declaration.declSite == nil)
+            #expect(declaration.name == symbols.symbol(child)?.name)
+            #expect(signature.receiverType == signature.returnType)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.typeParameterSymbols == sema.types.nominalTypeParameterSymbols(for: child))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(symbols.parentSymbol(for: binding.chosenCallee) == base)
+            let parameter = try #require(signature.typeParameterSymbols.first)
+            #expect(binding.substitutedTypeArguments == [sema.types.make(.typeParam(TypeParamType(symbol: parameter)))])
+            #expect(symbols.annotations(for: childCtor).contains {
+                $0.annotationFQName == "kotlin.Deprecated" && $0.arguments == ["level=HIDDEN"]
+            })
+            #expect(sema.pluginGeneratedConstructors[childCtor]?.runsInitializers == true)
+
+            let missingCtor = sema.pluginGeneratedConstructors.keys.first {
+                symbols.parentSymbol(for: $0) == missing
+            }
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            if dynamic {
+                let generated = try #require(missingCtor)
+                #expect(sema.bindings.constructorDelegationCallBinding(for: generated) == nil)
+                #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0483" })
+            } else {
+                #expect(missingCtor == nil)
+                #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0483" })
+            }
+        }
+    }
+
     @Test
     func testDynamicParcelizeTransformsSemaAndKIR() throws {
         guard FileManager.default.fileExists(atPath: parcelizeJarPath) else {
