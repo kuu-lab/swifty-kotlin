@@ -91,16 +91,16 @@ extension DataFlowSemaPhase {
             let names = value.split(separator: ",")
             guard !names.isEmpty else { return nil }
             let parsed = names.map { name in
-                name.split(separator: ".").map { interner.intern(String($0)) }
+                interner.internQualifiedName(String(name))
             }
             return parsed.contains(where: { $0.isEmpty }) ? nil : parsed
         }
         let companionObjectFQName: [InternedString]? = metadataRecord.companionObjectFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let receiverOwnerFQName: [InternedString]? = metadataRecord.receiverOwnerFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let fieldOffsets: [ImportedFieldOffsetEntry] = if let fieldOffsetsStr = metadataRecord.fieldOffsets {
@@ -139,7 +139,7 @@ extension DataFlowSemaPhase {
             []
         }
         let sealedSubclassFQNames: [[InternedString]] = metadataRecord.sealedSubclassFQNames.compactMap { fqStr in
-            let parsed = fqStr.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(fqStr)
             return parsed.isEmpty ? nil : parsed
         }
 
@@ -1051,7 +1051,7 @@ extension DataFlowSemaPhase {
                 return types.stringType
             }
 
-            let fqName = name.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(name)
             guard !fqName.isEmpty else {
                 return nil
             }
