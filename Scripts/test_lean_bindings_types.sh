@@ -1228,6 +1228,38 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong output word width")
 
+suite_hooks_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.TestSuiteHooksFFI.compute",
+                  "parameters": ["USize", "USize", "Bool"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.TestSuiteHooksFFI.readFlags",
+                       "parameters": ["USize", "USize"], "result": "UInt8"},
+                      {"function": "ParserProofs.Runtime.TestSuiteHooksFFI.nameLT",
+                       "parameters": ["USize", "USize", "USize"], "result": "Bool"},
+                      {"function": "ParserProofs.Runtime.TestSuiteHooksFFI.write",
+                       "parameters": ["USize", "UInt64"], "result": "IO Unit"}]},
+}
+Generate.generate([checked_list_op, layout_op, local_operator_op, suite_hooks_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static uint8_t kswiftk_borrowed_query_read_word_u8(") == 1
+assert dispatch.count("static uint32_t kswiftk_borrowed_query_read_word_u32(") == 1
+assert dispatch.count("static uint64_t kswiftk_borrowed_query_read_word(") == 1
+assert dispatch.count("static void kswiftk_borrowed_query_write_word(") == 1
+assert "callbacks.words.valid && callbacks.output.valid && callbacks.output.written == result" in dispatch
+assert "const uint8_t *words, size_t arg0, uint8_t arg1, const void *state, uint8_t (*query1)(const void *, size_t, size_t), uint64_t *output, size_t capacity" in dispatch
+assert "UnsafePointer<UInt8>, Int, UInt8, UnsafeRawPointer, Query1, UnsafeMutablePointer<UInt64>, Int" in swift
+bad = json.loads(json.dumps(suite_hooks_op))
+bad["signature"]["callbacks"][1]["result"] = "UInt8"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted non-Bool name comparator")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -2028,6 +2060,32 @@ def compute (context count : USize) (mode extra : UInt8) : IO UInt64 := do
   return if mode == 2 then 1 else 2
 end ParserProofs.Runtime.LocalOperatorExtensionFFI
 
+namespace ParserProofs.Runtime.TestSuiteHooksFFI
+@[extern "kswiftk_lean_test_suite_hook_flags"]
+opaque readFlags (context index : USize) : UInt8
+@[extern "kswiftk_lean_test_suite_hook_name_lt"]
+opaque nameLT (context lhs rhs : USize) : Bool
+@[extern "kswiftk_lean_test_suite_hook_write"]
+opaque write (context : USize) (value : UInt64) : IO Unit
+@[export kswiftk_lean_test_suite_hooks_compute]
+def compute (context count : USize) (hasSuite : Bool) : IO UInt64 := do
+  if count == 0 then
+    write context 0
+    return 1
+  let first := readFlags context 0
+  if first == 255 then
+    let bad := readFlags context count
+    if bad != 0 then write context bad.toUInt64
+    return 0
+  if first == 254 then throw (IO.userError "fixture failure")
+  let last := readFlags context (count - 1)
+  let before := if nameLT context count (count - 1) then first else last
+  write context before.toUInt64
+  write context last.toUInt64
+  return if hasSuite then 2 else 1
+end ParserProofs.Runtime.TestSuiteHooksFFI
+
+
 
 
 
@@ -2186,6 +2244,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NominalLayoutOrderFFI.compute ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents ParserProofs.Runtime.NominalLayoutOrderFFI.readParent ParserProofs.Runtime.NominalLayoutOrderFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.CallableReferenceTargetFFI.compute ParserProofs.Runtime.CallableReferenceTargetFFI.readCandidate ParserProofs.Runtime.CallableReferenceTargetFFI.expectedContextCode ParserProofs.Runtime.CallableReferenceTargetFFI.bindingCode ParserProofs.Runtime.CallableReferenceTargetFFI.allowsUnmatched
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
+#describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2295,6 +2354,7 @@ extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, si
 extern lean_object *kswiftk_lean_nominal_layout_compute(size_t, size_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_t);
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
+extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3551,6 +3611,43 @@ localOutput.withUnsafeMutableBufferPointer { words in
     precondition(localOperatorScan.call(1,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,4) == 2)
     precondition(Array(words) == [UInt64.max,255,17,17])
     precondition(localOperatorState.trace == [UInt64.max,255,UInt64.max,255,UInt64.max,255])
+}
+let suiteHookScan = TestSuiteHooksBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+final class SuiteHookState { var trace: [UInt64] = []; var less = false }
+let suiteHookState = SuiteHookState()
+let suiteHookPointer = UnsafeRawPointer(Unmanaged.passUnretained(suiteHookState).toOpaque())
+let suiteHookLT: TestSuiteHooksBorrowedMultiQueryScan.Query1 = { pointer,lhs,rhs in
+    let state = Unmanaged<SuiteHookState>.fromOpaque(pointer).takeUnretainedValue()
+    state.trace += [UInt64(bitPattern:Int64(lhs)),UInt64(bitPattern:Int64(rhs))]
+    return state.less ? 1 : 0
+}
+var suiteHookOutput = [UInt64](repeating:17,count:4)
+suiteHookOutput.withUnsafeMutableBufferPointer { output in
+    [UInt8(253),252].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(suiteHookScan.call(words.baseAddress!,2,1,suiteHookPointer,suiteHookLT,output.baseAddress!,2) == UInt64.max)
+        failPreparation(0)
+        precondition(suiteHookScan.call(words.baseAddress!,0,1,suiteHookPointer,suiteHookLT,output.baseAddress!,1) == 1)
+        precondition(Array(output) == [0,17,17,17] && suiteHookState.trace.isEmpty)
+        precondition(suiteHookScan.call(words.baseAddress!,2,1,suiteHookPointer,suiteHookLT,output.baseAddress!,1) == UInt64.max)
+        precondition(Array(output) == [252,17,17,17])
+        precondition(suiteHookScan.call(words.baseAddress!,2,0,suiteHookPointer,suiteHookLT,output.baseAddress!,2) == UInt64.max)
+        precondition(Array(output) == [252,252,17,17])
+        suiteHookState.less = true
+        precondition(suiteHookScan.call(words.baseAddress!,2,1,suiteHookPointer,suiteHookLT,output.baseAddress!,4) == 2)
+        precondition(Array(output) == [253,252,17,17])
+        precondition(suiteHookState.trace == [2,1,2,1,2,1])
+    }
+    [UInt8(255),254].withUnsafeBufferPointer { words in
+        suiteHookState.trace.removeAll()
+        precondition(suiteHookScan.call(words.baseAddress!,2,1,suiteHookPointer,suiteHookLT,output.baseAddress!,2) == UInt64.max)
+        precondition(suiteHookState.trace.isEmpty)
+        precondition(Array(output) == [253,252,17,17])
+    }
+    [UInt8(254)].withUnsafeBufferPointer { words in
+        precondition(suiteHookScan.call(words.baseAddress!,1,1,suiteHookPointer,suiteHookLT,output.baseAddress!,2) == UInt64.max)
+        precondition(Array(output) == [253,252,17,17])
+    }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

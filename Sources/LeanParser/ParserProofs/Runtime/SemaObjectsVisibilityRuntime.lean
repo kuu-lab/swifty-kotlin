@@ -424,6 +424,7 @@ opaque nameLT (context lhs rhs : USize) : Bool
 @[extern "kswiftk_lean_test_suite_hook_write"]
 opaque write (context : USize) (value : UInt64) : IO Unit
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 @[export kswiftk_lean_test_suite_hooks_compute]
 def compute (context count : USize) (hasSuite : Bool) : IO UInt64 := do
   let hooks := (List.range count.toNat).map fun index =>
