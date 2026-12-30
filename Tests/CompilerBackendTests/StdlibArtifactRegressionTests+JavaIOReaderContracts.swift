@@ -150,6 +150,27 @@ extension StdlibArtifactRegressionTests {
             expectBounds { cw.write(chars, 0, Int.MAX_VALUE) }
             expectBounds { cw.write("ab", 2, 1) }
             check(cw.size() == 0)
+            // CharArrayWriter close and flush are no-ops, including through
+            // Writer; content and range validation remain usable afterwards.
+            cw.write("a")
+            cw.close()
+            cw.write('b'.code)
+            cw.write(chars, 1, 1)
+            cw.write("ef", 0, 1)
+            cw.append('f').append(null as CharSequence?).append("gh", 1, 2)
+            val cwBase: java.io.Writer = cw
+            cwBase.write("i")
+            cwBase.flush()
+            cwBase.close()
+            check(cw.toString() == "abbefnullhi")
+            check(cw.size() == 11)
+            expectBounds { cw.write(chars, -1, 1) }
+            expectBounds { cw.write("ab", 2, 1) }
+            cw.reset()
+            cw.close()
+            cw.flush()
+            cw.write("z")
+            check(cw.toString() == "z" && cw.toCharArray().size == 1)
             val sw = java.io.StringWriter()
             expectBounds { sw.write(chars, -1, 0) }
             expectBounds { sw.write("ab", 1, Int.MAX_VALUE) }
