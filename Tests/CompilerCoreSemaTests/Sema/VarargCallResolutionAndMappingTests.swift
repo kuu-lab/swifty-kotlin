@@ -62,7 +62,7 @@ struct VarargTrailingLambdaResolutionTests {
             return builder.value
         }
         fun use() = \(call)
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -78,7 +78,7 @@ struct VarargTrailingLambdaResolutionTests {
             prefix { value = 31 }
             prefix("x", 1, 2, 3) { value = 37 }
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -94,7 +94,7 @@ struct VarargTrailingLambdaResolutionTests {
             host.build(1, 2, 3) { value = 23 }
             nullable?.build { value = 31 }
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -136,7 +136,7 @@ struct VarargTrailingLambdaResolutionTests {
         let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun use() { identity { 17 } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -154,7 +154,7 @@ struct VarargTrailingLambdaResolutionTests {
             host.apply {}
             nullable?.apply {}
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -166,7 +166,7 @@ struct VarargTrailingLambdaResolutionTests {
         let ctx = try semaContext(from: """
         fun actions(vararg items: () -> Unit, action: () -> Unit = {}) {}
         fun use() { \(calls) }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
