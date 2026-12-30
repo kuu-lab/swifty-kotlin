@@ -52,8 +52,55 @@ private func sourceSequence(value: Int, failure: Int, phase: Int) -> (Int, Int) 
     return (seq, iterator)
 }
 
+private func yieldRangeBetweenValues(_ builder: Int, checked: Bool, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    _ = __kk_sequence_builder_yield(builder, 1)
+    let range = kk_op_rangeTo(2, 3)
+    let root = RuntimeGCRootedValue(range)
+    defer { withExtendedLifetime(root) {} }
+    if checked {
+        _ = __kk_sequence_builder_yieldAll_checked(builder, range, outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+    } else {
+        _ = __kk_sequence_builder_yieldAll(builder, range)
+    }
+    _ = __kk_sequence_builder_yield(builder, 4)
+    return 0
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedSequenceMaterializationTests {
+    @Test(arguments: [false, true], [false, true])
+    func legacyAndCheckedYieldAllKeepBothLiveBuilderKinds(iteratorBuilder: Bool, checked: Bool) {
+        let sequenceProducer: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { mode, builder, thrown in
+            yieldRangeBetweenValues(builder, checked: mode != 0, outThrown: thrown)
+        }
+        let legacyIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: false, outThrown: thrown)
+        }
+        let checkedIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: true, outThrown: thrown)
+        }
+        var thrown = 0
+        if iteratorBuilder {
+            let source = __kk_iterator_builder_build(unsafeBitCast(checked ? checkedIteratorProducer : legacyIteratorProducer, to: Int.self))
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            var values: [Int] = []
+            while kk_iterator_hasNext(source, &thrown) != 0 {
+                #expect(kk_iterator_hasNext(source, &thrown) == 1)
+                values.append(kk_unbox_int(kk_iterator_next(source, &thrown)))
+            }
+            #expect(values == [1, 2, 3, 4])
+        } else {
+            let source = __kk_sequence_builder_build(unsafeBitCast(sequenceProducer, to: Int.self), checked ? 1 : 0)
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            let values = runtimeTestListElements(kk_sequence_to_list(source, &thrown))
+            #expect(values.map(kk_unbox_int) == [1, 2, 3, 4])
+        }
+        #expect(thrown == 0)
+    }
+
     @Test(arguments: [1, 2, 3])
     func compatibilityTerminalsDoNotReturnPartialLists(phase: Int) {
         let failure = kk_illegal_state_exception_new()

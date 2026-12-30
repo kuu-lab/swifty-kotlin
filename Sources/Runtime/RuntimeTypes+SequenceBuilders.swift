@@ -66,10 +66,6 @@ final class RuntimeSequenceBox {
     }
 }
 
-final class RuntimeSequenceBuilderBox {
-    var elements: [Int] = []
-}
-
 final class RuntimeSequenceCoroutine: @unchecked Sendable {
     let fnPtr: Int
     let closureRaw: Int
