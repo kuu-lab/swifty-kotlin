@@ -167,9 +167,7 @@ extension CallTypeChecker {
         isMutableListReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableMapReceiver: Bool,
-        isAddAllArrayArgument: Bool = false,
-        isAddAllSequenceArgument: Bool = false,
-        isAddAllIterableArgument: Bool = false,
+        isBridgeableAddAllArgument: Bool = false,
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -236,7 +234,7 @@ extension CallTypeChecker {
                 || (
                     memberName == knownNames.addAll
                         && isMutableCollectionReceiver
-                        && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
+                        && isBridgeableAddAllArgument
                 )
         }
         if memberName == knownNames.requireNoNulls {
@@ -297,9 +295,7 @@ extension CallTypeChecker {
         isMutableMapReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableListReceiver: Bool,
-        isAddAllArrayArgument: Bool = false,
-        isAddAllSequenceArgument: Bool = false,
-        isAddAllIterableArgument: Bool = false,
+        isBridgeableAddAllArgument: Bool = false,
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -365,7 +361,7 @@ extension CallTypeChecker {
                     || (
                         memberName == knownNames.addAll
                             && isMutableCollectionReceiver
-                            && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
+                            && isBridgeableAddAllArgument
                     )
             ) && argCount == 1
         case knownNames.clear:
