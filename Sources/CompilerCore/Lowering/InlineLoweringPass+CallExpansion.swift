@@ -265,7 +265,8 @@ extension InlineLoweringPass {
                         lambdaFunction: lambdaFunction,
                         module: module,
                         ctx: ctx,
-                        erasedCallConvention: erasedExpansionABI,
+                        erasedCallConvention: erasedExpansionABI
+                            || InlineErasedLambdaABI.erasedFunctionInvokeCallees.contains(calleeStr),
                         into: &lowered
                     )
                     guard let rawLambdaExpansion = expandLambdaBody(
