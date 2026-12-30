@@ -328,8 +328,6 @@ struct InfixCallEligibilityTests {
 
     @Test
     func selectsEligibleExtensionsBeforeOrdinaryMembers() throws {
-        TestStdlibCache.shared.prepare()
-        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         class Token { fun select(other: Token): String = "member" }
         infix fun Token.select(other: Token): String = "extension"
@@ -342,7 +340,7 @@ struct InfixCallEligibilityTests {
         fun member(): String = InfixToken() select InfixToken()
         fun extensionOnly(): String = ExtensionToken() select ExtensionToken()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

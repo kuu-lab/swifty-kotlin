@@ -27,7 +27,7 @@ final class WasmFunctionEmission {
 
     private var arena: KIRArena { ctx.kir.arena }
 
-    func emitBody() throws -> [UInt8] {
+    func emitBody() throws -> WasmFunctionBody {
         do {
             guard let planned = try LeanWasmControlFlowPlanner.plan(function.body) else {
                 throw WasmEmitterError.nonLaminarControlFlow(ctx.interner.resolve(function.name))
@@ -58,7 +58,7 @@ final class WasmFunctionEmission {
         }
         body.append(code)
         body.op(WasmOpcode.end)
-        return body.bytes
+        return WasmFunctionBody(bytes: body.bytes, directCallees: body.directCallees)
     }
 
     private func emitStructuredBody() throws {
