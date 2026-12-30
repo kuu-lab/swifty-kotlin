@@ -65,11 +65,23 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             if args.isEmpty {
+                // Typed List numeric aggregates have actual zero-argument Iterable numeric
+                // declarations. Let ordinary scope/overload applicability
+                // select them (or a nearer lexical extension), rather than
+                // deriving the result and binding a source symbol separately.
+                // The stdlib-free bootstrap keeps its existing path.
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   hasSourceBackedZeroArgumentIterableAggregate()
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. In particular, once Deferred<T>
                 // preserves T, Any in a sum receiver is not evidence of Int.
                 // Let real declarations reject it or select a lexical overload;
-                // keep the separate bootstrap and average compatibility paths.
+                // keep the separate bootstrap and partial-library compatibility paths.
                 let erasedSumElement = calleeName == knownNames.sum
                     && (collectionElementType == sema.types.anyType || collectionElementType == sema.types.nullableAnyType)
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
@@ -188,6 +200,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
+
+                if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
 
                 if calleeName == knownNames.flatMap,
                    checker.requiresDeclaredCollectionFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)

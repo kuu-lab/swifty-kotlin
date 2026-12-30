@@ -328,7 +328,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
-            symbols: symbols, types: types, interner: ctx.interner
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
@@ -345,6 +345,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
         registerMissingCInteropArrayCValuesFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingWriterBufferedFallbacks(
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
@@ -980,7 +984,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("synthesizeNominalLayouts", timer: ctx.phaseTimer) {
             synthesizeNominalLayouts(
                 symbols: symbols, types: types,
-                interner: ctx.interner, diagnostics: ctx.diagnostics
+                interner: ctx.interner, diagnostics: ctx.diagnostics,
+                bundledSourceFileIDs: Set(ctx.sourceManager.fileIDs().filter {
+                    ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+                }.map(\.rawValue))
             )
         }
         withSubPhaseTiming("attachCompilerMetadataAnnotations", timer: ctx.phaseTimer) {

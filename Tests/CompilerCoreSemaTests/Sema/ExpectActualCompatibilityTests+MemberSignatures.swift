@@ -6,6 +6,39 @@ import Testing
 
 extension ExpectActualCompatibilityTests {
     @Test
+    func leanAbstractMemberFlagsQueryIsLazyAndUsesFullWidth() {
+        for flags in 0..<16 {
+            var trace: [[Int]] = []
+            LeanParser.inheritAbstractActualMemberFlags(
+                expectIsClass: flags & 1 != 0, actualIsClass: flags & 2 != 0,
+                expectIsAbstract: flags & 4 != 0, actualIsAbstract: flags & 8 != 0
+            ) { query, expected, actual in
+                trace.append([Int(query.rawValue), expected, actual])
+                switch query {
+                case .expectCount, .expectHasSignature, .expectDeclaration, .actualDeclaration, .signaturesMatch:
+                    return 1
+                case .actualCount:
+                    return 2
+                case .expectName:
+                    return UInt.max
+                case .actualName:
+                    return actual == 0 ? UInt.max - 1 : UInt.max
+                case .inheritAbstract:
+                    return UInt.max
+                }
+            }
+            if flags == 15 {
+                #expect(trace == [
+                    [0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0],
+                    [5, 0, 0], [5, 0, 1], [6, 0, 1], [7, 0, 1], [8, 0, 1],
+                ])
+            } else {
+                #expect(trace.isEmpty)
+            }
+        }
+    }
+
+    @Test
     func leanAbstractMemberFlagsSelectsBodylessOverload() throws {
         let ctx = makeContextFromSource("""
         package sample

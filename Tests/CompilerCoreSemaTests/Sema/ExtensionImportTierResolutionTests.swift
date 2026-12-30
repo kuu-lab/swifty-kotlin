@@ -412,3 +412,88 @@ struct ImplicitImportedExtensionBeforePackageFunctionTests {
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 }
+
+@Suite
+struct ImplicitImportedGenericFixedInputTests {
+    enum Scenario: CaseIterable {
+        case stringLiteral, booleanLiteral, typedPrimitive, validBound, invalidBound, defaulted
+    }
+
+    @Test(arguments: Scenario.allCases)
+    func genericImportedExtensionUsesOrdinaryFixedInputConstraints(_ scenario: Scenario) throws {
+        let producer: String
+        let consumer: String
+        switch scenario {
+        case .stringLiteral:
+            producer = "fun <T> String.pick(value: T): Long = 32L"
+            consumer = "fun pick(value: String): Long = 100L\nfun String.check(): Long = pick(\"x\")"
+        case .booleanLiteral:
+            producer = "fun <T> String.pick(value: T): Long = 32L"
+            consumer = "fun pick(value: Boolean): Long = 101L\nfun String.check(): Long = pick(true)"
+        case .typedPrimitive:
+            producer = "fun <T> String.pick(value: T): Long = 32L"
+            consumer = "fun pick(value: Int): Long = 102L\nfun String.check(value: Int): Long = pick(value)"
+        case .validBound:
+            producer = "fun <T: CharSequence> String.pick(value: T): Long = 33L"
+            consumer = "fun pick(value: String): Long = 103L\nfun String.check(): Long = pick(\"x\")"
+        case .invalidBound:
+            producer = "fun <T: CharSequence> String.pick(value: T): Long = 33L"
+            consumer = "fun pick(value: Boolean): Long = 104L\nfun String.check(): Long = pick(true)"
+        case .defaulted:
+            producer = "fun <T> String.pick(value: T, adjust: Long = 34L): Long = adjust"
+            consumer = "fun pick(value: String): Long = 105L\nfun String.check(): Long = pick(value = \"x\")"
+        }
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            \(producer)
+            """,
+            """
+            package consumer
+            import foreign.pick
+            \(consumer)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee),
+                  calleeName == ctx.interner.intern("pick")
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        if scenario == .invalidBound {
+            #expect(selected.fqName == ["consumer", "pick"].map(ctx.interner.intern))
+            #expect(signature.receiverType == nil)
+        } else {
+            #expect(selected.fqName == ["foreign", "pick"].map(ctx.interner.intern))
+            #expect(signature.receiverType == sema.types.stringType)
+            #expect(signature.typeParameterSymbols.count == 1)
+        }
+    }
+
+    @Test
+    func equallyApplicableGenericImportsRemainAmbiguous() throws {
+        _ = try semaContext(from: [
+            """
+            package left
+            fun <T> String.pick(value: T): Long = 1L
+            """,
+            """
+            package right
+            fun <T> String.pick(value: T): Long = 2L
+            """,
+            """
+            package consumer
+            import left.pick
+            import right.pick
+            fun pick(value: String): Long = 100L
+            fun String.check(): Long = pick("x")
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+}

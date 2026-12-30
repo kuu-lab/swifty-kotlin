@@ -37,7 +37,7 @@ import Testing
         interface Source
         fun Source.readCodePointValue(): Int = 42
         fun Source.readUtf8ExactCharacters(): Int = readCodePointValue()
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -160,7 +160,7 @@ import Testing
         interface Other
         fun Source.readCodePointValue(): Int = 42
         fun Other.readUtf8ExactCharacters(): Int = readCodePointValue()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -227,7 +227,7 @@ import Testing
         fun <T, R> scopeOf(receiver: T, block: T.() -> R): R = receiver.block()
         fun String.firstCode(): Int = 1
         fun viaNullable(s: String?): Int = scopeOf(s) { firstCode() }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" })
     }
 
@@ -241,7 +241,7 @@ import Testing
         fun viaNullableExt(): Int = scopeOf(null as String?) { safeCode() }
         fun viaNonNull(): Int = scopeOf("ab") { firstCode() }
         fun String.outer(): Int = scopeOf(null as String?) { firstCode() }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }

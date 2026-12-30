@@ -166,9 +166,10 @@ public func kk_set_size(_ setRaw: Int) -> Int {
 // iterator contract before using a native set backing implementation.
 @_cdecl("__kk_set_iterator_checked")
 public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeCheckedCollectionIterator(
-        setRaw, outThrown: outThrown,
-        hasNativeBacking: { runtimeSetBox(from: setRaw) != nil },
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceIterableIterator(setRaw, outThrown: $0) },
+        native: { runtimeSetBox(from: setRaw) == nil ? nil : kk_list_iterator(setRaw) },
         missingMessage: "Set.iterator is unavailable"
     )
 }

@@ -20,7 +20,6 @@ extension DataFlowSemaPhase {
         let moduleName: String?
         let isValid: Bool
         var topLevelInitializerLinkName: String? = nil
-        var sourceArrayComponentABI: Bool = false
         var isCurrentProjectArtifact: Bool = false
         var runtimeReflectionMetadataScope: String? = nil
         var hasPrecomputedSyntheticStubs: Bool = false
@@ -183,7 +182,6 @@ extension DataFlowSemaPhase {
         /// names still alias to the merged symbol so bodies in the losing
         /// library that reference the declaration keep resolving.
         var boundSymbolOrigins: [SymbolID: (origin: String, metadataPath: String)] = [:]
-        var sourceArrayComponentABIByMetadataPath: [String: Bool] = [:]
         var precomputedReflectionRecordsByMetadataPath: [String: Bool] = [:]
         var shadowedDuplicateRecords: [(record: ImportedLibrarySymbolRecord, symbol: SymbolID)] = []
         // Compact providers can drain in interleaved order. A shadowed
@@ -332,9 +330,6 @@ extension DataFlowSemaPhase {
             }
             let name = record.fqName.last ?? interner.intern("_")
             var flags: SymbolFlags = [.synthetic, .importedLibrary]
-            if sourceArrayComponentABIByMetadataPath[metadataPath] != true {
-                flags.insert(.legacyReifiedClassTokenABI)
-            }
             if precomputedReflectionRecordsByMetadataPath[metadataPath] == true {
                 flags.insert(.precomputedRuntimeReflection)
             }
@@ -619,7 +614,6 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(linkName, for: symbol)
             }
             let metadataPath = manifestInfo.metadataPath
-            sourceArrayComponentABIByMetadataPath[metadataPath] = manifestInfo.sourceArrayComponentABI
             precomputedReflectionRecordsByMetadataPath[metadataPath] = manifestInfo.hasPrecomputedReflectionRecords
             let libraryModuleFQN: InternedString? = manifestInfo.moduleName.map { interner.intern($0) }
             if stdlibArtifact {
@@ -1865,9 +1859,18 @@ extension DataFlowSemaPhase {
                         : nil
                 })
             }
-            let normalizedUpperBoundsList = signature.typeParameterUpperBoundsList.map { $0.map(normalize) }
+            var normalizedUpperBoundsList = signature.typeParameterUpperBoundsList.map { $0.map(normalize) }
             for index in 0 ..< min(signature.classTypeParameterCount, normalizedTypeParameterSymbols.count) {
                 guard index < normalizedUpperBoundsList.count else {
+                    continue
+                }
+                // Constructor bounds supplemented from the owner below must
+                // never become shared producer-local parameter state, even if
+                // this materialized binding is normalized a second time.
+                if binding.record.kind == .constructor,
+                   !binding.record.typeParameterUpperBoundsSignatures.indices.contains(index)
+                    || binding.record.typeParameterUpperBoundsSignatures[index].isEmpty
+                {
                     continue
                 }
                 let upperBounds = normalizedUpperBoundsList[index]
@@ -1876,6 +1879,40 @@ extension DataFlowSemaPhase {
                    symbols.typeParameterUpperBounds(for: typeParameterSymbol).isEmpty
                 {
                     symbols.setTypeParameterUpperBounds(upperBounds, for: typeParameterSymbol)
+                }
+            }
+            // Constructor metadata may omit the leading nominal bounds while
+            // the owning imported class encodes them. Complete primitive bounds
+            // have no unresolved nominal or producer-local binder dependencies;
+            // restore only these onto this constructor's own signature, not the
+            // shared synthetic type-parameter IDs.
+            if binding.record.kind == .constructor,
+               ownerCount == signature.classTypeParameterCount,
+               let owner = symbols.parentSymbol(for: binding.symbol),
+               symbols.symbol(owner)?.flags.contains(.importedLibrary) == true,
+               case let .classType(resultType) = types.kind(of: signature.returnType),
+               resultType.classSymbol == owner,
+               let ownerBounds = types.nominalTypeParameterUpperBounds(for: owner)
+            {
+                let ownParameters = types.nominalTypeParameterSymbols(for: owner)
+                let ownStart = ownerCount - ownParameters.count
+                if ownStart >= 0, ownerBounds.count == ownParameters.count,
+                   Array(normalizedTypeParameterSymbols[ownStart..<ownerCount]) == ownParameters
+                {
+                    while normalizedUpperBoundsList.count < ownerCount { normalizedUpperBoundsList.append([]) }
+                    for (offset, bounds) in ownerBounds.enumerated() {
+                        let index = ownStart + offset
+                        guard !binding.record.typeParameterUpperBoundsSignatures.indices.contains(index)
+                                || binding.record.typeParameterUpperBoundsSignatures[index].isEmpty
+                        else { continue }
+                        let complete = bounds.filter { bound in
+                            if case .primitive(_, .nonNull) = types.kind(of: bound) { return true }
+                            return false
+                        }
+                        normalizedUpperBoundsList[index].append(contentsOf: complete.filter {
+                            !normalizedUpperBoundsList[index].contains($0)
+                        })
+                    }
                 }
             }
             symbols.setFunctionSignature(

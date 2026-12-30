@@ -763,7 +763,7 @@ extension CallTypeChecker {
         return refs.contains(where: { $0 != nil }) ? refs : nil
     }
 
-    private func explicitLambdaInputAnnotations(
+    func explicitLambdaInputAnnotations(
         at index: Int,
         args: [CallArgument],
         ctx: TypeInferenceContext
