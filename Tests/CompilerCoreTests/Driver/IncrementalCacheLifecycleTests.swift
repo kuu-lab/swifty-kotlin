@@ -117,7 +117,7 @@ struct ManagedIncrementalCacheTests {
         let past = Date().addingTimeInterval(-31 * 24 * 3600)
         try fixture.setModificationDate(past, of: old.cachePath + "/manifest.json")
 
-        let unmanaged = fixture.basePath + "/incremental/other"
+        let unmanaged = fixture.basePath + "/incremental-v2/other"
         let files = FileManager.default
         try files.createDirectory(atPath: unmanaged, withIntermediateDirectories: false)
         try fixture.setModificationDate(past, of: unmanaged)
@@ -129,6 +129,25 @@ struct ManagedIncrementalCacheTests {
         #expect(fixture.exists(new.cachePath))
         #expect(fixture.exists(unmanaged))
         #expect(try files.destinationOfSymbolicLink(atPath: link) == unmanaged)
+    }
+
+    @Test
+    func versionedManagedRootDoesNotPruneLegacyNamespaces() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let oldRoot = fixture.basePath + "/incremental/" + String(repeating: "a", count: 64)
+        let oldManifest = oldRoot + "/manifest.json"
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: oldRoot, withIntermediateDirectories: true)
+        let oldBytes = Data("old cache".utf8)
+        try oldBytes.write(to: URL(fileURLWithPath: oldManifest))
+        try fixture.setModificationDate(Date().addingTimeInterval(-31 * 24 * 3600), of: oldManifest)
+        let cache = ManagedIncrementalCache(basePath: fixture.basePath, byteLimit: 0)
+        try #require(cache.withLock(repairPermissions: true) { rootFD in
+            cache.prune(in: rootFD)
+        })
+        #expect(fixture.exists(fixture.basePath + "/incremental-v2"))
+        #expect(try Data(contentsOf: URL(fileURLWithPath: oldManifest)) == oldBytes)
     }
 
     @Test(arguments: [false, true])
@@ -175,7 +194,7 @@ struct ManagedIncrementalCacheTests {
         }
 
         func namespacePath(_ digit: String) -> String {
-            basePath + "/incremental/" + String(repeating: digit, count: 64)
+            basePath + "/incremental-v2/" + String(repeating: digit, count: 64)
         }
 
         func outputPath(_ digit: String) -> String {
