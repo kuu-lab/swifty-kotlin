@@ -6,6 +6,53 @@ import Testing
 
 @Suite
 struct FlatStringRuntimeDeclarationTests {
+    @Test(arguments: [0, 2])
+    func implicitStringAggregateBridgesUseTheDeclaredNonThrowingPhysicalShape(optimization: Int) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let textType = types.make(.stringStruct(.nullable))
+        let rawType = types.makeNullable(types.anyType)
+        let parameter = SymbolID(rawValue: 1910)
+        let source = arena.appendExpr(.symbolRef(parameter), type: textType)
+        let raw = arena.appendTemporary(type: rawType)
+        let restored = arena.appendTemporary(type: textType)
+        // No explicit runtime calls: the emitter's copy coercion must use
+        // both directions of the StringAggregateBridgeContext.
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 1911), name: interner.intern("bridgeRoundTrip"),
+            params: [KIRParameter(symbol: parameter, type: textType)], returnType: textType,
+            body: [.constValue(result: source, value: .symbolRef(parameter)),
+                   .copy(from: source, to: raw), .copy(from: raw, to: restored),
+                   .returnValue(restored)],
+            isSuspend: false, isInline: false
+        )
+        let decl = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: optimization == 0 ? .O0 : .O2,
+            debugInfo: false, diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("implicit-flat-bridge-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+        try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
+        let ir = try String(contentsOfFile: irPath, encoding: .utf8)
+        let lines = ir.split(separator: "\n")
+        let from = try #require(lines.first { $0.hasPrefix("declare ") && $0.contains("@kk_string_from_flat(") })
+        let to = try #require(lines.first { $0.hasPrefix("declare ") && $0.contains("@kk_string_to_flat(") })
+        #expect(from.contains("declare i64 @kk_string_from_flat(ptr, i64, i64, i64)")
+            || from.contains("declare i64 @kk_string_from_flat(i8*, i64, i64, i64)"))
+        #expect(to.contains("declare ptr @kk_string_to_flat(i64, ptr, ptr, ptr)")
+            || to.contains("declare i8* @kk_string_to_flat(i64, i64*, i64*, i64*)"))
+        #expect(ir.contains("call i64 @kk_string_from_flat("))
+        #expect(ir.contains("call ptr @kk_string_to_flat(") || ir.contains("call i8* @kk_string_to_flat("))
+        if optimization == 0 {
+            #expect(ir.contains("string_raw_isnull_"))
+            #expect(ir.contains("string_raw_nullable_"))
+        }
+    }
+
     @Test(arguments: ["__kk_locale_toString_flat", "kk_string_to_flat"], [true, false])
     func addressesAndCallsUseTheSamePointerReturn(calleeName: String, addressFirst: Bool) throws {
         let interner = StringInterner()
