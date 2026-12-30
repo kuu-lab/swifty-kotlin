@@ -56,6 +56,25 @@ extension CallTypeChecker {
            let arg = args.first,
            ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
         {
+            if calleeName == knownNames.removeAll || calleeName == knownNames.retainAll,
+               let callRange = ctx.ast.arena.exprRange(id)
+            {
+                let hasExplicitTypeArgs = switch ctx.ast.arena.expr(id) {
+                case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                    !typeArgs.isEmpty
+                default: false
+                }
+                if !hasExplicitTypeArgs {
+                    let request = MemberCallInferenceRequest(
+                        id: id, receiverID: receiverID, calleeName: calleeName,
+                        args: args, range: callRange, ctx: ctx, expectedType: expectedType,
+                        explicitTypeArgs: [], safeCall: safeCall
+                    )
+                    if hasOrdinaryMutableListPredicateExtension(request, receiverType: receiverType, locals: locals) {
+                        return nil
+                    }
+                }
+            }
             func hasCallbackSlot(_ candidate: SymbolID) -> Bool {
                 guard let signature = sema.symbols.functionSignature(for: candidate),
                       signature.parameterTypes.count == 1,
