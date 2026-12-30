@@ -388,7 +388,7 @@ extension KIRLoweringDriver {
         declIDs.append(contentsOf: ctx.drainGeneratedCallableDecls())
     }
 
-    private func resolveDelegateStorageSymbol(
+    func resolveDelegateStorageSymbol(
         propertyDecl: PropertyDecl,
         symbol: SymbolID,
         shared: KIRLoweringSharedContext
@@ -412,7 +412,7 @@ extension KIRLoweringDriver {
         return storageSymbol
     }
 
-    private func emitDelegateAccessorsIfCustom(
+    func emitDelegateAccessorsIfCustom(
         propertyDecl: PropertyDecl,
         symbol: SymbolID,
         propType: TypeID,
