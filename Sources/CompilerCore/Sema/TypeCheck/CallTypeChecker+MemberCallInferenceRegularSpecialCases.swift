@@ -46,6 +46,46 @@ extension CallTypeChecker {
             sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
+        // Structural String's flat ABI represents its real length member with
+        // an authored extension-property bridge. Resolve that exact declaration
+        // before lexical extensions, just as an ordinary nominal member wins.
+        // A nullable direct receiver still uses ordinary extension applicability.
+        if !isClassNameReceiver, !isSuperCall,
+           request.args.isEmpty,
+           !request.ast.arena.isExplicitCall(request.id),
+           memberProperty == nil,
+           (request.safeCall ? request.sema.types.makeNonNullable(lookupReceiverType) : lookupReceiverType)
+               == request.sema.types.stringType,
+           request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last
+        {
+            let canonicalGetter = request.knownNames.kotlinLengthGetFQName
+            let result = resolveExtensionPropertyGetter(
+                id: request.id,
+                calleeName: request.calleeName,
+                range: request.range,
+                receiverType: request.sema.types.stringType,
+                expectedType: nil,
+                ctx: request.ctx,
+                preferredSourcePackage: Array(canonicalGetter.dropLast(2)),
+                invocationCandidateFilter: { candidate in
+                    guard let symbol = request.sema.symbols.symbol(candidate),
+                          symbol.fqName == Array(canonicalGetter.dropLast()),
+                          request.sema.symbols.extensionPropertyReceiverType(for: candidate) == request.sema.types.stringType,
+                          request.sema.symbols.propertyType(for: candidate) == request.sema.types.intType,
+                          let getter = request.sema.symbols.extensionPropertyGetterAccessor(for: candidate),
+                          request.sema.symbols.symbol(getter)?.fqName == canonicalGetter
+                    else { return false }
+                    return self.isDeclaredInBundledStdlib(candidate, symbol: symbol, ctx: request.ctx)
+                        || request.sema.symbols.isImportedStdlibSymbol(candidate)
+                }
+            ) ?? request.sema.types.intType
+            // Without the authored bridge, retain the existing bare String
+            // length intrinsic at the same member-priority tier.
+            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
+            request.sema.bindings.bindExprType(request.id, type: finalType)
+            return finalType
+        }
+
         if !isClassNameReceiver,
            request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),
