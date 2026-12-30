@@ -212,13 +212,13 @@ public func kk_sequence_toMap(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
     }
 }
 
-@_cdecl("kk_sequence_maxOrNull")
-public func kk_sequence_maxOrNull(_ seqRaw: Int) -> Int {
+private func runtimeSequenceExtremumOrNull(_ seqRaw: Int, maximum: Bool, caller: StaticString) -> Int {
     var best: Int?
     if let seq = runtimeSequenceBox(from: seqRaw) {
         runtimeTraverseSequence(seq, outThrown: nil) { elem in
             if let current = best {
-                if runtimeCompareValues(elem, current) > 0 {
+                let comparison = runtimeCompareValues(elem, current)
+                if maximum ? comparison > 0 : comparison < 0 {
                     best = elem
                 }
             } else {
@@ -227,16 +227,24 @@ public func kk_sequence_maxOrNull(_ seqRaw: Int) -> Int {
             return true
         }
     } else {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
+        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
         guard let first = elements.first else {
             return runtimeNullSentinelInt
         }
         best = first
-        for elem in elements.dropFirst() where runtimeCompareValues(elem, best!) > 0 {
-            best = elem
+        for elem in elements.dropFirst() {
+            let comparison = runtimeCompareValues(elem, best!)
+            if maximum ? comparison > 0 : comparison < 0 {
+                best = elem
+            }
         }
     }
     return best ?? runtimeNullSentinelInt
+}
+
+@_cdecl("kk_sequence_maxOrNull")
+public func kk_sequence_maxOrNull(_ seqRaw: Int) -> Int {
+    runtimeSequenceExtremumOrNull(seqRaw, maximum: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_max")
@@ -252,29 +260,7 @@ public func kk_sequence_max(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int
 
 @_cdecl("kk_sequence_minOrNull")
 public func kk_sequence_minOrNull(_ seqRaw: Int) -> Int {
-    var best: Int?
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if let current = best {
-                if runtimeCompareValues(elem, current) < 0 {
-                    best = elem
-                }
-            } else {
-                best = elem
-            }
-            return true
-        }
-    } else {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        guard let first = elements.first else {
-            return runtimeNullSentinelInt
-        }
-        best = first
-        for elem in elements.dropFirst() where runtimeCompareValues(elem, best!) < 0 {
-            best = elem
-        }
-    }
-    return best ?? runtimeNullSentinelInt
+    runtimeSequenceExtremumOrNull(seqRaw, maximum: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_min")
