@@ -302,7 +302,7 @@ struct GenericNumericInputLiteralTests {
             moduleName: "MarkerProducer", interner: ctx.interner, functionLinkNames: [:]
         ).first { $0.fqName == "markercontrol.ordinary" })
         #expect(record.inputOnlyTypeParameterIndices.isEmpty)
-        for encoded in [encoder.serialize([record]), encoder.serializeIndexed([record])] {
+        for encoded in [Data(encoder.serialize([record]).utf8), encoder.serializeCompactIndexed([record])] {
             let decoded = try #require(MetadataDecoder().decode(encoded).first)
             #expect(decoded.fqName == record.fqName)
             #expect(decoded.inputOnlyTypeParameterIndices.isEmpty,

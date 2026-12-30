@@ -41,10 +41,14 @@ extension NativeEmitter {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
+        let globalPlan = PhaseTimer.measureSubPhase("IR/merged global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            globalPlan: globalPlan,
             chunkSize: chunkSize,
             workerCount: workerCount
         )
@@ -89,7 +93,8 @@ extension NativeEmitter {
         outputObjectsDir: String,
         moduleName: String,
         serial: Bool = false,
-        reportPlan: Bool = false
+        reportPlan: Bool = false,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) throws -> [String] {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
@@ -97,7 +102,9 @@ extension NativeEmitter {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
             interner: interner,
-            symbols: symbols
+            symbols: symbols,
+            phaseTimer: phaseTimer,
+            reportLibraryRawSymbols: reportLibraryRawSymbols
         )
         let (arenaOrderedNames, emittableFunctions) = PhaseTimer.measureSubPhase("IR/partition function catalog", timer: phaseTimer) {
             let names = emittableFunctionNames()
@@ -123,7 +130,7 @@ extension NativeEmitter {
             let objectPath = try NativeArtifactOutputPath.checked(
                 moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
             )
-            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil)
+            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil, reportLibraryRawSymbols: reportLibraryRawSymbols)
             return [relPath]
         }
 
@@ -455,6 +462,7 @@ extension NativeEmitter {
         let emitter: NativeEmitter
         let functions: [(KIRFunction, String)]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
+        let globalPlan: GlobalDeclarationPlan
         let chunkSize: Int
         private let lock = NSLock()
         private var slots: [Result<PartitionModule, any Error>?]
@@ -463,12 +471,14 @@ extension NativeEmitter {
             emitter: NativeEmitter,
             functions: [(KIRFunction, String)],
             runtimeCallbackRawABISymbols: Set<SymbolID>,
+            globalPlan: GlobalDeclarationPlan,
             chunkSize: Int,
             workerCount: Int
         ) {
             self.emitter = emitter
             self.functions = functions
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
+            self.globalPlan = globalPlan
             self.chunkSize = chunkSize
             slots = Array(repeating: nil, count: workerCount)
         }
@@ -478,9 +488,10 @@ extension NativeEmitter {
             let end = min(start + chunkSize, functions.count)
             let result: Result<PartitionModule, any Error>
             do {
-                result = .success(try emitter.emitFunctionPartitionModule(
+                result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
-                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    catalog: nil, globalPlan: globalPlan
                 ))
             } catch {
                 result = .failure(error)
@@ -582,6 +593,7 @@ extension NativeEmitter {
         }
 
         func runPartitionWorker(at index: Int, workerIndex: Int) {
+            let emitter = self.emitter.makePartitionEmitter()
             do {
                 let partition = try emitter.emitFunctionPartitionModule(
                     functions: ArraySlice(buckets[index]),

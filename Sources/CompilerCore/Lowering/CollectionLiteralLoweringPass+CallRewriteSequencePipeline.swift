@@ -11,6 +11,10 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        if isNonStdlibDeclaration(symbol: symbol, ctx: ctx) {
+            return false
+        }
+
         if callee == lookup.asSequenceName {
             let receiverID = arguments.first
             let receiverRaw = receiverID?.rawValue

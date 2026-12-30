@@ -827,6 +827,35 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibReadsZeroVarargAndReceiverTypeTableIndices() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            // Kotlin 2.4.20 emits vararg_element_type_id = 0 and receiver_type_id = 0
+            // for these declarations when the type table is enabled.
+            try """
+            private fun flagNonTail(vararg values: Int, suffix: String): Int = values.size + suffix.length
+            private fun Int.flagExtension(vararg values: Int): Int = this + values.size
+            fun Int.flagDefault(add: Int = 1): Int = this + add
+
+            fun main() {
+                println(::flagNonTail.parameters.map { it.isVararg })
+                println(Int::flagExtension.parameters.map { it.isVararg })
+                println((2)::flagExtension.parameters.map { it.isVararg })
+                val unbound = Int::flagDefault
+                println(unbound.callBy(mapOf(unbound.parameters[0] to 2)))
+                println(((2)::flagDefault).callBy(emptyMap()))
+                println(unbound.toString().contains("Int.flagDefault"))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-Xuse-type-table", "-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "[true, false]\n[false, true]\n[true]\n3\n3\ntrue\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

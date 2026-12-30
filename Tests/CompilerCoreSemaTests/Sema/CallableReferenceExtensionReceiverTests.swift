@@ -610,7 +610,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun capture(probe: Probe): () -> String = probe::label
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The explicit receiver member should remain a valid callable reference: \(errors)")
 
@@ -648,7 +648,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A local extension must be visible to an explicit bound reference: \(errors)")
 
@@ -692,7 +692,7 @@ struct CallableReferenceExtensionReceiverTests {
             val label = Host()::label
             return label()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A local extension reference should stay callable from a same-named local value: \(errors)")
     }
@@ -717,7 +717,7 @@ struct CallableReferenceExtensionReceiverTests {
             fun Host.label(): String = "host"
         }
         fun outside(): () -> String = Host()::label
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "A local extension must not escape its declaring function scope")
     }
 
@@ -730,7 +730,7 @@ struct CallableReferenceExtensionReceiverTests {
             fun Probe.label(): String = "local extension"
             return probe::label
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The receiver member should remain a valid reference: \(errors)")
 

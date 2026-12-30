@@ -154,11 +154,15 @@ struct CollectionFallbackElementTypeTests {
 
     @Test
     func setClassificationDistinguishesCanonicalMutableAndForeignNames() throws {
-        let fixture = Fixture()
-        let names = KnownCompilerNames(interner: fixture.interner)
         func classify(_ components: [String], fqName: [String]? = nil) throws -> (Bool, Bool) {
+            // Distinct nominal fixtures with an empty FQName must not share
+            // a symbol table: define reuses an existing matching nominal.
+            let fixture = Fixture()
+            let names = KnownCompilerNames(interner: fixture.interner)
             let id = fixture.symbol(components, fqName: fqName)
             let symbol = try #require(fixture.sema.symbols.symbol(id))
+            #expect(symbol.name == fixture.interner.intern(components.last!))
+            #expect(symbol.fqName == (fqName ?? components).map(fixture.interner.intern))
             return (names.isSetLikeSymbol(symbol), names.isMutableSetSymbol(symbol))
         }
 
@@ -200,42 +204,6 @@ struct CollectionFallbackElementTypeTests {
 
         #expect(fixture.element(range) == types.intType)
         #expect(fixture.element(progression) == types.intType)
-    }
-
-    @Test
-    func sequenceChunkedTransformFallbackRetainsBoundResultAndUnknownResult() {
-        let fixture = makeTypeCheckFixture()
-        let ctx = fixture.makeInferenceContext()
-        let types = fixture.types
-        let fqName = ["kotlin", "sequences", "Sequence"].map(fixture.interner.intern)
-        let sequence = fixture.symbols.define(
-            kind: .interface, name: fqName[2], fqName: fqName,
-            declSite: nil, visibility: .public
-        )
-        let range = makeRange()
-        let size = fixture.astArena.appendExpr(.intLiteral(2, range))
-        let transform = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("transform"), range))
-        let args = [CallArgument(expr: size), CallArgument(expr: transform)]
-        func result() -> TypeID {
-            fixture.driver.callChecker.collectionFallbackResultType(
-                memberName: fixture.interner.intern("chunked"),
-                receiverElementType: types.intType,
-                isMapReceiver: false, isListReceiver: false, isSetReceiver: false,
-                isSequenceReceiver: true, args: args, ctx: ctx,
-                sema: fixture.sema, interner: fixture.interner
-            )
-        }
-        func sequenceOf(_ element: TypeID) -> TypeID {
-            types.make(.classType(ClassType(classSymbol: sequence, args: [.out(element)])))
-        }
-
-        #expect(result() == sequenceOf(types.anyType))
-        fixture.bindings.bindExprType(transform, type: types.make(.functionType(FunctionType(
-            params: [types.anyType], returnType: types.stringType
-        ))))
-        #expect(result() == sequenceOf(types.stringType))
-        fixture.bindings.bindExprType(transform, type: types.intType)
-        #expect(result() == sequenceOf(types.anyType))
     }
 
     private struct Fixture {

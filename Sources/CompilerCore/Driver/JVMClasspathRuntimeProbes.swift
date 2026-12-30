@@ -49,9 +49,4 @@ struct JVMClasspathRuntimeProbe: Sendable {
     func matches(in classes: [String: JVMClassInfo]) -> Bool {
         classifiers.allSatisfy { $0.matches(in: classes) }
     }
-
-    static let builtins: [Self] = [
-        ComposePlugin.runtimeProbe,
-        MetroPlugin.runtimeProbe,
-    ]
 }

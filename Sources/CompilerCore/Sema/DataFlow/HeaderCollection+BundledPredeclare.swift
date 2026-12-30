@@ -1,6 +1,11 @@
 import Foundation
 
 extension LeanBundledPredeclareRowInput {
+    private static let arrayNominals = [
+        "Array", "BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
+        "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray",
+    ]
+
     /// Order is the former `predeclareBundled*` call order and is load-bearing.
     /// Each row sweeps `ast.sortedFiles` in order. Reordering rows or folding them
     /// into one sweep shifts SymbolID assignments and later Sema golden IDs.
@@ -10,25 +15,18 @@ extension LeanBundledPredeclareRowInput {
         .init(packageFQName: ["kotlin"], kind: .classOnly, names: ["Pair", "Triple"], shells: ["Pair", "Triple"]),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
-            basenameNominals: [
-                .init(basename: "HashSet.kt", nominal: "HashSet"),
-                .init(basename: "LinkedHashSet.kt", nominal: "LinkedHashSet"),
-                .init(basename: "MutableSet.kt", nominal: "MutableSet"),
-                .init(basename: "Set.kt", nominal: "Set"),
-            ],
+            ownerNominals: ["HashSet", "LinkedHashSet", "MutableSet", "Set"],
             bundledStdlibOnly: true
         ),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
-            basenameNominals: [
-                .init(basename: "Map.kt", nominal: "Map"),
-                .init(basename: "MutableMap.kt", nominal: "MutableMap"),
-            ],
+            ownerNominals: ["Map", "MutableMap"],
             bundledStdlibOnly: true
         ),
         .init(
             packageFQName: ["kotlin"], kind: .interfaceOnly, names: ["Comparator"],
-            paths: ["__bundled_kotlin/Comparator.kt"], bundledStdlibOnly: true,
+            authoredNominals: [.init(packageFQName: ["kotlin"], kind: .interface, names: ["Comparator"])],
+            bundledStdlibOnly: true,
             skipFileIfDefined: ["kotlin", "Comparator"]
         ),
         // Keep existing synthetic free overloads on the real interface.
@@ -37,12 +35,9 @@ extension LeanBundledPredeclareRowInput {
             names: ["NativeFreeablePlacement"], bundledStdlibOnly: true
         ),
         .init(
-            packageFQName: ["kotlin"], paths: ["__bundled_kotlin/ArrayIntrinsics.kt"],
-            bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"],
-            shells: [
-                "Array", "BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
-                "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray",
-            ],
+            packageFQName: ["kotlin"],
+            authoredNominals: [.init(packageFQName: ["kotlin"], kind: .class, names: arrayNominals)],
+            bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"], shells: arrayNominals,
             firstShellTypeParameter: "T"
         ),
         .init(
@@ -50,10 +45,17 @@ extension LeanBundledPredeclareRowInput {
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
         ),
         .init(
-            paths: ["__bundled_java/nio/charset/Charset.kt", "__bundled_kotlin/text/StringEncoding.kt"],
+            authoredNominals: [
+                .init(packageFQName: ["java", "nio", "charset"], kind: .class, names: ["Charset"]),
+                .init(packageFQName: ["kotlin", "text"], kind: .typeAlias, names: ["Charset"]),
+                .init(packageFQName: ["kotlin", "text"], kind: .object, names: ["Charsets"]),
+            ],
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
-        .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
+        .init(
+            authoredNominals: [.init(packageFQName: ["java", "util"], kind: .class, names: ["Locale"])],
+            skipSweepIfDefined: ["java", "util", "Locale"]
+        ),
         .init(
             packageFQName: ["java", "io"], kind: .classOnly, names: ["SequenceInputStream"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "SequenceInputStream"]
@@ -83,7 +85,8 @@ extension LeanBundledPredeclareRowInput {
         // instead of creating a second class with the same FQName.
         .init(
             packageFQName: ["kotlin", "time"], names: ["ExperimentalTime"],
-            paths: ["__bundled_kotlin/time/ExperimentalTime.kt"], bundledStdlibOnly: true
+            authoredNominals: [.init(packageFQName: ["kotlin", "time"], kind: .class, names: ["ExperimentalTime"])],
+            bundledStdlibOnly: true
         ),
         // Native concurrency registers bridge signatures against this opaque
         // handle; let the bundled declaration claim its existing nominal.
@@ -115,6 +118,12 @@ extension LeanBundledPredeclareRowInput {
             packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
         ),
+        // Early collection and I/O signatures refer to the actual Sequence
+        // interface; its source header owns the generic binder and iterator.
+        .init(
+            packageFQName: ["kotlin", "sequences"], kind: .interfaceOnly, names: ["Sequence"],
+            authoredNominals: [.init(packageFQName: ["kotlin", "sequences"], kind: .interface, names: ["Sequence"])]
+        ),
     ]
 }
 
@@ -142,10 +151,16 @@ private func leanBundledPredeclareInput(
                 break
             }
         }
+        let hasAuthoredAuthority = sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
+        let origin = sourceManager.origin(of: file.fileID)
         return LeanBundledPredeclareFileInput(
             packageFQName: file.packageFQName.map { interner.resolve($0) },
-            path: sourceManager.path(of: file.fileID),
-            isBundledStdlib: sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
+            // The legacy planner's filename selectors are only meaningful
+            // for authored bundled declarations. No path is authorized for
+            // users or imported/plugin projections. Keep the wider bundled
+            // flag for rows that select ordinary nominal names.
+            isBundledStdlib: origin?.isBundledStdlib == true,
+            isBundledSource: origin == .bundledStdlib && hasAuthoredAuthority,
             hasFileScope: fileScopes[file.fileID.rawValue] != nil,
             decls: decls
         )
@@ -220,26 +235,22 @@ extension DataFlowSemaPhase {
             let skipSweepFQName = row.skipSweepIfDefined.isEmpty ? [] : intern(row.skipSweepIfDefined)
             let ownedBeforeSweep = rowPlan.hasSkipSweepQuery && symbols.lookup(fqName: skipSweepFQName) != nil
             let fileActions = Dictionary(uniqueKeysWithValues: rowPlan.fileActions.map { ($0.fileIndex, $0) })
-            let basenameInternActions = Dictionary(uniqueKeysWithValues: rowPlan.basenameNominalInternActions.map {
-                ($0.fileIndex, $0.basenameNominalIndex)
-            })
             if !ownedBeforeSweep {
-                var internedBasenameNominals: [Int: InternedString] = [:]
                 for fileIndex in ast.sortedFiles.indices {
                     let file = ast.sortedFiles[fileIndex]
-                    if let basenameNominalIndex = basenameInternActions[fileIndex] {
-                        internedBasenameNominals[basenameNominalIndex] = interner.intern(
-                            row.basenameNominals[basenameNominalIndex].nominal
-                        )
-                    }
                     guard let action = fileActions[fileIndex] else { continue }
                     guard let fileScope = fileScopes[file.fileID.rawValue] else { continue }
-                    var ownerFQName = skipFileFQName
-                    if action.ownerKind == .basenameNominal, let basenameNominalIndex = action.basenameNominalIndex,
-                       let nominalName = internedBasenameNominals[basenameNominalIndex] {
-                        ownerFQName = packageFQName + [nominalName]
-                    }
-                    if !ownerFQName.isEmpty, symbols.lookup(fqName: ownerFQName) != nil {
+                    if action.ownerKind == .nominal {
+                        // Actual nominal declarations were already interned by
+                        // the frontend. Keep owner lookups at each file's sweep
+                        // position, and only skip a co-located file if all
+                        // selected owners are already materialized.
+                        let allOwnersDefined = action.ownerNominalIndices.allSatisfy { index in
+                            let name = interner.intern(row.ownerNominals[index])
+                            return symbols.lookup(fqName: packageFQName + [name]) != nil
+                        }
+                        if allOwnersDefined { continue }
+                    } else if !skipFileFQName.isEmpty, symbols.lookup(fqName: skipFileFQName) != nil {
                         continue
                     }
                     predeclareNominalTypeHeaders(

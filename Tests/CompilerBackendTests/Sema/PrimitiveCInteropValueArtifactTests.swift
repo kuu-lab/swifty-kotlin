@@ -19,7 +19,7 @@ struct PrimitiveCInteropValueArtifactTests {
             includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false
         )
         let sources = try BundledStdlib.collectBundledStdlibSources()
-        for suffix in ["/internal/Annotations.kt", "/cinterop/PrimitiveVars.kt"] {
+        for suffix in ["/internal/Annotations.kt", "/cinterop/SignedPrimitiveVars.kt", "/cinterop/PrimitiveVars.kt"] {
             let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
             _ = producer.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         }

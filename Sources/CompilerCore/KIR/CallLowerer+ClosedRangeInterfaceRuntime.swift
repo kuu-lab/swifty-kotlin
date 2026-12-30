@@ -13,6 +13,7 @@ extension CallLowerer {
         receiverExpr: ExprID,
         receiverType: TypeID,
         chosenCallee: SymbolID?,
+        requireLinkedOpenEndRangeMember: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -47,6 +48,17 @@ extension CallLowerer {
         let calleeParentID = chosenCallee.flatMap(symbols.parentSymbol(for:))
         let calleeParent = calleeParentID.flatMap(symbols.symbol)
         let signature = chosenCallee.flatMap(symbols.functionSignature(for:))
+        if requireLinkedOpenEndRangeMember {
+            // Safe calls sharing the direct representation bridge must still
+            // preserve unrelated external links and source extension bindings.
+            guard nominalOpenEndRange,
+                  callee?.kind == .function,
+                  calleeParent?.fqName == openEndRange,
+                  Self.isNominalRangeMember(callee, owner: calleeParent),
+                  signature?.receiverType != nil,
+                  !Self.isSourceBackedLinkName(chosenCallee.flatMap(symbols.externalLinkName(for:)))
+            else { return nil }
+        }
         let expressionElement = bindings.floatingPointRangeElementType(forExpr: receiverExpr)
         let symbolElement = receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))
         let isFloatingRange = expressionElement != nil || symbolElement != nil
@@ -56,10 +68,20 @@ extension CallLowerer {
         ) != nil
         if memberName == "contains", isFloatingRange || runtimeRange,
            let callee, signature?.receiverType != nil,
-           !Self.isNominalRangeMember(callee, owner: calleeParent),
-           callee.fqName != rangesPackage + [callee.name]
+           !Self.isNominalRangeMember(callee, owner: calleeParent)
         {
-            return nil
+            if callee.fqName != rangesPackage + [callee.name] {
+                return nil
+            }
+            // A user may declare an extension in kotlin.ranges. The package
+            // spelling alone cannot authorize substituting a numeric ABI for
+            // the selected source body, even on a marked scalar range.
+            if !callee.flags.contains(.importedLibrary),
+               let declSite = callee.declSite,
+               driver.ctx.sourceManager?.origin(of: symbols.sourceFileID(for: callee.id) ?? declSite.start.file) == .user
+            {
+                return nil
+            }
         }
         let parameter = signature?.parameterTypes.first
         let primitiveParameter = parameter.map {

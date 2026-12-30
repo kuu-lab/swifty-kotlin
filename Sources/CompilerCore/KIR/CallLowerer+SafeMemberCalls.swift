@@ -460,7 +460,7 @@ extension CallLowerer {
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let primitiveCallee = integralMemberOperatorCallee(
+                let primitiveCallee = retainedIntegralFlooringCallee(
                     calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
                     types: sema.types, interner: interner
                 )
@@ -564,12 +564,10 @@ extension CallLowerer {
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
             instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_to_string"),
-                arguments: [loweredReceiverID, tagID],
-                result: result,
-                canThrow: false
-            ))
+            emitRethrowingToStringCall(
+                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
@@ -996,13 +994,27 @@ extension CallLowerer {
                interner: interner
            )
         {
+            var getterArguments = [loweredReceiverID]
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &getterArguments,
+                linkName: extLink,
+                property: propSym,
+                resultType: boundType ?? memberResultType,
+                receiverType: nonNullSafeReceiverType,
+                receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+                usageRange: ast.arena.exprRange(exprID),
+                sema: sema,
+                interner: interner,
+                arena: arena,
+                instructions: &instructions.instructions
+            )
             instructions.append(.call(
                 symbol: propSym,
                 callee: interner.intern(extLink),
-                arguments: [loweredReceiverID],
+                arguments: getterArguments,
                 result: memberResult,
                 canThrow: declaredExternalPropertyGetterCanThrow(
-                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                    property: propSym, linkName: extLink, argumentCount: getterArguments.count, sema: sema
                 )
             ))
             return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
@@ -1045,6 +1057,33 @@ extension CallLowerer {
             return finishSafeMemberCall(storedRead, emit: &instructions)
         }
 
+        // The retained unbound Char/String bootstrap call has the same
+        // concat operation as a direct call. Preserve the receiver payload
+        // across argument effects and emit only inside the non-null arm.
+        if chosen == nil, sema.bindings.callableValueCalls[exprID] == nil,
+           isLegacyCharStringPlusCall(calleeStr, receiverExpr: receiverExpr, args: args, sema: sema)
+        {
+            let receiver = materializePrimitiveValue(
+                loweredReceiverID, toType: sema.types.charType, sema: sema,
+                arena: arena, instructions: &instructions.instructions
+            ) ?? loweredReceiverID
+            let evaluatedReceiver = if receiver == loweredReceiverID,
+               needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+               expressionMayMutateState(args[0].expr, ast: ast)
+            {
+                freezeEvaluationOrderOperand(receiver, arena: arena, instructions: &instructions.instructions)
+            } else {
+                receiver
+            }
+            let argument = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)
+            let stringResult = arena.appendTemporary(type: sema.types.stringType)
+            emitLegacyCharStringPlus(
+                receiver: evaluatedReceiver, argument: argument, result: stringResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            return finishSafeMemberCall(stringResult, emit: &instructions)
+        }
+
         // The null guard has already selected the non-null path. Snapshot
         // an ordinary mutable class receiver before its arguments can
         // reassign the slot; specialized and metadata-bearing paths stay put.
@@ -1075,6 +1114,20 @@ extension CallLowerer {
             loweredReceiverID = snapshot
         }
 
+        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
+            chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
+        )
+        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
+        {
+            loweredReceiverID = freezeEvaluationOrderOperand(
+                loweredReceiverID, arena: arena, instructions: &instructions.instructions
+            )
+        }
+
+        var lastBootstrapMutatingArgumentIndex: Int?
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -1090,6 +1143,15 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
+            if bootstrapWindowedPlan != nil,
+               needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+               laterArgumentMayMutateState(
+                   after: argumentIndex, args: args, ast: ast,
+                   lastMutatingArgumentIndex: &lastBootstrapMutatingArgumentIndex
+               )
+            {
+                return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions.instructions)
+            }
             // Arguments are consumed after all source argument evaluations.
             // A later assignment must not change an earlier primitive value.
             guard argumentIndex + 1 < args.count,
@@ -1120,6 +1182,17 @@ extension CallLowerer {
             let snapshot = arena.appendTemporary(type: arena.exprType(raw))
             instructions.append(.copy(from: raw, to: snapshot))
             return snapshot
+        }
+        if let bootstrapWindowedPlan,
+           let lowered = lowerLegacyListWindowChunkCall(
+               receiverExpr: receiverExpr, calleeNameStr: calleeStr, args: args, ast: ast,
+               sema: sema, arena: arena, interner: interner, chosenCallee: chosen,
+               loweredReceiverID: loweredReceiverID, normalizedArgIDs: loweredArgIDs,
+               parameterMapping: [:], bootstrapWindowedPlan: bootstrapWindowedPlan,
+               result: memberResult, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(lowered, copyIfSame: false, emit: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
@@ -1337,12 +1410,30 @@ extension CallLowerer {
             // point expecting a different argument shape.
             let hasHOFLambdaArg = args.contains { sema.bindings.isCollectionHOFLambdaExpr($0.expr) }
             var resolvedViaGeneralCollectionFallback = false
+            var usesSpecializedRangeLink = false
             let resolvedCalleeName: InternedString
             if let chosen,
                let externalLinkName = sema.symbols.externalLinkName(for: chosen),
                !externalLinkName.isEmpty
             {
-                resolvedCalleeName = interner.intern(externalLinkName)
+                let declaredLink = interner.intern(externalLinkName)
+                // A linked OpenEndRange member names the generic carrier ABI.
+                // Reuse the direct call's typed representation decision before
+                // emitting a safe call's non-null arm.
+                if let specializedLink = closedRangeInterfaceRuntimeName(
+                    memberName: calleeStr,
+                    receiverExpr: receiverExpr,
+                    receiverType: nonNullSafeReceiverType,
+                    chosenCallee: chosen,
+                    requireLinkedOpenEndRangeMember: true,
+                    sema: sema,
+                    interner: interner
+                ), specializedLink != declaredLink {
+                    resolvedCalleeName = specializedLink
+                    usesSpecializedRangeLink = true
+                } else {
+                    resolvedCalleeName = declaredLink
+                }
             } else if chosen == nil, isNonPrimitiveReceiver {
                 // The ordinary unresolved-member resolver owns the coroutine
                 // compatibility ABI as well as the receiver classification.
@@ -1429,6 +1520,7 @@ extension CallLowerer {
             } ?? false
             if !isSuperCall,
                !isRuntimeRangeReceiver,
+               !usesSpecializedRangeLink,
                let chosen,
                (!hasExternalLink
                    || isClockRuntimeVirtualBridge(chosen, sema: sema)
@@ -1484,7 +1576,7 @@ extension CallLowerer {
                 }
             } else {
                 instructions.append(.call(
-                    symbol: chosen,
+                    symbol: usesSpecializedRangeLink ? nil : chosen,
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,

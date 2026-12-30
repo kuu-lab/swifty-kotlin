@@ -29,7 +29,7 @@ struct PrimitiveCInteropValueOwnershipTests {
             """.utf8))
         if bundled {
             let sources = try BundledStdlib.collectBundledStdlibSources()
-            for suffix in ["/internal/Annotations.kt", "/cinterop/PrimitiveVars.kt"] {
+            for suffix in ["/internal/Annotations.kt", "/cinterop/SignedPrimitiveVars.kt", "/cinterop/PrimitiveVars.kt"] {
                 let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
                 _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
             }

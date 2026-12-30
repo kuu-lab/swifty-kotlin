@@ -69,7 +69,15 @@ struct JVMSerializationPlan {
     }
 }
 
-extension JVMProgramBuilder {
+/// Owns JVM generation for the authoritative serialization records supplied
+/// by KotlinxSerializationPlugin's Sema lifecycle.
+struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
+    unowned let program: JVMProgramBuilder
+
+    private var context: CompilationContext { program.context }
+    private var sema: SemaModule { program.sema }
+    private var ast: ASTModule { program.ast }
+
     static let serialDescriptorType = JVMValueType.reference("kotlinx/serialization/descriptors/SerialDescriptor", nullable: false)
     static let kSerializerType = JVMValueType.reference("kotlinx/serialization/KSerializer", nullable: false)
     static let encoderType = JVMValueType.reference("kotlinx/serialization/encoding/Encoder", nullable: false)
@@ -235,7 +243,7 @@ extension JVMProgramBuilder {
               let classSymbol = symbols.symbol(plan.symbol)
         else { return nil }
         let companionIsSynthetic = symbols.symbol(companionSymbol)?.flags.contains(.synthetic) == true
-        guard companionIsSynthetic || classes[companionSymbol] != nil else { return nil }
+        guard companionIsSynthetic || program.classes[companionSymbol] != nil else { return nil }
 
         for parent in symbols.directSupertypes(for: plan.symbol) {
             guard let parentSymbol = symbols.symbol(parent) else { return nil }
@@ -286,33 +294,33 @@ extension JVMProgramBuilder {
         )
     }
 
-    func hasUnsupportedSerializableClass(named name: InternedString) -> Bool {
+    private func hasUnsupportedSerializableClass(named name: InternedString) -> Bool {
         sema.serializationClasses.keys.contains { symbol in
-            guard let plan = classes[symbol], plan.declaration?.name == name else { return false }
+            guard let plan = program.classes[symbol], plan.declaration?.name == name else { return false }
             return serializationPlan(for: plan) == nil
         }
     }
 
-    func prepareSerialization() throws {
-        for plan in classes.values.sorted(by: { $0.name < $1.name }) {
+    func prepare() throws {
+        for plan in program.classes.values.sorted(by: { $0.name < $1.name }) {
             guard let serialization = serializationPlan(for: plan) else { continue }
-            if serialization.companionIsSynthetic, classes[serialization.companionSymbol] == nil {
+            if serialization.companionIsSynthetic, program.classes[serialization.companionSymbol] == nil {
                 let name = context.interner.intern("Companion")
                 let range = plan.declaration!.range
                 let object = ObjectDecl(range: range, name: name, modifiers: [.companion])
                 let declaration = ClassDecl(range: range, name: name, modifiers: [])
                 let companion = JVMClassPlan(
                     symbol: serialization.companionSymbol,
-                    name: try className(serialization.companionSymbol),
+                    name: try program.className(serialization.companionSymbol),
                     declaration: declaration
                 )
                 companion.object = object
                 companion.companionOwner = plan.symbol
                 companion.outer = plan.symbol
-                classes[serialization.companionSymbol] = companion
+                program.classes[serialization.companionSymbol] = companion
             }
-            guard let companion = classes[serialization.companionSymbol] else { continue }
-            methods[serialization.serializerSymbol] = JVMForeignMethod(
+            guard let companion = program.classes[serialization.companionSymbol] else { continue }
+            program.methods[serialization.serializerSymbol] = JVMForeignMethod(
                 owner: companion.name,
                 name: "serializer",
                 descriptor: "()" + Self.kSerializerType.descriptor,
@@ -325,17 +333,17 @@ extension JVMProgramBuilder {
         }
     }
 
-    func serializationMembers(_ plan: JVMClassPlan) throws -> [JVMFunction] {
+    func members(for plan: JVMClassPlan) throws -> [JVMFunction] {
         if let serialization = serializationPlan(for: plan) {
             return [try writeSelfMethod(plan, serialization)]
         }
-        guard plan.isObject, let owner = plan.companionOwner, let ownerPlan = classes[owner],
+        guard plan.isObject, let owner = plan.companionOwner, let ownerPlan = program.classes[owner],
               let serialization = serializationPlan(for: ownerPlan),
               serialization.companionSymbol == plan.symbol else { return [] }
         return [try companionSerializerMethod(plan, ownerPlan)]
     }
 
-    func serializerClass(for plan: JVMClassPlan) throws -> JVMClass? {
+    private func serializerClass(for plan: JVMClassPlan) throws -> JVMClass? {
         guard let serialization = serializationPlan(for: plan) else { return nil }
         let name = serializerClassName(plan)
         let helper = JVMClassPlan(symbol: plan.symbol, name: name, declaration: plan.declaration)
@@ -392,15 +400,15 @@ extension JVMProgramBuilder {
     }
 
     private func serializerConstructor(_ helper: JVMClassPlan) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "<init>")
-        b.instructions += [.foreignCall(objectConstructor(), receiver: b.thisValue, arguments: [], result: nil), .returnValue(nil)]
+        let b = try program.nominalBuilder(helper, name: "<init>")
+        b.instructions += [.foreignCall(program.objectConstructor(), receiver: b.thisValue, arguments: [], result: nil), .returnValue(nil)]
         var function = serialFinish(b, access: 2, constructor: true)
         function.isPrivate = true
         return function
     }
 
     private func serializeMethod(_ helper: JVMClassPlan, _ plan: JVMClassPlan, descriptor: JVMField, classType: JVMValueType) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, classType], result: .unit)
+        let b = try program.nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, classType], result: .unit)
         let encoder = b.locals[1], value = b.locals[2]
         let desc = try b.loadStatic(descriptor)
         let composite = try b.jdkCall("kotlinx/serialization/encoding/Encoder", "beginStructure", [Self.serialDescriptorType], Self.compositeEncoderType, receiver: encoder, arguments: [desc], interface: true)!
@@ -411,21 +419,21 @@ extension JVMProgramBuilder {
     }
 
     private func serializeBridge(_ helper: JVMClassPlan, classType: JVMValueType) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, Self.anyOrNull], result: .unit)
+        let b = try program.nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, Self.anyOrNull], result: .unit)
         _ = try b.jdkCall(helper.name, "serialize", [Self.encoderType, classType], .unit, receiver: b.thisValue, arguments: [b.locals[1], b.locals[2]])
         b.instructions.append(.returnValue(nil))
         return serialFinish(b, access: 0x1041)
     }
 
     private func deserializeBridge(_ helper: JVMClassPlan, classType: JVMValueType) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: Self.anyOrNull)
+        let b = try program.nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: Self.anyOrNull)
         let result = try b.jdkCall(helper.name, "deserialize", [Self.decoderType], classType, receiver: b.thisValue, arguments: [b.locals[1]])!
         b.instructions.append(.returnValue(try b.convert(result, to: Self.anyOrNull)))
         return serialFinish(b, access: 0x1041)
     }
 
     private func descriptorGetter(_ helper: JVMClassPlan, descriptor: JVMField) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "getDescriptor", result: Self.serialDescriptorType)
+        let b = try program.nominalBuilder(helper, name: "getDescriptor", result: Self.serialDescriptorType)
         let value = try b.loadStatic(descriptor)
         b.instructions.append(.returnValue(value))
         return serialFinish(b, access: 0x11)
@@ -433,7 +441,7 @@ extension JVMProgramBuilder {
 
     private func childSerializersMethod(_ helper: JVMClassPlan, _ serialization: JVMSerializationPlan) throws -> JVMFunction {
         let arrayType = JVMValueType.reference("[Lkotlinx/serialization/KSerializer;", nullable: false)
-        let b = try nominalBuilder(helper, name: "childSerializers", result: arrayType)
+        let b = try program.nominalBuilder(helper, name: "childSerializers", result: arrayType)
         let array = try b.value(arrayType)
         b.instructions.append(.newArray(Self.kSerializerType, count: try intConstant(b, serialization.elements.count), result: array))
         for (index, element) in serialization.elements.enumerated() {
@@ -461,7 +469,7 @@ extension JVMProgramBuilder {
         instance: JVMField,
         descriptor: JVMField
     ) throws -> JVMFunction {
-        let b = try nominalBuilder(helper, name: "<clinit>", staticBody: true)
+        let b = try program.nominalBuilder(helper, name: "<clinit>", staticBody: true)
         let object = try b.constructJDK(helper.name)
         b.instructions.append(.putStatic(instance, object))
         let generated = JVMValueType.reference(Self.generatedSerializerName, nullable: false)
@@ -484,7 +492,7 @@ extension JVMProgramBuilder {
 
     private func writeSelfMethod(_ plan: JVMClassPlan, _ serialization: JVMSerializationPlan) throws -> JVMFunction {
         let classType = JVMValueType.reference(plan.name, nullable: false)
-        let b = try nominalBuilder(
+        let b = try program.nominalBuilder(
             plan,
             name: "write$Self",
             parameters: [classType, Self.compositeEncoderType, Self.serialDescriptorType],
@@ -606,10 +614,10 @@ extension JVMProgramBuilder {
         descriptor: JVMField,
         classType: JVMValueType
     ) throws -> JVMFunction {
-        guard let primary = plan.constructors.first(where: { $0.2 }), let primaryMethod = methods[primary.0] else {
+        guard let primary = plan.constructors.first(where: { $0.2 }), let primaryMethod = program.methods[primary.0] else {
             throw JVMFrontendError(message: "Missing JVM primary constructor for serializable class.", range: plan.declaration?.range)
         }
-        let b = try nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: classType)
+        let b = try program.nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: classType)
         let decoder = b.locals[1]
         let desc = try b.loadStatic(descriptor)
         let seen = try intConstant(b, 0)
@@ -690,7 +698,7 @@ extension JVMProgramBuilder {
         guard let serialization = serializationPlan(for: owner) else {
             throw JVMFrontendError(message: "Missing JVM serialization plan.", range: owner.declaration?.range)
         }
-        let b = try nominalBuilder(companion, name: "serializer", result: Self.kSerializerType)
+        let b = try program.nominalBuilder(companion, name: "serializer", result: Self.kSerializerType)
         let instanceType = JVMValueType.reference(serializerClassName(owner), nullable: false)
         let field = JVMField(owner: serializerClassName(owner), name: "INSTANCE", type: instanceType, access: 0x19)
         let loaded = try b.loadStatic(field)
@@ -698,8 +706,85 @@ extension JVMProgramBuilder {
         b.instructions.append(.returnValue(converted))
         var function = serialFinish(b, access: 0x11)
         guard let signature = sema.symbols.functionSignature(for: serialization.serializerSymbol) else { return function }
-        function = try describe(function, signature: signature, parameters: [])
+        function = try program.describe(function, signature: signature, parameters: [])
         function.genericSignature = "()Lkotlinx/serialization/KSerializer<L" + owner.name + ";>;"
         return function
     }
+
+    func nestedNames(for plan: JVMClassPlan) -> [String] {
+        serializationPlan(for: plan) == nil ? [] : ["$serializer"]
+    }
+
+    func additionalClasses(for plan: JVMClassPlan) throws -> [JVMClass] {
+        try serializerClass(for: plan).map { [$0] } ?? []
+    }
+
+    func enumMembers(for plan: JVMClassPlan) throws -> [JVMFunction] {
+        try enumSerializerMethod(plan).map { [$0] } ?? []
+    }
+
+    func unsupportedLocalDiagnostic(named name: InternedString) -> String? {
+        guard hasUnsupportedSerializableClass(named: name) else { return nil }
+        return "The JVM backend does not generate a serializer for @Serializable class \(context.interner.resolve(name)); it supports non-generic classes whose serializable properties are all primary constructor properties of Boolean, Byte, Short, Char, Int, Long, Float, Double or String (nullable allowed) with literal defaults."
+    }
+
+    private func enumSerializerMethod(_ plan: JVMClassPlan) throws -> JVMFunction? {
+        guard let serializerSymbol = sema.serializationClasses[plan.symbol]?.companionSerializerMethod,
+              let serializerInfo = sema.symbols.symbol(serializerSymbol),
+              serializerInfo.flags.contains(.static),
+              sema.symbols.parentSymbol(for: serializerSymbol) == plan.symbol,
+              let signature = sema.symbols.functionSignature(for: serializerSymbol)
+        else { return nil }
+
+        let serializerType = try program.functionReturnType(signature.returnType)
+        let factoryFQName = ["kotlinx", "serialization", "internal", "createSimpleEnumSerializer"].map(context.interner.intern)
+        let factorySymbol = sema.symbols.lookupAll(fqName: factoryFQName).first {
+            sema.symbols.symbol($0)?.kind == .function
+        }
+        let factory: JVMForeignMethod
+        if let factorySymbol, let reference = program.references[factorySymbol], let owner = reference.owner {
+            factory = JVMForeignMethod(
+                owner: owner,
+                name: reference.name,
+                descriptor: reference.descriptor,
+                parameters: reference.parameters,
+                result: reference.result,
+                isStatic: true,
+                isInterface: false,
+                isAbstract: false
+            )
+        } else if let factorySymbol, let imported = context.jvmImports?.method(for: factorySymbol) ?? program.methods[factorySymbol] {
+            factory = imported
+        } else {
+            let enumArray = JVMValueType.reference("[Ljava/lang/Enum;", nullable: false)
+            factory = JVMForeignMethod(
+                owner: "kotlinx/serialization/internal/EnumsKt",
+                name: "createSimpleEnumSerializer",
+                descriptor: "(Ljava/lang/String;[Ljava/lang/Enum;)Lkotlinx/serialization/KSerializer;",
+                parameters: [.string, enumArray],
+                result: serializerType,
+                isStatic: true,
+                isInterface: false,
+                isAbstract: false
+            )
+        }
+
+        let builder = try program.nominalBuilder(plan, name: "serializer", result: serializerType, staticBody: true)
+        let values = try builder.jdkCall(plan.name, "values", [], program.enumValuesField(plan).type, arguments: [])
+        guard let values else { throw JVMFrontendError(message: "Missing JVM enum values method.", range: plan.declaration?.range) }
+        let serialName = sema.symbols.symbol(plan.symbol)!.fqName.map(context.interner.resolve).joined(separator: ".")
+        let nameValue = try builder.constant(.string(serialName), .string)
+        let result = try builder.value(serializerType)
+        let arguments = [
+            try builder.convert(nameValue, to: factory.parameters[0]),
+            try builder.convert(values, to: factory.parameters[1]),
+        ]
+        builder.instructions.append(.foreignCall(factory, receiver: nil, arguments: arguments, result: result))
+        builder.instructions.append(.returnValue(result))
+        var function = builder.finish()
+        function.access = 0x0009
+        function.genericSignature = "()Lkotlinx/serialization/KSerializer<L" + plan.name + ";>;"
+        return function
+    }
+
 }
