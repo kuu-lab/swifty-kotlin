@@ -46,6 +46,46 @@ extension CallTypeChecker {
             sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
+        // Structural String's flat ABI represents its real length member with
+        // an authored extension-property bridge. Resolve that exact declaration
+        // before lexical extensions, just as an ordinary nominal member wins.
+        // A nullable direct receiver still uses ordinary extension applicability.
+        if !isClassNameReceiver, !isSuperCall,
+           request.args.isEmpty,
+           !request.ast.arena.isExplicitCall(request.id),
+           memberProperty == nil,
+           (request.safeCall ? request.sema.types.makeNonNullable(lookupReceiverType) : lookupReceiverType)
+               == request.sema.types.stringType,
+           request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last
+        {
+            let canonicalGetter = request.knownNames.kotlinLengthGetFQName
+            let result = resolveExtensionPropertyGetter(
+                id: request.id,
+                calleeName: request.calleeName,
+                range: request.range,
+                receiverType: request.sema.types.stringType,
+                expectedType: nil,
+                ctx: request.ctx,
+                preferredSourcePackage: Array(canonicalGetter.dropLast(2)),
+                invocationCandidateFilter: { candidate in
+                    guard let symbol = request.sema.symbols.symbol(candidate),
+                          symbol.fqName == Array(canonicalGetter.dropLast()),
+                          request.sema.symbols.extensionPropertyReceiverType(for: candidate) == request.sema.types.stringType,
+                          request.sema.symbols.propertyType(for: candidate) == request.sema.types.intType,
+                          let getter = request.sema.symbols.extensionPropertyGetterAccessor(for: candidate),
+                          request.sema.symbols.symbol(getter)?.fqName == canonicalGetter
+                    else { return false }
+                    return self.isDeclaredInBundledStdlib(candidate, symbol: symbol, ctx: request.ctx)
+                        || request.sema.symbols.isImportedStdlibSymbol(candidate)
+                }
+            ) ?? request.sema.types.intType
+            // Without the authored bridge, retain the existing bare String
+            // length intrinsic at the same member-priority tier.
+            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
+            request.sema.bindings.bindExprType(request.id, type: finalType)
+            return finalType
+        }
+
         if !isClassNameReceiver,
            request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),
@@ -287,6 +327,29 @@ extension CallTypeChecker {
                         && !symbol.flags.contains(.synthetic)
                 }) {
                     break
+                }
+                if let compilation = driver.compilationContext,
+                   compilation.options.emit.isJVM,
+                   let imports = compilation.jvmSemaImports
+                {
+                    let owner = request.knownNames.kotlinxCoroutinesChannelFQName.map(request.interner.resolve).joined(separator: "/")
+                    let inheritedOwners = imports.projectedDirectInterfaceSuspendMemberOwners(
+                        owner: owner, name: request.calleeStr, arity: request.args.count)
+                    if allCandidates.contains(where: { candidate in
+                        guard let symbol = request.symbols.symbol(candidate),
+                              !symbol.flags.contains(.synthetic),
+                              let site = symbol.declSite,
+                              compilation.sourceManager.jvmProvenance(of: site.start.file) == .importedClassfile,
+                              imports.declarationFiles.contains(site.start.file),
+                              let parent = request.symbols.parentSymbol(for: candidate),
+                              let parentSymbol = request.symbols.symbol(parent),
+                              let signature = request.symbols.functionSignature(for: candidate),
+                              signature.isSuspend, signature.parameterTypes.isEmpty
+                        else { return false }
+                        return inheritedOwners.contains(parentSymbol.fqName.map(request.interner.resolve).joined(separator: "/"))
+                    }) {
+                        break
+                    }
                 }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
                 let resultType: TypeID

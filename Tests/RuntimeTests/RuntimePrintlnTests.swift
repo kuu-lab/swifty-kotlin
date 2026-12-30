@@ -25,14 +25,6 @@ struct RuntimePrintlnTests {
         return trimOutput ? text.trimmingCharacters(in: .whitespacesAndNewlines) : text
     }
 
-    private func makeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
-        }
-    }
-
     @Test func consoleBridgesReplaceIsolatedSurrogates() {
         let value = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(
             [0xD800, 0xD83C, 0xDF1F, 0xDC00, 0xFFFD]
@@ -48,12 +40,12 @@ struct RuntimePrintlnTests {
     @Test func printAndPrintlnPreserveExactTerminatorsAndWhitespace() {
         let isolated = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits([0xD800]))
         let output = capturePrintln(trimOutput: false) {
-            __kk_print_raw(makeStringRaw(" a "))
-            __kk_println_raw(makeStringRaw(" b "))
-            __kk_println_raw(makeStringRaw(""))
+            __kk_print_raw(runtimeString(" a "))
+            __kk_println_raw(runtimeString(" b "))
+            __kk_println_raw(runtimeString(""))
             __kk_print_raw(runtimeNullSentinelInt)
             __kk_println_raw(isolated)
-            __kk_print_raw(makeStringRaw(" trailing "))
+            __kk_print_raw(runtimeString(" trailing "))
         }
         #expect(Array(output.utf8) == Array(" a  b \n\nnull?\n trailing ".utf8))
         #expect(runtimeStringUTF16CodeUnits(isolated) == [0xD800])
@@ -61,10 +53,10 @@ struct RuntimePrintlnTests {
 
     @Test func printRawWritesStringWithoutNewline() {
         let output = capturePrintln {
-            __kk_print_raw(makeStringRaw("hello"))
-            __kk_print_raw(makeStringRaw(" "))
-            __kk_print_raw(makeStringRaw("world"))
-            __kk_print_raw(makeStringRaw("\n"))
+            __kk_print_raw(runtimeString("hello"))
+            __kk_print_raw(runtimeString(" "))
+            __kk_print_raw(runtimeString("world"))
+            __kk_print_raw(runtimeString("\n"))
         }
         #expect(output == "hello world")
     }
@@ -72,15 +64,15 @@ struct RuntimePrintlnTests {
     @Test func printRawNullSentinelPrintsNull() {
         let output = capturePrintln {
             __kk_print_raw(runtimeNullSentinelInt)
-            __kk_print_raw(makeStringRaw("\n"))
+            __kk_print_raw(runtimeString("\n"))
         }
         #expect(output == "null")
     }
 
     @Test func printRawEmptyStringPrintsNothing() {
         let output = capturePrintln {
-            __kk_print_raw(makeStringRaw(""))
-            __kk_print_raw(makeStringRaw("\n"))
+            __kk_print_raw(runtimeString(""))
+            __kk_print_raw(runtimeString("\n"))
         }
         #expect(output == "")
     }

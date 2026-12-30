@@ -268,9 +268,12 @@ struct CollectionDeclarationPrecedenceTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                let expectedCode = ctx.interner.resolve(name) != "sumOf" || arguments.count == 2
+                    ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0480"
                 #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                    error.code == expectedCode
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 continue
             }
@@ -310,7 +313,7 @@ struct CollectionDeclarationPrecedenceTests {
         #expect(invalidRanges.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
