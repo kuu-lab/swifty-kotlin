@@ -74,7 +74,7 @@ extension DataFlowSemaPhase {
         isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
-        let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
+        let javaIOPkg = ensurePackage(path: ["java", "io"], symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
             symbols: symbols,
             interner: interner
@@ -1223,40 +1223,11 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func ensureJavaIOPackage(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let javaPkg: [InternedString] = [interner.intern("java")]
-        if symbols.lookup(fqName: javaPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("java"),
-                fqName: javaPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        let javaIOPkg: [InternedString] = javaPkg + [interner.intern("io")]
-        if symbols.lookup(fqName: javaIOPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("io"),
-                fqName: javaIOPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        return javaIOPkg
-    }
-
     func ensureJavaIOCloseableCompatibilityAnchor(
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
-        let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
+        let javaIOPkg = ensurePackage(path: ["java", "io"], symbols: symbols, interner: interner)
         let closeableName = interner.intern("Closeable")
         return ensureJavaInterfaceAnchor(
             fqName: javaIOPkg + [closeableName], packageFQName: javaIOPkg,
