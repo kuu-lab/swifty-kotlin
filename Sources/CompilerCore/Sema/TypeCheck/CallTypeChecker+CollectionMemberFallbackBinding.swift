@@ -556,6 +556,16 @@ extension CallTypeChecker {
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
+        if calleeName == knownNames.toCollection,
+           retainedToCollectionDestinationType(
+               callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
+               preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
+               ctx: ctx, locals: &locals
+           ) == nil
+        {
+            return nil
+        }
+
         if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
            !isSuperReceiver,
            let options = driver.compilationContext?.options,
