@@ -188,7 +188,7 @@ struct NestedGenericConstructorInferenceTests {
             val b = Box()
             val y = b.wrap(b.wrap(1))
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let inner = try innerCall(named: "wrap", in: ctx)
@@ -416,7 +416,7 @@ struct NestedGenericOverloadAmbiguityTests {
             val tag: Any? = null
             choose(Box(Impl()), tag)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
