@@ -717,6 +717,13 @@ extension CallTypeChecker {
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(fallbackCallee))
+        } else if isListReceiver,
+                  calleeName == knownNames.indexOf || calleeName == knownNames.lastIndexOf
+        {
+            // List search has ordinary member/extension declarations, not
+            // an unbound bootstrap ABI. Iterable and Sequence still have
+            // their distinct compatibility helpers.
+            return nil
         }
 
         var resultType = collectionFallbackResultType(
