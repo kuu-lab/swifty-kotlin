@@ -15,14 +15,14 @@ extension JVMClasspathIndex {
         let name = ctx.interner.resolve(value.name)
         if isAnonymousObjectLiteral(value),
            !resolvingAnonymous.contains(symbol),
-           let info = anonymousObjectName(
+           let anonymousName = anonymousObjectName(
                symbol,
                sema: sema,
                ctx: ctx,
                resolvingAnonymous: resolvingAnonymous.union([symbol])
            )
         {
-            return info.binaryName
+            return anonymousName
         }
         if let parent = sema.symbols.parentSymbol(for: symbol), let enclosing = sema.symbols.symbol(parent),
            [.class, .interface, .object, .enumClass, .annotationClass].contains(enclosing.kind) {
@@ -37,7 +37,7 @@ extension JVMClasspathIndex {
         sema: SemaModule,
         ctx: CompilationContext,
         resolvingAnonymous: Set<SymbolID>
-    ) -> JVMAnonymousObjectNameInfo? {
+    ) -> String? {
         guard let value = sema.symbols.symbol(symbol),
               isAnonymousObjectLiteral(value),
               let ast = ctx.ast
@@ -181,9 +181,7 @@ extension JVMClasspathIndex {
             suffix.append(property.name)
         }
         suffix.append(String(max(ordinal, 1)))
-        return JVMAnonymousObjectNameInfo(
-            binaryName: enclosingClassName + "$" + suffix.joined(separator: "$")
-        )
+        return enclosingClassName + "$" + suffix.joined(separator: "$")
     }
 
     private static func isAnonymousObjectLiteral(_ symbol: SemanticSymbol) -> Bool {
@@ -191,10 +189,6 @@ extension JVMClasspathIndex {
             && symbol.flags.contains(.synthetic)
             && symbol.flags.contains(.objectLiteralSynthetic)
     }
-}
-
-struct JVMAnonymousObjectNameInfo {
-    let binaryName: String
 }
 
 extension JVMProgramBuilder {
@@ -208,9 +202,7 @@ extension JVMProgramBuilder {
                       c.modifiers.subtracting([.actual, .public, .internal, .private, .protected, .open, .final, .abstract, .data, .sealed, .enumModifier, .inner, .value, .annotationClass]).isEmpty else { throw JVMFrontendError(message: "Unsupported JVM M9 class declaration.", range: c.range) }
                 let hasJvmInline = c.annotations.contains {
                     KnownCompilerAnnotation.jvmInline.matches($0.name)
-                } || sema.symbols.annotations(for: symbol).contains {
-                    $0.annotationFQName == KnownCompilerAnnotation.jvmInline.qualifiedName
-                }
+                } || recordsContain(symbol, .jvmInline)
                 let isJvmInlineValue = c.modifiers.contains(.value)
                     && (!context.options.fullValueClassesEnabled || hasJvmInline)
                 plan = JVMClassPlan(
@@ -219,7 +211,7 @@ extension JVMProgramBuilder {
                     declaration: c,
                     isValue: isJvmInlineValue
                 )
-                plan.isJvmRecord = sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == KnownCompilerAnnotation.jvmRecord.qualifiedName }
+                plan.isJvmRecord = recordsContain(symbol, .jvmRecord)
                 classes[symbol] = plan
                 try collectNominals(c.nestedClasses + c.nestedObjects, outer: symbol)
                 if let companion = c.companionObject { try collectNominals([companion], outer: symbol, companion: true) }
@@ -338,7 +330,7 @@ extension JVMProgramBuilder {
     func objectInitializer(_ plan: JVMClassPlan, includeInitializers: Bool = true) throws -> JVMFunction {
         let b = try nominalBuilder(plan, name: "<clinit>", staticBody: true)
         let field = interfaceCompanionStorage(plan) ?? singletonField(plan), object = try b.value(field.type)
-        let ctor = JVMForeignMethod(owner: plan.name, name: "<init>", descriptor: "()V", parameters: [], result: field.type, isStatic: false, isInterface: false, isAbstract: false)
+        let ctor = JVMForeignMethod.constructor(of: plan.name)
         b.instructions += [.allocate(plan.name, object), .foreignCall(ctor, receiver: object, arguments: [], result: nil), .putStatic(field, object)]
         try emitSingletonState(plan, builder: b, object: object, includeInitializers: includeInitializers)
         if !b.terminated { b.instructions.append(.returnValue(nil)) }
