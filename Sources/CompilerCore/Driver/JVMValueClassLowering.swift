@@ -230,7 +230,7 @@ extension JVMProgramBuilder {
             }
             var physicalParameters = (ownValue != nil && !isStatic && !original.isConstructor ? [ownValue!.underlying] : []) + parameters
             let staticBridge = isStatic || ownValue != nil && !original.isConstructor
-            var physicalRef = JVMFunctionReference(name: name, parameters: physicalParameters, result: result, owner: owner, ownerIsInterface: classes.values.first { $0.name == owner }?.isInterface == true)
+            var physicalRef = JVMFunctionReference(name: name, parameters: physicalParameters, result: result, owner: owner, ownerIsInterface: sourcePlan?.isInterface == true)
             physicalRef.isSuspend = original.isSuspend
             if name == ref.name && physicalParameters == ref.parameters && result == ref.result && ownValue == nil {
                 var exported = original
@@ -312,7 +312,7 @@ extension JVMProgramBuilder {
             }
             var additions = [hidden(original), adapter]
             if let ownValue, !isStatic, !original.isConstructor,
-               classes.values.first(where: { $0.name == owner })?.methods.contains(where: { $0.1.name == ref.name && $0.1.descriptor == ref.descriptor && $0.0.modifiers.contains(.override) }) == true {
+               sourcePlan?.methods.contains(where: { $0.1.name == ref.name && $0.1.descriptor == ref.descriptor && $0.0.modifiers.contains(.override) }) == true {
                 func appendForward(_ forwardName: String) throws {
                     let forward = try builder(owner, forwardName, parameters, result, staticBody: false)
                     let unboxed = try convert(forward.thisValue!, to: ownValue.underlying, b: forward)
