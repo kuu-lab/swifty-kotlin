@@ -319,6 +319,7 @@ extension DataFlowSemaPhase {
         externalLinkName: String? = nil,
         flags: SymbolFlags = [.synthetic],
         canThrow: Bool = false,
+        reuseOnlyMatchingSyntheticFallback: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -345,6 +346,7 @@ extension DataFlowSemaPhase {
                 externalLinkName: externalLinkName,
                 flags: flags,
                 canThrow: canThrow,
+                reuseOnlyMatchingSyntheticFallback: reuseOnlyMatchingSyntheticFallback,
                 symbols: symbols,
                 interner: interner
             )
@@ -355,6 +357,15 @@ extension DataFlowSemaPhase {
         if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
             guard let signature = symbols.functionSignature(for: symbolID) else {
                 return false
+            }
+            if reuseOnlyMatchingSyntheticFallback {
+                guard let declaration = symbols.symbol(symbolID),
+                      declaration.declSite == nil,
+                      declaration.flags.contains(.synthetic),
+                      !declaration.flags.contains(.importedLibrary),
+                      symbols.externalLinkName(for: symbolID) == externalLinkName else {
+                    return false
+                }
             }
             return signature.receiverType == receiverType
                 && signature.parameterTypes == parameterTypes
