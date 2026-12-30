@@ -19,9 +19,10 @@ struct FlatRuntimeCallShapeTests {
         #expect(format.extraArgumentCount == 2)
         #expect(format.canThrow)
 
-        // The registry's effect flag is not sufficient to append an ABI slot.
+        // Lowercase is registered without a thrown channel, matching its
+        // actual flat ABI; locale formatting above keeps a real thrown slot.
         let lowercase = try #require(strings["kk_string_lowercase_flat"])
-        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == true)
+        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == false)
         #expect(!lowercase.canThrow)
 
         let legacy = try #require(scalars["__kk_string_builder_append_obj"])
@@ -113,7 +114,8 @@ struct RuntimeCallbackExpansionShapeTests {
                                    (decoySymbol, "decoyCallback"), (excludedSymbol, "excludedCallback")] {
                 _ = arena.appendDecl(.function(KIRFunction(
                     symbol: symbol, name: interner.intern(name), params: [],
-                    returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+                    returnType: symbol == futureSymbol ? types.make(.stringStruct(.nonNull)) : types.unitType,
+                    body: [.returnUnit], isSuspend: false, isInline: false
                 )))
             }
             _ = arena.appendDecl(.function(KIRFunction(
@@ -128,10 +130,51 @@ struct RuntimeCallbackExpansionShapeTests {
                     .returnUnit,
                 ], isSuspend: false, isInline: false
             )))
+            let module = KIRModule(files: [], arena: arena)
+            var fact: Set<SymbolID>?
+            let timer = PhaseTimer()
+            timer.beginPhase("Codegen")
             #expect(NativeEmitter.collectRuntimeCallbackRawABISymbols(
-                module: KIRModule(files: [], arena: arena), interner: interner
+                module: module, interner: interner, phaseTimer: timer,
+                reportLibraryRawSymbols: { fact = $0 }
             ) == [futureSymbol, flatSymbol])
+            #expect(fact == [futureSymbol, flatSymbol])
+            #expect(NativeEmitter.collectRuntimeCallbackRawStringReturnSymbols(
+                module: module, interner: interner, typeSystem: types,
+                libraryRawSymbols: fact, phaseTimer: timer
+            ) == [futureSymbol])
+            timer.endPhase()
+            #expect(timer.phaseRecords[0].subRecords.filter {
+                $0.name == "runtime callback ABI discovery"
+            }.count == 1)
+            #expect(NativeEmitter.collectRuntimeCallbackRawStringReturnSymbols(
+                module: module, interner: interner, typeSystem: types
+            ) == [futureSymbol])
         }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func libraryCallbackFactRequiresResolvedNamesAndNonlazySymbols(lazy: Bool, unresolved: Bool) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        if lazy { symbols.setLazyImportedMetadataLoader { _ in } }
+        let arena = KIRArena()
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 1),
+            name: unresolved ? InternedString(rawValue: Int32.max) : interner.intern("callback"),
+            params: [], returnType: TypeSystem().unitType, body: [.returnUnit],
+            isSuspend: false, isInline: false
+        )))
+        var called = false
+        var fact: Set<SymbolID>?
+        let module = KIRModule(files: [], arena: arena)
+        let selected = NativeEmitter.collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols,
+            reportLibraryRawSymbols: { called = true; fact = $0 }
+        )
+        #expect(called)
+        #expect(selected.isEmpty)
+        #expect((fact != nil) == (!lazy && !unresolved))
     }
 
     @Test

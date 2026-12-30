@@ -365,7 +365,7 @@ struct CrossFileInferredMemberDependencyTests {
         for sources in [[use, declarations], [declarations, use]] {
             let (sema, interner) = try SemaFixture(
                 surface: "inferred member return reading a ctor-parameter property",
-                includeStdlib: true
+                includeStdlib: false
             ).make(sources: sources)
 
             let read = try #require(sema.symbols.lookup(
@@ -478,7 +478,7 @@ struct CrossFileInferredMemberDependencyTests {
         for sources in [[uses + "\n" + declarations], [uses, declarations], [declarations, uses]] {
             _ = try SemaFixture(
                 surface: "forward-declared operator member inferred returns",
-                includeStdlib: true
+                includeStdlib: false
             ).make(sources: sources)
         }
     }
