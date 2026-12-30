@@ -801,16 +801,11 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerKotlinIOExtensionFunction(
-            named: "readText",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [],
-            returnType: types.stringType,
-            externalLinkName: "__kk_reader_readText",
-            symbols: symbols,
-            interner: interner
-        )
+        if isJVMTarget {
+            registerReaderReadTextFallback(
+                symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+            )
+        }
 
         registerKotlinIOExtensionFunction(
             named: "copyTo",
@@ -945,6 +940,40 @@ extension DataFlowSemaPhase {
             interner.intern("List"),
         ]
         return symbols.lookupNominal(fqName: listFQName)
+    }
+
+    func registerReaderReadTextFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
+    ) {
+        let readerName = ["java", "io", "Reader"].map(interner.intern)
+        guard let reader = symbols.lookupAll(fqName: readerName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: reader, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let link = "__kk_reader_readText"
+        guard let sourceManager else {
+            // JVM has an ordinary JVM implementation, not this Native ABI.
+            // Keep its existing early bootstrap admission unchanged.
+            registerKotlinIOExtensionFunction(
+                named: "readText", packageFQName: package, receiverType: receiver,
+                parameters: [], returnType: types.stringType, externalLinkName: link,
+                symbols: symbols, interner: interner
+            )
+            return
+        }
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: package, name: interner.intern("readText"),
+                receiver: BundledLinkedNominalType(readerName),
+                result: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
+                link: link
+            ),
+            receiverType: receiver, resultType: types.stringType,
+            bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+            sourceManager: sourceManager
+        )
     }
 
     func resolveSequenceSymbol(
