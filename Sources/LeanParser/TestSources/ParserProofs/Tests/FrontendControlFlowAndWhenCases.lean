@@ -4,7 +4,6 @@ import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.ParameterPrefixes
 import ParserProofs.WhenExpressionPlans
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

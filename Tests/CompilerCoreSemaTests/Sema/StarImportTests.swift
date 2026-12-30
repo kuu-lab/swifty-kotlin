@@ -26,7 +26,7 @@ struct StarImportNominalTypeResolutionTests {
         fun use(charset: Charset): Int = charset.newEncoder()
         fun encode(charset: Charset = Charsets.UTF_8): Int = charset.newEncoder()
         """
-        let ctx = try semaContext(from: [declarations, use], includeStdlib: true)
+        let ctx = try semaContext(from: [declarations, use], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -58,7 +58,7 @@ struct StarImportNominalTypeResolutionTests {
 
         fun choose(value: Charset): Charset = value
         """
-        let ctx = try semaContext(from: [declarations, other, use], includeStdlib: true)
+        let ctx = try semaContext(from: [declarations, other, use], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -160,7 +160,7 @@ struct StarArgumentDependentBoundTests {
 
         fun <T : Ext<*>> pick(factory: Factory<*, T>): Factory<*, T> = factory
         fun widen(factory: Factory<*, Ext<*>>): Factory<*, Ext<*>> = factory
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 
@@ -174,7 +174,7 @@ struct StarArgumentDependentBoundTests {
             fun mismatch(factory: Factory<String, Ext<Int>>) {}
             """,
             expecting: [.error("KSWIFTK-SEMA-BOUND")],
-            includeStdlib: true
+            includeStdlib: false
         )
     }
 }

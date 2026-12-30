@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 
 private let runtimeCoroutineContextInterfaceTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.coroutines.CoroutineContext"
@@ -443,6 +444,14 @@ private let runtimeExceptionHandlerTypeID = runtimeStableNominalTypeID(
     fqName: "kotlinx.coroutines.CoroutineExceptionHandler"
 )
 
+// The native factory carrier participates in the same checked interface ABI
+// as a generated implementation. Older raw callers retain their export.
+private let runtimeExceptionHandlerInvokeEntry: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, context, exception, outThrown in
+    outThrown?.pointee = 0
+    return kk_exception_handler_invoke(receiver, context, exception)
+}
+
 func runtimeRegisterExceptionHandler(_ box: RuntimeExceptionHandlerBox) -> Int {
     let raw = runtimeRegisterObject(box)
     runtimeRegisterObjectType(rawValue: raw, classID: runtimeExceptionHandlerTypeID)
@@ -453,6 +462,11 @@ func runtimeRegisterExceptionHandler(_ box: RuntimeExceptionHandlerBox) -> Int {
     runtimeRegisterTypeEdge(
         childTypeID: runtimeCoroutineElementTypeID,
         parentTypeID: runtimeCoroutineContextTypeID
+    )
+    _ = kk_object_register_itable_iface(raw, Int(runtimeExceptionHandlerTypeID), 0)
+    _ = kk_object_register_itable_method(
+        raw, 0, RuntimeCoroutineInterfaceSlots.ExceptionHandler.handleException,
+        unsafeBitCast(runtimeExceptionHandlerInvokeEntry, to: Int.self)
     )
     return raw
 }
@@ -515,7 +529,9 @@ private let runtimeExceptionHandlerKeyRaw = runtimeRegisterObject(RuntimeExcepti
 
 @_cdecl("kk_exception_handler_key")
 public func kk_exception_handler_key() -> Int {
-    runtimeExceptionHandlerKeyRaw
+    runtimeTypedCoroutineContextKey(
+        runtimeExceptionHandlerKeyRaw, fqName: "kotlinx.coroutines.CoroutineExceptionHandler.Key"
+    )
 }
 
 func runtimeMergedContextExtras(
@@ -576,11 +592,14 @@ func runtimeCoroutineContextElementMethod(_ receiver: Int, _ interfaceTypeID: In
         }
         return unsafeBitCast(get, to: Int.self)
     case 1:
-        let fold: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-            receiver, initial, operation, closure, outThrown in
-            runtimeThrowingBridge(outThrown) {
-                return kk_context_fold(receiver, initial, operation, closure, outThrown)
-            }
+        // Element.fold's virtual signature carries one Kotlin function value,
+        // unlike the separate, split-callback kk_context_fold export.
+        let fold: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+            receiver, initial, operation, outThrown in
+            let element = isDispatcherTag(receiver)
+                ? runtimeDispatcherObjectHandle(forTag: receiver)
+                : receiver
+            return kk_function_invoke_2(operation, initial, element, outThrown)
         }
         return unsafeBitCast(fold, to: Int.self)
     case 2:
@@ -614,7 +633,7 @@ private func runtimeCoroutineElementKeyHandle(for receiver: Int) -> Int {
         {
             return tryCast(ptr, to: RuntimeDispatcher.self) != nil
                 ? kk_continuation_interceptor_key()
-                : runtimeExceptionHandlerKeyRaw
+                : kk_exception_handler_key()
         }
     }
     if isDispatcherTag(receiver) {

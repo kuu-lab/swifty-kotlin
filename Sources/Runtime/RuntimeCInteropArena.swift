@@ -314,7 +314,7 @@ private let cinteropCVariableTypeID = runtimeStableNominalTypeID(fqName: "kotlin
 private let cinteropCPrimitiveVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPrimitiveVar")
 private let cinteropCPointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointed")
 private let cinteropNativePointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativePointed")
-private let cinteropByteVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar")
+let cinteropByteVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar")
 private let cinteropByteVarOfTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVarOf")
 
 private func cinteropVariableClassID(for pointeeTypeID: Int64) -> Int64 {
@@ -1009,7 +1009,7 @@ public func kk_interpret_cpointer(_ nativePtrHandle: Int, _ typeToken: Int) -> I
 }
 
 @_cdecl("kk_long_to_cpointer")
-public func kk_long_to_cpointer(_ value: Int, _ typeToken: Int) -> Int {
+public func kk_long_to_cpointer(_ value: Int, _ pointeeTypeToken: Int) -> Int {
     let ptrBox = resolveCInteropNativePtrBox(from: value)
     let address: UInt
     if let ptrBox {
@@ -1018,7 +1018,7 @@ public func kk_long_to_cpointer(_ value: Int, _ typeToken: Int) -> Int {
         address = UInt(bitPattern: kk_unbox_long(value))
     }
     guard address != 0 else { return runtimeNullSentinelInt }
-    let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
+    let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
     return registerRuntimeObject(
         RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation),
         typeID: cinteropCPointerTypeID
@@ -1108,7 +1108,7 @@ public func kk_cvalues_get_pointer(_ cvaluesHandle: Int, _ scope: Int) -> Int {
         return true
     }) == true else { return runtimeNullSentinelInt }
     return registerRuntimeObject(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation),
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation),
         typeID: cinteropCPointerTypeID
     )
 }

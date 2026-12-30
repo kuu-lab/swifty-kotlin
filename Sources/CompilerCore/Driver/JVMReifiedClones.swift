@@ -143,19 +143,8 @@ extension JVMFunctionBuilder {
         }
     }
 
-    /// Non-throwing form of the class-check support test in
-    /// `reifiedClassName`; the throwing function remains the source of the
-    /// detailed diagnostic after Lean rejects the type shape.
     private func supportsReifiedClassCheck(_ type: TypeID) -> Bool {
-        if mutableCollectionKind(type) != nil { return false }
-        switch program.sema.types.kind(of: type) {
-        case .classType, .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .kClassType: break
-        default: return false
-        }
-        guard let token = try? program.classTokenType(type) else { return false }
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
-        guard let name = boxed.referenceName else { return false }
-        return name != "kotlin/jvm/functions/FunctionN" && !name.hasPrefix("kotlin/jvm/functions/Function")
+        (try? reifiedClassTokenName(type, display: "")) != nil
     }
 
     private func reifiedPatch(
@@ -246,6 +235,10 @@ extension JVMFunctionBuilder {
     /// spelling for failure messages. Types whose runtime checks are not a
     /// plain class test (mutable collections, function types) are rejected.
     private func reifiedClassName(_ type: TypeID, display: String) throws -> (String, String) {
+        (try reifiedClassTokenName(type, display: display), castTargetKotlinName(type))
+    }
+
+    private func reifiedClassTokenName(_ type: TypeID, display: String) throws -> String {
         func unsupported(_ detail: String) -> ReifiedUnsupported {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
@@ -255,12 +248,11 @@ extension JVMFunctionBuilder {
         default: throw unsupported("the type argument is not a class type")
         }
         let token = try program.classTokenType(type)
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
-        guard let name = boxed.referenceName, name != "kotlin/jvm/functions/FunctionN",
-              !name.hasPrefix("kotlin/jvm/functions/Function") else {
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
+        guard let name = boxed.referenceName, !name.hasPrefix("kotlin/jvm/functions/Function") else {
             throw unsupported("a function type argument needs Kotlin's arity checks")
         }
-        return (name, castTargetKotlinName(type))
+        return name
     }
 
     private func reifiedHelper(
@@ -363,7 +355,7 @@ extension JVMFunctionBuilder {
             if !isNullable, let wrapper = primitives[token] {
                 instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classValue.type, access: 0x19), classValue))
             } else {
-                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
                 guard let name = boxed.referenceName else {
                     throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
                 }

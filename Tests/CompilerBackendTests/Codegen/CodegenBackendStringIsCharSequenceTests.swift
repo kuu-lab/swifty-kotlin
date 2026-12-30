@@ -15,11 +15,11 @@ struct CodegenBackendStringIsCharSequenceTests {
         class Impl : Marker
 
         fun main() {
-            val concatenated = "he" + "llo"
+            val concatenated: Any = "he" + "llo"
             println(concatenated is Marker)
             println(concatenated is List<*>)
-            println(Impl() is CharSequence)
-            println(1 is CharSequence)
+            println((Impl() as Any) is CharSequence)
+            println((1 as Any) is CharSequence)
         }
         """
 

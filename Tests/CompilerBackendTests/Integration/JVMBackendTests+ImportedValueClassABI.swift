@@ -122,6 +122,55 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func boundResultReferencesPreserveCarrierAndMetadata(mode: EmitMode, official: Bool) throws {
+        let classpath = official ? try m11Runtime().components(separatedBy: ":") : [try ownStdlibLibrary().path]
+        try withWorkspace { root in
+            let source = """
+            var evaluations = 0
+            fun producer(): Result<Int> {
+                evaluations++
+                return Result.success(42)
+            }
+            class Lookalike {
+                fun getOrThrow(): Int = 99
+                fun exceptionOrNull(): String = "ordinary"
+            }
+            fun main() {
+                val get = producer()::getOrThrow
+                println(get())
+                println(get())
+                println(evaluations)
+                println(get.name)
+                val success = Result.success<String?>(null)
+                val nullValue = success::getOrThrow
+                val noException = success::exceptionOrNull
+                println(nullValue())
+                println(noException())
+                println(noException.name)
+                val problem = IllegalArgumentException("failure")
+                val failed = Result.failure<Int>(problem)
+                val getFailure = failed::getOrThrow
+                val error = failed::exceptionOrNull
+                println(error() === problem)
+                try {
+                    getFailure()
+                    println("unexpected success")
+                } catch (e: Throwable) {
+                    println(e === problem)
+                }
+                val other = Lookalike()
+                val ordinary = other::getOrThrow
+                val ordinaryError = other::exceptionOrNull
+                println(ordinary())
+                println(ordinaryError())
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                classpath: classpath, expected: "42\n42\n1\ngetOrThrow\nnull\nnull\nexceptionOrNull\ntrue\ntrue\n99\nordinary\n")
+        }
+    }
+
     @Test
     func resultMemberCallsUseValueClassImplMethods() throws {
         let stdlib = try ownStdlibLibrary()

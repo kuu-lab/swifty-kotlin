@@ -5,6 +5,13 @@ public struct GoldenHarnessCase: Sendable {
     public let basename: String
     public let spec: GoldenHarnessCaseSpec?
     public let specErrorDescription: String?
+
+    init(_ caseFile: GoldenHarnessCaseFile) {
+        sourcePath = caseFile.sourcePath
+        basename = caseFile.basename
+        spec = caseFile.spec
+        specErrorDescription = caseFile.specLoadError
+    }
 }
 
 public struct GoldenHarnessBatchResult: Codable, Sendable {
@@ -45,14 +52,7 @@ public enum GoldenHarness {
 
     public static func loadCasesOrCrash(suiteName: String) -> [GoldenHarnessCase] {
         do {
-            return try GoldenHarnessCaseDiscovery.loadCases(suite: try suite(named: suiteName)).map {
-                GoldenHarnessCase(
-                    sourcePath: $0.sourcePath,
-                    basename: $0.basename,
-                    spec: $0.spec,
-                    specErrorDescription: $0.specLoadError
-                )
-            }
+            return try GoldenHarnessCaseDiscovery.loadCases(suite: try suite(named: suiteName)).map(GoldenHarnessCase.init)
         } catch {
             preconditionFailure("GoldenHarness case discovery failed for \(suiteName): \(error)")
         }

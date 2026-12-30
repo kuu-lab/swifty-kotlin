@@ -1,19 +1,26 @@
 package kotlin.collections
 
+import kotlin.internal.KsSymbolName
+
 // NOTE: This List<T> extension returns a snapshot copy. MutableList.subList is
 // declared as an external member and is routed to kk_list_subList, which
 // provides a live view for runtime-backed mutable lists.
+
+@KsSymbolName("__kk_list_copy_range")
+private external fun <T> __kkListCopyRange(list: List<T>, fromIndex: Int, toIndex: Int): List<T>?
 
 public fun <T> List<T>.take(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
     if (n >= size) return toList()
     if (n == 1) return listOf(first())
-    val result = mutableListOf<T>()
-    var i = 0
-    while (i < n) {
-        result.add(this[i])
-        i++
+    val copy = __kkListCopyRange(this, 0, n)
+    if (copy != null) return copy
+    val result = ArrayList<T>(n)
+    var count = 0
+    for (element in this) {
+        result.add(element)
+        if (++count == n) break
     }
     return result
 }
@@ -21,13 +28,17 @@ public fun <T> List<T>.take(n: Int): List<T> {
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
-    if (n >= size) return toList()
+    val receiverSize = size
+    if (n >= receiverSize) return toList()
     if (n == 1) return listOf(last())
-    val result = mutableListOf<T>()
-    var i = size - n
-    while (i < size) {
-        result.add(this[i])
-        i++
+    val copy = __kkListCopyRange(this, receiverSize - n, receiverSize)
+    if (copy != null) return copy
+    val result = ArrayList<T>(n)
+    if (this is RandomAccess) {
+        for (index in receiverSize - n until receiverSize) result.add(this[index])
+    } else {
+        val iterator = listIterator(receiverSize - n)
+        while (iterator.hasNext()) result.add(iterator.next())
     }
     return result
 }
@@ -87,8 +98,9 @@ public fun <T> List<T>.slice(indices: IntRange): List<T> {
 }
 
 public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
-    if (indices.collectionSizeOrDefault(10) == 0) return emptyList()
-    val result = mutableListOf<T>()
+    val size = indices.collectionSizeOrDefault(10)
+    if (size == 0) return emptyList()
+    val result = ArrayList<T>(size)
     for (index in indices) {
         result.add(this[index])
     }

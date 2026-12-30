@@ -9,6 +9,47 @@ import Testing
 struct CoroutineBuilderResolutionTests {}
 
 extension CoroutineBuilderResolutionTests {
+    @Test(arguments: ["", "package unrelated\n"])
+    func flowBuilderRequiresVisibleDeclaration(package: String) throws {
+        let ctx = makeContextFromSource(
+            package + "fun probe(): Any = flow<Int> { emit(1) }",
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        try #require(errors.count == 1)
+        #expect(errors[0].code == "KSWIFTK-SEMA-0023")
+        #expect(errors[0].message == "Unresolved function 'flow'.")
+    }
+
+    @Test(arguments: [
+        "import kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.flow",
+        "import kotlinx.coroutines.flow.*",
+        "package kotlinx.coroutines.flow",
+    ])
+    func visibleFlowBuilderRetainsTypedResult(header: String) throws {
+        let ctx = try semaContext(
+            from: header + "\nfun probe(): Flow<Int> = flow<Int> { emit(1) }",
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        let (sema, call) = try flowCall(in: ctx, path: ctx.inputPath())
+        #expect(sema.bindings.flowElementType(forExpr: call) == sema.types.intType)
+    }
+
+    @Test
+    func ordinaryFlowLookalikeKeepsReceiverAndSelectedDeclaration() throws {
+        let ctx = try semaContext(from: """
+        class FakeScope { fun emit(value: Int): Int = value + 1 }
+        fun flow(block: FakeScope.() -> Int): Int = FakeScope().block()
+        fun probe(): Int = flow { this.emit(1) }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let (sema, call) = try flowCall(in: ctx, path: ctx.inputPath())
+        #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["flow"].map(ctx.interner.intern))
+        #expect(sema.bindings.flowElementType(forExpr: call) == nil)
+    }
+
     private static let flowDeclarations = """
     package kotlinx.coroutines.flow
 

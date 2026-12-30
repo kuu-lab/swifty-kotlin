@@ -256,7 +256,7 @@ struct WasmTypeImportFunctionEncodingTests {
         for (index, typeIndex) in localTypes.enumerated() {
             let functionIndex = module.addFunction(type: types[typeIndex], name: "local\(index)")
             #expect(functionIndex == importTypes.count + index)
-            module.setBody([0, WasmOpcode.unreachable, WasmOpcode.end], forFunctionIndex: functionIndex)
+            module.setBody(WasmFunctionBody(bytes: [0, WasmOpcode.unreachable, WasmOpcode.end]), forFunctionIndex: functionIndex)
         }
 
         let wasm = module.encode()
@@ -417,7 +417,7 @@ struct WasmTableSlotTests {
 
         var localCode = WasmCode()
         localCode.i64Const(7)
-        module.setBody(finishBody(localCode), forFunctionIndex: local)
+        module.setBody(WasmFunctionBody(bytes: finishBody(localCode)), forFunctionIndex: local)
 
         let table = try #require(tableMinimumAndElementFunctions(module.encode()))
         #expect(table.minimum == 2)
@@ -442,13 +442,13 @@ struct WasmTableSlotTests {
 
         var localCode = WasmCode()
         localCode.i64Const(7)
-        module.setBody(finishBody(localCode), forFunctionIndex: local)
+        module.setBody(WasmFunctionBody(bytes: finishBody(localCode)), forFunctionIndex: local)
 
         var entryCode = WasmCode()
         entryCode.localGet(0)
         entryCode.op(WasmOpcode.i32WrapI64)
         entryCode.callIndirect(targetTypeIndex)
-        module.setBody(finishBody(entryCode), forFunctionIndex: entry)
+        module.setBody(WasmFunctionBody(bytes: finishBody(entryCode)), forFunctionIndex: entry)
         module.addExport(name: "entry", kind: .function, index: entry)
 
         var nodeExecutable = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]

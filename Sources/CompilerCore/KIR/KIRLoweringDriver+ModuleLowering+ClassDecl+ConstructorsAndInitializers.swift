@@ -135,14 +135,9 @@ extension KIRLoweringDriver {
         else {
             return parameterType
         }
-        if let arrayType = primitiveVarargArrayType(
+        return kirVarargParameterType(
             elementType: parameterType, sema: sema, interner: interner
-        ) {
-            return arrayType
-        }
-        return referenceVarargArrayType(
-            elementType: parameterType, sema: sema, interner: interner
-        ) ?? parameterType
+        )
     }
 
     private func buildConstructorBody(
@@ -1125,49 +1120,13 @@ extension KIRLoweringDriver {
         body: inout KIRLoweringEmitContext
     ) {
         guard let storageSym = delegateStorageSym else { return }
-        let interner = shared.interner
         let delegateType = sema.types.anyType
-        let lambdaFnPtr = lowerDelegateLambdaBody(
-            delegateBody: propertyDecl.delegateBody,
-            delegateBodyParams: propertyDecl.delegateBodyParams, propertySymbol: propSymbol,
-            paramCount: 0, shared: shared, emit: &body
+        let createResult = lowerLazyDelegateValue(
+            propertyDecl: propertyDecl, symbol: propSymbol, delegateType: delegateType,
+            sema: sema, arena: arena, shared: shared,
+            resolveOwner: { sema.symbols.parentSymbol(for: $0) },
+            emit: &body
         )
-        let lockValue = LazyThreadSafetyModeLowering.lockExpression(
-            from: propertyDecl.delegateExpression,
-            ast: shared.ast,
-            sema: shared.sema,
-            interner: interner
-        ).map { lowerExpr($0, shared: shared, emit: &body) }
-        let modeExpr = lowerLazyModeExpr(
-            delegateExpression: propertyDecl.delegateExpression,
-            shared: shared, emit: &body
-        )
-        let lockArgument: KIRExprID
-        if let lockValue {
-            lockArgument = lockValue
-        } else {
-            lockArgument = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            body.append(.constValue(result: lockArgument, value: .null))
-        }
-        let initialValueExpr = arena.appendExpr(.unit, type: sema.types.anyType)
-        body.append(.constValue(result: initialValueExpr, value: .null))
-        let initialComputedExpr = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &body)
-        guard let ctorSymbol = stdlibDelegateSymbol(
-            fqName: [interner.intern("kotlin"), interner.intern("LazyImpl"), interner.intern("<init>")],
-            parameterCount: 5, sema: sema
-        ), let ownerSymbol = sema.symbols.parentSymbol(for: ctorSymbol) else {
-            preconditionFailure("KSP-491: missing kotlin.LazyImpl constructor")
-        }
-        let allocatedObj = allocateStdlibDelegateInstance(
-            ownerSymbol: ownerSymbol, resultType: delegateType,
-            sema: sema, arena: arena, interner: interner, emit: &body
-        )
-        let createResult = arena.appendTemporary(type: delegateType)
-        body.append(.call(
-            symbol: ctorSymbol, callee: interner.intern("<init>"),
-            arguments: [allocatedObj, lambdaFnPtr, modeExpr, lockArgument, initialValueExpr, initialComputedExpr],
-            result: createResult, canThrow: false
-        ))
 
         emitFieldStore(
             propSymbol: propSymbol, targetSymbol: storageSym,
@@ -1276,7 +1235,6 @@ extension KIRLoweringDriver {
         let typeTokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &body)
 
         let simpleNameInterned = interner.intern(interner.resolve(ownerName))
-        let simpleNameExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
         // The interned KClass box is shared with `T::class` literals and
         // `KType.classifier` results, so its name hint must be the qualified
@@ -1314,7 +1272,8 @@ extension KIRLoweringDriver {
             sema: sema,
             arena: arena,
             interner: interner,
-            instructions: &body.instructions
+            instructions: &body.instructions,
+            registrationMemo: ctx.reflectionRegistrationMemo
         )
 
         let ctorNameInterned = interner.intern("<init>")
@@ -1486,7 +1445,8 @@ extension KIRLoweringDriver {
                 sema: sema,
                 arena: arena,
                 interner: interner,
-                instructions: &body.instructions
+                instructions: &body.instructions,
+                registrationMemo: ctx.reflectionRegistrationMemo
             )
         }
 
@@ -1702,7 +1662,8 @@ extension KIRLoweringDriver {
                             sema: sema,
                             arena: arena,
                             interner: interner,
-                            instructions: &body.instructions
+                            instructions: &body.instructions,
+                            registrationMemo: ctx.reflectionRegistrationMemo
                         )
                         memberCallableMetadataRegistered = true
                     }
@@ -1724,7 +1685,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(returnTypeKType, on: kfunctionResult, interner: interner, body: &body)
                 }
@@ -1849,7 +1811,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                 }
                 emitCallableVisibility(
@@ -1862,7 +1825,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(propReturnTypeKType, on: kpropResult, interner: interner, body: &body)
                 }

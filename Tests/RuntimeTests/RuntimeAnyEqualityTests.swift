@@ -48,6 +48,15 @@ private let runtimeObjectsThrowingEqualityOverride: @convention(c) (
     return 0
 }
 
+private let runtimeListCountingThrowingEqualityOverride: @convention(c) (
+    Int, Int, UnsafeMutablePointer<Int>?
+) -> Int = { lhs, _, outThrown in
+    _ = kk_array_set(lhs, 1, kk_array_get(lhs, 1, nil) + 1, nil)
+    outThrown?.pointee = kk_array_get(lhs, 0, nil)
+    // The channel, not the callback result, determines failure.
+    return 1
+}
+
 private let runtimeAnyEntryValueGetter: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
@@ -167,6 +176,76 @@ struct RuntimeAnyEqualityTests {
         )
         #expect(!boolValue(__kk_objects_equals(receiver, other, &thrown)))
         #expect(thrown == exception)
+    }
+
+    @Test
+    func testCheckedErasedStructuralEqualityPreservesOriginalOverrideFailure() {
+        let exception = kk_illegal_state_exception_new()
+        let receiver = kk_object_new(1, 0x51_29)
+        let other = kk_object_new(0, 0x51_29)
+        _ = kk_array_set(receiver, 0, exception, nil)
+        _ = kk_object_register_equals_override(
+            receiver, unsafeBitCast(runtimeObjectsThrowingEqualityOverride, to: Int.self)
+        )
+        var thrown = 123
+        #expect(__kk_structural_eq_throwing(receiver, other, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, runtimeNullSentinelInt, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, receiver, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, runtimeNullSentinelInt, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(7, 7, &thrown) == kk_structural_eq(7, 7))
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func testCheckedListEqualityStopsAtFirstElementFailureAndPreservesIdentityRules() {
+        let failure = kk_illegal_state_exception_new()
+        func throwingObject(_ classID: Int) -> Int {
+            let object = kk_object_new(2, classID)
+            _ = kk_array_set(object, 0, failure, nil)
+            _ = kk_array_set(object, 1, 0, nil)
+            _ = kk_object_register_equals_override(
+                object, unsafeBitCast(runtimeListCountingThrowingEqualityOverride, to: Int.self)
+            )
+            return object
+        }
+        func list(_ values: [Int]) -> Int {
+            let array = kk_array_new(values.count)
+            for (index, value) in values.enumerated() {
+                _ = kk_array_set(array, index, value, nil)
+            }
+            return kk_list_of(array, values.count)
+        }
+        let first = throwingObject(0x51_41)
+        let later = throwingObject(0x51_42)
+        let left = list([first, later])
+        let right = list([1, 2])
+        var thrown = 123
+        #expect(__kk_structural_eq_throwing(left, right, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 1)
+        #expect(kk_array_get(later, 1, nil) == 0)
+        #expect(__kk_structural_eq_throwing(left, left, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_array_get(first, 1, nil) == 1)
+        #expect(__kk_structural_eq_throwing(list([first]), list([first]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 2)
+        #expect(__kk_structural_eq_throwing(list([first]), list([runtimeNullSentinelInt]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 3)
+        #expect(__kk_structural_eq_throwing(list([runtimeNullSentinelInt]), list([first]), &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(kk_array_get(first, 1, nil) == 3)
+        #expect(__kk_structural_eq_throwing(list([left]), list([right]), &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(kk_array_get(first, 1, nil) == 4)
+        #expect(kk_array_get(later, 1, nil) == 0)
     }
 
     @Test
@@ -594,6 +673,21 @@ struct RuntimeAnyEqualityTests {
         #expect(kk_any_hashCode(triple, 0) == kk_any_hashCode(sameTriple, 0))
 
         #expect(!boolValue(kk_any_equals(first, 0, triple, 0)))
+    }
+
+    @Test
+    func tripleAccessorsPreserveRawFieldsAndNominalIdentity() {
+        let object = registerRuntimeObject(RuntimeStringBox("triple"))
+        let boxed = kk_box_long_nonnull(Int.min)
+        let fields = [object, boxed, runtimeNullSentinelInt, 0]
+        for index in fields.indices {
+            let expected = (0..<3).map { fields[(index + $0) % fields.count] }
+            let triple = kk_triple_new(expected[0], expected[1], expected[2])
+            #expect(kk_triple_first(triple) == expected[0])
+            #expect(kk_triple_second(triple) == expected[1])
+            #expect(kk_triple_third(triple) == expected[2])
+            #expect(runtimeObjectTypeID(rawValue: triple) == runtimeTripleNominalTypeID)
+        }
     }
 
     @Test

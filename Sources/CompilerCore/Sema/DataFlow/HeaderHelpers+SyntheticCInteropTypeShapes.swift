@@ -28,17 +28,10 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
             _ = types.make(.classType(ClassType(
-                classSymbol: cValuesRefSymbol,
-                args: [.invariant(cValuesRefTypeParameterType)],
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
                 classSymbol: cPointerSymbol,
                 args: [.invariant(cValuesRefTypeParameterType)],
                 nullability: .nonNull
             )))
-
-
         }
         configureSingleTypeParameterNominal(
             ownerSymbol: cValueSymbol,
@@ -52,16 +45,6 @@ extension DataFlowSemaPhase {
         symbols.insertFlags([.abstractType], for: cValueSymbol)
         if let cValueTypeParameterSymbol = types.nominalTypeParameterSymbols(for: cValueSymbol).first {
             symbols.setTypeParameterUpperBounds([cVariableType], for: cValueTypeParameterSymbol)
-            let cValueTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: cValueTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
-                classSymbol: cValueSymbol,
-                args: [.invariant(cValueTypeParameterType)],
-                nullability: .nonNull
-            )))
-
         }
     }
 
@@ -99,16 +82,6 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
             symbols.setTypeParameterUpperBounds([cPointerStarType], for: cPointerVarOfTypeParameterSymbol)
-            let cPointerVarOfTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: cPointerVarOfTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
-                classSymbol: cPointerVarOfSymbol,
-                args: [.invariant(cPointerVarOfTypeParameterType)],
-                nullability: .nonNull
-            )))
-
         }
         let cPointerVarOfCompanionName = interner.intern("Companion")
         let cPointerVarOfCompanionFQName = cinteropPkg + [interner.intern("CPointerVarOf"), cPointerVarOfCompanionName]
@@ -239,40 +212,6 @@ extension DataFlowSemaPhase {
         // (all three parameters have default values).
         // Registering a separate zero-parameter overload here would cause ambiguity
         // when calling bytes.toKString() with no arguments.
-        let byteArrayReceiverType = syntheticClassType(
-            packagePath: ["kotlin"],
-            name: "ByteArray",
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        let byteArrayToCValuesReturnType = types.make(.classType(ClassType(
-            classSymbol: cValuesSymbol,
-            args: [.invariant(byteVarType)],
-            nullability: .nonNull
-        )))
-        let byteVarNominal = BundledLinkedNominalType(
-            cinteropPkg + [interner.intern("ByteVarOf")],
-            arguments: [BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("Byte")])]
-        )
-        let byteArraySignature = BundledLinkedConcreteExtensionSignature(
-            packageFQName: cinteropPkg, name: interner.intern("toCValues"),
-            receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("ByteArray")]),
-            result: BundledLinkedNominalType(
-                cinteropPkg + [interner.intern("CValues")],
-                arguments: [byteVarNominal]
-            ),
-            link: "kk_byteArray_toCValues"
-        )
-        // ByteVar is the existing alias for ByteVarOf<Byte>; claim only an
-        // exact linked return shape, not an arbitrary same-name extension.
-        registerLinkedConcreteExtensionFallback(
-            byteArraySignature, receiverType: byteArrayReceiverType,
-            resultType: byteArrayToCValuesReturnType,
-            bundledIndex: BundledSyntheticStubRegistration.bundledIndex,
-            symbols: symbols, interner: interner
-        )
-
         let cOpaquePointerUnderlyingType = types.make(.classType(ClassType(
             classSymbol: cPointerSymbol,
             args: [.out(cPointedType)],

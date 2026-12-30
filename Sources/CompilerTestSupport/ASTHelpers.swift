@@ -147,6 +147,13 @@ func makeLexedExpressionParser(
     )
 }
 
+func expressionParserDiagnostics(from source: String) -> DiagnosticEngine {
+    let lexed = lex(source)
+    let parser = makeLexedExpressionParser(lexed)
+    _ = parser.parse()
+    return lexed.diagnostics
+}
+
 func buildASTModule(
     from source: String,
     includeStdlib: Bool = false

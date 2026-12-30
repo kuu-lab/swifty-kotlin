@@ -55,7 +55,8 @@ struct UShortConversionSourceTests {
                 ("toULong", sema.types.ulongType, "kk_ushort_to_ulong"),
             ]
             for (name, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let nominal = !bundled
+                let fqName = (nominal ? ["kotlin", "UShort", name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == sema.types.ushortType && signature.parameterTypes.isEmpty
@@ -68,6 +69,12 @@ struct UShortConversionSourceTests {
                 #expect(targets.count == 1, "UShort.\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", "UShort", name]).map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                    guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                    return signature.receiverType == sema.types.ushortType && signature.parameterTypes.isEmpty
+                })
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (bundled ? bridgePath : nil))
@@ -106,7 +113,7 @@ struct UIntConversionSourceTests {
             }
             try runSema(context)
             let sema = try #require(context.sema)
-            try assertUIntConversions(in: context) { id in
+            try assertUIntConversions(in: context, nominal: !bundled) { id in
                 guard let symbol = sema.symbols.symbol(id) else { return false }
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 return symbol.flags.contains(.synthetic) != bundled
@@ -118,10 +125,10 @@ struct UIntConversionSourceTests {
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
     func implicitUIntConversionsKeepOrdinaryLinkedDeclaration(mode: NativeStdlibOwnershipMode) throws {
         let context = try mode.context(for: Self.usage)
-        try assertUIntConversions(in: context) { id in mode.matchesOrigin(of: id, in: context) }
+        try assertUIntConversions(in: context, nominal: false) { id in mode.matchesOrigin(of: id, in: context) }
     }
 
-    private func assertUIntConversions(in context: CompilationContext, matchesOrigin: (SymbolID) -> Bool) throws {
+    private func assertUIntConversions(in context: CompilationContext, nominal: Bool, matchesOrigin: (SymbolID) -> Bool) throws {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlin.UInt")
@@ -145,7 +152,7 @@ struct UIntConversionSourceTests {
             ("toULong", sema.types.ulongType, "kk_uint_to_ulong"),
         ]
         for (name, result, link) in cases {
-            let fqName = ["kotlin", name].map(context.interner.intern)
+            let fqName = (nominal ? ["kotlin", "UInt", name] : ["kotlin", name]).map(context.interner.intern)
             let overloads = sema.symbols.lookupAll(fqName: fqName).filter { id in
                 guard let signature = sema.symbols.functionSignature(for: id) else { return false }
                 return signature.receiverType == sema.types.uintType && signature.parameterTypes.isEmpty
@@ -156,6 +163,12 @@ struct UIntConversionSourceTests {
             #expect(signature.returnType == result)
             #expect(!signature.canThrow)
             #expect(matchesOrigin(id))
+            #expect(sema.symbols.symbol(id)?.flags.contains(.compilerDefinedMember) == nominal)
+            let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", "UInt", name]).map(context.interner.intern)
+            #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                return signature.receiverType == sema.types.uintType && signature.parameterTypes.isEmpty
+            })
             #expect(sema.symbols.externalLinkName(for: id) == link)
         }
     }

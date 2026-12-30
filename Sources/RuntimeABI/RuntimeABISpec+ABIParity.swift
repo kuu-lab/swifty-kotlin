@@ -118,7 +118,7 @@ public extension RuntimeABISpec {
         abiParity.nt("kk_cpointer_set_double", "handle index value"),
         abiParity.nt("kk_cpointer_set_cpointer", "handle index value"),
         abiParity.nt("kk_interpret_cpointer", "nativePtrHandle typeToken"),
-        abiParity.nt("kk_long_to_cpointer", "value typeToken"),
+        abiParity.nt("kk_long_to_cpointer", "value pointeeTypeToken"),
         abiParity.nt("kk_cpointer_toKString", "handle"),
         abiParity.nt("kk_string_to_cptr", "scope stringHandle"),
         abiParity.nt("kk_cvalues_get_pointer", "cvaluesHandle scope"),

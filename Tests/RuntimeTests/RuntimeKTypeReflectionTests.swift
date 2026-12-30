@@ -365,6 +365,64 @@ struct RuntimeKClassStringTests {
         #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_kclass_qualified_name(raw))) == "sample.Outer.Nested")
     }
 
+    @Test func fixedTokenNamesKeepRegisteredUTF8Strings() {
+        let function = Int(RuntimeTypeTokenEncoding.functionBase | (7 << RuntimeTypeTokenEncoding.payloadShift))
+        let suspended = function | (0x100 << RuntimeTypeTokenEncoding.payloadShift)
+        let cases: [(Int, String, String)] = [
+            (Int(RuntimeTypeTokenEncoding.intBase), "Int", "kotlin.Int"),
+            (function, "Function7", "kotlin.Function7"),
+            (suspended, "SuspendFunction7", "kotlin.coroutines.intrinsics.SuspendFunction7"),
+            (0, "Unknown", "Unknown"),
+        ]
+        for (token, simple, qualified) in cases {
+            for (raw, expected) in [
+                (__kk_type_token_simple_name(token, 0), simple),
+                (__kk_type_token_qualified_name(token, 0), qualified),
+            ] {
+                #expect(runtimeStringFromRaw(raw) == expected)
+                #expect(kk_char_sequence_length(raw) == expected.utf16.count)
+            }
+        }
+    }
+
+    @Test func metadataStringsAndNestedSupertypeArgumentsKeepExactOrder() throws {
+        let token = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: "test.MetadataStrings"))
+        let name = runtimeMakeStringRaw("test.MetadataStrings")
+        let short = runtimeMakeStringRaw("MetadataStrings")
+        let empty = runtimeMakeStringRaw("")
+        let wrong = registerRuntimeObject(RuntimeListBox(elements: []))
+        let supertype = runtimeMakeUTF8StringRaw("例.親<例.甲,例.乙>|例.第二")
+        let visibility = runtimeMakeUTF8StringRaw("INTERNAL")
+        let cases: [(Int, Int, [String], String)] = [
+            (0, 0, [], "PUBLIC"),
+            (runtimeNullSentinelInt, runtimeNullSentinelInt, [], "PUBLIC"),
+            (empty, empty, [], ""),
+            (wrong, wrong, [], "PUBLIC"),
+            (supertype, visibility, ["例.親<例.甲,例.乙>", "例.第二"], "INTERNAL"),
+        ]
+        for (sup, vis, expected, expectedVisibility) in cases {
+            _ = __kk_kclass_register_metadata_v2(token, name, short, sup, 0, 0, 0, 0, vis, 0)
+            let metadata = try #require(runtimeKClassMetadataRegistry.lookup(typeToken: token))
+            #expect(metadata.supertypeDisplayNames == expected)
+            #expect(metadata.visibility == expectedVisibility)
+        }
+
+        let klass = __kk_kclass_create(token, 0)
+        let supertypes = try #require(resolveRuntimeHandle(__kk_kclass_supertypes(klass), as: RuntimeListBox.self))
+        try #require(supertypes.elements.count == 2)
+        let types = try supertypes.elements.map { raw in
+            try #require(resolveRuntimeHandle(raw, as: RuntimeKTypeBox.self))
+        }
+        #expect(types.map { runtimeStringFromRaw($0.typeNameRaw) } == ["例.親", "例.第二"])
+        let arguments = try types[0].argumentRaws.map { raw in
+            let projection = try #require(resolveRuntimeHandle(raw, as: RuntimeKTypeProjectionBox.self))
+            #expect(projection.variance == .invariant)
+            return try #require(resolveRuntimeHandle(projection.typeRaw, as: RuntimeKTypeBox.self))
+        }
+        #expect(arguments.map { runtimeStringFromRaw($0.typeNameRaw) } == ["例.甲", "例.乙"])
+        #expect(types[1].argumentRaws.isEmpty)
+    }
+
     @Test func builtinClassUsesQualifiedName() {
         checkRenderers(__kk_kclass_create(15, 0), expected: "class kotlin.Unit")
     }

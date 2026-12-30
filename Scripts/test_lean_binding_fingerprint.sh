@@ -46,6 +46,60 @@ write_stamp legacy
 reject
 write_stamp current
 verify
+# The Swift test wrapper must reject a stale build before calling Swift at
+# all, while a prebuilt product invocation need not repeat this preflight.
+mkdir -p Scripts/lib Tests "$tmp/bin"
+cp "$script_dir/swift_test.sh" Scripts/
+cp "$script_dir/lib/common.sh" Scripts/lib/
+export PATH="$tmp/bin:$PATH" SWIFT_TRACE="$tmp/swift-trace"
+export SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=1
+export KSWIFTK_CI_FAST_BUILD=0 KSWIFTK_USE_LLD=0 SWIFT_ENABLE_COMPILE_CACHE=0
+unset SWIFT_TEST_WORKERS SWIFT_TEST_PRODUCT
+cat > "$tmp/bin/swift" <<'SWIFT'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$SWIFT_TRACE"
+printf 'Test run with 1 tests passed\n'
+SWIFT
+chmod +x "$tmp/bin/swift"
+test_wrapper() {
+    local expected="$1" rc=0
+    shift
+    : > "$SWIFT_TRACE"
+    bash Scripts/swift_test.sh "$@" > "$tmp/out" 2> "$tmp/err" || rc=$?
+    if [[ "$expected" == fresh ]]; then
+        [[ "$rc" == 0 && -s "$SWIFT_TRACE" ]]
+    else
+        [[ "$rc" != 0 && ! -s "$SWIFT_TRACE" ]]
+        grep -Fq 'Stale Lean parser resources. Run bash Scripts/build_lean.sh' "$tmp/err"
+    fi
+}
+test_wrapper fresh --filter Sample
+fixture=Sources/LeanParser/ParserProofs/Runtime/Fixture.lean
+cp -p "$fixture" "$tmp/original-lean"
+printf 'def fixture : Nat := 2\n' > "$fixture"
+# Identical mtime and size are not enough: fingerprint the actual contents.
+touch -r "$tmp/original-lean" "$fixture"
+test_wrapper stale --filter Sample
+test_wrapper stale --list-tests
+test_wrapper stale --package-path "$tmp" --filter Sample
+test_wrapper stale --package-path="$tmp" --filter Sample
+test_wrapper stale --filter last
+test_wrapper stale --filter --skip-build
+test_wrapper stale -Xswiftc --skip-build --filter Sample
+test_wrapper fresh --skip-build --filter Sample
+test_wrapper fresh --help
+mkdir "$tmp/other-package"
+test_wrapper fresh --package-path "$tmp/other-package" --filter Sample
+test_wrapper fresh --package-path="$tmp/other-package" --filter Sample
+# No resources: preserve existing Runtime-only and isolated script use.
+mv "$resources" "$tmp/saved-resources"
+mkdir "$resources"
+test_wrapper fresh --filter Sample
+rmdir "$resources"
+mv "$tmp/saved-resources" "$resources"
+cp -p "$tmp/original-lean" "$fixture"
+test_wrapper fresh --filter Sample
+echo 'Swift test wrapper rejects stale Lean sources before calling the toolchain'
 cp "$binding" "$tmp/original"
 printf '// different but nonempty\n' > "$binding"
 reject

@@ -24,8 +24,7 @@ extension BundledStdlibExecutionTests {
             string-property-names:[base, child, later, localLater, shadow]
             property-names-bad-key
 
-            """,
-            allowDefaultStdlibLibrary: false
+            """
         )
     }
 }

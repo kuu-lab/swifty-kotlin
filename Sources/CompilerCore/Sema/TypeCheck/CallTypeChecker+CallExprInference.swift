@@ -650,7 +650,7 @@ extension CallTypeChecker {
             aliasConstructorArgumentContextTypes($0, explicitTypeArgs: explicitTypeArgs, sema: sema)
         } ?? explicitTypeArgs
         let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
-            calleeName: calleeName, args: args, candidates: argumentContextCandidates,
+            calleeName: calleeName, args: args, callRange: range, candidates: argumentContextCandidates,
             expectedType: expectedType, ctx: ctx
         )
         let expectedTypeHintIndices = prepareCallExprArgumentContexts(

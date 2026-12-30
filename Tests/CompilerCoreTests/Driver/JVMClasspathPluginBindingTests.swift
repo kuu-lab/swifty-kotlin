@@ -1,7 +1,74 @@
 @testable import CompilerCore
+import CompilerJVMABI
 import Testing
 
 struct JVMClasspathPluginBindingTests {
+    @Test func sharedForeignMethodPreservesCoreIdentityAndConstructionDefaults() {
+        #expect(ObjectIdentifier(CompilerCore.JVMForeignMethod.self) == ObjectIdentifier(CompilerJVMABI.JVMForeignMethod.self))
+        let owner = "fixture/Owner"
+        let ordinary: CompilerCore.JVMForeignMethod = CompilerJVMABI.JVMForeignMethod(
+            owner: owner, name: "call", descriptor: "()V", parameters: [],
+            result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        #expect(!ordinary.isConstructor && ordinary.sourceName == "call")
+        #expect(!ordinary.isFinal && !ordinary.isSpecial && !ordinary.takesReceiverAsArgument && !ordinary.isAccessorlessField)
+        #expect(!ordinary.isVarargs && !ordinary.isSuspend && !ordinary.isProtected && !ordinary.isPackagePrivate)
+        #expect(!ordinary.isSynthetic && !ordinary.isSubclassAccessibleConstructor)
+        #expect(ordinary.annotations.isEmpty && ordinary.parameterAnnotations.isEmpty && ordinary.annotationDefault == nil)
+        #expect(ordinary.kotlinSuspendFunction == nil && ordinary.genericResultParameter == nil && ordinary.genericSignature == nil)
+        #expect(ordinary.kotlinOwnerResultParameter == nil && ordinary.kotlinConstructorParameterNames == nil)
+        #expect(ordinary.kotlinConstructorParameterSourceTypes == nil && ordinary.kotlinCollisionSourceName == nil)
+        #expect(ordinary.kotlinFunction == nil && ordinary.reifiedBody == nil)
+
+        var method = CompilerJVMABI.JVMForeignMethod(
+            owner: owner, name: "physical", descriptor: "(I)I", parameters: [.int], result: .int,
+            isStatic: true, isInterface: false, isAbstract: false, isFinal: true,
+            annotations: [.init(descriptor: "Lkotlin/Deprecated;", values: [
+                ("level", .enumEntry("Lkotlin/DeprecationLevel;", "HIDDEN"))
+            ], visible: false)], genericResultParameter: (name: "T", classParameterIndices: [0]),
+            kotlinCollisionSourceName: "source")
+        #expect(method.isFinal && method.isHiddenByDeprecation && method.sourceName == "source")
+        #expect(method.genericResultParameter?.name == "T" && method.genericResultParameter?.classParameterIndices == [0])
+        method.kotlinCollisionSourceName = nil
+        #expect(method.sourceName == "physical")
+        let constructor = CompilerCore.JVMForeignMethod.constructor(of: owner, parameters: [.int])
+        #expect(constructor.isConstructor && constructor.descriptor == "(I)V" && constructor.result == .reference(owner, nullable: false))
+    }
+
+    @Test func regularMetadataCarriersPreserveCoreIdentityAndPolicy() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.Parameter.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.Parameter.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.Parameter.CallbackShape.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunction.Parameter.CallbackShape.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinValueConstructor.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinValueConstructor.self))
+
+        let ordinary = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: nil, sourceType: "T", isVararg: true, hasDefaultValue: true)
+        #expect(ordinary.name == nil && ordinary.isVararg && ordinary.hasDefaultValue)
+        #expect(ordinary.callbackShape == nil && !ordinary.containsFunctionType && !ordinary.isCrossinline && !ordinary.isNoinline)
+        let callback = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: "callback", sourceType: "() -> kotlin.Unit", isVararg: false, hasDefaultValue: false,
+            callbackShape: .init(isNullable: false, isComposable: true, contextParameterCount: 0))
+        let context = CompilerJVMABI.JVMKotlinFunction.Parameter(
+            name: "context", sourceType: "context(T) () -> kotlin.Unit", isVararg: false, hasDefaultValue: false,
+            callbackShape: .init(isNullable: false, isComposable: false, contextParameterCount: 1))
+        var function: CompilerCore.JVMKotlinFunction = CompilerJVMABI.JVMKotlinFunction(
+            name: "call", jvmName: nil, descriptor: nil, result: "kotlin.Unit",
+            parameters: [ordinary, callback, context], typeParameters: [.init(name: "T", bounds: ["kotlin.Any"])],
+            contextParameters: [ordinary], receiver: "T", isSuspend: false)
+        #expect(function.leadingParameterCount == 2 && function.containsFunctionTypes)
+        #expect(function.composableParameters == [1] && !function.hasInlineContextCallback)
+        #expect(!function.isInline && !function.isOperator && !function.isInfix)
+        #expect(!function.isGenericFinalGetter && !function.hasStableFinalParameters)
+        #expect(!function.resultContainsFunctionType && !function.receiverContainsFunctionType)
+        #expect(function.valueOperatorParameterDescriptors == nil && function.valueMemberParameterDescriptors == nil)
+        #expect(function.mangledMemberParameterDescriptors == nil && function.mangledExtensionReceiverDescriptor == nil)
+        function.isInline = true
+        function.valueMemberParameterDescriptors = ["I"]
+        #expect(function.hasInlineContextCallback && function.valueMemberParameterDescriptors == ["I"])
+        let constructor: CompilerCore.JVMKotlinValueConstructor = CompilerJVMABI.JVMKotlinValueConstructor(
+            descriptor: "(I)V", parameters: [ordinary], visibility: "internal")
+        #expect(constructor.parameters.first?.sourceType == "T" && constructor.descriptor == "(I)V" && constructor.visibility == "internal")
+    }
+
     @Test func projectedCallsAndBindingFactsStayScopedToExactIDs() {
         let state = JVMClasspathPluginBindings()
         let file = FileID(rawValue: 1)
@@ -176,6 +243,54 @@ struct JVMClasspathPluginBindingTests {
         #expect(fake.composableParameters.isEmpty)
         #expect(!fake.hasInlineContextCallback)
         #expect(!fake.containsFunctionTypes)
+    }
+
+    @Test func physicalMetadataNameIndexPreservesCandidateOrderAndFallbacks() {
+        let index = JVMClasspathIndex()
+        let owner = "fixture/Overloads"
+        func function(_ name: String, physical: String, descriptor: String?, flags: Int = 6,
+                      parameter: String = "kotlin/Int", result: String = "kotlin/Int") -> JVMKotlinFunctionInfo {
+            JVMKotlinFunctionInfo(name: name, jvmName: physical, descriptor: descriptor, flags: flags,
+                typeParameters: [], receiver: nil,
+                parameters: [.init(name: "value", type: .named(parameter, [], nullable: false),
+                                   varargType: nil, hasDefault: false)],
+                result: .named(result, [], nullable: false))
+        }
+        func method(_ name: String, descriptor: String, parameter: JVMValueType, result: JVMValueType) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name, descriptor: descriptor, parameters: [parameter],
+                             result: result, isStatic: true, isInterface: false, isAbstract: false)
+        }
+        let int = method("wire", descriptor: "(I)I", parameter: .int, result: .int)
+        let long = method("wire", descriptor: "(J)J", parameter: .long, result: .long)
+        let computed = method("computed", descriptor: "(I)I", parameter: .int, result: .int)
+        let fallback = method("fallback", descriptor: "(I)I", parameter: .int, result: .int)
+        let ambiguous = method("ambiguous", descriptor: "(I)I", parameter: .int, result: .int)
+        let otherAmbiguous = method("ambiguous", descriptor: "(J)I", parameter: .long, result: .int)
+        let missing = method("logical", descriptor: "(I)I", parameter: .int, result: .int)
+        let functions = [
+            function("private", physical: "wire", descriptor: "(I)I", flags: 2),
+            function("wire", physical: "different", descriptor: "(I)I"),
+            function("logical", physical: "wire", descriptor: "(I)I"),
+            function("later", physical: "wire", descriptor: "(I)I"),
+            function("wide", physical: "wire", descriptor: "(J)J", parameter: "kotlin/Long", result: "kotlin/Long"),
+            function("computed", physical: "computed", descriptor: nil),
+            function("fallback", physical: "fallback", descriptor: nil, result: "kotlin/Long"),
+            function("ambiguous", physical: "ambiguous", descriptor: nil, result: "kotlin/Long"),
+        ]
+        index.classes[owner] = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [],
+            methods: [int, long, computed, fallback, ambiguous, otherAmbiguous, missing])
+        let metadata = JVMKotlinClassMetadata(classFlags: 0, companion: nil, typeParameters: [],
+            functions: functions, properties: [], typeAliases: [], isPackage: false)
+        index.kotlinMetadataByClass[owner] = metadata
+        #expect(metadata.functions.map(\.name) == functions.map(\.name))
+        #expect(metadata.functionIndicesByJVMName["wire"] == [0, 2, 3, 4])
+        #expect(index.kotlinFunction(int)?.name == "logical")
+        #expect(index.kotlinFunction(long)?.name == "wide")
+        #expect(index.kotlinFunction(computed)?.name == "computed")
+        #expect(index.kotlinFunction(fallback)?.name == "fallback")
+        #expect(index.kotlinFunction(ambiguous) == nil)
+        #expect(index.kotlinFunction(otherAmbiguous) == nil)
+        #expect(index.kotlinFunction(missing) == nil)
     }
 
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {

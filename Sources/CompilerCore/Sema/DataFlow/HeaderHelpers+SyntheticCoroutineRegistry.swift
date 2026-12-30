@@ -4,7 +4,8 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
-        projectsCoroutineContextIsActive: Bool = false
+        projectsCoroutineContextIsActive: Bool = false,
+        isWasmTarget: Bool = false
     ) {
         var context = SyntheticCoroutineRegistryContext(
             symbols: symbols,
@@ -24,15 +25,18 @@ extension DataFlowSemaPhase {
         registerCancellationExceptionConstructors(context: &context)
         registerCoroutineLauncherStubs(context: &context)
         registerCoroutineContextHierarchy(context: &context)
-        registerCoroutineContextElements(context: &context)
+        registerCoroutineContextElements(context: &context, isWasmTarget: isWasmTarget)
         registerCoroutineBuilderStubs(context: &context)
         registerCoroutineIntrinsicFunctions(context: &context)
         registerCoroutineContextPlusOperators(context: &context)
         registerCoroutineJobChannelStubs(context: &context)
         registerEmptyCoroutineContextStub(context: &context)
         registerCoroutineTestStubs(context: &context)
-        registerCoroutineSyncStubs(context: &context)
-        registerCoroutineCancellationExtension(context: &context)
+        // The Native declarations are excluded from Wasm, where common Sync
+        // and Select source still needs these types for semantic analysis.
+        if isWasmTarget {
+            registerCoroutineSyncStubs(context: &context)
+        }
     }
 
 }

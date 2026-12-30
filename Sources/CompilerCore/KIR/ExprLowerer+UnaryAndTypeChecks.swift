@@ -424,7 +424,8 @@ extension ExprLowerer {
         if driver.controlFlowLowerer.isTerminatedExpr(operandID, arena: arena, sema: sema) {
             return operandID
         }
-        if let targetType = sema.bindings.castTargetType(for: exprID),
+        let castTargetType = sema.bindings.castTargetType(for: exprID)
+        if let targetType = castTargetType,
            let componentType = referenceArrayElementType(targetType, sema: sema, interner: interner)
         {
             let componentToken = runtimeArrayComponentTypeExpr(
@@ -451,7 +452,7 @@ extension ExprLowerer {
             ))
             return result
         }
-        if let targetType = sema.bindings.castTargetType(for: exprID),
+        if let targetType = castTargetType,
            isRedundantComparableCast(
                from: sema.bindings.exprTypes[exprToCast],
                to: targetType,
@@ -479,7 +480,7 @@ extension ExprLowerer {
             sema: sema,
             erasedLambdaReturnClaims: driver.ctx.erasedLambdaReturnClaimStack
         )
-        if let targetType = sema.bindings.castTargetType(for: exprID),
+        if let targetType = castTargetType,
            let operandType = sema.bindings.exprType(for: exprToCast),
            sameNominalCastClass(operandType, targetType, sema: sema),
            !operandCrossesErasedBoundary
@@ -515,13 +516,13 @@ extension ExprLowerer {
         // that erase to Any (unbounded T, `T : Any`) or encode no classifier
         // carry no runtime contract beyond nullability, so those keep the
         // null-assertion-only path below.
-        let uncheckedTypes: (target: TypeID, parameter: TypeID)? = if let targetType = sema.bindings.castTargetType(for: exprID),
+        let uncheckedTypes: (target: TypeID, parameter: TypeID)? = if let targetType = castTargetType,
            case let .typeParam(typeParam) = sema.types.kind(of: targetType),
            let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
            !typeParamSymbol.flags.contains(.reifiedTypeParameter)
         {
             (targetType, targetType)
-        } else if let targetType = sema.bindings.castTargetType(for: exprID),
+        } else if let targetType = castTargetType,
                   let typeParameterType = kirDefinitelyNotNullTypeParameter(of: targetType, sema: sema),
                   case let .typeParam(typeParam) = sema.types.kind(of: typeParameterType),
                   let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
@@ -545,7 +546,7 @@ extension ExprLowerer {
                 instructions: &instructions
             )
         }
-        let typeToken: KIRExprID = if let targetType = sema.bindings.castTargetType(for: exprID) {
+        let typeToken: KIRExprID = if let targetType = castTargetType {
             lowerTypeCheckTokenExpr(
                 targetType: targetType,
                 sema: sema,
@@ -563,7 +564,7 @@ extension ExprLowerer {
                 instructions: &instructions
             )
         }
-        if let targetType = sema.bindings.castTargetType(for: exprID),
+        if let targetType = castTargetType,
            case let .classType(classType) = sema.types.kind(of: sema.types.makeNonNullable(targetType)) {
             let targetSymbol = classType.classSymbol
             if sema.symbols.symbol(targetSymbol) != nil,
@@ -580,7 +581,7 @@ extension ExprLowerer {
             }
         }
         let resultType = boundType ?? sema.types.anyType
-        let primitiveCastType = sema.bindings.castTargetType(for: exprID).flatMap { targetType -> TypeID? in
+        let primitiveCastType = castTargetType.flatMap { targetType -> TypeID? in
             guard !isSafe,
                   case .primitive(_, .nonNull) = sema.types.kind(of: targetType)
             else { return nil }

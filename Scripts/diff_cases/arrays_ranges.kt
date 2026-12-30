@@ -5773,6 +5773,60 @@ private fun caseEdgePrimitiveArrayCopyOf() {
     println(copy[0])
 }
 
+private class ThrowingObjectArrayElement(val failure: IllegalStateException) {
+    var calls = 0
+    override fun equals(other: Any?): Boolean {
+        calls++
+        throw failure
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun caseObjectArrayEqualityThrows() {
+    val failure = IllegalStateException("original element equals")
+    val a = ThrowingObjectArrayElement(failure)
+    val b = ThrowingObjectArrayElement(failure)
+    val left = arrayOf<Any?>(1, a)
+    val right = arrayOf<Any?>(1, b)
+    val same = arrayOf<Any?>(1, a)
+    val nullRight = arrayOf<Any?>(1, null)
+    val earlierMismatch = arrayOf<Any?>(2, b)
+
+    try { println(left.contentEquals(right)) }
+    catch (caught: IllegalStateException) { println("content:${caught === failure}:${a.calls}") }
+    println(left.contentEquals(same))
+    println(left.contentEquals(earlierMismatch))
+    try { println(left.contentEquals(nullRight)) }
+    catch (caught: IllegalStateException) { println("right-null:${caught === failure}:${a.calls}") }
+    println(nullRight.contentEquals(left))
+
+    try { println(Arrays.equals(left, right)) }
+    catch (caught: IllegalStateException) { println("arrays-equals:${caught === failure}:${a.calls}") }
+    println(Arrays.equals(left, same))
+    println(Arrays.mismatch(left, same))
+    println(Arrays.mismatch(left, earlierMismatch))
+    println(Arrays.mismatch(arrayOf<Any?>(1), left))
+    try { println(Arrays.mismatch(left, right)) }
+    catch (caught: IllegalStateException) { println("mismatch:${caught === failure}:${a.calls}") }
+    try { println(Arrays.mismatch(left, nullRight)) }
+    catch (caught: IllegalStateException) { println("mismatch-null:${caught === failure}:${a.calls}") }
+    println(Arrays.mismatch(nullRight, left))
+
+    println(Objects.equals(a, a))
+    println(Objects.equals(null, a))
+    try { println(Objects.equals(a, b)) }
+    catch (caught: IllegalStateException) { println("objects-equals:${caught === failure}:${a.calls}") }
+    println(Objects.deepEquals(a, a))
+    println(Objects.deepEquals(null, a))
+    try { println(Objects.deepEquals(a, b)) }
+    catch (caught: IllegalStateException) { println("objects-deep-equals:${caught === failure}:${a.calls}") }
+    try { println(Objects.deepEquals(left, nullRight)) }
+    catch (caught: IllegalStateException) { println("objects-deep-null:${caught === failure}:${a.calls}") }
+    println(b.calls)
+    println(intArrayOf(1, 2).contentEquals(intArrayOf(1, 2)))
+    println(Arrays.mismatch(intArrayOf(1, 2), intArrayOf(1, 3)))
+}
+
 private fun caseEdgeBoxedIntArrayContentEquals() {
     val a = arrayOf(1, 2, 3)
     val b = arrayOf(1, 2, 3)
@@ -8228,16 +8282,6 @@ private fun caseArrayGroupByTo() {
     }
 }
 
-private class SignedRangeCountingRandom: Random() {
-    var calls = 0
-    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
-}
-private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
-    override fun nextBits(bitCount: Int): Int {
-        if (invalid) throw IllegalArgumentException("invalid random")
-        throw IllegalStateException("random")
-    }
-}
 private fun caseSignedExplicitRangeRandom() {
     for(seed in listOf(0,42,-17)){
         for(range in listOf(1..100, -100..100, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MAX_VALUE..Int.MAX_VALUE)){
@@ -8567,6 +8611,8 @@ fun main() {
     caseEdgePrimitiveArrayCopyOf()
     println("[edge_boxed_int_array_content_equals]")
     caseEdgeBoxedIntArrayContentEquals()
+    println("[object_array_equality_throws]")
+    caseObjectArrayEqualityThrows()
     println("[edge_primitive_array_to_list_round_trip]")
     caseEdgePrimitiveArrayToListRoundTrip()
     println("[unsigned_array_on_each_indexed]")

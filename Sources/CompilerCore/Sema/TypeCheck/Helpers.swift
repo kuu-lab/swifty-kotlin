@@ -740,13 +740,6 @@ struct TypeCheckHelpers {
         case interner.intern("kk_array_set"):
             guard argumentCount == 3 else { return nil }
             return sema.types.unitType
-        case knownNames.flow:
-            guard argumentCount == 1 else { return nil }
-            return makeFlowType(
-                elementType: sema.types.anyType,
-                sema: sema,
-                interner: interner
-            ) ?? sema.types.anyType
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
@@ -848,7 +841,8 @@ struct TypeCheckHelpers {
             }
             let nullability: Nullability = nullable ? .nullable : .nonNull
             let builtinNameApplies = if path.count == 1 {
-                scope.map { hasUserDeclaredClassifier(shortName, scope: $0, sema: sema, interner: interner) } != true
+                !imports.contains { !$0.isWildcard && $0.alias == shortName }
+                    && scope.map { hasUserDeclaredClassifier(shortName, scope: $0, sema: sema, interner: interner) } != true
             } else {
                 path.count == 2 && path[0] == interner.intern("kotlin")
             }
@@ -1033,6 +1027,16 @@ struct TypeCheckHelpers {
                             range: usageRange,
                             diagnostics: diagnostics
                         )
+                    }
+                    if namedType.args.isEmpty,
+                       let declaration = sema.symbols.symbol(symbolID),
+                       let builtin = BuiltinTypeNames(interner: interner).resolveBuiltinType(
+                           for: declaration, symbols: sema.symbols,
+                           sourceManager: inferenceContext?.visibilityChecker.sourceManager,
+                           interner: interner, nullability: nullability, types: sema.types
+                       )
+                    {
+                        return builtin
                     }
                     let validArgumentSegmentIndices = NamedTypeArgumentSegments.validIndices(
                         in: namedType,

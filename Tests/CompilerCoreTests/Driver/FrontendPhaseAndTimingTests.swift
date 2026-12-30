@@ -47,7 +47,7 @@ struct CompilerSubPhaseTimingTests {
             .appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"TimedImport","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"TimedImport","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = ["first", "second"].map { name in
             MetadataRecord(kind: .function, mangledName: "_KK_" + name, fqName: "timed." + name,
@@ -93,7 +93,7 @@ struct CompilerSubPhaseTimingTests {
             .appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"LazyInitializer","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"LazyInitializer","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let initializerLinkName = "_KK_timed_Unused_init"
         let records = [MetadataRecord(

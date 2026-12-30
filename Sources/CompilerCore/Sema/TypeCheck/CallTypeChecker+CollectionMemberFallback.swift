@@ -30,12 +30,11 @@ extension CallTypeChecker {
 
     private func stdlibSurfaceResultType(
         for spec: StdlibSurfaceSpec,
-        memberName: InternedString,
+        narrowsNullableElement: Bool,
         receiverElementType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
         switch spec.returnStrategy {
         case .any, .nullableAny, .receiver,
              .destinationArgument, .double, .list, .set, .map:
@@ -51,7 +50,7 @@ extension CallTypeChecker {
         case .int:
             return sema.types.intType
         case .sequence:
-            let elementType = memberName == knownNames.filterNotNull
+            let elementType = narrowsNullableElement
                 ? sema.types.makeNonNullable(receiverElementType)
                 : receiverElementType
             return makeSyntheticSequenceType(
@@ -74,10 +73,16 @@ extension CallTypeChecker {
         args: [CallArgument],
         ctx: TypeInferenceContext,
         sema: SemaModule,
-        expectedType: TypeID? = nil,
         interner: StringInterner
     ) -> TypeID {
         let knownNames = KnownCompilerNames(interner: interner)
+        func resultNominal(_ fqName: [InternedString]) -> SymbolID? {
+            guard let candidate = sema.symbols.lookupNominal(fqName: fqName),
+                  let kind = sema.symbols.symbol(candidate)?.kind,
+                  kind == .class || kind == .interface
+            else { return nil }
+            return candidate
+        }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: true,
             isListReceiver: isListReceiver,
@@ -92,7 +97,7 @@ extension CallTypeChecker {
                 interner: interner,
                 elementType: receiverElementType
             )
-            if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
+            if let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(chunkType)],
@@ -115,7 +120,7 @@ extension CallTypeChecker {
             let owner = isListReceiver
                 ? knownNames.kotlinCollectionsListFQName
                 : knownNames.kotlinCollectionsIterableFQName
-            if let ownerSymbol = sema.symbols.lookupNominal(fqName: owner) {
+            if let ownerSymbol = resultNominal(owner) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: ownerSymbol,
                     args: [isListReceiver ? .invariant(elementType) : .out(elementType)],
@@ -132,7 +137,7 @@ extension CallTypeChecker {
         ),
            let resultType = stdlibSurfaceResultType(
             for: surfaceSpec,
-            memberName: memberName,
+            narrowsNullableElement: memberName == knownNames.filterNotNull,
             receiverElementType: receiverElementType,
             sema: sema,
             interner: interner
@@ -163,7 +168,7 @@ extension CallTypeChecker {
             )
 
 
-            if let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first {
+            if let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(lambdaReturnType)],
@@ -181,7 +186,7 @@ extension CallTypeChecker {
                 false
             }
             if !lastArgIsFunctionLike,
-               let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
+               let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
             {
                 let windowType = sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -222,29 +227,6 @@ extension CallTypeChecker {
             return receiverElementType
         }
 
-        if memberName == knownNames.plus || memberName == knownNames.minus {
-            if case let .classType(entryType) = sema.types.kind(of: receiverElementType),
-               entryType.args.count >= 2
-            {
-                let keyArg = entryType.args[0]
-                let valueArg = entryType.args[1]
-                if let mapSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapFQName) {
-                    // Map.Entry<out K, out V> declares K covariantly, but the enclosing
-                    // Map<K, V> declares K invariant. Reusing keyArg's `.out` projection
-                    // as-is here would make this reconstructed type a strict supertype of
-                    // Map<K, V>, which callers expecting the exact type (e.g. a data class
-                    // copy() parameter) would then reject. Project K back to `.invariant`.
-                    let keyType: TypeID = collectionFallbackProjectedType(keyArg, sema: sema)
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: mapSymbol,
-                        args: [.invariant(keyType), valueArg],
-                        nullability: .nonNull
-                    )))
-                }
-            }
-            return sema.types.anyType
-        }
-
         if memberName == knownNames.min {
             return receiverElementType
         }
@@ -256,7 +238,7 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.toList,
-           let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
@@ -266,7 +248,7 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.toMutableList,
-           let mutableListSymbol = sema.symbols.lookupByShortName(knownNames.mutableList).first
+           let mutableListSymbol = resultNominal(knownNames.kotlinCollectionsMutableListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: mutableListSymbol,
@@ -301,7 +283,7 @@ extension CallTypeChecker {
             )
         }
         if listPreservingMembers.contains(memberName),
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
@@ -311,8 +293,8 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.unzip,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first,
-           let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName),
+           let pairSymbol = resultNominal([interner.intern("kotlin"), knownNames.pair])
         {
             let aType: TypeID
             let bType: TypeID
@@ -344,7 +326,9 @@ extension CallTypeChecker {
 
         if memberName == knownNames.iterator {
             if isMutableReceiver,
-               let mutableIteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMutableIteratorFQName)
+               let mutableIteratorSymbol = lookupCollectionIteratorInterface(
+                    fqName: knownNames.kotlinCollectionsMutableIteratorFQName, symbols: sema.symbols
+               )
             {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: mutableIteratorSymbol,
@@ -352,7 +336,9 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-            if let iteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIteratorFQName) {
+            if let iteratorSymbol = lookupCollectionIteratorInterface(
+                fqName: knownNames.kotlinCollectionsIteratorFQName, symbols: sema.symbols
+            ) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: iteratorSymbol,
                     args: [.out(receiverElementType)],
@@ -401,14 +387,12 @@ extension CallTypeChecker {
     private func stdlibSurfaceLambdaExpectation(
         for spec: StdlibSurfaceSpec,
         receiverElementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
+        sema: SemaModule
     ) -> (argumentIndex: Int, expectedType: TypeID)? {
         guard case let .receiverElement(argumentIndex, returnStrategy) = spec.lambdaExpectation else {
             return nil
         }
         let parameterTypes = [receiverElementType]
-        _ = KnownCompilerNames(interner: interner)
         let returnType: TypeID
         switch returnStrategy {
         case .boolean:
@@ -457,8 +441,7 @@ extension CallTypeChecker {
            let surfaceExpectation = stdlibSurfaceLambdaExpectation(
             for: surfaceSpec,
             receiverElementType: receiverElementType,
-            sema: sema,
-            interner: interner
+            sema: sema
            ) {
             return surfaceExpectation
         }
@@ -555,12 +538,25 @@ extension CallTypeChecker {
     }
 }
 
-/// Argument shape of the supported declarationless List window bridge.
+/// Argument shape of the supported declarationless window/chunk bridges.
 /// Mapping uses the same Lean scan as a real declaration; this is not a
 /// synthetic symbol or overload candidate. Both phases consume this shape.
-struct BootstrapListWindowedArguments {
+struct BootstrapListWindowChunkArguments {
+    enum Shape: String {
+        case windowed, chunked
+
+        init?(name: InternedString, knownNames: KnownCompilerNames) {
+            if name == knownNames.windowed { self = .windowed }
+            else if name == knownNames.chunked { self = .chunked }
+            else { return nil }
+        }
+
+        var transformParameter: Int { self == .windowed ? 3 : 1 }
+        var booleanParameter: Int? { self == .windowed ? 2 : nil }
+    }
+    let shape: Shape
     let argumentByParameter: [Int: Int]
-    var transformArgument: Int? { argumentByParameter[3] }
+    var transformArgument: Int? { argumentByParameter[shape.transformParameter] }
 
     static func isDeclarationless(sema: SemaModule, interner: StringInterner) -> Bool {
         let names = KnownCompilerNames(interner: interner)
@@ -570,25 +566,44 @@ struct BootstrapListWindowedArguments {
     }
 
     static func resolve(
+        shape: Shape, args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        guard isDeclarationless(sema: sema, interner: interner) else { return nil }
+        return resolveShape(
+            shape: shape, args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: true
+        )
+    }
+
+    static func resolveScalar(
         args: [CallArgument], callRange: SourceRange, ast: ASTModule,
         sema: SemaModule, interner: StringInterner
     ) -> Self? {
-        guard isDeclarationless(sema: sema, interner: interner),
-              !args.contains(where: \.isSpread)
-        else { return nil }
-        let names: [InternedString?] = [interner.intern("size"), interner.intern("step"),
-                                       interner.intern("partialWindows"), interner.intern("transform")]
+        resolveShape(
+            shape: .windowed, args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: false
+        )
+    }
+
+    private static func resolveShape(
+        shape: Shape, args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner, allowsTransform: Bool
+    ) -> Self? {
+        guard !args.contains(where: \.isSpread) else { return nil }
+        let labels = shape == .windowed ? ["size", "step", "partialWindows", "transform"] : ["size", "transform"]
+        let names: [InternedString?] = labels.map(interner.intern)
         let callArgs = args.map {
             CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
                            callRange: callRange, ast: ast)
         }
         func mapping(transform: Bool) -> Self? {
-            let count = transform ? 4 : 3
-            let defaults = transform ? [false, true, true, false] : [false, true, true]
+            let count = shape.transformParameter + (transform ? 1 : 0)
+            let defaults = (0..<count).map { $0 > 0 && $0 < shape.transformParameter }
             guard case let .success(mappings) = OverloadResolver.mapArgumentShape(
                 names: Array(names.prefix(count)),
                 hasDefaults: defaults, isVararg: Array(repeating: false, count: count),
-                isCallableParameter: { transform && $0 == 3 }, callArgs: callArgs,
+                isCallableParameter: { transform && $0 == shape.transformParameter }, callArgs: callArgs,
                 isCallableArgument: { index in
                     let argument = callArgs[index]
                     return argument.isLambdaLiteral || argument.isCallableReference
@@ -596,9 +611,9 @@ struct BootstrapListWindowedArguments {
                         || sema.types.nominalFunctionType(for: argument.type) != nil
                 }
             ) else { return nil }
-            return Self(argumentByParameter: Dictionary(uniqueKeysWithValues:
+            return Self(shape: shape, argumentByParameter: Dictionary(uniqueKeysWithValues:
                 mappings.parameterMapping.map { ($0.value, $0.key) }))
         }
-        return mapping(transform: true) ?? mapping(transform: false)
+        return (allowsTransform ? mapping(transform: true) : nil) ?? mapping(transform: false)
     }
 }

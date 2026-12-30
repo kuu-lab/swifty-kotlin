@@ -7,21 +7,33 @@
 // only separates user code from bundled stdlib and cannot tell two user sources
 // apart, which is why these take the source `path` explicitly.
 
+// The loaded SourceManager assigns one FileID per path. Resolve the path
+// once rather than accessing and comparing its string for every expression.
+// An empty path historically matches both a registered empty path and
+// invalid FileIDs (SourceManager.path(of:) returns "" for those).
+private func expressionFileMatcher(
+    path: String, sourceManager: SourceManager
+) -> ((FileID) -> Bool)? {
+    if path.isEmpty {
+        return { sourceManager.path(of: $0).isEmpty }
+    }
+    guard let file = sourceManager.fileID(forPath: path) else { return nil }
+    return { $0 == file }
+}
+
 func firstExprID(
     in ast: ASTModule,
     path: String,
     ctx: CompilationContext,
     where predicate: (ExprID, Expr) -> Bool
 ) -> ExprID? {
-    for index in ast.arena.exprs.indices {
-        let exprID = ExprID(rawValue: Int32(index))
-        guard let expr = ast.arena.expr(exprID),
-              let range = ast.arena.exprRange(exprID),
-              ctx.sourceManager.path(of: range.start.file) == path
-        else { continue }
-        if predicate(exprID, expr) { return exprID }
+    guard let matches = expressionFileMatcher(path: path, sourceManager: ctx.sourceManager) else {
+        return nil
     }
-    return nil
+    return firstExprID(in: ast) { exprID, expr in
+        guard let range = ast.arena.exprRange(exprID), matches(range.start.file) else { return false }
+        return predicate(exprID, expr)
+    }
 }
 
 func allExprIDs(
@@ -30,12 +42,15 @@ func allExprIDs(
     ctx: CompilationContext,
     where predicate: (ExprID, Expr) -> Bool
 ) -> [ExprID] {
+    guard let matches = expressionFileMatcher(path: path, sourceManager: ctx.sourceManager) else {
+        return []
+    }
     var results: [ExprID] = []
     for index in ast.arena.exprs.indices {
         let exprID = ExprID(rawValue: Int32(index))
         guard let expr = ast.arena.expr(exprID),
               let range = ast.arena.exprRange(exprID),
-              ctx.sourceManager.path(of: range.start.file) == path
+              matches(range.start.file)
         else { continue }
         if predicate(exprID, expr) { results.append(exprID) }
     }
