@@ -100,7 +100,17 @@ import Testing
         ("val f = Box<String?,>::get", false),
         ("val f = 1<String?>::get", false),
         ("val f = make()<String?>::get", false),
-        ("val f = value.member<String?>::get", false),
+        // The syntax grammar cannot distinguish a qualified classifier from
+        // a value receiver. Sema still rejects the latter as a type receiver.
+        ("val f = value.member<String?>::get", true),
+        ("val f = Outer.Box<String?>::get", true),
+        ("val f = pkg.Outer.Box<List<String?>>::get", true),
+        ("val f = Outer.Box<String?>::", false),
+        ("val f = Outer.Box<String?>::1", false),
+        ("val f = Outer.Box<String?>::class", false),
+        ("val f = value?.member<String?>::get", false),
+        ("val f = make().member<String?>::get", false),
+        ("val f = value[0].member<String?>::get", false),
         ("val f = Box<String?>::get.", false),
     ])
     func validatesJVMDirectGenericCallableReferenceSuffix(source: String, accepted: Bool) throws {
