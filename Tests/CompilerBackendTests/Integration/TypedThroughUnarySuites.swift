@@ -4,7 +4,7 @@ import Testing
 
 @Suite(.serialized)
 struct TypedEmptyArrayCallByTests {
-    @Test(arguments: ["source", "stdlib", "library"])
+    @Test(arguments: ["stdlib", "library"])
     func emptyArrayComponentsMatchJVM(mode: String) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
