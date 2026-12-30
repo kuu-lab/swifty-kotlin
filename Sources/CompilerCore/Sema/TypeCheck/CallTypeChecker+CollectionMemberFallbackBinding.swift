@@ -554,6 +554,26 @@ extension CallTypeChecker {
             return nil
         }
 
+        // Retained Sequence.indexOf has a single ordinary element parameter.
+        // Ignore its type here: OnlyInputTypes inference belongs to the real
+        // declaration. Do not silently erase an unknown label or spread.
+        if isSequenceReceiver, calleeName == knownNames.indexOf,
+           args.count == 1, let argument = args.first,
+           argument.label != nil || argument.isSpread
+        {
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [interner.intern("element")], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in false },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
         if calleeName == knownNames.toCollection,
