@@ -1,3 +1,4 @@
+import RuntimeABI
 
 final class ABILoweringPass: LoweringPass {
     static let name = "ABILowering"
@@ -101,6 +102,7 @@ final class ABILoweringPass: LoweringPass {
             // compare as the bare underlying primitive (KUU-3616). The tag
             // slots are Int literals and pass through untouched.
             ctx.interner.intern("kk_any_equals"),
+            ctx.interner.intern("__kk_any_equals_throwing"),
         ]
         // Membership intrinsics (`x in c` / `contains`) receive their element
         // argument raw: enum-typed parameters carry ordinals, while stored

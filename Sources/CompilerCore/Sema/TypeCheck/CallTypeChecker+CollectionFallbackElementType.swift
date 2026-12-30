@@ -1,4 +1,11 @@
 extension CallTypeChecker {
+    func canonicalMapEntrySymbol(sema: SemaModule, knownNames: KnownCompilerNames) -> SymbolID? {
+        guard let entry = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsMapEntryFQName),
+              sema.symbols.symbol(entry)?.kind == .interface
+        else { return nil }
+        return entry
+    }
+
     private enum CollectionFallbackNode: Hashable {
         case type(TypeID)
         case parameter(SymbolID)
@@ -121,7 +128,7 @@ extension CallTypeChecker {
                 words.append(0)
             }
         }
-        return hasMap ? sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapEntryFQName) : nil
+        return hasMap ? canonicalMapEntrySymbol(sema: sema, knownNames: knownNames) : nil
     }
 
     private func collectionFallbackProjectionWord(_ argument: TypeArg?) -> UInt64 {

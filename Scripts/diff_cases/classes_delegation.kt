@@ -3309,6 +3309,12 @@ private fun <T> erasedGenericUnequal(a: T, b: T): Boolean = a != b
 private fun erasedAnyEqual(a: Any?, b: Any?): Boolean = a == b
 private fun erasedAnyUnequal(a: Any?, b: Any?): Boolean = a != b
 
+private fun explicitAnyEquals(a: Any, b: Any?): Boolean = a.equals(b)
+private fun <T : Any> explicitGenericEquals(a: T, b: Any?): Boolean = a.equals(b)
+private fun explicitSafeEquals(a: Any?, b: Any?): Boolean? = a?.equals(b)
+private fun explicitIntPeer(a: Any): Boolean = a.equals(0)
+private fun explicitDoublePeer(a: Any): Boolean = a.equals(-0.0)
+
 private fun caseErasedStructuralEqualityThrows() {
     val failure = IllegalStateException("original equals")
     val a = ErasedThrowingEquality(failure)
@@ -3338,6 +3344,26 @@ private fun caseErasedStructuralEqualityThrows() {
     println(erasedGenericEqual("a", "a"))
     println(erasedGenericUnequal("a", "a"))
     println(erasedAnyUnequal(1, 2))
+    try { println(explicitAnyEquals(a, b)) }
+    catch (caught: IllegalStateException) { println("explicit:${caught === failure}:${a.calls}") }
+    try { println(explicitGenericEquals(a, a)) }
+    catch (caught: IllegalStateException) { println("explicit-generic-self:${caught === failure}:${a.calls}") }
+    try { println(explicitSafeEquals(a, null)) }
+    catch (caught: IllegalStateException) { println("explicit-safe-null:${caught === failure}:${a.calls}") }
+    try { println(a.equals(b)) }
+    catch (caught: IllegalStateException) { println("explicit-concrete:${caught === failure}:${a.calls}") }
+    println(explicitSafeEquals(null, a))
+    println(explicitAnyEquals(1, 1L))
+    println(explicitAnyEquals(1L, 1))
+    println(explicitAnyEquals(0, false))
+    println(explicitAnyEquals(-0.0, 0.0))
+    println(explicitAnyEquals(-0.0f, 0.0f))
+    println(explicitAnyEquals(Double.NaN, Double.NaN))
+    println(explicitAnyEquals(Float.NaN, Float.NaN))
+    println(explicitIntPeer(0))
+    println(explicitIntPeer(false))
+    println(explicitDoublePeer(-0.0))
+    println(explicitDoublePeer(0.0))
     println(b.calls)
 }
 

@@ -7,14 +7,6 @@ import Testing
 struct ComparableCharLoweringTests {}
 
 extension ComparableCharLoweringTests {
-    private func makeMinimalComparableContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return context
-    }
-
     // The generic binding triggers the production optimization; symbol names
     // below are only used to set up that binding and check the negative case.
     private static let genericCompareToLink = "__kk_comparable_compareTo"
@@ -76,7 +68,7 @@ extension ComparableCharLoweringTests {
         _ source: String,
         externalLinkName: String = Self.genericCompareToLink
     ) throws -> (CompilationContext, [KIRInstruction]) {
-        let context = makeMinimalComparableContext(source)
+        let context = makeContextFromSource(source)
         try runSema(context)
         try installComparableCompareToBinding(context, externalLinkName: externalLinkName)
         try BuildKIRPhase().run(context)

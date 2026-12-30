@@ -157,3 +157,146 @@ struct LinkedExternalReadOnlyPropertyStorageTests {
         #expect(layout.fieldOffsets[backing] != nil)
     }
 }
+
+@Suite
+struct ExplicitStringLengthMemberPrecedenceTests {
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [0, 1, 2])
+    func nonnullMemberOwnsDirectAndSafeRead(
+        project: (Bool, Bool), stdlibMode: Int
+    ) throws {
+        let (imported, aliased) = project
+        let name = aliased ? "renamed" : "length"
+        let declarations = """
+            package adapters
+            val String?.\(name): String get() = "ordinary"
+            """
+        let importLine = aliased ? "import adapters.renamed as length" : "import adapters.length"
+        let client = """
+            package client
+            \(importLine)
+            import adapters.\(name) as extensionLength
+            fun direct(x:String):Int = x.length
+            fun safe(x:String?):Int? = x?.length
+            fun nullable(x:String?):String = x.length
+            fun aliased(x:String):String = x.extensionLength
+            class Other { val length:String = "other" }
+            fun other(x:Other):String = x.length
+            """
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let catalogPaths = ["kotlin/String.kt", "kswiftk/internal/RuntimePrimitives.kt", "kotlin/CharSequence.kt"]
+        let stockArtifact: String?
+        let stockGetterLink: String?
+        if stdlibMode == 2 {
+            let library = directory.appendingPathComponent("ScopedStringStdlib.kklib")
+            let producer = CompilerTestSupport.makeCompilationContext(
+                inputs: [], moduleName: "ScopedStringStdlib", emit: .library, outputPath: library.path,
+                includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false
+            )
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            for path in catalogPaths {
+                let source = try #require(sources.first { $0.path == "__bundled_\(path)" })
+                _ = producer.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+            }
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            let records = MetadataDecoder().decode(try Data(contentsOf: library.appendingPathComponent("metadata.bin")))
+            let canonicalRecord = try #require(records.first { $0.kind == .property && $0.fqName == "kotlin.length" })
+            let serializedGetter = try #require(canonicalRecord.propertyGetterExternalLinkName)
+            #expect(!serializedGetter.isEmpty)
+            stockGetterLink = serializedGetter
+            stockArtifact = library.path
+        } else {
+            stockGetterLink = nil
+            stockArtifact = nil
+        }
+        func check(_ paths: [String], searchPaths: [String] = []) throws {
+            let context = if stdlibMode == 1 {
+                try CompilerTestSupport.makeCompilationContext(
+                    inputs: paths,
+                    bundledStdlibFiles: catalogPaths,
+                    searchPaths: searchPaths
+                )
+            } else {
+                CompilerTestSupport.makeCompilationContext(inputs: paths, searchPaths: searchPaths,
+                    includeStdlib: false, stdlibLibraryPath: stockArtifact, allowDefaultStdlibLibrary: false)
+            }
+            try runToKIR(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let property = try #require(sema.symbols.lookup(fqName: ["adapters", name].map(context.interner.intern)))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+            let bindings = sema.bindings.callBindings.filter { $0.value.chosenCallee == getter }
+            #expect(bindings.count == 2)
+            #expect(bindings.keys.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+            let canonicalGetterID: SymbolID?
+            if stdlibMode != 0 {
+                let canonical = try #require(sema.symbols.lookup(fqName: ["kotlin", "length"].map(context.interner.intern)))
+                let canonicalGetter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: canonical))
+                canonicalGetterID = canonicalGetter
+                if stdlibMode == 1 {
+                    let file = try #require(sema.symbols.sourceFileID(for: canonical))
+                    #expect(context.sourceManager.origin(of: file) == .bundledStdlib)
+                } else {
+                    let importedCanonical = sema.symbols.isImportedStdlibSymbol(canonical)
+                    #expect(importedCanonical)
+                    #expect(sema.symbols.accessorOwnerProperty(for: canonicalGetter) == canonical)
+                    #expect(sema.symbols.externalLinkName(for: canonicalGetter) == stockGetterLink)
+                }
+                let selected = sema.bindings.callBindings.filter { $0.value.chosenCallee == canonicalGetter }
+                #expect(selected.count == 2)
+                #expect(Set(selected.keys.compactMap { sema.bindings.exprType(for: $0) })
+                    == Set([sema.types.intType, sema.types.makeNullable(sema.types.intType)]))
+                #expect(selected.values.allSatisfy { $0.parameterMapping.isEmpty })
+            } else {
+                canonicalGetterID = nil
+            }
+            let kir = try #require(context.kir)
+            let functions = findAllKIRFunctions(in: kir)
+            for (functionName, type) in [
+                ("direct", sema.types.intType),
+                ("safe", sema.types.makeNullable(sema.types.intType)),
+                ("nullable", sema.types.stringType),
+                ("aliased", sema.types.stringType),
+                ("other", sema.types.stringType),
+            ] {
+                let function = try #require(functions.first { context.interner.resolve($0.name) == functionName })
+                #expect(function.returnType == type)
+                let calls = function.body.compactMap { instruction -> [KIRExprID]? in
+                    guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
+                          symbol == getter else { return nil }
+                    return args
+                }
+                #expect(calls.count == (["nullable", "aliased"].contains(functionName) ? 1 : 0))
+                #expect(calls.allSatisfy { $0.count == 1 })
+                if let canonicalGetterID, ["direct", "safe"].contains(functionName) {
+                    let canonicalCalls = function.body.compactMap { instruction -> [KIRExprID]? in
+                        guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
+                              symbol == canonicalGetterID else { return nil }
+                        return args
+                    }
+                    #expect(canonicalCalls.count == 1)
+                    #expect(canonicalCalls.allSatisfy { $0.count == 1 })
+                }
+            }
+        }
+        if !imported {
+            try withTemporaryFiles(contents: [declarations, client]) { paths in try check(paths) }
+            return
+        }
+        let library = directory.appendingPathComponent("LengthExtension.kklib")
+        try withTemporaryFile(contents: declarations) { input in
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                moduleName: "LengthExtension", inputs: [input], outputPath: library.path, emit: .library,
+                target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: client) { input in
+            try check([input], searchPaths: [directory.path])
+        }
+    }
+}
