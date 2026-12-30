@@ -72,23 +72,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         let interner = context.interner
         let classID = classSymbol.id
 
-        let ownTypeParams = types.nominalTypeParameterSymbols(for: classID)
-        let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classID)
-        let typeParamSymbols = enclosingTypeParams + ownTypeParams
-        let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-            own: ownTypeParams.map {
-                .invariant(types.make(.typeParam(TypeParamType(symbol: $0))))
-            },
-            enclosing: enclosingTypeParams.map {
-                .invariant(types.make(.typeParam(TypeParamType(symbol: $0))))
-            }
-        )
-        let classType = types.make(.classType(ClassType(
-            classSymbol: classID,
-            args: selfArgs.own,
-            enclosingTypeArgs: selfArgs.enclosing,
-            nullability: .nonNull
-        )))
+        let selfType = context.nominalSelfType(for: classID)
+        let ownTypeParams = selfType.ownParameters
+        let typeParamSymbols = selfType.parameters
+        let classType = types.make(.classType(selfType.nominal))
 
         if classSymbol.kind == .enumClass {
             Self.synthesizeEnumSerializer(
@@ -189,8 +176,8 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
 
             let genType = types.make(.classType(ClassType(
                 classSymbol: genSym,
-                args: selfArgs.own,
-                enclosingTypeArgs: selfArgs.enclosing,
+                args: selfType.nominal.args,
+                enclosingTypeArgs: selfType.nominal.enclosingTypeArgs,
                 nullability: .nonNull
             )))
 
