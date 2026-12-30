@@ -1276,7 +1276,6 @@ extension KIRLoweringDriver {
         let typeTokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &body)
 
         let simpleNameInterned = interner.intern(interner.resolve(ownerName))
-        let simpleNameExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
         // The interned KClass box is shared with `T::class` literals and
         // `KType.classifier` results, so its name hint must be the qualified
@@ -1314,7 +1313,8 @@ extension KIRLoweringDriver {
             sema: sema,
             arena: arena,
             interner: interner,
-            instructions: &body.instructions
+            instructions: &body.instructions,
+            registrationMemo: ctx.reflectionRegistrationMemo
         )
 
         let ctorNameInterned = interner.intern("<init>")
@@ -1486,7 +1486,8 @@ extension KIRLoweringDriver {
                 sema: sema,
                 arena: arena,
                 interner: interner,
-                instructions: &body.instructions
+                instructions: &body.instructions,
+                registrationMemo: ctx.reflectionRegistrationMemo
             )
         }
 
@@ -1702,7 +1703,8 @@ extension KIRLoweringDriver {
                             sema: sema,
                             arena: arena,
                             interner: interner,
-                            instructions: &body.instructions
+                            instructions: &body.instructions,
+                            registrationMemo: ctx.reflectionRegistrationMemo
                         )
                         memberCallableMetadataRegistered = true
                     }
@@ -1724,7 +1726,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(returnTypeKType, on: kfunctionResult, interner: interner, body: &body)
                 }
@@ -1849,7 +1852,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                 }
                 emitCallableVisibility(
@@ -1862,7 +1866,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(propReturnTypeKType, on: kpropResult, interner: interner, body: &body)
                 }
