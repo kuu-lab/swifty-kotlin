@@ -308,18 +308,6 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
-            isIterableReceiver: true,
-            isListReceiver: true,
-            isSequenceReceiver: isSequenceReceiver,
-            isMapReceiver: isMapReceiver,
-            isSetReceiver: isSetReceiver
-        )
-        let surfaceSpecs = stdlibSurfaceSpecsForCollectionFallback(
-            memberName: memberName,
-            ownerKinds: surfaceOwnerKinds,
-            interner: interner
-        )
         if isSequenceReceiver,
            let acceptsArity = sequenceCatalogAcceptsFallbackArity(
                memberName: memberName, argCount: argCount, interner: interner
@@ -327,8 +315,23 @@ extension CallTypeChecker {
         {
             return acceptsArity
         }
-        if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
-            return true
+        // A missing Sequence catalog entry also makes the ordinary catalog
+        // lookup empty, except when the owner classifier prefers Map.
+        if !isSequenceReceiver || isMapReceiver {
+            let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
+                isIterableReceiver: true,
+                isListReceiver: true,
+                isSequenceReceiver: isSequenceReceiver,
+                isMapReceiver: isMapReceiver,
+                isSetReceiver: isSetReceiver
+            )
+            if stdlibSurfaceSpecsForCollectionFallback(
+                memberName: memberName,
+                ownerKinds: surfaceOwnerKinds,
+                interner: interner
+            ).contains(where: { $0.arity.accepts(argCount) }) {
+                return true
+            }
         }
         if isMapReceiver {
             return false
