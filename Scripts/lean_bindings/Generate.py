@@ -1477,6 +1477,7 @@ QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt
 QUERY_RESULTS = {
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
     "IO Bool": ("uint8_t", "UInt8", "lean_box"),
+    "IO Unit": ("void", "Void", "lean_box"),
     "IO USize": ("size_t", "UInt", "lean_box_usize"),
     "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
     "UInt64": ("uint64_t", "UInt64", None),
@@ -1491,6 +1492,9 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
     declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
     query_call = f"callbacks->{field}(callbacks->state{values})"
     setup = []
+    if result == "IO Unit":
+        setup.append(f"    {query_call};")
+        query_call = "0"
     if transform:
         setup.extend(["    uint64_t first = 0;", "    uint64_t second = 0;",
                       f"    uint8_t tag = callbacks->{field}(callbacks->state{values}, &first, &second);"])
@@ -1657,6 +1661,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer",
     ),
+    "ParserProofs.Runtime.RuntimeArrayComponentFFI.compute": (
+        "RuntimeArrayComponentBorrowedMultiQueryScan", "kswiftk_lean_parser_array_component_plan",
+        "kswiftk_lean_array_component_plan", ["UInt32", "UInt32", "Bool"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.RuntimeArrayComponentFFI.query", "kswiftk_lean_array_component_query", ["UInt8", "UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.RuntimeArrayComponentFFI.emit", "kswiftk_lean_array_component_emit", ["Bool", "UInt32"], "IO Unit"),
+        ],
+        ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer",
+    ),
 }
 
 
@@ -1724,27 +1737,35 @@ def borrowed_multi_query_scan(op):
         swift_decls[field] = f"_ {field}: {alias}"
         swift_types[field] = alias
     compute_call = f"{compute}((size_t)&callbacks, {', '.join(args)})"
-    compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
+    c_result, swift_result, failure = ("int32_t", "Int32", "0") if result == "IO Unit" \
+        else ("uint64_t", "UInt64", "UINT64_MAX")
+    if result == "IO Unit":
+        completion = [f"    lean_object *result = {compute_call};",
+                      "    bool ok = lean_io_result_is_ok(result);",
+                      "    lean_dec_ref(result);", "    return ok;"]
+    else:
+        compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
+        completion = [f"    return {compute_return};"]
     c = [
         "",
         f"typedef struct {{ {state_type}state; {' '.join(fields)} }} {context};",
         *adapters,
-        f"uint64_t {entry}({', '.join(c_decls[key] for key in order)}) {{",
-        f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
+        f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
-        f"    return {compute_return};",
+        *completion,
         "}",
     ]
     swift = [
         f"struct {name}: Sendable {{",
         *aliases,
-        f"    private typealias Entry = @convention(c) ({', '.join(swift_types[key] for key in order)}) -> UInt64",
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types[key] for key in order)}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        f"    func call({', '.join(swift_decls[key] for key in order)}) -> UInt64 {{",
+        f"    func call({', '.join(swift_decls[key] for key in order)}) -> {swift_result} {{",
         f"        entry({', '.join(order)})",
         "    }",
         "}",

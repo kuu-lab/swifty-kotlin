@@ -310,6 +310,7 @@ structure Result where
 def run (input : Input) : Result :=
   ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.RuntimeArrayComponentFFI.compute ParserProofs.Runtime.RuntimeArrayComponentFFI.query ParserProofs.Runtime.RuntimeArrayComponentFFI.emit
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
   let lookup : Lookup IO := {

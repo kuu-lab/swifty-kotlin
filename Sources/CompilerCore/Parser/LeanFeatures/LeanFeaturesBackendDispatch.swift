@@ -1255,14 +1255,8 @@ extension LeanParser {
         fileprivate(set) var classifiers: [TypeID] = []
     }
 
-    private typealias ComponentQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias EmitComponent = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias PlanArrayComponent = @convention(c) (
-        UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
-    ) -> Int32
-
-    private static let arrayComponentPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
+    private static let arrayComponentPlanEntry = RuntimeArrayComponentBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
     private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
         resolve: resolveFeatureSymbol
@@ -1341,7 +1335,7 @@ extension LeanParser {
             sema: sema, interner: interner, declaredCallableSignature: declaredCallableSignature
         )
         let success = withUnsafeMutablePointer(to: &io) { context in
-            compute(
+            compute.call(
                 UnsafeMutableRawPointer(context), UInt32(bitPattern: type.rawValue),
                 UInt32(bitPattern: sema.types.anyType.rawValue), useReifiedToken ? 1 : 0,
                 { context, operation, id in
