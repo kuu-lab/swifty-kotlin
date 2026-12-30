@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 
 #if canImport(Darwin)
     import Darwin

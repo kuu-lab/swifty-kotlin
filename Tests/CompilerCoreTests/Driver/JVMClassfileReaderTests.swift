@@ -180,16 +180,31 @@ struct JVMClassReaderCursorTests {
     }
 
     @Test
+    func malformedClassfileUsesSharedFormatErrorAndDiagnostic() throws {
+        #expect(ObjectIdentifier(JVMClassReader.Invalid.self) == ObjectIdentifier(JVMClassfileFormatError.self))
+        var reader = JVMClassReader(bytes: [0, 1, 2, 3])
+        do {
+            _ = try reader.read()
+            Issue.record("Malformed classfile was accepted")
+        } catch {
+            let isSharedFormatError = error is JVMClassfileFormatError
+            #expect(isSharedFormatError)
+            #expect(String(describing: error) == "Invalid()")
+        }
+        #expect(throws: JVMClassfileFormatError.self) { try JVMDescriptorCache().parse("(") }
+    }
+
+    @Test
     func commitsOnlyAvailableBytesAtEOF() throws {
         var reader = JVMClassReader(bytes: [0, 0xCA, 0xFE, 0xBA], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.u4() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.u4() }
         #expect(reader.offset == 4)
     }
 
     @Test(arguments: [Int.min, Int.max])
     func rejectedSkipKeepsTheOriginalPosition(_ distance: Int) throws {
         var reader = JVMClassReader(bytes: [0, 0x12, 0x34], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.skip(distance) }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.skip(distance) }
         #expect(reader.offset == 1)
         #expect(try reader.u2() == 0x1234)
     }
@@ -204,14 +219,14 @@ struct JVMClassReaderCursorTests {
         #expect(reader.offset == 3)
         try reader.skip(0)
         #expect(reader.offset == 3)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.skip(1) }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.skip(1) }
         #expect(reader.offset == 3)
     }
 
     @Test
     func preservesThePositionPastEmptyInput() throws {
         var reader = JVMClassReader(bytes: [], offset: 1)
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.u4() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.u4() }
         #expect(reader.offset == 1)
     }
 
@@ -256,7 +271,7 @@ struct JVMClassReaderCursorTests {
         #expect(reader.offset == bytes.count)
 
         var truncated = JVMClassReader(bytes: Array(bytes.dropLast()))
-        #expect(throws: JVMClassReader.Invalid.self) { try truncated.read() }
+        #expect(throws: JVMClassfileFormatError.self) { try truncated.read() }
         #expect(truncated.offset == bytes.count - 2)
     }
 }
@@ -275,7 +290,7 @@ struct JVMClassReaderNestingTests {
         var limited = annotations(depth: 63)
         #expect(try limited.readAnnotations().count == 1)
         var excessive = annotations(depth: 64)
-        #expect(throws: JVMClassReader.Invalid.self) { try excessive.readAnnotations() }
+        #expect(throws: JVMClassfileFormatError.self) { try excessive.readAnnotations() }
     }
 
     @Test
@@ -286,7 +301,7 @@ struct JVMClassReaderNestingTests {
                 + String(repeating: ">;", count: depth)
         }
         #expect(try JVMClassReader.classSignature(signature(depth: 63)).supertypes.count == 1)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMClassReader.classSignature(signature(depth: 64))
         }
     }

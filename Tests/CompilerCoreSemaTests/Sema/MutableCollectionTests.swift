@@ -175,7 +175,7 @@ struct MutableListDispatchContractTests {
         defer { try? fm.removeItem(at: directory) }
         let target = ctx.options.target
         let manifest = """
-        {"formatVersion":2,"moduleName":"CollectionGraph","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
+        {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"CollectionGraph","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
         """
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: directory.appendingPathComponent("metadata.bin"))

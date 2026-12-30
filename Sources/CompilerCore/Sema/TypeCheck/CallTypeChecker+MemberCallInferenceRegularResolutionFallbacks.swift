@@ -650,16 +650,6 @@ extension CallTypeChecker {
             }
         }
 
-        if arrayFillHasWriteForbiddenProjection(
-            chosenCallee: chosen, receiverType: lookupReceiverType, ctx: request.ctx
-        ) {
-            request.ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-VAR-OUT",
-                "A type projection on the receiver prevents calling 'fill' because its element type cannot be written.",
-                range: request.range
-            )
-            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-        }
         let selectedContextReceiverSymbols = contextParameterReceiverSymbols(
             for: chosen,
             substitution: resolved.substitutedTypeArguments,
@@ -808,7 +798,10 @@ extension CallTypeChecker {
                 fallback: returnType, ast: request.ast, sema: request.sema
             )
         } else if request.sema.symbols.externalLinkName(for: chosen) == "kk_kxmini_async_await" {
-            deferredAwaitResultType(receiverID: request.receiverID, fallback: returnType, ast: request.ast, sema: request.sema)
+            deferredAwaitResultType(
+                receiverID: request.receiverID, chosen: chosen, resolved: resolved,
+                fallback: returnType, ast: request.ast, sema: request.sema
+            )
         } else {
             returnType
         }
