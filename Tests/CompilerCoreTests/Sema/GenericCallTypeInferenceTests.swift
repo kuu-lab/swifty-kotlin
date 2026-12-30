@@ -102,14 +102,23 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func covariantConstructorParameterStillInfersFromExpected() throws {
-        let ctx = try makeArtifactTestContext("""
+        let ctx = try semaContext(from: """
         class CBox<out T>(val a: Any?) {
             fun f(key: @UnsafeVariance T): CBox<T> = CBox(key)
         }
-        """)
-        try runSema(ctx)
+        """, bundledStdlibFiles: ["kotlin/UnsafeVariance.kt"])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("kotlin.UnsafeVariance"))
+        let symbol = try #require(sema.symbols.symbol(marker))
+        let file = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(symbol.kind == .annotationClass)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/UnsafeVariance.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test func declaredLocalTypeExpectationBindsConstructorParameters() throws {
@@ -150,18 +159,7 @@ struct ClassTypeParameterConstructorInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    /// The covariant case depends on the real imported UnsafeVariance annotation.
-    /// The other focused cases only use declarations in their own user source.
-    private func makeArtifactTestContext(_ source: String) throws -> CompilationContext {
-        TestStdlibCache.shared.prepare()
-        let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
-        let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
-        try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
+
 }
 
 /// KUU-3839 / KT-78073: a `fun interface` SAM constructor used directly as a
