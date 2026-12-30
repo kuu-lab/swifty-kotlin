@@ -898,7 +898,8 @@
     {
       "path": "declarations/AbstractList.kt",
       "virtualPath": "<kswiftk-jvm>/abstractList.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "preserveAuthoredMemberSignaturesFor": [["kotlin", "collections", "AbstractList"]]
     },
     {
       "path": "declarations/AbstractSet.kt",
