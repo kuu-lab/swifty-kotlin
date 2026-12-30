@@ -547,10 +547,33 @@ extension CallTypeChecker {
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
-        // Preserve the existing single-type-parameter collection wrapper
-        // lane. Explicit S/T requests use the inherited Iterable declaration;
-        // Sequence already owns its entire explicit type-argument shape.
-        if explicitCallbackTypeArgumentCount == 1, owner.fqName != names.kotlinSequenceFQName {
+        // Preserve the legacy one-type wrapper lane only when an actual
+        // bundled declaration still describes it for this nominal receiver.
+        // A project extension is not authority for library compatibility.
+        if explicitCallbackTypeArgumentCount == 1,
+           owner.fqName != names.kotlinSequenceFQName,
+           sema.symbols.lookupAll(fqName: names.kotlinCollectionsPackage + [name]).contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate),
+                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                     let symbol = sema.symbols.symbol(candidate),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.typeParameterSymbols.count == 1,
+                     let elementParameter = signature.typeParameterSymbols.first,
+                     signature.parameterTypes.count == 1,
+                     case .functionType = sema.types.kind(of: signature.parameterTypes[0]),
+                     let declaredReceiver = signature.receiverType,
+                     let declaredClass = resolveClassType(declaredReceiver, sema: sema),
+                     declaredClass.args.count == 1,
+                     sema.types.typeContainsTypeParam(declaredReceiver, symbol: elementParameter)
+               else { return false }
+               let bundledSource = symbol.declSite.map {
+                   driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+               } == true
+               guard bundledSource || sema.symbols.isImportedStdlibSymbol(candidate) else { return false }
+               return receiver.classSymbol == declaredClass.classSymbol
+                   || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
+           })
+        {
             return false
         }
         let requiredReceiver: [InternedString]
