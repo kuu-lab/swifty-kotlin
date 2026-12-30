@@ -262,23 +262,23 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func dataInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class Outer { data inner class D(val x: Int) }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0402", in: ctx)
     }
 
     @Test func topLevelInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             inner class D(val x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
     @Test func abstractFinalClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract final class A
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'final'." })
@@ -286,9 +286,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func sealedFinalClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             sealed final class S
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'sealed' is incompatible with 'final'." })
@@ -296,9 +296,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateProtectedClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             private protected class C
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `protected` suppresses the top-level applicability error.
@@ -306,18 +306,18 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateInternalProtectedClassReportsEachModifierOnce() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             private internal protected class D
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 3)
         #expect(conflicts.contains { $0.message == "modifier 'protected' is incompatible with 'private'." })
     }
 
     @Test func abstractFinalTopLevelFunctionReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract final fun f() {}
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc reports 'abstract' not applicable and 'final' incompatible
         // with 'abstract'; the conflict wins over 'final's applicability error.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
@@ -329,9 +329,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func finalOpenTopLevelFunctionReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             final open fun g() {}
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'final'") })
@@ -341,9 +341,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func dataInnerClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             data inner class D(val x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `inner` suppresses the inside-file diagnostic.
@@ -2013,88 +2013,88 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func uninitializedMemberPropertyIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { val x: Int }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func computedVarWithEmptySetterIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var value: Int
                     get() = 42
                     set(value) {}
             }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func computedVarWithDefaultSetterStillNeedsInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var value: Int
                     get() = 42
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func computedVarWithPrivateSetterStillNeedsInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var value: Int
                     get() = 42
                     private set
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func backingFieldInComputedGetterStillNeedsInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var value: Int
                     get() = field
                     set(value) {}
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func backingFieldInCustomSetterStillNeedsInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var value: Int
                     get() = 42
                     set(value) { field = value }
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func interfacePropertyWithBackingFieldReferenceIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I {
                 var value: Int
                     get() = field
                     set(value) {}
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
     @Test func interfaceComputedPropertyReportsBackingFieldMessage() throws {
         // kotlinc phrases interface storage failures as a backing-field
         // prohibition, not a missing initializer.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I {
                 var a: Int get() = 1
                 var b: Int set(v) {}
                 val c: Int get() = field
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
@@ -2105,13 +2105,13 @@ struct DeclarationPositionValidationTests {
     @Test func concreteAccessorPropertyReportsInitializedMessage() throws {
         // Accessor-bearing properties are concrete, so kotlinc reports plain
         // "must be initialized" without the abstract hint.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 var a: Int get() = 1
                 val b: Int get() = field
             }
             object O { var c: Int get() = 2 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
@@ -2120,10 +2120,10 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func bodilessMemberPropertyReportsAbstractHint() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { var x: Int }
             abstract class D { var y: Int }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0424")
         #expect(diags.count == 2, "diagnostics: \(diags.map(\.message))")
         for diag in diags {
@@ -2132,9 +2132,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func abstractMemberPropertyIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract class C { abstract val x: Int }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
@@ -2304,10 +2304,10 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func initBlockInitializedPropertyIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { val x: Int
                 init { x = 1 } }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
     }
 
@@ -2358,18 +2358,18 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func disjointIsCheckIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f(x: Int) = x is String
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
     }
 
     @Test func genericStarIsCheckIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface Flow<out T>
             class Impl<T>(val source: Flow<T>) : Flow<T>
             fun <T> f(source: Flow<T>) = source is Impl<*>
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0415", in: ctx)
     }
 

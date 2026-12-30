@@ -12165,6 +12165,23 @@ private fun caseFixtureCollectionsIterableReduceFamily() {
     println(widened)
     println(widenedIndexed)
 
+    // Explicit S/T arguments widen the accumulator, not the input type.
+    val explicitList: List<String> = listOf("", "a", "b")
+    val explicitSet: Set<String> = mutableSetOf("", "a", "b")
+    val explicitCollection: MutableCollection<String> = mutableSetOf("", "a", "b")
+    println(explicitList.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitList.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitList.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitList.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitSet.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitSet.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitSet.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitSet.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitCollection.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitCollection.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitCollection.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitCollection.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+
     val probe = FixtureProbeIterable(listOf(1, 2, 3, 4))
     try {
         probe.reduce { acc: Int, value: Int ->
