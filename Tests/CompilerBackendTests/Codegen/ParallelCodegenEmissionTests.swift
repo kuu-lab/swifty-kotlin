@@ -255,12 +255,17 @@ struct ParallelCodegenEmissionTests {
             }
             #expect(namesIn(phase.subRecords).filter { $0 == "IR/merged function catalog" }.count == 1)
             #expect(namesIn(phase.subRecords).contains("IR/partition merge"))
+            #expect(namesIn(phase.subRecords).filter { $0 == "IR/merged global catalog" }.count == 1)
 
+            let serialTimer = PhaseTimer()
             let serialIR = try emitLLVMIR(
                 inputPath: path,
                 outputPath: directory.appendingPathComponent("ser").path,
-                frontendFlags: []
+                frontendFlags: [],
+                timer: serialTimer
             )
+            let serialPhase = try #require(serialTimer.phaseRecords.first)
+            #expect(!namesIn(serialPhase.subRecords).contains("IR/merged global catalog"))
             #expect(!defineRows(serialIR).isEmpty)
             #expect(defineRows(parallelIR) == defineRows(serialIR))
             #expect(globalContentRows(parallelIR) == globalContentRows(serialIR))

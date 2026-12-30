@@ -47,11 +47,15 @@ extension NativeEmitter {
             FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
         }
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
+        let globalPlan = PhaseTimer.measureSubPhase("IR/merged global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
             catalog: catalog,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            globalPlan: globalPlan,
             chunkSize: chunkSize,
             workerCount: workerCount
         )
@@ -463,6 +467,7 @@ extension NativeEmitter {
         let functions: [(KIRFunction, String)]
         let catalog: FunctionDeclarationCatalog
         let runtimeCallbackRawABISymbols: Set<SymbolID>
+        let globalPlan: GlobalDeclarationPlan
         let chunkSize: Int
         private let lock = NSLock()
         private var slots: [Result<PartitionModule, any Error>?]
@@ -472,6 +477,7 @@ extension NativeEmitter {
             functions: [(KIRFunction, String)],
             catalog: FunctionDeclarationCatalog,
             runtimeCallbackRawABISymbols: Set<SymbolID>,
+            globalPlan: GlobalDeclarationPlan,
             chunkSize: Int,
             workerCount: Int
         ) {
@@ -479,6 +485,7 @@ extension NativeEmitter {
             self.functions = functions
             self.catalog = catalog
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
+            self.globalPlan = globalPlan
             self.chunkSize = chunkSize
             slots = Array(repeating: nil, count: workerCount)
         }
@@ -491,7 +498,7 @@ extension NativeEmitter {
                 result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
                     runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                    catalog: catalog
+                    catalog: catalog, globalPlan: globalPlan
                 ))
             } catch {
                 result = .failure(error)

@@ -1317,7 +1317,7 @@ struct AnnotationSemanticTests {
         data class Secret private constructor(val value: Int)
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let ctx = try copyVisibilityContext(source)
         let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-DATA-COPY-VISIBILITY", in: ctx)
 
         #expect(diagnostics.count == 1, "Expected one data class copy visibility warning, got: \(ctx.diagnostics.diagnostics)")
@@ -1339,7 +1339,7 @@ struct AnnotationSemanticTests {
         data class Secret private constructor(val value: Int)
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let ctx = try copyVisibilityContext(source)
         let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-DATA-COPY-VISIBILITY", in: ctx)
 
         #expect(diagnostics.isEmpty, "Expected ConsistentCopyVisibility to opt in to constructor visibility, got: \(ctx.diagnostics.diagnostics)")
@@ -1358,7 +1358,7 @@ struct AnnotationSemanticTests {
         data class Secret private constructor(val value: Int)
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let ctx = try copyVisibilityContext(source)
         let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-DATA-COPY-VISIBILITY", in: ctx)
 
         #expect(diagnostics.isEmpty, "Expected ExposedCopyVisibility to suppress migration warning, got: \(ctx.diagnostics.diagnostics)")
@@ -1366,6 +1366,28 @@ struct AnnotationSemanticTests {
             try symbolVisibility(["test", "Secret", "copy"], in: ctx) == .public,
             "ExposedCopyVisibility should keep copy() public"
         )
+    }
+
+
+    private func copyVisibilityContext(_ source: String) throws -> CompilationContext {
+        let markers = ["ConsistentCopyVisibility", "ExposedCopyVisibility"]
+        let ctx = try semaContext(
+            from: source,
+            bundledStdlibFiles: markers.map { "kotlin/\($0).kt" }
+        )
+        let sema = try #require(ctx.sema)
+        for marker in markers {
+            let id = try #require(ctx.symbol("kotlin.\(marker)"))
+            let symbol = try #require(sema.symbols.symbol(id))
+            let file = try #require(sema.symbols.sourceFileID(for: id))
+            #expect(symbol.kind == .annotationClass)
+            #expect(!symbol.flags.contains(.synthetic))
+            #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/\(marker).kt")
+        }
+        #expect(ctx.sourceManager.fileCount == markers.count + 1)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        return ctx
     }
 
 
