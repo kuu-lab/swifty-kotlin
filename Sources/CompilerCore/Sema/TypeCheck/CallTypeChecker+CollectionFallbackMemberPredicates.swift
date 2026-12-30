@@ -217,11 +217,6 @@ extension CallTypeChecker {
         {
             return false
         }
-        // Collection joinToString is a declared extension (KSP-435), not a
-        // bootstrap ABI. Missing declarations must use ordinary diagnostics.
-        if memberName == knownNames.joinToString {
-            return false
-        }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: isIterableReceiver,
             isListReceiver: isListReceiver,
