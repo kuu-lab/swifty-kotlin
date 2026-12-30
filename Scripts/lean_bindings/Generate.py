@@ -1459,10 +1459,20 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "kswiftk_lean_classifier_lookup_compute", "ParserProofs.Runtime.ClassifierLookupFFI.query",
         "kswiftk_lean_classifier_lookup_query", "classifier",
     ),
+    "ParserProofs.Runtime.ActualTypeAlias.target": (
+        "ActualTypeAliasTargetBorrowedQueryScan", "kswiftk_lean_parser_actual_typealias_target",
+        "kswiftk_lean_actual_typealias_target", "ParserProofs.Runtime.ActualTypeAlias.readFact",
+        "kswiftk_lean_actual_typealias_lookup", "aliasTarget",
+    ),
+    "ParserProofs.Runtime.ActualTypeAlias.member": (
+        "ActualTypeAliasMemberBorrowedQueryScan", "kswiftk_lean_parser_actual_typealias_member",
+        "kswiftk_lean_actual_typealias_member", "ParserProofs.Runtime.ActualTypeAlias.readFact",
+        "kswiftk_lean_actual_typealias_lookup", "aliasMember",
+    ),
 }
 
 
-def borrowed_query_scan(op):
+def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     function = op["function"]
     if (function not in BORROWED_QUERY_SCAN_EXPORTS
             or set(op) != {"abi", "function", "parameters", "result", "callback"}):
@@ -1477,13 +1487,15 @@ def borrowed_query_scan(op):
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
         "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
+        "aliasTarget": (["USize", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
+        "aliasMember": (["USize", "UInt32", "UInt8", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
     }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
-    context = f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match", "context", "identity")
+    context = shared_context or f"kswiftk_{name}_context"
+    mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember")
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1504,6 +1516,8 @@ def borrowed_query_scan(op):
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
         "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "aliasTarget": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "aliasMember": ("uint64_t", "UInt64", "UINT64_MAX"),
     }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     # The shipped pure identity entry places wildcards after lhs/rhs; Lean
@@ -1528,10 +1542,12 @@ def borrowed_query_scan(op):
         f"    const {context} *callbacks = (const {context} *)context;",
         f"    return {query_c_return};",
         "}",
+    ] if emit_adapter else []
+    c.extend([
         f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
-    ]
+    ])
     compute_arg_names = "".join(f", {arg}" for _, arg in compute_args)
     compute_call = f"{compute}((size_t)&callbacks{compute_arg_names})"
     if shape == "status":
@@ -1571,6 +1587,24 @@ def borrowed_query_scan(op):
         "}",
     ]
     return c, swift
+
+
+# Shared callback exports must have one context and one adapter. The actual
+# typealias two-entry group is admitted only as the exact, complete pair.
+def borrowed_query_scans(operations):
+    alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
+    aliases = [op for op in operations if op["function"] in alias_names]
+    if aliases and (len(aliases) != 2 or {op["function"] for op in aliases} != alias_names):
+        raise ValueError("actual typealias borrowed query must describe both target and member")
+    emitted = {}
+    for op in operations:
+        if op["function"] in alias_names:
+            emitted[op["function"]] = borrowed_query_scan(
+                op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
+                emit_adapter=op["function"] == min(alias_names))
+        else:
+            emitted[op["function"]] = borrowed_query_scan(op)
+    return emitted
 
 
 # Shared bounded borrowed byte read used by both scalar events and archive/
@@ -1792,8 +1826,8 @@ def generate(operations, out):
                        for op in operations if op["signature"]["abi"] == "borrowedScalarScan"}
     borrowed_events = {op["signature"]["function"]: borrowed_scalar_event_scan(op["signature"])
                        for op in operations if op["signature"]["abi"] == "borrowedScalarEventScan"}
-    borrowed_queries = {op["signature"]["function"]: borrowed_query_scan(op["signature"])
-                        for op in operations if op["signature"]["abi"] == "borrowedQueryScan"}
+    borrowed_queries = borrowed_query_scans([op["signature"] for op in operations
+                                             if op["signature"]["abi"] == "borrowedQueryScan"])
     borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
                                                        if op["signature"]["abi"] == "borrowedByteEventScan"])
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
