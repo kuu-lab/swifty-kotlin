@@ -4,6 +4,46 @@ import Testing
 /// Runtime contracts for typed range value equality and hashing.
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeRangeValueSemanticsTests {
+    @Test(arguments: [false, true], Array(0..<4))
+    func signedRangeCountAndReadEntriesPreserveOrder(long: Bool, mode: Int) throws {
+        let starts = [1, 5, 5, 1], ends = [5, 1, 1, 5], steps = [2, -2, 2, -2]
+        let expected = mode == 0 ? [1, 3, 5] : (mode == 1 ? [5, 3, 1] : [])
+        var thrown = 999
+        let range = long
+            ? __kk_long_progression_fromClosedRange(0, starts[mode], ends[mode], steps[mode], &thrown)
+            : __kk_int_progression_fromClosedRange(0, starts[mode], ends[mode], steps[mode], &thrown)
+        #expect(thrown == 0)
+        let root = RuntimeGCRootedValue(range)
+        defer { withExtendedLifetime(root) {} }
+        let operations: [(Int, Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            kk_range_take, kk_range_drop, kk_long_range_take, kk_long_range_drop,
+        ]
+        func values(_ raw: Int) -> [Int] {
+            runtimeTestListElements(raw).map { long ? kk_unbox_long($0) : kk_unbox_int($0) }
+        }
+        for (index, apply) in operations.enumerated() where (index >= 2) == long {
+            let take = index.isMultiple(of: 2)
+            thrown = 999
+            #expect(values(apply(range, -3, &thrown)).isEmpty)
+            let exception = try #require(runtimeThrowableBox(from: thrown))
+            #expect(exception is RuntimeIllegalArgumentExceptionBox)
+            #expect(exception.message == "Requested element count -3 is less than zero.")
+            #expect(values(apply(range, 2, &thrown)) == (take ? Array(expected.prefix(2)) : Array(expected.dropFirst(2))))
+            #expect(thrown == 0)
+            #expect(values(apply(range, 0, nil)) == (take ? [] : expected))
+            #expect(values(apply(range, -3, nil)).isEmpty)
+            if long {
+                // Legacy long entry establishes count error before resolving the handle.
+                #expect(values(apply(0, -3, &thrown)).isEmpty)
+                #expect(runtimeThrowableBox(from: thrown)?.message == "Requested element count -3 is less than zero.")
+            }
+        }
+        #expect(kk_range_isEmpty(range) == (expected.isEmpty ? 1 : 0))
+        #expect(values(long ? kk_long_range_sorted(range) : kk_range_sorted(range)) == expected.sorted())
+        let average = kk_bits_to_double(long ? kk_long_range_average(range) : kk_range_average(range))
+        #expect(expected.isEmpty ? average.isNaN : average == 3.0)
+    }
+
     @Test func floatingPointEndpointProbePreservesBitsAndRejectsOtherObjects() {
         let doubleStart = Int(bitPattern: UInt(Double(-0.0).bitPattern))
         let doubleEnd = Int(bitPattern: UInt(Double.nan.bitPattern))

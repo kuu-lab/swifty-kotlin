@@ -739,6 +739,19 @@ func runtimeRangeWindowedEntry<Kind: RuntimeRangeHOFKind>(
     }
 }
 
+@inline(__always)
+func runtimeRangeCheckedCount(
+    _ count: Int, _ outThrown: UnsafeMutablePointer<Int>?, _ body: () -> Int
+) -> Int {
+    guard count >= 0 else {
+        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
+            message: "Requested element count \(count) is less than zero."
+        )
+        return runtimeRangeList([])
+    }
+    return body()
+}
+
 private func runtimeRangeCountEntry<Kind: RuntimeRangeHOFKind>(
     _ kind: Kind.Type,
     _ rangeRaw: Int,
@@ -748,14 +761,10 @@ private func runtimeRangeCountEntry<Kind: RuntimeRangeHOFKind>(
     operation: (RuntimeRangeBox, Int) -> Int
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard count >= 0 else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Requested element count \(count) is less than zero."
-            )
-            return runtimeRangeList([])
-        }
-        return runtimeRangeEntry(kind, rangeRaw, functionName: functionName) { range in
-            operation(range, count)
+        runtimeRangeCheckedCount(count, outThrown) {
+            runtimeRangeEntry(kind, rangeRaw, functionName: functionName) { range in
+                operation(range, count)
+            }
         }
     }
 }
