@@ -1301,3 +1301,99 @@ struct IterableFactoryNominalCollisionTests {
         }
     }
 }
+
+@Suite
+struct ListFactoryNominalBinderTests {
+    @Test(arguments: [false, true])
+    func factoryBinderDoesNotOwnTheListInterface(imported: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let name = interner.intern("List")
+        let path = pkg + [name]
+        let binderName = interner.intern("E")
+        let binderPath = path + [binderName]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.synthetic, .importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let factoryType = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let factorySignature = FunctionSignature(
+            parameterTypes: [factoryType], returnType: factoryType, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let iterable = phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg
+        )
+        let collection = phase.registerSyntheticCollectionStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, iterableInterfaceSymbol: iterable
+        )
+        let nominal = phase.registerSyntheticListStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, collectionInterfaceSymbol: collection
+        )
+        let binder = try #require(types.nominalTypeParameterSymbols(for: nominal).first)
+        #expect(symbols.symbol(nominal)?.kind == .interface)
+        #expect(nominal != factory && binder != factoryBinder)
+        #expect(types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(types.nominalOwner(ofTypeParameter: factoryBinder) != nominal)
+        #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+        #expect(symbols.functionSignature(for: factory) == factorySignature)
+        #expect(types.nominalTypeParameterVariances(for: nominal) == [.out])
+        #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+        let get = try #require(symbols.lookup(fqName: path + [interner.intern("get")]))
+        let signature = try #require(symbols.functionSignature(for: get))
+        #expect(symbols.parentSymbol(for: get) == nominal)
+        #expect(signature.typeParameterSymbols == [binder])
+        #expect(signature.classTypeParameterCount == 1)
+        #expect(signature.parameterTypes == [types.intType])
+        #expect(symbols.externalLinkName(for: get) == "__kk_list_get")
+    }
+
+    @Test
+    func ordinaryFactoryAndBareListKeepDistinctBinders() throws {
+        let ctx = try kirContext(from: [
+            """
+            package kotlin.collections
+            public fun <E> List(value: E): E = value
+            """,
+            """
+            import kotlin.collections.List
+            fun echo(): Int = List(17)
+            fun direct(values: List<Int>) { values.get(0) }
+            fun List<Int>.implicitGet(): Int = get(0)
+            fun collection(values: List<Int>): Collection<Int> = values
+            """
+        ], bundledStdlibFiles: [])
+        let sema = try #require(ctx.sema)
+        let path = ["kotlin", "collections", "List"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: path))
+        #expect(sema.symbols.symbol(nominal)?.kind == .interface)
+        let factory = try #require(sema.symbols.lookupAll(fqName: path).first {
+            sema.symbols.symbol($0)?.kind == .function && sema.symbols.symbol($0)?.declSite != nil
+        })
+        let binder = try #require(sema.types.nominalTypeParameterSymbols(for: nominal).first)
+        let factoryBinder = try #require(sema.symbols.functionSignature(for: factory)?.typeParameterSymbols.first)
+        #expect(binder != factoryBinder)
+        #expect(sema.types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [.out])
+        let get = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("get")]))
+        #expect(sema.symbols.parentSymbol(for: get) == nominal)
+        #expect(sema.symbols.functionSignature(for: get)?.typeParameterSymbols == [binder])
+        #expect(sema.symbols.externalLinkName(for: get) == "__kk_list_get")
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == factory })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == get })
+    }
+}

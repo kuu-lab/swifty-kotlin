@@ -1025,6 +1025,27 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
+    /// Use the ordinary interface-header owner namespace on a binder
+    /// collision, while preserving the historical bare spelling otherwise.
+    /// Call only when the interface has no registered nominal binder.
+    func defineSyntheticInterfaceTypeParameter(
+        named name: String,
+        owner: SymbolID,
+        ownerFQName: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> SymbolID {
+        let parameterName = interner.intern(name)
+        let legacyFQName = ownerFQName + [parameterName]
+        let fqName = symbols.lookupAll(fqName: legacyFQName).isEmpty
+            ? legacyFQName
+            : ownerFQName + [interner.intern("$iface\(owner.rawValue)"), parameterName]
+        return symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: fqName,
+            declSite: nil, visibility: .private, flags: []
+        )
+    }
+
     func ensureSyntheticTypeParameterSymbol(
         named name: String,
         in ownerFQName: [InternedString],

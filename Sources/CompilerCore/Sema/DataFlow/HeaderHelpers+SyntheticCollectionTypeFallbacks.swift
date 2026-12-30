@@ -696,17 +696,9 @@ extension DataFlowSemaPhase {
         if let existing = types.nominalTypeParameterSymbols(for: iterableInterfaceSymbol).first {
             typeParamSymbol = existing
         } else {
-            let name = interner.intern("E")
-            let legacyFQName = iterableFQName + [name]
-            // A legacy factory may already own Iterable.E. Preserve the
-            // bare spelling otherwise; use the ordinary interface-header
-            // owner namespace for an actual collision.
-            let fqName = symbols.lookupAll(fqName: legacyFQName).isEmpty
-                ? legacyFQName
-                : iterableFQName + [interner.intern("$iface\(iterableInterfaceSymbol.rawValue)"), name]
-            typeParamSymbol = symbols.define(
-                kind: .typeParameter, name: name, fqName: fqName,
-                declSite: nil, visibility: .private, flags: []
+            typeParamSymbol = defineSyntheticInterfaceTypeParameter(
+                named: "E", owner: iterableInterfaceSymbol, ownerFQName: iterableFQName,
+                symbols: symbols, interner: interner
             )
         }
         if !symbols.isSourceBackedSymbol(iterableInterfaceSymbol) {
@@ -1001,21 +993,9 @@ extension DataFlowSemaPhase {
         if let existing = types.nominalTypeParameterSymbols(for: sequenceSymbol).first {
             seqTypeParamSymbol = existing
         } else if !symbols.isSourceBackedSymbol(sequenceSymbol) {
-            let seqTypeParamName = interner.intern("T")
-            let legacyFQName = sequenceFQName + [seqTypeParamName]
-            // Preserve the source-free binder's original spelling unless it
-            // collides. Use the ordinary interface-header owner namespace in
-            // that case, since define() interns same-kind parameters by FQName.
-            let parameterFQName = symbols.lookupAll(fqName: legacyFQName).isEmpty
-                ? legacyFQName
-                : sequenceFQName + [interner.intern("$iface\(sequenceSymbol.rawValue)"), seqTypeParamName]
-            let parameter = symbols.define(
-                kind: .typeParameter,
-                name: seqTypeParamName,
-                fqName: parameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
+            let parameter = defineSyntheticInterfaceTypeParameter(
+                named: "T", owner: sequenceSymbol, ownerFQName: sequenceFQName,
+                symbols: symbols, interner: interner
             )
             types.setNominalTypeParameterSymbols([parameter], for: sequenceSymbol)
             types.setNominalTypeParameterVariances([.out], for: sequenceSymbol)
