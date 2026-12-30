@@ -203,6 +203,12 @@ func makeContextFromSource(
     return ctx
 }
 
+func semaDiagnosticsFromVirtualSource(_ source: String) throws -> [Diagnostic] {
+    let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+    try runSema(ctx)
+    return ctx.diagnostics.diagnostics
+}
+
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
