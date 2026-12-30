@@ -657,20 +657,23 @@ struct JVMClassReader {
                 }
             }
         }
-        let isMetroFactory = classAttributes.annotations.contains { $0.descriptor == JVMMetro.factory }
-        let functionTypeMemberNames = Set(methods.lazy.filter(Self.hasFunctionTypeDescriptor).map(\.name))
-        let defaultMethodNames = Set(defaultArgumentMethods.map { String($0.name.dropLast("$default".count)) })
-        let typedFlowMemberNames = Set(methods.lazy.filter {
-            !$0.isStatic && $0.genericSignature?.contains(")Lkotlinx/coroutines/flow/Flow<") == true
-        }.map(\.name))
-        let composableMemberNames = Set(methods.lazy.filter {
-            !$0.isStatic && ComposePlugin.hasJVMComposableAnnotation($0.annotations)
-        }.map(\.name))
-        if let metadata = classAttributes.kotlinMetadata,
-           (metadata.isFileFacade == true || isMetroFactory || hasValueAdapters || !metroAccessors.isEmpty
-               || methods.contains(where: { Self.hasFunctionTypeDescriptor($0) || !$0.isStatic && (!$0.parameters.isEmpty || $0.isFinal) })),
-           let table = functionTable ?? (try? metadata.functionTable(byteLimit: bytes.count)),
-           let functions = try? metadata.functions(in: table, isValueClass: hasValueAdapters, hasReadOnlyListSupertype: hasReadOnlyListSupertype, functionTypeMemberNames: functionTypeMemberNames.union(typedFlowMemberNames), metroFactory: isMetroFactory, defaultMethodNames: defaultMethodNames, composableMemberNames: composableMemberNames, ownerIsInterface: flags & 0x0200 != 0, ownerIsSAM: flags & 0x0200 != 0 && methods.filter { $0.isAbstract && !$0.isStatic }.count == 1) {
+        func attachKotlinFunctions() {
+            guard let metadata = classAttributes.kotlinMetadata else { return }
+            let isMetroFactory = classAttributes.annotations.contains { $0.descriptor == JVMMetro.factory }
+            guard (metadata.isFileFacade == true || isMetroFactory || hasValueAdapters || !metroAccessors.isEmpty
+                   || methods.contains(where: { Self.hasFunctionTypeDescriptor($0) || !$0.isStatic && (!$0.parameters.isEmpty || $0.isFinal) })),
+                  let table = functionTable ?? (try? metadata.functionTable(byteLimit: bytes.count))
+            else { return }
+            let functionTypeMemberNames = Set(methods.lazy.filter(Self.hasFunctionTypeDescriptor).map(\.name))
+            let defaultMethodNames = Set(defaultArgumentMethods.map { String($0.name.dropLast("$default".count)) })
+            let typedFlowMemberNames = Set(methods.lazy.filter {
+                !$0.isStatic && $0.genericSignature?.contains(")Lkotlinx/coroutines/flow/Flow<") == true
+            }.map(\.name))
+            let composableMemberNames = Set(methods.lazy.filter {
+                !$0.isStatic && ComposePlugin.hasJVMComposableAnnotation($0.annotations)
+            }.map(\.name))
+            guard let functions = try? metadata.functions(in: table, isValueClass: hasValueAdapters, hasReadOnlyListSupertype: hasReadOnlyListSupertype, functionTypeMemberNames: functionTypeMemberNames.union(typedFlowMemberNames), metroFactory: isMetroFactory, defaultMethodNames: defaultMethodNames, composableMemberNames: composableMemberNames, ownerIsInterface: flags & 0x0200 != 0, ownerIsSAM: flags & 0x0200 != 0 && methods.filter { $0.isAbstract && !$0.isStatic }.count == 1)
+            else { return }
             let functionsByPhysicalName = Dictionary(grouping: functions.indices) {
                 functions[$0].jvmName ?? functions[$0].name
             }
@@ -715,6 +718,7 @@ struct JVMClassReader {
                 metroAccessors[index].kotlinFunction = functionIndex.map { functions[$0] }
             }
         }
+        attachKotlinFunctions()
         func parameterKey(_ method: JVMForeignMethod) -> String {
             method.name + method.descriptor.prefix(through: method.descriptor.firstIndex(of: ")")!)
         }
