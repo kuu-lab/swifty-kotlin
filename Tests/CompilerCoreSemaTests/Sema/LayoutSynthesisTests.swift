@@ -194,16 +194,19 @@ struct LayoutSynthesisInheritanceLimitTests {
                     moduleName: "EvilDeepApp",
                     emit: .kirDump,
                     searchPaths: [libDirPath],
-                    includeStdlib: true
+                    includeStdlib: false
                 )
                 try runSema(ctx)
                 // Compact nominal layouts are validated on demand, not during
                 // the initial import of unused metadata. Exercise the actual
                 // lookup/layout entry point before checking the depth guard.
                 let sema = try #require(ctx.sema)
-                if let root = ctx.symbol("evil.N0") {
-                    _ = sema.symbols.nominalLayout(for: root)
-                }
+                #expect(ctx.stdlibSemaSnapshot == nil)
+                let files = ctx.sourceManager.fileIDs()
+                #expect(files.count == 1)
+                #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
+                let root = try #require(ctx.symbol("evil.N0"))
+                _ = sema.symbols.nominalLayout(for: root)
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-DEPTH", in: ctx)
             }
         }
@@ -225,13 +228,16 @@ struct LayoutSynthesisInheritanceLimitTests {
                     moduleName: "EvilCycleApp",
                     emit: .kirDump,
                     searchPaths: [libDirPath],
-                    includeStdlib: true
+                    includeStdlib: false
                 )
                 try runSema(ctx)
                 let sema = try #require(ctx.sema)
-                if let root = ctx.symbol("evil.A") {
-                    _ = sema.symbols.nominalLayout(for: root)
-                }
+                #expect(ctx.stdlibSemaSnapshot == nil)
+                let files = ctx.sourceManager.fileIDs()
+                #expect(files.count == 1)
+                #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
+                let root = try #require(ctx.symbol("evil.A"))
+                _ = sema.symbols.nominalLayout(for: root)
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-CYCLE", in: ctx)
             }
         }
