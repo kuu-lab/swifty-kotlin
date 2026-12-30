@@ -223,6 +223,21 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
     interner: StringInterner,
     instructions: inout Instructions
 ) where Instructions.Element == KIRInstruction {
+    var visited: Set<SymbolID> = []
+    appendTypeAncestryRegistrations(
+        rootSymbol: rootSymbol, visited: &visited, sema: sema, arena: arena,
+        interner: interner, instructions: &instructions
+    )
+}
+
+func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
+    rootSymbol: SymbolID,
+    visited: inout Set<SymbolID>,
+    sema: SemaModule,
+    arena: KIRArena,
+    interner: StringInterner,
+    instructions: inout Instructions
+) where Instructions.Element == KIRInstruction {
     let intType = sema.types.intType
 
     func emitTypeIDConst(_ symbol: SymbolID) -> KIRExprID {
@@ -233,7 +248,6 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
     }
 
     var stack: [SymbolID] = [rootSymbol]
-    var visited: Set<SymbolID> = []
     while let node = stack.popLast() {
         guard visited.insert(node).inserted else { continue }
         let directSupers = sema.symbols.directSupertypes(for: node)

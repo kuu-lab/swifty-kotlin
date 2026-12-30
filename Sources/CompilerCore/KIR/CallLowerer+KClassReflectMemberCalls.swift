@@ -410,18 +410,22 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout [KIRInstruction]
+        instructions: inout [KIRInstruction],
+        memo: ReflectionRegistrationMemo? = nil
     ) {
-        if let classType = resolveClassType(classRefTargetType, sema: sema) {
-            appendTypeAncestryRegistrations(
-                rootSymbol: classType.classSymbol,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
-        var visitedClassSymbols: Set<SymbolID> = []
+        let memo = memo ?? ReflectionRegistrationMemo()
+        guard let classType = resolveClassType(classRefTargetType, sema: sema) else { return }
+        appendTypeAncestryRegistrations(
+            rootSymbol: classType.classSymbol,
+            visited: &memo.typeEdgeNodes,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
+        guard !memo.registeredClasses.contains(classType.classSymbol) else { return }
+        var visitedClassSymbols = memo.registeredClasses
+        defer { memo.registeredClasses = visitedClassSymbols }
         emitClassLiteralMetadataRegistrationImpl(
             classRefTargetType: classRefTargetType,
             typeTokenExpr: typeTokenExpr,
@@ -544,7 +548,9 @@ extension CallLowerer {
         }
 
         for childID in sema.symbols.declaredChildren(of: owner.id) {
-            guard let child = sema.symbols.symbol(childID) else { continue }
+            guard let child = sema.symbols.symbol(childID),
+                  !EnumPropertyHelperNames.isGeneratedHelper(child, sema: sema, interner: interner)
+            else { continue }
             switch child.kind {
             case .function:
                 guard let signature = sema.symbols.functionSignature(for: childID) else { continue }
@@ -792,7 +798,8 @@ extension CallLowerer {
         }
         if enclosingMember == nil, isLocalOrAnonymous {
             enclosingMember = lexicallyContainingSymbol(matching: {
-                $0.kind == .function || $0.kind == .constructor
+                ($0.kind == .function || $0.kind == .constructor)
+                    && !EnumPropertyHelperNames.isGeneratedHelper($0, sema: sema, interner: interner)
             })
         }
 

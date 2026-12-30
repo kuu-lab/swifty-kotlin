@@ -3,6 +3,66 @@ enum EnumPropertyHelperNames {
     static let setterPrefix = "$enumPropertySetter$"
     static let ensureInitName = "$enumEnsureInit$"
 
+    private static func helperName(_ text: String) -> Bool {
+        (text.hasPrefix(getterPrefix) && text.count > getterPrefix.count)
+            || (text.hasPrefix(setterPrefix) && text.count > setterPrefix.count)
+            || text == ensureInitName
+    }
+
+    static func isGeneratedSourceHelper(
+        _ symbol: SemanticSymbol, symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        // These are the flags and owner installed by defineEnumHelperSymbol.
+        // Backtick-escaped Kotlin member names may use the same spelling.
+        guard symbol.kind == .function,
+              symbol.flags.contains([.synthetic, .static]),
+              !symbol.flags.contains(.importedLibrary),
+              let owner = symbols.parentSymbolIfKnown(for: symbol.id),
+              symbols.symbol(owner)?.kind == .enumClass
+        else { return false }
+        return helperName(interner.resolve(symbol.name))
+    }
+
+    static func isGeneratedHelper(
+        _ symbol: SemanticSymbol, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        let symbols = sema.symbols
+        guard symbol.flags.contains(.importedLibrary) else {
+            return isGeneratedSourceHelper(symbol, symbols: symbols, interner: interner)
+        }
+        guard symbol.kind == .function,
+              let owner = symbols.parentSymbolIfKnown(for: symbol.id),
+              symbols.symbol(owner)?.kind == .enumClass
+        else { return false }
+        let name = interner.resolve(symbol.name)
+        guard helperName(name),
+              // A legacy record without producer evidence must retain its
+              // previous reflection behavior, not be guessed from spelling.
+              symbols.importedKotlinCallableBodyOrigin(for: symbol.id) == .noSourceBody,
+              let signature = symbols.functionSignature(for: symbol.id),
+              signature.receiverType == nil,
+              signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              signature.typeParameterSymbols.isEmpty,
+              !signature.isSuspend
+        else { return false }
+        let parameterNames = signature.valueParameterSymbols.compactMap {
+            symbols.symbol($0).map { interner.resolve($0.name) }
+        }
+        if name == ensureInitName {
+            return signature.parameterTypes.isEmpty && signature.returnType == sema.types.unitType
+        }
+        if name.hasPrefix(getterPrefix) {
+            guard signature.parameterTypes.count == 1, parameterNames == ["$receiver"],
+                  case let .classType(receiver) = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return receiver.classSymbol == owner && receiver.nullability == .nonNull && receiver.args.isEmpty
+        }
+        return signature.parameterTypes.count == 2 && parameterNames == ["$receiver", "$value"]
+            && signature.parameterTypes[0] == sema.types.anyType
+            && signature.returnType == sema.types.unitType
+    }
+
     /// owner symbol rawValue is not stable across .kklib boundaries, so
     /// `EnumNameAccessLoweringPass` rewrites it to the ID-free helper.
     static func placeholder(

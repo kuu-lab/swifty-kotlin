@@ -1037,6 +1037,7 @@ public final class CodegenPhase: CompilerPhase {
             callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
                 ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
             ) : [:],
+            includeGeneratedEnumHelperBodyOrigins: !ctx.options.stdlibOnly,
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,
             includeSynthetic: false,

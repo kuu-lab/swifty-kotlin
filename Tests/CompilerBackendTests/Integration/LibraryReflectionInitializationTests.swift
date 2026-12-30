@@ -1,9 +1,93 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
 @Suite
 struct LibraryReflectionInitializationTests {
+    @Test
+    func importedEnumHelpersUseProducerEvidenceWithoutHidingAuthoredNames() throws {
+        let authoredNames = ["$enumConstructorProperty$ordinary", "$enumPropertySetter$ordinary", "$enumEnsureInit$ordinary"]
+        let helperNames = ["$enumConstructorProperty$value", "$enumPropertySetter$value", "$enumEnsureInit$"]
+        let producer = """
+        package sample
+        enum class Color(var value: Int) {
+            RED(1);
+            fun `$enumConstructorProperty$ordinary`(): Int = 7
+            fun `$enumPropertySetter$ordinary`(): Int = 8
+            fun `$enumEnsureInit$ordinary`(): Int = 9
+        }
+        fun colorMetadata(): Any = Color::class
+        """
+        let consumer = """
+        import sample.Color
+        fun members(value: Color): Int = value.`$enumConstructorProperty$ordinary`() + value.`$enumPropertySetter$ordinary`() + value.`$enumEnsureInit$ordinary`() + value.value
+        fun metadata(): Any = Color::class
+        """
+        try withCompiledLibrary(
+            source: producer, moduleName: "EnumHelperProvider",
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        ) { library in
+            let artifact = URL(fileURLWithPath: library, isDirectory: true)
+            let metadataURL = artifact.appendingPathComponent("metadata.bin")
+            let decoder = MetadataDecoder()
+            let encoder = MetadataEncoder()
+            let records = decoder.decode(try Data(contentsOf: metadataURL))
+            for name in helperNames + authoredNames {
+                let record = try #require(records.first { $0.fqName == "sample.Color." + name })
+                #expect(record.callableBodyOrigin == (helperNames.contains(name) ? .noSourceBody : .unknown))
+            }
+
+            // A real current-format artifact without the newly written
+            // producer evidence represents the previous writer's behavior.
+            // Keep its genuine object and all other metadata records.
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let legacy = directory.appendingPathComponent("EnumHelperProvider.kklib")
+            try FileManager.default.copyItem(at: artifact, to: legacy)
+            let text = encoder.serialize(records)
+            let marker = " callableBodyOrigin=noSourceBody"
+            #expect(text.components(separatedBy: marker).count - 1 == helperNames.count)
+            let unmarked = decoder.decode(text.replacingOccurrences(of: marker, with: ""))
+            #expect(unmarked.count == records.count)
+            try encoder.serializeCompactIndexed(unmarked)
+                .write(to: legacy.appendingPathComponent("metadata.bin"), options: .atomic)
+
+            for (provider, hasProducerEvidence) in [(library, true), (legacy.path, false)] {
+                try withTemporaryFile(contents: consumer) { path in
+                    let ctx = makeCompilationContext(
+                        inputs: [path], moduleName: "EnumHelperConsumer", emit: .kirDump,
+                        searchPaths: [provider], includeStdlib: false, allowDefaultStdlibLibrary: false
+                    )
+                    try runToLowering(ctx)
+                    #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                    let sema = try #require(ctx.sema)
+                    let module = try #require(ctx.kir)
+                    let owner = try #require(sema.symbols.lookup(fqName: ["sample", "Color"].map(ctx.interner.intern)))
+                    let type = sema.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+                    let token = RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: ctx.interner)
+                    var registered: Set<String> = []
+                    for case let .function(function) in module.arena.declarations {
+                        for case let .call(_, callee, args, _, _, _, _, _) in function.body
+                        where ctx.interner.resolve(callee) == "__kk_java_class_register_declared_method" && args.count >= 2 {
+                            guard case let .intLiteral(actual) = module.arena.expr(args[0]), actual == token,
+                                  case let .stringLiteral(name) = module.arena.expr(args[1])
+                            else { continue }
+                            registered.insert(ctx.interner.resolve(name))
+                        }
+                    }
+                    #expect(Set(authoredNames).isSubset(of: registered))
+                    #expect(registered.contains("getValue"))
+                    if hasProducerEvidence {
+                        #expect(Set(helperNames).isDisjoint(with: registered))
+                    } else {
+                        #expect(Set(helperNames).isSubset(of: registered))
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     func libraryNominalTypesRegisterReflectionMembers() throws {
         let directory = try makeBackendTestTemporaryDirectory()
