@@ -122,6 +122,24 @@ struct RuntimeCheckedSequenceMaterializationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func plainMaterializationStillHonorsOutstandingException(typedValues: Bool) {
+        let step: SequenceStepKind = typedValues
+            ? .valueSource(values: [.init(raw: 17), .init(raw: 19)])
+            : .source(elements: [17, 19])
+        let sequence = RuntimeSequenceBox(steps: [step])
+        var thrown = 0
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [17, 19])
+        #expect(thrown == 0)
+        let failure = kk_illegal_state_exception_new()
+        let root = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(root) {} }
+        thrown = failure
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [])
+        #expect(thrown == failure)
+        #expect(evaluateSequence(sequence, outThrown: nil) == [17, 19])
+    }
+
     @Test
     func compatibilityTerminalsPreserveNormalPairsAndCopiedValues() {
         let pair = kk_pair_new(7, 9)
