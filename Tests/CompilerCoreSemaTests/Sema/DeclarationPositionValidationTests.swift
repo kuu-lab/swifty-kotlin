@@ -2141,13 +2141,13 @@ struct DeclarationPositionValidationTests {
     @Test func bodilessMemberFunctionReportsMustBeAbstract() throws {
         // kotlinc phrases a bodiless member as 'without a body must be
         // abstract'; a top-level function 'must have a body'.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { fun f() }
             object O { fun g() }
             class Outer { companion object { fun h() } }
             sealed class S { fun s() }
             fun tf()
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
         #expect(diags.count == 5, "diagnostics: \(diags.map(\.message))")
         #expect(diags.prefix(4).allSatisfy {
@@ -2159,12 +2159,12 @@ struct DeclarationPositionValidationTests {
     @Test func bodilessFunctionDiagnosticsAnchorAtFunKeyword() throws {
         // kotlinc underlines the `fun` keyword for bodiless diagnostics, not
         // the declaration head (leading modifiers).
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             private fun t1()
             abstract class C {
                 private fun m1()
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let positions = ctx.diagnostics.diagnostics
             .filter { $0.code == "KSWIFTK-SEMA-0009" }
             .compactMap { $0.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start) } }
@@ -2175,11 +2175,11 @@ struct DeclarationPositionValidationTests {
     @Test func bodilessLocalFunctionInsideMemberAlsoReportsMustBeAbstract() throws {
         // kotlinc emits both 'without a body must be abstract' and 'must have
         // a body' for a local function lexically inside a class member.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 fun outer() { fun inner() }
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0009", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
@@ -2188,9 +2188,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func bodilessLocalFunctionInTopLevelReportsOnlyBody() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun outer() { fun inner() }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertNoDiagnostic("KSWIFTK-SEMA-0009", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
     }
@@ -2212,11 +2212,11 @@ struct DeclarationPositionValidationTests {
 
     @Test func expectLocalFunctionStillReportsMustBeAbstract() throws {
         // `expect` exempts 'must have a body' but not 'must be abstract'.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 fun outer() { expect fun e() }
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertNoDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0009")
         #expect(diags.count == 1, "diagnostics: \(diags.map(\.message))")
@@ -2226,13 +2226,13 @@ struct DeclarationPositionValidationTests {
     @Test func abstractLocalFunctionInNonAbstractClassIsRejected() throws {
         // kotlinc applies 'abstract member requires abstract owner' to local
         // `abstract fun` too, keyed on the enclosing class's abstractness.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { fun m() { abstract fun c() } }
             object O { fun m() { abstract fun o() } }
             open class OC { fun m() { abstract fun oc() } }
             class Outer { class Inner { fun m() { abstract fun i() } } }
             fun tf() { class LC { fun m() { abstract fun lc() } } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-MODIFIER-CONFLICT")
         #expect(diags.count == 5, "diagnostics: \(diags.map(\.message))")
         #expect(diags.map(\.message).sorted() == [
@@ -2247,10 +2247,10 @@ struct DeclarationPositionValidationTests {
     @Test func externalLocalFunctionIsAcceptedLikeKotlinc() throws {
         // kotlinc accepts `external` on local functions with no diagnostic
         // at all (unlike other modifiers it never reaches not-applicable).
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun outer() { external fun a(): Int }
             class C { fun m() { external fun b(): Int } }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0009", in: ctx)
@@ -2272,11 +2272,11 @@ struct DeclarationPositionValidationTests {
     @Test func bodiedExternalLocalFunctionIsRejected() throws {
         // kotlinc reports 'external declaration cannot have a body' on any
         // external function that carries one — local or not, class or not.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun outer() { external fun a() { } }
             class C { fun m() { external fun b() { } } }
             fun outer2() { external fun c(): Int }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-EXTERNAL")
         #expect(diags.count == 2, "diagnostics: \(diags.map(\.message))")
         #expect(diags.allSatisfy {
@@ -2288,12 +2288,12 @@ struct DeclarationPositionValidationTests {
         // kotlinc reports 'with a body cannot be abstract' on a local
         // `abstract fun` whenever a class encloses it — regardless of the
         // owner's abstractness — but never inside a top-level function.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { fun m() { abstract fun c() { } } }
             abstract class A { fun m() { abstract fun a() { } } }
             interface I { fun m() { abstract fun i() { } } }
             fun tf() { abstract fun t() { } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(diags.count == 3, "diagnostics: \(diags.map(\.message))")
         #expect(diags.map(\.message).sorted() == [
