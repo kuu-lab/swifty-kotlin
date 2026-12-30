@@ -244,8 +244,8 @@ extension CallTypeChecker {
                 return nil
             }.first ?? callImplicitReceiverType
             if ctx.builderInference?.isFinalized == false,
-               resolvedCandidates.count == 1,
-               let candidate = resolvedCandidates.first, let calleeName {
+               let calleeName,
+               resolvedCandidates.allSatisfy({ sema.symbols.functionSignature(for: $0)?.receiverType != nil }) {
                 // Dispatch and extension receivers may come from different
                 // tower entries, e.g. an object in a nested scope lambda and
                 // an outer builder receiver.
@@ -254,14 +254,16 @@ extension CallTypeChecker {
                     + ctx.implicitReceiverMemberLookupEntries().map(\.type)
                 var seen: Set<TypeID> = []
                 for receiver in receivers where !hidden.contains(receiver) && seen.insert(receiver).inserted {
-                    guard callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: receiver, ctx: ctx),
-                          !isUnsafeNullableImplicitReceiverCall(
-                              candidate, supplyingReceiverType: receiver, argCount: args.count,
-                              sema: sema, interner: interner
-                          )
-                    else { continue }
+                    let receiverCandidates = resolvedCandidates.filter { candidate in
+                        callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: receiver, ctx: ctx)
+                            && !isUnsafeNullableImplicitReceiverCall(
+                                candidate, supplyingReceiverType: receiver, argCount: args.count,
+                                sema: sema, interner: interner
+                            )
+                    }
+                    guard !receiverCandidates.isEmpty else { continue }
                     if let result = inferPostponedImplicitReceiverExtension(
-                        id, candidate: candidate, implicitReceiver: receiver,
+                        id, candidates: receiverCandidates, implicitReceiver: receiver,
                         args: args, argumentTypes: argTypes, range: range, calleeName: calleeName,
                         explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, ctx: ctx
                     ) {
@@ -685,10 +687,10 @@ extension CallTypeChecker {
                     }
                 }
             }
-            if resolved.diagnostic == nil,
-               let chosen = resolved.chosenCallee,
-               let expectedTypes = candidateSpecificNestedCallTypes?.expectedTypesByCandidate[chosen]
-            {
+            if resolved.diagnostic == nil, resolved.chosenCallee != nil {
+                let expectedTypes = selectedNestedCallExpectedTypes(
+                    candidateSpecificNestedCallTypes, resolved: resolved, args: args, ctx: ctx
+                )
                 for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                     var probeContext = ctx
                     if case .callableRef = ast.arena.expr(args[index].expr) {
@@ -849,6 +851,13 @@ extension CallTypeChecker {
                 sema.diagnostics.emit(violation)
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
+            }
+            if let calleeName,
+               implicitNominalCallUsesHiddenDslReceiver(
+                   chosen, suppliedReceiver: resolvedImplicitReceiverType ?? callImplicitReceiverType, ctx: ctx
+               )
+            {
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             if sema.symbols.externalLinkName(for: chosen) == "__kk_deep_recursive_function_new" {
                 for argument in args {

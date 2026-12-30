@@ -66,3 +66,86 @@ public struct JVMMethodParameter {
         self.access = access
     }
 }
+
+public struct JVMForeignMethod: Sendable {
+    public let owner: String
+    public let name: String
+    public let descriptor: String
+    public let parameters: [JVMValueType]
+    public let result: JVMValueType
+    public let isStatic: Bool
+    public let isInterface: Bool
+    public let isAbstract: Bool
+    public var isFinal: Bool = false
+    public var isSpecial: Bool = false
+    public var takesReceiverAsArgument = false
+    package var isAccessorlessField = false
+    public var isVarargs = false
+    public var isSuspend = false
+    public var isProtected = false
+    package var isPackagePrivate = false
+    package var isSynthetic = false
+    /// Physical classfile authority for subclass constructor delegation; never inferred from source projection.
+    package var isSubclassAccessibleConstructor = false
+    public var annotations: [JVMAnnotation] = []
+    public var annotationDefault: JVMAnnotationValue? = nil
+    package var parameterAnnotations: [[JVMAnnotation]] = []
+    package var kotlinSuspendFunction: JVMKotlinSuspendFunction?
+    package var genericResultParameter: (name: String, classParameterIndices: Set<Int>)?
+    package var genericSignature: String?
+    package var kotlinOwnerResultParameter: String?
+    package var kotlinConstructorParameterNames: [String]?
+    package var kotlinConstructorParameterSourceTypes: [String]?
+    package var kotlinCollisionSourceName: String?
+    package var kotlinFunction: JVMKotlinFunction?
+    /// Set when the classfile body calls `reifiedOperationMarker`: it cannot run
+    /// directly and needs a per-call-site clone with the markers resolved.
+    public var reifiedBody: JVMReifiedBody?
+    public var isConstructor: Bool { name == "<init>" }
+
+    package init(
+        owner: String, name: String, descriptor: String, parameters: [JVMValueType], result: JVMValueType,
+        isStatic: Bool, isInterface: Bool, isAbstract: Bool, isFinal: Bool = false, isSpecial: Bool = false,
+        takesReceiverAsArgument: Bool = false, isAccessorlessField: Bool = false, isVarargs: Bool = false,
+        isSuspend: Bool = false, isProtected: Bool = false, isPackagePrivate: Bool = false,
+        isSynthetic: Bool = false, isSubclassAccessibleConstructor: Bool = false,
+        annotations: [JVMAnnotation] = [], annotationDefault: JVMAnnotationValue? = nil,
+        parameterAnnotations: [[JVMAnnotation]] = [], kotlinSuspendFunction: JVMKotlinSuspendFunction? = nil,
+        genericResultParameter: (name: String, classParameterIndices: Set<Int>)? = nil,
+        genericSignature: String? = nil, kotlinOwnerResultParameter: String? = nil,
+        kotlinConstructorParameterNames: [String]? = nil, kotlinConstructorParameterSourceTypes: [String]? = nil,
+        kotlinCollisionSourceName: String? = nil, kotlinFunction: JVMKotlinFunction? = nil,
+        reifiedBody: JVMReifiedBody? = nil
+    ) {
+        self.owner = owner
+        self.name = name
+        self.descriptor = descriptor
+        self.parameters = parameters
+        self.result = result
+        self.isStatic = isStatic
+        self.isInterface = isInterface
+        self.isAbstract = isAbstract
+        self.isFinal = isFinal
+        self.isSpecial = isSpecial
+        self.takesReceiverAsArgument = takesReceiverAsArgument
+        self.isAccessorlessField = isAccessorlessField
+        self.isVarargs = isVarargs
+        self.isSuspend = isSuspend
+        self.isProtected = isProtected
+        self.isPackagePrivate = isPackagePrivate
+        self.isSynthetic = isSynthetic
+        self.isSubclassAccessibleConstructor = isSubclassAccessibleConstructor
+        self.annotations = annotations
+        self.annotationDefault = annotationDefault
+        self.parameterAnnotations = parameterAnnotations
+        self.kotlinSuspendFunction = kotlinSuspendFunction
+        self.genericResultParameter = genericResultParameter
+        self.genericSignature = genericSignature
+        self.kotlinOwnerResultParameter = kotlinOwnerResultParameter
+        self.kotlinConstructorParameterNames = kotlinConstructorParameterNames
+        self.kotlinConstructorParameterSourceTypes = kotlinConstructorParameterSourceTypes
+        self.kotlinCollisionSourceName = kotlinCollisionSourceName
+        self.kotlinFunction = kotlinFunction
+        self.reifiedBody = reifiedBody
+    }
+}

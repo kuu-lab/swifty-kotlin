@@ -133,10 +133,13 @@ final class JVMConstantPool {
 
     func member(_ tag: UInt8, owner: String, name: String, descriptor: String) throws -> UInt16 {
         let ownerIndex = try classInfo(owner)
+        return try pair(tag, ownerIndex, nameAndType(name, descriptor))
+    }
+
+    func nameAndType(_ name: String, _ descriptor: String) throws -> UInt16 {
         let nameIndex = try utf8(name)
         let descriptorIndex = try utf8(descriptor)
-        let nameAndType = try pair(12, nameIndex, descriptorIndex)
-        return try pair(tag, ownerIndex, nameAndType)
+        return try pair(12, nameIndex, descriptorIndex)
     }
 
     func methodType(_ descriptor: String) throws -> UInt16 {
@@ -181,10 +184,7 @@ final class JVMConstantPool {
             bootstrapMethods.append(bootstrap)
             bootstrapIndices[bootstrap] = bootstrapIndex
         }
-        let nameIndex = try utf8(name)
-        let descriptorIndex = try utf8(descriptor)
-        let nameAndType = try pair(12, nameIndex, descriptorIndex)
-        return try pair(18, bootstrapIndex, nameAndType)
+        return try pair(18, bootstrapIndex, nameAndType(name, descriptor))
     }
 
     func bootstrapMethodsAttribute() throws -> (nameIndex: UInt16, data: Data)? {

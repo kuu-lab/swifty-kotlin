@@ -63,7 +63,25 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> TypeID? {
         let sema = ctx.sema
-        let expectation = callableReferenceExpectedType(
+        // The generated trailing callable reference is not the source of
+        // an annotated anonymous function's input types. Contextualizing it
+        // from a sibling literal first can erase a rigid caller type parameter.
+        let annotatedAnonymousExpectation: TypeID? =
+            annotatedAnonymousFunctionParameterTypeRefs(args[index].expr, ctx: ctx) == nil ? nil :
+            lambdaLiteralExpectedType(
+                at: index,
+                args: args,
+                callRange: callRange,
+                candidates: expectedCandidates,
+                explicitTypeArgs: explicitTypeArgs,
+                receiverType: receiverType,
+                contextualCallResultType: callResultType,
+                inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                resolver: resolver,
+                sema: sema,
+                ctx: ctx
+            ).type
+        let expectation = annotatedAnonymousExpectation ?? callableReferenceExpectedType(
             at: index,
             argumentLabel: argumentLabel,
             args: args,

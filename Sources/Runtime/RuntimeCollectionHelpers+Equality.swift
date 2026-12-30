@@ -581,7 +581,9 @@ func runtimeObjectHashCodeOverride(_ value: Int, outThrown: UnsafeMutablePointer
     return Int(Int32(truncatingIfNeeded: hashCode(value, outThrown)))
 }
 
-func runtimeAnyObjectEquality(_ lhs: Int, _ rhs: Int) -> Bool? {
+func runtimeAnyObjectEquality(
+    _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Bool? {
     guard let lhsPtr = UnsafeMutableRawPointer(bitPattern: lhs)
     else {
         return nil
@@ -595,7 +597,7 @@ func runtimeAnyObjectEquality(_ lhs: Int, _ rhs: Int) -> Bool? {
         return nil
     }
 
-    if let overridden = runtimeObjectEqualsOverride(lhs, rhs) {
+    if let overridden = runtimeObjectEqualsOverride(lhs, rhs, outThrown: outThrown) {
         return overridden
     }
     if let callableReferenceEquality = runtimeCallableReferenceValuesEqual(lhs, rhs) {
@@ -652,14 +654,30 @@ func runtimeValuesEqual(_ lhs: RuntimeValue, _ rhs: RuntimeValue) -> Bool {
     return runtimeValuesEqual(lhs.legacyRawValue, rhs.legacyRawValue)
 }
 
+private func runtimeStructuralEquality(
+    _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Bool {
+    runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown) ?? runtimeValuesEqual(lhs, rhs)
+}
+
 @_cdecl("kk_structural_eq")
 public func kk_structural_eq(_ lhs: Int, _ rhs: Int) -> Int {
-    (runtimeAnyObjectEquality(lhs, rhs) ?? runtimeValuesEqual(lhs, rhs)) ? 1 : 0
+    runtimeStructuralEquality(lhs, rhs) ? 1 : 0
 }
 
 @_cdecl("kk_structural_ne")
 public func kk_structural_ne(_ lhs: Int, _ rhs: Int) -> Int {
-    (runtimeAnyObjectEquality(lhs, rhs) ?? runtimeValuesEqual(lhs, rhs)) ? 0 : 1
+    runtimeStructuralEquality(lhs, rhs) ? 0 : 1
+}
+
+@_cdecl("__kk_structural_eq_throwing")
+public func __kk_structural_eq_throwing(
+    _ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    outThrown?.pointee = 0
+    let equal = runtimeStructuralEquality(lhs, rhs, outThrown: outThrown)
+    if let outThrown, outThrown.pointee != 0 { return 0 }
+    return equal ? 1 : 0
 }
 
 /// Null-aware equality for `==`/`!=` where at least one operand is a

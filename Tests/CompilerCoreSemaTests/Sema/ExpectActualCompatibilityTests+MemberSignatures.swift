@@ -6,6 +6,39 @@ import Testing
 
 extension ExpectActualCompatibilityTests {
     @Test
+    func leanAbstractMemberFlagsQueryIsLazyAndUsesFullWidth() {
+        for flags in 0..<16 {
+            var trace: [[Int]] = []
+            LeanParser.inheritAbstractActualMemberFlags(
+                expectIsClass: flags & 1 != 0, actualIsClass: flags & 2 != 0,
+                expectIsAbstract: flags & 4 != 0, actualIsAbstract: flags & 8 != 0
+            ) { query, expected, actual in
+                trace.append([Int(query.rawValue), expected, actual])
+                switch query {
+                case .expectCount, .expectHasSignature, .expectDeclaration, .actualDeclaration, .signaturesMatch:
+                    return 1
+                case .actualCount:
+                    return 2
+                case .expectName:
+                    return UInt.max
+                case .actualName:
+                    return actual == 0 ? UInt.max - 1 : UInt.max
+                case .inheritAbstract:
+                    return UInt.max
+                }
+            }
+            if flags == 15 {
+                #expect(trace == [
+                    [0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0],
+                    [5, 0, 0], [5, 0, 1], [6, 0, 1], [7, 0, 1], [8, 0, 1],
+                ])
+            } else {
+                #expect(trace.isEmpty)
+            }
+        }
+    }
+
+    @Test
     func leanAbstractMemberFlagsSelectsBodylessOverload() throws {
         let ctx = makeContextFromSource("""
         package sample
@@ -185,8 +218,9 @@ struct ExpectActualAbstractCompletenessTests {
                 override fun match() = 3
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareExpectActualFixture(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
 
@@ -209,8 +243,9 @@ struct ExpectActualAbstractCompletenessTests {
             """
             actual class RegexToken actual constructor() : Token()
             """,
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: false)
 
+        assertBareExpectActualFixture(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-ABSTRACT")
@@ -228,7 +263,7 @@ struct ExpectActualCovariantOverrideReturnTypeTests {
         // Override validation ran before expect/actual linking, so the
         // return-type covariance check could not bridge the two class
         // symbols and reported a false KSWIFTK-SEMA-OVERRIDE-RETURN.
-        _ = try semaContext(from: [
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect interface Greeter {
@@ -247,8 +282,16 @@ struct ExpectActualCovariantOverrideReturnTypeTests {
               actual override fun greet(): Impl = this
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
+        assertBareExpectActualFixture(ctx)
     }
+}
+
+private func assertBareExpectActualFixture(_ ctx: CompilationContext) {
+    #expect(ctx.stdlibSemaSnapshot == nil)
+    let files = ctx.sourceManager.fileIDs()
+    #expect(files.count == ctx.options.inputs.count)
+    #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
 }
 
 #endif

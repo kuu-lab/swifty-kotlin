@@ -36,7 +36,7 @@ struct TypeConstraintBoundsTests {
             val box = Box<Int?>(null)
             val member: String? = box.echo<String?>(null)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -175,7 +175,7 @@ struct TypeConstraintBoundsTests {
         let ctx = try semaContext(from: """
         \(declaration)
         fun probe() = bounded<Int?>(null)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
         }, "\(ctx.diagnostics.diagnostics)")
