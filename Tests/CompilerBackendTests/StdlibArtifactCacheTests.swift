@@ -414,6 +414,34 @@ struct StdlibArtifactCacheTests {
         ) == URL(fileURLWithPath: minimalV2).standardizedFileURL.path)
     }
 
+    @Test(arguments: StdlibProfile.allCases)
+    func explicitWasmArtifactRejectsLegacyNativeManifestHash(profile: StdlibProfile) throws {
+        let root = makeTemporaryCacheDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        let artifact = try Self.writeFakeArtifact(
+            at: root.appendingPathComponent("wasm").path,
+            target: target,
+            inlineMangledNames: [],
+            profile: profile,
+            manifestOverrides: ["stdlibProfile": profile.rawValue]
+        )
+        let environment = ["KSWIFTK_STDLIB_LIBRARY": artifact]
+        #expect(try StdlibArtifactCache.resolveOrBuild(
+            target: target, profile: profile, environment: environment
+        ) == URL(fileURLWithPath: artifact).standardizedFileURL.path)
+        let manifestURL = URL(fileURLWithPath: artifact).appendingPathComponent("manifest.json")
+        var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        manifest["stdlibManifestHash"] = BundledStdlib.manifestHash(profile: profile)
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        do {
+            _ = try StdlibArtifactCache.resolveOrBuild(target: target, profile: profile, environment: environment)
+            Issue.record("Wasm artifact carrying the former Native hash was accepted")
+        } catch let StdlibArtifactCache.Error.explicitArtifactInvalid(_, reason) {
+            #expect(reason == "manifest stdlibManifestHash does not match bundled sources")
+        }
+    }
+
     @Test
     func oldOrMissingStdlibOwnershipIndexIsRejectedAndCacheRebuilt() throws {
         let target = TargetTriple.hostDefault()
@@ -471,6 +499,39 @@ struct StdlibArtifactCacheTests {
         #expect(try explicitReason(artifact)?.contains("obsolete stdlib artifact") == true)
         #expect(try resolve() == artifact)
         #expect(builds == 5)
+    }
+
+    @Test
+    func obsoleteSourceABIIsRejectedAndCacheRebuilt() throws {
+        let target = TargetTriple.hostDefault()
+        let cache = makeTemporaryCacheDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: cache) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+        let artifact = try resolve()
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+        let manifestURL = URL(fileURLWithPath: artifact + "/manifest.json")
+        for marker in [nil, "array-v2"] as [String?] {
+            var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+            manifest["sourceVarargStorageABI"] = marker
+            try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": artifact]
+                )
+                Issue.record("Obsolete source ABI was accepted")
+            } catch let StdlibArtifactCache.Error.explicitArtifactInvalid(_, reason) {
+                #expect(reason.contains("obsolete source storage ABI"))
+            }
+            #expect(try resolve() == artifact)
+        }
+        #expect(builds == 3)
     }
 
     @Test
@@ -1158,7 +1219,7 @@ struct StdlibArtifactCacheTests {
             "kotlinLanguageVersion": "2.4.20",
             "compilerVersion": CompilerBuildInfo.version,
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
-            "stdlibManifestHash": BundledStdlib.manifestHash(profile: profile),
+            "stdlibManifestHash": BundledStdlib.manifestHash(profile: profile, forWasmTarget: target.isWasm),
             "objects": ["objects/KSwiftKStdlib_0.o"],
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",

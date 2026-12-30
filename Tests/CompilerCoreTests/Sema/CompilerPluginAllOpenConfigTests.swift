@@ -3,7 +3,6 @@
 import Foundation
 import Testing
 @testable import CompilerTestSupport
-import TestStdlibCache
 
 @Suite
 struct CompilerPluginConfigTests {
@@ -86,13 +85,12 @@ struct CompilerPluginAllOpenTests {
 
     @Test
     func testAllOpenAnnotationEnablesSubclassingAndOverrides() throws {
-        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: [source],
             emit: .executable,
             frontendFlags: [pluginFlag],
-            includeStdlib: true,
-            allowDefaultStdlibLibrary: true
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(
@@ -103,19 +101,21 @@ struct CompilerPluginAllOpenTests {
 
     @Test
     func testWithoutPluginFlagClassStaysFinal() throws {
-        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: [source],
             expecting: [.error(atLeast: true)],
             emit: .executable,
-            includeStdlib: true,
-            allowDefaultStdlibLibrary: true
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(
             !errors.isEmpty,
             "without the plugin flag the annotated class must remain final"
         )
+        #expect(errors.contains {
+            $0.code == "KSWIFTK-SEMA-FINAL" && $0.message.contains("com.example.Base")
+        })
     }
 
     @Test

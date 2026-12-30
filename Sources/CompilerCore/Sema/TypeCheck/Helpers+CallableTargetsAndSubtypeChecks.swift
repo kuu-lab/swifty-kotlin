@@ -160,22 +160,18 @@ extension TypeCheckHelpers {
         } else {
             isAnonymous = false
         }
+        var receiver: TypeID?
         if !bindReceiver, let receiverType = unboundReceiverType ?? signature.receiverType {
+            let input = boundReceiver?.receiverType ?? receiverType
             if isAnonymous {
-                return sema.types.make(.functionType(FunctionType(
-                    contextReceivers: signature.contextParameterTypes,
-                    receiver: boundReceiver?.receiverType ?? receiverType,
-                    params: params,
-                    returnType: returnType,
-                    isSuspend: signature.isSuspend,
-                    isCallableReference: false,
-                    nullability: .nonNull
-                )))
+                receiver = input
+            } else {
+                params.insert(input, at: 0)
             }
-            params.insert(boundReceiver?.receiverType ?? receiverType, at: 0)
         }
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: signature.contextParameterTypes,
+            receiver: receiver,
             params: params,
             returnType: returnType,
             isSuspend: signature.isSuspend,
@@ -722,6 +718,10 @@ extension TypeCheckHelpers {
                 guard (0 ... parameterCount).contains(firstIndex) else { return false }
                 return (firstIndex ..< parameterCount).allSatisfy { hasDefaults[$0] || isVararg[$0] }
             }
+            // Both packed and scalar shapes use the already validated expected
+            // function's same input layout.
+            let expectedInputs = expected.contextReceivers
+                + (expected.receiver.map { [$0] } ?? []) + expected.params
             func makeShape(
                 sourceParameterCount: Int,
                 scalarVarargCount: Int? = nil,
@@ -750,35 +750,30 @@ extension TypeCheckHelpers {
                     }
                 }
                 var requiresErasedPrimitiveInputAdapter = false
-                if case let .functionType(expectedFunction) = types.kind(of: expectedFunctionType) {
-                    let expectedInputs = expectedFunction.contextReceivers
-                        + (expectedFunction.receiver.map { [$0] } ?? [])
-                        + expectedFunction.params
-                    for sourceParameterIndex in 0 ..< sourceParameterCount {
-                        let shapeIndex = receiverOffset + sourceParameterIndex
-                        let expectedIndex = expectedFunction.contextReceivers.count
-                            + receiverOffset + sourceParameterIndex
-                        guard params.indices.contains(shapeIndex),
-                              expectedInputs.indices.contains(expectedIndex)
-                        else {
-                            continue
-                        }
-                        let expectedType = expectedInputs[expectedIndex]
-                        let targetKind = types.kind(of: types.makeNonNullable(params[shapeIndex]))
-                        let expectedKind = types.kind(of: types.makeNonNullable(expectedType))
-                        guard case .primitive = expectedKind else { continue }
-                        switch targetKind {
-                        case .any:
-                            params[shapeIndex] = expectedType
-                        case let .typeParam(parameter):
-                            if !signature.typeParameterSymbols.contains(parameter.symbol) {
-                                params[shapeIndex] = expectedType
-                            }
-                        default:
-                            continue
-                        }
-                        requiresErasedPrimitiveInputAdapter = true
+                for sourceParameterIndex in 0 ..< sourceParameterCount {
+                    let shapeIndex = receiverOffset + sourceParameterIndex
+                    let expectedIndex = expected.contextReceivers.count
+                        + receiverOffset + sourceParameterIndex
+                    guard params.indices.contains(shapeIndex),
+                          expectedInputs.indices.contains(expectedIndex)
+                    else {
+                        continue
                     }
+                    let expectedType = expectedInputs[expectedIndex]
+                    let targetKind = types.kind(of: types.makeNonNullable(params[shapeIndex]))
+                    let expectedKind = types.kind(of: types.makeNonNullable(expectedType))
+                    guard case .primitive = expectedKind else { continue }
+                    switch targetKind {
+                    case .any:
+                        params[shapeIndex] = expectedType
+                    case let .typeParam(parameter):
+                        if !signature.typeParameterSymbols.contains(parameter.symbol) {
+                            params[shapeIndex] = expectedType
+                        }
+                    default:
+                        continue
+                    }
+                    requiresErasedPrimitiveInputAdapter = true
                 }
                 let functionType = types.make(.functionType(FunctionType(
                     contextReceivers: contextArgumentTypes.isEmpty ? base.contextReceivers : [],
@@ -818,8 +813,6 @@ extension TypeCheckHelpers {
                   (varargIndex + 1 ..< parameterCount).allSatisfy({ hasDefaults[$0] })
             else { return shapes }
 
-            let expectedInputs = expected.contextReceivers
-                + (expected.receiver.map { [$0] } ?? []) + expected.params
             let expectedVarargIndex = expected.contextReceivers.count
                 + receiverOffset + varargIndex
             let arrayShapedVarargContext: Bool = if let interner,
@@ -870,7 +863,7 @@ extension TypeCheckHelpers {
                     typeVariables: typeVars,
                     sema: sema
                 )
-            } ?? expectedFunctionType
+            }
             guard !typeVars.isEmpty else {
                 guard callableReferenceTypeMatches(
                     inferredType,
@@ -914,9 +907,9 @@ extension TypeCheckHelpers {
                         typeSystem: types, blameRange: nil
                     )
                 }
-            } else if let expectedFunctionType {
+            } else if let matchingExpectedFunctionType {
                 constraints = resolver.decomposeSubtypeConstraint(
-                    subtype: inferredType, supertype: matchingExpectedFunctionType ?? expectedFunctionType,
+                    subtype: inferredType, supertype: matchingExpectedFunctionType,
                     typeVarBySymbol: typeVars, typeSystem: types, blameRange: nil
                 )
             } else if let expectedCallableReferenceReturnType,

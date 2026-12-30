@@ -3,18 +3,17 @@ import Foundation
 /// Inputs of a `--emit dex|apk` build beyond the Kotlin sources and
 /// `--classpath`: Maven dependencies, local libraries and Java sources.
 /// Prepared before Sema because Kotlin code compiles against all of them.
-package final class AndroidBuildInputs {
-    /// Builds the Kotlin/JVM runtime jar for `-include-runtime`. The runtime
-    /// is compiled by the JVM backend, which installs this hook; Java
-    /// sources need it on the `javac` classpath when they use `kotlin.*`.
-    nonisolated(unsafe) package static var runtimeJarProvider: ((CompilerOptions) throws -> Data)?
-
+package final class AndroidBuildInputs: AndroidPreparedInputs {
     package let libraries: AndroidLibrarySet?
     package let javaClassesJar: String?
     private let directory: URL?
 
     /// Jars d8 packages in addition to `--classpath` jars.
     package var dexJars: [String] { (libraries?.jars ?? []) + [javaClassesJar].compactMap { $0 } }
+
+    package var nativeLibraryDirectories: [URL] {
+        libraries?.libraries.compactMap(\.nativeLibraries) ?? []
+    }
 
     private init(libraries: AndroidLibrarySet?, javaClassesJar: String?, directory: URL?) {
         self.libraries = libraries
@@ -58,6 +57,7 @@ package final class AndroidBuildInputs {
     }
 
     package static func prepare(
+        runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil,
         options: CompilerOptions,
         androidJarPath: String,
         libraries: AndroidLibrarySet?,
@@ -85,7 +85,7 @@ package final class AndroidBuildInputs {
                 throw AndroidPackagingError.toolchain("-include-runtime with Java sources needs the JVM backend's runtime provider.")
             }
             let runtime = directory.appendingPathComponent("kotlin-runtime.jar")
-            try provider(options).write(to: runtime)
+            try provider.runtimeJar(for: options).write(to: runtime)
             classpath.append(runtime.path)
         }
         for source in sources where !FileManager.default.fileExists(atPath: source) {

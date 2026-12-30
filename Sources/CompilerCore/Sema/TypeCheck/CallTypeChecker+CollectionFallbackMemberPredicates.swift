@@ -4,7 +4,10 @@ extension CallTypeChecker {
     /// Source-backed List/Set callbacks and Sequence.forEach need ordinary applicability checks for
     /// non-lambda arguments and unusual arities. Keep lambda contextual
     /// inference and the stdlib-free compatibility path separate.
+    /// An explicit type list on a receiver-only count must also use the
+    /// declared generic receiver constraints rather than HOF result recovery.
     func requiresDeclaredCollectionCallbackShape(
+        _ callID: ExprID,
         named name: InternedString,
         args: [CallArgument],
         receiverType: TypeID,
@@ -23,10 +26,33 @@ extension CallTypeChecker {
             && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
                 || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
         let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
+        if name == names.count, args.isEmpty {
+            guard let (receiver, owner) = nominalReceiver, hasSingleElement,
+                  owner.fqName == names.kotlinCollectionsListFQName
+                    || isNominalSet || owner.fqName == names.kotlinSequenceFQName
+            else { return false }
+            switch ctx.ast.arena.expr(callID) {
+            case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                guard !typeArgs.isEmpty else { return false }
+            default: return false
+            }
+            let package = Array(owner.fqName.dropLast())
+            return sema.symbols.lookupAll(fqName: package + [name]).contains { candidate in
+                guard sema.symbols.isSourceBackedSymbol(candidate),
+                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                      let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.typeParameterSymbols.count == 1,
+                      signature.parameterTypes.isEmpty,
+                      let declaredReceiver = signature.receiverType,
+                      let declaredClass = resolveClassType(declaredReceiver, sema: sema)
+                else { return false }
+                return receiver.classSymbol == declaredClass.classSymbol
+                    || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
+            }
+        }
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
-        if name == names.count, args.isEmpty { return false }
         if args.count == 1,
            ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
         {
@@ -516,8 +542,8 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
-    /// Typed reduction values or explicitly typed Sequence callbacks must
-    /// preserve declared S/T accumulator constraints. Unusual arity also
+    /// Typed reduction values or explicit S/T callbacks must preserve the
+    /// declared accumulator constraints. Unusual arity also
     /// belongs to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
@@ -528,7 +554,7 @@ extension CallTypeChecker {
         guard name == names.reduce || name == names.reduceOrNull
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
-        var explicitSequenceCallback = false
+        var explicitCallbackTypeArgumentCount: Int? = nil
         if args.count == 1 {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
@@ -538,16 +564,21 @@ extension CallTypeChecker {
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
                     guard !typeArgs.isEmpty else { return false }
-                    explicitSequenceCallback = true
+                    explicitCallbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
                 }
             }
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1,
-              !explicitSequenceCallback || owner.fqName == names.kotlinSequenceFQName
+              receiver.args.count == 1
         else { return false }
+        // Preserve the existing single-type-parameter collection wrapper
+        // lane. Explicit S/T requests use the inherited Iterable declaration;
+        // Sequence already owns its entire explicit type-argument shape.
+        if explicitCallbackTypeArgumentCount == 1, owner.fqName != names.kotlinSequenceFQName {
+            return false
+        }
         let requiredReceiver: [InternedString]
         if owner.fqName == names.kotlinSequenceFQName {
             requiredReceiver = names.kotlinSequenceFQName
@@ -567,7 +598,7 @@ extension CallTypeChecker {
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
                   resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
-                  !explicitSequenceCallback || signature.typeParameterSymbols.count == 2,
+                  explicitCallbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
