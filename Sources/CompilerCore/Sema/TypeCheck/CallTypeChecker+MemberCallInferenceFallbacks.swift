@@ -135,13 +135,7 @@ extension CallTypeChecker {
             case let .invariant(id), let .out(id), let .in(id): id
             case .star: sema.types.anyType
             }
-            let entryFQName: [InternedString] = [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("Map"),
-                interner.intern("Entry"),
-            ]
-            if let entrySymbol = sema.symbols.lookup(fqName: entryFQName) ?? sema.symbols.lookupByShortName(interner.intern("Entry")).first {
+            if let entrySymbol = canonicalMapEntrySymbol(sema: sema, knownNames: knownNames) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: entrySymbol,
                     args: [.out(keyType), .out(valueType)],
