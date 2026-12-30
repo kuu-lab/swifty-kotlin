@@ -1797,7 +1797,10 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += memberDeclarations(info: info, members: info.methods, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info), projectsKotlinObject: isObjectStub)
+                source += renderMemberDeclarations(info: info,
+                    exposedMembers: own.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil },
+                    metadata: metadata, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info),
+                    projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration
@@ -1856,6 +1859,14 @@ final class JVMClasspathIndex {
     private func memberDeclarations(info: JVMClassInfo, members: [JVMForeignMethod], allowsCompanion: Bool = true, projectsKotlinObject: Bool = false) -> String {
         let metadata = kotlinMetadata(info)
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
+        return renderMemberDeclarations(info: info, exposedMembers: own, metadata: metadata,
+            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject)
+    }
+
+    // Top-level projection has already checked exposure before rendering its
+    // nominal header. Callers supply that ordered, receiver-filtered view.
+    private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
+        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
         let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
