@@ -83,6 +83,25 @@ enum JVMClasspathNominalProjection {
     }
 }
 
+/// A supplemental source member and the exact classfile method it replaces.
+struct JVMClasspathSupplementalMethodProjection {
+    let sourceName: String
+    let source: String
+    let method: JVMForeignMethod
+    let recordBinding: (JVMClasspathIndex, SymbolID) -> Void
+
+    func replaces(_ candidate: JVMForeignMethod) -> Bool {
+        candidate.name == method.name && candidate.descriptor == method.descriptor
+    }
+
+    func bind(name: String, symbol: SymbolID, in classpath: JVMClasspathIndex) -> Bool {
+        guard name == sourceName else { return false }
+        classpath.methods[symbol] = method
+        recordBinding(classpath, symbol)
+        return true
+    }
+}
+
 /// A framework ABI may bind a method's result to one of its declaring
 /// class's bounded type variables. Ordinary classfile erasure handling is
 /// unchanged; these rules opt in only to an exact owner/signature shape.
@@ -172,6 +191,13 @@ enum JVMFrameworkClasspathExposureRules {
     static func nominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
         for plugin in sourceProjectionPlugins {
             if let projection = plugin.jvmClasspathNominalProjection(info, in: classpath) { return projection }
+        }
+        return nil
+    }
+
+    static func supplementalMethodProjection(_ info: JVMClassInfo, named name: String? = nil, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathSupplementalMethodProjection(info, named: name, in: classpath) { return projection }
         }
         return nil
     }

@@ -1771,8 +1771,8 @@ final class JVMClasspathIndex {
                         readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations))
                     source += "val current: `\(type)`\(annotation) get() = null!!\n"
                 }
-                if info.name == Self.composeView, composeContentMethod != nil {
-                    source += "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n"
+                if let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self) {
+                    source += projection.source
                 }
                 source += nestedClassDeclarations(of: info.name)
                 source += "}\n"
@@ -2077,10 +2077,10 @@ final class JVMClasspathIndex {
             }
             source += "external " + functionDeclaration(method) + "\n"
         }
-        let composeContent = info.name == Self.composeView ? composeContentMethod : nil
+        let supplementalMethod = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self)
         for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method)
             && !isExplicitlyNamedPropertyAccessor(method) {
-            if let composeContent, memberKey(method) == memberKey(composeContent) { continue }
+            if supplementalMethod?.replaces(method) == true { continue }
             if inheritedKotlinGetters.contains(memberKey(method)) { continue }
             if let getter = exposedKotlinProperties[method.name]?.getter,
                getter.descriptor == method.descriptor || method.composePropertyABI(hasReceiver: false) {
@@ -3259,10 +3259,9 @@ final class JVMClasspathIndex {
             if projection.hasExtensionReceiver { extensionSymbols.insert(symbol.id) }
             return
         }
-        if name == "setContent", sourceClasses[site.start.file]?.name == Self.composeView,
-           let method = composeContentMethod {
-            methods[symbol.id] = method
-            composeContentSymbols.insert(symbol.id)
+        if let sourceClass = sourceClasses[site.start.file],
+           let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(sourceClass, named: name, in: self),
+           projection.bind(name: name, symbol: symbol.id, in: self) {
             return
         }
         let parent = sema.symbols.parentSymbol(for: symbol.id).flatMap(sema.symbols.symbol)
