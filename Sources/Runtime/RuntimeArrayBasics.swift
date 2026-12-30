@@ -462,14 +462,6 @@ public func kk_longArray_asULongArray(_ arrayRaw: Int) -> Int {
 }
 
 @inline(__always)
-private func kk_uarray_asList(_ arrayRaw: Int, functionName: String, elementKind: RuntimePrimitiveArrayElementKind) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
-    }
-    return registerRuntimeObject(RuntimeListBox(arrayViewOf: array, elementKind: elementKind))
-}
-
-@inline(__always)
 private func kk_array_asList(_ arrayRaw: Int, functionName: String, elementKind: RuntimePrimitiveArrayElementKind? = nil) -> Int {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
@@ -528,22 +520,22 @@ public func kk_floatArray_asList(_ arrayRaw: Int) -> Int {
 
 @_cdecl("__kk_uByteArray_asList")
 public func kk_uByteArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uByteArray_asList", elementKind: .uByte)
+    kk_array_asList(arrayRaw, functionName: "__kk_uByteArray_asList", elementKind: .uByte)
 }
 
 @_cdecl("__kk_uShortArray_asList")
 public func kk_uShortArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uShortArray_asList", elementKind: .uShort)
+    kk_array_asList(arrayRaw, functionName: "__kk_uShortArray_asList", elementKind: .uShort)
 }
 
 @_cdecl("__kk_uIntArray_asList")
 public func kk_uIntArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uIntArray_asList", elementKind: .uInt)
+    kk_array_asList(arrayRaw, functionName: "__kk_uIntArray_asList", elementKind: .uInt)
 }
 
 @_cdecl("__kk_uLongArray_asList")
 public func kk_uLongArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uLongArray_asList", elementKind: .uLong)
+    kk_array_asList(arrayRaw, functionName: "__kk_uLongArray_asList", elementKind: .uLong)
 }
 
 @_cdecl("__kk_uByteArray_asByteArray")
