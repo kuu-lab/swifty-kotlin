@@ -3,7 +3,7 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) {
-        let functionSymbols = symbols.allSymbols().filter { $0.kind == .function }
+        let functionSymbols = symbols.symbolRecords(ofKind: .function)
 
         // Snapshot each function's *own* declared default-value flags before
         // any mutation below. Without this, resolution order over
