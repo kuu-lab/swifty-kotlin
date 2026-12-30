@@ -1468,7 +1468,22 @@ final class JVMClasspathIndex {
             }
             return parameter
         }.joined(separator: ", ")
-        let declaration = visibility + "annotation class `\(short)`(" + parameters + ")"
+        // Kotlin generic annotations carry both real classfile binders and
+        // typed metadata. Java annotations cannot declare type parameters.
+        // Keep the ordinary nominal rendering only when both authorities
+        // agree and all declared bounds can be represented.
+        var typeParameters = ""
+        var constraints = ""
+        if info.hasKotlinMetadata, !info.classTypeParameterNames.isEmpty,
+           let metadata = kotlinMetadata(info),
+           metadata.typeParameters.map(\.name) == info.classTypeParameterNames {
+            let bounds = classTypeParameterBounds(info).bounds
+            if bounds.count == metadata.typeParameters.reduce(0, { $0 + $1.bounds.count }) {
+                typeParameters = typeParameterDeclaration(info)
+                if !bounds.isEmpty { constraints = " where " + bounds.joined(separator: ", ") }
+            }
+        }
+        let declaration = visibility + "annotation class `\(short)`" + typeParameters + "(" + parameters + ")" + constraints
         let memberIndentation = indentation + "    "
         var body = nestedClassDeclarations(of: info.name, indentation: memberIndentation)
         let constants = info.fields.compactMap { constantFieldDeclaration($0, sourceName: $0.name) }
