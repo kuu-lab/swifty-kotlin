@@ -56,10 +56,14 @@ struct RuntimeVirtualStringABIBackendTests {
         try #require(replaced == 1)
         try CodegenPhase().run(context)
         let ir = try String(contentsOf: output, encoding: .utf8)
-        let virtual = try #require(ir.split(separator: "\n").first { $0.contains(" = call ") && $0.contains("%lookup_fptr_") })
+        let lines = ir.split(separator: "\n")
+        let start = try #require(lines.firstIndex { $0.hasPrefix("define ") && $0.contains("@kk_fn_probe_") })
+        let end = try #require(lines[start...].firstIndex { $0 == "}" })
+        let probeBody = lines[start...end]
+        let virtual = try #require(probeBody.first { $0.contains(" = call ") && $0.contains("%lookup_fptr_") })
         #expect(virtual.contains(" = call i64 "))
         let callResult = try #require(virtual.split(separator: " ").first)
-        #expect(ir.split(separator: "\n").contains {
+        #expect(probeBody.contains {
             $0.contains("call ") && $0.contains("@kk_string_to_flat(")
                 && $0.contains("i64 \(callResult)")
         })
