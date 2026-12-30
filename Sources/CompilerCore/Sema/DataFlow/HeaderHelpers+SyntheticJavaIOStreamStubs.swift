@@ -172,63 +172,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the remaining JVM directory compatibility declarations; the
-        // file overload is now owned by the JVM Files.kt facade. Neither Wasm
-        // stdlib target exposes these Java file APIs or implements their runtime bridges.
-        if isJVMTarget {
-            let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
-                fqName: [interner.intern("kotlin"), interner.intern("io")],
-                symbols: symbols
-            )
-            let deprecatedCreateTempDirAnnotations = [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: [
-                        "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
-                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                        "level = DeprecationLevel.ERROR",
-                    ]
-                ),
-            ]
-            func registerTempOverloads(
-                named name: String, annotations: [MetadataAnnotationRecord], links: [String]
-            ) {
-                for (arity, link) in links.enumerated() {
-                    var parameters: [(name: String, type: TypeID)] = []
-                    if arity >= 1 {
-                        parameters.append((name: "prefix", type: types.stringType))
-                    }
-                    if arity >= 2 {
-                        parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
-                    }
-                    if arity >= 3 {
-                        parameters.append((name: "directory", type: types.makeNullable(fileType)))
-                    }
-                    registerSyntheticTopLevelFunction(
-                        named: name,
-                        packageFQName: createTempKotlinIOPkg,
-                        parameters: parameters,
-                        returnType: fileType,
-                        externalLinkName: link,
-                        annotations: annotations,
-                        symbols: symbols,
-                        interner: interner
-                    )
-                }
-            }
-            registerTempOverloads(
-                named: "createTempDir",
-                annotations: deprecatedCreateTempDirAnnotations,
-                links: [
-                    "__kk_io_createTempDir_default",
-                    "__kk_io_createTempDir_prefix",
-                    "__kk_io_createTempDir_prefix_suffix",
-                    "__kk_io_createTempDir",
-                ]
-            )
-        }
-
         let nullableStringType = types.makeNullable(types.stringType)
         let intType = types.intType
 
