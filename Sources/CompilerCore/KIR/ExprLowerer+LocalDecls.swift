@@ -625,6 +625,15 @@ extension ExprLowerer {
                     } else {
                         driver.ctx.setLocalValue(initializerID, for: symbol)
                     }
+                    if !isMutable, !isDelegated,
+                       case .lambdaLiteral = ast.arena.expr(initializer),
+                       let localValue = driver.ctx.localValue(for: symbol),
+                       var info = driver.ctx.callableValueInfo(for: localValue),
+                       info.unboxedSymbol != nil, info.isFunctionValueBox
+                    {
+                        info.directlyInitializedImmutableLocal = symbol
+                        driver.ctx.callableValueInfoByExprID[localValue] = info
+                    }
                     if isMutable, !isDelegated, isCapturedByLambda(symbol, sema: sema) {
                         // The cell must dominate every possible capture.
                         // Allocating it at the first lowered lambda leaves

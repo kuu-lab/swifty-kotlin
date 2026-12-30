@@ -15,8 +15,10 @@ struct MemberCallReceiver {
     }
 }
 
-/// Selects the runtime operator after the direct or safe call admits the receiver.
-func integralMemberOperatorCallee(
+/// Selects the retained integral floorDiv/mod runtime fallback after
+/// the direct or safe call admits the receiver. Ordinary selected arithmetic
+/// uses its declared operation/ABI, not this compatibility route.
+func retainedIntegralFlooringCallee(
     _ name: String,
     receiverType nonNullReceiverType: TypeID,
     rawRhsType: TypeID,
@@ -27,21 +29,9 @@ func integralMemberOperatorCallee(
     let nonNullRhsType = types.makeNonNullable(rawRhsType)
     let isUnsignedReceiver = types.isUnsigned(nonNullReceiverType)
     return switch name {
-    case "plus":
-        interner.intern("kk_op_add")
-    case "minus":
-        interner.intern("kk_op_sub")
-    case "times":
-        interner.intern("kk_op_mul")
-    case "div":
-        // swiftlint:disable:next void_function_in_ternary
-        isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
     case "floorDiv":
         // swiftlint:disable:next void_function_in_ternary
         isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-    case "rem":
-        // swiftlint:disable:next void_function_in_ternary
-        isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
     case "mod":
         isUnsignedReceiver
             // swiftlint:disable:next void_function_in_ternary
@@ -717,6 +707,22 @@ extension CallLowerer {
         case "toChar": return .char
         default: return nil
         }
+    }
+
+    func shouldUseCheckedCharSequenceToString(
+        _ chosenCallee: SymbolID?, receiverType: TypeID,
+        sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        // Only the genuine inherited Any member uses this erased renderer.
+        // Keep any selected source/user override, Enum/String implementation
+        // and other runtime declaration in their ordinary dispatch path.
+        guard let chosenCallee, let anyClass = sema.types.anyClassSymbol,
+              sema.symbols.parentSymbol(for: chosenCallee) == anyClass,
+              sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_to_string",
+              case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+              let charSequence = sema.symbols.lookupNominal(fqName: ["kotlin", "CharSequence"].map(interner.intern))
+        else { return false }
+        return sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: charSequence)
     }
 
     /// guarding against the null-sentinel collision for nullable

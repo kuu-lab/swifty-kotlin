@@ -171,6 +171,20 @@ struct BoxingCalleeTable {
         calleesByPrimitive[primitive]?.unbox
     }
 
+    func requiredBoxCallee(for primitive: PrimitiveType) -> InternedString {
+        guard let callee = boxCallee(for: primitive) else {
+            preconditionFailure("No boxing callee registered for \(primitive)")
+        }
+        return callee
+    }
+
+    func requiredUnboxCallee(for primitive: PrimitiveType) -> InternedString {
+        guard let callee = unboxCallee(for: primitive) else {
+            preconditionFailure("No unboxing callee registered for \(primitive)")
+        }
+        return callee
+    }
+
     func boxCallee(
         for kind: TypeKind,
         requireNonNull: Bool,
