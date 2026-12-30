@@ -579,9 +579,7 @@ extension CodegenRuntimeSupport {
     }
 
     private static func canonicalRuntimeURL(_ url: URL) -> URL? {
-        guard let path = url.path.withCString({ realpath($0, nil) }) else { return nil }
-        defer { free(path) }
-        return URL(fileURLWithPath: String(cString: path), isDirectory: url.hasDirectoryPath)
+        CompilerFileSystem.canonicalExistingURL(url)
     }
 
     private static func runtimeDirectoryChainIsTrusted(_ directory: URL, allowStickyLeaf: Bool = false) -> Bool {
