@@ -7,7 +7,9 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> (candidates: [SymbolID], excludedMembers: Set<SymbolID>, knownApplicableMembers: Set<SymbolID>) {
-        let ordinary = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
+        let ordinary = scopeCallCandidatesConsideringImplicitReceivers(
+            named: name, args: args, range: range, ctx: ctx
+        )
         let original = applicableImplicitExtensionTier(
             ordinary, named: name, args: args, range: range,
             explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals
