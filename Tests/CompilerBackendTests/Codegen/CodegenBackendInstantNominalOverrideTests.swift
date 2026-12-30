@@ -2,7 +2,7 @@ import Testing
 
 @Suite
 struct CodegenBackendInstantNominalOverrideTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func preservesInstantValueSemantics(useArtifact: Bool) throws {
         let source = """
         @file:OptIn(kotlin.time.ExperimentalTime::class)

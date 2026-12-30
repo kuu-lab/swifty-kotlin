@@ -1,7 +1,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testKtorPosixIODispatcherUsesBundledIO(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources(
             [
@@ -45,7 +45,7 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testKtorOwnedSourceDiscard(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """

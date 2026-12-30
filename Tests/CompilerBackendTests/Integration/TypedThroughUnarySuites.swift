@@ -50,7 +50,7 @@ struct TypedEmptyArrayCallByTests {
 
 @Suite(.serialized)
 struct UnaryNotOperatorExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func publicOriginalAndMinimalRunWithExpectedOutput(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources([
             """

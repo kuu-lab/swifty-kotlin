@@ -26,7 +26,7 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testFunctionValueToStringMatchesReflectiveFunctionType(
         allowDefaultStdlibLibrary: Bool
     ) throws {

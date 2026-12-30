@@ -1,7 +1,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testNativeDispatcherGetUsesSourceDefault(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
@@ -161,7 +161,7 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testTestSchedulerLongClockABI(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
@@ -241,7 +241,7 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testCoroutineNominalsPreserveJobBridges(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """

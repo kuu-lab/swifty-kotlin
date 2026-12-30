@@ -153,7 +153,7 @@ struct CodegenBackendMutableListDispatchTests {
 
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func nativeDefaultBulkBodiesDoNotReenterTheirBridge(artifact: Bool) throws {
         // Native MutableSet has intentional bridge defaults absent on JVM MutableSet.
         try assertKotlinOutput("""

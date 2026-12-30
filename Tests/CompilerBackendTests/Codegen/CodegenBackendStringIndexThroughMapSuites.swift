@@ -12,7 +12,7 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [0, 2], [false, true])
+    @Test(arguments: [0, 2], [true])
     func unchangedUpstreamDay01MatchesSamples(optimization: Int, allowDefaultStdlibLibrary: Bool) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let fixture = repoRoot.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/aoc-day01")

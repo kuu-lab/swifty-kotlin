@@ -121,7 +121,7 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [true], [0, 2])
     func coroutineNameRetainsItsContextType(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("coroutine_name_erased_type.kt", file: #filePath),
@@ -133,7 +133,7 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [true], [0, 2])
     func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),

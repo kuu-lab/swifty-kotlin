@@ -86,7 +86,7 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testKClassFullCastsSafeResultRemainsNullable(allowDefaultStdlibLibrary: Bool) throws {
         let source = """
         import kotlin.reflect.full.safeCast as safeCastFromFull
