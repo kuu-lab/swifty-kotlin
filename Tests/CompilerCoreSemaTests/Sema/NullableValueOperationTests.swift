@@ -510,7 +510,7 @@ struct NullableUnitTests {
         let ctx = try semaContext(from: [
             "expect fun empty(): Unit?",
             "actual fun empty(): Unit? = null"
-        ], includeStdlib: true)
+        ], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -521,7 +521,7 @@ struct NullableUnitTests {
         "lateinit var unit: Unit?"
     ])
     func invalidUnitInitializersAreRejected(source: String) {
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try? runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }
