@@ -7,20 +7,9 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         let pinnedFQName = cinteropPkg + [interner.intern("Pinned")]
-        let pinnedTypeParameterName = interner.intern("T")
-        let pinnedTypeParameterFQName = pinnedFQName + [pinnedTypeParameterName]
-        let pinnedTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinnedTypeParameterFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: pinnedTypeParameterName,
-                fqName: pinnedTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let pinnedTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: pinnedFQName, symbols: symbols, interner: interner
+        )
         symbols.setTypeParameterUpperBounds([types.anyType], for: pinnedTypeParameterSymbol)
         let pinnedTypeParameterType = types.make(.typeParam(TypeParamType(
             symbol: pinnedTypeParameterSymbol,
@@ -48,19 +37,9 @@ extension DataFlowSemaPhase {
         )
         if !sourceOwnsPin, !artifactOwnsPin {
             let pinFQName = cinteropPkg + [pinName]
-            let pinTypeParameterFQName = pinFQName + [pinTypeParameterName]
-            let pinTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinTypeParameterFQName) {
-                existing
-            } else {
-                symbols.define(
-                    kind: .typeParameter,
-                    name: pinTypeParameterName,
-                    fqName: pinTypeParameterFQName,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-            }
+            let pinTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+                named: "T", in: pinFQName, flags: [.synthetic], symbols: symbols, interner: interner
+            )
             symbols.setTypeParameterUpperBounds([types.anyType], for: pinTypeParameterSymbol)
             let pinTypeParameterType = types.make(.typeParam(TypeParamType(
                 symbol: pinTypeParameterSymbol,

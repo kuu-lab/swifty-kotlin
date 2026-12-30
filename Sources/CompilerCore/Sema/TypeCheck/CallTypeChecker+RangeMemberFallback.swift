@@ -1176,7 +1176,7 @@ extension CallTypeChecker {
                 receiverType: receiverType,
                 elementType: elementType,
                 sema: sema,
-                interner: interner,
+                knownNames: knownNames,
                 rangeKind: rangeKind
             )
         default:
@@ -1198,32 +1198,23 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         elementType: TypeID,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         rangeKind: MemberDispatchReceiverKind
     ) -> TypeID {
-        let progressionName: String
+        let progressionName: InternedString
         if rangeKind.isLongRangeLike {
-            progressionName = "LongProgression"
+            progressionName = knownNames.longProgression
         } else if rangeKind.isUIntRangeLike {
-            progressionName = "UIntProgression"
+            progressionName = knownNames.uintProgression
         } else if rangeKind.isULongRangeLike {
-            progressionName = "ULongProgression"
+            progressionName = knownNames.ulongProgression
         } else if elementType == sema.types.charType {
-            progressionName = "CharProgression"
+            progressionName = knownNames.charProgression
         } else {
-            progressionName = "IntProgression"
+            progressionName = knownNames.intProgression
         }
-        let progressionFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            interner.intern(progressionName),
-        ]
-        if let progressionSymbol = sema.symbols.lookup(fqName: progressionFQName) {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: progressionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
+        if let progression = canonicalRangeClassType(named: progressionName, knownNames: knownNames, sema: sema) {
+            return progression
         }
 
         if let receiverType,
@@ -1245,14 +1236,8 @@ extension CallTypeChecker {
             return sema.types.intType
         }
 
-        guard let intRangeSymbol = sema.symbols.lookupByShortName(interner.intern("IntRange")).first else {
-            return sema.types.intType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: intRangeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return canonicalRangeClassType(named: knownNames.intRange, knownNames: knownNames, sema: sema)
+            ?? sema.types.intType
     }
 
     private func rangeMemberLambdaExpectation(
@@ -1340,7 +1325,7 @@ extension CallTypeChecker {
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
-            sema: sema, interner: ctx.interner, rangeKind: receiverKind
+            sema: sema, knownNames: knownNames, rangeKind: receiverKind
         )
         sema.bindings.markRangeExpr(id)
         if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }

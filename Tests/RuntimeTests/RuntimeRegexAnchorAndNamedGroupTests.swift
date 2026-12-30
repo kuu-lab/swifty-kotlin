@@ -240,35 +240,69 @@ struct RuntimeRegexNamedGroupTests {
     func testReplaceExpandsNamedGroupReferences() {
         let regexRaw = makeRegex("(?<year>\\d{4})-(?<month>\\d{2})")
         let resultRaw = kk_string_replace_regex(
-            makeStringRaw("2024-05"),
+            runtimeString("2024-05"),
             regexRaw,
-            makeStringRaw("${month}/${year}"),
+            runtimeString("${month}/${year}"),
             nil
         )
         #expect(runtimeString(resultRaw) == "05/2024")
 
         let numberedRaw = kk_string_replace_regex(
-            makeStringRaw("2024-05"),
+            runtimeString("2024-05"),
             regexRaw,
-            makeStringRaw("$2/$1"),
+            runtimeString("$2/$1"),
             nil
         )
         #expect(runtimeString(numberedRaw) == "05/2024")
 
         let firstRaw = kk_string_replaceFirst_regex(
-            makeStringRaw("2024-05 2025-06"),
+            runtimeString("2024-05 2025-06"),
             regexRaw,
-            makeStringRaw("${year}"),
+            runtimeString("${year}"),
             nil
         )
         #expect(runtimeString(firstRaw) == "2024 2025-06")
     }
 
-    private func makeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-                Int(bitPattern: kk_string_from_utf8(pointer, Int32(value.utf8.count)))
+    // Pinned Kotlin/JVM 2.4.20: Matcher validates the template only after a match.
+    @Test(arguments: [
+        ("\\", "character to be escaped is missing", false),
+        ("$", "Illegal group reference: group index is missing", false),
+        ("${x", "named capturing group is missing trailing '}'", false),
+        ("${}", "named capturing group has 0 length name", false),
+        ("${missing}", "No group with name {missing}", false),
+        ("$x", "Illegal group reference", false),
+        ("$2", "No group 2", true),
+    ])
+    func replacementTemplateFailuresKeepTypedMessages(template: String, message: String, missingIndex: Bool) throws {
+        let regex = makeRegex("(?<x>a)")
+        let regexRoot = RuntimeGCRootedValue(regex)
+        let input = runtimeString("aa")
+        let inputRoot = RuntimeGCRootedValue(input)
+        let noMatch = runtimeString("bb")
+        let noMatchRoot = RuntimeGCRootedValue(noMatch)
+        let replacement = runtimeString(template)
+        let replacementRoot = RuntimeGCRootedValue(replacement)
+        let valid = runtimeString("[$1]")
+        let validRoot = RuntimeGCRootedValue(valid)
+        defer { withExtendedLifetime([regexRoot, inputRoot, noMatchRoot, replacementRoot, validRoot]) {} }
+        let operations: [(Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            kk_string_replace_regex, kk_string_replaceFirst_regex,
+        ]
+        for (index, apply) in operations.enumerated() {
+            let first = index == 1
+            var thrown = 999
+            #expect(apply(input, regex, replacement, &thrown) == 0)
+            let box = try #require(runtimeThrowableBox(from: thrown))
+            if missingIndex {
+                #expect(box is RuntimeIndexOutOfBoundsExceptionBox)
+            } else {
+                #expect(box is RuntimeIllegalArgumentExceptionBox)
             }
+            #expect(box.message == message)
+            #expect(runtimeString(apply(noMatch, regex, replacement, &thrown)) == "bb")
+            #expect(thrown == 0)
+            #expect(runtimeString(apply(input, regex, valid, nil)) == (first ? "[a]a" : "[a][a]"))
         }
     }
 }

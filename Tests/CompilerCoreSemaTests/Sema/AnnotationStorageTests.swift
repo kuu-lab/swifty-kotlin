@@ -419,9 +419,7 @@ struct DeprecationSeverityDiagnosticsTests {
 
         fun caller(): Int = warningAtThreshold() + warningBeforeThreshold() + conflictingThresholds() + explicitError()
         """
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runSema(ctx)
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
         #expect(diagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")

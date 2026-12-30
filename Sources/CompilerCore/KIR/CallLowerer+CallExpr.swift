@@ -133,6 +133,14 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        if sema.bindings.callableValueCallBinding(for: exprID)?.isImplicitSafeChainInvoke == true {
+            return lowerSafeMemberCallExpr(
+                exprID, receiverExpr: calleeExpr, calleeName: interner.intern("invoke"),
+                args: args, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
         // `contract { ... }` is a compiler-only DSL. Sema has already recorded
         // its effects, so lowering the builder lambda would create dead KIR
         // (including enum references such as InvocationKind.EXACTLY_ONCE)

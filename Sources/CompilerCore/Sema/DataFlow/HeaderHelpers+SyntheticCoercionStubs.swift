@@ -8,12 +8,11 @@ extension DataFlowSemaPhase {
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
-        if let kotlinPackageSymbol = symbols.lookup(fqName: kotlinPkg) {
-            let coercions = coercionRows(packageFQName: kotlinPkg, packageSymbol: kotlinPackageSymbol, symbols: symbols, interner: interner, types: types)
+        if symbols.lookup(fqName: kotlinPkg) != nil {
             // Native sources already own these actual Kotlin conversions.
             // Source-absent targets and bare mode use the compiler primitive
             // member, never a second package-level extension adapter.
-            let narrowAndUnsignedMembers: [(String, TypeID, String, TypeID, String)] = [
+            let signedConversionMembers: [(String, TypeID, String, TypeID, String)] = [
                 ("Int", types.intType, "toByte", types.byteType, "kk_int_to_byte"),
                 ("Int", types.intType, "toShort", types.shortType, "kk_int_to_short"),
                 ("Int", types.intType, "toUByte", types.ubyteType, "kk_int_to_ubyte"),
@@ -26,8 +25,13 @@ extension DataFlowSemaPhase {
                 ("Long", types.longType, "toUShort", types.ushortType, "kk_long_to_ushort"),
                 ("Long", types.longType, "toUInt", types.uintType, "kk_long_to_uint"),
                 ("Long", types.longType, "toULong", types.ulongType, "kk_long_to_ulong"),
+                ("Int", types.intType, "toLong", types.longType, "kk_int_to_long"),
+                ("Int", types.intType, "toFloat", types.floatType, "kk_int_to_float"),
+                ("Long", types.longType, "toInt", types.intType, "kk_long_to_int"),
+                ("Long", types.longType, "toFloat", types.floatType, "kk_long_to_float"),
+                ("Long", types.longType, "toDouble", types.doubleType, "kk_long_to_double"),
             ]
-            for (ownerName, receiver, name, result, link) in narrowAndUnsignedMembers {
+            for (ownerName, receiver, name, result, link) in signedConversionMembers {
                 let owner = kotlinPkg + [interner.intern(ownerName)]
                 guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(name), arity: 0) else {
                     continue
@@ -40,33 +44,6 @@ extension DataFlowSemaPhase {
                     matchReturnType: true, types: types, symbols: symbols, interner: interner
                 )
             }
-            let intOwner = kotlinPkg + [interner.intern("Int")]
-            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
-                coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toFloat"), arity: 0
-            ) {
-                coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
-            }
-            let longOwner = kotlinPkg + [interner.intern("Long")]
-            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
-                coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toFloat"), arity: 0
-            ) {
-                coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toDouble"), arity: 0
-            ) {
-                coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
-            }
-
             let doubleOwner = kotlinPkg + [interner.intern("Double")]
             if !nativeSourceIndex.contains(owner: doubleOwner, name: interner.intern("toFloat"), arity: 0) {
                 // The bare compiler owns the genuine primitive member. The
@@ -190,117 +167,4 @@ extension DataFlowSemaPhase {
 
     }
 
-    private func coercionRows(
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID,
-        symbols: SymbolTable,
-        interner: StringInterner,
-        types: TypeSystem
-    ) -> SyntheticCoercionRows {
-        SyntheticCoercionRows { name, externalLinkName, receiverType, parameters, returnType in
-            self.registerSyntheticCoercionFunction(
-                named: name, externalLinkName: externalLinkName, receiverType: receiverType,
-                parameters: parameters, returnType: returnType, packageFQName: packageFQName,
-                packageSymbol: packageSymbol, symbols: symbols, interner: interner, types: types
-            )
-        }
-    }
-
-    private func registerSyntheticCoercionFunction(
-        named name: String,
-        externalLinkName: String,
-        receiverType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID,
-        symbols: SymbolTable,
-        interner: StringInterner,
-        types: TypeSystem
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-
-        // KUU-2673: the existence check reads every candidate's signature.
-        // When some of them are still lazy imported shells, re-run this whole
-        // registration once the first such candidate materializes instead of
-        // decoding it eagerly.
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerSyntheticCoercionFunction(
-                named: name,
-                externalLinkName: externalLinkName,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                packageFQName: packageFQName,
-                packageSymbol: packageSymbol,
-                symbols: symbols,
-                interner: interner,
-                types: types
-            )
-        }) {
-            return
-        }
-
-        if symbols.lookupAll(fqName: functionFQName).contains(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else { return false }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameters.map(\.type)
-                && signature.returnType == returnType
-        }) {
-            return
-        }
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(packageSymbol, for: functionSymbol)
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var valueParameterSymbols: [SymbolID] = []
-        for param in parameters {
-            let paramName = interner.intern(param.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: paramName,
-                fqName: functionFQName + [paramName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameters.map(\.type),
-                returnType: returnType,
-                isSuspend: false,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameters.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameters.count)
-            ),
-            for: functionSymbol
-        )
-    }
-}
-
-struct SyntheticCoercionRows {
-    let register: (
-        _ name: String, _ externalLinkName: String, _ receiverType: TypeID,
-        _ parameters: [(name: String, type: TypeID)], _ returnType: TypeID
-    ) -> Void
-
-    func fn(
-        _ name: String, _ externalLinkName: String, on receiverType: TypeID,
-        _ parameters: [(name: String, type: TypeID)] = [], ret returnType: TypeID
-    ) {
-        register(name, externalLinkName, receiverType, parameters, returnType)
-    }
 }
