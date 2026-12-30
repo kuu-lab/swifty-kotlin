@@ -62,9 +62,16 @@ enum JVMMetadata {
     static func annotation(_ program: JVMProgram, type declaration: JVMClass? = nil, pool: JVMConstantPool) throws -> Data {
         func metadataName(_ name: String) -> String { name.replacingOccurrences(of: "$", with: ".") }
         var strings: [String] = []
+        // Swift String equality merges canonically equivalent spellings. Metadata
+        // indices must retain the exact UTF-16 units and first insertion order.
+        var stringIndices: [[UInt16]: Int] = [:]
         func index(_ string: String) -> Int {
-            if let i = strings.firstIndex(where: { $0.utf16.elementsEqual(string.utf16) }) { return i }
-            strings.append(string); return strings.count - 1
+            let units = Array(string.utf16)
+            if let i = stringIndices[units] { return i }
+            let i = strings.count
+            strings.append(string)
+            stringIndices[units] = i
+            return i
         }
         func type(_ type: JVMValueType) -> Data {
             let name: String
