@@ -120,7 +120,14 @@ extension CallLowerer {
             doubleType: Self.rangeTypeHandle(types.doubleType),
             ulongType: Self.rangeTypeHandle(types.ulongType)
         )
-        return LeanParser.closedRangeInterfaceLinkName(input).map(interner.intern)
+        guard let linkName = LeanParser.closedRangeInterfaceLinkName(input) else { return nil }
+        // A typed carrier match cannot override an actual selected ordinary
+        // user/project member on the exact same nominal receiver.
+        guard !isUserOwnedExactNominalVirtualMember(
+            callee: chosenCallee, receiverType: receiverType,
+            sema: sema, sourceManager: driver.ctx.sourceManager
+        ) else { return nil }
+        return interner.intern(linkName)
     }
 
     private static func rangeTypeHandle(_ type: TypeID?) -> UInt64 {
