@@ -1,6 +1,11 @@
 import Foundation
 
 extension LeanBundledPredeclareRowInput {
+    private static let arrayNominals = [
+        "Array", "BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
+        "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray",
+    ]
+
     /// Order is the former `predeclareBundled*` call order and is load-bearing.
     /// Each row sweeps `ast.sortedFiles` in order. Reordering rows or folding them
     /// into one sweep shifts SymbolID assignments and later Sema golden IDs.
@@ -20,7 +25,8 @@ extension LeanBundledPredeclareRowInput {
         ),
         .init(
             packageFQName: ["kotlin"], kind: .interfaceOnly, names: ["Comparator"],
-            paths: ["__bundled_kotlin/Comparator.kt"], bundledStdlibOnly: true,
+            authoredNominals: [.init(packageFQName: ["kotlin"], kind: .interface, names: ["Comparator"])],
+            bundledStdlibOnly: true,
             skipFileIfDefined: ["kotlin", "Comparator"]
         ),
         // Keep existing synthetic free overloads on the real interface.
@@ -29,12 +35,9 @@ extension LeanBundledPredeclareRowInput {
             names: ["NativeFreeablePlacement"], bundledStdlibOnly: true
         ),
         .init(
-            packageFQName: ["kotlin"], paths: ["__bundled_kotlin/ArrayIntrinsics.kt"],
-            bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"],
-            shells: [
-                "Array", "BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
-                "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray",
-            ],
+            packageFQName: ["kotlin"],
+            authoredNominals: [.init(packageFQName: ["kotlin"], kind: .class, names: arrayNominals)],
+            bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"], shells: arrayNominals,
             firstShellTypeParameter: "T"
         ),
         .init(
@@ -42,10 +45,17 @@ extension LeanBundledPredeclareRowInput {
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
         ),
         .init(
-            paths: ["__bundled_java/nio/charset/Charset.kt", "__bundled_kotlin/text/StringEncoding.kt"],
+            authoredNominals: [
+                .init(packageFQName: ["java", "nio", "charset"], kind: .class, names: ["Charset"]),
+                .init(packageFQName: ["kotlin", "text"], kind: .typeAlias, names: ["Charset"]),
+                .init(packageFQName: ["kotlin", "text"], kind: .object, names: ["Charsets"]),
+            ],
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
-        .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
+        .init(
+            authoredNominals: [.init(packageFQName: ["java", "util"], kind: .class, names: ["Locale"])],
+            skipSweepIfDefined: ["java", "util", "Locale"]
+        ),
         .init(
             packageFQName: ["java", "io"], kind: .classOnly, names: ["SequenceInputStream"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "SequenceInputStream"]
@@ -75,7 +85,8 @@ extension LeanBundledPredeclareRowInput {
         // instead of creating a second class with the same FQName.
         .init(
             packageFQName: ["kotlin", "time"], names: ["ExperimentalTime"],
-            paths: ["__bundled_kotlin/time/ExperimentalTime.kt"], bundledStdlibOnly: true
+            authoredNominals: [.init(packageFQName: ["kotlin", "time"], kind: .class, names: ["ExperimentalTime"])],
+            bundledStdlibOnly: true
         ),
         // Native concurrency registers bridge signatures against this opaque
         // handle; let the bundled declaration claim its existing nominal.
@@ -142,7 +153,6 @@ private func leanBundledPredeclareInput(
             // for authored bundled declarations. No path is authorized for
             // users or imported/plugin projections. Keep the wider bundled
             // flag for rows that select ordinary nominal names.
-            path: hasAuthoredAuthority ? sourceManager.path(of: file.fileID) : "",
             isBundledStdlib: origin?.isBundledStdlib == true,
             isBundledSource: origin == .bundledStdlib && hasAuthoredAuthority,
             hasFileScope: fileScopes[file.fileID.rawValue] != nil,

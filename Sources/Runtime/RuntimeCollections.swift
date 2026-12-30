@@ -684,6 +684,15 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
     return raw
 }
 
+@_cdecl("__kk_list_iterator_checked")
+public func kk_list_iterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionIterator(
+        listRaw, outThrown: outThrown,
+        hasNativeBacking: { runtimeListBox(from: listRaw) != nil },
+        missingMessage: "List.iterator is unavailable"
+    )
+}
+
 @_cdecl("kk_list_iterator_at")
 public func kk_list_iterator_at(_ listRaw: Int, _ index: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -1596,6 +1605,16 @@ public func kk_mutable_list_retainAll(_ listRaw: Int, _ collectionRaw: Int) -> I
 }
 // KSP-428: Keep asReversed lazy so mutations of a MutableList are visible
 // through the returned view.
+@_cdecl("__kk_list_copy_range")
+public func kk_list_copy_range(_ listRaw: Int, _ fromIndex: Int, _ toIndex: Int) -> Int {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: listRaw), runtimeIsObjectPointer(pointer),
+          let values = tryCast(pointer, to: RuntimeListBox.self)?.directValues(from: fromIndex, to: toIndex)
+    else {
+        return runtimeNullSentinelInt
+    }
+    return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
+}
+
 @_cdecl("__kk_list_as_reversed")
 public func kk_list_as_reversed(_ listRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw) else {
