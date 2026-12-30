@@ -1675,11 +1675,20 @@ public func kk_op_uge(_ lhs: Int, _ rhs: Int) -> Int {
 }
 
 
-private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    if rhs == 0 {
-        outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-        return 0
+@inline(__always)
+private func runtimeDividing(
+    by rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?, _ body: () -> Int
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        if rhs == 0 {
+            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
+            return 0
+        }
+        return body()
     }
+}
+
+private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int) -> Int {
     if lhs == Int.min && rhs == -1 { return lhs }
     let quotient = lhs / rhs
     let remainder = lhs % rhs
@@ -1691,25 +1700,21 @@ private func runtimeFloorDiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutableP
 
 @_cdecl("kk_op_floor_div")
 public func kk_op_floor_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorDiv(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorDiv(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_lfloor_div")
 public func kk_op_lfloor_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorDiv(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorDiv(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_div")
 public func kk_op_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         if lhs == Int.min && rhs == -1 { return Int.min }
         return lhs / rhs
     }
@@ -1717,11 +1722,7 @@ public func kk_op_div(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<
 
 @_cdecl("kk_op_mod")
 public func kk_op_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         if lhs == Int.min && rhs == -1 { return 0 }
         return lhs % rhs
     }
@@ -1737,31 +1738,19 @@ public func kk_op_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<
 // zero-divisor must still throw ArithmeticException via outThrown.
 @_cdecl("kk_op_udiv")
 public func kk_op_udiv(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         return Int(bitPattern: UInt(bitPattern: lhs) / UInt(bitPattern: rhs))
     }
 }
 
 @_cdecl("kk_op_urem")
 public func kk_op_urem(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return 0
-        }
+    return runtimeDividing(by: rhs, outThrown) {
         return Int(bitPattern: UInt(bitPattern: lhs) % UInt(bitPattern: rhs))
     }
 }
 
-private func runtimeFloorMod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    if rhs == 0 {
-        outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-        return 0
-    }
+private func runtimeFloorMod(_ lhs: Int, _ rhs: Int) -> Int {
     if lhs == Int.min && rhs == -1 { return 0 }
     let remainder = lhs % rhs
     if remainder != 0 && ((lhs < 0) != (rhs < 0)) {
@@ -1772,15 +1761,15 @@ private func runtimeFloorMod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutableP
 
 @_cdecl("kk_op_floor_mod")
 public func kk_op_floor_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorMod(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorMod(lhs, rhs)
     }
 }
 
 @_cdecl("kk_op_lfloor_mod")
 public func kk_op_lfloor_mod(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeFloorMod(lhs, rhs, outThrown)
+    return runtimeDividing(by: rhs, outThrown) {
+        runtimeFloorMod(lhs, rhs)
     }
 }
 
