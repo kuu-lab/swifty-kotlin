@@ -1288,6 +1288,42 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+constraint_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedMultiQueryScan',
+               'callbacks': [{'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput',
+                              'parameters': ['USize', 'USize'],
+                              'result': 'UInt64'},
+                             {'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate',
+                              'parameters': ['USize', 'USize'],
+                              'result': 'UInt32'},
+                             {'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate',
+                              'parameters': ['USize', 'USize'],
+                              'result': 'UInt32'},
+                             {'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype',
+                              'parameters': ['USize', 'UInt32', 'UInt32'],
+                              'result': 'Bool'},
+                             {'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision',
+                              'parameters': ['USize', 'UInt8', 'USize', 'UInt32', 'UInt32'],
+                              'result': 'IO Unit'}],
+               'function': 'ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute',
+               'parameters': ['USize', 'USize', 'UInt32'],
+               'result': 'IO Bool'}}
+Generate.generate([constraint_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "arg0 > SIZE_MAX / 4 || count != arg0 * 4" in dispatch
+assert "input0 > 2 || input1 >= callbacks->arg0" in dispatch
+assert "callbacks.words.valid ? matches : 0" in dispatch
+assert "UnsafePointer<UInt64>?, Int, Int, UInt32, UnsafeMutableRawPointer, Query1, Query2, Query3, Query4" in swift
+bad = json.loads(json.dumps(constraint_op))
+bad["signature"]["callbacks"][1]["result"] = "UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted wrong constraint callback width")
+
 maven_traversal_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",
@@ -2161,6 +2197,31 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.ConstraintSolutionSelectionFFI
+@[extern "kswiftk_lean_constraint_solution_read"]
+opaque readInput (context index : USize) : UInt64
+@[extern "kswiftk_lean_constraint_solution_lower"]
+opaque lowerCandidate (context row : USize) : UInt32
+@[extern "kswiftk_lean_constraint_solution_upper"]
+opaque upperCandidate (context row : USize) : UInt32
+@[extern "kswiftk_lean_constraint_solution_is_subtype"]
+opaque isSubtype (context : USize) (lower upper : UInt32) : Bool
+@[extern "kswiftk_lean_constraint_solution_emit"]
+opaque emitDecision (context : USize) (kind : UInt8) (row : USize) (candidate other : UInt32) : IO Unit
+@[export kswiftk_lean_constraint_solution_compute]
+def compute (context count : USize) (errorType : UInt32) : IO Bool := do
+  if count == 0 then return true
+  let mode := readInput context 0
+  let row := if mode == 1 then count else 0
+  let lower := lowerCandidate context row
+  let upper := upperCandidate context row
+  emitDecision context (if mode == 2 then 3 else 0) row lower upper
+  if mode == 3 then
+    let invalid := readInput context (count * 4)
+    if invalid != 0 then return false
+  return isSubtype context lower upper && errorType == 0xFFFFFFFF
+end ParserProofs.Runtime.ConstraintSolutionSelectionFFI
+
 namespace ParserProofs.Runtime.MavenDependencyTraversalFFI
 @[extern "kswiftk_lean_maven_traversal_read_excluded"]
 opaque readExcluded (context index : USize) : UInt64
@@ -2350,6 +2411,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedMultiQueryScan ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision
 #describe borrowedMultiQueryScan ParserProofs.Runtime.MavenDependencyTraversalFFI.compute ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
@@ -2462,6 +2524,8 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_constraint_solution_compute(size_t, size_t, uint32_t);
+
 extern lean_object *kswiftk_lean_maven_traversal_compute(size_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
@@ -3788,6 +3852,45 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     state.pointee = KlibPublicState(tag:255,write:true)
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
+}
+let constraintScan = ConstraintSolutionBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ConstraintState { var trace: [UInt64] = [] }
+let constraintLower: ConstraintSolutionBorrowedMultiQueryScan.Query1 = { p,row in
+    p.assumingMemoryBound(to:ConstraintState.self).pointee.trace += [0,UInt64(row)]
+    return UInt32.max
+}
+let constraintUpper: ConstraintSolutionBorrowedMultiQueryScan.Query2 = { p,row in
+    p.assumingMemoryBound(to:ConstraintState.self).pointee.trace += [1,UInt64(row)]
+    return UInt32.max-1
+}
+let constraintSubtype: ConstraintSolutionBorrowedMultiQueryScan.Query3 = { p,a,b in
+    p.assumingMemoryBound(to:ConstraintState.self).pointee.trace += [2,UInt64(a),UInt64(b)]
+    return 1
+}
+let constraintEmit: ConstraintSolutionBorrowedMultiQueryScan.Query4 = { p,kind,row,a,b in
+    p.assumingMemoryBound(to:ConstraintState.self).pointee.trace += [3,UInt64(kind),UInt64(row),UInt64(a),UInt64(b)]
+}
+var constraintState = ConstraintState()
+withUnsafeMutablePointer(to:&constraintState) { state in
+    precondition(constraintScan.call(nil,0,0,UInt32.max,state,constraintLower,constraintUpper,constraintSubtype,constraintEmit) == 1)
+    precondition(constraintScan.call(nil,0,-1,UInt32.max,state,constraintLower,constraintUpper,constraintSubtype,constraintEmit) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    for mode in 0...3 {
+        [UInt64(mode),0,0,0].withUnsafeBufferPointer { words in
+            state.pointee.trace.removeAll()
+            failPreparation(1)
+            precondition(constraintScan.call(words.baseAddress,4,1,UInt32.max,state,constraintLower,constraintUpper,constraintSubtype,constraintEmit) == 0)
+            precondition(state.pointee.trace.isEmpty)
+            failPreparation(0)
+            precondition(constraintScan.call(words.baseAddress,3,1,UInt32.max,state,constraintLower,constraintUpper,constraintSubtype,constraintEmit) == 0)
+            precondition(state.pointee.trace.isEmpty)
+            let result = constraintScan.call(words.baseAddress,4,1,UInt32.max,state,constraintLower,constraintUpper,constraintSubtype,constraintEmit)
+            precondition(result == (mode == 0 ? 1 : 0))
+            let high = UInt64(UInt32.max), low = high-1
+            let expected: [UInt64] = mode == 1 ? [2,0,0] : mode == 2 ? [0,0,1,0,2,high,low] : [0,0,1,0,3,0,0,high,low,2,high,low]
+            precondition(state.pointee.trace == expected)
+        }
+    }
 }
 let mavenTraversalScan = MavenDependencyTraversalBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
 struct MavenTraversalState { var count: UInt = 0; var trace: [UInt64] = [] }

@@ -1482,6 +1482,7 @@ QUERY_RESULTS = {
     "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
     "IO UInt32": ("uint32_t", "UInt32", "lean_box_uint32"),
     "UInt64": ("uint64_t", "UInt64", None),
+    "UInt32": ("uint32_t", "UInt32", None),
     "UInt8": ("uint8_t", "UInt8", None),
     "Bool": ("uint8_t", "UInt8", None),
     "BaseIO UInt8": ("uint8_t", "UInt8", None),
@@ -1527,9 +1528,9 @@ def borrowed_product_callback(context, symbol, field, args, result):
     ]
 
 
-def borrowed_query_callback(context, symbol, field, args, result, transform=None):
+def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=()):
     if result in QUERY_PRODUCT_RESULTS:
-        if transform:
+        if transform or guards:
             raise ValueError("product callback cannot also use a transform")
         return borrowed_product_callback(context, symbol, field, args, result)
     c_result, _, box = QUERY_RESULTS[result]
@@ -1546,9 +1547,15 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
         query_call = f"{transform}(tag, first, second)"
     query_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
     callback_c_type = "lean_object *" if box else c_result + " "
+    guard_setup = []
+    if guards:
+        guard_return = "lean_io_result_mk_ok(lean_box(0))" if result == "IO Unit" else "0"
+        guard_setup = [f"    if ({' || '.join(guards)}) {{ callbacks->words.valid = false; return {guard_return}; }}"]
+    const = "" if guards else "const "
     return [
         f"{callback_c_type}{symbol}(size_t context{declarations}) {{",
-        f"    const {context} *callbacks = (const {context} *)context;",
+        f"    {const}{context} *callbacks = ({const}{context} *)context;",
+        *guard_setup,
         *setup,
         f"    return {query_return};",
         "}",
@@ -1679,6 +1686,18 @@ def borrowed_query_scans(operations):
 # Explicit ordered operation and callback ABI. The shared query callback
 # renderer handles each result representation, including parameterless loaders.
 MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": (
+        "ConstraintSolutionBorrowedMultiQueryScan", "kswiftk_lean_parser_select_constraint_solutions",
+        "kswiftk_lean_constraint_solution_compute", ["USize", "UInt32"], "IO Bool",
+        [
+            ("ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput", "kswiftk_lean_constraint_solution_read", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate", "kswiftk_lean_constraint_solution_lower", ["USize"], "UInt32"),
+            ("ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate", "kswiftk_lean_constraint_solution_upper", ["USize"], "UInt32"),
+            ("ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype", "kswiftk_lean_constraint_solution_is_subtype", ["UInt32", "UInt32"], "Bool"),
+            ("ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision", "kswiftk_lean_constraint_solution_emit", ["UInt8", "USize", "UInt32", "UInt32"], "IO Unit"),
+        ],
+        ["words", "count", "arg0", "arg1", "state", "query1", "query2", "query3", "query4"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute": (
         "ComponentExtensionBorrowedMultiQueryScan", "kswiftk_lean_parser_select_component_extension",
         "kswiftk_lean_component_extension_compute", ["USize"], "IO UInt64",
@@ -1894,6 +1913,7 @@ MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
 
 # Some IO Bool entries are boolean success/failure instead of tri-state.
 MULTI_QUERY_BOOL_STATUS = {
+    "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute",
     "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift",
 }
 
@@ -1902,6 +1922,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # not a host callback. The registry preserves the physical count ABI even
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
+    "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
     "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
@@ -1916,6 +1937,19 @@ BORROWED_WORD_QUERY_INPUTS = {
 # Describe its physical extent, with checked size_t arithmetic, not copies.
 BORROWED_WORD_QUERY_ROW_TAILS = {
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (3, "arg2"),
+}
+
+# Independently provided physical word count must agree with fixed-width rows.
+BORROWED_WORD_QUERY_FIXED_ROWS = {
+    "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": ("arg0", 4),
+}
+
+# Ordered callback arguments with checked indices/tags. Values name a captured
+# count or a maximum tag; invalid callbacks never reach the host.
+BORROWED_WORD_QUERY_CALLBACK_BOUNDS = {
+    "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": {
+        1: ((0, "arg0"),), 2: ((0, "arg0"),), 4: ((0, 2), (1, "arg0")),
+    },
 }
 
 def borrowed_word_query_names(word_type):
@@ -1985,6 +2019,8 @@ def borrowed_multi_query_scan(op):
         swift_types[arg] = QUERY_SWIFT_TYPES[ty]
     word_input = BORROWED_WORD_QUERY_INPUTS.get(function)
     extent_checks = []
+    fixed_rows = BORROWED_WORD_QUERY_FIXED_ROWS.get(function)
+    bounds = BORROWED_WORD_QUERY_CALLBACK_BOUNDS.get(function, {})
     if word_input:
         count_arg, count_type, swift_count, swift_pointer, word_type = word_input
         word_c_type, word_context, word_reader = borrowed_word_query_names(word_type)
@@ -2005,7 +2041,18 @@ def borrowed_multi_query_scan(op):
                 f"    if ({count_arg} > (SIZE_MAX - {tail}) / {stride}) return UINT64_MAX;",
                 f"    size_t {extent} = {stride} * {count_arg} + {tail};",
             ]
+        if fixed_rows:
+            row_arg, stride = fixed_rows
+            if stride < 1 or count_arg in args or inputs[args.index(row_arg)] != "USize" or count_type != "size_t":
+                raise ValueError(f"unsupported fixed row extent: {function}")
+            extent_checks = [f"    if ({row_arg} > SIZE_MAX / {stride} || {count_arg} != {row_arg} * {stride}) return 0;"]
         initializers.append(f".words = {{words, {extent}, true}}")
+        captured = sorted({bound for pairs in bounds.values() for _, bound in pairs if isinstance(bound, str)})
+        for arg in captured:
+            if inputs[args.index(arg)] != "USize":
+                raise ValueError(f"unsupported callback count: {function}")
+            fields.append(f"size_t {arg};")
+            initializers.append(f".{arg} = {arg}")
     word_output = BORROWED_WORD_QUERY_OUTPUTS.get(function)
     if word_output:
         writer_index, swift_output = word_output
@@ -2058,8 +2105,18 @@ def borrowed_multi_query_scan(op):
         c_decls[field] = c_decl
         fields.append(c_decl + ";")
         initializers.append(f".{field} = {field}")
+        guards = []
+        for index, bound in bounds.get(i, ()):
+            if not word_input or output not in ("UInt32", "IO Unit"):
+                raise ValueError(f"unsupported bounded callback shape: {function}")
+            if isinstance(bound, str) and params[index] == "USize":
+                guards.append(f"input{index} >= callbacks->{bound}")
+            elif isinstance(bound, int) and params[index] == "UInt8" and 0 <= bound <= 255:
+                guards.append(f"input{index} > {bound}")
+            else:
+                raise ValueError(f"unsupported callback bound: {function}")
         adapters.extend(borrowed_query_callback(context, query, field,
-                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform))
+                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards))
         alias = f"Query{i}"
         callback_state = "UnsafeRawPointer" if i in MULTI_QUERY_SWIFT_CONST_CALLBACKS.get(function, ()) else swift_state
         aliases.append(f"    typealias {alias} = @convention(c) ({callback_state}{swift_args}) -> {swift_result}")
@@ -2088,7 +2145,8 @@ def borrowed_multi_query_scan(op):
         )
         completion = [f"    lean_object *result = {compute_call};",
                       f"    int32_t matches = {expression};",
-                      "    lean_dec_ref(result);", "    return matches;"]
+                      "    lean_dec_ref(result);",
+                      f"    return callbacks.words.valid ? matches : {failure};" if word_input else "    return matches;"]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
         if word_input or word_output:
@@ -2105,13 +2163,20 @@ def borrowed_multi_query_scan(op):
                        if (not word_input or i != 0) and (not word_output or i != writer_index)]
     if word_input:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
+    preparation = []
+    if fixed_rows:
+        preparation = [f"    if (!kswiftk_lean_bridge_prepare_thread()) return {failure};"]
+        callback_guards.insert(0, "!state")
+    else:
+        callback_guards.append("!kswiftk_lean_bridge_prepare_thread()")
     c = [
         "",
         f"typedef struct {{ {state_type}state; {' '.join(fields)} }} {context};",
         *adapters,
         f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
+        *preparation,
         *extent_checks,
-        f"    if ({' || '.join(callback_guards)} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
+        f"    if ({' || '.join(callback_guards)}) return {failure};",
         *(["    if (capacity != 0 && !output) return UINT64_MAX;"] if word_output else []),
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
         *completion,

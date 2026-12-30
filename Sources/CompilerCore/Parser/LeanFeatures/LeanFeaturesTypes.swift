@@ -904,15 +904,8 @@ extension LeanParser {
     typealias ConstraintSolutionEmit = @convention(c) (
         UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt32
     ) -> Void
-    private typealias ConstraintSolutionSelection = @convention(c) (
-        UnsafePointer<UInt64>?, Int, Int, UInt32, UnsafeMutableRawPointer,
-        ConstraintSolutionCandidate, ConstraintSolutionCandidate,
-        ConstraintSolutionSubtype, ConstraintSolutionEmit
-    ) -> Int32
-
-    private static let constraintSolutionSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_select_constraint_solutions", as: ConstraintSolutionSelection.self
-    )
+    private static let constraintSolutionSelectionEntry =
+        ConstraintSolutionBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func selectConstraintSolutions(
         input: [UInt64],
@@ -929,7 +922,7 @@ extension LeanParser {
         let (inputCount, overflow) = rowCount.multipliedReportingOverflow(by: 4)
         guard !overflow, input.count == inputCount else { return false }
         return input.withUnsafeBufferPointer { buffer in
-            entry(
+            entry.call(
                 buffer.baseAddress, buffer.count, rowCount, errorType, context,
                 lowerCandidate, upperCandidate, isSubtype, emit
             ) == 1
