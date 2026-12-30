@@ -3,10 +3,6 @@ func runtimeSequenceBox(from rawValue: Int) -> RuntimeSequenceBox? {
     resolveRuntimeHandle(rawValue, as: RuntimeSequenceBox.self)
 }
 
-func runtimeSequenceBuilderBox(from rawValue: Int) -> RuntimeSequenceBuilderBox? {
-    resolveRuntimeHandle(rawValue, as: RuntimeSequenceBuilderBox.self)
-}
-
 private let runtimeSequenceInterfaceTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
 private let runtimeIteratorInterfaceTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator")
 
