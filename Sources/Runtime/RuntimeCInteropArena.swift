@@ -1009,7 +1009,7 @@ public func kk_interpret_cpointer(_ nativePtrHandle: Int, _ typeToken: Int) -> I
 }
 
 @_cdecl("kk_long_to_cpointer")
-public func kk_long_to_cpointer(_ value: Int, _ typeToken: Int) -> Int {
+public func kk_long_to_cpointer(_ value: Int, _ pointeeTypeToken: Int) -> Int {
     let ptrBox = resolveCInteropNativePtrBox(from: value)
     let address: UInt
     if let ptrBox {
@@ -1018,7 +1018,7 @@ public func kk_long_to_cpointer(_ value: Int, _ typeToken: Int) -> Int {
         address = UInt(bitPattern: kk_unbox_long(value))
     }
     guard address != 0 else { return runtimeNullSentinelInt }
-    let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
+    let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
     return registerRuntimeObject(
         RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation),
         typeID: cinteropCPointerTypeID

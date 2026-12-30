@@ -100,22 +100,22 @@ struct CollectionLexicalZeroParameterTests {
 @Suite
 struct CollectionDeclarationPrecedenceTests {
     enum Scenario: CaseIterable {
-        case visibleDeclaration, emptyTier, bootstrapStub, importedCallable, trailingTransform, unlistedName, nominalListOnly
+        case visibleDeclaration, emptyTier, bootstrapStub, importedCallable, trailingTransform, unlistedName, retiredNominalListMember
 
         var callName: String {
             switch self {
             case .visibleDeclaration, .emptyTier, .bootstrapStub, .importedCallable: "take"
             case .trailingTransform: "chunked"
             case .unlistedName: "custom"
-            case .nominalListOnly: "subList"
+            case .retiredNominalListMember: "subList"
             }
         }
 
         var fixture: String {
-            if self == .nominalListOnly {
+            if self == .retiredNominalListMember {
                 return """
                 fun List<Int>.subList(fromIndex: Int, toIndex: Int): Int = fromIndex
-                fun read(xs: List<Int>) { xs.subList(0, 1) }
+                fun read(xs: List<Int>): Int = xs.subList(0, 1)
                 """
             }
             let declaration = self == .trailingTransform
@@ -193,7 +193,24 @@ struct CollectionDeclarationPrecedenceTests {
         #expect(driver.callChecker.collectionDeclarationPrecedesFallback(
             candidates: candidates, request: request, lookupReceiverType: type, memberLookupType: type,
             includesNominalListMembers: true
-        ) == (ordinaryPrecedence || scenario == .nominalListOnly))
+        ) == ordinaryPrecedence)
+        if scenario == .retiredNominalListMember {
+            // subList is no longer admitted by the compatibility predicate.
+            // The visible lexical declaration must still own the ordinary call.
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(binding.chosenCallee == declaration)
+            #expect(binding.parameterMapping == [0: 0, 1: 1])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
+
+    @Test
+    func retiredSubListCompatibilityRequiresAnActualDeclaration() throws {
+        _ = try semaContext(from: """
+        fun direct(xs: List<Int>) = xs.subList(0, 1)
+        fun safe(xs: List<Int>?) = xs?.subList(0, 1)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "subList", count: 2)],
+            includeStdlib: false)
     }
 
     @Test(arguments: [

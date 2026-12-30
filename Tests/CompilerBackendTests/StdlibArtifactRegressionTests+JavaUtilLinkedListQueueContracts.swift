@@ -335,7 +335,8 @@ extension StdlibArtifactRegressionTests {
     private static func runLinkedListSources(
         _ sources: [String],
         optLevel: OptimizationLevel,
-        stdlibLibraryPath: String?
+        stdlibLibraryPath: String?,
+        expectsDiagnosticErrors: Bool = false
     ) throws -> String {
         var normalizedOutput: String?
         try withTemporaryFiles(contents: sources) { inputs in
@@ -362,8 +363,10 @@ extension StdlibArtifactRegressionTests {
                 interner: StringInterner()
             )
             try runToKIR(context)
+            try checkEarlyDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
+            try checkFinalDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LinkPhase().run(context)
 
             let result = try CommandRunner.run(executable: outputPath, arguments: [])

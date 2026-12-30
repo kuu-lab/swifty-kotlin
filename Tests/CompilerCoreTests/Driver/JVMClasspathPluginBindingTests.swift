@@ -245,6 +245,54 @@ struct JVMClasspathPluginBindingTests {
         #expect(!fake.containsFunctionTypes)
     }
 
+    @Test func physicalMetadataNameIndexPreservesCandidateOrderAndFallbacks() {
+        let index = JVMClasspathIndex()
+        let owner = "fixture/Overloads"
+        func function(_ name: String, physical: String, descriptor: String?, flags: Int = 6,
+                      parameter: String = "kotlin/Int", result: String = "kotlin/Int") -> JVMKotlinFunctionInfo {
+            JVMKotlinFunctionInfo(name: name, jvmName: physical, descriptor: descriptor, flags: flags,
+                typeParameters: [], receiver: nil,
+                parameters: [.init(name: "value", type: .named(parameter, [], nullable: false),
+                                   varargType: nil, hasDefault: false)],
+                result: .named(result, [], nullable: false))
+        }
+        func method(_ name: String, descriptor: String, parameter: JVMValueType, result: JVMValueType) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name, descriptor: descriptor, parameters: [parameter],
+                             result: result, isStatic: true, isInterface: false, isAbstract: false)
+        }
+        let int = method("wire", descriptor: "(I)I", parameter: .int, result: .int)
+        let long = method("wire", descriptor: "(J)J", parameter: .long, result: .long)
+        let computed = method("computed", descriptor: "(I)I", parameter: .int, result: .int)
+        let fallback = method("fallback", descriptor: "(I)I", parameter: .int, result: .int)
+        let ambiguous = method("ambiguous", descriptor: "(I)I", parameter: .int, result: .int)
+        let otherAmbiguous = method("ambiguous", descriptor: "(J)I", parameter: .long, result: .int)
+        let missing = method("logical", descriptor: "(I)I", parameter: .int, result: .int)
+        let functions = [
+            function("private", physical: "wire", descriptor: "(I)I", flags: 2),
+            function("wire", physical: "different", descriptor: "(I)I"),
+            function("logical", physical: "wire", descriptor: "(I)I"),
+            function("later", physical: "wire", descriptor: "(I)I"),
+            function("wide", physical: "wire", descriptor: "(J)J", parameter: "kotlin/Long", result: "kotlin/Long"),
+            function("computed", physical: "computed", descriptor: nil),
+            function("fallback", physical: "fallback", descriptor: nil, result: "kotlin/Long"),
+            function("ambiguous", physical: "ambiguous", descriptor: nil, result: "kotlin/Long"),
+        ]
+        index.classes[owner] = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [],
+            methods: [int, long, computed, fallback, ambiguous, otherAmbiguous, missing])
+        let metadata = JVMKotlinClassMetadata(classFlags: 0, companion: nil, typeParameters: [],
+            functions: functions, properties: [], typeAliases: [], isPackage: false)
+        index.kotlinMetadataByClass[owner] = metadata
+        #expect(metadata.functions.map(\.name) == functions.map(\.name))
+        #expect(metadata.functionIndicesByJVMName["wire"] == [0, 2, 3, 4])
+        #expect(index.kotlinFunction(int)?.name == "logical")
+        #expect(index.kotlinFunction(long)?.name == "wide")
+        #expect(index.kotlinFunction(computed)?.name == "computed")
+        #expect(index.kotlinFunction(fallback)?.name == "fallback")
+        #expect(index.kotlinFunction(ambiguous) == nil)
+        #expect(index.kotlinFunction(otherAmbiguous) == nil)
+        #expect(index.kotlinFunction(missing) == nil)
+    }
+
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
         let classpath = JVMClasspathIndex()
         let types = TypeSystem()

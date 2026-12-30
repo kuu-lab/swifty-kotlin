@@ -10,8 +10,7 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("coroutine_channel_close_callbacks.kt", file: #filePath),
             expectedOutput: "stored:true\nfirst:true\nsecond:false\nstored-calls:2\n"
                 + "literal:true\nliteral-calls:3\nreference:true\nlate:true\n",
-            moduleName: "ChannelCloseCallableClosureABI",
-            allowDefaultStdlibLibrary: false
+            moduleName: "ChannelCloseCallableClosureABI"
         )
     }
 }

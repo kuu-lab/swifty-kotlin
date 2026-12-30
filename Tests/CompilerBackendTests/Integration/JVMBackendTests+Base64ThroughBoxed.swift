@@ -5,12 +5,13 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func precompiledBase64UsesOwnStdlibWithDefaultArguments() throws {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func precompiledBase64UsesOwnStdlibWithDefaultArguments(mode: EmitMode) throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
             import kotlin.io.encoding.Base64
+            import java.util.Base64 as JdkBase64
             fun main() {
                 println(Base64.decode("44GC").decodeToString())
                 println(Base64.decode("!QQ==!", startIndex = 1, endIndex = 5).decodeToString())
@@ -22,6 +23,7 @@ extension JVMBackendTests {
                 } catch (_: IllegalArgumentException) {
                     println("invalid")
                 }
+                println(JdkBase64.getEncoder().encodeToString(byteArrayOf(65)))
             }
             """
             try source.write(to: root.appendingPathComponent("Base64Probe.kt"), atomically: true, encoding: .utf8)
@@ -29,7 +31,22 @@ extension JVMBackendTests {
             let compiled = try jvmTool("kotlinc", ["Base64Probe.kt", "-d", app.path], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "Base64ProbeKt"])
-            #expect(run.stdout == "あ\nA\nQQ==\nprefix QQ==\n_w\ninvalid\n")
+            let expected = "あ\nA\nQQ==\nprefix QQ==\n_w\ninvalid\nQQ==\n"
+            #expect(run.stdout == expected)
+            #expect(run.stderr.isEmpty)
+            for (name, runtime) in [("own", stdlib.path), ("official", try m11Runtime())] {
+                let outputName = name + (mode == .jvmJar ? ".jar" : "-classes")
+                try assertJVMAppOutput(root: root, sources: [("Base64Probe.kt", source)],
+                                       name: outputName, mode: mode, classpath: runtime.components(separatedBy: ":"),
+                                       mainClass: "Base64ProbeKt", expected: expected, expectEmptyStderr: true)
+                let output = root.appendingPathComponent(outputName)
+                if mode == .jvmJar {
+                    let archive = try ZipArchive(data: Data(contentsOf: output))
+                    #expect(!archive.entries.contains { $0.name == "kotlin/io/encoding/Base64.class" })
+                } else {
+                    #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("kotlin/io/encoding/Base64.class").path))
+                }
+            }
         }
     }
 }

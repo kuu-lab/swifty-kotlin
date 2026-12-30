@@ -104,7 +104,7 @@ extension JVMFunctionBuilder {
                 // though the target method accepts an erased Object array.
                 let physicalElement = try helper.arrayComponent(type)
                 let logicalElement = try program.type(signature.parameterTypes[index])
-                let element = physicalElement.referenceName != nil ? JVMClasspathIndex.boxed(logicalElement) : physicalElement
+                let element = physicalElement.referenceName != nil ? logicalElement.boxedCarrier : physicalElement
                 let arrayType = JVMValueType.reference("[" + element.descriptor, nullable: false)
                 if routing[index] == .varargSingle, provided[0].type.descriptor == arrayType.descriptor {
                     values.append(try helper.convert(provided[0], to: type))

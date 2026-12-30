@@ -279,6 +279,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-User-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRUser",
@@ -311,6 +312,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-FlatMap-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRFlatMap",
@@ -349,6 +351,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-FlatMapThrow-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRFlatMapThrow",

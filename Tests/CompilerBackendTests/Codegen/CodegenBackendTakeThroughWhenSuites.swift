@@ -65,7 +65,6 @@ struct CodegenBackendWhenInfixExpressionBodyTests {
             expectEmptyStderr: true,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             stdlibLibraryPath: nil,
-            allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )
     }

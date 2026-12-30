@@ -132,6 +132,7 @@ struct JVMClassSignatureLeanTests {
             #expect(type.width == width)
             #expect(type.stackType == carrier)
             #expect(type.boxName == box)
+            #expect(type.boxedCarrier == .reference(box, nullable: false))
             #expect(!type.isNullable)
             #expect(!type.isPlatform)
         }
@@ -140,11 +141,22 @@ struct JVMClassSignatureLeanTests {
         #expect(array.referenceName == "[I")
         #expect(array.boxName == "kotlin/UIntArray")
         #expect(array.isNullable)
+        for primitive: PrimitiveType in [.ubyte, .ushort, .uint, .ulong] {
+            for nullable in [false, true] {
+                let carrier = JVMValueType.unsignedArray(primitive, nullable: nullable)
+                #expect(carrier.boxedCarrier == .reference("kotlin/" + primitive.kotlinName + "Array", nullable: nullable))
+            }
+        }
         let platform = CompilerCore.JVMValueType.reference("java/lang/Integer", nullable: true, platform: true)
         #expect(platform.descriptor == "Ljava/lang/Integer;")
         #expect(platform.numericCarrier == .int)
         #expect(platform.isPlatform)
         #expect(platform.isNullable)
+        #expect(platform.boxedCarrier == platform)
+        #expect(CompilerCore.JVMValueType.reference("java/lang/Object", nullable: false).boxedCarrier
+                == .reference("java/lang/Object", nullable: false))
+        #expect(CompilerCore.JVMValueType.string.boxedCarrier == .string)
+        #expect(CompilerCore.JVMValueType.unit.boxedCarrier == .unit)
         #expect(CompilerCore.JVMValueType.unit.width == 0)
         #expect(CompilerCore.JVMValueType.unit.withBoxedUnit == .reference("kotlin/Unit", nullable: false))
     }

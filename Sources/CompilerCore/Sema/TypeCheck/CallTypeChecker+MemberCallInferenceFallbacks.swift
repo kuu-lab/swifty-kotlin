@@ -325,6 +325,62 @@ extension CallTypeChecker {
         getCollectionElementType(receiverType, sema: sema, interner: interner)
     }
 
+    /// Retained toCollection calls have one destination value and the
+    /// declared MutableCollection<in T> bound. Both recovery entry points
+    /// must establish that contract before returning the destination type.
+    func retainedToCollectionDestinationType(
+        callID: ExprID,
+        args: [CallArgument],
+        elementType: TypeID,
+        expectedType: TypeID?,
+        preinferredDestination: TypeID? = nil,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        guard args.count == 1, let argument = args.first,
+              ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+        else { return nil }
+        let sema = ctx.sema
+        let interner = ctx.interner
+        if argument.label != nil || argument.isSpread {
+            guard let callRange = ctx.ast.arena.exprRange(callID),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [interner.intern("destination")], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in false },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+        guard let mutableCollection = lookupStdlibSymbol(
+            "MutableCollection", symbols: sema.symbols, interner: interner
+        ) else { return nil }
+        let destinationType = preinferredDestination ?? driver.inferExpr(
+            argument.expr, ctx: ctx, locals: &locals,
+            expectedType: mutableCollectionDestinationExpectedType(
+                argumentExpr: argument.expr, elementType: elementType,
+                expectedType: expectedType, sema: sema, interner: interner, ast: ctx.ast
+            )
+        )
+        // An uninhabited element type cannot write a value into any mutable
+        // collection. A nullable bottom is still a possible null write.
+        let requiredDestination = sema.types.make(.classType(ClassType(
+            classSymbol: mutableCollection,
+            args: [elementType == sema.types.nothingType ? .star : .in(elementType)],
+            nullability: .nonNull
+        )))
+        let capturedDestination = ctx.resolver.captureProjectedArgumentForContravariantBound(
+            destinationType, bound: requiredDestination, typeSystem: sema.types
+        )
+        guard destinationType == sema.types.errorType
+            || sema.types.isSubtype(capturedDestination, requiredDestination)
+        else { return nil }
+        return destinationType
+    }
+
     func mutableCollectionDestinationExpectedType(
         argumentExpr: ExprID,
         elementType: TypeID,

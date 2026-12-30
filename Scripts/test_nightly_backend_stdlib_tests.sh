@@ -31,6 +31,8 @@ case "$*" in
         printf '%s\n' "$TMPDIR" > "$ARTIFACT_TRACE"
         mkdir -p "$TMPDIR/fresh.kklib/objects"
         printf 'fixture\n' > "$TMPDIR/fresh.kklib/objects/example.o"
+        mkdir -p "$TMPDIR/link-prelinked"
+        printf 'merged\n' > "$TMPDIR/link-prelinked/prelinked-example.o"
         case "$ARTIFACT_MODE" in
             failure) exit 17 ;;
             empty) echo "Test run with 0 tests in 0 suites passed" ;;
@@ -82,7 +84,8 @@ for mode in failure empty silent; do
     bash "$tmp/nightly_backend_stdlib_tests.sh" run artifact > "$tmp/out" 2>&1 || rc=$?
     [[ "$rc" == 1 ]]
     retained="$(cat "$ARTIFACT_TRACE")"
-    [[ "$retained" != "$success_dir" && -f "$retained/fresh.kklib/objects/example.o" ]]
+    [[ "$retained" != "$success_dir" && -f "$retained/fresh.kklib/objects/example.o" &&
+       -f "$retained/link-prelinked/prelinked-example.o" ]]
     grep -F "retained artifact suite temporary directory: $retained" "$tmp/out"
     [[ "$(cat "$CALLER_TEMP/sentinel")" == untouched ]]
 done
@@ -105,7 +108,7 @@ rc=0
 PATH="$tmp/mock-bin:$PATH" bash "$tmp/nightly_backend_stdlib_tests.sh" run artifact > "$tmp/out" 2>&1 || rc=$?
 [[ "$rc" == 1 ]]
 retained="$(cat "$ARTIFACT_TRACE")"
-[[ -f "$retained/fresh.kklib/objects/example.o" ]]
+[[ -f "$retained/fresh.kklib/objects/example.o" && -f "$retained/link-prelinked/prelinked-example.o" ]]
 grep -F '| StdlibArtifactRegressionTests | failed (temporary cleanup) |' "$tmp/summary"
 grep -F "retained artifact suite temporary directory: $retained" "$tmp/out"
 
@@ -130,7 +133,7 @@ rc=0
 wait "$runner_pid" || rc=$?
 [[ "$rc" == 143 ]]
 retained="$(cat "$ARTIFACT_TRACE")"
-[[ -f "$retained/fresh.kklib/objects/example.o" ]]
+[[ -f "$retained/fresh.kklib/objects/example.o" && -f "$retained/link-prelinked/prelinked-example.o" ]]
 grep -F "retained artifact suite temporary directory: $retained" "$tmp/out"
 [[ "$(cat "$CALLER_TEMP/sentinel")" == untouched ]]
 echo PASS

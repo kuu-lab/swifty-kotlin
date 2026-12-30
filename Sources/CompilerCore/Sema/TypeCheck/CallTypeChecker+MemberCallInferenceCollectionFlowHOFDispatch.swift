@@ -67,10 +67,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
             if knownNames.destinationCollectionHOFs.contains(calleeName) {
-                if let inferredType = inferDestinationCollectionHOFSpecial(locals: &locals) {
-                    return inferredType
-                }
-                if didReturnNil { return nil }
+                return inferDestinationCollectionHOFSpecial(locals: &locals)
             }
 
             if let inferredType = inferCollectionHOFTransformCases(locals: &locals) {

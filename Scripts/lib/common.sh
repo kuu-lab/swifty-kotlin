@@ -344,3 +344,38 @@ kswiftk_append_testing_plugin_path() {
     [[ -f "$plugins_dir/libTestingMacros.dylib" ]] && return 0
     __flags_array+=(-Xswiftc -plugin-path -Xswiftc "$plugins_dir/testing")
 }
+
+# A normal build can copy a Lean dylib from the previous branch into a newly
+# rebuilt test product. Use the existing content-based verifier before Swift
+# starts. Skip prebuilt products (CI already verified before building them),
+# information-only commands and explicitly selected unrelated packages.
+# A resource-less checkout can still build Runtime-only tests.
+kswiftk_verify_lean_test_inputs() {
+    local script_dir="$1"
+    shift
+    local resources="$script_dir/../Sources/CompilerCore/LeanParserResources"
+    if [[ ! -e "$resources/.build-id" && ! -e "$resources/.lean-parser-fingerprint" \
+        && ! -e "$resources/liblean_parser.dylib" && ! -e "$resources/liblean_parser.so" ]]; then
+        return 0
+    fi
+    local arg previous="" package_path=""
+    for arg in "$@"; do
+        case "$previous" in
+            --package-path) package_path="$arg"; previous=""; continue ;;
+            --filter|--skip|--test-product|--build-system|-j|--jobs|--num-workers|--scratch-path|--configuration|-c|-Xswiftc|-Xcc|-Xcxx|-Xlinker)
+                previous=""; continue ;;
+        esac
+        case "$arg" in
+            --skip-build|--help|-h|--help-hidden|--version|last) return 0 ;;
+            --package-path=*) package_path="${arg#--package-path=}" ;;
+            --)
+                # Remaining arguments belong to the test runner, not SwiftPM.
+                break ;;
+        esac
+        previous="$arg"
+    done
+    if [[ -n "$package_path" && ! "$package_path" -ef "$script_dir/.." ]]; then
+        return 0
+    fi
+    bash "$script_dir/build_lean.sh" --verify
+}

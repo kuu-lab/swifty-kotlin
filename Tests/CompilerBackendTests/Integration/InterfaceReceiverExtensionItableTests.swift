@@ -34,6 +34,7 @@ struct InterfaceReceiverExtensionItableTests {
         try withTemporaryFile(contents: callerSource) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let sourceManager = SourceManager()
             _ = sourceManager.addFile(
                 path: bundledPath,

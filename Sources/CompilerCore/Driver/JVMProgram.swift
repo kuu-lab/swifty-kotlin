@@ -167,6 +167,7 @@ public struct JVMProperty {
     public var isGetterInline: Bool = false
     public var isSetterInline: Bool = false
     var accessesForeignField = false
+    var usesAuthoredFieldAccess = false
     var usesPrivateBackingField = false
 }
 

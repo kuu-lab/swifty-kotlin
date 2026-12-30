@@ -532,8 +532,7 @@ struct LoweringFlowCodegenTests {
             let result = try runKotlinExecutable(
                 inputPath: path,
                 moduleName: "FlowColdExecutable",
-                includeStdlib: includeStdlib,
-                allowDefaultStdlibLibrary: false
+                includeStdlib: includeStdlib
             )
             #expect(result.exitCode == 0, "\(result.stderr)")
         }

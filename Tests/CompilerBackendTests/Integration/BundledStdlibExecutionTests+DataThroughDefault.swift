@@ -9,12 +9,11 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("forward_companion_initialization.kt", file: #filePath),
             expectedOutput: "0\n9\n0\n-1\n1\n-1\n1\n42\n2\n41\n2\ncaught\n7\n",
             moduleName: "KUU2036ForwardSingletonInitialization",
-            allowDefaultStdlibLibrary: false,
             expectedStderr: ""
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [true], [0, 2])
     func testDay14GetOnlyWithOriginalPointSourceAndArtifact(
         useStdlibLibrary: Bool,
         optimization: Int

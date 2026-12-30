@@ -149,7 +149,7 @@ extension JVMFunctionBuilder {
         }
         let token = try program.classTokenType(program.specialized(semantic))
         guard program.isReifiedParameter(semantic) else { return try javaClass(token) }
-        return try javaClass(token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token))
+        return try javaClass(token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier)
     }
 
     private func throwableJDKReferenceMethod(for symbol: SymbolID) -> JVMForeignMethod? {
@@ -352,6 +352,9 @@ extension JVMFunctionBuilder {
             return try localFunctionReference(id, symbol: symbol, receiver: receiver, plan: local)
         }
         let unbound = program.sema.bindings.isUnboundCallableRef(id)
+        if let reference = try boundResultMemberReference(id, symbol: symbol, receiver: receiver, unbound: unbound) {
+            return reference
+        }
         if let property = propertyBinding(id) {
             let extensionProperty = property.kotlinReceiver != nil
             let bound = extensionProperty
