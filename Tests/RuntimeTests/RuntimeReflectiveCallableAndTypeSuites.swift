@@ -260,7 +260,7 @@ struct RuntimeCallableInvocationTests {
         #expect(!runtimeValuesEqual(first, runtimeMakeStringRaw("not a parameter")))
         #expect(!runtimeValuesEqual(first, runtimeNullSentinelInt))
         #expect(kk_any_hashCode(first, 0) == kk_any_hashCode(equivalent, 0))
-        #expect(kk_any_hashCode(first, 0) != 0)
+        #expect(kk_any_hashCode(first, 0) == 31 * 123) // owner/index hash, no additional discriminator
         let map = registerRuntimeObject(RuntimeMapBox(keys: [equivalent], values: [kk_box_int(5)]))
         #expect(runtimeMapBox(from: map)?.index(ofRawKey: first) != nil)
     }

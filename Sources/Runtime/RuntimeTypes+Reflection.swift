@@ -512,17 +512,12 @@ enum RuntimeKParameterFlags {
     static let isVararg: Int = 1 << 1
 }
 
-enum RuntimeKParameterCallableOwnerDiscriminator {
-    static let property = 0
-}
-
 final class RuntimeKParameterBox {
     var typeToken: Int?
     var reflectedTypeRaw: Int = 0
     var arrayComponentType: Int?
     var callableOwner = 0
     var callableRaw = 0
-    var callableOwnerDiscriminator = RuntimeKParameterCallableOwnerDiscriminator.property
     var boundArguments: [Int] = []
     var annotations: [RuntimeAnnotationRecord] = []
     let index: Int
