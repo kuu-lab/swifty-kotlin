@@ -139,6 +139,18 @@ private func ensureBuiltinStringConstructor(_ kclassRaw: Int) {
 }
 
 
+private func ensureBuiltinMembers(_ kclassRaw: Int) {
+    ensureBuiltinStringMembers(kclassRaw)
+    ensureBuiltinPrimitiveMembers(kclassRaw)
+    ensureBuiltinArrayMembers(kclassRaw)
+}
+
+private func ensureBuiltinConstructors(_ kclassRaw: Int) {
+    ensureBuiltinStringConstructor(kclassRaw)
+    ensureBuiltinPrimitiveConstructor(kclassRaw)
+    ensureBuiltinArrayConstructors(kclassRaw)
+}
+
 private func runtimeKClassBoxedIsInstance(_ box: RuntimeKClassBox, _ valueRaw: Int) -> Bool {
     guard kk_op_is(valueRaw, box.typeToken) != 0 else { return false }
     guard box.arrayComponent != 0 else { return true }
@@ -180,7 +192,6 @@ private func runtimeInheritedKClassRaws(for kclassRaw: Int) -> [Int] {
     }
     guard selfNominalID != 0 else { return [] }
 
-    var ancestorIDs: [Int64] = []
     var visited: Set<Int64> = [selfNominalID]
     var queue: [Int64] = [selfNominalID]
     var index = 0
@@ -191,14 +202,13 @@ private func runtimeInheritedKClassRaws(for kclassRaw: Int) -> [Int] {
             guard let parents = state.typeParents[current] else { continue }
             for parent in parents.sorted() where visited.insert(parent).inserted {
                 queue.append(parent)
-                ancestorIDs.append(parent)
             }
         }
     }
-    guard !ancestorIDs.isEmpty else { return [] }
+    guard queue.count > 1 else { return [] }
 
     let anyNominalID = runtimeStableNominalTypeID(fqName: "kotlin.Any")
-    return ancestorIDs.map { typeID in
+    return queue.dropFirst().map { typeID in
         if typeID == anyNominalID {
             return __kk_kclass_create(Int(RuntimeTypeTokenEncoding.anyBase), 0)
         }
@@ -227,9 +237,7 @@ private func runtimeKClassCollectedMembers(
     var elements: [Int] = []
     var shadowedSignatures: Set<String> = []
     for classRaw in classRaws {
-        ensureBuiltinStringMembers(classRaw)
-        ensureBuiltinPrimitiveMembers(classRaw)
-        ensureBuiltinArrayMembers(classRaw)
+        ensureBuiltinMembers(classRaw)
         var emittedKeys: [String] = []
         for member in runtimeKMemberRegistry.members(for: classRaw) {
             let isExtension = runtimeKMemberRegistry.isMemberExtension(member)
@@ -292,9 +300,7 @@ public func __kk_kclass_constructors(_ kclassRaw: Int) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
     }
-    ensureBuiltinStringConstructor(kclassRaw)
-    ensureBuiltinPrimitiveConstructor(kclassRaw)
-    ensureBuiltinArrayConstructors(kclassRaw)
+    ensureBuiltinConstructors(kclassRaw)
     return registerRuntimeObject(RuntimeListBox(elements: runtimeKConstructorRegistry.constructors(for: kclassRaw)))
 }
 
@@ -352,9 +358,7 @@ public func __kk_kclass_primary_constructor(_ kclassRaw: Int) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return runtimeNullSentinelInt
     }
-    ensureBuiltinStringConstructor(kclassRaw)
-    ensureBuiltinPrimitiveConstructor(kclassRaw)
-    ensureBuiltinArrayConstructors(kclassRaw)
+    ensureBuiltinConstructors(kclassRaw)
     return runtimeKConstructorRegistry.primaryConstructor(for: kclassRaw) ?? runtimeNullSentinelInt
 }
 
@@ -364,9 +368,7 @@ public func __kk_kclass_properties(_ kclassRaw: Int) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
     }
-    ensureBuiltinStringMembers(kclassRaw)
-    ensureBuiltinPrimitiveMembers(kclassRaw)
-    ensureBuiltinArrayMembers(kclassRaw)
+    ensureBuiltinMembers(kclassRaw)
     return registerRuntimeObject(RuntimeListBox(
         elements: runtimeKMemberRegistry.properties(for: kclassRaw)
             .filter { !runtimeKMemberRegistry.isMemberExtension($0) }
@@ -404,9 +406,7 @@ public func __kk_kclass_functions(_ kclassRaw: Int) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
     }
-    ensureBuiltinStringMembers(kclassRaw)
-    ensureBuiltinPrimitiveMembers(kclassRaw)
-    ensureBuiltinArrayMembers(kclassRaw)
+    ensureBuiltinMembers(kclassRaw)
     return registerRuntimeObject(RuntimeListBox(
         elements: runtimeKMemberRegistry.functions(for: kclassRaw)
             .filter { !runtimeKMemberRegistry.isMemberExtension($0) }
@@ -425,9 +425,7 @@ public func __kk_kclass_declared_member_functions(_ kclassRaw: Int) -> Int {
     guard runtimeKClassBox(from: kclassRaw) != nil else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
     }
-    ensureBuiltinStringMembers(kclassRaw)
-    ensureBuiltinPrimitiveMembers(kclassRaw)
-    ensureBuiltinArrayMembers(kclassRaw)
+    ensureBuiltinMembers(kclassRaw)
     let functions = runtimeKMemberRegistry.functions(for: kclassRaw)
         .filter { !runtimeKMemberRegistry.isMemberExtension($0) }
     let declared = filterBuiltinDeclaredFunctions(functions, classRaw: kclassRaw)
