@@ -1601,13 +1601,7 @@ final class JVMClasspathIndex {
         // Java list subinterfaces (e.g. Android's ObservableList) use the
         // same List nominal as generic signatures and Kotlin source.
         covered.insert("java/util/List")
-        // The frontend's CoroutineDispatcher contract already models its
-        // Java list subinterfaces (e.g. Android's ObservableList) use the
-        // same List nominal as generic signatures and Kotlin source.
-        covered.insert("java/util/List")
-        // CoroutineContext supertypes. An erased stub cannot reconstruct
-        // the key passed to AbstractCoroutineContextElement or its generic overrides.
-        covered.insert("kotlinx/coroutines/CoroutineDispatcher")
+        covered.formUnion(JVMFrameworkClasspathExposureRules.coveredLibraryNominals)
         return covered
     }
 
@@ -1725,8 +1719,6 @@ final class JVMClasspathIndex {
                 if info.flags & 0x2000 != 0 {
                     source += annotationClassDeclaration(info, short: short)
                 } else {
-                let isNonCancellable = info.name == "kotlinx/coroutines/NonCancellable" && info.isKotlinObject
-                    && info.superclass == "kotlin/coroutines/AbstractCoroutineContextElement"
                 let isObjectStub = info.isKotlinObject
                 if isObjectStub {
                     source += "object `\(short)`"
@@ -1744,7 +1736,7 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += memberDeclarations(info: info, members: info.methods, allowsCompanion: !isNonCancellable, projectsKotlinObject: isObjectStub)
+                source += memberDeclarations(info: info, members: info.methods, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info), projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration

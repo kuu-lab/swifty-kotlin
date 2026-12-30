@@ -185,6 +185,12 @@ enum JVMFrameworkClasspathExposureRules {
 
     static let ownerResultRules: [JVMClasspathOwnerResultRule] = plugins.flatMap { $0.jvmClasspathOwnerResultRules }
 
+    static let coveredLibraryNominals = CoroutineClasspathNominalPolicy.coveredNominals
+
+    static func allowsNominalCompanion(_ info: JVMClassInfo) -> Bool {
+        CoroutineClasspathNominalPolicy.allowsCompanion(info)
+    }
+
     static func ownerResultParameter(owner: String, signature: String?) -> String? {
         for rule in ownerResultRules {
             if let parameter = rule.resultParameter(owner: owner, signature: signature) { return parameter }
