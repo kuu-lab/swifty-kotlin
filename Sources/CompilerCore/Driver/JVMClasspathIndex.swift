@@ -2506,7 +2506,7 @@ final class JVMClasspathIndex {
         // java.io stream/file surface synthesized for kotlin.io interop
         // (HeaderHelpers+SyntheticJavaIOStreamStubs).
         "java/io/Closeable", "java/io/File", "java/io/InputStream",
-        "java/io/OutputStream", "java/io/ByteArrayInputStream",
+        "java/io/OutputStream",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
         "java/io/Reader", "java/io/Writer",

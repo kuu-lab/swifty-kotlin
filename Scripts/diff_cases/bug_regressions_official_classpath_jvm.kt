@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-classpath
 
 import kotlin.text.Charsets
+import java.io.ByteArrayInputStream
 import java.math.BigDecimal
 import java.io.SequenceInputStream
 import java.io.StringBufferInputStream
@@ -132,6 +133,22 @@ private fun caseIncDecCallableReferencesUseRuntimeFacades() {
     println(charDec('b'))
 }
 
+private fun caseByteArrayInputStreamFromJDK() {
+    val buffer = byteArrayOf(1, 2)
+    val stream = ByteArrayInputStream(buffer)
+    println(stream.available())
+    stream.mark(2)
+    println(stream.read())
+    buffer[1] = 3
+    println(stream.read())
+    println(stream.read())
+    stream.reset()
+    println(stream.read())
+    stream.close()
+    println(stream.read())
+    println(ByteArrayInputStream(byteArrayOf()).read())
+}
+
 private fun caseCharIncDecOperatorsUseBundledStdlib() {
     println('a'.inc())
     println('a'.dec())
@@ -223,6 +240,8 @@ fun main() {
     caseNumericIncDecOperatorsUseBundledStdlib()
     println("[inc_dec_callable_references_use_runtime_facades]")
     caseIncDecCallableReferencesUseRuntimeFacades()
+    println("[byte_array_input_stream_from_jdk]")
+    caseByteArrayInputStreamFromJDK()
     println("[char_inc_dec_operators_use_bundled_stdlib]")
     caseCharIncDecOperatorsUseBundledStdlib()
     println("[class_loader_from_jdk]")
