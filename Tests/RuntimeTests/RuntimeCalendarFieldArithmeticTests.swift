@@ -91,6 +91,53 @@ struct RuntimeCalendarWallTimeArithmeticTests {
 
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeCalendarWeekdayMaximumTests {
+    @Test func consecutiveWeekFieldsPreserveGroupAndWeekday() {
+        let previousLocale = __kk_locale_get_default()
+        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
+        defer { __kk_locale_set_default(previousLocale) }
+        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
+        let cases: [([(Int, Int)], [Int])] = [
+            ([(3, 10), (7, 2)], [1_709_558_862_000, 2024, 2, 4, 10, 2, 2, 1]),
+            ([(4, 3), (7, 6)], [1_718_371_662_000, 2024, 5, 14, 24, 3, 6, 2]),
+            ([(8, 2), (7, 4)], [1_718_198_862_000, 2024, 5, 12, 24, 3, 4, 2]),
+            ([(7, 2)], [1_718_026_062_000, 2024, 5, 10, 24, 3, 2, 2]),
+            ([(3, 52), (7, 7), (3, 1)], [1_704_547_662_000, 2024, 0, 6, 1, 1, 7, 1]),
+            ([(4, 1), (8, 3), (7, 2)], [1_718_630_862_000, 2024, 5, 17, 25, 4, 2, 3]),
+            ([(8, 3), (3, 7), (7, 4)], [1_707_917_262_000, 2024, 1, 14, 7, 3, 4, 2]),
+        ]
+        func values(_ calendar: Int) -> [Int] {
+            [__kk_calendar_get_time_in_millis(calendar)] + [1, 2, 5, 3, 4, 7, 8].map {
+                __kk_calendar_get_field(calendar, $0)
+            }
+        }
+        // Kotlin/JVM 2.4.20 GregorianCalendar UTC/en-US oracle, no reads between writes.
+        for (writes, expected) in cases {
+            let calendar = __kk_calendar_create_fields(zone, 2024, 5, 15, 13, 27, 42)
+            for (field, value) in writes { __kk_calendar_set_field(calendar, field, value) }
+            #expect(values(calendar) == expected)
+        }
+        let calendar = __kk_calendar_create_fields(zone, 2024, 5, 15, 13, 27, 42)
+        __kk_calendar_set_week_date(calendar, 2025, 1, 2)
+        #expect(values(calendar) == [1_735_565_262_000, 2024, 11, 30, 1, 5, 2, 5])
+    }
+
+    @Test func missingWeekSnapshotKeepsOriginalComponentFallback() {
+        var nativeCalendar = Foundation.Calendar(identifier: .gregorian)
+        nativeCalendar.locale = Locale(identifier: "en_US")
+        nativeCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let cases: [(Int, Int, Int)] = [
+            (3, 10, 1_709_990_862_000), (4, 3, 1_718_458_062_000),
+            (8, 2, 1_717_853_262_000), (7, 2, 1_718_026_062_000),
+        ]
+        for (field, value, expected) in cases {
+            let box = RuntimeCalendarBox(calendar: nativeCalendar, date: Date(timeIntervalSince1970: 1_718_458_062))
+            #expect(box.weekSnapshot == nil)
+            let raw = registerRuntimeObject(box)
+            __kk_calendar_set_field(raw, field, value)
+            #expect(__kk_calendar_get_time_in_millis(raw) == expected)
+        }
+    }
+
     @Test
     func actualWeekdayOrdinalMaximumCountsTheCurrentWeekday() {
         let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
