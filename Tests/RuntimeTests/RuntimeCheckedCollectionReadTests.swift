@@ -666,5 +666,14 @@ struct RuntimeMutableMapSourceInputTests {
         let map = try #require(runtimeMapBox(from: target))
         #expect(map.keys == [1, 3])
         #expect(map.values == [4, runtimeNullSentinelInt])
+
+        thrown = 99
+        #expect(kk_mutable_map_put(target, 1, 8, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_mutable_map_put(target, 1, 4, nil) == 8)
+        _ = kk_mutable_map_putAll(target, source, nil)
+        _ = kk_mutable_map_putAll(target, target, nil)
+        #expect(map.keys == [1, 3])
+        #expect(map.values == [4, runtimeNullSentinelInt])
     }
 }
