@@ -5,6 +5,7 @@ extension CallTypeChecker {
         _ argumentExpr: ExprID,
         parameterTypes: [TypeID],
         expectedCallResultType: TypeID?,
+        knownNames: KnownCompilerNames,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) {
@@ -25,7 +26,7 @@ extension CallTypeChecker {
                     nonNullExpected, sema: sema, interner: interner
                 )
                 iterableCandidate = lookupStdlibSymbol(
-                    "Iterable", symbols: sema.symbols, interner: interner
+                    knownNames.kotlinCollectionsIterableFQName, symbols: sema.symbols
                 ).map {
                     sema.types.make(.classType(ClassType(
                         classSymbol: $0,
@@ -34,7 +35,7 @@ extension CallTypeChecker {
                     )))
                 }
                 sequenceCandidate = lookupStdlibSymbol(
-                    "Sequence", symbols: sema.symbols, interner: interner
+                    knownNames.kotlinSequenceFQName, symbols: sema.symbols
                 ).map {
                     sema.types.make(.classType(ClassType(
                         classSymbol: $0,
@@ -363,6 +364,7 @@ extension CallTypeChecker {
                     request.args[0].expr,
                     parameterTypes: lambdaParameterTypes,
                     expectedCallResultType: request.expectedType,
+                    knownNames: request.knownNames,
                     ctx: request.ctx,
                     locals: &locals
                 )
@@ -421,9 +423,8 @@ extension CallTypeChecker {
                         request.sema.bindings.unmarkCollectionHOFLambdaExpr(request.args[0].expr)
                     }
                     let resultType: TypeID = if let listSymbol = lookupStdlibSymbol(
-                        "List",
-                        symbols: request.sema.symbols,
-                        interner: request.interner
+                        request.knownNames.kotlinCollectionsListFQName,
+                        symbols: request.sema.symbols
                     ) {
                         request.sema.types.make(.classType(ClassType(
                             classSymbol: listSymbol,
