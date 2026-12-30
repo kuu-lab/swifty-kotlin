@@ -645,6 +645,7 @@ enum WasmRuntimeHelpers {
         "__kk_bytearray_output_stream_new_default": 0,
         "__kk_bytearray_output_stream_new": 1,
         "__kk_bytearray_output_stream_to_byte_array": 1,
+        "__kk_bytearray_output_stream_to_string": 1,
         "__kk_bytearray_output_stream_reset": 1,
         "__kk_bytearray_output_stream_size": 1,
         "__kk_output_stream_write_byte": 2,
@@ -998,6 +999,12 @@ enum WasmRuntimeHelpers {
         case "__kk_bytearray_output_stream_to_byte_array":
             extraLocals = 2
             emitByteOutputSnapshotBody(&code, ctx: ctx)
+        case "__kk_bytearray_output_stream_to_string":
+            extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_output_stream_to_byte_array", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_charset", 2)
         case "__kk_bytearray_output_stream_size", "__kk_bytearray_output_stream_reset":
             extraLocals = 0
             emitByteOutputSizeOrResetBody(&code, ctx: ctx, reset: name == "__kk_bytearray_output_stream_reset")
