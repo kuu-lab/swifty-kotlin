@@ -107,6 +107,21 @@ struct CompilerPluginSemaContext {
     let sema: SemaModule
 }
 
+extension SymbolTable {
+    /// Define a generated plugin declaration and immediately attach its owner.
+    func defineSynthetic(
+        _ kind: SymbolKind, _ name: InternedString, fqName: [InternedString], parent: SymbolID,
+        visibility: Visibility = .public, additionalFlags: SymbolFlags = []
+    ) -> SymbolID {
+        let symbol = define(
+            kind: kind, name: name, fqName: fqName, declSite: nil,
+            visibility: visibility, flags: additionalFlags.union(.synthetic)
+        )
+        setParentSymbol(parent, for: symbol)
+        return symbol
+    }
+}
+
 struct CompilerPluginConfig {
     private(set) var values: [String: [String: [String]]] = [:]
 
