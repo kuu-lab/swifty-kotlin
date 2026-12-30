@@ -25,6 +25,7 @@ struct LibraryMetadataManifestValidationTests {
         let target = TargetTriple.hostDefault()
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),
@@ -53,6 +54,49 @@ struct LibraryMetadataManifestValidationTests {
         #expect(info.hasPrecomputedSyntheticStubs)
         #expect(info.hasPrecomputedReflectionRecords)
         #expect(!diagnostics.hasError)
+    }
+
+    @Test(arguments: StdlibProfile.allCases)
+    func wasmManifestValidationUsesWasmSourceHash(profile: StdlibProfile) throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        defer { try? fm.removeItem(at: directory) }
+        try fm.createDirectory(at: directory.appendingPathComponent("inline-kir"), withIntermediateDirectories: true)
+        let records: [MetadataRecord] = []
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+            .write(to: directory.appendingPathComponent("bundled-members.bin"))
+        let target = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        for current in [false, true] {
+            let manifest: [String: Any] = [
+                "formatVersion": 2,
+                "sourceVarargStorageABI": "array-v1",
+                "moduleName": "KSwiftKStdlib",
+                "libraryKind": "stdlib",
+                "stdlibProfile": profile.rawValue,
+                "stdlibManifestHash": BundledStdlib.manifestHash(profile: profile, forWasmTarget: current),
+                "kotlinLanguageVersion": "2.4.20",
+                "target": "wasm32-unknown-wasi",
+                "compilerVersion": CompilerBuildInfo.version,
+                "metadata": "metadata.bin",
+                "inlineKIRDir": "inline-kir",
+                "objects": [],
+                "bundledMemberIndex": "bundled-members.bin",
+            ]
+            try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+            let diagnostics = DiagnosticEngine()
+            let info = DataFlowSemaPhase().resolveLibraryManifestInfo(
+                libraryDir: directory.path, currentTarget: target,
+                diagnostics: diagnostics, isStdlibArtifact: true
+            )
+            #expect(info.isValid == current)
+            if current {
+                #expect(!diagnostics.hasError)
+            } else {
+                #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0022" })
+            }
+        }
     }
 
     // MARK: - P5-54: Missing/Invalid manifest.json
@@ -130,6 +174,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NoMetaField"
         }
         """
@@ -167,6 +212,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "EmptyCV",
           "compilerVersion": "",
           "metadata": "metadata.bin"
@@ -204,6 +250,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "BadCVType",
           "compilerVersion": 123,
           "metadata": "metadata.bin"
@@ -240,6 +287,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "GoodCV",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",
@@ -276,7 +324,7 @@ struct LibraryMetadataManifestValidationTests {
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         let outsideManifest = baseDir.appendingPathComponent("outside-manifest.json")
-        try #"{"formatVersion":2,"moduleName":"OutsideManifest"}"#.write(
+        try #"{"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"OutsideManifest"}"#.write(
             to: outsideManifest,
             atomically: true,
             encoding: .utf8
@@ -305,6 +353,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "Traversal",
           "metadata": "../../etc/passwd"
         }
@@ -338,7 +387,7 @@ struct LibraryMetadataManifestValidationTests {
             withDestinationURL: outsideMetadata
         )
         let manifest = """
-        {"formatVersion":2,"moduleName":"MetadataSymlink","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"MetadataSymlink","metadata":"metadata.bin"}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -361,6 +410,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ObjTraversal",
           "metadata": "metadata.bin",
           "objects": ["../../secret.o"]
@@ -401,7 +451,7 @@ struct LibraryMetadataManifestValidationTests {
         )
         try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let manifest = """
-        {"formatVersion":2,"moduleName":"ObjectSymlink","metadata":"metadata.bin","objects":["objects/external.o"]}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"ObjectSymlink","metadata":"metadata.bin","objects":["objects/external.o"]}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -428,7 +478,7 @@ struct LibraryMetadataManifestValidationTests {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
         let manifest = """
-        {"formatVersion":2,"moduleName":"ObjectFIFO","metadata":"metadata.bin","objects":["objects/blocked.o"]}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"ObjectFIFO","metadata":"metadata.bin","objects":["objects/blocked.o"]}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -451,6 +501,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "InlineTraversal",
           "metadata": "metadata.bin",
           "inlineKIRDir": "../../../tmp"
@@ -487,6 +538,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "BadObjects",
           "metadata": "metadata.bin",
           "objects": "not-an-array"
@@ -528,6 +580,7 @@ struct LibraryMetadataManifestValidationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "FullValid",
           "kotlinLanguageVersion": "2.4.20",
           "compilerVersion": "0.1.0",

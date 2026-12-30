@@ -267,6 +267,31 @@ extension JVMBackendTests {
                 let directory = readOnly ? "readonly" : "ordinary"
                 _ = try jvmTool("javac", ["-cp", runtime.path, "-d", directory, "CompositionLocal.java"], root: root)
                 let classpath = [root.appendingPathComponent(directory).path, runtime.path, stdlib.path]
+                let index = try JVMClasspathIndex.load(classpath)
+                let owner = "androidx/compose/runtime/CompositionLocal"
+                let info = try #require(index.classes[owner])
+                let projection = try #require(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: index))
+                let expectedAnnotation = readOnly ? " @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable" : " @androidx.compose.runtime.Composable"
+                #expect(projection.source == "val current: `T`\(expectedAnnotation) get() = null!!\n")
+                #expect(projection.getter.owner == owner)
+                #expect(projection.getter.descriptor == "(Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;")
+                #expect(ComposePlugin.compositionLocalProjection(in: index)?.source == projection.source)
+                #expect(index.compositionLocalGetter?.descriptor == projection.getter.descriptor)
+                let unrelated = JVMClassInfo(name: "fixture/Unrelated", flags: 1, superclass: nil, interfaces: [], methods: [])
+                #expect(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(unrelated, in: index) == nil)
+                var noGeneric = info
+                noGeneric.classTypeParameterNames = []
+                let noGenericProjection = try #require(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(noGeneric, in: index))
+                #expect(noGenericProjection.source == nil)
+                #expect(noGenericProjection.getter.descriptor == projection.getter.descriptor)
+                var metadataOwned = info
+                metadataOwned.kotlinMemberProperties["current"] = (projection.getter, nil, nil, false, "T")
+                let metadataProjection = try #require(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(metadataOwned, in: index))
+                #expect(metadataProjection.source == nil)
+                #expect(metadataProjection.getter.descriptor == projection.getter.descriptor)
+                index.classes[owner]?.methods.removeAll { $0.descriptor == projection.getter.descriptor }
+                #expect(ComposePlugin.compositionLocalProjection(in: index) == nil)
+                #expect(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: JVMClasspathIndex()) == nil)
                 let (app, exit, diagnostics) = try m22Build(
                     root: root, sources: [("Screen.kt", source)], name: "\(directory).jar", classpath: classpath
                 )

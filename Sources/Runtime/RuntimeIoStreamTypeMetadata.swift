@@ -4,6 +4,11 @@ private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?)
     __kk_io_stream_to_string(raw, thrown)
 }
 
+private let ioByteOutputDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    thrown?.pointee = 0
+    return __kk_bytearray_output_stream_to_string(raw)
+}
+
 private let ioInputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_input_stream_close_throwing(raw, thrown)
 }
@@ -102,6 +107,7 @@ enum RuntimeIoStreamVTableSlot {
     static let inputMarkSupported = 10
     static let inputClose = 11
 
+    static let outputDescription = 0
     static let outputWriteByte = 1
     static let outputWriteList = 2
     static let outputWriteByteArray = 3
@@ -208,6 +214,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     for name in closeNames {
         _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), 0)
     }
+    let byteOutputDescription = (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
+    let descriptionEntry = unsafeBitCast(
+        byteOutputDescription ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
+    )
     let vtableEntries: [(slot: Int, entry: Int)] = if input {
         [
             (RuntimeIoStreamVTableSlot.inputRead, unsafeBitCast(ioInputReadEntry, to: Int.self)),
@@ -224,6 +234,7 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
         ]
     } else {
         [
+            (RuntimeIoStreamVTableSlot.outputDescription, descriptionEntry),
             (RuntimeIoStreamVTableSlot.outputWriteByte, unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteList, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteByteArray, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
@@ -235,8 +246,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     for registration in vtableEntries {
         _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)
     }
-    if object is RuntimeKotlinInputStreamBox || (object as? RuntimeOutputStreamBox)?.hasKotlinDescription == true {
-        _ = kk_object_register_any_to_string(raw, unsafeBitCast(ioDescriptionEntry, to: Int.self))
+    if byteOutputDescription || object is RuntimeKotlinInputStreamBox
+        || (object as? RuntimeOutputStreamBox)?.hasKotlinDescription == true
+    {
+        _ = kk_object_register_any_to_string(raw, descriptionEntry)
     }
     return raw
 }

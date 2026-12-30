@@ -99,7 +99,9 @@ public inline fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T> 
     return result
 }
 
+@Suppress("UNCHECKED_CAST")
 public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
+    if (this is Collection<*>) return (this as Collection<T>).toMutableList()
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     return result
@@ -220,8 +222,7 @@ public inline fun <T, K, V> Iterable<T>.groupBy(
 public inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) result.add(nestedIterator.next())
+        result.addAll(transform(element))
     }
     return result
 }
@@ -344,16 +345,27 @@ public fun <K, V, M : MutableMap<in K, in V>> Iterable<Pair<K, V>>.toMap(destina
 
 @Suppress("UNCHECKED_CAST")
 public fun <T> Iterable<T>.toSet(): Set<T> {
-    val result = mutableSetOf<T>()
-    for (element in this) result.add(element)
-    if (this !is Collection<*>) {
-        return when (result.size) {
-            0 -> emptySet()
-            1 -> setOf(result.iterator().next())
-            else -> result as Set<T>
+    if (this is Collection<*>) {
+        when (this.size) {
+            0 -> return emptySet<T>()
+            1 -> {
+                val element = if (this is List<*>) this[0] as T else this.iterator().next()
+                return setOf(element)
+            }
+            else -> {
+                val result = LinkedHashSet<T>(mapCapacity(this.size))
+                for (element in this) result.add(element)
+                return result
+            }
         }
     }
-    return result as Set<T>
+    val result = mutableSetOf<T>()
+    for (element in this) result.add(element)
+    return when (result.size) {
+        0 -> emptySet()
+        1 -> setOf(result.iterator().next())
+        else -> result as Set<T>
+    }
 }
 
 public inline fun <T> Iterable<T>.first(predicate: (T) -> Boolean): T {

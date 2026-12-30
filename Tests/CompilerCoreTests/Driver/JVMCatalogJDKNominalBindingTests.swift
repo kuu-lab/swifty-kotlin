@@ -58,8 +58,12 @@ struct JVMCatalogJDKNominalBindingTests {
             #expect(index.classes[abstract]?.superclass == "fixture/Base")
             #expect(collectionBases.allSatisfy { index.classes[$0] != nil })
             #expect(index.classes["java/util/AbstractCollection"]?.methods.map(\.descriptor) == [
-                "()V", "()I", "()Z", "(Ljava/lang/Object;)Z", "()Ljava/util/Iterator;",
+                "()V", "()I", "()Z", "(Ljava/lang/Object;)Z", "(Ljava/util/Collection;)Z", "()Ljava/util/Iterator;",
             ])
+            let inherited = try #require(index.classes["java/util/AbstractCollection"]?.methods.first(where: { $0.name == "containsAll" }))
+            #expect(inherited.owner == "java/util/AbstractCollection")
+            #expect(inherited.descriptor == "(Ljava/util/Collection;)Z")
+            #expect(!inherited.isStatic && !inherited.isInterface && !inherited.isAbstract)
         } else {
             #expect(collectionBases.allSatisfy { index.classes[$0] == nil })
         }
