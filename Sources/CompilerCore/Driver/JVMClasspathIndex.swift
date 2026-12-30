@@ -1892,8 +1892,9 @@ final class JVMClasspathIndex {
         for getter in own where !getter.isConstructor && !getter.isStatic
             && getter.parameters.isEmpty {
             guard let setterName = propertyShape(getter)?.setterName else { continue }
+            let getterType = kotlinType(getter.result)
             if own.contains(where: {
-                matchesSetter($0, name: setterName, type: kotlinType(getter.result))
+                matchesSetter($0, name: setterName, type: getterType)
             }) {
                 pairedGetters.insert(memberKey(getter))
             }
@@ -1916,8 +1917,9 @@ final class JVMClasspathIndex {
                 && JVMPortableIdentifier.accepts(method.name) {
                 guard let shape = propertyShape(method) else { continue }
                 let isVar = shape.setterName.map { setterName in
-                    iinfo.methods.contains {
-                        matchesSetter($0, name: setterName, type: kotlinType(method.result))
+                    let getterType = kotlinType(method.result)
+                    return iinfo.methods.contains {
+                        matchesSetter($0, name: setterName, type: getterType)
                     }
                 } ?? false
                 let known = requiredProps[shape.name]
