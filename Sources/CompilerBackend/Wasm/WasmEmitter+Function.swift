@@ -488,7 +488,7 @@ final class WasmFunctionEmission {
         // Library member implementations reach vtable/itable registrations
         // as symbolRefs without a materialized function — map known stdlib
         // members onto their wasm helpers so the slot stays callable.
-        if let thunk = ctx.memberThunkInfo(for: symbol) {
+        if let thunk = ctx.slotThunk(for: symbol) {
             let helperIndex = ctx.emittedHelperIndex(
                 for: thunk.helper, argumentCount: thunk.arity
             )
