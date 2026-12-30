@@ -2650,25 +2650,16 @@ final class JVMClasspathIndex {
                 if includeCallables, let facades = facadesByCallable[prefix] { matched.formUnion(facades) }
             }
         }
-        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>, includeCallables: Bool) {
+        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>) {
             var lookupPackages = packages
             if let filePackage { lookupPackages.insert(filePackage) }
             for package in lookupPackages {
                 for entry in lazyTopLevelByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-                if includeCallables {
-                    for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
-                        matched.insert(entry.name)
-                    }
-                }
-            }
-            if let filePackage {
-                for entry in lazyTopLevelFunctionsByPackage[filePackage] ?? [] where identifiers.contains(entry.member) {
+                for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-            }
-            for package in packages {
                 for entry in lazyTopLevelFunctionsByPackage[package] ?? [] where identifiers.contains(entry.member) {
                     matched.insert(entry.name)
                 }
@@ -2723,7 +2714,7 @@ final class JVMClasspathIndex {
                     matched.insert(entry.name)
                 }
             }
-            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages, includeCallables: true)
+            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages)
         }
 
         // Map every matched name (inner classes included) to its top-level
