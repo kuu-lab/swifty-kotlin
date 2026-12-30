@@ -637,10 +637,8 @@ struct JVMClassReader {
         // entries, and user classes like `abstract class JsonArrayLike :
         // List<String>` need their declared type arguments (with nullability)
         // instead of the erased `List<Any>` fallback.
-        var readOnlyCollectionSupertypes: [String: String] = [:]
-        if let metadata = classAttributes.kotlinMetadata {
-            readOnlyCollectionSupertypes = (try? metadata.readOnlyCollectionSupertypes(byteLimit: bytes.count)) ?? [:]
-        }
+        let directSupertypes = try? classAttributes.kotlinMetadata?.directSupertypes(byteLimit: bytes.count)
+        let readOnlyCollectionSupertypes = (try? directSupertypes?.readOnlyCollectionSupertypes()) ?? [:]
         let hasReadOnlyListSupertype = readOnlyCollectionSupertypes["java/util/List"] != nil
         let hasReadOnlyMapSupertype = readOnlyCollectionSupertypes["java/util/Map"] != nil
         if let metadata = classAttributes.kotlinMetadata,
@@ -782,8 +780,8 @@ struct JVMClassReader {
             info.kotlinTypeParameterVariance = (try? metadata.classTypeParameterVariance(byteLimit: bytes.count)) ?? [:]
         }
         info.kotlinReadOnlyCollectionSupertypes = readOnlyCollectionSupertypes
-        if classAttributes.signature?.contains("<") == true, let metadata = classAttributes.kotlinMetadata {
-            info.kotlinParameterizedSupertypes = (try? metadata.parameterizedSupertypes(byteLimit: bytes.count)) ?? [:]
+        if classAttributes.signature?.contains("<") == true, let directSupertypes {
+            info.kotlinParameterizedSupertypes = (try? directSupertypes.parameterizedSupertypes()) ?? [:]
         }
         // Supertypes are parsed only when the classfile names a kotlin.*
         // parent: those classes are never on the classpath as stubs (the
@@ -792,11 +790,11 @@ struct JVMClassReader {
         // AbstractCoroutineContextElement superclass).
         let hasKotlinSupertype = info.superclass?.hasPrefix("kotlin/") == true
             || info.interfaces.contains { $0.hasPrefix("kotlin/") }
-        if hasKotlinSupertype, let metadata = classAttributes.kotlinMetadata {
-            info.kotlinSupertypes = (try? metadata.kotlinSupertypes(byteLimit: bytes.count)) ?? [:]
+        if hasKotlinSupertype, let directSupertypes {
+            info.kotlinSupertypes = (try? directSupertypes.kotlinSupertypes()) ?? [:]
         }
-        if hasValueAdapters, interfaces.contains("java/lang/Comparable"), let metadata = classAttributes.kotlinMetadata {
-            info.kotlinComparableSupertype = try? metadata.comparableSupertype(byteLimit: bytes.count)
+        if hasValueAdapters, interfaces.contains("java/lang/Comparable"), let directSupertypes {
+            info.kotlinComparableSupertype = try? directSupertypes.comparableSupertype()
         }
         if hasValueAdapters, let valueCarrier, let metadata = classAttributes.kotlinMetadata,
            let constructors = try? metadata.valueClassConstructors(byteLimit: bytes.count) {
