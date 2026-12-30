@@ -3616,6 +3616,7 @@ extension OverloadResolver {
                 // Int beats Byte/Short/Long, and Short beats Byte; UInt beats
                 // UByte/UShort/ULong, and UShort beats UByte. Both use the same
                 // ordering for literal or bottom-typed arguments once applicable.
+                // Double similarly beats Float for a bottom-typed argument.
                 let arg = call.flatMap { $0.args.indices.contains(index) ? $0.args[index] : nil }
                 let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
                 let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
@@ -3632,6 +3633,7 @@ extension OverloadResolver {
                           || ((unsignedLiteral || isUnmappedBottom)
                               && ((lhsPrimitive == .uint && [.ubyte, .ushort, .ulong].contains(rhsPrimitive))
                                   || (lhsPrimitive == .ushort && rhsPrimitive == .ubyte)))
+                          || (isUnmappedBottom && lhsPrimitive == .double && rhsPrimitive == .float)
                 else { return false }
                 sawStrict = true
                 continue
