@@ -41,6 +41,10 @@ extension LeanBundledPredeclareRowInput {
             firstShellTypeParameter: "T"
         ),
         .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayInputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayInputStream"]
+        ),
+        .init(
             packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayOutputStream"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
         ),
@@ -120,6 +124,12 @@ extension LeanBundledPredeclareRowInput {
         .init(
             packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
+        ),
+        // Early collection and I/O signatures refer to the actual Sequence
+        // interface; its source header owns the generic binder and iterator.
+        .init(
+            packageFQName: ["kotlin", "sequences"], kind: .interfaceOnly, names: ["Sequence"],
+            authoredNominals: [.init(packageFQName: ["kotlin", "sequences"], kind: .interface, names: ["Sequence"])]
         ),
     ]
 }

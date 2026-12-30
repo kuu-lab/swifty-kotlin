@@ -108,13 +108,20 @@ extension WasmRuntimeHelpers {
             (5, "__kk_output_stream_flush", 1),
             (6, "__kk_output_stream_close_throwing", 1),
         ] {
+            let tableSlot = Int64(ctx.module.tableSlot(
+                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
+            ))
             code.localGet(object)
             code.i64Const(Int64(slot))
-            code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
-            )))
+            code.i64Const(tableSlot)
             emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
+            if slot == 0 {
+                code.localGet(object)
+                code.i64Const(tableSlot)
+                emitHelperCall(&code, ctx: ctx, "kk_object_register_any_to_string", 2)
+                code.op(WasmOpcode.drop)
+            }
         }
         let closeSlot = Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(
             for: "__kk_output_stream_close_throwing", argumentCount: 1

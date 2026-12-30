@@ -709,6 +709,22 @@ extension CallLowerer {
         }
     }
 
+    func shouldUseCheckedCharSequenceToString(
+        _ chosenCallee: SymbolID?, receiverType: TypeID,
+        sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        // Only the genuine inherited Any member uses this erased renderer.
+        // Keep any selected source/user override, Enum/String implementation
+        // and other runtime declaration in their ordinary dispatch path.
+        guard let chosenCallee, let anyClass = sema.types.anyClassSymbol,
+              sema.symbols.parentSymbol(for: chosenCallee) == anyClass,
+              sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_to_string",
+              case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+              let charSequence = sema.symbols.lookupNominal(fqName: ["kotlin", "CharSequence"].map(interner.intern))
+        else { return false }
+        return sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: charSequence)
+    }
+
     /// guarding against the null-sentinel collision for nullable
     /// Float?/Double?/ULong? (tags 5/6/7): their null-sentinel bit pattern
     /// (Int.min) coincides with a legitimate in-range value (-0.0, or a

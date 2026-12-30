@@ -507,8 +507,14 @@ struct SequenceFactoryLifecycleTests {
         let source = """
         fun <T : Any> probe(seed: () -> T?, next: (T) -> T?): Sequence<T> =
             generateSequence(seedFunction = seed, nextFunction = next)
+        fun factory(): Sequence<Int> = Sequence { listOf(1).iterator() }
+        class Custom<T>(private val element: T) : Sequence<T> {
+            override fun iterator(): Iterator<T> = listOf(element).iterator()
+        }
+        fun <T> explicit(sequence: Sequence<T>): Iterator<T> = sequence.iterator()
+        fun <T> Sequence<T>.implicit(): Iterator<T> = iterator()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, frontendFlags: ["jobs=2"], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -524,6 +530,34 @@ struct SequenceFactoryLifecycleTests {
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceFactories.kt")
         #expect(sema.symbols.externalLinkName(for: chosen) == nil)
         #expect(sema.symbols.symbol(chosen)?.flags.contains(.synthetic) == false)
+        let sequenceFQName = ["kotlin", "sequences", "Sequence"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: sequenceFQName))
+        let nominalSite = try #require(sema.symbols.symbol(nominal)?.declSite)
+        #expect(ctx.sourceManager.path(of: nominalSite.start.file) == "__bundled_kotlin/sequences/Sequence.kt")
+        let binders = sema.types.nominalTypeParameterSymbols(for: nominal)
+        try #require(binders.count == 1)
+        #expect(sema.symbols.symbol(binders[0])?.declSite?.start.file == nominalSite.start.file)
+        #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [.out])
+        let iterators = sema.symbols.lookupAll(fqName: sequenceFQName + [ctx.interner.intern("iterator")])
+        try #require(iterators.count == 1)
+        let iterator = iterators[0]
+        #expect(sema.symbols.symbol(iterator)?.declSite?.start.file == nominalSite.start.file)
+        #expect(sema.symbols.nominalLayout(for: nominal)?.vtableSlots[iterator] == 0)
+        let factoryCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return name == ctx.interner.intern("Sequence")
+        })
+        let factory = try #require(sema.bindings.callBinding(for: factoryCall)?.chosenCallee)
+        #expect(sema.symbols.symbol(factory)?.kind == .function)
+        #expect(sema.symbols.lookupAll(fqName: sequenceFQName).filter { sema.symbols.symbol($0)?.kind == .function } == [factory])
+        let factoryFile = try #require(sema.symbols.sourceFileID(for: factory))
+        #expect(ctx.sourceManager.path(of: factoryFile) == "__bundled_kotlin/sequences/SequenceFactories.kt")
+        let userIteratorBindings = sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == iterator
+        }
+        #expect(userIteratorBindings.count == 2)
     }
 
     @Test(arguments: [

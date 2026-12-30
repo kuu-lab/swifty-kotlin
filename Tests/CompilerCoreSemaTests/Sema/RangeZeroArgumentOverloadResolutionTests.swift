@@ -5,6 +5,21 @@ import Testing
 @Suite
 struct RangeZeroArgumentOverloadResolutionTests {
     @Test
+    func sourceOwnedRangeMarkerCannotInventOperationResults() throws {
+        _ = try semaContext(from: """
+        package kotlin.ranges
+        class IntRange
+        fun missingCount(): Any? = (1..3).count()
+        fun missingSum(): Any? = (1..3).sum()
+        fun missingReverse(): Any? = (1..3).reversed()
+        fun missingFirst(): Any? = (1..3).first()
+        fun missingLast(): Any? = (1..3).last()
+        fun missingForEach(): Any? = (1..3).forEach { }
+        fun missingProperty(r: IntRange): Any? = r.toList
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 7)], includeStdlib: false)
+    }
+
+    @Test
     func keepsMembersAheadOfExtensionsAndRanksDefaultedOverloads() throws {
         let ctx = try semaContext(from: [
             """

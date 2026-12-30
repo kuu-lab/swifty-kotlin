@@ -120,14 +120,17 @@ kswiftk_append_testing_plugin_path command
 test_product="${SWIFT_TEST_PRODUCT:-}"
 if [[ -z "$test_product" && "$has_test_product" == false && "$has_skip_build" == false \
     && "$supports_parallel_flags" == true && ${#filters[@]} == 1 ]]; then
-    # An anchored, literal module prefix and no alternation guarantees that
-    # selecting this product cannot exclude another module's matches.
+    # An anchored, literal module prefix guarantees product ownership unless
+    # alternation can bypass it. Allow only a simple suite/method group with
+    # literal identifier alternatives; leave arbitrary regexes to all products.
     filter="${filters[0]}"
-    if [[ "$filter" =~ ^\^([A-Za-z_][A-Za-z_0-9]*)\\\. && "$filter" != *'|'* ]]; then
+    grouped_methods='^[A-Za-z_][A-Za-z_0-9]*/\([A-Za-z_][A-Za-z_0-9]*(\|[A-Za-z_][A-Za-z_0-9]*)+\)$'
+    if [[ "$filter" =~ ^\^([A-Za-z_][A-Za-z_0-9]*)\\\. ]]; then
         candidate_product="${BASH_REMATCH[1]}"
         prefix="^${candidate_product}\\."
         suffix="${filter#"$prefix"}"
-        if [[ "$suffix" != \?* && "$suffix" != \** && "$suffix" != \{* \
+        if [[ ( "$filter" != *'|'* || "$suffix" =~ $grouped_methods ) \
+            && "$suffix" != \?* && "$suffix" != \** && "$suffix" != \{* \
             && -d "$SCRIPT_DIR/../Tests/$candidate_product" ]]; then
             if [[ -z "$test_system" ]]; then
                 default_build_system="$(swift test --help-hidden 2>/dev/null | grep -A1 -- '--build-system <build-system>' | tr '\n' ' ' || true)"

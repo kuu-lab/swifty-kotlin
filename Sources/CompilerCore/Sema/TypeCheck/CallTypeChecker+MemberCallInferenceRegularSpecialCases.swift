@@ -43,7 +43,7 @@ extension CallTypeChecker {
             receiverType: memberLookupType,
             receiverDeclaration: request.receiverDeclaration,
             allowBackingFieldRefinement: allowsBackingFieldRefinement,
-            sema: request.sema
+            sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
         if !isClassNameReceiver,
@@ -112,7 +112,7 @@ extension CallTypeChecker {
                        receiverType: isSuperCall ? lookupReceiverType : memberLookupType,
                        receiverDeclaration: request.receiverDeclaration,
                        allowBackingFieldRefinement: allowsBackingFieldRefinement,
-                       sema: request.sema
+                       sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
                    )
                 {
                     propResult = refreshed
@@ -278,6 +278,14 @@ extension CallTypeChecker {
                 guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType),
                       request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
                 else {
+                    break
+                }
+                let memberFQName = request.knownNames.kotlinxCoroutinesChannelFQName + [request.calleeName]
+                if allCandidates.contains(where: { candidate in
+                    guard let symbol = request.sema.symbols.symbol(candidate) else { return false }
+                    return symbol.fqName == memberFQName && symbol.declSite != nil
+                        && !symbol.flags.contains(.synthetic)
+                }) {
                     break
                 }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)

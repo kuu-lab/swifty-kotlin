@@ -178,9 +178,24 @@ extension CallTypeChecker {
         excluding excluded: Set<SymbolID> = []
     ) -> [SymbolID]? {
         guard explicitTypeArgs.isEmpty, locals[name] == nil,
-              !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
-              let file = ctx.currentASTFile
+              !original.isEmpty, let file = ctx.currentASTFile
         else { return nil }
+        let originalExtensions = original.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
+        let originalPackageFunctions = !originalExtensions && original.allSatisfy { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate), symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  Array(symbol.fqName.dropLast()) == file.packageFQName,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil
+            else { return false }
+            if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
+               ctx.sema.symbols.symbol(parent)?.kind != .package
+            {
+                return false
+            }
+            return true
+        }
+        guard originalExtensions || originalPackageFunctions else { return nil }
         let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
         guard !explicitImports.isEmpty else { return nil }
         let sema = ctx.sema
@@ -189,40 +204,91 @@ extension CallTypeChecker {
             return nil
         }
 
-        // Boolean and String inputs have a fixed final type. Leave numeric
-        // literals, contextual arguments and potentially narrowed local
-        // types to ordinary argument preparation rather than pretyping them.
-        var callArgs: [CallArg] = []
-        for argument in args {
-            guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
-            let type: TypeID
-            switch ctx.ast.arena.expr(argument.expr) {
-            case .boolLiteral:
-                type = sema.types.booleanType
-            case .stringLiteral:
-                type = sema.types.stringType
-            case let .nameRef(localName, _):
-                guard let known = locals[localName]?.type,
-                      known == sema.types.booleanType || known == sema.types.stringType
-                else { return nil }
-                type = known
-            default:
-                return nil
-            }
-            callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+        func visibleExtension(_ candidate: SymbolID) -> Bool {
+            guard !excluded.contains(candidate),
+                  isScopeExtensionCandidate(candidate, ctx: ctx),
+                  let symbol = ctx.cachedSymbol(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
+                  ctx.visibilityChecker.isAccessible(
+                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  )
+            else { return false }
+            return true
         }
-        let call = CallExpr(range: range, calleeName: name, args: callArgs)
+
+        func fixedInputCall() -> CallExpr? {
+            // Boolean and String inputs have a fixed final type. The
+            // package-function case can also probe known nonnull primitive
+            // locals. Leave contextual arguments and numeric literals (which
+            // may acquire their width from a candidate) to ordinary inference.
+            var callArgs: [CallArg] = []
+            for argument in args {
+                guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
+                let type: TypeID
+                switch ctx.ast.arena.expr(argument.expr) {
+                case .boolLiteral:
+                    type = sema.types.booleanType
+                case .stringLiteral:
+                    type = sema.types.stringType
+                case let .nameRef(localName, _):
+                    guard let known = locals[localName]?.type else { return nil }
+                    if known != sema.types.booleanType, known != sema.types.stringType {
+                        guard originalPackageFunctions,
+                              case .primitive(_, .nonNull) = sema.types.kind(of: known)
+                        else { return nil }
+                    }
+                    type = known
+                default:
+                    return nil
+                }
+                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+            }
+            return CallExpr(range: range, calleeName: name, args: callArgs)
+        }
+
+        if originalPackageFunctions {
+            // Nonreceiver package functions sit below an applicable explicitly
+            // imported extension of an implicit receiver. A truly local
+            // function is not in this package-only group. Use the normal
+            // closed-input overload probe, including literal and default
+            // argument mapping; do not guess deferred/contextual arguments.
+            let importedSet = Set(imported)
+            for entry in ctx.implicitReceiverMemberLookupEntries() {
+                let tier = ctx.valueScopeLookup(name, matching: { candidate in
+                    guard importedSet.contains(candidate), visibleExtension(candidate) else { return false }
+                    return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
+                }).matches
+                guard !tier.isEmpty else { continue }
+                switch closedMemberInputApplicability(
+                    tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                    receiverType: entry.type, name: name, ctx: ctx, locals: locals
+                ) {
+                case .applicable:
+                    return tier
+                case .inapplicable:
+                    continue
+                case .deferred:
+                    // A generic declaration may have a deferred signature even
+                    // though its actual inputs are fixed. Probe the same
+                    // ordinary tier without inventing an input type, then let
+                    // normal resolution choose among all of its declarations.
+                    guard let call = fixedInputCall(),
+                          !ctx.resolver.probeCall(
+                              candidates: tier, call: call, expectedType: nil,
+                              implicitReceiverType: entry.type, ctx: sema
+                          ).viableCandidates.isEmpty
+                    else { return nil }
+                    return tier
+                }
+            }
+            return nil
+        }
+
+        guard let call = fixedInputCall() else { return nil }
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                guard !excluded.contains(candidate),
-                      isScopeExtensionCandidate(candidate, ctx: ctx),
-                      let symbol = ctx.cachedSymbol(candidate),
-                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                      !ctx.isCandidateBlockedByDslMarker(candidate),
-                      ctx.visibilityChecker.isAccessible(
-                          symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-                      )
-                else { return false }
+                guard visibleExtension(candidate) else { return false }
                 return !ctx.resolver.probeCall(
                     candidates: [candidate], call: call, expectedType: nil,
                     implicitReceiverType: entry.type, ctx: sema
@@ -308,7 +374,7 @@ extension CallTypeChecker {
         )
     }
 
-    private func closedMemberInputApplicability(
+    func closedMemberInputApplicability(
         _ candidates: [SymbolID], args: [CallArgument], range: SourceRange, explicitTypeArgs: [TypeID],
         receiverType: TypeID, name: InternedString, ctx: TypeInferenceContext, locals: LocalBindings
     ) -> MemberApplicabilityScopeVerdict {

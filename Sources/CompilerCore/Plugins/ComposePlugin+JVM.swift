@@ -6,7 +6,6 @@ extension JVMClasspathIndex {
     static let composeView = "androidx/compose/ui/platform/ComposeView"
     static let mutableIntState = "androidx/compose/runtime/MutableIntState"
     static let mutableState = "androidx/compose/runtime/MutableState"
-    static let compositionLocal = "androidx/compose/runtime/CompositionLocal"
     static let primitiveComposeStates: [(type: String, getter: String, carrier: String)] = [
         ("Double", "DoubleValue", "D"), ("Float", "FloatValue", "F"),
         ("Int", "IntValue", "I"), ("Long", "LongValue", "J"),
@@ -61,11 +60,6 @@ extension JVMClasspathIndex {
         guard hasComposableLambdaFactory else { return nil }
         return composeMethod(owner: Self.composeView, name: "setContent",
                              descriptor: "(Lkotlin/jvm/functions/Function2;)V", isStatic: false)
-    }
-
-    var compositionLocalGetter: JVMForeignMethod? {
-        composeMethod(owner: Self.compositionLocal, name: "getCurrent",
-                      descriptor: "(L\(JVMCompose.composer);I)Ljava/lang/Object;", isStatic: false)
     }
 
     var composeIntStateFactory: JVMForeignMethod? {

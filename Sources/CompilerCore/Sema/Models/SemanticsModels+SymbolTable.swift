@@ -302,6 +302,9 @@ public final class SymbolTable {
     private var byParentFQName: [[InternedString]: [SymbolID]] = [:]
     private var byDeclSite: [SourceRange: [SymbolID]] = [:]
     private var functionSignatures: [SymbolID: FunctionSignature] = [:]
+    // Header-generated source members are real declarations, unlike
+    // compatibility stubs. This provenance is compilation-local, not ABI.
+    private var generatedDataClassCopySymbols: Set<SymbolID> = []
     /// Owning function/constructor for each symbol listed in some signature's
     /// `valueParameterSymbols`; populated by `setFunctionSignature`. The first
     /// registrant wins: later signatures may copy a parameter list wholesale
@@ -638,6 +641,7 @@ public final class SymbolTable {
         worker.fqNameListVersions = fqNameListVersions
         worker.byDeclSite = byDeclSite
         worker.functionSignatures = functionSignatures
+        worker.generatedDataClassCopySymbols = generatedDataClassCopySymbols
         worker.jvmJavaMethods = jvmJavaMethods
         worker.jvmMutableCollectionViews = jvmMutableCollectionViews
         worker.jvmJavaBeanProperties = jvmJavaBeanProperties
@@ -1208,6 +1212,24 @@ public final class SymbolTable {
 
     public func allSymbols() -> [SemanticSymbol] {
         symbolsStorage
+    }
+
+    /// Same value snapshot as `allSymbols().filter`, using the insertion-ordered
+    /// kind index. Capture storage before calling the predicate, like allSymbols,
+    /// and do not record overload-cache reads. Avoid an intermediate full kind
+    /// array when the caller needs only matching records.
+    func symbolRecords(ofKind kind: SymbolKind) -> [SemanticSymbol] {
+        (byKind[kind] ?? []).map { symbolsStorage[Int($0.rawValue)] }
+    }
+
+    func symbolRecords(ofKind kind: SymbolKind,
+                       matching predicate: (SemanticSymbol) -> Bool) -> [SemanticSymbol] {
+        let ids = byKind[kind] ?? []
+        let storage = symbolsStorage
+        return ids.compactMap { id in
+            let symbol = storage[Int(id.rawValue)]
+            return predicate(symbol) ? symbol : nil
+        }
     }
 
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
@@ -1783,6 +1805,14 @@ public final class SymbolTable {
         bumpBindingVersions(startingAt: symbol)
     }
 
+    func recordGeneratedDataClassCopy(_ symbol: SymbolID) {
+        generatedDataClassCopySymbols.insert(symbol)
+    }
+
+    func isGeneratedDataClassCopy(_ symbol: SymbolID) -> Bool {
+        generatedDataClassCopySymbols.contains(symbol)
+    }
+
     public func valueParameterOwner(for symbol: SymbolID) -> SymbolID? {
         valueParameterOwners[symbol]
     }
@@ -2064,7 +2094,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         ensureLazyImportedMetadataLoaded(for: symbol)
-        if nominalLayouts[symbol] == nil,
+        if (nominalLayouts[symbol] == nil || nominalLayouts[symbol]?.pendingRuntimeExternalSlots?.isEmpty == false),
            indexedImportedNominals.contains(symbol),
            !lazyImportedMetadataLoadInProgress.contains(symbol),
            !importedLayoutSynthesisInProgress,

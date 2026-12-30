@@ -1,10 +1,8 @@
 package java.util.concurrent.atomic
 
-// KUU-3059: member surface beyond the runtime-backed cores registered in
-// registerSyntheticAtomicResidualStubs. AtomicBoolean and AtomicReference
-// have no kk_atomic_*_compareAndSet export, so their CAS wraps
-// compareAndExchange exactly like kotlin.concurrent does in
-// AtomicMigration.kt (AtomicReference compares references by identity).
+// KUU-3059: compatibility member surface beyond the runtime-backed cores.
+// AtomicBoolean has no kk_atomic_*_compareAndSet export, so its CAS wraps
+// compareAndExchange. Java AtomicReference owns its methods in its own class.
 // lazySet/weakCompareAndSet and the CAS-retry update/accumulate loops are
 // the JVM members the synthetic registrations do not cover.
 
@@ -15,46 +13,6 @@ public fun AtomicBoolean.weakCompareAndSet(expect: Boolean, update: Boolean): Bo
     compareAndSet(expect, update)
 
 public fun AtomicBoolean.lazySet(newValue: Boolean): Unit = store(newValue)
-
-public fun <T> AtomicReference<T>.compareAndSet(expectedValue: T, newValue: T): Boolean =
-    compareAndExchange(expectedValue, newValue) === expectedValue
-
-public fun <T> AtomicReference<T>.weakCompareAndSet(expect: T, update: T): Boolean =
-    compareAndSet(expect, update)
-
-public fun <T> AtomicReference<T>.lazySet(newValue: T): Unit = store(newValue)
-
-public fun <T> AtomicReference<T>.getAndUpdate(transform: (T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
-
-public fun <T> AtomicReference<T>.updateAndGet(transform: (T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return newValue
-    }
-}
-
-public fun <T> AtomicReference<T>.getAndAccumulate(x: T, accumulator: (T, T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = accumulator(old, x)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
-
-public fun <T> AtomicReference<T>.accumulateAndGet(x: T, accumulator: (T, T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = accumulator(old, x)
-        if (compareAndSet(old, newValue)) return newValue
-    }
-}
 
 public fun AtomicInteger.lazySet(newValue: Int): Unit = store(newValue)
 
