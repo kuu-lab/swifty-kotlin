@@ -777,6 +777,15 @@ private struct JVMSourceGrammar {
                     index += 1
                     repeat { try type() } while take(.symbol(.comma))
                     try require(.symbol(.greaterThan))
+                    if saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName,
+                       kind == .symbol(.question), !newlineBeforeCurrent(),
+                       tokens.indices.contains(index + 2),
+                       tokens[index + 1].kind == .symbol(.doubleColon),
+                       tokens[index + 2].kind.isLabelName {
+                        index += 1
+                        guard !newlineBeforeCurrent() else { throw Unsupported() }
+                        continue
+                    }
                     guard kind == .symbol(.lParen) || startsTrailingLambda()
                         || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
                             && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
