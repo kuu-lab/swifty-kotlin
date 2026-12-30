@@ -7228,6 +7228,17 @@ private fun caseDeclaredMapIterator() {
     println(listOf(4, 5).iterator().next())
 }
 
+private fun caseMapFloatingMinimum() {
+    println(mapOf("a" to 2.5, "b" to 1.5).minOf { it.value })
+    println(mapOf("a" to 1.5, "b" to Double.NaN, "c" to 0.5).minOf { it.value })
+    println(mapOf("a" to 0.0, "b" to -0.0).minOfOrNull { it.value }?.toBits())
+    println(mapOf("a" to -0.0f, "b" to 0.0f).minOf { it.value }.toBits())
+    println(mapOf("a" to Float.NaN, "b" to 0.5f).minOfOrNull { it.value })
+    println(mapOf("a" to 1.25f).minOf { it.value })
+    println(emptyMap<String, Float>().minOfOrNull { it.value })
+    println(emptyMap<String, Double>().minOfOrNull { it.value })
+}
+
 private fun caseDeclaredMapEntryExtrema() {
     val empty: Map<Int, String?> = emptyMap()
     val one: Map<Int, String?> = mapOf(5 to null)
@@ -11921,6 +11932,8 @@ fun main() {
     caseDeclaredMapIterator()
     println("[declared_map_entry_extrema]")
     caseDeclaredMapEntryExtrema()
+    println("[map_floating_minimum]")
+    caseMapFloatingMinimum()
     println("[declared_map_comparator_extrema]")
     caseDeclaredMapComparatorExtrema()
     println("[declared_map_comparator_requiring_entry]")
