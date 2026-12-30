@@ -740,20 +740,10 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitJVMAnnotationEntry = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Void
-    private typealias ScanJVMAnnotationValue = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutableRawPointer, EmitJVMAnnotationEntry
-    ) -> UInt
-    private typealias ReadJVMAnnotationConstant = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-
-    private static let jvmAnnotationValueEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_annotation_value", as: ScanJVMAnnotationValue.self
-    )
-    private static let jvmAnnotationConstantEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_annotation_constant", as: ReadJVMAnnotationConstant.self
-    )
+    private static let jvmAnnotationValueEntry =
+        JVMAnnotationValueBorrowedByteQuery(resolve: resolveFeatureSymbol)
+    private static let jvmAnnotationConstantEntry =
+        JVMAnnotationConstantBorrowedByteQuery(resolve: resolveFeatureSymbol)
 
     enum JVMAnnotationEntryKind: UInt8 {
         case constant = 1
@@ -788,7 +778,7 @@ extension LeanParser {
         var entries: [JVMAnnotationEntry] = []
         let consumed = bytes.withUnsafeBufferPointer { buffer in
             withUnsafeMutablePointer(to: &entries) { output in
-                scan(buffer.baseAddress, buffer.count, skip ? 1 : 0, output) { context, word in
+                scan.call(buffer.baseAddress, buffer.count, skip ? 1 : 0, output) { context, word in
                     context.assumingMemoryBound(to: [JVMAnnotationEntry].self).pointee.append(JVMAnnotationEntry(word))
                 }
             }
@@ -802,7 +792,7 @@ extension LeanParser {
         let read = requireLeanResult(jvmAnnotationConstantEntry)
         var bits: UInt64 = 0
         let status = bytes.withUnsafeBufferPointer { buffer in
-            read(buffer.baseAddress, buffer.count, wide ? 1 : 0, &bits)
+            read.call(buffer.baseAddress, buffer.count, wide ? 1 : 0, &bits)
         }
         precondition(status == 1, "Invalid Lean JVM annotation constant result")
         return bits

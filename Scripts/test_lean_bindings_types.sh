@@ -1288,6 +1288,45 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+annotation_value_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedQueryScan',
+               'callback': {'function': 'ParserProofs.Runtime.JVMAnnotationValue.byteAt',
+                            'parameters': ['USize', 'USize'],
+                            'result': 'UInt8'},
+               'function': 'ParserProofs.Runtime.JVMAnnotationValue.compute',
+               'parameters': ['USize', 'USize', 'Bool'],
+               'result': 'Option (Nat × Array UInt64)'}}
+annotation_constant_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedQueryScan',
+               'callback': {'function': 'ParserProofs.Runtime.JVMAnnotationValue.byteAt',
+                            'parameters': ['USize', 'USize'],
+                            'result': 'UInt8'},
+               'function': 'ParserProofs.Runtime.JVMAnnotationValue.constantBits',
+               'parameters': ['USize', 'USize', 'Bool'],
+               'result': 'UInt64'}}
+Generate.generate([annotation_value_op, annotation_constant_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("uint8_t kswiftk_lean_jvm_annotation_byte_at(") == 1
+assert dispatch.count("static inline uint8_t kswiftk_borrowed_byte_at(") == 1
+assert "count != (flag ? 8 : 4)" in dispatch
+assert "lean_unbox_uint64(lean_array_get_core(array, i))" in dispatch
+assert "UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>" in swift
+try:
+    Generate.generate([annotation_value_op], out)
+except ValueError as error:
+    assert "requires both shared reader entries" in str(error)
+else:
+    raise AssertionError("accepted missing shared annotation entry")
+bad = json.loads(json.dumps(annotation_value_op))
+bad["signature"]["result"] = "Option (Nat × Array UInt32)"
+try:
+    Generate.generate([bad, annotation_constant_op], out)
+except ValueError as error:
+    assert "unsupported borrowed byte query shape" in str(error)
+else:
+    raise AssertionError("accepted incompatible annotation event width")
+
 override_array_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
  'signature': {'abi': 'borrowedQueryScan',
                'callback': {'function': 'ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers',
@@ -2271,6 +2310,25 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.JVMAnnotationValue
+@[extern "kswiftk_lean_jvm_annotation_byte_at"]
+opaque byteAt (context index : USize) : UInt8
+@[export kswiftk_lean_jvm_annotation_value_compute]
+def compute (context count : USize) (skip : Bool) : Option (Nat × Array UInt64) := do
+  if count == 0 then return ← none
+  let first := byteAt context 0
+  if first == 0 then return ← none
+  if first == 1 then
+    let bad := byteAt context count
+    return (count.toNat, #[bad.toUInt64])
+  return (count.toNat, if skip then #[] else #[UInt64.ofNat first.toNat, 0xFFFFFFFFFFFFFFFF])
+@[export kswiftk_lean_jvm_annotation_constant_compute]
+def constantBits (context count : USize) (wide : Bool) : UInt64 :=
+  let first := byteAt context 0
+  if first == 1 then (byteAt context count).toUInt64
+  else UInt64.ofNat first.toNat + (if wide then 0xFFFFFFFFFFFFFF00 else 0xFFFFFF00)
+end ParserProofs.Runtime.JVMAnnotationValue
+
 namespace ParserProofs.Runtime.InlineSnapshotSchedulingFFI
 @[extern "kswiftk_lean_inline_snapshot_read_dependencies"]
 opaque readDependencies (context : USize) (symbol : UInt32) : IO (Array (UInt32 × Bool))
@@ -2529,6 +2587,8 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.compute ParserProofs.Runtime.JVMAnnotationValue.byteAt
+#describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.constantBits ParserProofs.Runtime.JVMAnnotationValue.byteAt
 #describe borrowedQueryScan ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies
 #describe borrowedQueryScan ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionValueSAMFFI.plan ParserProofs.Runtime.FunctionValueSAMFFI.query ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding
@@ -2645,6 +2705,8 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_jvm_annotation_value_compute(size_t, size_t, uint8_t);
+extern uint64_t kswiftk_lean_jvm_annotation_constant_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t, lean_object *);
 extern lean_object *kswiftk_lean_nearest_override_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_function_value_sam_plan(size_t, uint8_t, uint64_t);
@@ -3976,6 +4038,37 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     state.pointee = KlibPublicState(tag:255,write:true)
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
+}
+let annotationValue = JVMAnnotationValueBorrowedByteQuery(resolve: LeanParser.resolve)!
+let annotationConstant = JVMAnnotationConstantBorrowedByteQuery(resolve: LeanParser.resolve)!
+let annotationEmit: JVMAnnotationValueBorrowedByteQuery.Emit = { p,word in
+    p.assumingMemoryBound(to:[UInt64].self).pointee.append(word)
+}
+var annotationWords:[UInt64] = []
+var annotationBits:UInt64 = 77
+withUnsafeMutablePointer(to:&annotationWords) { state in
+    failPreparation(1)
+    precondition(annotationValue.call(nil,0,0,state,annotationEmit) == UInt.max)
+    failPreparation(0)
+    precondition(annotationValue.call(nil,0,0,state,annotationEmit) == 0)
+    precondition(annotationValue.call(nil,1,0,state,annotationEmit) == UInt.max)
+    for first in [UInt8(0),1,255] {
+        [first,0,0,0,0,0,0,0].withUnsafeBufferPointer { bytes in
+            precondition(annotationConstant.call(bytes.baseAddress,3,0,&annotationBits) == 0)
+            precondition(annotationBits == 77)
+            let status = annotationValue.call(bytes.baseAddress,4,0,state,annotationEmit)
+            if first == 0 { precondition(status == 0 && state.pointee.isEmpty) }
+            if first == 1 { precondition(status == UInt.max && state.pointee.isEmpty) }
+            if first == 255 {
+                precondition(status == 4 && state.pointee == [255,UInt64.max])
+                state.pointee=[]
+                precondition(annotationValue.call(bytes.baseAddress,4,1,state,annotationEmit) == 4 && state.pointee.isEmpty)
+            }
+            precondition(annotationConstant.call(bytes.baseAddress,8,1,&annotationBits) == (first == 1 ? 0 : 1))
+            precondition(annotationBits == (first == 0 ? 0xFFFFFFFFFFFFFF00 : first == 1 ? 77 : UInt64.max))
+            annotationBits=77
+        }
+    }
 }
 let snapshotArray = InlineSnapshotBorrowedArrayQuery(resolve: LeanParser.resolve)!
 struct SnapshotArrayState { var trace:[UInt32] = []; var emitted:[UInt32] = [] }
