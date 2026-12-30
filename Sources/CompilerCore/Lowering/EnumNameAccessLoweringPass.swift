@@ -13,6 +13,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         return module.usedCallees.contains(nameCallee)
             || module.usedCallees.contains(ordinalCallee)
             || module.usedCallees.contains(kkAnyMemberToStringCallee)
+            || module.usedCallees.contains(ctx.interner.intern("__kk_any_member_to_string_throwing"))
             || module.usedCallees.contains(where: { callee in
                 let name = ctx.interner.resolve(callee)
                 return helperPrefixes.contains(where: { name.hasPrefix($0) })
@@ -156,8 +157,9 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         precedingInstructions: [KIRInstruction],
         kkAnyMemberToStringCallee: InternedString
     ) -> [KIRInstruction]? {
-        guard case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-              callee == kkAnyMemberToStringCallee,
+        guard case let .call(_, callee, arguments, result, _, thrownResult, _, _) = instruction,
+              callee == kkAnyMemberToStringCallee
+              || callee == interner.intern("__kk_any_member_to_string_throwing"),
               arguments.count == 1,
               let classSymbol = enumClassSymbol(
                   for: arguments[0],
@@ -173,14 +175,16 @@ final class EnumNameAccessLoweringPass: LoweringPass {
             return nil
         }
 
-        return [.call(
+        let conversion = KIRInstruction.call(
             symbol: target.symbol,
             callee: target.name,
             arguments: [arguments[0]],
             result: result,
             canThrow: false,
             isSuperCall: false
-        )]
+        )
+        guard let thrownResult else { return [conversion] }
+        return [.constValue(result: thrownResult, value: .null), conversion]
     }
 
     private func rewriteEnumConstructorPropertyCall(

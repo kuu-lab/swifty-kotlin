@@ -51,10 +51,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             ))
             return true
         }
-        if callee == lookup.countName, arguments.isEmpty {
-            loweredBody.append(.call(callee: lookup.kkRangeCountName, arguments: [receiver], result: result, canThrow: false))
-            return true
-        }
         if callee == lookup.isEmptyName, arguments.isEmpty {
             let isEmptyName = lookup.kkRangeIsEmptyName
             loweredBody.append(.call(callee: isEmptyName, arguments: [receiver], result: result, canThrow: false))

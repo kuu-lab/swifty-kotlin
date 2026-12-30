@@ -1,4 +1,6 @@
 import Dispatch
+import Foundation
+import RuntimeCAtomics
 import Testing
 @testable import Runtime
 
@@ -201,5 +203,255 @@ struct RuntimeObjectOwnershipTests {
         runtimeStorage.withGCLock { state in
             state.objectPointers.count
         }
+    }
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCInteropAliasTests {
+
+    @Test
+    func rawNativePtrFreeUsesBothAllocatorsAndDoesNotDoubleFree() throws {
+        let heap = kk_native_heap_get()
+        let arena = kk_arena_new()
+        let heapBox = try #require(resolveCInteropNativeHeapBox(from: heap))
+        let arenaBox = try #require(resolveCInteropArenaBox(from: arena))
+        defer {
+            var thrown = 0
+            _ = kk_arena_clear(arena, &thrown)
+            #expect(thrown == 0)
+            _ = runtimeReleaseObject(arena)
+            _ = runtimeReleaseObject(heap)
+        }
+
+        let allocators: [(Int, (UInt) -> Bool)] = [(heap, heapBox.freeNow), (arena, arenaBox.freeNow)]
+        for (scope, freeNow) in allocators {
+            let pointer = kk_arena_alloc_raw(scope, kk_box_long(64), kk_box_int(32))
+            let address = try #require(resolveCInteropNativePtrBox(from: pointer)).address
+            #expect(address != 0)
+            #expect(address % 32 == 0)
+            defer { _ = runtimeReleaseObject(pointer) }
+
+            #expect(kk_native_placement_free(scope, pointer) == 0)
+            // Probe the actual allocator registry before any allocation can
+            // reuse this address. On the unfixed baseline this frees the leak.
+            let allocationWasStillTracked = freeNow(address)
+            #expect(!allocationWasStillTracked)
+            #expect(kk_native_placement_free(scope, pointer) == 0)
+        }
+    }
+
+    @Test
+    func rawNativePtrFreeDoesNotFreeThroughTheWrongAllocatorOrNull() throws {
+        let heap = kk_native_heap_get()
+        let arena = kk_arena_new()
+        let heapBox = try #require(resolveCInteropNativeHeapBox(from: heap))
+        let arenaBox = try #require(resolveCInteropArenaBox(from: arena))
+        defer {
+            var thrown = 0
+            _ = kk_arena_clear(arena, &thrown)
+            #expect(thrown == 0)
+            _ = runtimeReleaseObject(arena)
+            _ = runtimeReleaseObject(heap)
+        }
+
+        let heapPointer = kk_arena_alloc_raw(heap, kk_box_long(8), kk_box_int(8))
+        let arenaPointer = kk_arena_alloc_raw(arena, kk_box_long(8), kk_box_int(8))
+        let heapAddress = try #require(resolveCInteropNativePtrBox(from: heapPointer)).address
+        let arenaAddress = try #require(resolveCInteropNativePtrBox(from: arenaPointer)).address
+        let nullPointer = kk_native_null_ptr()
+        defer {
+            _ = runtimeReleaseObject(heapPointer)
+            _ = runtimeReleaseObject(arenaPointer)
+            _ = runtimeReleaseObject(nullPointer)
+        }
+
+        #expect(kk_native_placement_free(arena, heapPointer) == 0)
+        #expect(kk_native_placement_free(heap, arenaPointer) == 0)
+        #expect(kk_native_placement_free(0, heapPointer) == 0)
+        #expect(kk_native_placement_free(heap, nullPointer) == 0)
+        #expect(kk_native_placement_free(arena, 0) == 0)
+        // Both correct owners still track their own allocations after the
+        // invalid frees; release them directly to prove that fact and clean up.
+        let heapStillTracked = heapBox.freeNow(heapAddress)
+        let arenaStillTracked = arenaBox.freeNow(arenaAddress)
+        #expect(heapStillTracked)
+        #expect(arenaStillTracked)
+    }
+    @Test
+    func byteVarPointersProduceConcreteVariableTypes() throws {
+        let bytes = UnsafeMutablePointer<UInt8>.allocate(capacity: 3)
+        defer { bytes.deallocate() }
+        bytes.initialize(from: [255, 0, 65], count: 3)
+        let byteVarOf = nominalTypeToken(for: "kotlinx.cinterop.ByteVarOf")
+        let intVar = nominalTypeToken(for: "kotlinx.cinterop.IntVar")
+        for name in ["ByteVar", "ByteVarOf"] {
+            let pointeeTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.\(name)")
+            let pointer = registerRuntimeObject(RuntimeCPointerBox(
+                address: UInt(bitPattern: bytes), pointeeTypeID: pointeeTypeID))
+            let pointed = kk_cpointer_pointed(pointer)
+            let indexed = kk_cpointer_get(pointer, kk_box_int(2))
+            defer {
+                _ = runtimeReleaseObject(indexed)
+                _ = runtimeReleaseObject(pointed)
+                _ = runtimeReleaseObject(pointer)
+            }
+            #expect(kk_op_is(pointed, byteVarOf) == 1)
+            #expect(kk_op_is(indexed, byteVarOf) == 1)
+            #expect(kk_op_is(pointed, intVar) == 0)
+            #expect(kk_cvar_byte_load(pointed) == -1)
+            #expect(kk_cvar_byte_load(indexed) == 65)
+            let roundTrip = kk_cvar_ptr(pointed)
+            defer { _ = runtimeReleaseObject(roundTrip) }
+            #expect(try #require(resolveCPointerBox(from: roundTrip)).pointeeTypeID == pointeeTypeID)
+        }
+        let intTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.IntVar")
+        let other = registerRuntimeObject(RuntimeCPointerBox(
+            address: UInt(bitPattern: bytes), pointeeTypeID: intTypeID))
+        let otherPointed = kk_cpointer_pointed(other)
+        defer {
+            _ = runtimeReleaseObject(otherPointed)
+            _ = runtimeReleaseObject(other)
+        }
+        #expect(kk_op_is(otherPointed, intVar) == 1)
+        #expect(kk_op_is(otherPointed, byteVarOf) == 0)
+    }
+
+    @Test
+    func nativeHeapFreesAcrossAccessorCallsAndPreservesBorrowedIdentity() throws {
+        let first = kk_native_heap_get()
+        let second = kk_native_heap_get()
+        let box = try #require(resolveCInteropNativeHeapBox(from: first))
+        #expect(first == second)
+        #expect(kk_op_is(first, nominalTypeToken(for: "kotlinx.cinterop.NativeFreeablePlacement")) == 1)
+        let value = kk_arena_alloc_var(first, nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+        let address = try #require(resolveCInteropVarBox(from: value)).address
+        defer {
+            _ = box.freeNow(address)
+            _ = runtimeReleaseObject(value)
+        }
+        _ = kk_native_placement_free(second, value)
+        // The second accessor must have removed the first allocation; a
+        // duplicate free must not release the already-freed address.
+        #expect(!box.freeNow(address))
+        _ = kk_native_placement_free(second, value)
+        let array = kk_arena_alloc_array(first, kk_box_long(2), nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+        let arrayAddress = try #require(resolveCPointerBox(from: array)).address
+        defer {
+            _ = box.freeNow(arrayAddress)
+            _ = runtimeReleaseObject(array)
+        }
+        _ = kk_native_placement_free(second, array)
+        #expect(!box.freeNow(arrayAddress))
+        _ = kk_native_placement_free(second, array)
+        #expect(!runtimeReleaseObject(first))
+
+        kk_gc_collect()
+        #expect(kk_native_heap_get() == first)
+        #expect(resolveCInteropNativeHeapBox(from: first) === box)
+        kk_runtime_reset_metadata()
+        #expect(kk_native_heap_get() == first)
+        #expect(kk_op_is(first, nominalTypeToken(for: "kotlinx.cinterop.NativeFreeablePlacement")) == 1)
+        #expect(kk_runtime_reset_gc())
+        #expect(kk_native_heap_get() == first)
+        #expect(resolveCInteropNativeHeapBox(from: first) === box)
+    }
+
+    @Test
+    func nativeHeapConcurrentAccessAndFreeShareOneRegistry() throws {
+        let singleton = kk_native_heap_get()
+        let box = try #require(resolveCInteropNativeHeapBox(from: singleton))
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            let owner = kk_native_heap_get()
+            let disposer = kk_native_heap_get()
+            #expect(owner == singleton)
+            #expect(disposer == singleton)
+            let value = kk_arena_alloc_array(owner, kk_box_long(2), nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+            guard let address = resolveCPointerBox(from: value)?.address else {
+                Issue.record("nativeHeap allocation must return a CPointer")
+                return
+            }
+            let original = resolveCInteropNativeHeapBox(from: owner)
+            let disposingBox = resolveCInteropNativeHeapBox(from: disposer)
+            #expect(original === box)
+            #expect(disposingBox === box)
+            // Exercise freeNow once per address, since another concurrent
+            // allocation may reuse a freed address immediately.
+            let freed = disposingBox?.freeNow(address) == true
+            #expect(freed)
+            if !freed { _ = original?.freeNow(address) }
+            _ = runtimeReleaseObject(value)
+        }
+    }
+}
+
+private final class RawHandle: @unchecked Sendable {
+    var value = 0
+}
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeArrayBoxReceiverCacheTests {
+    @Test func cachedReceiverIsRejectedAfterRelease() {
+        let array = kk_array_new(2)
+        _ = kk_array_set(array, 0, 11, nil)
+        #expect(kk_array_get_inbounds(array, 0) == 11)
+        #expect(runtimeArrayBox(from: array) != nil)
+        let epoch = kkrt_atomic_word_load(runtimePointerSetRemovalEpoch)
+        #expect(kk_object_release(array) == 1)
+        #expect(kkrt_atomic_word_load(runtimePointerSetRemovalEpoch) > epoch)
+        #expect(runtimeArrayBox(from: array) == nil)
+    }
+
+    @Test func warmReceiverIsServedFromTheCacheUntilARemoval() {
+        let array = kk_array_new(1)
+        let other = kk_array_new(1)
+        #expect(runtimeCachedArrayBox(array) == nil)
+        let epoch = kkrt_atomic_word_load(runtimePointerSetRemovalEpoch)
+        _ = kk_array_set(array, 0, 3, nil)
+        if kkrt_atomic_word_load(runtimePointerSetRemovalEpoch) == epoch {
+            #expect(runtimeCachedArrayBox(array).map { Unmanaged.passUnretained($0).toOpaque() }
+                == UnsafeMutableRawPointer(bitPattern: array))
+        }
+        #expect(kk_object_release(other) == 1)
+        #expect(runtimeCachedArrayBox(array) == nil)
+        #expect(runtimeArrayBox(from: array) != nil)
+        #expect(kk_object_release(array) == 1)
+    }
+
+    @Test func receiversSharingACacheWayResolveToTheirOwnBoxes() {
+        let arrays = (0 ..< 16).map { index -> Int in
+            let array = kk_array_new(1)
+            _ = kk_array_set(array, 0, index, nil)
+            return array
+        }
+        for _ in 0 ..< 3 {
+            for (index, array) in arrays.enumerated() {
+                #expect(kk_array_get_inbounds(array, 0) == index)
+                #expect(runtimeArrayBox(from: array).map { Unmanaged.passUnretained($0).toOpaque() }
+                    == UnsafeMutableRawPointer(bitPattern: array))
+            }
+        }
+        for array in arrays { #expect(kk_object_release(array) == 1) }
+    }
+
+    @Test func releaseOnAnotherThreadInvalidatesThisThreadsCache() {
+        let handle = RawHandle()
+        handle.value = kk_array_new(1)
+        #expect(runtimeArrayBox(from: handle.value) != nil)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            #expect(runtimeArrayBox(from: handle.value) != nil)
+            #expect(kk_object_release(handle.value) == 1)
+            done.signal()
+        }
+        #expect(done.wait(timeout: .now() + .seconds(5)) == .success)
+        #expect(runtimeArrayBox(from: handle.value) == nil)
+    }
+
+    @Test func unregisteredRawValuesAreNeverServedFromTheCache() {
+        let list = runtimeMakeListRaw([1, 2])
+        #expect(runtimeArrayBox(from: list) == nil)
+        #expect(runtimeArrayBox(from: list) == nil)
+        #expect(runtimeArrayBox(from: 12_345) == nil)
+        #expect(kk_object_release(list) == 1)
     }
 }

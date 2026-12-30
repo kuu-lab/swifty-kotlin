@@ -465,7 +465,15 @@ extension LambdaLowerer {
             symbol: interfaceType.classSymbol, sema: sema, interner: interner
         )
         let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &instructions)
-        let identityTarget = emitConstant(.symbolRef(targetSymbol), type: intType, arena: arena, into: &instructions)
+        let typedIdentity = identityTargetSymbol.flatMap { original in
+            sema.bindings.callableRefKind(for: exprID).flatMap {
+                typedPropertyReferenceIdentityTargetRaw(targetSymbol: original, refKind: $0, sema: sema, interner: interner)
+            }
+        }
+        let identityTarget = emitConstant(
+            typedIdentity.map(KIRExprKind.intLiteral) ?? .symbolRef(targetSymbol),
+            type: intType, arena: arena, into: &instructions
+        )
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
@@ -941,6 +949,9 @@ extension LambdaLowerer {
            let targetSymbol,
            let accessorTarget = propertyReferenceFunctionCallTarget(
                targetSymbol: targetSymbol,
+               referenceExpr: exprID,
+               receiverType: receiverType ?? captureArguments.first.flatMap { arena.exprType($0) },
+               resultType: reifiedFunctionType?.returnType,
                ast: ast,
                sema: sema,
                arena: arena,
@@ -1870,7 +1881,13 @@ extension LambdaLowerer {
 
         let intType = sema.types.intType
         let samInterfaceTypeIDExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
-        let identityTarget = emitConstant(.symbolRef(identityTargetSymbol), type: intType, arena: arena, into: &instructions)
+        let typedIdentity = typedPropertyReferenceIdentityTargetRaw(
+            targetSymbol: targetSymbol, refKind: refKind, sema: sema, interner: interner
+        )
+        let identityTarget = emitConstant(
+            typedIdentity.map(KIRExprKind.intLiteral) ?? .symbolRef(identityTargetSymbol),
+            type: intType, arena: arena, into: &instructions
+        )
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
@@ -1982,6 +1999,9 @@ extension LambdaLowerer {
             emitCallableReferenceIdentity(
                 callableExpr: taggedExpr,
                 targetSymbol: identityTargetSymbol,
+                identityTargetRaw: targetSymbol.flatMap {
+                    typedPropertyReferenceIdentityTargetRaw(targetSymbol: $0, refKind: refKind, sema: sema, interner: interner)
+                },
                 captures: identityCaptures,
                 sema: sema,
                 arena: arena,

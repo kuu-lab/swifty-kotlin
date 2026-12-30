@@ -6,6 +6,103 @@ import Foundation
 @Suite
 struct ExplicitInheritedMemberLookupTests {
     @Test
+    func covariantAbstractInterfaceReturnsWinBeforeInheritanceDistance() throws {
+        let ctx = makeContextFromSource("""
+        interface Wide<T>
+        interface Narrow<T> : Wide<T>
+        interface Root<T> { fun value(): Wide<T> }
+        interface Broad<T> : Root<T> { override fun value(): Wide<T> }
+        interface Deep<T> : Root<T> { override fun value(): Narrow<T> }
+        interface Through<T> : Deep<T>
+        interface Combined<T> : Broad<T>, Through<T>
+        interface Reverse<T> : Through<T>, Broad<T>
+        interface SameDepth<T> : Broad<T>, Deep<T>
+        interface Implicit<T> : Combined<T> { fun read(): Narrow<T> = value() }
+        class Implementation<T>(private val result: Narrow<T>) : Combined<T> {
+            override fun value(): Narrow<T> = result
+        }
+        fun <T> probe(receiver: Combined<T>): Narrow<T> = receiver.value()
+        fun <T> reverse(receiver: Reverse<T>): Narrow<T> = receiver.value()
+        fun <T> sameDepth(receiver: SameDepth<T>): Narrow<T> = receiver.value()
+        fun <T> safe(receiver: Combined<T>?): Narrow<T>? = receiver?.value()
+        fun <T> own(receiver: Implementation<T>): Narrow<T> = receiver.value()
+
+        interface Equal<T> : Root<T> { override fun value(): Wide<T> }
+        interface EqualThrough<T> : Equal<T>
+        interface EqualCombined<T> : Broad<T>, EqualThrough<T>
+        fun <T> unchanged(receiver: EqualCombined<T>): Wide<T> = receiver.value()
+
+        interface GenericRoot { fun <T> choose(value: T): Wide<T> }
+        interface GenericBroad : GenericRoot { override fun <A> choose(value: A): Wide<A> }
+        interface GenericDeep : GenericRoot { override fun <B> choose(value: B): Narrow<B> }
+        interface GenericThrough : GenericDeep
+        interface GenericCombined : GenericBroad, GenericThrough
+        fun <T> generic(receiver: GenericCombined, value: T): Narrow<T> = receiver.choose(value)
+
+        open class Concrete<T>(private val result: Narrow<T>) : Deep<T> {
+            override fun value(): Narrow<T> = result
+        }
+        class ConcreteChild<T>(result: Narrow<T>) : Concrete<T>(result), Broad<T>
+        fun <T> concrete(receiver: ConcreteChild<T>): Narrow<T> = receiver.value()
+        interface DefaultRoot<T> { fun defaultValue(value: Narrow<T>): Wide<T> }
+        interface DefaultNarrow<T> : DefaultRoot<T> {
+            override fun defaultValue(value: Narrow<T>): Narrow<T> = value
+        }
+        interface DefaultThrough<T> : DefaultRoot<T>
+        interface DefaultCombined<T> : DefaultThrough<T>, DefaultNarrow<T>
+        fun <T> useDefault(receiver: DefaultCombined<T>, value: Narrow<T>): Narrow<T> = receiver.defaultValue(value)
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let names = ["Deep", "Implementation", "Broad", "GenericDeep", "Concrete", "DefaultNarrow"]
+        let ownerCounts = Dictionary(grouping: sema.bindings.callBindings.values.compactMap { binding -> String? in
+            guard let declaration = sema.symbols.symbol(binding.chosenCallee),
+                  ["value", "choose", "defaultValue"].contains(ctx.interner.resolve(declaration.name)),
+                  let owner = sema.symbols.parentSymbol(for: binding.chosenCallee),
+                  let ownerInfo = sema.symbols.symbol(owner) else { return nil }
+            let name = ctx.interner.resolve(ownerInfo.name)
+            return names.contains(name) ? name : nil
+        }, by: { $0 }).mapValues(\.count)
+        #expect(ownerCounts == ["Deep": 5, "Implementation": 1, "Broad": 1, "GenericDeep": 1, "Concrete": 1, "DefaultNarrow": 1])
+        #expect(memberCallExprIDs(named: "value", in: ast, interner: ctx.interner).count >= 5)
+    }
+
+    @Test
+    func incompatibleAbstractReturnsRemainDistinctCandidates() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        func interface(_ name: String) -> SymbolID {
+            let interned = interner.intern(name)
+            return symbols.define(kind: .interface, name: interned, fqName: [interned], declSite: nil, visibility: .public)
+        }
+        func type(_ owner: SymbolID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        }
+        let left = interface("Left")
+        let right = interface("Right")
+        let combined = interface("Combined")
+        symbols.setDirectSupertypes([left, right], for: combined)
+        types.setNominalDirectSupertypes([left, right], for: combined)
+        let name = interner.intern("conflict")
+        func member(_ owner: SymbolID, returnType: TypeID) -> SymbolID {
+            let symbol = symbols.define(
+                kind: .function, name: name, fqName: (symbols.symbol(owner)?.fqName ?? []) + [name],
+                declSite: nil, visibility: .public, flags: [.abstractType]
+            )
+            symbols.setParentSymbol(owner, for: symbol)
+            symbols.setFunctionSignature(FunctionSignature(receiverType: type(owner), parameterTypes: [], returnType: returnType), for: symbol)
+            return symbol
+        }
+        let intMember = member(left, returnType: types.intType)
+        let stringMember = member(right, returnType: types.stringType)
+        let candidates = TypeCheckHelpers().collectMemberFunctionCandidates(
+            named: name, receiverType: type(combined), sema: sema, interner: interner
+        )
+        #expect(Set(candidates) == [intMember, stringMember])
+    }
+
+    @Test
     func inheritedOwnersKeepNearestOverrideAndSameArityOverload() throws {
         let ctx = makeContextFromSource("""
         interface Root {

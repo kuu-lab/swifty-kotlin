@@ -986,14 +986,42 @@ extension BuildASTPhase.ExpressionParser {
             )
             return nil
         }
+        let conditionIndex = index
         _ = consume()
         guard let condition = parseParenthesizedCondition(after: "while", fallback: doToken) else {
             return nil
         }
         recordStrayElseIfPresent()
+        if !bodyStartsWithBrace,
+           containsUnenclosedLoop(tokens[bodyStartIndex ..< conditionIndex]),
+           tokens[index...].contains(where: { $0.kind != .symbol(.semicolon) })
+        {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "A loop inside a 'do' body without braces is not supported here; wrap the body in braces.",
+                range: doToken.range
+            )
+        }
         let end = astArena.exprRange(condition)?.end ?? astArena.exprRange(body)?.end ?? doToken.range.end
         let range = SourceRange(start: start ?? doToken.range.start, end: end)
         return astArena.appendExpr(.doWhileExpr(body: body, condition: condition, label: label, range: range))
+    }
+
+    private func containsUnenclosedLoop(_ bodyTokens: ArraySlice<Token>) -> Bool {
+        var depth = 0
+        for token in bodyTokens {
+            switch token.kind {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
+                depth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .templateExprEnd:
+                depth -= 1
+            case .keyword(.do), .keyword(.for), .keyword(.while):
+                if depth == 0 { return true }
+            default:
+                break
+            }
+        }
+        return false
     }
 
     private func parseDoWhileBodyExpression(from bodyTokens: ArraySlice<Token>) -> ExprID? {

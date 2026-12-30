@@ -9,10 +9,14 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/Scripts" "$tmp/Sources/CompilerCore/LeanParserResources"
 cp "$script_dir/build_lean.sh" "$tmp/Scripts/"
 cp -R "$script_dir/lean_bindings" "$tmp/Scripts/"
-for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift Parser/LeanJVMABITypes.swift AST/ASTExprModels.swift; do
+for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSystem/TypeModels.swift Sema/NameMangler.swift Sema/DataFlow/DeclarationPositionValidation.swift Parser/LeanFeatures/LeanFeaturesAnnotations.swift Parser/LeanEnumModels.swift AST/ASTExprModels.swift; do
     mkdir -p "$tmp/Sources/CompilerCore/$(dirname "$path")"
     cp "$repo/Sources/CompilerCore/$path" "$tmp/Sources/CompilerCore/$path"
 done
+mkdir -p "$tmp/Sources/CompilerSyntaxModel"
+cp "$repo/Sources/CompilerSyntaxModel/PrimitiveType.swift" "$tmp/Sources/CompilerSyntaxModel/"
+mkdir -p "$tmp/Sources/CompilerJVMABI"
+cp "$repo/Sources/CompilerJVMABI/JVMValueType.swift" "$tmp/Sources/CompilerJVMABI/"
 mkdir -p "$tmp/Sources/LeanParser/Bridge" "$tmp/Sources/LeanParser/ParserProofs/Runtime"
 for name in Bridge.c BridgeSupport.h lake-manifest.json lean-toolchain; do cp "$repo/Sources/LeanParser/$name" "$tmp/Sources/LeanParser/"; done
 printf '[[lean_lib]]\nname = "ParserRuntime"\nglobs = ["ParserProofs.Runtime.+"]\n' > "$tmp/Sources/LeanParser/lakefile.toml"

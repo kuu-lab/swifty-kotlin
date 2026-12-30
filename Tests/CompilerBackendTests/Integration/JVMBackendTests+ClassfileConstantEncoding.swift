@@ -1,11 +1,80 @@
 #if canImport(Testing)
 @testable import CompilerBackend
 @testable import CompilerCore
+import CompilerJVMABI
 import Foundation
 import RuntimeABI
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func sharedClassMemberCarriersKeepAliasesAndClassfileValues() throws {
+        #expect(ObjectIdentifier(CompilerCore.JVMFieldKey.self) == ObjectIdentifier(CompilerJVMABI.JVMFieldKey.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMField.self) == ObjectIdentifier(CompilerJVMABI.JVMField.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMRecordComponent.self) == ObjectIdentifier(CompilerJVMABI.JVMRecordComponent.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMEnclosingMethod.self) == ObjectIdentifier(CompilerJVMABI.JVMEnclosingMethod.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMMethodParameter.self) == ObjectIdentifier(CompilerJVMABI.JVMMethodParameter.self))
+
+        let ordinary: CompilerCore.JVMField = CompilerJVMABI.JVMField(
+            owner: "SharedMember", name: "ordinary", type: .int, access: 0x0001)
+        #expect(ordinary.annotations.isEmpty && !ordinary.isDeprecated && ordinary.constantValue == nil)
+        #expect(ordinary.key == CompilerJVMABI.JVMFieldKey(name: "ordinary", descriptor: "I"))
+
+        let constant: CompilerCore.JVMField = CompilerJVMABI.JVMField(
+            owner: "SharedMember", name: "answer", type: .int, access: 0x0019,
+            annotations: [.init(descriptor: "Ljava/lang/Deprecated;")],
+            isDeprecated: true, constantValue: .int(42))
+        let record: CompilerCore.JVMRecordComponent = CompilerJVMABI.JVMRecordComponent(
+            name: "items", type: .reference("java/util/List", nullable: false),
+            genericSignature: "Ljava/util/List<Ljava/lang/String;>;")
+        #expect(record.genericSignature == "Ljava/util/List<Ljava/lang/String;>;")
+        let enclosing: CompilerCore.JVMEnclosingMethod = CompilerJVMABI.JVMEnclosingMethod(
+            owner: "Outer", name: "make", descriptor: "()Ljava/lang/Object;")
+        #expect(enclosing.owner == "Outer" && enclosing.name == "make" && enclosing.descriptor == "()Ljava/lang/Object;")
+        let ordinaryParameter: CompilerCore.JVMMethodParameter = CompilerJVMABI.JVMMethodParameter("value")
+        let hiddenParameter: CompilerCore.JVMMethodParameter = CompilerJVMABI.JVMMethodParameter("this$0", access: 0x8000)
+        #expect(ordinaryParameter.access == 0 && hiddenParameter.access == 0x8000)
+        let pool = JVMConstantPool()
+        let emittedParameters = try #require(try JVMClassFile.methodParameters([ordinaryParameter, hiddenParameter], pool: pool))
+        #expect(emittedParameters == Data([2, 0, 1, 0, 0, 0, 2, 0x80, 0]))
+
+        let program = JVMProgram(internalClassName: "SharedMemberKt", sourceFileName: "SharedMember.kt",
+                                 functions: [], hasMain: false, moduleName: "test")
+        var type = JVMClass(name: "SharedMember", superclass: "java/lang/Object", interfaces: [],
+                            access: 0x0031, functions: [], properties: [])
+        type.emitMetadata = false
+        type.extraFields = [ordinary, constant]
+        type.enclosingMethod = enclosing
+        let bytes = try JVMClassFile.emit(type, program: program, classIndex: .init(program))
+        var reader = JVMClassReader(bytes: Array(bytes))
+        let decoded = try reader.read()
+        #expect(decoded.hasEnclosingMethod)
+        #expect(decoded.fields.map(\.name) == ["ordinary", "answer"])
+        let decodedConstant = try #require(decoded.fields.last)
+        guard case .int(42)? = decodedConstant.constantValue else {
+            Issue.record("Shared field's ConstantValue must survive actual classfile read")
+            return
+        }
+        #expect(decodedConstant.descriptor == "I" && decodedConstant.access == 0x0019)
+
+        var recordType = JVMClass(name: "SharedRecord", superclass: "java/lang/Record", interfaces: [],
+                                  access: 0x0031, functions: [], properties: [])
+        recordType.emitMetadata = false
+        recordType.recordComponents = [record]
+        let recordField = CompilerJVMABI.JVMField(owner: recordType.name, name: record.name,
+                                                  type: record.type, access: 0x0012)
+        recordType.extraFields = [recordField]
+        recordType.extraFieldSignatures[recordField.key] = record.genericSignature
+        let recordBytes = try JVMClassFile.emit(recordType, program: program, target: .java17, classIndex: .init(program))
+        let recordPool = try JVMRawConstantPool.parse(Array(recordBytes), at: 8).pool
+        let recordStrings = Set(recordPool.entries.indices.compactMap(recordPool.utf8))
+        #expect(recordStrings.contains("Record"))
+        #expect(recordStrings.contains("Ljava/util/List<Ljava/lang/String;>;"))
+        var recordReader = JVMClassReader(bytes: Array(recordBytes))
+        let decodedRecord = try recordReader.read()
+        #expect(decodedRecord.fields.first?.genericSignature == record.genericSignature)
+    }
+
     @Test
     func classfileScalarWritesBigEndianBytes() {
         var twoBytes = JVMBytes()

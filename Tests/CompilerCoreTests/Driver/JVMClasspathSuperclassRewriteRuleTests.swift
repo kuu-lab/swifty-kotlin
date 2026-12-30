@@ -56,4 +56,24 @@ struct JVMClasspathSuperclassRewriteRuleTests {
             }
         }
     }
+
+    @Test func lifecycleArgumentRewriteIsExactAndPreservesOrder() {
+        let parent = "androidx/activity/result/contract/ActivityResultContract"
+        #expect(LegacyPlugin().jvmClasspathSupertypeArgumentRewriteRules.isEmpty)
+        #expect(CompilerPluginRegistry.builtins.allSatisfy { $0.jvmClasspathSupertypeArgumentRewriteRules.isEmpty })
+        #expect(JVMFrameworkClasspathExposureRules.supertypeArgumentRewrites == [
+            JVMClasspathSupertypeArgumentRewriteRule(parent: parent, replacements: ["java.lang.Void?": "kotlin.Nothing?"])
+        ])
+        let cases: [(arguments: [String], expected: [String])] = [
+            ([], []),
+            (["java.lang.Void?"], ["kotlin.Nothing?"]),
+            (["kotlin.String", "java.lang.Void?"], ["kotlin.String", "kotlin.Nothing?"]),
+            (["java.lang.Void?", "java.lang.Void", "java.lang.Void?"], ["kotlin.Nothing?", "java.lang.Void", "kotlin.Nothing?"]),
+            (["List<java.lang.Void?>", "kotlin.Nothing?"], ["List<java.lang.Void?>", "kotlin.Nothing?"]),
+        ]
+        for fixture in cases {
+            #expect(JVMFrameworkClasspathExposureRules.rewriteSupertypeArguments(parent: parent, arguments: fixture.arguments) == fixture.expected)
+            #expect(JVMFrameworkClasspathExposureRules.rewriteSupertypeArguments(parent: "other/ActivityResultContract", arguments: fixture.arguments) == nil)
+        }
+    }
 }

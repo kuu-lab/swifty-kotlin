@@ -44,7 +44,7 @@ struct LazySymbolScanTests {
         ]
         let indexed = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed(records)))
         func row(_ name: String) throws -> Int {
-            try #require(indexed.entries.firstIndex { $0.compactRecord?.fqName == name })
+            try #require(indexed.entries.firstIndex { $0.compactRecord.fqName == name })
         }
         let first = try row("scan.Owner.first")
         let second = try row("scan.Owner.second")
@@ -139,7 +139,7 @@ struct LazySymbolScanTests {
             MetadataRecord(kind: .class, mangledName: "_owner", fqName: "scan.Owner", arity: 0, isSuspend: false),
             MetadataRecord(kind: .object, mangledName: "_singleton", fqName: "scan.Singleton", arity: 0, isSuspend: false, objectInitializerLinkName: "scan_object_init"),
         ]
-        try #"{"formatVersion":2,"moduleName":"Scan","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"Scan","metadata":"metadata.bin"}"#.write(
             to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
         try MetadataEncoder().serializeCompactIndexed(records).write(to: libDir.appendingPathComponent("metadata.bin"))
@@ -528,7 +528,7 @@ struct LazySymbolScanTests {
             MetadataRecord(kind: .class, mangledName: "_nested", fqName: "scan.Owner.Nested", arity: 0, isSuspend: false),
             MetadataRecord(kind: .class, mangledName: "_owner", fqName: "scan.Owner", arity: 0, isSuspend: false),
         ]
-        try "{\"formatVersion\":2,\"moduleName\":\"Scan\",\"metadata\":\"metadata.bin\"}".write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try "{\"formatVersion\":2,\"sourceVarargStorageABI\":\"array-v1\",\"moduleName\":\"Scan\",\"metadata\":\"metadata.bin\"}".write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try MetadataEncoder().serializeCompactIndexed(records).write(to: libDir.appendingPathComponent("metadata.bin"))
 
         try withTemporaryFile(contents: "fun main() {}") { path in

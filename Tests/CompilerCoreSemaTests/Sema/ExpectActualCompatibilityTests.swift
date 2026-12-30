@@ -686,8 +686,9 @@ struct ExpectActualCompatibilityTests {
             actual fun mk(): RL = RL()
             fun u(): RL = RL()
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Paired class construction should satisfy the actual function return type: \(errors)")
 
@@ -715,8 +716,9 @@ struct ExpectActualCompatibilityTests {
             private val shared = RL()
             actual fun mk(): RL = shared
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A value of the paired actual class should satisfy the linked return type: \(errors)")
     }
@@ -737,11 +739,20 @@ struct ExpectActualCompatibilityTests {
                 return synchronized(m) { 42 }
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "An actual class value should satisfy the paired generic function parameter: \(errors)")
     }
+
+    private func assertBareLinkedActualContext(_ ctx: CompilationContext) {
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == ctx.options.inputs.count)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
+    }
+
 
     @Test func testSubclassInheritsActualClassLayoutWhenExpectAndActualShareModule() throws {
         let ctx = try semaContext(from: """
@@ -1500,7 +1511,7 @@ struct ExpectActualCompatibilityTests {
         try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
 
         let manifest = """
-        { "formatVersion": 2, "moduleName": "Common", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Common", "metadata": "metadata.bin" }
         """
         let record = MetadataRecord(
             kind: .function,

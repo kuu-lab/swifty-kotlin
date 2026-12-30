@@ -20,6 +20,7 @@ final class SemaFixture: @unchecked Sendable {
     private let surface: String
     private let expectation: DiagnosticExpectation
     private let includeStdlib: Bool
+    private let bundledStdlibFiles: [String]
     private let lock = NSLock()
     private var cached: (SemaModule, StringInterner)?
 
@@ -27,12 +28,14 @@ final class SemaFixture: @unchecked Sendable {
         surface: String,
         source: String = "fun noop() {}",
         diagnostics: DiagnosticExpectation = .noErrors,
-        includeStdlib: Bool = false
+        includeStdlib: Bool = false,
+        bundledStdlibFiles: [String] = []
     ) {
         self.surface = surface
         self.source = source
         self.expectation = diagnostics
         self.includeStdlib = includeStdlib
+        self.bundledStdlibFiles = bundledStdlibFiles
     }
 
     func shared(
@@ -61,11 +64,15 @@ final class SemaFixture: @unchecked Sendable {
     ) throws -> (SemaModule, StringInterner) {
         var result: (SemaModule, StringInterner)?
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                includeStdlib: includeStdlib,
-                allowDefaultStdlibLibrary: false
-            )
+            let ctx: CompilationContext
+            if bundledStdlibFiles.isEmpty {
+                ctx = makeCompilationContext(
+                    inputs: paths, includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false
+                )
+            } else {
+                guard !includeStdlib else { throw ScopedBundledStdlibError.mixedStdlibConfiguration }
+                ctx = try makeCompilationContext(inputs: paths, bundledStdlibFiles: bundledStdlibFiles)
+            }
             try runSema(ctx)
             check(
                 ctx.diagnostics.diagnostics,

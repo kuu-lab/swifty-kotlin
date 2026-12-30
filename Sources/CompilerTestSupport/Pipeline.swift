@@ -38,6 +38,7 @@ func makeCompilationContext(
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     jvmTarget: JVMTarget? = nil,
+    target: TargetTriple = defaultTargetTriple(),
     reuseBundledStdlib: Bool = false,
     timing: PhaseTimer? = nil,
     allowDynamicJVMPlugins: Bool = false
@@ -51,7 +52,7 @@ func makeCompilationContext(
         outputPath: destination,
         emit: emit,
         searchPaths: searchPaths,
-        target: defaultTargetTriple(),
+        target: target,
         frontendFlags: frontendFlags,
         irFlags: irFlags,
         includeStdlib: includeStdlib,
@@ -81,6 +82,75 @@ func makeCompilationContext(
     )
     if let timing { context.installPhaseTimer(timing) }
     return context
+}
+
+/// Explicit source-only fixtures select authored resource paths, not arbitrary
+/// disk paths. No full stdlib, default artifact or snapshot can be requested
+/// through this overload.
+enum ScopedBundledStdlibError: Error, Equatable {
+    case emptySelection
+    case invalidPath(String)
+    case duplicatePath(String)
+    case missingPath(String)
+    case inputPathCollision(String)
+    case mixedStdlibConfiguration
+}
+
+private enum ScopedBundledStdlib {
+    // Use the same cached native catalog as the regular bundled loader.
+    // Wasm has a distinct source set; cache its real loader result once.
+    static let nativeByPath = byPath(BundledStdlib.bundledStdlibSources())
+    static let wasmByPath = Result {
+        byPath(try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true))
+    }
+
+    private static func byPath(_ sources: [(path: String, contents: Data)]) -> [String: Data] {
+        Dictionary(uniqueKeysWithValues: sources.map { ($0.path, $0.contents) })
+    }
+
+    static func select(_ paths: [String], target: TargetTriple) throws -> [(path: String, contents: Data)] {
+        guard !paths.isEmpty else { throw ScopedBundledStdlibError.emptySelection }
+        var requested: Set<String> = []
+        for path in paths {
+            let components = path.split(separator: "/", omittingEmptySubsequences: false)
+            guard path.hasSuffix(".kt"), !path.contains("\\"), !path.contains("\0"),
+                  !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+            else { throw ScopedBundledStdlibError.invalidPath(path) }
+            guard requested.insert(path).inserted else { throw ScopedBundledStdlibError.duplicatePath(path) }
+        }
+        let catalog = target.isWasm ? try wasmByPath.get() : nativeByPath
+        return try paths.sorted().map { relative in
+            let path = "__bundled_\(relative)"
+            guard let contents = catalog[path] else { throw ScopedBundledStdlibError.missingPath(relative) }
+            return (path, contents)
+        }
+    }
+}
+
+func makeCompilationContext(
+    inputs: [String],
+    bundledStdlibFiles: [String],
+    moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
+    frontendFlags: [String] = [],
+    target: TargetTriple = defaultTargetTriple(),
+    timing: PhaseTimer? = nil
+) throws -> CompilationContext {
+    if let collision = inputs.first(where: { $0.hasPrefix("__bundled_") }) {
+        throw ScopedBundledStdlibError.inputPathCollision(collision)
+    }
+    let sources = try ScopedBundledStdlib.select(bundledStdlibFiles, target: target)
+    let ctx = makeCompilationContext(
+        inputs: inputs, moduleName: moduleName, emit: emit,
+        frontendFlags: frontendFlags, includeStdlib: false,
+        allowDefaultStdlibLibrary: false, target: target, timing: timing
+    )
+    // The actual bundled loader uses sorted virtual paths; register those
+    // before any user source, including input paths loaded by LoadSources.
+    for source in sources {
+        _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+    }
+    return ctx
 }
 
 private func withTestPhase(_ name: String, timing: PhaseTimer?, _ body: () throws -> Void) rethrows {

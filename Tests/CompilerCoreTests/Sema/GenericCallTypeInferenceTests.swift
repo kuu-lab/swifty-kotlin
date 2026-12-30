@@ -13,7 +13,7 @@ import TestStdlibCache
 struct ClassTypeParameterConstructorInferenceTests {
     @Test
     func classTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> {
                 return P(key)
@@ -42,7 +42,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func multiParameterConstructorBindsAllClassParametersFromExpected() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class PersistentOrderedMap<K, V>(
             val firstKey: Any?,
             val lastKey: Any?,
@@ -59,7 +59,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func boundedClassTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class Q<T : Any>(val a: Any?) {
             fun f(key: T): Q<T> {
                 return Q(key)
@@ -75,7 +75,7 @@ struct ClassTypeParameterConstructorInferenceTests {
         // KUU-4577: the expression-body form must propagate the declared
         // return type `P<T>` as the expected type of `P(key)`, exactly like
         // the block-body `return P(key)` form.
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> = P(key)
         }
@@ -102,18 +102,27 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func covariantConstructorParameterStillInfersFromExpected() throws {
-        let ctx = try makeTestContext("""
+        let ctx = try semaContext(from: """
         class CBox<out T>(val a: Any?) {
             fun f(key: @UnsafeVariance T): CBox<T> = CBox(key)
         }
-        """)
-        try runSema(ctx)
+        """, bundledStdlibFiles: ["kotlin/UnsafeVariance.kt"])
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("kotlin.UnsafeVariance"))
+        let symbol = try #require(sema.symbols.symbol(marker))
+        let file = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(symbol.kind == .annotationClass)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/UnsafeVariance.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test func declaredLocalTypeExpectationBindsConstructorParameters() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class DBox<T>(val a: Any?) {
             fun f(key: T): DBox<T> {
                 val d: DBox<T> = DBox(key)
@@ -129,7 +138,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     @Test func unrelatedExpectedTypeLeavesConstructorParameterUnbound() throws {
         // Kotlin cannot infer T when the expected type does not mention the
         // constructor's class, so the call must still be rejected.
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         interface Holder
         class P<T>(val a: Any?) : Holder
         fun make(): Holder = P(1)
@@ -140,7 +149,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func explicitConstructorTypeArgumentStillWins() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> = P<T>(key)
         }
@@ -150,18 +159,7 @@ struct ClassTypeParameterConstructorInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    /// Keep focused inference tests cheap; end-to-end diff cases own source
-    /// injection as well.
-    private func makeTestContext(_ source: String) throws -> CompilationContext {
-        TestStdlibCache.shared.prepare()
-        let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
-        let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
-        try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
+
 }
 
 /// KUU-3839 / KT-78073: a `fun interface` SAM constructor used directly as a

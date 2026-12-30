@@ -128,9 +128,9 @@ extension JVMBackendTests {
             let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
             func strings(_ element: String) throws -> [String] {
                 let value = try #require(annotation.values.first { $0.0 == element }?.1)
-                guard case let .array(entries) = value else { throw JVMClassReader.Invalid() }
+                guard case let .array(entries) = value else { throw JVMClassfileFormatError() }
                 return try entries.map { entry in
-                    guard case let .constant(.string(string)) = entry else { throw JVMClassReader.Invalid() }
+                    guard case let .constant(.string(string)) = entry else { throw JVMClassfileFormatError() }
                     return string
                 }
             }
@@ -237,11 +237,11 @@ extension JVMBackendTests {
                 #expect(info.kotlinReadOnlyCollectionSupertypes == types)
                 #expect(types["java/util/List"] == "kotlin.collections.List<kotlin.String?>")
                 #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size - 1) == nil)
-                #expect(throws: JVMClassReader.Invalid.self) {
+                #expect(throws: JVMClassfileFormatError.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
                 }
                 try payload.cacheDecodedPayload(limit: size - 1)
-                #expect(throws: JVMClassReader.Invalid.self) {
+                #expect(throws: JVMClassfileFormatError.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
                 }
 

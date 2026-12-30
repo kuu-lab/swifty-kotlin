@@ -53,13 +53,14 @@ private def result (words : Array UInt64) : Bool × UInt64 × UInt64 × UInt64 :
   let r := run ⟨words⟩
   (r.valid,r.code,r.version,r.profile)
 
-private def good := wire 1 (fields none "full")
-#guard result good == (true,0,1,0)
+private def good := wire 2 (fields none "full")
+#guard result good == (true,1,2,0)
+#guard result (wire 1 (fields none "full")) == (true,2,0,0)
 #guard result (wire 2 (fields (some "minimal") "minimal")) == (true,1,2,1)
 #guard result (wire 3 (fields none "full")) == (true,2,0,0)
-#guard result (wire 1 ((fields none "full").set 1 (some "wrong"))) == (true,4,0,0)
-#guard result (wire 1 ((fields none "full").set 3 none)) == (false,0,0,0)
-#guard result (wire 1 ((fields none "full").set 11 (some "wrong"))) == (true,9,0,0)
+#guard result (wire 2 ((fields none "full").set 1 (some "wrong"))) == (true,4,0,0)
+#guard result (wire 2 ((fields none "full").set 3 none)) == (false,0,0,0)
+#guard result (wire 2 ((fields none "full").set 11 (some "wrong"))) == (true,9,0,0)
 #guard result (good.push 0) == (false,0,0,0)
 #guard result (good.extract 0 (good.size - 1)) == (false,0,0,0)
 #guard result (good.set! 2 2) == (false,0,0,0)
@@ -435,18 +436,23 @@ private def u32 (n : Nat) : List UInt8 :=
 private def frame (xs : List UInt8) : List UInt8 := u32 xs.length ++ xs
 private def texts (xs : List (List UInt8)) : List UInt8 := u32 xs.length ++ xs.flatMap frame
 
-private def basename (n : UInt8) : List UInt8 := frame [n] ++ frame [n, 65]
+private def selector (n : UInt8) : List UInt8 := texts [[107]] ++ [1] ++ texts [[n]]
 private def nominal (n : UInt8) : List UInt8 := [1] ++ frame [n]
 private def row (n : UInt8) : List UInt8 :=
-  texts [[107]] ++ [1] ++ texts [[n]] ++ texts [] ++ u32 1 ++ basename n ++ [0] ++
+  texts [[107]] ++ [1] ++ texts [[n]] ++ u32 1 ++ selector n ++ texts [[n, 65]] ++ [0] ++
     texts [] ++ texts [] ++ texts [] ++ [0]
 private def file (n : UInt8) : List UInt8 :=
-  texts [[107]] ++ frame [n] ++ [0, 1] ++ u32 1 ++ nominal n
+  texts [[107]] ++ [1, 1, 1] ++ u32 1 ++ nominal n
 
-example : readBasenameNominals [255] 0 = some ([], [255]) := by decide
-example : (readBasenameNominals (basename 65 ++ basename 66 ++ [255]) 2).map
-    (fun (xs, rest) => (xs.map (·.basename), rest)) = some ([[65], [66]], [255]) := by decide
-example : readBasenameNominals (basename 65 ++ [0]) 2 = none := by decide
+example : (readRows (row 65 ++ row 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.ownerNominals), rest)) = some ([[[65, 65]], [[66, 65]]], [255]) := by decide
+example : parseInput (u32 1 ++ u32 0 ++ u32 0) = none := by decide
+example : parseInput (u32 2 ++ u32 0 ++ u32 0) = none := by decide
+example : parseInput (u32 3 ++ u32 0 ++ u32 0) = some ([], []) := by decide
+example : readNominalSelector (texts [[107]] ++ [4] ++ texts [[65]]) = none := by decide
+example : (readRows (row 65 ++ row 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.authoredNominals), rest)) =
+    some ([[⟨[[107]], 1, [[65]]⟩], [⟨[[107]], 1, [[66]]⟩]], [255]) := by decide
 example : (readRows (row 65 ++ row 66 ++ [255]) 2).map
     (fun (xs, rest) => (xs.map (·.names), rest)) = some ([[[65]], [[66]]], [255]) := by decide
 example : readRows (row 65 ++ [0]) 2 = none := by decide
@@ -454,7 +460,7 @@ example : (readNominalDecls (nominal 65 ++ nominal 66 ++ [255]) 2).map
     (fun (xs, rest) => (xs.map (·.name), rest)) = some ([[65], [66]], [255]) := by decide
 example : readNominalDecls (nominal 65 ++ [0]) 2 = none := by decide
 example : (readSourceFiles (file 65 ++ file 66 ++ [255]) 2).map
-    (fun (xs, rest) => (xs.map (·.path), rest)) = some ([[65], [66]], [255]) := by decide
+    (fun (xs, rest) => (xs.map (fun f => f.decls.map (·.name)), rest)) = some ([[[65]], [[66]]], [255]) := by decide
 example : readSourceFiles (file 65 ++ [0]) 2 = none := by decide
 
 end ParserProofs.Tests.BundledPredeclareCountedWire

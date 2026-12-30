@@ -145,6 +145,37 @@ class CountingIterator(private val limit: Int) : Iterator<Int> {
     override fun next(): Int = index++
 }
 
+private fun caseDoWhileNestedBodies() {
+    var k = 0
+    var m = 0
+    do {
+        if (k < 9) while (k < 2) k++
+    } while (++m < 3)
+    while (k < 6) k++
+    println("$k $m")
+
+    run {
+        do { for (i in 0 until 2) while (k < 8) k++ }
+        while (++m < 5)
+        do { if (k > 99) k++ else while (k < 10) k++ } while (++m < 7)
+        do { inner@ while (k < 12) k++ } while (++m < 9)
+        do { do k++ while (k < 14) }
+        while (++m < 11)
+        while (k < 20) k++
+        println("$k $m")
+    }
+}
+
+private class DoWhileInit {
+    var count = 0
+
+    init {
+        do { count++ } while (count < 3)
+        while (count < 5) { count++ }
+        println(count)
+    }
+}
+
 private fun caseEmptySemicolonLoopBodies() {
     val iterator = CountingIterator(5)
     for (x in iterator);
@@ -153,6 +184,54 @@ private fun caseEmptySemicolonLoopBodies() {
     var doWhileCount = 0
     do while (doWhileCount++ < 5);
     println(doWhileCount)
+
+    do
+    while (doWhileCount++ < 8)
+    while (doWhileCount++ < 11)
+        println(doWhileCount)
+    println(doWhileCount)
+
+    var bracedCount = 0
+    do { bracedCount++ } while (bracedCount < 3)
+    while (bracedCount < 5) { bracedCount++ }
+    println(bracedCount)
+
+    run {
+        do {
+            bracedCount++
+        } while (bracedCount < 7)
+        bracedCount++
+        while (bracedCount < 10) bracedCount++
+    }
+    println(bracedCount)
+
+    var nestedOuter = 0
+    var nestedInner = 0
+    do {
+        do nestedInner++ while (nestedInner < 2)
+    }
+    while (++nestedOuter < 2)
+    while (nestedInner < 6) nestedInner++
+    println("$nestedOuter $nestedInner")
+
+    run {
+        do bracedCount++ while (bracedCount < 11)
+        while (bracedCount < 13)
+            bracedCount++
+        println(bracedCount)
+    }
+    when (bracedCount) {
+        13 -> {
+            do bracedCount++ while (bracedCount < 15);
+            // comment
+            /* block comment */
+
+            second@ while (bracedCount < 17) bracedCount++
+        }
+    }
+    println(bracedCount)
+    DoWhileInit()
+    caseDoWhileNestedBodies()
 
     var whileCount = 0
     while (whileCount++ < 5);
@@ -539,6 +618,56 @@ private fun caseInlineLambdaBreakContinue() {
     println("repeat_reversed_zero=$namedRepeatTrace")
     repeat(times = 2, action = { namedRepeatTrace = namedRepeatTrace * 10 + it })
     println("repeat_named_control=$namedRepeatTrace")
+}
+
+private class RepeatHolder(val action: (Int) -> Unit) {
+    fun run() = repeat(2, action)
+}
+
+private class RepeatSink {
+    var total = 0
+    fun take(index: Int) { total += index + 1; println("repeat_bound=$index") }
+}
+
+private fun repeatViaParameter(action: (Int) -> Unit) = repeat(2, action)
+private fun repeatViaContravariant(action: (Any) -> Unit) = repeat(2, action)
+private fun repeatViaUnwrapped(action: ((Int) -> Unit)?) { if (action != null) repeat(2, action) }
+
+private fun caseRepeatFunctionValueActions() {
+    repeatViaParameter { println("repeat_parameter=$it") }
+    RepeatHolder { println("repeat_property=$it") }.run()
+    repeat(2, makeRepeatProbeAction())
+    repeatViaContravariant { println("repeat_contravariant=${it is Int}:$it") }
+    repeatViaUnwrapped { println("repeat_unwrapped=$it") }
+    var total = 0
+    var offset = 10
+    val captured: (Int) -> Unit = { total += it + offset }
+    repeat(3, captured)
+    println("repeat_captured=$total")
+    try {
+        repeatViaParameter { println("repeat_throw=$it"); throw IllegalStateException("stop") }
+    } catch (e: IllegalStateException) {
+        println("repeat_caught=${e.message}")
+    }
+    var calls = 0
+    val failing: (Int) -> Unit = {
+        calls += 1
+        if (calls == 2) throw IllegalStateException("call=$calls")
+        println("repeat_call=$calls")
+    }
+    try {
+        repeat(4, failing)
+    } catch (e: IllegalStateException) {
+        println("repeat_capture_caught=${e.message}")
+    }
+    var action: (Int) -> Unit = {}
+    val replacement: (Int) -> Unit = { println("repeat_replacement=$it") }
+    action = { println("repeat_original=$it"); action = replacement }
+    repeat(3, action)
+    repeat(1, action)
+    val sink = RepeatSink()
+    repeat(3, sink::take)
+    println("repeat_bound_total=${sink.total}")
 }
 
 private inline fun run2(block: () -> Unit) = block()
@@ -1255,6 +1384,7 @@ fun main() {
     caseBreakContinueFinallyOnce()
     println("[inline_lambda_break_continue]")
     caseInlineLambdaBreakContinue()
+    caseRepeatFunctionValueActions()
     println("[inline_lambda_continue_callee_labels]")
     caseInlineLambdaContinueCalleeLabels()
     println("[nested_inline_loop_labels]")

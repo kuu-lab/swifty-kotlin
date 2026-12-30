@@ -401,6 +401,13 @@ extension LoweringPassRegressionTests {
         let second = KIRExprID(rawValue: 2)
         let shared = KIRExprID(rawValue: 7)
         let ignored = KIRExprID(rawValue: 1)
+        let callee = StringInterner().intern("suspendCall")
+        func transition(_ index: Int, _ result: KIRExprID?) -> CoroutineLoweringPass.SuspendTransition {
+            .init(sourceInstructionIndex: index, suspendingInstructionCallInfo: .init(
+                symbol: nil, callee: callee, arguments: [], result: result, canThrow: false,
+                thrownResult: nil, isVirtual: false, isSuperCall: false, originalInstruction: .returnUnit
+            ))
+        }
         let plan = CoroutineLoweringPass().buildSpillPlan(
             transitionSourceIndexes: [5, 9, 12, 15],
             liveOutByInstruction: [
@@ -408,10 +415,10 @@ extension LoweringPassRegressionTests {
                 15: [shared], 77: [ignored],
             ],
             transitionsByResumeLabel: [
-                1: .init(sourceInstructionIndex: 5, callResultExpr: first, suspendingInstructionCallInfo: nil),
-                2: .init(sourceInstructionIndex: 9, callResultExpr: second, suspendingInstructionCallInfo: nil),
-                3: .init(sourceInstructionIndex: 12, callResultExpr: nil, suspendingInstructionCallInfo: nil),
-                4: .init(sourceInstructionIndex: 15, callResultExpr: ignored, suspendingInstructionCallInfo: nil),
+                1: transition(5, first),
+                2: transition(9, second),
+                3: transition(12, nil),
+                4: transition(15, ignored),
             ]
         )
         #expect(plan.exprsByTransitionSource == [5: [second, shared], 9: [first], 12: [], 15: [shared]])

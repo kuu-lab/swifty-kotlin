@@ -52,9 +52,6 @@ public interface Job : CoroutineContext.Element {
     @KsSymbolName("kk_job_await_completion")
     public suspend fun awaitCompletion()
 
-    @KsSymbolName("kk_job_complete")
-    public fun complete(value: Any): Boolean
-
     @KsSymbolName("kk_job_complete_exceptionally")
     public fun completeExceptionally(exception: Any?): Boolean
 

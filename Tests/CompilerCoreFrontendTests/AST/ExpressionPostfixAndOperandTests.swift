@@ -186,6 +186,16 @@ struct PostfixExpressionParsingTests {
 
     @Test(arguments: [
         ("val ref = String?::receiverNullable", true),
+        ("val ref = String ?::toString", true),
+        ("val ref = String? ::toString", true),
+        ("val ref = String?:: toString", true),
+        ("val ref = String ? :: toString", true),
+        ("val ref = String? /* c */ ::toString", true),
+        ("val ref = String /* c */ ?::toString", true),
+        ("val ref = String?::\n    toString", true),
+        ("val ref = BooleanArray? ::contentEquals", true),
+        ("val ref = String\n    ?::toString", false),
+        ("val ref = String? ::class", false),
         ("val ref = Int?::toString", true),
         ("val ref = Boolean?::toString", true),
         ("val ref = A?::foo", true),

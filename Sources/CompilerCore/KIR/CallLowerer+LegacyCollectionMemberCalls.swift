@@ -2,6 +2,21 @@ import RuntimeABI
 
 extension CallLowerer {
 
+    func unboundBootstrapListWindowedPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapListWindowedArguments? {
+        guard interner.resolve(calleeName) == "windowed", chosenCallee == nil,
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              isConcreteListLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner),
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapListWindowedArguments.resolve(
+            args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,
@@ -14,6 +29,7 @@ extension CallLowerer {
         loweredReceiverID: KIRExprID,
         normalizedArgIDs: [KIRExprID],
         parameterMapping: [Int: Int],
+        bootstrapWindowedPlan: BootstrapListWindowedArguments? = nil,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
@@ -131,6 +147,31 @@ extension CallLowerer {
                     )
                     return [loweredReceiverID, windowedArguments.size, windowedArguments.step,
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
+                }
+
+                if let plan = bootstrapWindowedPlan, chosenCallee == nil {
+                    func mappedValue(_ parameter: Int) -> KIRExprID? {
+                        guard let index = plan.argumentByParameter[parameter], normalizedArgIDs.indices.contains(index)
+                        else { return nil }
+                        return normalizedArgIDs[index]
+                    }
+                    guard let size = mappedValue(0) else { return nil }
+                    let values = [loweredReceiverID, size, mappedValue(1) ?? intLiteral(1),
+                                  mappedValue(2) ?? intLiteral(0)]
+                    guard let transformIndex = plan.transformArgument else {
+                        return appendBridgeCall("__kk_list_windowed", values)
+                    }
+                    guard let transform = mappedValue(3), args.indices.contains(transformIndex) else { return nil }
+                    let expanded = addCollectionHOFClosureArguments(
+                        loweredArgIDs: [transform], argExprIDs: [args[transformIndex].expr],
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
+                    let (function, environment) = splitErasedTransformBridgeArgument(
+                        expanded[0], existingEnvPtrID: expanded.count == 2 ? expanded[1] : nil,
+                        argExprID: args[transformIndex].expr, sema: sema, arena: arena,
+                        interner: interner, instructions: &instructions
+                    )
+                    return appendBridgeCall("__kk_list_windowed_transform", values + [function, environment])
                 }
 
                 switch calleeNameStr {

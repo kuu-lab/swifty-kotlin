@@ -20,6 +20,7 @@ extension LibraryMetadataManifestValidationTests {
         if escapes { objects.append("../outside.o") }
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "Probe",
             "libraryKind": stdlib ? "stdlib" : "library",
             "stdlibManifestHash": BundledStdlib.manifestHash(),

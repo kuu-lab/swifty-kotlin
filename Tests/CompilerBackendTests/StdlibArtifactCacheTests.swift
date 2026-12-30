@@ -375,7 +375,7 @@ struct StdlibArtifactCacheTests {
             "stdlibManifestHash": "wrong",
         ]
         let expectedFirstErrors: [(String, String)] = [
-            ("formatVersion", "manifest formatVersion must be 1 or 2"),
+            ("formatVersion", "manifest formatVersion must be 2 (obsolete stdlib artifact; rebuild with a compatible compiler)"),
             ("moduleName", "manifest moduleName must be KSwiftKStdlib"),
             ("libraryKind", "manifest libraryKind must be stdlib"),
             ("kotlinLanguageVersion", "manifest kotlinLanguageVersion is incompatible"),
@@ -1163,7 +1163,10 @@ struct StdlibArtifactCacheTests {
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",
         ]
-        if compact { manifest["bundledMemberIndex"] = "bundled-members.bin" }
+        if compact {
+            manifest["bundledMemberIndex"] = "bundled-members.bin"
+            manifest["sourceVarargStorageABI"] = "array-v1"
+        }
         for (key, value) in manifestOverrides {
             manifest[key] = value
         }

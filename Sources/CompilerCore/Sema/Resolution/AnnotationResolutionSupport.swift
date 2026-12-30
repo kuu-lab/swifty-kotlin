@@ -128,3 +128,19 @@ func resolveAnnotationSymbol(
         }
     )
 }
+
+/// Only the canonical bundled marker may authorize flexible declaration types.
+/// Matching the short name or a user-provided annotation's FQName is insufficient.
+func isTrustedPlatformTypeAnnotation(
+    _ symbol: SemanticSymbol,
+    symbols: SymbolTable,
+    sourceManager: SourceManager?,
+    interner: StringInterner
+) -> Bool {
+    guard symbol.kind == .annotationClass,
+          symbol.fqName.map({ interner.resolve($0) }).joined(separator: ".")
+              == KnownCompilerAnnotation.ksPlatformType.qualifiedName
+    else { return false }
+    return symbol.declSite.flatMap { sourceManager?.origin(of: $0.start.file) }?.isBundledStdlib == true
+        || symbols.isImportedStdlibSymbol(symbol.id)
+}

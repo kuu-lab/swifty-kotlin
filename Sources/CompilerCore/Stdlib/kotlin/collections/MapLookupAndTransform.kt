@@ -174,15 +174,15 @@ public inline operator fun <K, V> MutableMap<K, V>.minusAssign(key: K) {
 }
 
 public inline operator fun <K, V> MutableMap<K, V>.minusAssign(keys: Iterable<K>) {
-    for (key in keys) remove(key)
+    this.keys.removeAll(keys)
 }
 
 public inline operator fun <K, V> MutableMap<K, V>.minusAssign(keys: Sequence<K>) {
-    for (key in keys) remove(key)
+    this.keys.removeAll(keys)
 }
 
 public inline operator fun <K, V> MutableMap<K, V>.minusAssign(keys: Array<out K>) {
-    for (key in keys) remove(key)
+    this.keys.removeAll(keys)
 }
 
 public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(pair: Pair<K, V>) {

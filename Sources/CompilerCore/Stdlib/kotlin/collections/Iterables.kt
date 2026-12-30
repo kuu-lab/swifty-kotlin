@@ -318,8 +318,17 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> {
+    val inputSize = if (this is Collection<*>) (this as Collection<*>).size else -1
+    if (inputSize == 0) return emptyMap<K, V>()
+    if (inputSize == 1) return mapOf(iterator().next())
     val result = mutableMapOf<K, V>()
     for (pair in this) result[pair.first] = pair.second
+    if (inputSize > 1) return result as Map<K, V>
+    if (result.size == 0) return emptyMap<K, V>()
+    if (result.size == 1) {
+        val entry = result.entries.iterator().next()
+        return mapOf(Pair(entry.key, entry.value))
+    }
     return result as Map<K, V>
 }
 
