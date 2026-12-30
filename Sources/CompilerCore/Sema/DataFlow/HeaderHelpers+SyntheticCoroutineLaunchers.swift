@@ -31,8 +31,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "runBlocking",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.nullableAnyType),
+                parameters: [(name: "block", type: scopeBlock(types.nullableAnyType))],
                 returnType: types.anyType,
                 symbols: symbols,
                 interner: interner
@@ -42,8 +41,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "launch",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.unitType),
+                parameters: [(name: "block", type: scopeBlock(types.unitType))],
                 returnType: jobType,
                 symbols: symbols,
                 interner: interner
@@ -87,8 +85,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "async",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.nullableAnyType),
+                parameters: [(name: "block", type: scopeBlock(types.nullableAnyType))],
                 returnType: deferredType,
                 symbols: symbols,
                 interner: interner

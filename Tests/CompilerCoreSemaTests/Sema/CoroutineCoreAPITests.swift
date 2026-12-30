@@ -27,6 +27,8 @@ struct CoroutineAPIShapeTests {
             declSite: nil, visibility: .public, flags: [.synthetic]
         )
         let extensionPath = [packageName, interner.intern("extensionMember")]
+        let topLevelPath = [packageName, interner.intern("topLevel")]
+        let factorySuffix = "$factoryFirst"
         let constructorPath = [ownerName, interner.intern("<init>")]
         for _ in 0 ..< 2 {
             phase.registerSyntheticCoroutineMember(
@@ -39,29 +41,41 @@ struct CoroutineAPIShapeTests {
                 externalLinkName: "testExtension", returnType: types.unitType,
                 parameters: parameters, symbols: symbols, interner: interner
             )
+            phase.registerSyntheticCoroutineTopLevelFunction(
+                named: "topLevel", packageFQName: [packageName],
+                parameters: parameters, returnType: types.unitType,
+                externalLinkName: "testTopLevel", valueParameterFQNameSuffixes: [factorySuffix],
+                symbols: symbols, interner: interner
+            )
             phase.registerSyntheticCoroutineConstructor(
                 ownerSymbol: owner, ownerType: ownerType, externalLinkName: "testConstructor",
                 parameters: parameters, symbols: symbols, interner: interner
             )
-            for path in [memberPath, extensionPath, constructorPath] {
+            for path in [memberPath, extensionPath, topLevelPath, constructorPath] {
                 let candidates = symbols.lookupAll(fqName: path)
                 try #require(candidates.count == 1)
                 let function = try #require(candidates.first)
                 let signature = try #require(symbols.functionSignature(for: function))
+                if path == extensionPath || path == topLevelPath {
+                    #expect(symbols.symbol(function)?.flags == [.synthetic])
+                    #expect(symbols.externalLinkName(for: function) == (path == topLevelPath ? "testTopLevel" : "testExtension"))
+                }
                 #expect(signature.parameterTypes == parameters.map(\.type))
                 #expect(signature.valueParameterHasDefaultValues == [false, false])
                 #expect(signature.valueParameterIsVararg == [false, false])
                 try #require(signature.valueParameterSymbols.count == parameters.count)
-                for (parameter, symbolID) in zip(parameters, signature.valueParameterSymbols) {
+                for (index, pair) in zip(parameters, signature.valueParameterSymbols).enumerated() {
+                    let (parameter, symbolID) = pair
                     let symbol = try #require(symbols.symbol(symbolID))
                     let name = interner.intern(parameter.name)
                     #expect(symbol.kind == .valueParameter)
                     #expect(symbol.visibility == .private)
                     #expect(symbol.flags == [.synthetic])
                     #expect(symbol.name == name)
-                    #expect(symbol.fqName == path + [name])
+                    let suffix = path == topLevelPath && index == 0 ? interner.intern(factorySuffix) : name
+                    #expect(symbol.fqName == path + [suffix])
                     #expect(symbols.parentSymbol(for: symbolID) == function)
-                    #expect(symbols.lookupAll(fqName: path + [name]) == [symbolID])
+                    #expect(symbols.lookupAll(fqName: path + [suffix]) == [symbolID])
                 }
             }
         }
