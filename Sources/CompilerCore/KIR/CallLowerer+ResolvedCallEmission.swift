@@ -259,17 +259,27 @@ extension CallLowerer {
                     continue
                 }
                 let parameterType = functionType.params[parameterIndex]
-                guard case let .primitive(parameterPrimitive, .nonNull) = sema.types.kind(of: parameterType) else {
-                    continue
-                }
                 let sourceType = arena.exprType(callableArguments[index])
-                let boxSourceType: TypeID = if let sourceType,
-                                                case let .primitive(sourcePrimitive, .nonNull) = sema.types.kind(of: sourceType),
-                                                sourcePrimitive == parameterPrimitive
-                {
-                    sourceType
-                } else {
-                    parameterType
+                let boxSourceType: TypeID
+                switch sema.types.kind(of: parameterType) {
+                case .any:
+                    // The actual primitive type must survive the erased argument
+                    // slot. Otherwise a later adapter checkcast sees a raw word.
+                    guard let sourceType,
+                          case .primitive(_, .nonNull) = sema.types.kind(of: sourceType)
+                    else { continue }
+                    boxSourceType = sourceType
+                case let .primitive(parameterPrimitive, .nonNull):
+                    boxSourceType = if let sourceType,
+                                       case let .primitive(sourcePrimitive, .nonNull) = sema.types.kind(of: sourceType),
+                                       sourcePrimitive == parameterPrimitive
+                    {
+                        sourceType
+                    } else {
+                        parameterType
+                    }
+                default:
+                    continue
                 }
                 callableArguments[index] = boxValueForAnySlot(
                     callableArguments[index],
