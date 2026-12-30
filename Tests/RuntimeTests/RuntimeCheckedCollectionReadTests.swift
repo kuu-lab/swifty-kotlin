@@ -229,10 +229,20 @@ private let sourceSetIteratorFailure: @convention(c) (Int, UnsafeMutablePointer<
     return 0
 }
 
-private func makeSourceSet(
-    iterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+private func makeSourceIterable(
+    iterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
+    withListBacking: Bool = false,
+    exception: Int? = nil
 ) -> Int {
-    let receiver = kk_object_new(0, 0)
+    let receiver = kk_object_new(exception == nil ? 0 : 1, 0)
+    if withListBacking {
+        _ = kk_array_list_init(receiver)
+        _ = kk_mutable_list_add(receiver, 3, nil)
+    }
+    if let exception, let ptr = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(ptr, to: RuntimeObjectBox.self) {
+        box.elements[0] = exception
+    }
     let iterableID = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable"))
     _ = kk_object_register_itable_iface(receiver, iterableID, 0)
     _ = kk_object_register_itable_method(receiver, 0, 0, unsafeBitCast(iterator, to: Int.self))
@@ -243,7 +253,7 @@ private func makeSourceSet(
 struct RuntimeCheckedSetIteratorTests {
     @Test
     func checkedIteratorUsesSourceImplementationAndPropagatesException() {
-        let custom = makeSourceSet(iterator: sourceSetIterator)
+        let custom = makeSourceIterable(iterator: sourceSetIterator)
         var thrown = 0
         let cursor = kk_set_iterator_checked(custom, &thrown)
         #expect(thrown == 0)
@@ -253,7 +263,7 @@ struct RuntimeCheckedSetIteratorTests {
         #expect(thrown == 0)
         #expect(kk_iterator_hasNext(cursor) == 0)
 
-        let failing = makeSourceSet(iterator: sourceSetIteratorFailure)
+        let failing = makeSourceIterable(iterator: sourceSetIteratorFailure)
         #expect(kk_set_iterator_checked(failing, &thrown) == 0)
         #expect(thrown != 0)
     }
@@ -271,6 +281,61 @@ struct RuntimeCheckedSetIteratorTests {
         #expect(kk_iterator_next(cursor, &thrown) == 19)
         #expect(thrown == 0)
         #expect(kk_iterator_hasNext(cursor) == 0)
+    }
+}
+
+private let sourceListIterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in
+    kk_list_iterator(runtimeMakeListRaw([9, 7]))
+}
+
+private let sourceListIteratorFailure: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, outThrown in
+    if let ptr = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(ptr, to: RuntimeObjectBox.self) {
+        runtimeSetThrown(outThrown, box.elements[0])
+    }
+    return 0
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedListIteratorTests {
+    @Test(arguments: [false, true])
+    func checkedIteratorUsesSourceOverrideEvenWithListBacking(backed: Bool) {
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)
+        var thrown = 99
+        if backed {
+            // Keep the public legacy ABI's historical backing-first behavior.
+            let legacy = kk_list_iterator(custom)
+            #expect(kk_iterator_next(legacy, &thrown) == 3)
+        }
+        let cursor = kk_list_iterator_checked(custom, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 9)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 7)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(cursor) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func checkedIteratorForwardsOriginalThrownHandle(backed: Bool) {
+        let exception = runtimeAllocateIllegalStateException(message: "custom iterator")
+        let custom = makeSourceIterable(iterator: sourceListIteratorFailure, withListBacking: backed, exception: exception)
+        var thrown = 99
+        #expect(kk_list_iterator_checked(custom, &thrown) == 0)
+        #expect(thrown == exception)
+    }
+
+    @Test
+    func checkedIteratorPreservesNativeListOrderAndClearsThrowChannel() {
+        let list = runtimeMakeListRaw([11, 13])
+        var thrown = 99
+        let iterator = kk_list_iterator_checked(list, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(iterator, &thrown) == 11)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(iterator, &thrown) == 13)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(iterator) == 0)
     }
 }
 
