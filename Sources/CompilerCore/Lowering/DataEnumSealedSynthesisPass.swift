@@ -240,7 +240,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         referencedHelpers.subtract(definedFunctions)
         guard !referencedHelpers.isEmpty else { return }
 
-        for symbol in sema.symbols.allSymbols() where symbol.kind == .enumClass {
+        for symbol in sema.symbols.symbolRecords(ofKind: .enumClass) {
             guard !declaredNominals.contains(symbol.id),
                   !symbol.flags.contains(.expectDeclaration),
                   sema.symbols.isSourceBackedSymbol(symbol.id)
