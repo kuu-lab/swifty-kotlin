@@ -60,7 +60,7 @@ extension JVMKotlinClassMetadata {
         do {
             return try decodeAnnotation(annotation)
         } catch is KlibFormatError {
-            throw JVMClassReader.Invalid()
+            throw JVMClassfileFormatError()
         }
     }
 
@@ -147,7 +147,7 @@ extension JVMKotlinClassMetadata {
             )
         }
         guard let names = LeanParser.resolveJVMMetadataStrings(strings, records: records) else {
-            throw JVMClassReader.Invalid()
+            throw JVMClassfileFormatError()
         }
         return names
     }
@@ -165,12 +165,12 @@ private struct JVMKotlinMetadataTypes {
     }
 
     func name(_ index: Int?) throws -> String {
-        guard let index, names.indices.contains(index) else { throw JVMClassReader.Invalid() }
+        guard let index, names.indices.contains(index) else { throw JVMClassfileFormatError() }
         return names[index]
     }
 
     func requiredType(_ node: JVMMetadataMessage, field: Int, indexField: Int) throws -> JVMKotlinType {
-        guard let type = try type(node, field: field, indexField: indexField) else { throw JVMClassReader.Invalid() }
+        guard let type = try type(node, field: field, indexField: indexField) else { throw JVMClassfileFormatError() }
         return type
     }
 
@@ -200,7 +200,7 @@ private struct JVMKotlinMetadataTypes {
             root: root, tableSize: entries.count, firstNullable: firstNullable,
             load: expansion.load, finish: expansion.finish
         ), let result = expansion.result else {
-            throw JVMClassReader.Invalid()
+            throw JVMClassfileFormatError()
         }
         return result
     }
@@ -328,10 +328,10 @@ private struct JVMKotlinMetadataTypes {
                 var parameters = args.dropLast().compactMap(\.type)
                 var contextCount = 0
                 for annotation in try message.messages(100) where try name(annotation.integer(1)) == "kotlin/ContextFunctionTypeParams" {
-                    guard let zigzag = try annotation.message(2)?.message(2)?.integer(2), zigzag % 2 == 0 else { throw JVMClassReader.Invalid() }
+                    guard let zigzag = try annotation.message(2)?.message(2)?.integer(2), zigzag % 2 == 0 else { throw JVMClassfileFormatError() }
                     contextCount = zigzag >> 1
                 }
-                guard contextCount <= parameters.count else { throw JVMClassReader.Invalid() }
+                guard contextCount <= parameters.count else { throw JVMClassfileFormatError() }
                 let context = Array(parameters.prefix(contextCount))
                 parameters.removeFirst(contextCount)
                 let receiver = extensionType && !parameters.isEmpty ? parameters.removeFirst() : nil
@@ -354,7 +354,7 @@ private struct JVMKotlinMetadataTypes {
     }
 
     func typeParameter(_ node: JVMMetadataMessage) throws -> JVMTypeParameter {
-        guard let id = node.integer(1) else { throw JVMClassReader.Invalid() }
+        guard let id = node.integer(1) else { throw JVMClassfileFormatError() }
         let name = try name(node.integer(2))
         return JVMTypeParameter(id: id, name: name, variance: node.integer(4) ?? 2,
                                 bounds: try types(node, field: 5, indexField: 6), signature: "", isReified: node.integer(3) == 1)
@@ -381,13 +381,13 @@ private struct JVMMetadataMessage {
         var fields: [Int: [Field]] = [:]
         while !stream.isAtEnd {
             let key = try stream.readVarint()
-            guard let number = Int(exactly: key >> 3), number > 0 else { throw JVMClassReader.Invalid() }
+            guard let number = Int(exactly: key >> 3), number > 0 else { throw JVMClassfileFormatError() }
             switch key & 7 {
             case 0: fields[number, default: []].append(.integer(try stream.readVarint()))
             case 2: fields[number, default: []].append(.bytes(try stream.readLengthDelimited()))
             case 1: _ = try stream.readBytes(8)
             case 5: _ = try stream.readBytes(4)
-            default: throw JVMClassReader.Invalid()
+            default: throw JVMClassfileFormatError()
             }
         }
         self.fields = fields

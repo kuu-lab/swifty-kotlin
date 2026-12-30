@@ -699,7 +699,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             )
             let hasContextParameters = funDecl.contextReceivers.contains(where: \.isContextParameter)
             let receiverType = explicitReceiverType ?? (hasContextParameters ? nil : contextReceiverTypes.first)
@@ -729,7 +730,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 explicit
             } else {
@@ -766,6 +768,14 @@ extension DataFlowSemaPhase {
                 ),
                 for: symbol
             )
+
+            if sourceManager.hasBundledDeclarationAuthority(for: file.fileID),
+               let receiverType, case .primitive = types.kind(of: receiverType) {
+                adoptBundledPrimitiveMemberIfOwned(
+                    symbol, receiverType: receiverType, symbols: symbols,
+                    types: types, interner: interner
+                )
+            }
 
             // KSP-INF-011: Attach public/internal top-level extension functions to their
             // receiver nominal type so member-call fallback resolution can find
@@ -884,7 +894,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) ?? types.nullableAnyType
             symbols.setPropertyType(resolvedType, for: symbol)
             if let setterVisibility = propertyDecl.setter?.visibility {
@@ -952,7 +963,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             )
             if let receiverType {
                 checkAndReportDuplicateExtensionPropertyReceiver(

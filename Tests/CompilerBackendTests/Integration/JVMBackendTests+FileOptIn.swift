@@ -160,6 +160,71 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func ownedStdlibExportsExperimentalContextParametersMarker() throws {
+        let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            let inspection = try javap(["-v", "-classpath", library.path, "kotlin.ExperimentalContextParameters"])
+            try #require(inspection.exitCode == 0, "\(inspection.stderr)")
+            let binary = try #require(inspection.stdout.range(of: "RuntimeInvisibleAnnotations:"))
+            let invisible = inspection.stdout[binary.upperBound...]
+            #expect(invisible.contains("kotlin.RequiresOptIn("))
+            #expect(invisible.contains("KEEP-367"))
+            #expect(invisible.contains("level=Lkotlin/RequiresOptIn$Level;.ERROR"))
+            #expect(invisible.contains("kotlin.SinceKotlin("))
+            #expect(invisible.contains(#"version="2.2""#))
+            #expect(inspection.stdout.contains("value=Ljava/lang/annotation/RetentionPolicy;.CLASS"))
+            #expect(inspection.stdout.contains("kotlin.annotation.MustBeDocumented"))
+            #expect(inspection.stdout.contains("java.lang.annotation.Documented"))
+            let declaration = """
+            @ExperimentalContextParameters
+            fun contextExperiment() = 42
+            """
+            let accepted = """
+            @OptIn(ExperimentalContextParameters::class)
+            fun main() { println(contextExperiment()) }
+            """
+            let rejected = """
+            fun missingOptIn() = contextExperiment()
+            """
+            for (file, source) in [("Marker.kt", declaration), ("Accepted.kt", accepted), ("Rejected.kt", rejected)] {
+                try source.write(to: root.appendingPathComponent(file), atomically: true, encoding: .utf8)
+            }
+            // Compare the marker's real use-site opt-in contract against pinned Kotlin.
+            for (name, runtime) in [("official", official), ("owned", library.path)] {
+                let acceptedJar = name + "-accepted.jar"
+                let positive = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", runtime,
+                    "Marker.kt", "Accepted.kt", "-d", acceptedJar], root: root)
+                try #require(positive.exitCode == 0, "\(positive.stderr)")
+                let execution = try java(["-Xverify:all", "-cp", root.appendingPathComponent(acceptedJar).path + ":" + runtime, "AcceptedKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "42\n")
+                #expect(execution.stderr.isEmpty)
+                let negative = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", runtime,
+                    "Marker.kt", "Rejected.kt", "-d", name + "-rejected.jar"], root: root)
+                #expect(negative.exitCode != 0)
+                #expect(negative.stderr.contains("KEEP-367"))
+            }
+            for explicitImport in [false, true] {
+                let prefix = explicitImport ? "import kotlin.ExperimentalContextParameters\n" : ""
+                let candidate = try compile(prefix + declaration, root: root, mode: .jvmClass, inputName: "Marker.kt",
+                    classpath: [library.path], additionalSources: [("Accepted.kt", prefix + accepted)])
+                try #require(candidate.0 == 0, "\(candidate.1.map(\.message))")
+                let classes = root.appendingPathComponent("classes")
+                #expect(!FileManager.default.fileExists(atPath: classes.appendingPathComponent("kotlin/ExperimentalContextParameters.class").path))
+                let execution = try java(["-Xverify:all", "-cp", classes.path + ":" + library.path, "AcceptedKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "42\n")
+                #expect(execution.stderr.isEmpty)
+            }
+            let candidateNegative = try compile(declaration, root: root, mode: .jvmClass, inputName: "Marker.kt",
+                classpath: [library.path], additionalSources: [("Rejected.kt", rejected)])
+            #expect(candidateNegative.0 != 0)
+            #expect(candidateNegative.1.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("ExperimentalContextParameters") })
+        }
+    }
+
+    @Test
     func ownedStdlibExportsPublicOptInAnnotationForJavaAndKotlinConsumers() throws {
         let library = try ownStdlibLibrary()
         let official = try m11Runtime()

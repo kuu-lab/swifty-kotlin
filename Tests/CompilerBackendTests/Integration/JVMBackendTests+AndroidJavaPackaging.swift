@@ -143,7 +143,6 @@ extension JVMBackendTests {
             let bridge = root.appendingPathComponent("Bridge.java")
             try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString(); } }"
                 .write(to: bridge, atomically: true, encoding: .utf8)
-            AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
             let selectedDependency = "org.example:widget:1.0"
             let appResources = root.appendingPathComponent("app-res", isDirectory: true)
@@ -222,6 +221,63 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func generatedLibraryResourceFallbackIsLazyAndRespectsClasspathPrecedence() throws {
+        try withWorkspace { root in
+            // Actual javac classfiles, using different constants for explicit
+            // dependency and generated fallback with the same binary name.
+            func resourceClasses(package: String, id: Int, folder: String) throws -> [(String, Data)] {
+                let directory = root.appendingPathComponent(folder)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let source = directory.appendingPathComponent("R.java")
+                try """
+                package \(package);
+                public final class R {
+                    public static final class string { public static final int title = \(id); }
+                }
+                """.write(to: source, atomically: true, encoding: .utf8)
+                let compiled = try jvmTool("javac", ["--release", "8", "-d", directory.path, source.path], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let prefix = package.replacingOccurrences(of: ".", with: "/")
+                return try ["R.class", "R$string.class"].map { name in
+                    let path = prefix + "/" + name
+                    return (path, try Data(contentsOf: directory.appendingPathComponent(path)))
+                }
+            }
+            let app = try resourceClasses(package: "app", id: 1, folder: "app")
+            let library = try resourceClasses(package: "lib.widget", id: 2, folder: "library")
+            let unused = try resourceClasses(package: "unused", id: 3, folder: "unused")
+            _ = try resourceClasses(package: "shadow", id: 4, folder: "explicit")
+            let shadowed = try resourceClasses(package: "shadow", id: 5, folder: "generated")
+            let index = try JVMClasspathIndex.load(
+                [root.appendingPathComponent("explicit").path], fallbackClassFiles: app,
+                lazyFallbackClassFiles: library + unused + shadowed
+            )
+            let sources = SourceManager()
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "ResourceFixture", inputs: ["App.kt"], outputPath: root.appendingPathComponent("out").path,
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            ), sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            _ = sources.addFile(path: "App.kt", contents: Data("""
+                package app
+                import lib.widget.R as LibR
+                import shadow.R as ExplicitR
+                fun probe() = LibR.string.title + ExplicitR.string.title
+                """.utf8))
+            try index.inject(into: ctx)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/app/R.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/lib/widget/R.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/unused/R.kt") == nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/shadow/R.kt") != nil)
+            #expect(index.fallbackClassFiles.map(\.0) == (app + library + unused).map(\.0))
+            #expect(index.fallbackClassFiles.map(\.1) == (app + library + unused).map(\.1))
+            guard case .int(4)? = index.classes["shadow/R$string"]?.fields.first(where: { $0.name == "title" })?.constantValue else {
+                Issue.record("The explicit classpath resource constant must win over the generated fallback")
+                return
+            }
+        }
+    }
+
     /// `runFrontend` (analysis without codegen) also compiles Android Java
     /// sources, so it must install the runtime-jar provider the way the full
     /// pipeline does.
@@ -242,7 +298,6 @@ extension JVMBackendTests {
                 .write(to: bridge, atomically: true, encoding: .utf8)
             let input = root.appendingPathComponent("Main.kt")
             try "package app\nfun mark(): String = Bridge.mark()\n".write(to: input, atomically: true, encoding: .utf8)
-            AndroidBuildInputs.runtimeJarProvider = nil
             var android = AndroidOptions(sdkPath: root.path)
             android.javaSources = [bridge.path]
             let options = CompilerOptions(
@@ -252,6 +307,14 @@ extension JVMBackendTests {
             let result = CompilerDriver(backendPhases: makeBackendPhases).runFrontend(options: options)
             let errors = result.context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "\(errors.map(\.message))")
+
+            // A separate driver without a backend must not inherit the prior
+            // driver's runtime provider, even after backend phase creation.
+            _ = makeBackendPhases()
+            let unconfigured = CompilerDriver().runFrontend(options: options)
+            let rejected = unconfigured.diagnostics.filter { $0.severity == .error }
+            #expect(rejected.map(\.code) == ["KSWIFTK-ANDROID-0002"])
+            #expect(rejected.first?.message.contains("-include-runtime with Java sources needs the JVM backend's runtime provider.") == true)
         }
     }
 

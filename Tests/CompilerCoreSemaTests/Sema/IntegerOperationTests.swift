@@ -7,6 +7,55 @@ import Testing
 @Suite
 struct NumericModMemberCallTests {
 
+    @Test
+    func bareSignedModUsesTheDivisorWidthInDirectNamedAndSafeCalls() throws {
+        let widths = ["Byte", "Short", "Int", "Long"]
+        let functions = widths.flatMap { receiver in
+            widths.flatMap { divisor in
+                [
+                    "fun direct\(receiver)\(divisor)(x: \(receiver), y: \(divisor)): \(divisor) = x.mod(y)",
+                    "fun named\(receiver)\(divisor)(x: \(receiver), y: \(divisor)): \(divisor) = x.mod(other=y)",
+                    "fun safe\(receiver)\(divisor)(x: \(receiver)?, y: \(divisor)): \(divisor)? = x?.mod(y)",
+                ]
+            }
+        }
+        let ctx = makeContextFromSource((functions + [
+            "fun floor(x: Long, y: Byte): Long = x.floorDiv(y)",
+            "fun unsigned(x: UInt, y: UByte): UByte = x.mod(y)",
+            "fun floating(x: Float, y: Double): Double = x.mod(y)",
+        ]).joined(separator: "\n"), includeStdlib: false)
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let typeByWidth = [
+            "Byte": sema.types.byteType, "Short": sema.types.shortType,
+            "Int": sema.types.intType, "Long": sema.types.longType,
+        ]
+        var observed = 0
+        for decl in kir.arena.declarations {
+            guard case let .function(fn) = decl else { continue }
+            let name = ctx.interner.resolve(fn.name)
+            guard let prefix = ["direct", "named", "safe"].first(where: { name.hasPrefix($0) }),
+                  let width = widths.first(where: { name.hasSuffix($0) }),
+                  let type = typeByWidth[width] else { continue }
+            observed += 1
+            #expect(fn.returnType == (prefix == "safe" ? sema.types.makeNullable(type) : type))
+        }
+        #expect(observed == 48)
+        #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
+    }
+
+    @Test
+    func bareSignedModStillRejectsMixedSignedness() throws {
+        _ = try semaContext(from: """
+        fun signed(x: Int, y: UInt) = x.mod(y)
+        fun unsigned(x: UInt, y: Int) = x.mod(y)
+        fun safe(x: Long?, y: ULong) = x?.mod(y)
+        fun safeUnsigned(x: ULong?, y: Long) = x?.mod(y)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+    }
+
     // MARK: - Consolidated runSema clean tests
 
     @Test
@@ -477,5 +526,166 @@ struct IntegerLiteralRangeTests {
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" },
                 "Non-literal Int expressions must not be widened to Long: \(errors)")
     }
+}
+
+@Suite
+struct BootstrapFlooringArgumentLabelTests {
+    @Test
+    func bareFlooringAcceptsTheDeclaredLabelAndPositionalOperands() throws {
+        let ctx = makeContextFromSource("""
+        fun floor(x: Int): Int = x.floorDiv(other=3)
+        fun mod(x: Int): Int = x.mod(other=3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv(other=3)
+        fun safeMod(x: Long?): Int? = x?.mod(other=3)
+        fun positional(x: Long): Long = x.floorDiv(3)
+        fun unsigned(x: UInt): UInt = x.floorDiv(other=3u)
+        fun unsignedMod(x: UInt): UInt = x.mod(other=3u)
+        fun floating(x: Double): Double = x.mod(other=3.0)
+        """, includeStdlib: false)
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
+    }
+
+    @Test
+    func bareFlooringRejectsUnknownLabelsBeforeLowering() throws {
+        _ = try semaContext(from: """
+        fun floor(x: Int) = x.floorDiv(wrong=3)
+        fun mod(x: Int) = x.mod(wrong=3)
+        fun safeFloor(x: Long?) = x?.floorDiv(wrong=3)
+        fun safeMod(x: Long?) = x?.mod(wrong=3)
+        fun unsigned(x: UInt) = x.floorDiv(wrong=3u)
+        fun unsignedMod(x: UInt) = x.mod(wrong=3u)
+        fun floating(x: Double) = x.mod(wrong=3.0)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 7)], includeStdlib: false)
+    }
+
+    @Test
+    func userAlternateLabelsStillSelectOrdinaryDeclarations() throws {
+        let ctx = try semaContext(from: """
+        fun Int.mod(wrong:Int):String = "mod"
+        fun Long.floorDiv(wrong:Int):String = "floor"
+        fun user(x:Int):String=x.mod(wrong=3)
+        fun safe(x:Long?):String?=x?.floorDiv(wrong=3)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var observed = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, _)?, let .safeMemberCall(_, name, _, _, _)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)) else { continue }
+                let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                #expect(sema.symbols.isSourceBackedSymbol(chosen))
+                #expect(!sema.symbols.isSyntheticStubSymbol(chosen))
+                observed += 1
+            default: continue
+            }
+        }
+        #expect(observed == 2)
+    }
+    private func flooringSources(_ withSource: Bool) -> [String] {
+        withSource ? [
+            "kotlin/SignedIntegralFlooring.kt",
+            "kotlin/UnsignedFlooring.kt",
+            "kotlin/FloatingFlooring.kt",
+        ] : []
+    }
+
+    @Test(arguments: [false, true])
+    func nonGenericFlooringRejectsExplicitTypeArguments(withSource: Bool) throws {
+        let ctx = try semaContext(from: """
+        fun floor(x: Int): Int = x.floorDiv<String>(3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv<Long>(other = 3)
+        fun mod(x: Int): Int = x.mod<Int>(3)
+        fun safeMod(x: Long?): Int? = x?.mod<String>(other = 3)
+        fun unsigned(x: UInt): UInt = x.floorDiv<Int>(3u)
+        fun unsignedMod(x: UInt?): UInt? = x?.mod<String>(other = 3u)
+        fun floating(x: Float): Double = x.mod<Int>(3.0)
+        fun floatingSafe(x: Double?): Double? = x?.mod<String>(other = 3.0)
+        """, expecting: [.error(withSource ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0024", count: 8)],
+        bundledStdlibFiles: flooringSources(withSource))
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var observed = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, range)?, let .safeMemberCall(_, name, _, _, range)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { continue }
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                observed += 1
+            default: continue
+            }
+        }
+        #expect(observed == 8)
+    }
+
+    @Test(arguments: [false, true])
+    func flooringTypeArgumentsPreserveOrdinaryGenericLexicalCalls(withSource: Bool) throws {
+        let ctx = try semaContext(from: """
+        fun floor(x: Int): Int = x.floorDiv(other = 3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv(3)
+        fun mod(x: Int): Int = x.mod(other = 3)
+        fun safeMod(x: Long?): Int? = x?.mod(3)
+        fun unsigned(x: UInt): UInt = x.floorDiv(other = 3u)
+        fun unsignedMod(x: UInt?): UInt? = x?.mod(3u)
+        fun floating(x: Float): Double = x.mod(other = 3.0)
+        fun floatingSafe(x: Double?): Double? = x?.mod(3.0)
+        fun genericFloor(x: Int): String {
+            fun <T> Int.floorDiv(other: Int): String = "generic-floor"
+            return x.floorDiv<String>(other = 3)
+        }
+        fun genericSafeFloor(x: Long?): String? {
+            fun <T> Long.floorDiv(other: Int): String = "generic-safe-floor"
+            return x?.floorDiv<String>(other = 3)
+        }
+        fun genericMod(x: Int): String {
+            fun <T> Int.mod(other: Int): String = "generic-mod"
+            return x.mod<String>(other = 3)
+        }
+        fun genericSafeMod(x: Long?): String? {
+            fun <T> Long.mod(other: Int): String = "generic-safe-mod"
+            return x?.mod<String>(other = 3)
+        }
+        """, bundledStdlibFiles: flooringSources(withSource))
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var bootstrap = 0
+        var declared = 0
+        var lexical = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, range)?, let .safeMemberCall(_, name, _, _, range)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { continue }
+                guard let binding = sema.bindings.callBinding(for: id) else {
+                    bootstrap += 1
+                    continue
+                }
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                if symbol.flags.contains(.localFunction) {
+                    #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+                    lexical += 1
+                } else {
+                    #expect(symbol.fqName == ["kotlin", ctx.interner.resolve(name)].map(ctx.interner.intern))
+                    #expect(binding.substitutedTypeArguments.isEmpty)
+                    declared += 1
+                }
+            default: continue
+            }
+        }
+        #expect(lexical == 4)
+        #expect(declared == (withSource ? 8 : 0))
+        #expect(bootstrap == (withSource ? 0 : 8))
+    }
+
 }
 #endif

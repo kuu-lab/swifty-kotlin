@@ -7,7 +7,9 @@ set_option warningAsError true
 -- Original module: ParserProofs.Runtime.AbstractActualMemberFlags
 
 
-namespace AbstractActualMemberFlags.FFI
+namespace ParserProofs.Runtime.AbstractActualMemberFlagsFFI
+
+open AbstractActualMemberFlags
 
 private def Query.code : AbstractActualMemberFlags.Query → UInt8
   | .expectCount => 0
@@ -21,15 +23,16 @@ private def Query.code : AbstractActualMemberFlags.Query → UInt8
   | .inheritAbstract => 8
 
 @[extern "kswiftk_lean_query_abstract_actual_member_flags"]
-private opaque query (context : USize) (stage : UInt8) (expected actual : USize) : IO USize
+opaque query (context : USize) (stage : UInt8) (expected actual : USize) : IO USize
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query
 @[export kswiftk_lean_inherit_abstract_actual_member_flags]
 def run (context : USize) (expectClass actualClass expectAbstract actualAbstract : UInt8) : IO Unit :=
   inheritFlags (fun stage expected actual => do
     return (← query context (Query.code stage) expected.toUSize actual.toUSize).toNat)
     (expectClass != 0) (actualClass != 0) (expectAbstract != 0) (actualAbstract != 0)
 
-end AbstractActualMemberFlags.FFI
+end ParserProofs.Runtime.AbstractActualMemberFlagsFFI
 
 -- Original module: ParserProofs.Runtime.ExpectActualFunctionSignature
 

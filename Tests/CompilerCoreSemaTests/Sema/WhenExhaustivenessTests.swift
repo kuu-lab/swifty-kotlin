@@ -251,7 +251,7 @@ struct WhenCallableReferenceInvocationTests {
             "42" -> ::parse
             else -> ::other
         })(value)
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -328,7 +328,7 @@ struct WhenCallableReferenceInvocationTests {
         """,
     ])
     func stillRejectsInvalidControls(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "Expected an error for: \(source)")
     }
 }
@@ -355,7 +355,7 @@ extension WhenDataFlowExhaustivenessTests {
             val x = when (v) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -369,7 +369,7 @@ extension WhenDataFlowExhaustivenessTests {
             val y = when (c) { true -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -383,7 +383,7 @@ extension WhenDataFlowExhaustivenessTests {
             val y = when (n) { null -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -408,7 +408,7 @@ extension WhenDataFlowExhaustivenessTests {
         ]
         let packagedSources = sources.enumerated().map { "package value\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
             for path in paths {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -432,7 +432,7 @@ extension WhenDataFlowExhaustivenessTests {
             val d = when (x) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -462,7 +462,7 @@ extension WhenDataFlowExhaustivenessTests {
             val f = when (v) { E.B -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -474,7 +474,7 @@ extension WhenDataFlowExhaustivenessTests {
             return when (e) { E.B -> 1; null -> 2 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

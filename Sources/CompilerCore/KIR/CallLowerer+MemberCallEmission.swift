@@ -577,7 +577,8 @@ extension CallLowerer {
         sourceArgLabels: [InternedString?] = [],
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
-        unboundCompatibilityCallee: InternedString? = nil
+        unboundCompatibilityCallee: InternedString? = nil,
+        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -686,6 +687,19 @@ extension CallLowerer {
             arguments: finalArguments,
             instructions: &instructions
         ) {
+            return
+        }
+        if !isSuperCall, finalArguments.count == 1,
+           finalArguments.first == receiver.loweredID, sourceArgExprs.isEmpty,
+           let receiverType = receiver.type(in: sema),
+           shouldUseCheckedCharSequenceToString(
+               chosenCallee, receiverType: receiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: receiver.loweredID, valueType: receiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
+            )
+            instructions.append(.copy(from: converted, to: result))
             return
         }
         if !isSuperCall, finalArguments.first == receiver.loweredID,
@@ -897,16 +911,20 @@ extension CallLowerer {
             interner: interner, instructions: &instructions
         )
         if loweredCalleeText == "__kk_range_windowed",
-           chosenCallee == nil,
-           (1...2).contains(sourceArgExprs.count),
-           finalArguments.count == sourceArgExprs.count + 1
+           chosenCallee == nil, let plan = bootstrapRangeWindowedPlan,
+           let sizeIndex = plan.argumentByParameter[0],
+           sourceArgumentIDs.indices.contains(sizeIndex)
         {
-            let defaults: [Int64] = sourceArgExprs.count == 1 ? [1, 0] : [0]
-            for value in defaults {
-                let argument = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                instructions.append(.constValue(result: argument, value: .intLiteral(value)))
-                finalArguments.append(argument)
+            func argument(_ parameter: Int, defaultValue: Int64) -> KIRExprID {
+                if let index = plan.argumentByParameter[parameter] {
+                    return sourceArgumentIDs[index]
+                }
+                let value = arena.appendExpr(.intLiteral(defaultValue), type: sema.types.intType)
+                instructions.append(.constValue(result: value, value: .intLiteral(defaultValue)))
+                return value
             }
+            finalArguments = [receiver.loweredID, sourceArgumentIDs[sizeIndex],
+                              argument(1, defaultValue: 1), argument(2, defaultValue: 0)]
         }
         if loweredCalleeText == "__kk_double_range_contains",
            sourceArgExprs.count == 1,
@@ -1784,12 +1802,28 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard callee == interner.intern("kk_sequence_reduceRightOrNull")
-                || callee == interner.intern("kk_sequence_reduce")
-                || callee == interner.intern("kk_sequence_reduceOrNull")
-                || callee == interner.intern("kk_list_sortedBy"),
-              sourceArgExprs.count == 1
-        else { return false }
+        guard sourceArgExprs.count == 1 else { return false }
+        let legacyCollectionCallback = callee == interner.intern("kk_sequence_reduceRightOrNull")
+            || callee == interner.intern("kk_sequence_reduce")
+            || callee == interner.intern("kk_sequence_reduceOrNull")
+            || callee == interner.intern("kk_list_sortedBy")
+        // The range ABI already records the explicit callback and environment
+        // slots. Normalize only this exact one-callback shape; scalar calls,
+        // no-predicate calls and operations with other value slots do not use it.
+        let rangeCallback: Bool = {
+            guard let spec = RuntimeABISpec.byName[interner.resolve(callee)],
+                  spec.section == "Range", spec.isThrowing,
+                  spec.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer],
+                  let argumentType = sema.bindings.exprType(for: sourceArgExprs[0]),
+                  sema.types.uniqueStructuralFunctionType(for: argumentType) != nil
+                    || sema.types.nominalFunctionType(for: argumentType) != nil
+                    || sema.bindings.isCollectionHOFLambdaExpr(sourceArgExprs[0])
+            else { return false }
+            let roles = spec.parameters.map(\.name)
+            return roles == ["rangeRaw", "lambdaRaw", "captureRaw", "outThrown"]
+                || roles == ["rangeRaw", "fnPtr", "closureRaw", "outThrown"]
+        }()
+        guard legacyCollectionCallback || rangeCallback else { return false }
         if arguments.count == 2 {
             let callback = arguments[1]
             // Known references need the normal collection callable adapter

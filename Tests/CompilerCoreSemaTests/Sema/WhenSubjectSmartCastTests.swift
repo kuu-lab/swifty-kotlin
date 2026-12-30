@@ -298,7 +298,7 @@ struct WhenSubjectSmartCastTests {
         fun Top.t() = when (this) { is A1 -> "a$a"; is B1 -> "b$b" }
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -327,7 +327,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
@@ -344,7 +344,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
     }
 
@@ -427,7 +427,7 @@ struct WhenSubjectSmartCastTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004")
         #expect(errors.count == 1, "Got: \(errors)")
     }

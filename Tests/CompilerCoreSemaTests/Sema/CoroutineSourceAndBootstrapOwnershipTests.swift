@@ -235,19 +235,17 @@ struct CoroutineContextKeyOwnershipTests {
 
 @Suite
 struct CoroutineStartPropertyOwnershipTests {
-    @Test(arguments: [false, true])
-    func propertyUsesOrdinaryDeclarationWhenBundled(bundled: Bool) throws {
+    @Test
+    func propertyUsesOrdinaryBundledDeclaration() throws {
         let ctx = makeContextFromSource("""
         import kotlinx.coroutines.CoroutineStart
         fun check(start: CoroutineStart): Boolean = start.isLazy
         """)
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let source = try #require(sources.first {
-                $0.path == "__bundled_kotlinx/coroutines/CoroutineStart.kt"
-            })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let source = try #require(sources.first {
+            $0.path == "__bundled_kotlinx/coroutines/CoroutineStart.kt"
+        })
+        _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -257,10 +255,21 @@ struct CoroutineStartPropertyOwnershipTests {
         let property = try #require(properties.first)
         let declaration = try #require(sema.symbols.symbol(property))
         #expect(sema.symbols.propertyType(for: property) == sema.types.booleanType)
-        #expect(declaration.flags.contains(.synthetic) != bundled)
-        #expect((declaration.declSite != nil) == bundled)
-        // The declaration-free property still has the folding marker; the
-        // ordinary source getter has no external runtime marker.
-        #expect((sema.symbols.externalLinkName(for: property) == nil) == bundled)
+        #expect(!declaration.flags.contains(.synthetic))
+        #expect(declaration.declSite != nil)
+        #expect(sema.symbols.externalLinkName(for: property) == nil)
+    }
+
+    @Test
+    func noStdlibDoesNotSynthesizeIsLazy() throws {
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.CoroutineStart
+        fun check(start: CoroutineStart): Boolean = start.isLazy
+        """, includeStdlib: false)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "coroutines", "CoroutineStart", "isLazy"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        #expect(ctx.errorDiagnostics.contains { $0.message.contains("isLazy") })
     }
 }

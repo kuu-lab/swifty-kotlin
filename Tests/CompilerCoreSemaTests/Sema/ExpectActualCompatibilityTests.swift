@@ -137,8 +137,9 @@ struct ExpectActualCompatibilityTests {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
+            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Unexpected diagnostics: \(errors)")
@@ -172,8 +173,9 @@ struct ExpectActualCompatibilityTests {
             """
             actual object O
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -330,8 +332,9 @@ struct ExpectActualCompatibilityTests {
                 actual final override fun equals(other: Any?): Boolean = false
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -364,8 +367,9 @@ struct ExpectActualCompatibilityTests {
             actual class F3 actual constructor(actual override val cap: Int) : IP
             actual abstract class F4 { actual val p: Int get() = 0 }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected expect/actual member properties to pair, got: \(errors)")
 
@@ -447,8 +451,9 @@ struct ExpectActualCompatibilityTests {
             """
             actual abstract class AC { actual abstract fun name(): String }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -473,8 +478,9 @@ struct ExpectActualCompatibilityTests {
             """
             actual abstract class AC { actual fun name(): String }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -503,8 +509,9 @@ struct ExpectActualCompatibilityTests {
             }
             fun useNativeOrder(): ByteOrder = ByteOrder.nativeOrder()
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -572,8 +579,9 @@ struct ExpectActualCompatibilityTests {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: true)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected a missing-body error for each member: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0009" }, "Unexpected diagnostics: \(errors)")
@@ -686,8 +694,9 @@ struct ExpectActualCompatibilityTests {
             actual fun mk(): RL = RL()
             fun u(): RL = RL()
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Paired class construction should satisfy the actual function return type: \(errors)")
 
@@ -715,8 +724,9 @@ struct ExpectActualCompatibilityTests {
             private val shared = RL()
             actual fun mk(): RL = shared
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A value of the paired actual class should satisfy the linked return type: \(errors)")
     }
@@ -737,11 +747,20 @@ struct ExpectActualCompatibilityTests {
                 return synchronized(m) { 42 }
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "An actual class value should satisfy the paired generic function parameter: \(errors)")
     }
+
+    private func assertBareLinkedActualContext(_ ctx: CompilationContext) {
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == ctx.options.inputs.count)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
+    }
+
 
     @Test func testSubclassInheritsActualClassLayoutWhenExpectAndActualShareModule() throws {
         let ctx = try semaContext(from: """
@@ -1009,8 +1028,9 @@ struct ExpectActualCompatibilityTests {
                 override val id: Int = 1
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
@@ -1032,8 +1052,9 @@ struct ExpectActualCompatibilityTests {
                 actual companion object { actual val ZERO = 0 }
             }
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let unresolved = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-MPP-UNRESOLVED"
         }
@@ -1041,6 +1062,7 @@ struct ExpectActualCompatibilityTests {
             unresolved.count == 1,
             "An inferred actual property type must be checked against its expect declaration: \(ctx.diagnostics.diagnostics)"
         )
+        #expect(ctx.errorDiagnostics.count == 1, "Unexpected additional errors: \(ctx.errorDiagnostics)")
     }
 
     /// KUU-3774: the expect exemption propagates through nested nominal
@@ -1500,7 +1522,7 @@ struct ExpectActualCompatibilityTests {
         try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
 
         let manifest = """
-        { "formatVersion": 2, "moduleName": "Common", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Common", "metadata": "metadata.bin" }
         """
         let record = MetadataRecord(
             kind: .function,
