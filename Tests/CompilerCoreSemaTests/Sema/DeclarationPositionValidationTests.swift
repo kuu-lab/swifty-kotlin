@@ -1540,23 +1540,23 @@ struct DeclarationPositionValidationTests {
     // MARK: - Functional interfaces
 
     @Test func funInterfaceWithTwoAbstractFunctionsIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun a(); fun b() }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 
     @Test func funInterfaceWithZeroAbstractFunctionsIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun a() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 
     @Test func funInterfaceWithOneAbstractFunctionIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun run(): Int; fun helper() = 1 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 
