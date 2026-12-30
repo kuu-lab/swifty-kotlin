@@ -14,12 +14,12 @@ struct CodegenBackendSecureRandomTests {
     // fails with "none of the following candidates is applicable"). Moved from
     // Tests/SharedFixtures/Kotlin/secure_random.kt (DEBT-DIFF-005).
     @Test
-    func testCodegenCompilesSecureRandomNoArgGetInstance() throws {
+    func testCodegenCompilesSecureRandomNoArgConstructor() throws {
         let source = """
         import java.security.SecureRandom
 
         fun main() {
-            val sr = SecureRandom.getInstance()
+            val sr = SecureRandom()
 
             val buf = ByteArray(8)
             sr.nextBytes(buf)
@@ -28,12 +28,12 @@ struct CodegenBackendSecureRandomTests {
             val seed = sr.generateSeed(4)
             println(seed.size == 4)
 
-            val sr2 = SecureRandom.getInstance()
+            val sr2 = SecureRandom()
             sr2.setSeed(42)
             val buf2a = ByteArray(16)
             sr2.nextBytes(buf2a)
 
-            val sr3 = SecureRandom.getInstance()
+            val sr3 = SecureRandom()
             sr3.setSeed(42)
             val buf2b = ByteArray(16)
             sr3.nextBytes(buf2b)
@@ -47,7 +47,7 @@ struct CodegenBackendSecureRandomTests {
 
         try assertKotlinOutput(
             source,
-            moduleName: "SecureRandomNoArgGetInstance",
+            moduleName: "SecureRandomNoArgConstructor",
             expected:
                 """
                 true

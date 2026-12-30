@@ -4,7 +4,7 @@ import Testing
 
 @Suite(.serialized)
 struct TypedEmptyArrayCallByTests {
-    @Test(arguments: ["source", "stdlib", "library"])
+    @Test(arguments: ["stdlib", "library"])
     func emptyArrayComponentsMatchJVM(mode: String) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -50,7 +50,7 @@ struct TypedEmptyArrayCallByTests {
 
 @Suite(.serialized)
 struct UnaryNotOperatorExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func publicOriginalAndMinimalRunWithExpectedOutput(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources([
             """

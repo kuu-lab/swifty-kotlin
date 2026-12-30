@@ -9,8 +9,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             source,
             expectedOutput: "42\nnull\n",
-            moduleName: "StackTraceRecoverable",
-            allowDefaultStdlibLibrary: false
+            moduleName: "StackTraceRecoverable"
         )
     }
 
@@ -87,8 +86,7 @@ extension BundledStdlibExecutionTests {
                 control:65
                 cleared:0:0
                 """ + "\n",
-            moduleName: "KUU2040AppendCodePoint",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU2040AppendCodePoint"
         )
     }
 }

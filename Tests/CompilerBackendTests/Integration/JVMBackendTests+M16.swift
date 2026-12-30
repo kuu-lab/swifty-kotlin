@@ -35,6 +35,42 @@ extension JVMBackendTests {
     }
 
     @Test
+    func m16ReifiedJavaClassMappingAcceptsNullableTypeArguments() throws {
+        let source = """
+        inline fun <reified T> direct(): String = T::class.java.name
+        inline fun <reified T> local(): String {
+            val klass = T::class
+            return klass.java.name
+        }
+        inline fun <reified T : Any> bounded(): String = T::class.java.name
+        fun main() {
+            println(direct<Int?>())
+            println(local<String?>())
+            println(bounded<Int>())
+            println(Int::class.java.name)
+        }
+        """
+        for mode: EmitMode in [.jvmClass, .jvmJar] {
+            try withWorkspace { root in
+                try runM11(source, expected: "java.lang.Integer\njava.lang.String\njava.lang.Integer\nint\n", mode: mode, root: root)
+            }
+        }
+    }
+
+    @Test(arguments: [
+        ("inline fun <reified T> invalid(): String? = T::class.javaPrimitiveType?.name", "javaPrimitiveType"),
+        ("inline fun <reified T> invalid(): String = T::class.javaObjectType.name", "javaObjectType"),
+        ("""
+        import kotlin.reflect.KClass
+        val <R : Any> KClass<R>.probe: String get() = "yes"
+        inline fun <reified T> invalid(): String = T::class.probe
+        """, "probe"),
+    ])
+    func m16ReifiedJavaClassMappingDoesNotRelaxOtherBounds(source: String, member: String) throws {
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", messageContains: member, expectedExitCode: 1)
+    }
+
+    @Test
     func m16OfficialKotlinConsumesReferencesAndAnonymousCaptures() throws {
         try withWorkspace { root in
             let compiled = try compile("""

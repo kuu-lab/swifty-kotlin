@@ -16,6 +16,56 @@ struct RuntimeArrayTypeTests {
         #expect(kk_op_is(copy, nominalTypeToken(for: "kotlin.IntArray")) == 1)
     }
 
+    @Test
+    func primitiveArrayTypeLookupUsesDeclarationPriorityRegardlessOfTagInsertionOrder() {
+        let ordered: [(String, RuntimePrimitiveArrayElementKind)] = [
+            ("BooleanArray", .boolean), ("ByteArray", .byte), ("CharArray", .char),
+            ("DoubleArray", .double), ("FloatArray", .float), ("IntArray", .int),
+            ("LongArray", .long), ("ShortArray", .short), ("UByteArray", .uByte),
+            ("UShortArray", .uShort), ("UIntArray", .uInt), ("ULongArray", .uLong),
+        ]
+        func tag(_ raw: Int, _ name: String) {
+            _ = kk_array_tag_type(raw, Int(runtimeStableNominalTypeID(fqName: "kotlin.\(name)")))
+        }
+        func expectIdentity(_ raw: Int, _ name: String, _ kind: RuntimePrimitiveArrayElementKind?) {
+            let fqName = "kotlin.\(name)"
+            let token = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: fqName))
+            let identity = runtimeArrayKClassIdentity(rawValue: raw)
+            #expect(runtimePrimitiveArrayElementKind(rawValue: raw) == kind)
+            #expect(identity?.typeToken == token)
+            if let identity {
+                #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: identity.nameHint)) == fqName)
+            }
+            #expect(runtimeArrayKClassQualifiedName(typeToken: token) == fqName)
+        }
+        let untagged = kk_array_new(0)
+        #expect(runtimePrimitiveArrayElementKind(rawValue: untagged) == nil)
+        #expect(runtimeArrayKClassIdentity(rawValue: untagged) == nil)
+        tag(untagged, "UnrecognizedArrayTypeFixture")
+        #expect(runtimePrimitiveArrayElementKind(rawValue: untagged) == nil)
+        #expect(runtimeArrayKClassIdentity(rawValue: untagged) == nil)
+        tag(untagged, "Array")
+        expectIdentity(untagged, "Array", nil)
+
+        // Cover all ordered primitive pairs, including duplicate registration.
+        for first in ordered.indices {
+            for second in ordered.indices {
+                let raw = kk_array_new(0)
+                tag(raw, "Array")
+                tag(raw, "UnrecognizedArrayTypeFixture")
+                tag(raw, ordered[first].0)
+                tag(raw, ordered[second].0)
+                let winner = ordered[min(first, second)]
+                expectIdentity(raw, winner.0, winner.1)
+            }
+        }
+        let all = kk_array_new(0)
+        for row in ordered.reversed() {
+            tag(all, row.0)
+        }
+        expectIdentity(all, ordered[0].0, ordered[0].1)
+    }
+
     // KUU-4436: floating-point arrays inherit Any.toString() on the JVM, so
     // they spell the same `[D@hash`/`[F@hash` identity as every other array.
     // KUU-4001: identity toString spells the JVM array descriptor

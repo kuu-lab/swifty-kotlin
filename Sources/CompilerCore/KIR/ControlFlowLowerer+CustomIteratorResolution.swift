@@ -143,6 +143,21 @@ extension ControlFlowLowerer {
         }
     }
 
+    func isCharSequenceLike(_ nonNullType: TypeID, sema: SemaModule) -> Bool {
+        if sema.types.isSubtype(nonNullType, sema.types.stringType) {
+            return true
+        }
+        guard let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol else {
+            return false
+        }
+        let charSequenceType = sema.types.make(.classType(ClassType(
+            classSymbol: charSequenceSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        return sema.types.isSubtype(nonNullType, charSequenceType)
+    }
+
     private func resolveBundledOperatorExtension(
         named name: InternedString,
         receiverType: TypeID,
@@ -151,15 +166,7 @@ extension ControlFlowLowerer {
     ) -> IteratorOperatorMatch? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let classSymbol = resolveClassTypeSymbol(nonNullReceiverType, sema: sema)?.1
-        let isCharSequenceLike = sema.types.isSubtype(nonNullReceiverType, sema.types.stringType)
-            || (sema.types.charSequenceInterfaceSymbol.map { symbol in
-                let charSequenceType = sema.types.make(.classType(ClassType(
-                    classSymbol: symbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-                return sema.types.isSubtype(nonNullReceiverType, charSequenceType)
-            } ?? false)
+        let isCharSequenceLike = self.isCharSequenceLike(nonNullReceiverType, sema: sema)
         guard isCharSequenceLike || classSymbol != nil else {
             return nil
         }
@@ -277,20 +284,7 @@ extension ControlFlowLowerer {
         interner: StringInterner
     ) -> CustomIteratorResolution? {
         let nonNullType = sema.types.makeNonNullable(iterableType)
-        let isCharSequenceLike: Bool = {
-            if sema.types.isSubtype(nonNullType, sema.types.stringType) {
-                return true
-            }
-            guard let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol else {
-                return false
-            }
-            let charSequenceType = sema.types.make(.classType(ClassType(
-                classSymbol: charSequenceSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            return sema.types.isSubtype(nonNullType, charSequenceType)
-        }()
+        let isCharSequenceLike = self.isCharSequenceLike(nonNullType, sema: sema)
         let classSymbol = resolveClassTypeSymbol(nonNullType, sema: sema)?.1
         guard isCharSequenceLike || {
             guard let classSymbol else { return false }

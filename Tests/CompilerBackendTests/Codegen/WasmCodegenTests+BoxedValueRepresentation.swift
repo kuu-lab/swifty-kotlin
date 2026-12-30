@@ -23,6 +23,9 @@ extension WasmCodegenTests {
             context.module.addExport(name: name, kind: .function, index: index)
         }
         #expect(context.unresolvedCallees.isEmpty)
+        let heap = try #require(LeanWasmStaticDataLayout.finish(cursor: context.dataCursor))
+        context.module.setGlobalInitialValue(index: context.dataEndGlobal, value: heap.base)
+        context.module.addExport(name: "dataEnd", kind: .global, index: context.dataEndGlobal)
         context.module.addExport(name: "heap", kind: .global, index: context.heapGlobal)
         context.module.addExport(name: "thrown", kind: .global, index: context.thrownGlobal)
         context.module.exportMemoryName = "memory"
@@ -78,7 +81,8 @@ extension WasmCodegenTests {
           }
           for (const count of [0n, 1n, 3n]) {
             const e = fresh(), ptr = e[name](count, 123n);
-            check(ptr === 48n && e.heap.value === 48n + count * 8n, "valid allocation changed");
+            const body = e.dataEnd.value + 16n;
+            check(ptr === body && e.heap.value === body + count * 8n, "valid allocation changed");
             check(read(e, ptr, -8) === count, "header count changed");
             check(read(e, ptr, -16) === (name === "object" ? 123n : -9001n), "header type changed");
             check(e.thrown.value === 0n, "valid allocation reported failure");

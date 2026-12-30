@@ -966,6 +966,13 @@ extension LambdaLowerer {
         if let reifiedThunk {
             callTargetSymbol = reifiedThunk.symbol
             callTargetName = reifiedThunk.name
+        } else if let targetSymbol,
+                  requiresRuntimeCallResultTypeToken(target: targetSymbol, sema: sema) {
+            // A raw address/adapter without the actual hidden result token
+            // cannot be invoked using the Runtime's two-word declaration.
+            sema.diagnostics.error("KSWIFTK-KIR-RESULT-TOKEN",
+                "Linked pointer conversion reference requires a concrete callable result token.",
+                range: ast.arena.exprRange(exprID))
         }
 
         func makeReferenceAdapter(

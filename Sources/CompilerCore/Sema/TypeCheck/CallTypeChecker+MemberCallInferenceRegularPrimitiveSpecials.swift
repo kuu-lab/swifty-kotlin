@@ -101,11 +101,16 @@ extension CallTypeChecker {
             let receiverForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
+            // Only the applicable non-generic builtin invocation can have
+            // the signed Nothing ambiguity. Other type lists or labels must
+            // proceed to ordinary scope and overload resolution.
             if request.calleeName == request.knownNames.compareTo,
                case .nothing(.nonNull) = request.sema.types.kind(of: argTypes[0]),
                receiverForCheck == byteType || receiverForCheck == shortType
                    || receiverForCheck == intType || receiverForCheck == longType
-                   || receiverForCheck == floatType || receiverForCheck == doubleType
+                   || receiverForCheck == floatType || receiverForCheck == doubleType,
+               request.explicitTypeArgs.isEmpty,
+               retainedOtherArgumentMaps(request, argumentType: argTypes[0])
             {
                 request.ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0003",

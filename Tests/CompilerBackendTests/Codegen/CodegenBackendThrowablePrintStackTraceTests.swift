@@ -35,6 +35,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
 
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowablePrintStackTraceRuntime",
@@ -91,6 +92,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableStackTraceToString",
@@ -125,6 +127,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
             let fileName = URL(fileURLWithPath: path).lastPathComponent
             let facadeName = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent + "Kt"
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableJvmStyleStackTrace",
@@ -183,6 +186,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableCircularStackTraceToString",
@@ -234,6 +238,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableEnclosedStackTraceFormat",
@@ -281,6 +286,67 @@ struct CodegenBackendThrowablePrintStackTraceTests {
                 "",
             ])
         }
+    }
+}
+
+@Suite
+struct StackTraceSymbolMetadataTests {
+    @Test
+    func nonEmptyOwnerAndFacadeNamesPreserveSourceCoordinates() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let sources = SourceManager()
+        let file = sources.addFile(path: "/virtual/File.kt", contents: Data("x\ny".utf8))
+        let location = SourceLocation(file: file, offset: 2)
+        let range = SourceRange(start: location, end: location)
+        let symbols = SymbolTable()
+        func define(_ path: [String], kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: kind, name: fqName.last!, fqName: fqName,
+                                  declSite: range, visibility: .public, flags: flags)
+        }
+        let pkg = define(["sample"], kind: .package)
+        let owner = define(["sample", "Owner"], kind: .class)
+        symbols.setParentSymbol(pkg, for: owner)
+        let member = define(["sample", "Owner", "member"], kind: .function)
+        symbols.setParentSymbol(owner, for: member)
+        let top = define(["sample", "top"], kind: .function)
+        symbols.setParentSymbol(pkg, for: top)
+        let alias = define(["sample", "Owner", "alias"], kind: .function, flags: [.extensionMemberAlias])
+        symbols.setParentSymbol(owner, for: alias)
+        let ctor = define(["sample", "Owner", "<init>"], kind: .constructor)
+        symbols.setParentSymbol(owner, for: ctor)
+
+        func metadata(_ symbol: SymbolID, _ name: String, sourceRange: SourceRange?,
+                      facade: String? = nil, useSymbols: Bool = true) -> CodegenStackTraceFunctionMetadata {
+            let function = KIRFunction(
+                symbol: symbol, name: interner.intern(name), params: [], returnType: types.unitType,
+                body: [.returnUnit], isSuspend: false, isInline: false, sourceRange: sourceRange
+            )
+            return CodegenSymbolSupport.stackTraceMetadata(
+                for: function, interner: interner, symbols: useSymbols ? symbols : nil,
+                sourceManager: sources, fileFacadeNamesByFileID: facade.map { [file.rawValue: $0] } ?? [:]
+            )
+        }
+        let cases = [
+            (metadata(member, "member", sourceRange: range, facade: "Override"), "sample.Owner", "member"),
+            (metadata(top, "top", sourceRange: range, facade: "Facade"), "sample.Facade", "top"),
+            (metadata(top, "top", sourceRange: range, facade: ""), "sample.FileKt", "top"),
+            (metadata(alias, "alias", sourceRange: range), "sample.FileKt", "alias"),
+            (metadata(ctor, "constructor", sourceRange: range), "sample.Owner", "<init>"),
+            (metadata(top, "top", sourceRange: range, useSymbols: false), "FileKt", "top"),
+        ]
+        for (actual, className, methodName) in cases {
+            #expect(actual.className == className)
+            #expect(actual.methodName == methodName)
+            #expect(actual.initialFileName == "File.kt")
+            #expect(actual.initialLine == 2)
+        }
+        let unknown = metadata(top, "unknown", sourceRange: nil, useSymbols: false)
+        #expect(unknown.className == "UnknownKt")
+        #expect(unknown.methodName == "unknown")
+        #expect(unknown.initialFileName == "Unknown Source")
+        #expect(unknown.initialLine == 0)
     }
 }
 #endif

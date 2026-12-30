@@ -11,7 +11,8 @@ private func runCodegenPipelineWithStdlibArtifact(
     emit: EmitMode,
     outputPath: String,
     irFlags: [String] = [],
-    includeStdlib: Bool = true
+    includeStdlib: Bool = true,
+    expectsDiagnosticErrors: Bool = false
 ) throws -> CompilationContext {
     let options = CompilerOptions(
         moduleName: moduleName,
@@ -30,6 +31,7 @@ private func runCodegenPipelineWithStdlibArtifact(
         interner: StringInterner()
     )
     try runToKIR(ctx)
+    try checkEarlyDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     try LoweringPhase().run(ctx)
     if emit == .kirDump {
         guard let kir = ctx.kir else {
@@ -41,6 +43,7 @@ private func runCodegenPipelineWithStdlibArtifact(
     } else {
         try CodegenPhase().run(ctx)
     }
+    try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     return ctx
 }
 

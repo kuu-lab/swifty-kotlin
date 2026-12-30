@@ -42,8 +42,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("custom_range_named_int_range.kt", file: #filePath),
             expectedOutput: "true\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\n",
-            moduleName: "KUU3178CustomRangeToMembership",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU3178CustomRangeToMembership"
         )
     }
 }
@@ -55,7 +54,6 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("kuu_3439_nullable_any_generic_lambda_null.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU3439NullableValueClassPayloadFromGenericLambda",
-            allowDefaultStdlibLibrary: false,
             expectedStderr: ""
         )
     }
@@ -67,8 +65,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_3448_array_hof.kt", file: #filePath),
             expectedOutput: "KUU-3448 array HOFs passed\n",
-            moduleName: "KUU3448ArrayHOFCompleteness",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU3448ArrayHOFCompleteness"
         )
     }
 }

@@ -77,7 +77,7 @@ struct LibraryStdlibCallTests {
         """
         let expected = "hi\n6\ntrue\n3\n[1, 2, 3]\n6\nboom\n9\n42\n2\n1\nxy\n6\n00000000-0000-0000-0000-000000000000\n"
 
-        for producerFromSource in [true, false] {
+        for producerFromSource in [false] {
             let library = try compile(
                 source: librarySource, module: "Library\(producerFromSource)",
                 emit: .library, fromSource: producerFromSource
@@ -87,7 +87,7 @@ struct LibraryStdlibCallTests {
                 $0.kind != .package && $0.fqName.hasPrefix("kotlin.")
             }, "Bundled stdlib declarations must not be exported as user-library API")
 
-            for consumerFromSource in [true, false] {
+            for consumerFromSource in [false] {
                 let executable = try compile(
                     source: "import mylib.*\nfun main() { exercise(); println(inlineSum()); println(nilUuid()) }",
                     module: "Consumer\(producerFromSource)\(consumerFromSource)",

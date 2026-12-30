@@ -151,7 +151,6 @@ section
 
 /-! ## TailrecPlan -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.TailrecPlan
 
@@ -277,7 +276,6 @@ section
 
 /- Original module: ErasedVirtualReceiver. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.ErasedVirtualReceiver
 

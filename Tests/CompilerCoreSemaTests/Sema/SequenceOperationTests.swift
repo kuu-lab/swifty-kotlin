@@ -355,9 +355,8 @@ struct SequenceExtensionReceiverInferenceTests {
         fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
         fun Sequence<Int>.requireNoNulls(message: String): String = message
 
-        fun probe(values: Sequence<Int>, nullableValues: Sequence<Int?>) {
+        fun probe(values: Sequence<Int>) {
             val count: Int = values.count()
-            val checked: Sequence<Int> = nullableValues.requireNoNulls()
             val counted: Int = values.count { it > 0 }
             val local: String = values.requireNoNulls("local")
             val maximum: Int = values.max()
@@ -368,6 +367,29 @@ struct SequenceExtensionReceiverInferenceTests {
         fun Sequence<Int>.max(message: String): String = message
         fun probe(values: Sequence<Int>): String = values.max("local")
         """, includeStdlib: false)
+    }
+
+    @Test
+    func localRequireNoNullsOverloadDoesNotProvideMissingZeroArgumentDeclaration() throws {
+        let declarations = """
+        fun Sequence<Int?>.requireNoNulls(message: String): String = message
+        """
+        let positive = try semaContext(from: declarations + "\n" + """
+        fun direct(values: Sequence<Int?>): String = values.requireNoNulls(message = "local")
+        fun safe(values: Sequence<Int?>?): String? = values?.requireNoNulls(message = "local")
+        """, includeStdlib: false)
+        let sema = try #require(positive.sema)
+        let selected = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == [positive.interner.intern("requireNoNulls")]
+        }
+        #expect(selected.count == 2)
+        #expect(selected.allSatisfy { $0.parameterMapping == [0: 0] })
+
+        _ = try semaContext(from: declarations + "\n" + """
+        fun direct(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
+        fun safe(values: Sequence<Int?>?): Sequence<Int>? = values?.requireNoNulls()
+        """, expecting: [.error("KSWIFTK-SEMA-0480", containing: "No value passed for parameter 'message'", count: 2)],
+            includeStdlib: false)
     }
 
     @Test

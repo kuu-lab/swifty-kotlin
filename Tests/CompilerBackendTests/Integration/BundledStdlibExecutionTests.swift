@@ -10,8 +10,7 @@ struct BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_context_source_element_dispatch.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 10) + "get\nget\nminusKey\n",
-            moduleName: "KUU977CoroutineContextDispatch",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU977CoroutineContextDispatch"
         )
     }
 
@@ -20,8 +19,7 @@ struct BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_context_object_element.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 10) + "7\n9\n11\n",
-            moduleName: "KUU1253CoroutineContextObjectElement",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1253CoroutineContextObjectElement"
         )
     }
     @Test
@@ -280,8 +278,7 @@ struct BundledStdlibExecutionTests {
             null
             null
 
-            """,
-            allowDefaultStdlibLibrary: false
+            """
         )
     }
 

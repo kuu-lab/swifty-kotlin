@@ -15,24 +15,18 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             kotlinx.cinterop.ExperimentalForeignApi::class
         )
         import kotlin.concurrent.atomics.AtomicNativePtr
-        import kotlin.internal.KsSymbolName
-        import kotlinx.cinterop.COpaquePointer
-        import kotlinx.cinterop.NativePtr
-        import kotlinx.cinterop.StableRef
-
-        @KsSymbolName("\(try runtimeABICallee("copaque_pointer_address"))")
-        private external fun pointerAddress(pointer: COpaquePointer?): NativePtr
+        import kotlinx.cinterop.nativeHeap
+        import kotlinx.cinterop.nativeNullPtr
 
         fun main() {
-            val first = pointerAddress(null)
-            val reference = StableRef.create("second")
-            val second = pointerAddress(reference.asCPointer())
+            val first = nativeNullPtr()
+            val second = nativeHeap.allocRaw(8L, 8)
             val atomic = AtomicNativePtr(first)
             println(atomic.value == first)
             atomic.value = second
             println(atomic.value == second)
             println(atomic.value != first)
-            reference.dispose()
+            nativeHeap.free(second)
         }
         """
         try assertKotlinOutput(source, moduleName: "AtomicNativePtrConstructorLink", expected: "true\ntrue\ntrue\n")
@@ -44,6 +38,9 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicArray
         import kotlin.concurrent.atomics.atomicArrayOfNulls
+        import kotlin.concurrent.atomics.fetchAndUpdateAt
+        import kotlin.concurrent.atomics.updateAndFetchAt
+        import kotlin.concurrent.atomics.updateAt
 
         fun main() {
             atomicArrayFetchAndUpdateAt()
@@ -699,6 +696,7 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     @Test
     func testCodegenNativeConcurrentAtomicReferenceOperations() throws {
         let source = """
+        @file:Suppress("DEPRECATION_ERROR")
         import kotlin.native.concurrent.AtomicReference
         import kotlin.native.concurrent.FreezableAtomicReference
 
