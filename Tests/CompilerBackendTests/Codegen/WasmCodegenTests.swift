@@ -1977,7 +1977,7 @@ struct WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 70)
-        #expect(run?.stderr.contains("Uncaught Kotlin exception: kotlin.Exception: kaboom") == true)
+        #expect(run?.stderr.contains("Uncaught Kotlin exception: java.lang.Exception: kaboom") == true)
     }
 
     @Test
@@ -3511,6 +3511,59 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func checkedErasedStructuralEqualityPropagatesCallbackAndClearsThrownState() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
+        var body: [KIRInstruction] = []
+        func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
+        func int(_ value: Int64) -> KIRExprID { e(.intLiteral(value)) }
+        func call(_ callee: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = e()
+            body.append(.call(callee: interner.intern(callee), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let text = call("kk_any_to_string", [value, int(1)])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
+        let receiver = call("__kk_illegal_state_exception_new", [])
+        let other = call("kk_object_new", [int(1), int(54321)])
+        _ = call("kk_object_register_equals_override", [receiver, e(.symbolRef(throwingEquals))])
+        let thrown = e()
+        let result = call("__kk_structural_eq_throwing", [receiver, other], thrown: thrown)
+        printInt(call("kk_op_eq", [thrown, receiver]))
+        printInt(result)
+
+        let ordinaryThrown = e()
+        let equal = call("__kk_structural_eq_throwing", [int(7), int(7)], thrown: ordinaryThrown)
+        printInt(equal)
+        printInt(call("kk_op_eq", [ordinaryThrown, int(0)]))
+        let different = call("__kk_structural_eq_throwing", [int(7), int(8)], thrown: ordinaryThrown)
+        printInt(different)
+        printInt(call("kk_op_eq", [ordinaryThrown, int(0)]))
+        body.append(.returnUnit)
+
+        let main = arena.appendDecl(.function(makeFunction(
+            symbol: mainSymbol, name: "main", params: [], body: body
+        )))
+        let receiverParam = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argumentParam = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let callback = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "throwingEquals", params: [receiverParam, argumentParam],
+            body: [.rethrow(value: e(.symbolRef(receiverParam.symbol)))]
+        )))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [main, callback])], arena: arena
+        )
+        let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n0\n1\n1\n0\n1\n")
+    }
+
+    @Test
     func runsStructuralEqualityAndTextHelpersUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -3667,7 +3720,7 @@ struct WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\nset element equals\n1\n0\n")
+        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\njava.lang.IllegalStateException: boom\nset element equals\n1\n0\n")
     }
 
     @Test
@@ -3837,7 +3890,7 @@ struct WasmCodegenTests {
         let run = try runUnderNode(wasm.bytes)
         #expect(run?.status == 0)
         let expected = [("Throwable", "é🙂"), ("NegativeArraySizeException", "-1"), ("IllegalStateException", "boom")].flatMap { name, message in
-            let qualifiedName = "kotlin." + name
+            let qualifiedName = "java.lang." + name
             return [qualifiedName, qualifiedName, qualifiedName + ": ", qualifiedName + ": " + message]
         }.joined(separator: "\n") + "\n"
         #expect(run?.stdout == expected)
@@ -4126,11 +4179,11 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout ==
-            "[1, 2]\n[]\nkotlin.ConcurrentModificationException\n"
-                + "kotlin.ConcurrentModificationException\n"
-                + "kotlin.NoSuchElementException\n"
-                + "1\n2\n1\nkotlin.ConcurrentModificationException\n"
-                + "kotlin.ConcurrentModificationException\n"
+            "[1, 2]\n[]\njava.util.ConcurrentModificationException\n"
+                + "java.util.ConcurrentModificationException\n"
+                + "java.util.NoSuchElementException\n"
+                + "1\n2\n1\njava.util.ConcurrentModificationException\n"
+                + "java.util.ConcurrentModificationException\n"
                 + "3\n2\n1\n1\n0\n0\n3\n1\n")
     }
 

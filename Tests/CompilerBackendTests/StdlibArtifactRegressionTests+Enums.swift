@@ -73,7 +73,7 @@ extension StdlibArtifactRegressionTests {
             inputs: [inputPath],
             outputPath: outputPath,
             emit: .executable,
-            target: defaultTargetTriple(),
+            target: CompilerTestSupport.defaultTargetTriple(),
             optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
