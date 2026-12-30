@@ -330,6 +330,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        registerCInteropPtrCompatibilityReplacements(sema: sema, sourceManager: ctx.sourceManager, interner: ctx.interner)
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
