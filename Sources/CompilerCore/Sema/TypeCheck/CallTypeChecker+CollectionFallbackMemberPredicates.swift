@@ -239,13 +239,9 @@ extension CallTypeChecker {
             return true
         }
         let collectionMembers = knownNames.collectionMembers
-        let listOnlyMembers = knownNames.listOnlyMembers
         let collectionSpecificMembers = knownNames.collectionSpecificMembers
         let mutableListOnlyMembers = knownNames.mutableListOnlyMembers
         let mutableCollectionMembers = knownNames.mutableCollectionMembers
-        if listOnlyMembers.contains(memberName) {
-            return isListReceiver
-        }
         if collectionSpecificMembers.contains(memberName) {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
@@ -372,8 +368,7 @@ extension CallTypeChecker {
             return argCount == 0 || argCount == 1
         case knownNames.unzip:
             return argCount == 0
-        case knownNames.get,
-             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
+        case knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending:
