@@ -56,6 +56,43 @@ extension CallTypeChecker {
                 continue
             }
 
+            // Keep the ordinary contextual winner when it is a competing
+            // receiverless callback. Compatibility inference must not select
+            // a builder singleton before the ordinary resolver sees that shape.
+            if explicitTypeArgs.isEmpty, args.count == 1,
+               !candidates.contains(where: {
+                   hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
+               })
+            {
+                let ordinary = candidates.compactMap { symbol -> TypeID? in
+                    let sema = ctx.sema
+                    guard let signature = sema.symbols.functionSignature(for: symbol),
+                          signature.receiverType == nil, signature.typeParameterSymbols.isEmpty,
+                          !signature.isSuspend, !signature.canThrow, signature.contextReceiverTypes.isEmpty,
+                          signature.contextParameterTypes.isEmpty,
+                          let parameter = lambdaParameterTypeForArgument(
+                              at: lambdaIndex, args: args, callRange: range, in: signature, ctx: ctx
+                          ),
+                          case let .functionType(callback) = sema.types.kind(of: parameter),
+                          callback.receiver == nil, callback.params.isEmpty, callback.contextReceivers.isEmpty,
+                          !callback.isSuspend, callback.throws.isEmpty, callback.nullability == .nonNull,
+                          callback.returnType == sema.types.unitType
+                    else { return nil }
+                    return parameter
+                }
+                if !ordinary.isEmpty {
+                    let expectation = lambdaLiteralExpectedType(
+                        at: lambdaIndex, args: args, callRange: range, candidates: candidates,
+                        resolver: ctx.resolver, sema: ctx.sema, ctx: ctx
+                    )
+                    if let type = expectation.type, ordinary.contains(type),
+                       !expectation.isInputOnly, !expectation.blocksRefinement
+                    {
+                        return nil
+                    }
+                }
+            }
+
             let substitution = inferExperimentalBuilderSubstitution(
                 signature: signature,
                 lambdaExprID: args[lambdaIndex].expr,
