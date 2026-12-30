@@ -1232,11 +1232,10 @@ extension CallTypeChecker {
         default: sema.types.errorType
         }
         guard elementType != sema.types.errorType else { return nil }
-        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
         let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-        guard sema.types.isSubtype(argumentType, parameterType)
-                || integerLiteralFitsParameter(argument.expr, parameterType: parameterType, ctx: ctx)
-        else { return nil }
+        guard bootstrapRangeStepArgumentMatches(
+            argument.expr, argumentType: argumentType, receiverKind: receiverKind, ctx: ctx
+        ) else { return nil }
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
@@ -1247,5 +1246,19 @@ extension CallTypeChecker {
         let type = safeCall ? sema.types.makeNullable(result) : result
         sema.bindings.bindExprType(id, type: type)
         return type
+    }
+
+    /// Shared argument contract for the retained signed/Char bootstrap step
+    /// bridge. Ordinary declaration resolution owns all source-backed calls.
+    func bootstrapRangeStepArgumentMatches(
+        _ argument: ExprID,
+        argumentType: TypeID,
+        receiverKind: MemberDispatchReceiverKind,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
+        return sema.types.isSubtype(argumentType, parameterType)
+            || integerLiteralFitsParameter(argument, parameterType: parameterType, ctx: ctx)
     }
 }

@@ -589,7 +589,30 @@ extension ExprTypeChecker {
             }
             return nil
         }()
-        let operatorReceiverType = nothingRangePeerType ?? lhs
+        // The binary AST for infix step can still carry a scalar range
+        // marker. Give ordinary resolution the same declared nominal receiver
+        // view as a dotted step call, not the underlying scalar handle type.
+        let stepReceiverKind = op == .step ? MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: lhsID, receiverType: lhs, sema: sema, interner: interner
+        ) : nil
+        let isSignedOrCharStep = stepReceiverKind.map {
+            !$0.isUIntRangeLike && !$0.isULongRangeLike
+        } ?? false
+        let sourceStepReceiverType: TypeID? = if isSignedOrCharStep,
+           sema.bindings.isRangeExpr(lhsID),
+           case .primitive(_, .nonNull) = sema.types.kind(of: lhs),
+           let lookupType = driver.callChecker.sourceLevelRangeMemberLookupType(
+               receiverExpr: lhsID, receiverType: lhs,
+               sema: sema, interner: interner, allowSyntacticRangeExpression: true
+           ),
+           let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+        {
+            lookupType
+        } else {
+            nil
+        }
+        let operatorReceiverType = sourceStepReceiverType ?? nothingRangePeerType ?? lhs
         let operatorArgumentType = nothingRangePeerType ?? rhs
         // For a floating-point range with a Nothing-typed RHS, keep the
         // Nothing argument for overload resolution so user-defined `rangeTo`
@@ -1444,6 +1467,27 @@ extension ExprTypeChecker {
                 )
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
+            }
+            // An actual source-owned range cannot invent a missing infix
+            // declaration. A declarationless signed/Char range must obey
+            // the same typed step operand contract as the dotted bridge.
+            if sourceStepReceiverType != nil {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0024", "Unresolved member function 'step'.", range: range
+                )
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            if isSignedOrCharStep, let stepReceiverKind,
+               !driver.callChecker.bootstrapRangeStepArgumentMatches(
+                   rhsID, argumentType: rhs, receiverKind: stepReceiverKind, ctx: ctx
+               )
+            {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0002",
+                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
+                    range: range
+                )
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             // An Int range expression uses the scalar Int type plus a range
             // marker, but `step` returns IntProgression, not IntRange. Keep that
