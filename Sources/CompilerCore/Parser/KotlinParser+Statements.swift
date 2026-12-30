@@ -419,6 +419,7 @@ extension KotlinParser {
         var window = 16
         var depth = BracketDepth()
         var stoppedAtUnsupportedToken = false
+        var typeArgumentsEnd = 0
 
         func scanPrefix() -> Int? {
             guard let consumed = LeanParser.inlineBodyScan(words: words, flags: flags), consumed <= UInt64(count) else { return nil }
@@ -443,7 +444,10 @@ extension KotlinParser {
             case .keyword(.catch), .keyword(.finally): word |= 32
             default: break
             }
-            if token.kind == .symbol(.comma) { word |= 64 }
+            if stopBeforeTopLevelComma {
+                typeArgumentsEnd = max(typeArgumentsEnd, endOfTypeArguments(afterNameAt: stream.index + count))
+            }
+            if token.kind == .symbol(.comma), stream.index + count >= typeArgumentsEnd { word |= 64 }
             if token.kind == .symbol(.semicolon) { word |= 128 }
             let leadingNewline = hasLeadingNewline(token)
             if leadingNewline { word |= 512 }
@@ -491,6 +495,24 @@ extension KotlinParser {
         return stoppedAtUnsupportedToken && consumed == count ? nil : consumed
     }
 
+    private func endOfTypeArguments(afterNameAt index: Int) -> Int {
+        guard index + 1 < stream.tokens.count, stream.tokens[index + 1].kind == .symbol(.lessThan) else {
+            return 0
+        }
+        switch stream.tokens[index].kind {
+        case .identifier, .backtickedIdentifier, .softKeyword: break
+        default: return 0
+        }
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
+        guard let type = TypeRefParserCore.parseTypeRefPrefix(
+            stream.tokens[index...], interner: interner, astArena: ASTArena(), options: options
+        ), type.consumed > 1 else {
+            return 0
+        }
+        return index + type.consumed
+    }
+
     func consumeInlineBody(
         inBlock: Bool,
         into children: inout [SyntaxChild],
@@ -514,6 +536,7 @@ extension KotlinParser {
         }
         var depth = BracketDepth()
         let startChildCount = children.count
+        var typeArgumentsEnd = 0
         while !stream.atEOF() {
             let token = stream.peek()
             let atTopLevel = depth.isTopLevel
@@ -524,7 +547,10 @@ extension KotlinParser {
             if atBodyBoundary, shouldStopStatementBefore(token, inBlock: inBlock) { break }
             if stopBeforeElse, atBodyBoundary,
                token.kind == .keyword(.else) { break }
-            if stopBeforeTopLevelComma, atBodyBoundary,
+            if stopBeforeTopLevelComma {
+                typeArgumentsEnd = max(typeArgumentsEnd, endOfTypeArguments(afterNameAt: stream.index))
+            }
+            if stopBeforeTopLevelComma, atBodyBoundary, stream.index >= typeArgumentsEnd,
                token.kind == .symbol(.comma) { break }
             if stopBeforeCatchFinally, atBodyBoundary {
                 if case .keyword(.catch) = token.kind { break }

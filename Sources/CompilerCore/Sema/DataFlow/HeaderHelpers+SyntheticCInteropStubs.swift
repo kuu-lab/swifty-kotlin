@@ -358,9 +358,8 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerCInteropUnsignedVarStubs(
+        registerCInteropWideStringStubs(
             cinteropPkg: cinteropPkg,
-            cValuesSymbol: cValuesSymbol,
             cPointerSymbol: cPointerSymbol,
             symbols: symbols,
             types: types,
