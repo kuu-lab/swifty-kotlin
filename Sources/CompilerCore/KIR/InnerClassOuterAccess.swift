@@ -270,24 +270,6 @@ func allocateAndRegisterConstructedObject(
         interner: interner,
         instructions: &instructions
     )
-    appendObjectItablePropertyGetterRegistrations(
-        objectValue: allocatedObj,
-        nominalSymbol: ownerNominalSymbol,
-        sema: sema,
-        cache: driver.ctx.nominalDispatchCache,
-        arena: arena,
-        interner: interner,
-        instructions: &instructions
-    )
-    appendObjectItablePropertySetterRegistrations(
-        objectValue: allocatedObj,
-        nominalSymbol: ownerNominalSymbol,
-        sema: sema,
-        cache: driver.ctx.nominalDispatchCache,
-        arena: arena,
-        interner: interner,
-        instructions: &instructions
-    )
     appendObjectVtableMethodRegistrations(
         objectValue: allocatedObj,
         nominalSymbol: ownerNominalSymbol,
