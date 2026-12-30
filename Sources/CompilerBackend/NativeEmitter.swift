@@ -917,23 +917,20 @@ final class NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("LLVMModuleCreateWithNameInContext returned null")
         }
 
-        guard let int64Type = bindings.int64Type(context: context) else {
-            bindings.disposeModule(llvmModule)
-            if !usesReusableContext { bindings.disposeContext(context) }
-            throw LLVMBackendError.nativeEmissionFailed("LLVMInt64TypeInContext returned null")
-        }
-        guard let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0) else {
-            bindings.disposeModule(llvmModule)
-            if !usesReusableContext { bindings.disposeContext(context) }
-            throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
-        }
-        let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
-        let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
-            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
-            reportLibraryRawSymbols: reportLibraryRawSymbols
-        )
-
+        let built: BuiltModule = (context: context, module: llvmModule, ownsContext: !usesReusableContext)
         do {
+            guard let int64Type = bindings.int64Type(context: context) else {
+                throw LLVMBackendError.nativeEmissionFailed("LLVMInt64TypeInContext returned null")
+            }
+            guard let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0) else {
+                throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
+            }
+            let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
+            let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
+                module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
+                reportLibraryRawSymbols: reportLibraryRawSymbols
+            )
+
             var llvmGlobalVariables = declareGlobals(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
@@ -1020,31 +1017,23 @@ final class NativeEmitter {
                     context: context
                 )
             }
+
+            PhaseTimer.measureSubPhase("IR/reflection globals", timer: phaseTimer) {
+                RuntimeReflectionMetadataEmitter.emitGlobals(
+                    records: reflectionMetadataRecords,
+                    bindings: bindings,
+                    module: llvmModule,
+                    context: context,
+                    int64Type: int64Type,
+                    symbolPrefix: reflectionMetadataSymbolPrefix
+                )
+            }
         } catch {
-            disposeBuiltModule((
-                context: context,
-                module: llvmModule,
-                ownsContext: !usesReusableContext
-            ))
+            disposeBuiltModule(built)
             throw error
         }
 
-        PhaseTimer.measureSubPhase("IR/reflection globals", timer: phaseTimer) {
-            RuntimeReflectionMetadataEmitter.emitGlobals(
-                records: reflectionMetadataRecords,
-                bindings: bindings,
-                module: llvmModule,
-                context: context,
-                int64Type: int64Type,
-                symbolPrefix: reflectionMetadataSymbolPrefix
-            )
-        }
-
-        return (
-            context: context,
-            module: llvmModule,
-            ownsContext: !usesReusableContext
-        )
+        return built
     }
 
     func declareGlobals(
