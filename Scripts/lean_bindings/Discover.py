@@ -84,10 +84,14 @@ def discover(runtime_dir: Path):
         for line in lines:
             if not line.startswith(DIRECTIVE):
                 continue
-            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=2)
+            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=3)
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
-            if abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
+            callback = fields[2] if len(fields) == 3 else ""
+            if abi == "borrowedQueryScan":
+                if len(fields) != 3 or not FUNCTION.fullmatch(fn) or not FUNCTION.fullmatch(callback):
+                    raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
+            elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             if not fn:
                 if namespace not in lines:
@@ -102,7 +106,7 @@ def discover(runtime_dir: Path):
             if operation in first_occurrence:
                 raise ValueError(f"Duplicate -- @describe {abi} {fn} in {file}; first declared in {first_occurrence[operation]}")
             first_occurrence[operation] = file
-            describes.append(f"#describe {abi} {fn}")
+            describes.append(f"#describe {abi} {fn}" + (f" {callback}" if callback else ""))
             has_describe = True
         if has_describe:
             modules.append(f"ParserProofs.Runtime.{module}")

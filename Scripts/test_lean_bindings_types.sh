@@ -469,6 +469,35 @@ for key, value in (("parameters", ["USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
 
+borrowed_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier",
+                  "parameters": ["USize"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
+                               "parameters": ["USize", "UInt8"], "result": "IO UInt8"}},
+}
+Generate.generate([borrowed_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_nominal_invoke_select_tier(const void *state, uint8_t (*query)(const void *, uint8_t))" in dispatch
+assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input)))" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_nominal_invoke_select_tier" in dispatch
+assert "struct NominalInvokeBorrowedQueryScan: Sendable" in swift
+for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
+                     ("callback", {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
+                                   "parameters": ["USize", "UInt64"], "result": "IO UInt8"}),
+                     ("callback", {"function": "ParserProofs.Runtime.Unrelated.read",
+                                   "parameters": ["USize", "UInt8"], "result": "IO UInt8"})):
+    bad = json.loads(json.dumps(borrowed_query_op))
+    bad["signature"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted invalid query schema")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -841,6 +870,19 @@ def compute (ctx count : USize) : IO Unit := do
     emit ctx (scalarAt ctx 1).toUSize 1 count
     emit ctx (byteAt ctx count).toUSize count count
 end ParserProofs.Runtime.StringBodyScanFFI
+
+namespace ParserProofs.Runtime.NominalInvokeApplicabilityFFI
+@[extern "kswiftk_lean_nominal_invoke_read_tier"]
+opaque readTier (context : USize) (tier : UInt8) : IO UInt8
+@[export kswiftk_lean_nominal_invoke_select_tier]
+def selectTier (context : USize) : IO UInt64 := do
+  for tier in [0, 1, 2] do
+    match ← readTier context tier with
+    | 2 => return tier.toUInt64
+    | 0 | 1 => pure ()
+    | _ => throw (IO.userError "invalid tier")
+  return 3
+end ParserProofs.Runtime.NominalInvokeApplicabilityFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -944,6 +986,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan ParserProofs.Runtime.LocalNominalHeaderFFI.scan
 #describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
 #describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
+#describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1023,6 +1066,7 @@ extern lean_object *kswiftk_lean_supertype_header(size_t, size_t, size_t, size_t
 extern uint64_t kswiftk_lean_local_nominal_header(size_t, size_t, size_t);
 extern size_t kswiftk_lean_template_identifier_run(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_string_body_scan_compute(size_t, size_t);
+extern lean_object *kswiftk_lean_nominal_invoke_select_tier(size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1476,6 +1520,34 @@ failingEventBytes.withUnsafeBufferPointer { bytes in
         }
     }
     precondition(events.isEmpty && scalarCallbackCount == 1)
+}
+let queryScan = NominalInvokeBorrowedQueryScan(resolve: LeanParser.resolve)!
+precondition(NominalInvokeBorrowedQueryScan(resolve: { _ in nil }) == nil)
+struct QueryState {
+    var statuses: [UInt8]
+    var visited: [UInt8] = []
+}
+var queryState = QueryState(statuses: [1, 2, 255])
+let queryCallback: NominalInvokeBorrowedQueryScan.Query = { state, tier in
+    let state = UnsafeMutableRawPointer(mutating: state).assumingMemoryBound(to: QueryState.self)
+    state.pointee.visited.append(tier)
+    return state.pointee.statuses[Int(tier)]
+}
+withUnsafeMutablePointer(to: &queryState) { state in
+    failPreparation(1)
+    precondition(queryScan.call(state, queryCallback) == UInt64.max)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(queryScan.call(state, queryCallback) == 1)
+    precondition(state.pointee.visited == [0, 1])
+    state.pointee = QueryState(statuses: [0, 1, 0])
+    precondition(queryScan.call(state, queryCallback) == 3)
+    precondition(state.pointee.visited == [0, 1, 2])
+    for _ in 0..<128 {
+        state.pointee = QueryState(statuses: [255, 2, 2])
+        precondition(queryScan.call(state, queryCallback) == UInt64.max)
+        precondition(state.pointee.visited == [0])
+    }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF
