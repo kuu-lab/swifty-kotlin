@@ -103,6 +103,8 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
       throwError "borrowed scan requires an audited array product result"
     return (parameters, "IO (Array (UInt32 Ã— Bool))")
   | .app (.const io _) (.app (.const array _) (.const value [])) =>
+    if io == ``IO && array == ``Option && value == ``String then
+      return (parameters, "IO (Option String)")
     unless io == ``IO && array == ``Array && value == ``UInt32 do
       throwError "borrowed scan requires an audited array result"
     return (parameters, "IO (Array UInt32)")
@@ -221,6 +223,8 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           parameters == ["USize", "UInt8", "UInt64"] && result == "IO UInt64" &&
           shapes == #[(["USize", "UInt8", "UInt64", "UInt64"], "IO UInt64"),
             (["USize", "UInt64", "UInt64"], "IO Unit")] ||
+          parameters == ["USize", "UInt8", "USize", "USize"] && result == "IO (Option String)" &&
+          shapes == #[(["USize", "USize"], "UInt64"), (["USize", "UInt64"], "IO (Option String)")] ||
           parameters == ["USize", "USize", "UInt64", "UInt8"] && result == "IO UInt64" &&
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "UInt8", "USize"], "IO ByteArray"),
             (["USize", "USize"], "IO UInt64")] ||
