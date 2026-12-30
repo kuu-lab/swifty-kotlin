@@ -218,6 +218,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
+                    jvmImports: ctx.options.emit.isJVM ? ctx.jvmSemaImports : nil,
                     isJVMTarget: ctx.options.emit.isJVM,
                     isWasmTarget: ctx.options.target.isWasm
                 )
