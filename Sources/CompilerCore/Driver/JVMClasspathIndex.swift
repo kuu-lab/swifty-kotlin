@@ -1616,6 +1616,32 @@ final class JVMClasspathIndex {
             || name.firstIndex(of: "$").map { sourceClassNames.contains(String(name.prefix(upTo: $0))) } == true
     }
 
+    /// Restore an exact direct classfile edge after all eager and lazy member
+    /// projections. A source-backed parent needs no inherited method copies;
+    /// its existing declaration owns the ordinary member scope.
+    private func restoreProjectedSourceSuperclasses() {
+        let sourceParents = Set(sourceClasses.values.lazy.filter {
+            !$0.isInterface && $0.flags & 0x0010 == 0 && $0.isKotlinFileFacade == nil
+        }.map(\.name))
+        guard !sourceParents.isEmpty else { return }
+        for (name, raw) in hierarchyClasses {
+            guard let parent = raw.superclass, hierarchyClasses[parent] == nil,
+                  sourceParents.contains(parent), let projectedParent = classes[parent],
+                  !projectedParent.isInterface, projectedParent.flags & 0x0010 == 0,
+                  let child = classes[name], child.superclass == nil, !child.isInterface,
+                  javaGenericSupertype(parent, of: child) != nil else { continue }
+            // Include raw edges not yet restored, so the decision doesn't
+            // depend on dictionary iteration order even for cyclic input.
+            var visited: Set<String> = [name]
+            var next: String? = parent
+            while let ancestor = next, visited.insert(ancestor).inserted {
+                next = classes[ancestor]?.superclass ?? hierarchyClasses[ancestor]?.superclass
+            }
+            guard next == nil else { continue }
+            classes[name]?.superclass = parent
+        }
+    }
+
     func inject(into ctx: CompilationContext) throws {
         let covered = try coveredClassNames(in: ctx)
         activeCoveredNames = covered
@@ -1643,6 +1669,7 @@ final class JVMClasspathIndex {
         // the original late materialization.
         inheritedMemberTargets.subtract(preparedInheritance)
         importInheritedMembers(for: inheritedMemberTargets)
+        restoreProjectedSourceSuperclasses()
         for projection in JVMFrameworkClasspathExposureRules.importedPropertyProjections {
             guard let registered = try projection.register(in: self, sourceManager: ctx.sourceManager) else { continue }
             kotlinFacadeGetters[registered.file] = [registered.getter]

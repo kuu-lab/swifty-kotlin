@@ -3,7 +3,7 @@ import Foundation
 struct JVMClassInfo {
     let name: String
     let flags: UInt16
-    let superclass: String?
+    var superclass: String?
     let interfaces: [String]
     var methods: [JVMForeignMethod]
     var fields: [JVMForeignField] = []
