@@ -263,5 +263,47 @@ struct RuntimeRegexNamedGroupTests {
         )
         #expect(runtimeString(firstRaw) == "2024 2025-06")
     }
+
+    // Pinned Kotlin/JVM 2.4.20: Matcher validates the template only after a match.
+    @Test(arguments: [
+        ("\\", "character to be escaped is missing", false),
+        ("$", "Illegal group reference: group index is missing", false),
+        ("${x", "named capturing group is missing trailing '}'", false),
+        ("${}", "named capturing group has 0 length name", false),
+        ("${missing}", "No group with name {missing}", false),
+        ("$x", "Illegal group reference", false),
+        ("$2", "No group 2", true),
+    ])
+    func replacementTemplateFailuresKeepTypedMessages(template: String, message: String, missingIndex: Bool) throws {
+        let regex = makeRegex("(?<x>a)")
+        let regexRoot = RuntimeGCRootedValue(regex)
+        let input = runtimeString("aa")
+        let inputRoot = RuntimeGCRootedValue(input)
+        let noMatch = runtimeString("bb")
+        let noMatchRoot = RuntimeGCRootedValue(noMatch)
+        let replacement = runtimeString(template)
+        let replacementRoot = RuntimeGCRootedValue(replacement)
+        let valid = runtimeString("[$1]")
+        let validRoot = RuntimeGCRootedValue(valid)
+        defer { withExtendedLifetime([regexRoot, inputRoot, noMatchRoot, replacementRoot, validRoot]) {} }
+        let operations: [(Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            kk_string_replace_regex, kk_string_replaceFirst_regex,
+        ]
+        for (index, apply) in operations.enumerated() {
+            let first = index == 1
+            var thrown = 999
+            #expect(apply(input, regex, replacement, &thrown) == 0)
+            let box = try #require(runtimeThrowableBox(from: thrown))
+            if missingIndex {
+                #expect(box is RuntimeIndexOutOfBoundsExceptionBox)
+            } else {
+                #expect(box is RuntimeIllegalArgumentExceptionBox)
+            }
+            #expect(box.message == message)
+            #expect(runtimeString(apply(noMatch, regex, replacement, &thrown)) == "bb")
+            #expect(thrown == 0)
+            #expect(runtimeString(apply(input, regex, valid, nil)) == (first ? "[a]a" : "[a][a]"))
+        }
+    }
 }
 #endif
