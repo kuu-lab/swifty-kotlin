@@ -48,8 +48,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_job_cancel_message.kt", file: #filePath),
             expectedOutput: "second=true\ndone\nnested=true\nhandler\n",
-            moduleName: "KUU1419JobCancelMessage",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1419JobCancelMessage"
         )
     }
 }

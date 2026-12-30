@@ -13,12 +13,6 @@ private fun <T> observeAccessorLine(value: T) {
     println(text)
 }
 
-private fun <T> observeAccessorFragment(value: T) {
-    val text = value.toString()
-    collectionAccessorOutput.append(text)
-    print(text)
-}
-
 private fun checkAccessorOutput(vararg expected: String) {
     check(collectionAccessorOutput.toString() == expected.joinToString(separator = "\n", postfix = "\n"))
 }

@@ -436,32 +436,11 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        if symbols.companionObjectSymbol(for: ownerSymbol) != nil {
-            return
-        }
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
-            return
-        }
-        let companionName = interner.intern("Companion")
-        let companionFQName = ownerInfo.fqName + [companionName]
-        if let existing = symbols.lookupAll(fqName: companionFQName).first(where: { symbolID in
-            guard let symbol = symbols.symbol(symbolID) else { return false }
-            return symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
-        }) {
-            symbols.setParentSymbol(ownerSymbol, for: existing)
-            symbols.setCompanionObjectSymbol(existing, for: ownerSymbol)
-            return
-        }
-        let companionSymbol = symbols.define(
-            kind: .object,
-            name: companionName,
-            fqName: companionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .static]
+        // Primitive registration has always left an existing mapping intact.
+        guard symbols.companionObjectSymbol(for: ownerSymbol) == nil else { return }
+        _ = ensureSyntheticCompanionSymbol(
+            ownerSymbol: ownerSymbol, symbols: symbols, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: companionSymbol)
-        symbols.setCompanionObjectSymbol(companionSymbol, for: ownerSymbol)
     }
 }
 
@@ -640,9 +619,9 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        let kotlinTimePkg = ensureDurationPackageHierarchy(
-            symbols: symbols,
-            interner: interner
+        // Intern both names before the first indexed lookup, as before.
+        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
+            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
         )
 
         let durationSymbol = ensureClassSymbol(
@@ -656,29 +635,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureDurationPackageHierarchy(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let kotlinName = interner.intern("kotlin")
-        let timeName = interner.intern("time")
-        let kotlinFQ: [InternedString] = [kotlinName]
-        if symbols.lookup(fqName: kotlinFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: kotlinName, fqName: kotlinFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        let kotlinTimeFQ: [InternedString] = [kotlinName, timeName]
-        if symbols.lookup(fqName: kotlinTimeFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: timeName, fqName: kotlinTimeFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        return kotlinTimeFQ
     }
 }
 
@@ -827,7 +783,7 @@ extension DataFlowSemaPhase {
             interner.intern("collections"),
             interner.intern("Iterator"),
         ]
-        guard let iteratorSymbol = symbols.lookup(fqName: iteratorFQName) else {
+        guard let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: symbols) else {
             return types.anyType
         }
         return types.make(.classType(ClassType(
@@ -1069,6 +1025,27 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
+    /// Use the ordinary interface-header owner namespace on a binder
+    /// collision, while preserving the historical bare spelling otherwise.
+    /// Call only when the interface has no registered nominal binder.
+    func defineSyntheticInterfaceTypeParameter(
+        named name: String,
+        owner: SymbolID,
+        ownerFQName: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> SymbolID {
+        let parameterName = interner.intern(name)
+        let legacyFQName = ownerFQName + [parameterName]
+        let fqName = symbols.lookupAll(fqName: legacyFQName).isEmpty
+            ? legacyFQName
+            : ownerFQName + [interner.intern("$iface\(owner.rawValue)"), parameterName]
+        return symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: fqName,
+            declSite: nil, visibility: .private, flags: []
+        )
+    }
+
     func ensureSyntheticTypeParameterSymbol(
         named name: String,
         in ownerFQName: [InternedString],

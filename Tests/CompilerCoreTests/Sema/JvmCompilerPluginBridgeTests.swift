@@ -46,6 +46,55 @@ struct JvmCompilerPluginBridgeTests {
         #expect(optionNames.contains("invokeInitializers"))
     }
 
+    @Test(arguments: [0, 1, 2])
+    func testNormalRegistrySynthesizesOneNoArgConstructor(dynamicCopies: Int) throws {
+        if dynamicCopies > 0 {
+            guard FileManager.default.fileExists(atPath: noArgJarPath) else { return }
+        }
+        let source = """
+        package com.example
+        annotation class Entity
+        interface Marker
+        open class Base<T>(val value: T? = null)
+        @Entity class Child<T>(value: T) : Marker, Base<T>(value)
+        """
+        try withTemporaryFiles(contents: [source]) { paths in
+            let flags = Array(repeating: "-Xplugin=\(noArgJarPath)", count: dynamicCopies) + [
+                "plugin:org.jetbrains.kotlin.noarg:annotation=com.example.Entity",
+                "plugin:org.jetbrains.kotlin.noarg:invokeInitializers=true",
+            ]
+            let ctx = makeCompilationContext(
+                inputs: paths, emit: .kirDump, frontendFlags: flags,
+                includeStdlib: false, allowDynamicJVMPlugins: dynamicCopies > 0
+            )
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            let noArg = ctx.compilerPlugins().filter { $0.id == NoArgPlugin().id }
+            try #require(noArg.count == 1)
+            #expect((noArg[0] is JvmCompilerPlugin) == (dynamicCopies > 0))
+            let sema = try #require(ctx.sema)
+            let child = try #require(lookupSymbol(named: "Child", in: sema, interner: ctx.interner))
+            let base = try #require(lookupSymbol(named: "Base", in: sema, interner: ctx.interner))
+            let generated = sema.pluginGeneratedConstructors.keys.filter { sema.symbols.parentSymbol(for: $0) == child }
+            try #require(generated.count == 1)
+            let ctor = try #require(generated.first)
+            let declaration = try #require(sema.symbols.symbol(ctor))
+            let signature = try #require(sema.symbols.functionSignature(for: ctor))
+            let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: ctor))
+            #expect(declaration.visibility == .public && declaration.flags.contains(.synthetic))
+            #expect(signature.parameterTypes.isEmpty && signature.classTypeParameterCount == 1)
+            #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == base)
+            let genericParameter = try #require(signature.typeParameterSymbols.first)
+            #expect(binding.substitutedTypeArguments == [sema.types.make(.typeParam(TypeParamType(symbol: genericParameter)))])
+            #expect(sema.symbols.annotations(for: ctor).contains {
+                $0.annotationFQName == "kotlin.Deprecated" && $0.arguments == ["level=HIDDEN"]
+            })
+            #expect(sema.pluginGeneratedConstructors[ctor]?.runsInitializers == true)
+            let kir = try #require(ctx.kir)
+            #expect(kir.arena.function(for: ctor)?.params.count == 1)
+        }
+    }
+
     @Test
     func testHostInspectsParcelizeJar() throws {
         guard FileManager.default.fileExists(atPath: parcelizeJarPath) else {

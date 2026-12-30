@@ -1197,7 +1197,7 @@ extension KIRLoweringDriver {
             var next = remainingInsertions.next()
             var newBody: [KIRInstruction] = []
             var newLocations: [SourceRange?] = []
-            var guardStack: [FinallyGuardThrowContext?] = []
+            var guardStack = FinallyGuardContextStack()
             newBody.reserveCapacity(function.body.count + insertions.count)
             newLocations.reserveCapacity(function.body.count + insertions.count)
 
@@ -1212,7 +1212,9 @@ extension KIRLoweringDriver {
                     newLocations.append(location)
                 }
 
-                let context = guardStack.last ?? nil
+                let context = guardStack.context {
+                    resolveGuardRegionThrowContext(body: function.body, beginIndex: $0)
+                }
                 append(.call(
                     symbol: symbol,
                     callee: name,
@@ -1232,9 +1234,9 @@ extension KIRLoweringDriver {
                 let location = index < function.instructionLocations.count ? function.instructionLocations[index] : nil
                 switch instruction {
                 case .beginFinallyGuard:
-                    guardStack.append(resolveGuardRegionThrowContext(body: function.body, beginIndex: index))
+                    guardStack.begin(at: index)
                 case .endFinallyGuard:
-                    _ = guardStack.popLast()
+                    guardStack.end()
                 default:
                     break
                 }

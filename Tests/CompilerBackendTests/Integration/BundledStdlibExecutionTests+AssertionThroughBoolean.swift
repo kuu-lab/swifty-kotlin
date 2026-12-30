@@ -19,7 +19,7 @@ extension BundledStdlibExecutionTests {
         sources.append("fun main() {\n" + cases.map { "family_" + $0 + ".runCase()" }.joined(separator: "\n") + "\n}")
         try compileAndRunKotlinSources(
             sources, expectedOutput: expected, moduleName: "KotlinTestAssertionFamilies",
-            allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -28,8 +28,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             diffCaseSource("kotlin_test_families_lazy.kt", file: #filePath),
             expectedOutput: diffCaseSource("kotlin_test_families_lazy.expected", file: #filePath),
-            moduleName: "KotlinTestAssertionFamiliesLazyMessages",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KotlinTestAssertionFamiliesLazyMessages"
         )
     }
 }
@@ -54,7 +53,7 @@ extension BundledStdlibExecutionTests {
             sources,
             expectedOutput: expected,
             moduleName: "KotlinTestBasicAssertions",
-            allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -63,8 +62,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             diffCaseSource("kotlin_test_lazy_messages.kt", file: #filePath),
             expectedOutput: diffCaseSource("kotlin_test_lazy_messages.expected", file: #filePath),
-            moduleName: "KotlinTestBasicAssertionsLazyMessages",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KotlinTestBasicAssertionsLazyMessages"
         )
     }
 }

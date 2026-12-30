@@ -43,7 +43,7 @@ extension CallTypeChecker {
             receiverType: memberLookupType,
             receiverDeclaration: request.receiverDeclaration,
             allowBackingFieldRefinement: allowsBackingFieldRefinement,
-            sema: request.sema
+            sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
         if !isClassNameReceiver,
@@ -112,7 +112,7 @@ extension CallTypeChecker {
                        receiverType: isSuperCall ? lookupReceiverType : memberLookupType,
                        receiverDeclaration: request.receiverDeclaration,
                        allowBackingFieldRefinement: allowsBackingFieldRefinement,
-                       sema: request.sema
+                       sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
                    )
                 {
                     propResult = refreshed
@@ -379,6 +379,7 @@ extension CallTypeChecker {
         if !isSuperCall,
            localExtensionMatchesCallShape,
            let local = locals[request.calleeName],
+           (allCandidates.isEmpty || allCandidates.contains(local.symbol)),
            !request.ast.arena.isInfixCall(request.id) || request.sema.symbols.symbol(local.symbol)?.flags.contains(.infixFunction) == true,
            let receiver = request.sema.symbols.functionSignature(for: local.symbol)?.receiverType,
            extensionSyntheticFallbackReceiverMatches(

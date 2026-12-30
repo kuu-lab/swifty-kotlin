@@ -12,7 +12,7 @@ package struct BundledDeclarationIndex: Sendable {
     private let keys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
-    private let linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Int]
+    private let linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>]
     private let sourceLinkedMemberProperties: [BundledMemberKey: Set<String>]
     private let sourceComputedMutableMemberProperties: Set<BundledMemberKey>
     private let sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
@@ -23,7 +23,7 @@ package struct BundledDeclarationIndex: Sendable {
         keys: Set<BundledMemberKey> = [],
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
-        linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Int] = [:],
+        linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:],
         nominalFQNames: Set<[InternedString]> = [],
         sourceLinkedMemberProperties: [BundledMemberKey: Set<String>] = [:],
         sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
@@ -72,7 +72,7 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     func containsSourceLinkedConcreteMember(_ signature: BundledLinkedConcreteMemberSignature) -> Bool {
-        linkedConcreteMembers[signature] == 1
+        linkedConcreteMembers[signature]?.count == 1
     }
 
     func containsNominal(fqName: [InternedString]) -> Bool {
@@ -216,7 +216,7 @@ package struct BundledDeclarationIndex: Sendable {
     private static func buildSourceMemberOwnership(
         ast: ASTModule, sourceManager: SourceManager, interner: StringInterner
     ) -> (
-        linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Int],
+        linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>],
         linkedMemberProperties: [BundledMemberKey: Set<String>],
         computedMutableMemberProperties: Set<BundledMemberKey>,
         linkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
@@ -225,7 +225,7 @@ package struct BundledDeclarationIndex: Sendable {
         var result: [BundledMemberKey: Set<String>] = [:]
         var computed: Set<BundledMemberKey> = []
         var linked: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:]
-        var linkedMembers: [BundledLinkedConcreteMemberSignature: Int] = [:]
+        var linkedMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:]
         func collectMembers(_ decl: Decl, parent: [InternedString], authored: Bool) {
             let shape: (name: InternedString, properties: [DeclID], functions: [DeclID], isInterface: Bool)
             switch decl {
@@ -237,8 +237,9 @@ package struct BundledDeclarationIndex: Sendable {
             let owner = parent + [shape.name]
             if authored {
                 for id in shape.functions {
-                    if let signature = BundledLinkedConcreteMemberSignature(declaration: id, ownerFQName: owner, ast: ast) {
-                        linkedMembers[signature, default: 0] += 1
+                    if let signature = BundledLinkedConcreteMemberSignature(declaration: id, ownerFQName: owner, ast: ast),
+                       case let .funDecl(function)? = ast.arena.decl(id) {
+                        linkedMembers[signature, default: []].insert(function.range)
                     }
                 }
             }
@@ -385,12 +386,11 @@ package struct BundledDeclarationIndex: Sendable {
             ) else {
                 continue
             }
-            if Self.isSyntheticPairCopyOverlapWithSourceBackedExtension(
+            if Self.isGeneratedDataClassCopyWithBundledExtension(
                 symbol,
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner,
                 sourceManager: sourceManager
             ) {
                 continue
@@ -422,6 +422,7 @@ package struct BundledDeclarationIndex: Sendable {
             guard contains(key) else { continue }
             if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager)
                 || Self.isDistinctLinkedConcreteExtensionOverload(symbol, symbols: symbols, types: types, sourceManager: sourceManager)
+                || isDistinctAuthoredLinkedMemberOverload(symbol, key: key, symbols: symbols, sourceManager: sourceManager)
             {
                 continue
             }
@@ -590,45 +591,76 @@ package struct BundledDeclarationIndex: Sendable {
         return owner.kind == .enumClass && owner.flags.contains(.importedLibrary)
     }
 
-    private static func isSyntheticPairCopyOverlapWithSourceBackedExtension(
+    /// The coarse receiver/name/arity index folds an authored data-class
+    /// copy member and a package extension together. Their JVM ABI owners
+    /// are distinct; only the actual header-generated member can claim this
+    /// exception, and only for an alpha-equivalent bundled extension.
+    private static func isGeneratedDataClassCopyWithBundledExtension(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
         sourceManager: SourceManager?
     ) -> Bool {
-        let pairFQName = [interner.intern("kotlin"), interner.intern("Pair")]
-        let copyName = interner.intern("copy")
-        guard symbol.kind == .function,
-              key.ownerFQName == pairFQName, key.name == copyName, key.arity == 2,
+        guard symbol.kind == .function, symbols.isGeneratedDataClassCopy(symbol.id),
               let ownerID = symbols.parentSymbol(for: symbol.id),
-              let owner = symbols.symbol(ownerID), owner.fqName == pairFQName,
+              let owner = symbols.symbol(ownerID), owner.fqName == key.ownerFQName,
               owner.flags.contains(.dataType),
+              let ownerFile = symbols.sourceFileID(for: ownerID) ?? owner.declSite?.start.file,
+              ownerFile == symbol.declSite?.start.file,
+              sourceManager?.hasBundledDeclarationAuthority(for: ownerFile) == true,
               let member = symbols.functionSignature(for: symbol.id),
-              member.classTypeParameterCount == 2,
               let memberReceiver = member.receiverType,
-              let memberBinders = pairCopyReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
+              let memberBinders = invariantReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
               memberBinders == member.typeParameterSymbols,
-              member.valueParameterHasDefaultValues == [true, true],
-              !member.valueParameterIsVararg.contains(true)
+              member.classTypeParameterCount == memberBinders.count,
+              member.parameterTypes.count == key.arity,
+              member.valueParameterHasDefaultValues == Array(repeating: true, count: key.arity),
+              !member.valueParameterIsVararg.contains(true),
+              !member.isSuspend, member.contextReceiverTypes.isEmpty, member.contextParameterTypes.isEmpty
         else { return false }
 
-        // JVM stdlib needs both the generated data-class member (Pair.copy)
-        // and the bundled top-level extension (PairKt.copy). Their type
-        // parameter IDs differ: align them using the receiver's argument order.
-        let extensionFQName = [pairFQName[0], copyName]
-        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+        if let parent = symbols.parentSymbol(for: ownerID), symbols.symbol(parent)?.kind != .package {
+            return false
+        }
+        guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: { candidateID in
+            candidateID != symbol.id && symbols.symbol(candidateID)?.kind == .function
+                && !symbols.isSyntheticStubSymbol(candidateID)
+        }) else { return false }
+
+        let extensionFQName = Array(owner.fqName.dropLast()) + [symbol.name]
+        let candidates = symbols.lookupAll(fqName: extensionFQName).compactMap { candidateID -> FunctionSignature? in
             guard let candidate = symbols.symbol(candidateID), candidate.kind == .function,
+                  candidate.flags.intersection([.memberExtension, .localFunction]).isEmpty,
                   !symbols.isSyntheticStubSymbol(candidateID),
                   symbols.isImportedStdlibSymbol(candidateID)
-                      || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false),
-                  let extensionSignature = symbols.functionSignature(for: candidateID),
-                  extensionSignature.classTypeParameterCount == 0,
+                      || (symbols.sourceFileID(for: candidateID) ?? candidate.declSite?.start.file)
+                        .map({ sourceManager?.hasBundledDeclarationAuthority(for: $0) == true }) == true,
+                  let signature = symbols.functionSignature(for: candidateID),
+                  signature.parameterTypes.count == key.arity,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: types.makeNonNullable(receiver)),
+                  symbols.symbol(receiverClass.classSymbol)?.fqName == owner.fqName
+            else { return nil }
+            // Header collection attaches top-level extensions to their
+            // receiver nominal for lookup. The lexical FQName and explicit
+            // member/local flags, not that parent edge, identify the package
+            // declaration.
+            return signature
+        }
+        guard !candidates.isEmpty else { return false }
+        let memberBounds = memberBinders.map { binder in
+            let bounds = symbols.typeParameterUpperBounds(for: binder)
+            return bounds.isEmpty ? [types.nullableAnyType] : bounds
+        }
+        return candidates.contains { extensionSignature in
+            guard extensionSignature.classTypeParameterCount == 0,
                   let receiver = extensionSignature.receiverType,
-                  let binders = pairCopyReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  let binders = invariantReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  binders.count == memberBinders.count,
                   Set(binders) == Set(extensionSignature.typeParameterSymbols),
-                  extensionSignature.typeParameterSymbols.count == 2,
+                  extensionSignature.typeParameterSymbols.count == binders.count,
+                  extensionSignature.reifiedTypeParameterIndices.isEmpty,
                   extensionSignature.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues,
                   !extensionSignature.valueParameterIsVararg.contains(true),
                   extensionSignature.isSuspend == member.isSuspend,
@@ -639,19 +671,27 @@ package struct BundledDeclarationIndex: Sendable {
             func align(_ type: TypeID) -> TypeID {
                 alphaAlignedMethodType(type, sourceParameters: binders, targetParameters: memberBinders, types: types)
             }
-            return align(receiver) == memberReceiver
-                && extensionSignature.parameterTypes.map(align) == member.parameterTypes
-                && align(extensionSignature.returnType) == member.returnType
+            guard align(receiver) == memberReceiver,
+                  extensionSignature.parameterTypes.map(align) == member.parameterTypes,
+                  align(extensionSignature.returnType) == member.returnType
+            else { return false }
+            let bounds = methodTypeParameterBounds(extensionSignature, types: types)
+            let alignedBounds = binders.compactMap { binder -> [TypeID]? in
+                guard let index = extensionSignature.typeParameterSymbols.firstIndex(of: binder),
+                      bounds.indices.contains(index) else { return nil }
+                return bounds[index].map(align)
+            }
+            return methodUpperBoundSetsMatch(alignedBounds, memberBounds, types: types)
         }
     }
 
-    private static func pairCopyReceiverBinders(
+    private static func invariantReceiverBinders(
         _ receiver: TypeID,
         ownerID: SymbolID,
         types: TypeSystem
     ) -> [SymbolID]? {
         guard case let .classType(owner) = types.kind(of: receiver),
-              owner.classSymbol == ownerID, owner.args.count == 2
+              owner.classSymbol == ownerID
         else { return nil }
 
         var binders: [SymbolID] = []
@@ -661,7 +701,7 @@ package struct BundledDeclarationIndex: Sendable {
             else { return nil }
             binders.append(binder.symbol)
         }
-        return binders[0] == binders[1] ? nil : binders
+        return Set(binders).count == binders.count ? binders : nil
     }
 
     private static func isSyntheticPropertyAccessor(
@@ -798,6 +838,43 @@ package struct BundledDeclarationIndex: Sendable {
     // A partial bundled interface can own one concrete overload while an older
     // library/bare fallback supplies another. Name and arity alone cannot make
     // these two distinct signatures duplicates, even when they share an ABI.
+    private func isDistinctAuthoredLinkedMemberOverload(
+        _ symbol: SemanticSymbol, key: BundledMemberKey, symbols: SymbolTable, sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id), symbols.symbol(owner)?.kind == .class,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty, !fallback.isSuspend,
+              !fallback.valueParameterHasDefaultValues.contains(true), !fallback.valueParameterIsVararg.contains(true),
+              let fallbackLink = symbols.externalLinkName(for: symbol.id), !fallbackLink.isEmpty
+        else { return false }
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let declaration = symbols.symbol(id), declaration.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner,
+                  let signature = symbols.functionSignature(for: id)
+            else { return false }
+            return signature.parameterTypes.count == key.arity
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let declaration = symbols.symbol(id), let site = declaration.declSite,
+                  sourceManager?.hasBundledDeclarationAuthority(for: site.start.file) == true,
+                  let signature = symbols.functionSignature(for: id), let link = symbols.externalLinkName(for: id), !link.isEmpty,
+                  !declaration.flags.contains(.memberExtension), signature.receiverType == fallback.receiverType,
+                  signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+                  !signature.valueParameterHasDefaultValues.contains(true), !signature.valueParameterIsVararg.contains(true),
+                  signature.parameterTypes != fallback.parameterTypes
+            else { return false }
+            let names = signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }
+            return linkedConcreteMembers.contains { shape, sites in
+                sites.count == 1 && sites.contains(site)
+                    && shape.ownerFQName == key.ownerFQName && shape.name == key.name
+                    && shape.parameters.map(\.name) == names && shape.link == link
+            }
+        }
+    }
+
     private static func isDistinctLinkedInterfaceOverload(
         _ symbol: SemanticSymbol,
         symbols: SymbolTable,

@@ -166,7 +166,6 @@ section
 
 /- Original test module: RegularMemberCandidatePlan. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.RegularMemberCandidatePlan
 

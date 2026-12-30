@@ -289,7 +289,16 @@ private func runtimeUnitHashCode() -> Int {
 }
 
 private func runtimeStoredValueHash(_ value: RuntimeValue) -> Int {
-    kk_any_hashCode(value.legacyRawValue, Int(value.anyFallbackTag))
+    // Match legacyRawValue's decoding and RuntimeStringBox hash semantics
+    // without registering a fresh box on each structural hash. A nil data
+    // pointer still follows the legacy raw-zero/Any fallback path.
+    if value.tag == RuntimeValue.stringTag,
+       let data = UnsafePointer<UInt8>(bitPattern: value.payload0) {
+        return runtimeStringHashCode(runtimeStringFromFlatFields(
+            data: data, length: value.payload1, byteCount: value.payload2, hash: value.payload3
+        ))
+    }
+    return kk_any_hashCode(value.legacyRawValue, Int(value.anyFallbackTag))
 }
 
 private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMutablePointer<Int>?) -> Int {

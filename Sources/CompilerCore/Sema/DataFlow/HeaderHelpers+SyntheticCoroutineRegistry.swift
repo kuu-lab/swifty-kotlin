@@ -25,7 +25,7 @@ extension DataFlowSemaPhase {
         registerCancellationExceptionConstructors(context: &context)
         registerCoroutineLauncherStubs(context: &context)
         registerCoroutineContextHierarchy(context: &context)
-        registerCoroutineContextElements(context: &context)
+        registerCoroutineContextElements(context: &context, isWasmTarget: isWasmTarget)
         registerCoroutineBuilderStubs(context: &context)
         registerCoroutineIntrinsicFunctions(context: &context)
         registerCoroutineContextPlusOperators(context: &context)

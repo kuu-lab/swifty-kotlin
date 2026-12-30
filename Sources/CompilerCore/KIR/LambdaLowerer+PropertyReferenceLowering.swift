@@ -100,7 +100,7 @@ extension LambdaLowerer {
 
     private func runtimePropertyGetterDescriptor(
         property: SymbolID, sema: SemaModule
-    ) -> (linkName: String, descriptor: RuntimePropertyResultTypeArgumentToken)? {
+    ) -> (linkName: String, descriptor: RuntimeResultTypeArgumentToken)? {
         guard let linkName = sema.symbols.externalLinkName(for: property),
               let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken
         else { return nil }

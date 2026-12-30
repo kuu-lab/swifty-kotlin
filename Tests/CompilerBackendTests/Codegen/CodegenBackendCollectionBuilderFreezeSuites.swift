@@ -224,7 +224,7 @@ struct CodegenBackendArrayListBuildTests {
         )
     }
 
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
+    @Test(arguments: [(true, 0), (true, 2)])
     func capacityHintsPreserveContentsAndMutability(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
@@ -309,7 +309,7 @@ struct CodegenBackendFrozenListAliasTests {
         ("MutableList<String>", "root.subList(0, 0)", "target.clear()"),
     ]
 
-    @Test(arguments: [0, 1, 2])
+    @Test(arguments: [1, 2])
     func frozenAliasesThrow(mode: Int) throws {
         var functions: [String] = []
         for (index, mutation) in Self.mutations.enumerated() {

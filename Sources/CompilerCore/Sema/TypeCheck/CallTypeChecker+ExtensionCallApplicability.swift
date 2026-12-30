@@ -3,7 +3,8 @@ extension CallTypeChecker {
         _ candidate: SymbolID,
         request: MemberCallInferenceRequest,
         argumentTypes: [TypeID],
-        receiverType: TypeID
+        receiverType: TypeID,
+        referenceLocals: LocalBindings? = nil
     ) -> Bool {
         guard let signature = request.sema.symbols.functionSignature(for: candidate) else { return false }
         if !request.explicitTypeArgs.isEmpty {
@@ -76,6 +77,17 @@ extension CallTypeChecker {
                     }
                 case .callableRef:
                     facts.shape = .callableRef
+                    if let referenceLocals, request.ctx.builderInference == nil,
+                       case .functionType = request.sema.types.kind(of: expected),
+                       !request.sema.types.typeContainsAnyTypeParam(expected),
+                       !typeContainsErrorType(expected, sema: request.sema),
+                       !callableReferenceAcceptsArgumentType(
+                           argument.expr, parameter: expected, ctx: request.ctx, locals: referenceLocals,
+                           requireConcreteFunctionTargetProof: true
+                       )
+                    {
+                        return false
+                    }
                 default:
                     facts.shape = .normal
                     if argumentTypes.indices.contains(index) {

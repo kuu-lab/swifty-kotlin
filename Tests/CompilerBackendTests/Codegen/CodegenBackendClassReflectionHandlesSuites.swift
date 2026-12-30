@@ -136,6 +136,7 @@ struct CodegenBackendKClassReflectionHandlesTests {
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runKClassReflectionHandlesPipeline(
                 inputPath: path,
                 moduleName: "KClassReflectionHandles",

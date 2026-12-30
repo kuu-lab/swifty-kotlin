@@ -8,6 +8,7 @@ extension CallTypeChecker {
         safeCall: Bool,
         receiverID: ExprID,
         args: [CallArgument],
+        explicitTypeArgs: [TypeID],
         ctx: TypeInferenceContext,
         expectedType: TypeID? = nil,
         // Only set by call sites reached when ordinary symbol lookup already
@@ -64,6 +65,25 @@ extension CallTypeChecker {
            let arg = args.first,
            ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
         {
+            if calleeName == knownNames.removeAll || calleeName == knownNames.retainAll,
+               let callRange = ctx.ast.arena.exprRange(id)
+            {
+                let hasExplicitTypeArgs = switch ctx.ast.arena.expr(id) {
+                case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                    !typeArgs.isEmpty
+                default: false
+                }
+                if !hasExplicitTypeArgs {
+                    let request = MemberCallInferenceRequest(
+                        id: id, receiverID: receiverID, calleeName: calleeName,
+                        args: args, range: callRange, ctx: ctx, expectedType: expectedType,
+                        explicitTypeArgs: [], safeCall: safeCall
+                    )
+                    if hasOrdinaryMutableListPredicateExtension(request, receiverType: receiverType, locals: locals) {
+                        return nil
+                    }
+                }
+            }
             func hasCallbackSlot(_ candidate: SymbolID) -> Bool {
                 guard let signature = sema.symbols.functionSignature(for: candidate),
                       signature.parameterTypes.count == 1,
@@ -302,7 +322,14 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredReductionValue(id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        // Once a Sequence callback has entered ordinary overload resolution
+        // (for example because of a visible same-name user extension), it
+        // needs the declaration's S/T context before this late recovery can
+        // synthesize an erased accumulator.
+        if requiresDeclaredReductionValue(
+            id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx,
+            allowsImplicitSequenceCallback: true
+        ) {
             return nil
         }
         // List.reduce must keep normal overload applicability and the distinct
@@ -328,6 +355,7 @@ extension CallTypeChecker {
             }
         }
         if requiresDeclaredCollectionCallbackShape(
+            id,
             named: calleeName, args: args, receiverType: receiverType, ctx: ctx
         ) {
             return nil
@@ -466,20 +494,13 @@ extension CallTypeChecker {
             argumentCtx.callArgumentExprBeingInferred = addAllFirstArgumentExpr
             _ = driver.inferExpr(addAllFirstArgumentExpr, ctx: argumentCtx, locals: &locals)
         }
-        let addAllArgumentClassification = addAllFirstArgumentExpr.map {
-            receiverClassifier.classify(receiverID: $0)
-        }
-        let isAddAllArrayArgument = addAllArgumentClassification?.isArrayReceiver ?? false
-        let addAllFirstArgumentType = addAllFirstArgumentExpr.flatMap { sema.bindings.exprTypes[$0] }
-        let isAddAllSequenceArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            receiverClassifier.isSequenceLikeType(firstArgType)
-        } else {
-            false
-        }
-        let isAddAllIterableArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            addAllArgumentClassification?.isIterableReceiver == true
-                && !receiverClassifier.isCollectionLikeType(firstArgType)
-                && !receiverClassifier.isSequenceLikeType(firstArgType)
+        // Use the argument's static type, not a synthetic Sequence expression marker.
+        let isBridgeableAddAllArgument: Bool = if let argument = addAllFirstArgumentExpr,
+                                                  let firstArgType = sema.bindings.exprTypes[argument] {
+            receiverClassifier.isArrayLikeType(firstArgType)
+                || receiverClassifier.isSequenceLikeType(firstArgType)
+                || (receiverClassifier.isIterableLikeType(firstArgType)
+                    && !receiverClassifier.isCollectionLikeType(firstArgType))
         } else {
             false
         }
@@ -504,9 +525,7 @@ extension CallTypeChecker {
             isMutableListReceiver: isMutableListReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableMapReceiver: isMutableMapReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         ) && isValidCollectionFallbackArity(
             calleeName,
@@ -519,9 +538,7 @@ extension CallTypeChecker {
             isMutableMapReceiver: isMutableMapReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         )
         guard isSupportedLegacyCollectionFallback else {
@@ -531,6 +548,7 @@ extension CallTypeChecker {
         if hasApplicableScopedCollectionExtension(
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
+            resolvedExplicitTypeArgs: explicitTypeArgs,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
                 || calleeName == knownNames.windowed
                 || calleeName == knownNames.addAll,
@@ -544,6 +562,16 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
+
+        if calleeName == knownNames.toCollection,
+           retainedToCollectionDestinationType(
+               callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
+               preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
+               ctx: ctx, locals: &locals
+           ) == nil
+        {
+            return nil
+        }
 
         if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
            !isSuperReceiver,
@@ -586,9 +614,16 @@ extension CallTypeChecker {
         // the runtime bridge and crash on vtable dispatch.
         if calleeName == knownNames.shuffled,
            !collectionFallbackShuffledArgumentIsAdmissible(
-               args: args,
+               callID: id, args: args,
                ctx: ctx,
                locals: &locals
+           ) {
+            return nil
+        }
+
+        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
+               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
            ) {
             return nil
         }
@@ -607,16 +642,43 @@ extension CallTypeChecker {
         ),
             args.indices.contains(expectation.argumentIndex)
         {
+            // The remaining Sequence catalog predicate rows already state
+            // their expected receiver-element -> Boolean contract. Use the
+            // ordinary argument mapper for its single declared predicate slot
+            // and the ordinary function witness for typed values.
+            let isCatalogPredicate = isSequenceReceiver && args.count == 1
+                && stdlibSurfaceSpecForCollectionFallback(
+                    memberName: calleeName, argCount: args.count, ownerKinds: [.sequence], interner: interner
+                )?.lambdaExpectation == .receiverElement(argumentIndex: 0, returnStrategy: .boolean)
+            if isCatalogPredicate, let argument = args.first, argument.label != nil || argument.isSpread {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case .success = OverloadResolver.mapArgumentShape(
+                          names: [interner.intern("predicate")], hasDefaults: [false], isVararg: [false],
+                          isCallableParameter: { _ in true },
+                          callArgs: [CallArg.source(
+                              argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                              callRange: callRange, ast: ctx.ast
+                          )], isCallableArgument: { _ in false }
+                      )
+                else { return nil }
+            }
             let lambdaArgExpr = args[expectation.argumentIndex].expr
+            let isContextual = ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef == true
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            _ = driver.inferExpr(
+            let inferredCallback = driver.inferExpr(
                 lambdaArgExpr,
                 ctx: ctx,
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            if isCatalogPredicate, !isContextual,
+               inferredCallback != sema.types.nothingType, inferredCallback != sema.types.errorType,
+               sema.types.functionTypeWitness(from: inferredCallback, compatibleWith: expectation.expectedType) == nil
+            {
+                return nil
+            }
         }
         if (memberName == "add" || memberName == "remove"), args.count == 1 {
             let argumentType = driver.inferExpr(
@@ -640,9 +702,6 @@ extension CallTypeChecker {
 
         if isCollectionReturningMember(
             calleeName,
-            isMapReceiver: isMapReceiver,
-            isListReceiver: isListReceiver,
-            isSetReceiver: isSetReceiver,
             interner: interner
         ) {
             sema.bindings.markCollectionExpr(id)
@@ -657,13 +716,13 @@ extension CallTypeChecker {
             interner: interner
         ) {
             let declaredBulkMapping: [Int: Int]?
-            // The value-collection mutation overloads share the declared
+            // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
             // existing contextual resolution path.
             let isValueRemoval = (calleeName == knownNames.removeAll || calleeName == knownNames.retainAll)
                 && args.count == 1
                 && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true
-            if calleeName == knownNames.addAll || isValueRemoval {
+            if calleeName == knownNames.addAll || calleeName == knownNames.containsAll || isValueRemoval {
                 guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
                       let range = ctx.ast.arena.exprRange(id),
                       let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
@@ -696,6 +755,13 @@ extension CallTypeChecker {
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(fallbackCallee))
+        } else if isListReceiver,
+                  calleeName == knownNames.indexOf || calleeName == knownNames.lastIndexOf
+        {
+            // List search has ordinary member/extension declarations, not
+            // an unbound bootstrap ABI. Iterable and Sequence still have
+            // their distinct compatibility helpers.
+            return nil
         }
 
         var resultType = collectionFallbackResultType(
@@ -715,11 +781,10 @@ extension CallTypeChecker {
             args: args,
             ctx: ctx,
             sema: sema,
-            expectedType: expectedType,
             interner: interner
         )
         if isSequenceReceiver,
-           isCollectionReturningMember(calleeName, isMapReceiver: false, isListReceiver: false, isSetReceiver: false, interner: interner),
+           isCollectionReturningMember(calleeName, interner: interner),
            resultType == sema.types.anyType
         {
             resultType = makeSyntheticSequenceType(
@@ -1007,6 +1072,7 @@ extension CallTypeChecker {
         safeCall: Bool,
         ctx: TypeInferenceContext,
         locals: LocalBindings,
+        resolvedExplicitTypeArgs: [TypeID] = [],
         requiresUpperBoundReceiver: Bool = false,
         includesBundledDeclarations: Bool = false,
         allowsTypedFunctionArguments: Bool = false,
@@ -1016,7 +1082,20 @@ extension CallTypeChecker {
         switch ctx.ast.arena.expr(callID) {
         case let .memberCall(receiver, _, typeArgs, _, site),
              let .safeMemberCall(receiver, _, typeArgs, _, site):
-            guard typeArgs.isEmpty, !ctx.ast.arena.isInfixCall(callID) else { return false }
+            guard !ctx.ast.arena.isInfixCall(callID) else { return false }
+            if !typeArgs.isEmpty {
+                // The request has already resolved these explicit arguments.
+                // A receiver-only call needs no contextual argument inference;
+                // the ordinary probe can validate its exact generic list.
+                guard args.isEmpty, ctx.builderInference == nil,
+                      resolvedExplicitTypeArgs.count == typeArgs.count,
+                      resolvedExplicitTypeArgs.allSatisfy({
+                          $0 != TypeID.invalid && !typeContainsErrorType($0, sema: ctx.sema)
+                      })
+                else { return false }
+            } else if !resolvedExplicitTypeArgs.isEmpty {
+                return false
+            }
             if case .superRef = ctx.ast.arena.expr(receiver) { return false }
             range = site
         default:
@@ -1105,7 +1184,10 @@ extension CallTypeChecker {
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
-        let call = CallExpr(range: range, calleeName: name, args: inputs, explicitTypeArgs: [])
+        let call = CallExpr(
+            range: range, calleeName: name, args: inputs,
+            explicitTypeArgs: resolvedExplicitTypeArgs
+        )
         let probeReceiverBounds = safeCall && prefersDeclaredReceiverOnlyCall
             ? nonNullReceiverBoundsForCall(receiverType, sema: sema)
             : receiverType

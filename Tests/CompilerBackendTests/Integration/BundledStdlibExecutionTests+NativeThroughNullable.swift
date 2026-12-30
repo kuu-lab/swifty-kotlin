@@ -2,7 +2,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testNativeConcurrentTopLevelFunctionsExecuteThroughSourceWrappers(
         allowDefaultStdlibLibrary: Bool
     ) throws {

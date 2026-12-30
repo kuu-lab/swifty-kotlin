@@ -193,7 +193,6 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     private let source: Source
     private let transformSteps: [SequenceStepKind]
     private let state = SequenceTraversalState()
-    private var seededPending = true
     private var current: Int?
     private var bufferedElements: [Int] = []
     private var bufferedIndex = 0
@@ -204,15 +203,7 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     init(seq: RuntimeSequenceBox, source: Source) {
         self.seq = seq
         self.source = source
-        transformSteps = seq.steps.filter {
-            switch $0 {
-            case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource,
-                 .delegatedSource, .concatSource, .minusSource:
-                false
-            default:
-                true
-            }
-        }
+        transformSteps = seq.steps.filter { !$0.isSource }
     }
 
     func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
@@ -292,14 +283,9 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
             case .done: return nil
             }
         case let .seeded(seed, fnPtr, closureRaw):
-            if seededPending {
-                seededPending = false
+            guard let previous = current else {
                 current = seed
                 return seed
-            }
-            guard let previous = current else {
-                exhausted = true
-                return nil
             }
             let nextFn = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
             var thrown = 0
@@ -1357,15 +1343,7 @@ func runtimeTraverseSequenceWithState(
             yield: yield
         )
     }
-    let transformSteps = seq.steps.filter {
-        switch $0 {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource,
-             .delegatedSource, .concatSource, .minusSource:
-            false
-        default:
-            true
-        }
-    }
+    let transformSteps = seq.steps.filter { !$0.isSource }
     let emit: (Int) -> Void = { element in
         runtimeSequenceTransformElement(
             element,
@@ -1888,14 +1866,7 @@ func evaluateSequence(
         return []
     }
 
-    let hasTransformSteps = seq.steps.contains {
-        switch $0 {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
-            return false
-        default:
-            return true
-        }
-    }
+    let hasTransformSteps = seq.steps.contains { !$0.isPlainSource }
     // Preserve Kotlin sequence laziness even for source-backed sequences.
     // Without the traversal path, intermediate steps like onEachIndexed would
     // eagerly touch every source element before downstream take()/first()
@@ -2061,14 +2032,7 @@ private func evaluateSequenceValues(
         return runtimeSequenceSourceValuesOrThrow(from: raw, caller: #function, outThrown: outThrown) ?? []
     }
 
-    let hasTransformSteps = seq.steps.contains {
-        switch $0 {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
-            return false
-        default:
-            return true
-        }
-    }
+    let hasTransformSteps = seq.steps.contains { !$0.isPlainSource }
     if hasTransformSteps {
         return evaluateSequence(seq, outThrown: outThrown, markConsumption: false).map { RuntimeValue(raw: $0) }
     }

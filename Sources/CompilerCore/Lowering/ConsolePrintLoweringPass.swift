@@ -32,10 +32,13 @@ final class ConsolePrintLoweringPass: LoweringPass {
             var updated = function
             var newBody = KIRLoweringEmitContext()
             newBody.instructions.reserveCapacity(function.body.count)
-            var nextLabel = Self.maxLabelNumber(in: function.body) + 1
+            // Most functions never need a new print branch. Read the
+            // original function's label high-water mark only on first use.
+            var nextLabel: Int32?
             func allocateLabel() -> Int32 {
-                defer { nextLabel += 1 }
-                return nextLabel
+                let label = nextLabel ?? (Self.maxLabelNumber(in: function.body) + 1)
+                nextLabel = label + 1
+                return label
             }
 
             for (index, instruction) in function.body.enumerated() {

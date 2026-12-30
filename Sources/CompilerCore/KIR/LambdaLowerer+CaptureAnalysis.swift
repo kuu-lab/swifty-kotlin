@@ -229,9 +229,14 @@ extension LambdaLowerer {
         }
         for binding in [sema.bindings.callBindings[exprID], sema.bindings.extensionPropertyGetterCalls[exprID], sema.bindings.callableReferenceBinding(for: exprID)].compactMap({ $0 }) {
             guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee) else { continue }
-            let reifiedArgumentTypes = signature.reifiedTypeParameterIndices.sorted().compactMap { index in
+            var reifiedArgumentTypes = signature.reifiedTypeParameterIndices.sorted().compactMap { index in
                 binding.substitutedTypeArguments.indices.contains(index)
                     ? binding.substitutedTypeArguments[index] : nil
+            }
+            if let interner = sema.interner,
+               let pointerElement = instantiatedRuntimeCallResultTypeToken(target: binding.chosenCallee,
+                   binding: binding, sema: sema, interner: interner) {
+                reifiedArgumentTypes.append(pointerElement)
             }
             collectReifiedTypeParameterSymbols(
                 in: reifiedArgumentTypes,

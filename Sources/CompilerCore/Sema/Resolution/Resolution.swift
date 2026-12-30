@@ -2178,6 +2178,17 @@ extension OverloadResolver {
         )
     }
 
+    /// A fixed contravariant argument bound has the same write-only lift
+    /// as an inferred extension receiver, but no candidate type variables.
+    func captureProjectedArgumentForContravariantBound(
+        _ argument: TypeID, bound: TypeID, typeSystem: TypeSystem
+    ) -> TypeID {
+        captureInvariantExtensionReceiver(
+            argument, declaredReceiver: bound, typeVarBySymbol: [:],
+            typeSystem: typeSystem, allowConcreteContravariantTarget: true
+        )
+    }
+
     // Opening a projected receiver for an invariant extension gives its
     // argument an existential identity. Using only the readable upper bound
     // would let an invariant result such as Box<T> escape as Box<String>.
@@ -2185,7 +2196,8 @@ extension OverloadResolver {
         _ receiver: TypeID,
         declaredReceiver: TypeID,
         typeVarBySymbol: [SymbolID: TypeVarID],
-        typeSystem: TypeSystem
+        typeSystem: TypeSystem,
+        allowConcreteContravariantTarget: Bool = false
     ) -> TypeID {
         guard case let .classType(actual) = typeSystem.kind(of: receiver),
               case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
@@ -2222,8 +2234,10 @@ extension OverloadResolver {
                 guard declaredVariances.indices.contains(index),
                       case let .in(inner) = typeSystem.composedProjection(
                           declarationVariance: declaredVariances[index], useSite: declaredArgs[index]
-                      ),
-                      case let .typeParam(parameter) = typeSystem.kind(of: inner),
+                      )
+                else { return false }
+                if allowConcreteContravariantTarget { return true }
+                guard case let .typeParam(parameter) = typeSystem.kind(of: inner),
                       parameter.capture == nil
                 else { return false }
                 return typeVarBySymbol[parameter.symbol] != nil
@@ -3577,10 +3591,10 @@ extension OverloadResolver {
         return typesToCheck.contains { typeSystem.typeContainsAnyTypeParamIncludingCaptured($0) }
     }
 
-    private func isMoreSpecific(
+    func isMoreSpecific(
         _ lhs: [TypeID],
         than rhs: [TypeID],
-        call: CallExpr,
+        call: CallExpr? = nil,
         typeSystem: TypeSystem
     ) -> Bool {
         if lhs.count != rhs.count {
@@ -3595,12 +3609,12 @@ extension OverloadResolver {
                 // Int beats Byte/Short/Long, and Short beats Byte; UInt beats
                 // UByte/UShort/ULong, and UShort beats UByte. Both use the same
                 // ordering for literal or bottom-typed arguments once applicable.
-                let arg = call.args.indices.contains(index) ? call.args[index] : nil
+                let arg = call.flatMap { $0.args.indices.contains(index) ? $0.args[index] : nil }
                 let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
                 let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
                 // For one supplied argument and one parameter, no candidate-specific
                 // named/default/vararg remapping is needed to relate the operand.
-                let isUnmappedBottom: Bool = if lhs.count == 1, call.args.count == 1,
+                let isUnmappedBottom: Bool = if lhs.count == 1, call?.args.count == 1,
                                                 let arg, !arg.isSpread,
                                                 case .nothing = typeSystem.kind(of: arg.type) { true } else { false }
                 guard case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),

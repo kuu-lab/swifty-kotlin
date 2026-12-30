@@ -20,6 +20,10 @@ extension DataFlowSemaPhase {
             owner: pointer, pointedType: pointedType, symbols: symbols, types: types,
             interner: interner, sourceManager: sourceManager
         )
+        registerMissingCInteropInterpretPointerFallback(
+            cinteropPkg: cinteropPkg, pointer: pointer, pointedType: pointedType,
+            symbols: symbols, types: types, interner: interner, sourceManager: sourceManager
+        )
         let getFQName = cinteropPkg + [interner.intern("get")]
         let existing = symbols.lookupAll(fqName: getFQName)
         for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
@@ -203,6 +207,66 @@ extension DataFlowSemaPhase {
             typeParameterUpperBoundsList: [[pointedType], [pointedType]], classTypeParameterCount: 1,
             reifiedTypeParameterIndices: [1], externalLinkName: link,
             symbols: symbols, interner: interner
+        )
+    }
+
+    /// The existing compiler ABI requires the concrete pointee type token.
+    /// Preserve its historical non-null/rawPtr signature when the bundled
+    /// ordinary declaration (or an exact old stdlib declaration) is absent.
+    private func registerMissingCInteropInterpretPointerFallback(
+        cinteropPkg: [InternedString], pointer: SymbolID, pointedType: TypeID,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner, sourceManager: SourceManager
+    ) {
+        guard let nativePtr = symbols.lookupNominal(fqName: cinteropPkg + [interner.intern("NativePtr")])
+        else { return }
+        let nativePtrType = types.make(.classType(ClassType(classSymbol: nativePtr, args: [], nullability: .nonNull)))
+        let fqName = cinteropPkg + [interner.intern("interpretCPointer")]
+        let link = "kk_interpret_cpointer"
+        let rawName = interner.intern("rawPtr")
+        guard !symbols.lookupAll(fqName: fqName).contains(where: { id in
+            guard let declaration = symbols.symbol(id), declaration.kind == .function,
+                  declaration.visibility == .public,
+                  (symbols.isImportedStdlibSymbol(id) ||
+                      (!declaration.flags.contains(.importedLibrary) && declaration.declSite.map {
+                          sourceManager.hasBundledDeclarationAuthority(for: $0.start.file)
+                      } == true)),
+                  symbols.externalLinkName(for: id) == link,
+                  let sig = symbols.functionSignature(for: id),
+                  sig.receiverType == nil, sig.parameterTypes == [nativePtrType],
+                  sig.hasStableParameterNames, sig.valueParameterSymbols.count == 1,
+                  let raw = sig.valueParameterSymbols.first, symbols.symbol(raw)?.name == rawName,
+                  !sig.valueParameterHasDefaultValues.contains(true), !sig.valueParameterIsVararg.contains(true),
+                  sig.classTypeParameterCount == 0, sig.typeParameterSymbols.count == 1,
+                  sig.typeParameterUpperBoundsList == [[pointedType]], sig.reifiedTypeParameterIndices == [0],
+                  sig.contextReceiverTypes.isEmpty, sig.contextParameterTypes.isEmpty,
+                  !sig.isSuspend, !sig.canThrow,
+                  case let .classType(result) = types.kind(of: sig.returnType),
+                  result.classSymbol == pointer, result.nullability == .nonNull,
+                  result.args.count == 1, case let .invariant(element) = result.args[0],
+                  case let .typeParam(parameter) = types.kind(of: element),
+                  parameter.symbol == sig.typeParameterSymbols[0], parameter.nullability == .nonNull,
+                  parameter.capture == nil
+            else { return false }
+            return true
+        }) else { return }
+        let tName = interner.intern("T")
+        let originalBinder = fqName + [tName]
+        // A different ordinary overload may own its own T at the historical
+        // binder name. Never adopt or rewrite that declaration's parameter.
+        let binderFQName = symbols.lookupAll(fqName: originalBinder).isEmpty
+            ? originalBinder : fqName + [interner.intern("$compat"), tName]
+        let binder = symbols.define(kind: .typeParameter, name: tName, fqName: binderFQName,
+            declSite: nil, visibility: .private, flags: [.synthetic, .reifiedTypeParameter])
+        symbols.setTypeParameterUpperBounds([pointedType], for: binder)
+        let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(classSymbol: pointer,
+            args: [.invariant(element)], nullability: .nonNull)))
+        registerSyntheticNativeTopLevelFunction(
+            named: "interpretCPointer", packageFQName: cinteropPkg, receiverType: nil,
+            parameters: [(name: "rawPtr", type: nativePtrType)], returnType: result,
+            typeParameterSymbols: [binder], typeParameterUpperBoundsList: [[pointedType]],
+            reifiedTypeParameterIndices: [0], externalLinkName: link,
+            reuseOnlyMatchingSyntheticFallback: true, symbols: symbols, interner: interner
         )
     }
 
@@ -461,80 +525,6 @@ extension DataFlowSemaPhase {
             typeParameterUpperBoundsList: [[cVariableType]],
             reifiedTypeParameterIndices: [0],
             externalLinkName: "kk_cinterop_alignof",
-            symbols: symbols,
-            interner: interner
-        )
-        let interpretCPointerName = interner.intern("interpretCPointer")
-        let interpretCPointerFQName = cinteropPkg + [interpretCPointerName]
-        let interpretCPointerT: SymbolID = if let existing = symbols.lookup(fqName: interpretCPointerFQName + [interner.intern("T")]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: interner.intern("T"),
-                fqName: interpretCPointerFQName + [interner.intern("T")],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.setTypeParameterUpperBounds([cPointedType], for: interpretCPointerT)
-        let interpretCPointerTType = types.make(.typeParam(TypeParamType(
-            symbol: interpretCPointerT,
-            nullability: .nonNull
-        )))
-        let interpretCPointerReturnType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(interpretCPointerTType)],
-            nullability: .nonNull
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "interpretCPointer",
-            packageFQName: cinteropPkg,
-            receiverType: nil,
-            parameters: [(name: "rawPtr", type: nativePtrType)],
-            returnType: interpretCPointerReturnType,
-            typeParameterSymbols: [interpretCPointerT],
-            typeParameterUpperBoundsList: [[cPointedType]],
-            reifiedTypeParameterIndices: [0],
-            externalLinkName: "kk_interpret_cpointer",
-            symbols: symbols,
-            interner: interner
-        )
-        let longToCPointerName = interner.intern("toCPointer")
-        let longToCPointerFQName = cinteropPkg + [longToCPointerName]
-        let longToCPointerT: SymbolID = if let existing = symbols.lookup(fqName: longToCPointerFQName + [interner.intern("T")]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: interner.intern("T"),
-                fqName: longToCPointerFQName + [interner.intern("T")],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-        }
-        symbols.setTypeParameterUpperBounds([cPointedType], for: longToCPointerT)
-        let longToCPointerTType = types.make(.typeParam(TypeParamType(
-            symbol: longToCPointerT,
-            nullability: .nonNull
-        )))
-        let longToCPointerReturnType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(longToCPointerTType)],
-            nullability: .nullable
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "toCPointer",
-            packageFQName: cinteropPkg,
-            receiverType: types.longType,
-            parameters: [],
-            returnType: longToCPointerReturnType,
-            typeParameterSymbols: [longToCPointerT],
-            typeParameterUpperBoundsList: [[cPointedType]],
-            externalLinkName: "kk_long_to_cpointer",
-            flags: [.synthetic, .inlineFunction],
             symbols: symbols,
             interner: interner
         )

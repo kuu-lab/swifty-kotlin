@@ -1414,13 +1414,19 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "NominalInvokeBorrowedQueryScan", "kswiftk_lean_parser_nominal_invoke_select_tier",
         "kswiftk_lean_nominal_invoke_select_tier",
         "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
-        "kswiftk_lean_nominal_invoke_read_tier", False,
+        "kswiftk_lean_nominal_invoke_read_tier", "uint64",
     ),
     "ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run": (
         "AbstractActualMemberBorrowedQueryScan", "kswiftk_lean_parser_inherit_abstract_actual_member_flags",
         "kswiftk_lean_inherit_abstract_actual_member_flags",
         "ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query",
-        "kswiftk_lean_query_abstract_actual_member_flags", True,
+        "kswiftk_lean_query_abstract_actual_member_flags", "status",
+    ),
+    "ParserProofs.Runtime.LateinitIsInitializedFFI.compute": (
+        "LateinitBorrowedQueryScan", "kswiftk_lean_parser_lateinit_is_initialized",
+        "kswiftk_lean_lateinit_is_initialized_compute",
+        "ParserProofs.Runtime.LateinitIsInitializedFFI.readFact",
+        "kswiftk_lean_lateinit_is_initialized_query", "decision",
     ),
 }
 
@@ -1430,26 +1436,34 @@ def borrowed_query_scan(op):
     if (function not in BORROWED_QUERY_SCAN_EXPORTS
             or set(op) != {"abi", "function", "parameters", "result", "callback"}):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
-    name, entry, compute, callback, query, mutable = BORROWED_QUERY_SCAN_EXPORTS[function]
-    entry_parameters, result_type, query_parameters, query_result = (
-        (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize")
-        if mutable else (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8")
-    )
+    name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
+    entry_parameters, result_type, query_parameters, query_result = {
+        "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
+        "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
+        "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
+                     ["USize", "UInt8", "UInt64"], "IO UInt64"),
+    }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = f"kswiftk_{name}_context"
+    mutable = shape == "status"
+    query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
-    c_types = {"USize": "size_t", "UInt8": "uint8_t"}
-    swift_types = {"USize": "Int", "UInt8": "UInt8"}
-    query_c_result = "size_t" if mutable else "uint8_t"
-    query_swift_result = "UInt" if mutable else "UInt8"
-    c_result = "uint8_t" if mutable else "uint64_t"
-    swift_result = "UInt8" if mutable else "UInt64"
-    box = "lean_box_usize" if mutable else "lean_box"
-    failure = "0" if mutable else "UINT64_MAX"
+    c_types = {"USize": "size_t", "UInt8": "uint8_t", "UInt64": "uint64_t"}
+    swift_types = {"USize": "Int", "UInt8": "UInt8", "UInt64": "UInt64"}
+    query_c_result, query_swift_result, box = {
+        "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
+        "IO USize": ("size_t", "UInt", "lean_box_usize"),
+        "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
+    }[query_result]
+    c_result, swift_result, failure = {
+        "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "status": ("uint8_t", "UInt8", "0"),
+        "decision": ("int32_t", "Int32", "-1"),
+    }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     entry_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
@@ -1458,6 +1472,7 @@ def borrowed_query_scan(op):
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
     entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
     entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
+    c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
@@ -1465,31 +1480,38 @@ def borrowed_query_scan(op):
         f"    const {context} *callbacks = (const {context} *)context;",
         f"    return lean_io_result_mk_ok({box}(callbacks->query(callbacks->state, {query_arg_names})));",
         "}",
-        f"{c_result} {entry}({state_type}state, {query_decl}{entry_arg_decls}) {{",
+        f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ]
     compute_call = f"{compute}((size_t)&callbacks{entry_arg_names})"
-    if mutable:
+    if shape == "status":
         c.extend([f"    lean_object *result = {compute_call};", "    uint8_t succeeded = lean_io_result_is_ok(result);",
                   "    lean_dec(result);", "    return succeeded;"])
+    elif shape == "decision":
+        c.extend([f"    lean_object *result = {compute_call};",
+                  "    int32_t decision = lean_io_result_is_ok(result) ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1;",
+                  "    lean_dec_ref(result);", "    return decision;"])
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
     swift_query_args = "".join(f", {swift_types[ty]}" for ty, _ in query_args)
     swift_entry_types = "".join(f", {swift_types[ty]}" for ty, _ in entry_args)
     swift_entry_decls = "".join(f", _ {arg}: {swift_types[ty]}" for ty, arg in entry_args)
+    swift_entry_tail = f"{swift_entry_types}, Query" if query_last else f", Query{swift_entry_types}"
+    swift_call_decls = f"{swift_entry_decls}, _ query: Query" if query_last else f", _ query: Query{swift_entry_decls}"
+    swift_call_args = f"{entry_arg_names}, query" if query_last else f", query{entry_arg_names}"
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
-        f"    private typealias Entry = @convention(c) ({swift_state}, Query{swift_entry_types}) -> {swift_result}",
+        f"    private typealias Entry = @convention(c) ({swift_state}{swift_entry_tail}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        f"    func call(_ state: {swift_state}, _ query: Query{swift_entry_decls}) -> {swift_result} {{",
-        f"        entry(state, query{entry_arg_names})",
+        f"    func call(_ state: {swift_state}{swift_call_decls}) -> {swift_result} {{",
+        f"        entry(state{swift_call_args})",
         "    }",
         "}",
     ]

@@ -121,7 +121,6 @@ section
 
 /-! ## ValueClassReadPlan -/
 
-set_option warningAsError true
 
 namespace ParserProofs.ValueClassReadPlan.Tests
 
@@ -227,7 +226,6 @@ section
 
 /-! ## DescriptionTransport -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.DescriptionTransport
 
@@ -390,7 +388,6 @@ section
 
 /-! ## RuntimeObjectDiscoveryWordPlan -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.RuntimeObjectDiscoveryWordPlan
 

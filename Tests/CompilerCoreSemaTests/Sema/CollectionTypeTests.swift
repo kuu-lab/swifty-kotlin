@@ -306,9 +306,11 @@ struct CollectionBulkRangeArgumentConformanceTests {
     @Test
     func bootstrapBulkAddHonorsDeclaredParameterLabels() throws {
         _ = try semaContext(from: """
-        fun valid(c: MutableCollection<Int>, array: Array<Int>, list: List<Int>) {
+        fun valid(c: MutableCollection<Int>, array: Array<Int>, list: List<Int>, sequence: Sequence<Int>, iterable: Iterable<Int>) {
             val a: Boolean = c.addAll(elements = array)
             val b: Boolean = c.addAll(elements = list)
+            val d: Boolean = c.addAll(elements = sequence)
+            val e: Boolean = c.addAll(elements = iterable)
         }
         fun lexical(c: MutableCollection<Int>, array: Array<Int>) {
             fun MutableCollection<Int>.addAll(custom: Array<Int>): String = "own"
@@ -922,6 +924,9 @@ struct PairTripleNominalAnchorTests {
         let source = """
         fun passThroughPair(p: Pair<Int, String>): Pair<Int, String> = p
         fun passThroughCharset(c: kotlin.text.Charset): kotlin.text.Charset = c
+        fun defaultWriter(out: java.io.OutputStream): java.io.BufferedWriter = out.bufferedWriter()
+        fun explicitWriter(out: java.io.OutputStream, charset: kotlin.text.Charset): java.io.BufferedWriter =
+            out.bufferedWriter(charset = charset)
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
@@ -972,11 +977,64 @@ struct PairTripleNominalAnchorTests {
         let charsetSymbol = try #require(sema.symbols.lookup(fqName: [
             ctx.interner.intern("kotlin"), ctx.interner.intern("text"), ctx.interner.intern("Charset"),
         ]))
+        #expect(sema.symbols.lookupAll(fqName: ["kotlin", "text", "Charset"].map(ctx.interner.intern)) == [charsetSymbol])
+        // A typealias has an underlying type, not a class/property slot of
+        // its own. The discarded legacy bootstrap must not write one.
+        #expect(sema.symbols.propertyType(for: charsetSymbol) == nil)
         let charsetUnderlyingType = try #require(sema.symbols.typeAliasUnderlyingType(for: charsetSymbol))
         #expect(resolveClassTypeSymbol(charsetUnderlyingType, sema: sema)?.symbol.id == javaCharsetSymbol)
         let passThroughCharsetSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughCharset")]).first)
         let charsetReturnType = try #require(sema.symbols.functionSignature(for: passThroughCharsetSymbol)?.returnType)
         #expect(resolveClassTypeSymbol(charsetReturnType, sema: sema)?.symbol.id == javaCharsetSymbol)
+        let output = try #require(ctx.symbol("java.io.OutputStream"))
+        let outputType = sema.types.make(.classType(ClassType(classSymbol: output, args: [], nullability: .nonNull)))
+        let rows = sema.symbols.lookupAll(fqName: ["kotlin", "io", "bufferedWriter"].map(ctx.interner.intern)).filter {
+            sema.symbols.functionSignature(for: $0)?.receiverType == outputType
+        }
+        try #require(rows.count == 1)
+        let writer = rows[0]
+        let writerSignature = try #require(sema.symbols.functionSignature(for: writer))
+        #expect(writerSignature.parameterTypes == [charsetUnderlyingType])
+        #expect(writerSignature.valueParameterHasDefaultValues == [true])
+        #expect(sema.symbols.externalLinkName(for: writer) == nil)
+        #expect(!sema.symbols.isSyntheticStubSymbol(writer))
+        let origin = sema.symbols.symbol(writer)?.declSite.map { ctx.sourceManager.path(of: $0.start.file) }
+        #expect(origin == "__bundled_kotlin/io/CharsetStreams.kt")
+        let ast = try #require(ctx.ast)
+        for name in ["defaultWriter", "explicitWriter"] {
+            let expression = try #require(ast.sortedFiles.flatMap(\.topLevelDecls).compactMap { decl -> ExprID? in
+                guard case let .funDecl(function) = ast.arena.decl(decl),
+                      ctx.interner.resolve(function.name) == name, case let .expr(expr, _) = function.body else { return nil }
+                return expr
+            }.first)
+            #expect(sema.bindings.callBinding(for: expression)?.chosenCallee == writer)
+        }
+
+    }
+
+    @Test
+    func declarationFreeBufferedWriterRetainsItsLegacyCharsetShell() throws {
+        let ctx = try semaContext(from: """
+        fun legacyWriter(out: java.io.OutputStream, charset: kotlin.text.Charset): java.io.BufferedWriter =
+            out.bufferedWriter(charset)
+        """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let rows = sema.symbols.lookupAll(fqName: ["kotlin", "text", "Charset"].map(ctx.interner.intern))
+        try #require(rows.count == 1)
+        let charset = rows[0]
+        #expect(sema.symbols.symbol(charset)?.kind == .class)
+        #expect(sema.symbols.isSyntheticStubSymbol(charset))
+        let output = try #require(ctx.symbol("java.io.OutputStream"))
+        let outputType = sema.types.make(.classType(ClassType(classSymbol: output, args: [], nullability: .nonNull)))
+        let writer = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "io", "bufferedWriter"].map(ctx.interner.intern)).first {
+            sema.symbols.functionSignature(for: $0)?.receiverType == outputType
+        })
+        #expect(sema.symbols.externalLinkName(for: writer) == "__kk_output_stream_bufferedWriter")
+        #expect(sema.symbols.isSyntheticStubSymbol(writer))
+        let signature = try #require(sema.symbols.functionSignature(for: writer))
+        #expect(signature.parameterTypes == [sema.types.make(.classType(ClassType(classSymbol: charset, args: [], nullability: .nonNull)))])
+        #expect(signature.valueParameterHasDefaultValues == [true])
     }
 }
 
@@ -1241,5 +1299,101 @@ struct IterableFactoryNominalCollisionTests {
             }
             #expect(calls.count == 1)
         }
+    }
+}
+
+@Suite
+struct ListFactoryNominalBinderTests {
+    @Test(arguments: [false, true])
+    func factoryBinderDoesNotOwnTheListInterface(imported: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let name = interner.intern("List")
+        let path = pkg + [name]
+        let binderName = interner.intern("E")
+        let binderPath = path + [binderName]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.synthetic, .importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let factoryType = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let factorySignature = FunctionSignature(
+            parameterTypes: [factoryType], returnType: factoryType, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let iterable = phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg
+        )
+        let collection = phase.registerSyntheticCollectionStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, iterableInterfaceSymbol: iterable
+        )
+        let nominal = phase.registerSyntheticListStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, collectionInterfaceSymbol: collection
+        )
+        let binder = try #require(types.nominalTypeParameterSymbols(for: nominal).first)
+        #expect(symbols.symbol(nominal)?.kind == .interface)
+        #expect(nominal != factory && binder != factoryBinder)
+        #expect(types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(types.nominalOwner(ofTypeParameter: factoryBinder) != nominal)
+        #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+        #expect(symbols.functionSignature(for: factory) == factorySignature)
+        #expect(types.nominalTypeParameterVariances(for: nominal) == [.out])
+        #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+        let get = try #require(symbols.lookup(fqName: path + [interner.intern("get")]))
+        let signature = try #require(symbols.functionSignature(for: get))
+        #expect(symbols.parentSymbol(for: get) == nominal)
+        #expect(signature.typeParameterSymbols == [binder])
+        #expect(signature.classTypeParameterCount == 1)
+        #expect(signature.parameterTypes == [types.intType])
+        #expect(symbols.externalLinkName(for: get) == "__kk_list_get")
+    }
+
+    @Test
+    func ordinaryFactoryAndBareListKeepDistinctBinders() throws {
+        let ctx = try kirContext(from: [
+            """
+            package kotlin.collections
+            public fun <E> List(value: E): E = value
+            """,
+            """
+            import kotlin.collections.List
+            fun echo(): Int = List(17)
+            fun direct(values: List<Int>) { values.get(0) }
+            fun List<Int>.implicitGet(): Int = get(0)
+            fun collection(values: List<Int>): Collection<Int> = values
+            """
+        ], bundledStdlibFiles: [])
+        let sema = try #require(ctx.sema)
+        let path = ["kotlin", "collections", "List"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: path))
+        #expect(sema.symbols.symbol(nominal)?.kind == .interface)
+        let factory = try #require(sema.symbols.lookupAll(fqName: path).first {
+            sema.symbols.symbol($0)?.kind == .function && sema.symbols.symbol($0)?.declSite != nil
+        })
+        let binder = try #require(sema.types.nominalTypeParameterSymbols(for: nominal).first)
+        let factoryBinder = try #require(sema.symbols.functionSignature(for: factory)?.typeParameterSymbols.first)
+        #expect(binder != factoryBinder)
+        #expect(sema.types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [.out])
+        let get = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("get")]))
+        #expect(sema.symbols.parentSymbol(for: get) == nominal)
+        #expect(sema.symbols.functionSignature(for: get)?.typeParameterSymbols == [binder])
+        #expect(sema.symbols.externalLinkName(for: get) == "__kk_list_get")
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == factory })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == get })
     }
 }

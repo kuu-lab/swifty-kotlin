@@ -240,7 +240,7 @@ extension JVMFunctionBuilder {
                                            receiver: receiver, receiverValue: receiverValue, expectedResult: expectedResult, id: id)
         }
         let constructor = method?.isConstructor == true
-        let plan = method.flatMap { m in program.classes.values.first { $0.name == m.owner } }
+        let plan = constructor ? method.flatMap { m in program.classes.values.first { $0.name == m.owner } } : nil
         if constructor, plan?.isEnum == true { throw fail("JVM enum constructors can only initialize enum entries.", id) }
         let extensionCall = program.extensionSymbols.contains(symbol) || context.jvmImports?.isExtension(symbol) == true
         let valueCarrierCall = method?.isStatic == true
