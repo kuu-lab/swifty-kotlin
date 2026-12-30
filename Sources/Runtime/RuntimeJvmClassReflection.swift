@@ -84,11 +84,7 @@ public func __kk_class_get_enclosing_class(_ classRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    let typeToken = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: enclosingClassName))
-    return runtimeJavaClassHandle(
-        typeToken: typeToken,
-        nameHint: runtimeMakeStringRaw(enclosingClassName)
-    )
+    return runtimeJavaClassHandle(forQualifiedName: enclosingClassName)
 }
 
 @_cdecl("__kk_class_get_enclosing_constructor")
@@ -157,9 +153,5 @@ public func __kk_class_get_declaring_class(_ classRaw: Int) -> Int {
     guard let declaringClassName = runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.declaringClassName else {
         return runtimeNullSentinelInt
     }
-    let typeToken = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: declaringClassName))
-    return runtimeJavaClassHandle(
-        typeToken: typeToken,
-        nameHint: runtimeMakeStringRaw(declaringClassName)
-    )
+    return runtimeJavaClassHandle(forQualifiedName: declaringClassName)
 }
