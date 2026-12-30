@@ -442,6 +442,15 @@ extension CallTypeChecker {
         } else {
             nil
         }
+        // This remaining classification is a collection/array/sequence
+        // value route. Contextual callables have no such carrier; ordinary
+        // overload resolution owns their applicability (including a
+        // declared extension's incompatible input annotation or arity).
+        if let addAllFirstArgumentExpr,
+           ctx.ast.arena.expr(addAllFirstArgumentExpr)?.isLambdaOrCallableRef == true
+        {
+            return nil
+        }
         if let addAllFirstArgumentExpr,
            sema.bindings.exprTypes[addAllFirstArgumentExpr] == nil
         {
