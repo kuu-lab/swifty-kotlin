@@ -182,6 +182,32 @@ extension ExprTypeChecker {
                 implicitReceiverLookupEntries.insert((thisLocal.type, nil), at: 0)
             }
         }
+        typealias ExtensionPropertyMatch = (
+            index: Int,
+            type: TypeID,
+            symbol: SymbolID?,
+            receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])
+        )
+        var extensionPropertyMatchedEntries: [SymbolID: ExtensionPropertyMatch] = [:]
+        func matchExtensionProperty(
+            _ candidate: SymbolID, at index: Int
+        ) -> ExtensionPropertyMatch? {
+            let entry = implicitReceiverLookupEntries[index]
+            guard let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: candidate),
+                  driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                      callSiteReceiver: entry.type, declaredReceiver: declaredReceiver, sema: sema
+                  ),
+                  driver.callChecker.implicitReceiverEntryNullabilityCompatible(
+                      callSiteReceiver: entry.type, declaredReceiver: declaredReceiver, sema: sema
+                  ),
+                  let receiverSubstitution = extensionPropertyReceiverTypeSubstitution(
+                      for: candidate, declaredReceiver: declaredReceiver,
+                      receiverType: entry.type, ctx: ctx, blameRange: nameRange
+                  )
+            else { return nil }
+            return (index, entry.type, entry.symbol, receiverSubstitution)
+        }
+        var selectedNearerExtensionProperty = false
         if !implicitReceiverLookupEntries.isEmpty {
             var memberType: TypeID?
             var sawUnsafeReceiverMember = false
@@ -204,8 +230,60 @@ extension ExprTypeChecker {
                     }
                     break
                 }
+                // Within one implicit receiver tier, its nominal member wins.
+                // An applicable extension belongs to that same receiver tier,
+                // before nominal members of farther implicit receivers.
+                guard index < implicitReceiverLookupEntries.count - 1 else { continue }
+                var matched: [SymbolID: ExtensionPropertyMatch] = [:]
+                let extensionCandidates = ctx.valueScopeLookup(name) { candidate in
+                    guard !ctx.isCandidateBlockedByDslMarker(candidate),
+                          !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                          sema.symbols.extensionPropertyGetterAccessor(for: candidate) != nil,
+                          let symbol = ctx.cachedSymbol(candidate),
+                          ctx.visibilityChecker.isAccessible(
+                              symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                          ),
+                          let match = matchExtensionProperty(candidate, at: index)
+                    else { return false }
+                    matched[candidate] = match
+                    return true
+                }.matches
+                guard !extensionCandidates.isEmpty,
+                      let callRange = nameRange ?? ctx.ast.arena.exprRange(id)
+                else { continue }
+                let propertyForGetter = Dictionary(extensionCandidates.compactMap { property in
+                    sema.symbols.extensionPropertyGetterAccessor(for: property).map { ($0, property) }
+                }, uniquingKeysWith: { first, _ in first })
+                let getters = extensionCandidates.compactMap { sema.symbols.extensionPropertyGetterAccessor(for: $0) }
+                let ranked = driver.callChecker.rankExtensionPropertyGetterCandidates(
+                    getters, propertyForGetter: propertyForGetter, receiverType: receiver.type,
+                    calleeName: name, range: callRange, ctx: ctx
+                )
+                let resolved = ctx.resolver.resolveCall(
+                    candidates: ranked,
+                    call: CallExpr(
+                        range: callRange, calleeName: name, args: [],
+                        dispatchReceiverTypes: implicitReceiverLookupEntries.map(\.type)
+                    ),
+                    expectedType: nil,
+                    implicitReceiverType: driver.callChecker.resolvedBuilderInferenceType(receiver.type, ctx: ctx),
+                    ctx: sema
+                )
+                if let diagnostic = resolved.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003" {
+                    sema.diagnostics.emit(diagnostic)
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                guard resolved.diagnostic == nil,
+                      let chosen = resolved.chosenCallee,
+                      let selected = propertyForGetter[chosen],
+                      let candidate = ctx.cachedSymbol(selected), let match = matched[selected]
+                else { continue }
+                candidates = [candidate]
+                extensionPropertyMatchedEntries = [selected: match]
+                selectedNearerExtensionProperty = true
+                break
             }
-            if memberType == nil, sawUnsafeReceiverMember {
+            if memberType == nil, sawUnsafeReceiverMember, !selectedNearerExtensionProperty {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0026",
                     "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
@@ -241,41 +319,15 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        var extensionPropertyMatchedEntries: [SymbolID: (
-            index: Int,
-            type: TypeID,
-            symbol: SymbolID?,
-            receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])
-        )] = [:]
-        for candidate in candidates {
-            guard let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: candidate.id) else {
-                continue
-            }
-            for (index, entry) in implicitReceiverLookupEntries.enumerated() {
-                guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: entry.type,
-                    declaredReceiver: declaredReceiver,
-                    sema: sema
-                ),
-                driver.callChecker.implicitReceiverEntryNullabilityCompatible(
-                    callSiteReceiver: entry.type,
-                    declaredReceiver: declaredReceiver,
-                    sema: sema
-                ),
-                let receiverSubstitution = extensionPropertyReceiverTypeSubstitution(
-                    for: candidate.id,
-                    declaredReceiver: declaredReceiver,
-                    receiverType: entry.type,
-                    ctx: ctx,
-                    blameRange: nameRange
-                )
-                else {
-                    continue
+        if !selectedNearerExtensionProperty {
+            for candidate in candidates {
+                guard sema.symbols.extensionPropertyReceiverType(for: candidate.id) != nil else { continue }
+                for index in implicitReceiverLookupEntries.indices {
+                    if let match = matchExtensionProperty(candidate.id, at: index) {
+                        extensionPropertyMatchedEntries[candidate.id] = match
+                        break
+                    }
                 }
-                extensionPropertyMatchedEntries[candidate.id] = (
-                    index, entry.type, entry.symbol, receiverSubstitution
-                )
-                break
             }
         }
         let earliestExtensionMatchIndex = extensionPropertyMatchedEntries.values.map(\.index).min()
@@ -411,7 +463,8 @@ extension ExprTypeChecker {
         if let preferredCandidate {
             sema.bindings.bindIdentifier(id, symbol: preferredCandidate.id)
             if let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: preferredCandidate.id) {
-                if let receiverType = ctx.implicitReceiverType.map({
+                if !selectedNearerExtensionProperty,
+                   let receiverType = ctx.implicitReceiverType.map({
                     driver.callChecker.resolvedBuilderInferenceType($0, ctx: ctx)
                 }),
                    driver.callChecker.implicitReceiverEntryNullabilityCompatible(
