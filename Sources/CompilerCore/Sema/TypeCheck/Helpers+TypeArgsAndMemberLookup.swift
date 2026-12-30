@@ -525,6 +525,14 @@ extension TypeCheckHelpers {
             return filtered.isEmpty ? candidates : filtered
         }
 
+        // An authored compiler-owned primitive member keeps its real
+        // lexical/package owner for source linkage and debug metadata. The
+        // canonical primitive receiver is its authority for member lookup.
+        let primitiveReceiver = sema.types.makeNonNullable(receiverType)
+        let primitiveOwner: SymbolID? = if case .primitive = sema.types.kind(of: primitiveReceiver) {
+            nominalRoots.first
+        } else { nil }
+
         func appendCandidates(
             owner: SymbolID,
             ownerFQName: [InternedString],
@@ -533,7 +541,25 @@ extension TypeCheckHelpers {
             acceptsSymbol: (SemanticSymbol) -> Bool = { _ in true }
         ) {
             let memberFQName = ownerFQName + [calleeName]
-            for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
+            var members = sema.symbols.lookupAll(fqName: memberFQName)
+            var authoredPrimitiveMembers: Set<SymbolID> = []
+            if owner == primitiveOwner {
+                // The package FQName uses the existing exact symbol index,
+                // while the marked declaration's receiver identifies the
+                // actual primitive member. Never elevate unrelated extensions.
+                let sourceFQName = Array(ownerFQName.dropLast()) + [calleeName]
+                for candidate in sema.symbols.lookupAll(fqName: sourceFQName) {
+                    guard let symbol = sema.symbols.symbol(candidate),
+                          symbol.flags.contains(.compilerDefinedMember),
+                          sema.symbols.isSourceBackedSymbol(candidate),
+                          !sema.symbols.isSyntheticStubSymbol(candidate),
+                          sema.symbols.functionSignature(for: candidate)?.receiverType == primitiveReceiver
+                    else { continue }
+                    authoredPrimitiveMembers.insert(candidate)
+                    members.append(candidate)
+                }
+            }
+            for candidate in members {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function, acceptsSymbol(symbol),
                       let signature = sema.symbols.functionSignature(for: candidate),
@@ -555,7 +581,7 @@ extension TypeCheckHelpers {
                 let isUnattachedPackageExtension = includeUnattachedPackageExtensions
                     && sema.symbols.parentSymbol(for: candidate) == nil
                     && sema.symbols.symbol(owner)?.kind == .package
-                guard parentMatchesOwner || isUnattachedPackageExtension else {
+                guard parentMatchesOwner || isUnattachedPackageExtension || authoredPrimitiveMembers.contains(candidate) else {
                     continue
                 }
                 guard seenCandidates.insert(candidate).inserted else {
