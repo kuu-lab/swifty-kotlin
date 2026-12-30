@@ -266,9 +266,12 @@ struct SemaphoreSourceOwnershipTests {
                 #expect(signature.parameterTypes.isEmpty)
                 #expect(signature.returnType == sema.types.unitType)
                 #expect(signature.isSuspend == suspend)
-                if resource != nil, member == "release" {
+                if resource != nil {
                     let layout = try #require(sema.symbols.nominalLayout(for: semaphore))
-                    #expect(layout.vtableSlots[method] == RuntimeSynchronizationInterfaceSlots.Semaphore.release)
+                    let slot = suspend
+                        ? RuntimeSynchronizationInterfaceSlots.Semaphore.acquire
+                        : RuntimeSynchronizationInterfaceSlots.Semaphore.release
+                    #expect(layout.vtableSlots[method] == slot)
                 }
                 let declaredIn = sema.symbols.sourceFileID(for: method)
                 #expect((declaredIn.flatMap { manager.origin(of: $0) } == .bundledStdlib) == (resource != nil))
