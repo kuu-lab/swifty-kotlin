@@ -41,7 +41,6 @@ extension DataFlowSemaPhase {
                 )
             }
             let intOwner = kotlinPkg + [interner.intern("Int")]
-            coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
             if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
                 coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
             }
@@ -207,21 +206,6 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            let primitiveIdentities: [(name: String, type: TypeID)] = [
-                ("toByte", types.byteType),
-                ("toShort", types.shortType),
-                ("toLong", types.longType),
-                ("toFloat", types.floatType),
-                ("toDouble", types.doubleType),
-                ("toChar", types.charType),
-                ("toUByte", types.ubyteType),
-                ("toUShort", types.ushortType),
-                ("toUInt", types.uintType),
-                ("toULong", types.ulongType),
-            ]
-            for identity in primitiveIdentities {
-                coercions.fn(identity.name, "kk_primitive_identity", on: identity.type, ret: identity.type)
-            }
 
         }
 
