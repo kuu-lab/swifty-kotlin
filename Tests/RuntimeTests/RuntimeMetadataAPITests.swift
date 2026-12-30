@@ -12,6 +12,57 @@ struct RuntimeMetadataAPITests {
         }
     }
 
+    @Test func registryReregistrationPreservesOnlyExistingMetadataDefaults() throws {
+        let registry = RuntimeKClassMetadataRegistry()
+        func entry(_ name: String) -> RuntimeKClassMetadataEntry {
+            RuntimeKClassMetadataEntry(
+                qualifiedName: name, simpleName: name, supertypeDisplayNames: [],
+                isDataClass: false, isSealedClass: false, isValueClass: false,
+                isInterface: false, isObject: false, isEnumClass: false, isAbstract: false,
+                fieldCount: 0, memberCount: 0, constructorCount: 0,
+                isFinal: true, isOpen: false, visibility: "PUBLIC"
+            )
+        }
+        var previous = entry("old")
+        previous.annotations = [
+            RuntimeAnnotationRecord(annotationFQName: "legacy", arguments: ["discard"]),
+            RuntimeAnnotationRecord(annotationFQName: "factory", arguments: ["keep"], factory: 17),
+        ]
+        previous.typeParameters = [RuntimeKTypeParameterMetadata(identity: 42, name: "T", varianceOrdinal: 1)]
+        previous.typeParameterCount = 3
+        previous.enclosingClassName = "Outer"
+        previous.declaringClassName = "Declaring"
+        previous.enclosingMember = RuntimeKClassEnclosingMember(kind: .method, name: "f", signature: "()V")
+        registry.register(typeToken: 1, entry: previous)
+        registry.register(typeToken: 2, entry: entry("new"))
+        registry.register(typeToken: 1, entry: entry("new"))
+        let inherited = try #require(registry.lookup(typeToken: 1))
+        #expect(inherited.annotations.map(\.annotationFQName) == ["factory"])
+        #expect(inherited.annotations.map(\.arguments) == [["keep"]])
+        #expect(inherited.annotations.map(\.factory) == [17])
+        #expect(inherited.typeParameters == previous.typeParameters && inherited.typeParameterCount == 3)
+        #expect(inherited.enclosingClassName == "Outer" && inherited.declaringClassName == "Declaring")
+        #expect(inherited.enclosingMember == previous.enclosingMember)
+        #expect(registry.lookup(qualifiedName: "old") == nil)
+        #expect(registry.lookup(qualifiedName: "new")?.annotations.isEmpty == true) // token 2 wins
+
+        var explicit = entry("last")
+        explicit.annotations = [RuntimeAnnotationRecord(annotationFQName: "explicit", arguments: [])]
+        explicit.typeParameters = [RuntimeKTypeParameterMetadata(identity: 7, name: "R", varianceOrdinal: 0)]
+        explicit.typeParameterCount = 1
+        explicit.enclosingClassName = "NewOuter"
+        explicit.declaringClassName = "NewDeclaring"
+        explicit.enclosingMember = RuntimeKClassEnclosingMember(kind: .constructor, name: "<init>", signature: "()V")
+        registry.register(typeToken: 1, entry: explicit)
+        let actual = try #require(registry.lookup(typeToken: 1))
+        #expect(actual.annotations.map(\.annotationFQName) == ["explicit"])
+        #expect(actual.typeParameters == explicit.typeParameters && actual.typeParameterCount == 1)
+        #expect(actual.enclosingClassName == explicit.enclosingClassName && actual.declaringClassName == explicit.declaringClassName)
+        #expect(actual.enclosingMember == explicit.enclosingMember)
+        #expect(registry.lookup(qualifiedName: "new")?.annotations.isEmpty == true)
+        #expect(registry.lookup(qualifiedName: "last")?.annotations.map(\.annotationFQName) == ["explicit"])
+    }
+
     @Test func metadataSerializationRoundTrip() throws {
         let metadata = KotlinMetadata(
             functions: [

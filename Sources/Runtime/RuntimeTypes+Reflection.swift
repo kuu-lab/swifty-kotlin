@@ -85,24 +85,19 @@ final class RuntimeKClassMetadataRegistry: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         var registered = entry
+        let previous = entries[typeToken]
         if registered.annotations.isEmpty {
-            registered.annotations = entries[typeToken]?.annotations.filter { $0.factory != 0 } ?? []
+            registered.annotations = previous?.annotations.filter { $0.factory != 0 } ?? []
         }
         if registered.typeParameters.isEmpty,
-           let previous = entries[typeToken], !previous.typeParameters.isEmpty {
+           let previous, !previous.typeParameters.isEmpty {
             registered.typeParameters = previous.typeParameters
             registered.typeParameterCount = previous.typeParameterCount
         }
-        if registered.enclosingClassName == nil, let previous = entries[typeToken] {
-            registered.enclosingClassName = previous.enclosingClassName
-        }
-        if registered.declaringClassName == nil, let previous = entries[typeToken] {
-            registered.declaringClassName = previous.declaringClassName
-        }
-        if registered.enclosingMember == nil, let previous = entries[typeToken] {
-            registered.enclosingMember = previous.enclosingMember
-        }
-        let previousQualifiedName = entries[typeToken]?.qualifiedName
+        registered.enclosingClassName = registered.enclosingClassName ?? previous?.enclosingClassName
+        registered.declaringClassName = registered.declaringClassName ?? previous?.declaringClassName
+        registered.enclosingMember = registered.enclosingMember ?? previous?.enclosingMember
+        let previousQualifiedName = previous?.qualifiedName
         entries[typeToken] = registered
         if let previousQualifiedName,
            previousQualifiedName != registered.qualifiedName,
@@ -505,17 +500,12 @@ enum RuntimeKParameterFlags {
     static let isVararg: Int = 1 << 1
 }
 
-enum RuntimeKParameterCallableOwnerDiscriminator {
-    static let property = 0
-}
-
 final class RuntimeKParameterBox {
     var typeToken: Int?
     var reflectedTypeRaw: Int = 0
     var arrayComponentType: Int?
     var callableOwner = 0
     var callableRaw = 0
-    var callableOwnerDiscriminator = RuntimeKParameterCallableOwnerDiscriminator.property
     var boundArguments: [Int] = []
     var annotations: [RuntimeAnnotationRecord] = []
     let index: Int
