@@ -1941,14 +1941,34 @@ final class JVMClasspathIndex {
             method.kotlinSuspendFunction == nil && !method.isConstructor && !method.isStatic && !method.isVarargs && method.name == name
                 && method.parameters.count == 1 && kotlinType(method.parameters[0]) == type
         }
+        // Keep small owners and the first query on the direct path. Once a
+        // larger owner repeats a setter search, bucket its existing method
+        // indices by name in their original order without copying carriers.
+        // The caller's exact setter predicate still decides eligibility.
+        var searchedOwnSetter = false
+        var ownMethodsByName: [String: [Int]]?
+        func firstOwnSetter(_ name: String, matching predicate: (JVMForeignMethod) -> Bool) -> JVMForeignMethod? {
+            guard own.count >= 10 else { return own.first(where: predicate) }
+            if ownMethodsByName == nil {
+                guard searchedOwnSetter else {
+                    searchedOwnSetter = true
+                    return own.first(where: predicate)
+                }
+                ownMethodsByName = Dictionary(grouping: own.indices) { own[$0].name }
+            }
+            for index in ownMethodsByName?[name] ?? [] where predicate(own[index]) {
+                return own[index]
+            }
+            return nil
+        }
         var pairedGetters: Set<String> = []
         for getter in own where !getter.isConstructor && !getter.isStatic
             && getter.parameters.isEmpty {
             guard let setterName = propertyShape(getter)?.setterName else { continue }
             let getterType = kotlinType(getter.result)
-            if own.contains(where: {
+            if firstOwnSetter(setterName, matching: {
                 matchesSetter($0, name: setterName, type: getterType)
-            }) {
+            }) != nil {
                 pairedGetters.insert(memberKey(getter))
             }
         }
@@ -2208,10 +2228,10 @@ final class JVMClasspathIndex {
             // Matching getter and setter signatures constitute a single
             // generic property. Keep the erased view if the setter differs.
             let hasGenericSetter = shape.setterName.map { name in
-                own.contains { method in
+                firstOwnSetter(name, matching: { method in
                     matchesSetter(method, name: name, type: erasedType)
                         && javaGenericTypes(method)?.parameters.first == genericType
-                }
+                }) != nil
             } == true
             let canUseGenericType = !overridesParent(getter, in: info)
                 && (hasGenericSetter || !pairedGetters.contains(memberKey(getter))
@@ -2254,7 +2274,7 @@ final class JVMClasspathIndex {
                 // property: accesses bind to the classfile accessors while the
                 // abstract setter remains a function requirement.
                 let setter = shape.setterName.flatMap { setterName in
-                    own.first(where: { matchesSetter($0, name: setterName, type: propertyType) })
+                    firstOwnSetter(setterName, matching: { matchesSetter($0, name: setterName, type: propertyType) })
                 }
                 let kind = setter != nil ? "var" : "val"
                 let hasConcreteAccessors = !getter.isAbstract && (setter == nil || setter?.isAbstract == false)
