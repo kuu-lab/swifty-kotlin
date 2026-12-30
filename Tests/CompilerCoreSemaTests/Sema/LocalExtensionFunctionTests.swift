@@ -72,7 +72,7 @@ struct LocalExtensionFunctionTests {
                 }
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)], includeStdlib: false)
 
         let missingTypeDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0033")
         #expect(missingTypeDiagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
@@ -84,7 +84,7 @@ struct LocalExtensionFunctionTests {
         fun probe(): (Int) -> Int {
             return fun(value) { return value + 1 }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -147,7 +147,7 @@ struct LocalExtensionFunctionTests {
             fun read(): Long = size
             return read()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -170,7 +170,7 @@ struct LocalExtensionFunctionTests {
             fun Int.twice(): Int = this * 2
             return 3.twice()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -274,7 +274,7 @@ struct LocalExtensionFunctionTests {
             fun Int.add(extra: Int): Int = base + this + extra
             return 3.add(4)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -296,7 +296,7 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func ordinaryLocalFunctionStillRejectsThisOutsideReceiverScope() throws {
-        let ctx = try semaContext(from: "fun probe() { fun invalid(): Int = this }", expecting: [.anySeverity("KSWIFTK-SEMA-0051", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: "fun probe() { fun invalid(): Int = this }", expecting: [.anySeverity("KSWIFTK-SEMA-0051", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
 
@@ -321,7 +321,7 @@ struct LocalExtensionFunctionTests {
             fun Choice.select(): Int = 99
             return Choice().select()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -345,7 +345,7 @@ struct LocalExtensionFunctionTests {
             fun Choice.select(n: Int): Int = n + 1
             return Choice().select(2)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -435,7 +435,7 @@ struct LocalExtensionFunctionTests {
             fun OuterDelegate.read(): Int = 4
             val reference = OuterDelegate().read
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0309" })
     }
 

@@ -10,7 +10,7 @@ enum AndroidPackaging {
         hasMain: Bool,
         module: (String, Data)?,
         classes: [(String, Data)],
-        inputs: AndroidBuildInputs?,
+        inputs: (any AndroidPreparedInputs)?,
         phaseTimer: PhaseTimer?
     ) throws {
         let work = try AndroidBuildTool.makeWorkDirectory()
@@ -47,8 +47,8 @@ enum AndroidPackaging {
         hasMain: Bool,
         module: (String, Data)?,
         classes: [(String, Data)],
-        linkedResources: AndroidResourceLink?,
-        inputs: AndroidBuildInputs?,
+        linkedResources: (any AndroidPreparedResources)?,
+        inputs: (any AndroidPreparedInputs)?,
         phaseTimer: PhaseTimer?
     ) throws {
         let toolchain = try linkedResources?.toolchain ?? resolveToolchain(options: options)
@@ -105,7 +105,7 @@ enum AndroidPackaging {
             )
         }
         let nativeLibraries = try stageNativeLibraries(
-            from: inputs?.libraries?.libraries.compactMap(\.nativeLibraries) ?? [], into: staging
+            from: inputs?.nativeLibraryDirectories ?? [], into: staging
         )
         if !nativeLibraries.isEmpty {
             try AndroidBuildTool.run(

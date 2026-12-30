@@ -77,7 +77,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
-                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive
+                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive,
+                isWasmTarget: context.isWasmTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Exception") { phase, symbols, types, interner, context in
