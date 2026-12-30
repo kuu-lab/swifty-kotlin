@@ -879,14 +879,8 @@ extension LeanParser {
         case error = 2
     }
 
-    private typealias ReadTypeNode = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadTypeChild = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt64
-    private typealias ScanNestedCallType = @convention(c) (
-        UnsafeRawPointer, UInt32, UInt8, UInt64, ReadTypeNode, ReadTypeChild
-    ) -> UInt8
-
-    private static let nestedCallTypeContainmentEntry = featureSymbol(
-        "kswiftk_lean_parser_nested_call_type_contains", as: ScanNestedCallType.self
+    private static let nestedCallTypeContainmentEntry = NestedCallTypeContainsBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func nestedCallTypeContains(_ target: NestedCallTypeTag, in root: TypeID, types: TypeSystem, depth: Int) -> Bool {
@@ -894,7 +888,7 @@ extension LeanParser {
             preconditionFailure("Lean nested-call type containment is unavailable")
         }
         let result = withUnsafePointer(to: types) { context in
-            scan(
+            scan.call(
                 context, UInt32(bitPattern: root.rawValue), target.rawValue, UInt64(bitPattern: Int64(depth)),
                 { context, rawType in
                     let types = context.assumingMemoryBound(to: TypeSystem.self).pointee

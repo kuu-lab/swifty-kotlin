@@ -1641,7 +1641,7 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback", "kswiftk_lean_component_extension_load_fallback", [], "IO USize"),
             ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord", "kswiftk_lean_component_extension_read", ["USize"], "IO UInt64"),
         ],
-        ["state", "arg0", "query0", "query1"], "UnsafeMutableRawPointer",
+        ["state", "arg0", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.KlibExternalConstructorFFI.select": (
         "KlibConstructorBorrowedMultiQueryScan", "kswiftk_lean_parser_klib_external_constructor_select",
@@ -1650,7 +1650,7 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.KlibExternalConstructorFFI.readArity", "kswiftk_lean_klib_external_constructor_read_arity", ["UInt64"], "UInt64"),
             ("ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility", "kswiftk_lean_klib_external_constructor_read_compatibility", ["UInt64", "UInt64"], "UInt8"),
         ],
-        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeRawPointer",
+        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeRawPointer", "void *",
     ),
     "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift": (
         "FunctionCallableShapeBorrowedMultiQueryScan", "kswiftk_lean_parser_function_callable_shape_accepts",
@@ -1659,7 +1659,7 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches", "kswiftk_lean_function_callable_shape_dispatch_matches", [], "IO Bool"),
             ("ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument", "kswiftk_lean_function_callable_shape_probe_argument", ["UInt64", "Bool"], "IO Bool"),
         ],
-        ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer",
+        ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer", "const void *",
     ),
     "ParserProofs.Runtime.RuntimeArrayComponentFFI.compute": (
         "RuntimeArrayComponentBorrowedMultiQueryScan", "kswiftk_lean_parser_array_component_plan",
@@ -1668,7 +1668,7 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.RuntimeArrayComponentFFI.query", "kswiftk_lean_array_component_query", ["UInt8", "UInt32"], "IO UInt64"),
             ("ParserProofs.Runtime.RuntimeArrayComponentFFI.emit", "kswiftk_lean_array_component_emit", ["Bool", "UInt32"], "IO Unit"),
         ],
-        ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer",
+        ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute": (
         "ObjectLiteralOuterReceiversBorrowedMultiQueryScan", "kswiftk_lean_parser_object_literal_outer_receivers",
@@ -1677,7 +1677,16 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read", "kswiftk_lean_object_outer_read", ["UInt8", "UInt32"], "IO UInt64"),
             ("ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit", "kswiftk_lean_object_outer_emit", ["UInt8", "UInt32"], "IO Unit"),
         ],
-        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeMutableRawPointer",
+        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
+    "ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute": (
+        "NestedCallTypeContainsBorrowedMultiQueryScan", "kswiftk_lean_parser_nested_call_type_contains",
+        "kswiftk_lean_nested_call_type_contains_compute", ["UInt32", "UInt8", "UInt64"], "UInt8",
+        [
+            ("ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord", "kswiftk_lean_nested_call_type_read_node", ["UInt32"], "UInt64"),
+            ("ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord", "kswiftk_lean_nested_call_type_read_child", ["UInt32", "USize"], "UInt64"),
+        ],
+        ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeRawPointer", "const void *",
     ),
 }
 
@@ -1700,7 +1709,7 @@ def borrowed_multi_query_scan(op):
         keys.add("transform")
     if function not in MULTI_QUERY_EXPORTS or set(op) != keys:
         raise ValueError(f"unsupported borrowedMultiQueryScan signature: {function}")
-    name, entry, compute, inputs, result, callbacks, order, swift_state = MULTI_QUERY_EXPORTS[function]
+    name, entry, compute, inputs, result, callbacks, order, swift_state, state_type = MULTI_QUERY_EXPORTS[function]
     expected = [{"function": callback, "parameters": ["USize"] + params, "result": output}
                 for callback, _, params, output in callbacks]
     if op["parameters"] != ["USize"] + inputs or op["result"] != result or op["callbacks"] != expected:
@@ -1711,7 +1720,6 @@ def borrowed_multi_query_scan(op):
                                "parameters": ["UInt8", "UInt64", "UInt64"], "result": "Bool"}:
             raise ValueError(f"unsupported borrowedMultiQueryScan transform: {function}")
     context = f"kswiftk_{name}_context"
-    state_type = "const void *" if transform else "void *"
     c_decls = {"state": f"{state_type}state"}
     swift_decls = {"state": f"_ state: {swift_state}"}
     swift_types = {"state": swift_state}
@@ -1746,8 +1754,12 @@ def borrowed_multi_query_scan(op):
         swift_decls[field] = f"_ {field}: {alias}"
         swift_types[field] = alias
     compute_call = f"{compute}((size_t)&callbacks, {', '.join(args)})"
-    c_result, swift_result, failure = ("int32_t", "Int32", "0") if result == "IO Unit" \
-        else ("uint64_t", "UInt64", "UINT64_MAX")
+    c_result, swift_result, failure = {
+        "IO Unit": ("int32_t", "Int32", "0"),
+        "UInt8": ("uint8_t", "UInt8", "UINT8_MAX"),
+        "UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "IO UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
+    }[result]
     if result == "IO Unit":
         completion = [f"    lean_object *result = {compute_call};",
                       "    bool ok = lean_io_result_is_ok(result);",
