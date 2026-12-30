@@ -941,6 +941,21 @@ private fun caseImplicitAndNullableUnsignedNarrowing() {
         "${narrowNullableUnsigned(null)}")
 }
 
+private class ThrowingJoinerText(val failure: IllegalStateException) : CharSequence {
+    var renders = 0
+    var accesses = 0
+    override val length: Int get() { accesses++; return 1 }
+    override fun get(index: Int): Char { accesses++; return 'x' }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence { accesses++; return this }
+    override fun toString(): String {
+        renders++
+        throw failure
+    }
+}
+
+private fun renderJoinerText(value: CharSequence): String = value.toString()
+private fun renderNullableJoinerText(value: CharSequence?): String? = value?.toString()
+
 private fun caseKuu4450StringJoinerMerge() {
     // ticket repro: different delimiters -> other's content joins with ITS delimiter
     val sj = StringJoiner(", ")
@@ -984,6 +999,20 @@ private fun caseKuu4450StringJoinerMerge() {
     c1.merge(StringJoiner(".").add("2").add("3"))
     c1.merge(StringJoiner("/").add("4"))
     println(c1.toString())
+
+    val failure = IllegalStateException("original CharSequence render")
+    val bad = ThrowingJoinerText(failure)
+    try { println(renderJoinerText(bad)) }
+    catch (caught: IllegalStateException) { println("char-sequence:${caught === failure}:${bad.renders}") }
+    try { println(renderNullableJoinerText(bad)) }
+    catch (caught: IllegalStateException) { println("safe-char-sequence:${caught === failure}:${bad.renders}") }
+    val unchanged = StringJoiner(",", "[", "]").add("keep")
+    try { unchanged.add(bad) }
+    catch (caught: IllegalStateException) { println("joiner:${caught === failure}:${bad.renders}") }
+    println("${unchanged.toString()}:${unchanged.length()}:${bad.accesses}")
+    println(renderNullableJoinerText(null))
+    println(renderJoinerText("ok"))
+    println(renderNullableJoinerText("safe"))
 }
 
 fun pick(p: Properties, key: String, fallback: String): String = p.getProperty(key) ?: fallback
@@ -2379,6 +2408,53 @@ private fun caseNarrowPrimitiveCompareToSafeCall() {
     println(comparator(-128, -127.5))
 }
 
+private operator fun UByte.compareTo(other: Int): Int = 123
+private operator fun Byte.compareTo(other: UByte): Int = 124
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedWidthCompareToAndLexicalSelection() {
+    val b = ByteArray(1) { -1 }.asUByteArray()[0]
+    val s = ShortArray(1) { -1 }.asUShortArray()[0]
+    val i = IntArray(1) { -1 }.asUIntArray()[0]
+    val l = LongArray(1) { -1L }.asULongArray()[0]
+    println(b.compareTo(b))
+    println(b.compareTo(s))
+    println(b.compareTo(i))
+    println(b.compareTo(l))
+    println(s.compareTo(b))
+    println(s.compareTo(s))
+    println(s.compareTo(i))
+    println(s.compareTo(l))
+    println(i.compareTo(b))
+    println(i.compareTo(s))
+    println(i.compareTo(i))
+    println(i.compareTo(l))
+    println(l.compareTo(b))
+    println(l.compareTo(s))
+    println(l.compareTo(i))
+    println(l.compareTo(l))
+    println(i.compareTo(4294967296uL))
+    println(i.compareTo(4294967295u))
+    println(l.compareTo(18446744073709551615uL))
+    println(9223372036854775808uL.compareTo(i))
+    println(b.compareTo(3))
+    val signed: Byte = 1
+    println(signed.compareTo(b))
+    val narrow: UByte? = b
+    println(narrow?.compareTo(3))
+    var nullable: UInt? = i
+    var count = 0
+    fun argument(): ULong {
+        count++
+        nullable = 0u
+        return 1uL
+    }
+    println(nullable?.compareTo(argument()))
+    nullable = null
+    println(nullable?.compareTo(argument()))
+    println(count)
+}
+
 private fun caseMixedFloatingPointCompareTo() {
     println(1.5.compareTo(2))
     println(1.5.compareTo(2L))
@@ -3222,6 +3298,7 @@ fun main() {
     caseDataClassToStringNullableFloatDoubleCharProperties()
     println("[narrow_primitive_compare_to_safe_call]")
     caseNarrowPrimitiveCompareToSafeCall()
+    caseUnsignedWidthCompareToAndLexicalSelection()
     println("[mixed_floating_point_compare_to]")
     caseMixedFloatingPointCompareTo()
     println("[mixed_floating_point_compare_to_edges]")
