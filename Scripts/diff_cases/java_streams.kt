@@ -7,6 +7,7 @@ import java.util.function.IntUnaryOperator
 import java.util.function.LongPredicate
 import java.util.function.ToDoubleFunction
 import java.util.function.ToLongFunction
+import java.util.stream.Collectors
 import java.util.stream.DoubleStream
 import java.util.stream.IntStream
 import java.util.stream.LongStream
@@ -213,6 +214,48 @@ private fun caseJavaGenericStreamArrayMaterialization() {
     println(boxed[1] is Int)
     println(boxed[2] == null)
     println(materializeStream(Stream.empty<String>()).size)
+}
+
+private fun streamMutation(action: () -> Unit) {
+    try {
+        action()
+        println("mutated")
+    } catch (e: UnsupportedOperationException) {
+        println("UnsupportedOperationException")
+    }
+}
+
+private fun caseStreamToListMutability() {
+    val source = Stream.of<String?>("first", null, "last")
+    val items = source.toList() as MutableList<String?>
+    println(items)
+    streamMutation { items.add("another") }
+    streamMutation { items[0] = "other" }
+    streamMutation { items.removeAt(1) }
+    streamMutation { items.remove("absent") }
+    streamMutation { items.addAll(emptyList()) }
+    streamMutation { items.subList(0, 1).clear() }
+    val cursor = items.listIterator()
+    println(cursor.next())
+    streamMutation { cursor.remove() }
+    streamMutation { cursor.set("changed") }
+    streamMutation { cursor.add(null) }
+    println(items)
+    val empty = Stream.empty<Int>().toList() as MutableList<Int>
+    streamMutation { empty.clear() }
+    val single = Stream.of(1).toList() as MutableList<Int>
+    streamMutation { single.add(2) }
+    try {
+        println(source.count())
+    } catch (e: IllegalStateException) {
+        println("IllegalStateException")
+    }
+    val collected = Stream.of(1, 2).collect(Collectors.toList()) as MutableList<Int>
+    collected.add(3)
+    println(collected)
+    val copy = sequenceOf(1, 2).toMutableList()
+    copy.add(3)
+    println(copy)
 }
 
 private fun caseGenericStreamTerminalTraversal() {
@@ -453,6 +496,8 @@ fun main() {
     caseJavaGenericStreamArrayMaterialization()
     println("[java_generic_stream_terminal_traversal]")
     caseGenericStreamTerminalTraversal()
+    println("[stream_to_list_mutability]")
+    caseStreamToListMutability()
     println("[charsequence_streams_lazy]")
     caseCharSequenceStreamsRemainLazy()
     println("[double_stream_compensated_sum]")
