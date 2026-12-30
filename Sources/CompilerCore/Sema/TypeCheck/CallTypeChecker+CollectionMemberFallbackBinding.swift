@@ -416,11 +416,13 @@ extension CallTypeChecker {
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
-                || calleeName == knownNames.windowed,
+                || calleeName == knownNames.windowed
+                || calleeName == knownNames.addAll,
             allowsTypedFunctionArguments: calleeName == knownNames.windowed
         ) {
             // The applicable declaration must go through ordinary resolution;
-            // do not let a receiver-only runtime fallback bind ahead of it.
+            // in particular, the declared addAll Array/Sequence/Iterable
+            // overloads own their receiver and value parameter constraints.
             return nil
         }
 
@@ -542,6 +544,16 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         ) {
+            let declaredBulkMapping: [Int: Int]?
+            if calleeName == knownNames.addAll {
+                guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
+                      let range = ctx.ast.arena.exprRange(id),
+                      let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
+                else { return nil }
+                declaredBulkMapping = mapping
+            } else {
+                declaredBulkMapping = nil
+            }
             if let invalidFallbackType = validateCollectionFallbackCallee(
                 fallbackCallee,
                 exprID: id,
@@ -552,7 +564,7 @@ extension CallTypeChecker {
             ) {
                 return invalidFallbackType
             }
-            let parameterMapping = buildCollectionFallbackParameterMapping(
+            let parameterMapping = declaredBulkMapping ?? buildCollectionFallbackParameterMapping(
                 args: args,
                 fallbackCallee: fallbackCallee,
                 sema: sema
