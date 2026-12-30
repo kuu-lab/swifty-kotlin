@@ -48,7 +48,8 @@ struct CodegenBackendIOHelpersTests {
                 append(" ")
                 append(2.25)
                 append(" ")
-                append(null)
+                val nothing: String? = null
+                append(nothing)
             }
             println(text)
         }
