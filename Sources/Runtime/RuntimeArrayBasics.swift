@@ -42,18 +42,7 @@ private let runtimeArrayTypeInfoByToken: [Int: RuntimeArrayTypeInfo] = Dictionar
 )
 
 private func runtimeArrayTypeInfo(forTypeIDs typeIDs: Set<Int64>) -> RuntimeArrayTypeInfo? {
-    var best: RuntimeArrayTypeInfo?
-    for typeID in typeIDs {
-        guard let candidate = runtimeArrayTypeInfoByID[typeID] else { continue }
-        if let current = best {
-            if candidate.priority < current.priority {
-                best = candidate
-            }
-        } else {
-            best = candidate
-        }
-    }
-    return best
+    typeIDs.lazy.compactMap { runtimeArrayTypeInfoByID[$0] }.min { $0.priority < $1.priority }
 }
 
 let runtimeCloneableNominalTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.Cloneable")
