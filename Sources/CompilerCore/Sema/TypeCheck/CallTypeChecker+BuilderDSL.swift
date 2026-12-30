@@ -774,41 +774,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func produceBuilderReceiverType(
-        channelType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID {
-        let channelFQName: [InternedString] = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-            interner.intern("channels"),
-            interner.intern("Channel"),
-        ]
-        guard let channelSymbol = sema.symbols.lookup(fqName: channelFQName) else {
-            return sema.types.anyType
-        }
-        let elementType: TypeID
-        if let classType = resolveClassType(channelType, sema: sema),
-           classType.classSymbol == channelSymbol,
-           let firstArg = classType.args.first
-        {
-            switch firstArg {
-            case let .invariant(type), let .out(type), let .in(type):
-                elementType = type
-            case .star:
-                elementType = sema.types.anyType
-            }
-        } else {
-            elementType = sema.types.anyType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: channelSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
-    }
-
     func produceBuilderChannelType(
         lambdaExprID: ExprID,
         expectedType: TypeID?,
@@ -995,7 +960,7 @@ extension CallTypeChecker {
             guard case let .functionType(fnType) = sema.types.kind(of: lambdaExpectedType),
                   let fnReceiver = fnType.receiver
             else {
-                return produceBuilderReceiverType(channelType: channelType, sema: sema, interner: interner)
+                return channelType
             }
             return fnReceiver
         }()
@@ -1173,11 +1138,7 @@ extension CallTypeChecker {
             guard case let .functionType(fnType) = sema.types.kind(of: expected),
                   let fnReceiver = fnType.receiver
             else {
-                return produceBuilderReceiverType(
-                    channelType: produceBuilderChannelType(for: elementType, sema: sema, interner: interner),
-                    sema: sema,
-                    interner: interner
-                )
+                return produceBuilderChannelType(for: elementType, sema: sema, interner: interner)
             }
             return fnReceiver
         }
