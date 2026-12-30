@@ -32,6 +32,53 @@ extension JVMBackendTests {
         #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalExtendedContracts'") })
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func bundledUuidMarkerRetainsItsOptInContract(mode: EmitMode) throws {
+        let runtime = try m11Runtime()
+        let classpath = runtime.components(separatedBy: ":")
+        let declarations = """
+            import kotlin.uuid.ExperimentalUuidApi
+
+            @ExperimentalUuidApi fun marked(): Int = 7
+            """
+        try withWorkspace { root in
+            let (status, diagnostics) = try compile(declarations + "\nfun main() { println(marked()) }",
+                                                   root: root, mode: mode, classpath: classpath)
+            #expect(status != 0)
+            let errors = diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == 1)
+            #expect(errors.first?.code == "KSWIFTK-SEMA-OPT-IN")
+            #expect(errors.first?.message.contains("'kotlin.uuid.ExperimentalUuidApi'") == true)
+        }
+        try withWorkspace { root in
+            let source = declarations + """
+
+                @OptIn(ExperimentalUuidApi::class)
+                fun main() { println(marked()); println(local.ordinary()) }
+                """
+            let (status, diagnostics) = try compile(source, root: root, mode: mode, classpath: classpath,
+                                                     additionalSources: [("Local.kt", """
+                package local
+                annotation class ExperimentalUuidApi
+                @ExperimentalUuidApi fun ordinary(): Int = 8
+                """)])
+            try #require(status == 0, "\(diagnostics)")
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let result = try java(["-cp", output.path + ":" + runtime, "HelloKt"])
+            #expect(result.stdout == "7\n8\n")
+            #expect(result.stderr.isEmpty)
+            let marker = try javap(["-v", "-classpath", output.path, "HelloKt"])
+            #expect(marker.stdout.contains("Lkotlin/uuid/ExperimentalUuidApi;"))
+            #expect(marker.stdout.contains("RuntimeInvisibleAnnotations:"))
+            if mode == .jvmJar {
+                let archive = try ZipArchive(data: Data(contentsOf: output))
+                #expect(!archive.entries.contains { $0.name == "kotlin/uuid/ExperimentalUuidApi.class" })
+            } else {
+                #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("kotlin/uuid/ExperimentalUuidApi.class").path))
+            }
+        }
+    }
+
     @Test
     func mapNullAwareLookupKeepsOptInAndInlineContracts() {
         let scenarios: [(source: String, code: String, count: Int)] = [
