@@ -96,28 +96,30 @@ extension CallTypeChecker {
                 // The same ordinary shape predicate must participate in the
                 // lexical tier walk. A nearer incompatible callback must not
                 // hide a real outer predicate from this recovery gate.
-                func matchesCallbackShape(_ candidate: SymbolID) -> Bool {
+                func matchesCallbackShape(_ candidate: SymbolID, probe: MemberCallInferenceRequest?) -> Bool {
                     guard hasCallbackSlot(candidate) else { return false }
-                    guard let request else { return true }
+                    guard let probe else { return true }
                     return extensionCandidateMatchesCallShape(
-                        candidate, request: request, argumentTypes: [sema.types.anyType],
+                        candidate, request: probe, argumentTypes: [sema.types.anyType],
                         receiverType: lookupReceiver
                     )
                 }
-                let candidates = collectExtensionCallCandidates(
-                    named: calleeName,
-                    memberLookupType: receiverType,
-                    isSuperCall: false,
-                    supertypeSymbols: [],
-                    ctx: ctx,
-                    locals: locals,
-                    sema: sema,
-                    interner: interner,
-                    callShapeMatches: matchesCallbackShape
-                )
-                let (visible, _) = ctx.filterByVisibility(candidates)
+                func visibleCallbacks(matching shape: @escaping (SymbolID) -> Bool) -> [SymbolID] {
+                    let candidates = collectExtensionCallCandidates(
+                        named: calleeName,
+                        memberLookupType: lookupReceiver,
+                        isSuperCall: false,
+                        supertypeSymbols: [],
+                        ctx: ctx,
+                        locals: locals,
+                        sema: sema,
+                        interner: interner,
+                        callShapeMatches: shape
+                    )
+                    return ctx.filterByVisibility(candidates).visible.filter(shape)
+                }
+                let visible = visibleCallbacks { matchesCallbackShape($0, probe: request) }
                 if visible.contains(where: { candidate in
-                    guard matchesCallbackShape(candidate) else { return false }
                     if isNamedJVMCallback { return true }
                     guard let signature = sema.symbols.functionSignature(for: candidate),
                           signature.returnType == sema.types.booleanType,
@@ -127,6 +129,26 @@ extension CallTypeChecker {
                     return callback.returnType == sema.types.booleanType
                 }) {
                     return nil
+                }
+                // If no actual callback call shape exists, a positional probe
+                // can establish that a real declaration owns the malformed
+                // named call. The original arguments are never modified or
+                // bound here: ordinary resolution must diagnose the label.
+                if visible.isEmpty, let request, arg.label != nil, !arg.isSpread {
+                    let positionalProbe = MemberCallInferenceRequest(
+                        id: request.id, receiverID: request.receiverID, calleeName: request.calleeName,
+                        args: [CallArgument(isTrailingLambda: arg.isTrailingLambda, expr: arg.expr)],
+                        range: request.range, ctx: request.ctx, expectedType: request.expectedType,
+                        explicitTypeArgs: request.explicitTypeArgs, safeCall: request.safeCall
+                    )
+                    let declarationOwners = visibleCallbacks { candidate in
+                        sema.symbols.isSourceBackedSymbol(candidate)
+                            && !sema.symbols.isSyntheticStubSymbol(candidate)
+                            && !ctx.isCandidateBlockedByDslMarker(candidate)
+                            && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                            && matchesCallbackShape(candidate, probe: positionalProbe)
+                    }
+                    if !declarationOwners.isEmpty { return nil }
                 }
             }
         }

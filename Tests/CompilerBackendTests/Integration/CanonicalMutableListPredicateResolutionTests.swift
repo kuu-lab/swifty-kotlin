@@ -104,16 +104,23 @@ struct CanonicalMutableListPredicateResolutionTests {
             try #require(result.exitCode == 0, "\(result.diagnostics)")
         }
         try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
-        try withTemporaryFile(contents: """
+        let imports = """
             package client
             import adapters.removeAll
             import adapters.retainAll
-            """ + "\n" + Self.calls) { input in
+            """
+        try withTemporaryFile(contents: imports + "\n" + Self.calls) { input in
             let ctx = try makeCompilationContext(inputs: [input], bundledStdlibFiles: Self.bundledFiles,
                 searchPaths: [directory.path])
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             try checkCanonicalCalls(ctx)
+        }
+        try withTemporaryFile(contents: imports + "\n" + Self.wrongCalls) { input in
+            let ctx = try makeCompilationContext(inputs: [input], bundledStdlibFiles: Self.bundledFiles,
+                searchPaths: [directory.path])
+            try runSema(ctx)
+            try checkMalformedCalls(ctx)
         }
     }
 
@@ -163,6 +170,41 @@ struct CanonicalMutableListPredicateResolutionTests {
             #expect(calls.allSatisfy { symbol in
                 sema.symbols.symbol(symbol)?.fqName != ["adapters", name].map(ctx.interner.intern)
             })
+        }
+    }
+
+    private static let wrongCalls = """
+        fun bad(xs:MutableList<Int>)=xs.removeAll(wrong={ v:Int -> v>0 })
+        fun safeBad(xs:MutableList<Int>?)=xs?.retainAll(wrong={ v -> v>0 })
+        """
+
+    @Test
+    func malformedPredicateLabelIsNotErasedByCollectionFallback() throws {
+        let ctx = try semaContext(from: Self.incompatible + "\n" + Self.wrongCalls,
+            expecting: [.error("KSWIFTK-SEMA-0002", count: 3)], bundledStdlibFiles: Self.bundledFiles)
+        try checkMalformedCalls(ctx)
+    }
+
+    private func checkMalformedCalls(_ ctx: CompilationContext) throws {
+        #expect(ctx.errorDiagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            switch expression {
+            case let .memberCall(_, _, _, args, _), let .safeMemberCall(_, _, _, args, _):
+                return args.first?.label == ctx.interner.intern("wrong") ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0) == nil })
+        let callFailures = ctx.errorDiagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0002" && $0.message == "No viable overload found for call."
+        }
+        #expect(callFailures.count == 2)
+        for call in calls {
+            let range = try #require(ast.arena.exprRange(call))
+            #expect(callFailures.contains { $0.primaryRange == range })
         }
     }
 
