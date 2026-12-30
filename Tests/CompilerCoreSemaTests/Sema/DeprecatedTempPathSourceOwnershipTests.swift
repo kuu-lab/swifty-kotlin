@@ -33,11 +33,12 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
         }
     }
 
-    @Test(arguments: ["createTempDir", "createTempFile"])
-    func jvmTemporaryPathsKeepExistingDeprecationRows(name: String) throws {
+    @Test
+    func jvmTemporaryDirectoryKeepsExistingDeprecationRows() throws {
+        let name = "createTempDir"
         let source = """
-        import kotlin.io.\(name)
-        fun probe() = \(name)()
+        import kotlin.io.createTempDir
+        fun probe() = createTempDir()
         """
         let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
         try runSema(ctx)
@@ -166,6 +167,57 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
 
 @Suite
 struct DeprecatedTempFileSourceOwnershipTests {
+    @Test
+    func jvmFileUsesOrdinaryDefaultsAndRetainsErrorDeprecation() throws {
+        let source = """
+        import kotlin.io.createTempFile
+        import java.io.File
+        fun zero(): File = createTempFile()
+        fun prefix(): File = createTempFile(prefix = "sample")
+        fun suffix(): File = createTempFile(suffix = ".txt")
+        fun directory(root: File): File = createTempFile(directory = root)
+        fun all(root: File): File = createTempFile(directory = root, suffix = null, prefix = "sample")
+        """
+        let ctx = makeContextFromSource(
+            "@file:Suppress(\"DEPRECATION_ERROR\")\n" + source,
+            emit: .jvmJar, includeStdlib: false
+        )
+        try JVMPreparationPhase().run(ctx)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
+        let rows = sema.symbols.lookupAll(fqName: fqName)
+        try #require(rows.count == 1)
+        let member = try #require(rows.first)
+        let info = try #require(sema.symbols.symbol(member))
+        #expect(!info.flags.contains(.synthetic))
+        #expect(sema.symbols.externalLinkName(for: member) == nil)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == "<kswiftk-jvm>/files.kt")
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes.count == 3)
+        #expect(signature.valueParameterHasDefaultValues == [true, true, true])
+        let names = signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve)
+        #expect(names == ["prefix", "suffix", "directory"])
+        #expect(signature.parameterTypes == [sema.types.stringType, sema.types.makeNullable(sema.types.stringType),
+                                             sema.types.makeNullable(signature.returnType)])
+        let ast = try #require(ctx.ast)
+        let userPath = try #require(ctx.options.inputs.first)
+        let requests = allExprIDs(in: ast, path: userPath, ctx: ctx) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "createTempFile"
+        }
+        #expect(requests.count == 5)
+        #expect(requests.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+        let deprecated = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try JVMPreparationPhase().run(deprecated)
+        try runSema(deprecated)
+        let errors = deprecated.errorDiagnostics
+        #expect(errors.count == 5)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.message.contains("createTempFile") })
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func bundledFileOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
         let source = """

@@ -271,6 +271,7 @@ final class LambdaLowerer {
             substitutedReturnType,
             returnsErasedGeneric: returnsErasedGeneric,
             sema: sema,
+            arena: arena,
             interner: interner
         )
 

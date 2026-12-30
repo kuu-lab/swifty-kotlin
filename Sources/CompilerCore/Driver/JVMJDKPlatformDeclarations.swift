@@ -215,6 +215,8 @@ extension JVMClasspathIndex {
                 external fun getParentFile(): File?
                 external fun getCanonicalPath(): kotlin.String
                 external fun isFile(): Boolean
+                external fun isDirectory(): Boolean
+                external fun mkdir(): Boolean
                 external fun delete(): Boolean
                 companion object {
                     external fun createTempFile(prefix: kotlin.String, suffix: kotlin.String?, directory: File?): File
@@ -231,6 +233,8 @@ extension JVMClasspathIndex {
                 method("java/io/File", "getParentFile", [], .reference("java/io/File", nullable: true)),
                 method("java/io/File", "getCanonicalPath", [], .string),
                 method("java/io/File", "isFile", [], .boolean),
+                method("java/io/File", "isDirectory", [], .boolean),
+                method("java/io/File", "mkdir", [], .boolean),
                 method("java/io/File", "delete", [], .boolean),
                 method("java/io/File", "createTempFile", [.string, .reference("java/lang/String", nullable: true),
                                                            .reference("java/io/File", nullable: true)],
@@ -734,6 +738,20 @@ extension JVMClasspathIndex {
             package java.lang
             abstract class ClassLoader protected constructor()
             """, 0x0401, "java/lang/Object", []))
+        }
+        // The stdlib producer has no JDK classpath. Its directory helper
+        // needs the real checked exception constructor; consumer builds
+        // continue to use the actual JDK classfile and all of its overloads.
+        if ctx.options.stdlibOnly && !hasClassFile("java/io/IOException") {
+            declarations.append(("java/io/IOException", """
+            package java.io
+            open class IOException : kotlin.Exception {
+                constructor(message: kotlin.String?) : super(message)
+            }
+            """, 0x0001, "java/lang/Exception", [
+                method("java/io/IOException", "<init>", [.reference("java/lang/String", nullable: true)],
+                       .reference("java/io/IOException", nullable: false)),
+            ]))
         }
         let reflectionMethodName = "java/lang/reflect/Method"
         let methodMembers = [

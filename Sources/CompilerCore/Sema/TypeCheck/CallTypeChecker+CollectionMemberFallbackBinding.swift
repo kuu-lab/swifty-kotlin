@@ -322,7 +322,14 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredReductionValue(id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        // Once a Sequence callback has entered ordinary overload resolution
+        // (for example because of a visible same-name user extension), it
+        // needs the declaration's S/T context before this late recovery can
+        // synthesize an erased accumulator.
+        if requiresDeclaredReductionValue(
+            id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx,
+            allowsImplicitSequenceCallback: true
+        ) {
             return nil
         }
         // List.reduce must keep normal overload applicability and the distinct
@@ -614,6 +621,13 @@ extension CallTypeChecker {
             return nil
         }
 
+        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
+               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
+           ) {
+            return nil
+        }
+
         if let expectation = collectionFallbackLambdaExpectation(
             memberName: calleeName,
             argCount: args.count,
@@ -628,16 +642,43 @@ extension CallTypeChecker {
         ),
             args.indices.contains(expectation.argumentIndex)
         {
+            // The remaining Sequence catalog predicate rows already state
+            // their expected receiver-element -> Boolean contract. Use the
+            // ordinary argument mapper for its single declared predicate slot
+            // and the ordinary function witness for typed values.
+            let isCatalogPredicate = isSequenceReceiver && args.count == 1
+                && stdlibSurfaceSpecForCollectionFallback(
+                    memberName: calleeName, argCount: args.count, ownerKinds: [.sequence], interner: interner
+                )?.lambdaExpectation == .receiverElement(argumentIndex: 0, returnStrategy: .boolean)
+            if isCatalogPredicate, let argument = args.first, argument.label != nil || argument.isSpread {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case .success = OverloadResolver.mapArgumentShape(
+                          names: [interner.intern("predicate")], hasDefaults: [false], isVararg: [false],
+                          isCallableParameter: { _ in true },
+                          callArgs: [CallArg.source(
+                              argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                              callRange: callRange, ast: ctx.ast
+                          )], isCallableArgument: { _ in false }
+                      )
+                else { return nil }
+            }
             let lambdaArgExpr = args[expectation.argumentIndex].expr
+            let isContextual = ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef == true
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            _ = driver.inferExpr(
+            let inferredCallback = driver.inferExpr(
                 lambdaArgExpr,
                 ctx: ctx,
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            if isCatalogPredicate, !isContextual,
+               inferredCallback != sema.types.nothingType, inferredCallback != sema.types.errorType,
+               sema.types.functionTypeWitness(from: inferredCallback, compatibleWith: expectation.expectedType) == nil
+            {
+                return nil
+            }
         }
         if (memberName == "add" || memberName == "remove"), args.count == 1 {
             let argumentType = driver.inferExpr(
@@ -661,9 +702,6 @@ extension CallTypeChecker {
 
         if isCollectionReturningMember(
             calleeName,
-            isMapReceiver: isMapReceiver,
-            isListReceiver: isListReceiver,
-            isSetReceiver: isSetReceiver,
             interner: interner
         ) {
             sema.bindings.markCollectionExpr(id)
@@ -746,7 +784,7 @@ extension CallTypeChecker {
             interner: interner
         )
         if isSequenceReceiver,
-           isCollectionReturningMember(calleeName, isMapReceiver: false, isListReceiver: false, isSetReceiver: false, interner: interner),
+           isCollectionReturningMember(calleeName, interner: interner),
            resultType == sema.types.anyType
         {
             resultType = makeSyntheticSequenceType(

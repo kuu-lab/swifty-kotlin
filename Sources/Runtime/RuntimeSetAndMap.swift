@@ -622,10 +622,8 @@ public func kk_mutable_map_put(
     _ value: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
-                             countAsAccess: true, outThrown: outThrown)
-    }
+    runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
+                         countAsAccess: true, outThrown: outThrown)
 }
 
 /// Shared put body. `MutableEntry.setValue` passes `countAsAccess: false`:
@@ -723,9 +721,8 @@ public func kk_mutable_map_putAll(
         for key in otherKeys where !map.acceptsInsertion(rawKey: key.legacyRawValue) {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Key outside range view"))
         }
-        for (idx, key) in otherKeys.enumerated() {
-            guard idx < otherValues.count else { break }
-            _ = map.put(key: key, value: otherValues[idx])
+        for (key, value) in zip(otherKeys, otherValues) {
+            _ = map.put(key: key, value: value)
         }
         return 0
     }

@@ -209,6 +209,51 @@ extension JVMBackendTests {
     }
 
     @Test
+    func classpathReifiedClassCheckSupportRetainsDiagnostics() throws {
+        try withWorkspace { root in
+            let library = try reifiedLibraryJar(root, name: "ClassCheck", source: """
+            package fixture
+            import kotlin.reflect.typeOf
+            inline fun <reified T> isT(x: Any?): Boolean = x is T
+            inline fun <reified T> name(): String = T::class.toString()
+            inline fun <reified T> typeName(): String = typeOf<T>().toString()
+            """)
+            let consumer = """
+            import fixture.*
+            fun main() {
+                println(isT<String>("x"))
+                println(isT<Int>(1))
+                println(isT<List<String>>(listOf("a")))
+                println(isT<String?>(null))
+                println(isT<Array<String>>(arrayOf("x")))
+                println(isT<Unit>(Unit))
+                println(name<Int>())
+                println(typeName<List<String>>())
+            }
+            """
+            let runtime = try m11Runtime()
+            let expected = try kotlincOutput(consumer, library: library, runtime: runtime, root: root)
+            try assertJVMOutputInWorkspace(
+                consumer, root: root, expected: expected, classpath: [library.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false
+            )
+            for (argument, detail) in [
+                ("MutableList<String>", "a mutable collection type argument needs Kotlin's mutability checks"),
+                ("() -> String", "the type argument is not a class type"),
+            ] {
+                let rejected = try compile("""
+                import fixture.isT
+                fun main() { println(isT<\(argument)>("x")) }
+                """, root: root, mode: .jvmJar, classpath: [library.path])
+                #expect(rejected.0 == 0)
+                #expect(rejected.1.contains {
+                    $0.severity == .warning && $0.message.contains("Cannot inline the reified classpath function fixture.ClassCheckKt.isT: " + detail)
+                }, "\(rejected.1.map(\.message))")
+            }
+        }
+    }
+
+    @Test
     func classpathReifiedBodiesWithUnsupportedShapesWarn() throws {
         try withWorkspace { root in
             let library = try reifiedLibraryJar(root, name: "Unsupported", source: """
