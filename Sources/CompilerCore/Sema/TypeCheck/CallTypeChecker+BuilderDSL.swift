@@ -787,7 +787,9 @@ extension CallTypeChecker {
             interner.intern("channels"),
             interner.intern("Channel"),
         ]
-        guard let channelSymbol = sema.symbols.lookup(fqName: channelFQName) else {
+        guard let channelSymbol = sema.symbols.lookupNominal(fqName: channelFQName),
+              sema.symbols.symbol(channelSymbol)?.kind == .interface
+        else {
             return sema.types.anyType
         }
         return sema.types.make(.classType(ClassType(
