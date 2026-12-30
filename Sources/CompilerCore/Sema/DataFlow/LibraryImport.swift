@@ -20,7 +20,6 @@ extension DataFlowSemaPhase {
         let moduleName: String?
         let isValid: Bool
         var topLevelInitializerLinkName: String? = nil
-        var sourceArrayComponentABI: Bool = false
         var isCurrentProjectArtifact: Bool = false
         var runtimeReflectionMetadataScope: String? = nil
         var hasPrecomputedSyntheticStubs: Bool = false
@@ -183,7 +182,6 @@ extension DataFlowSemaPhase {
         /// names still alias to the merged symbol so bodies in the losing
         /// library that reference the declaration keep resolving.
         var boundSymbolOrigins: [SymbolID: (origin: String, metadataPath: String)] = [:]
-        var sourceArrayComponentABIByMetadataPath: [String: Bool] = [:]
         var precomputedReflectionRecordsByMetadataPath: [String: Bool] = [:]
         var shadowedDuplicateRecords: [(record: ImportedLibrarySymbolRecord, symbol: SymbolID)] = []
         // Compact providers can drain in interleaved order. A shadowed
@@ -332,9 +330,6 @@ extension DataFlowSemaPhase {
             }
             let name = record.fqName.last ?? interner.intern("_")
             var flags: SymbolFlags = [.synthetic, .importedLibrary]
-            if sourceArrayComponentABIByMetadataPath[metadataPath] != true {
-                flags.insert(.legacyReifiedClassTokenABI)
-            }
             if precomputedReflectionRecordsByMetadataPath[metadataPath] == true {
                 flags.insert(.precomputedRuntimeReflection)
             }
@@ -619,7 +614,6 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(linkName, for: symbol)
             }
             let metadataPath = manifestInfo.metadataPath
-            sourceArrayComponentABIByMetadataPath[metadataPath] = manifestInfo.sourceArrayComponentABI
             precomputedReflectionRecordsByMetadataPath[metadataPath] = manifestInfo.hasPrecomputedReflectionRecords
             let libraryModuleFQN: InternedString? = manifestInfo.moduleName.map { interner.intern($0) }
             if stdlibArtifact {
