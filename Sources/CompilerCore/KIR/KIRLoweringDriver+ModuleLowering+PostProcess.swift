@@ -153,7 +153,7 @@ extension KIRLoweringDriver {
         // exception propagates out of the function instead of reaching the
         // enclosing catch dispatch (KSWIFTK-LINK-0003 on a top-level
         // `Delegates.notNull()` read wrapped in try/catch).
-        var guardStack: [FinallyGuardThrowContext?] = []
+        var guardStack = FinallyGuardContextStack()
 
         func appendAccessorCall(
             symbol: SymbolID,
@@ -161,7 +161,9 @@ extension KIRLoweringDriver {
             arguments: [KIRExprID],
             callResult: KIRExprID?
         ) {
-            guard let context = guardStack.last ?? nil else {
+            guard let context = guardStack.context(resolve: {
+                resolveGuardRegionThrowContext(body: body, beginIndex: $0)
+            }) else {
                 result.append(.call(symbol: symbol, callee: callee, arguments: arguments, result: callResult, canThrow: false))
                 return
             }
@@ -181,11 +183,11 @@ extension KIRLoweringDriver {
                 : nil
             switch instruction {
             case .beginFinallyGuard:
-                guardStack.append(resolveGuardRegionThrowContext(body: body, beginIndex: index))
+                guardStack.begin(at: index)
                 result.append(instruction)
                 continue
             case .endFinallyGuard:
-                _ = guardStack.popLast()
+                guardStack.end()
                 result.append(instruction)
                 continue
             default:
@@ -258,6 +260,37 @@ extension KIRLoweringDriver {
         var exceptionSlot: KIRExprID
         var exceptionTypeSlot: KIRExprID
         var thrownTarget: Int32
+    }
+
+    /// Resolve only the innermost guard that actually receives an inserted
+    /// call. A resolved nil still shadows an enclosing guard, as before.
+    struct FinallyGuardContextStack {
+        private enum Frame {
+            case pending(Int)
+            case resolved(FinallyGuardThrowContext?)
+        }
+
+        private var frames: [Frame] = []
+
+        mutating func begin(at index: Int) {
+            frames.append(.pending(index))
+        }
+
+        mutating func end() {
+            _ = frames.popLast()
+        }
+
+        mutating func context(resolve: (Int) -> FinallyGuardThrowContext?) -> FinallyGuardThrowContext? {
+            guard let frame = frames.last else { return nil }
+            switch frame {
+            case let .resolved(context):
+                return context
+            case let .pending(index):
+                let context = resolve(index)
+                frames[frames.count - 1] = .resolved(context)
+                return context
+            }
+        }
     }
 
     func resolveGuardRegionThrowContext(
