@@ -12,25 +12,6 @@ extension CoroutineLoweringPass {
         return .call(callee: rewrite.runtimeYieldCallee, arguments: call.arguments, result: call.result, canThrow: false)
     }
 
-    func rewriteCoroutineStartIsLazyCall(
-        call: CallRewriteInput,
-        symbolByExprRaw: [Int32: SymbolID],
-        using rewrite: SuspendRewriteContext
-    ) -> [KIRInstruction]? {
-        let marker = "kk_coroutine_start_is_lazy"
-        // Only the compiler-generated marker is foldable. A declaration named
-        // CoroutineStart.isLazy can have an arbitrary user-defined body.
-        let isCoroutineStartIsLazyRead = call.callee == rewrite.ctx.interner.intern(marker)
-            || call.symbol.flatMap { rewrite.ctx.sema?.symbols.externalLinkName(for: $0) } == marker
-        guard isCoroutineStartIsLazyRead, let result = call.result else {
-            return nil
-        }
-        let entryName = call.arguments.first.flatMap {
-            coroutineStartEntryName($0, symbolByExprRaw: symbolByExprRaw, using: rewrite)
-        }
-        return [.constValue(result: result, value: .intLiteral(entryName == "LAZY" ? 1 : 0))]
-    }
-
     func rewriteCreateCoroutineUninterceptedCall(
         call: CallRewriteInput,
         symbolByExprRaw: [Int32: SymbolID],
