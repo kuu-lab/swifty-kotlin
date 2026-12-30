@@ -1210,6 +1210,24 @@ public final class SymbolTable {
         symbolsStorage
     }
 
+    /// Same value snapshot as `allSymbols().filter`, using the insertion-ordered
+    /// kind index. Capture storage before calling the predicate, like allSymbols,
+    /// and do not record overload-cache reads. Avoid an intermediate full kind
+    /// array when the caller needs only matching records.
+    func symbolRecords(ofKind kind: SymbolKind) -> [SemanticSymbol] {
+        (byKind[kind] ?? []).map { symbolsStorage[Int($0.rawValue)] }
+    }
+
+    func symbolRecords(ofKind kind: SymbolKind,
+                       matching predicate: (SemanticSymbol) -> Bool) -> [SemanticSymbol] {
+        let ids = byKind[kind] ?? []
+        let storage = symbolsStorage
+        return ids.compactMap { id in
+            let symbol = storage[Int(id.rawValue)]
+            return predicate(symbol) ? symbol : nil
+        }
+    }
+
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
         let index = Int(id.rawValue)
         let result: SemanticSymbol?
