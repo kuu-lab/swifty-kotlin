@@ -549,7 +549,7 @@ extension CallLowerer {
 
         for childID in sema.symbols.declaredChildren(of: owner.id) {
             guard let child = sema.symbols.symbol(childID),
-                  !EnumPropertyHelperNames.isHelperName(child.name, interner: interner)
+                  !EnumPropertyHelperNames.isGeneratedHelper(child, symbols: sema.symbols, interner: interner)
             else { continue }
             switch child.kind {
             case .function:
@@ -799,7 +799,7 @@ extension CallLowerer {
         if enclosingMember == nil, isLocalOrAnonymous {
             enclosingMember = lexicallyContainingSymbol(matching: {
                 ($0.kind == .function || $0.kind == .constructor)
-                    && !EnumPropertyHelperNames.isHelperName($0.name, interner: interner)
+                    && !EnumPropertyHelperNames.isGeneratedHelper($0, symbols: sema.symbols, interner: interner)
             })
         }
 

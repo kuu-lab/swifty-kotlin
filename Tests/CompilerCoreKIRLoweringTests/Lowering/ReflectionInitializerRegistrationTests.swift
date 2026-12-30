@@ -69,6 +69,57 @@ struct ReflectionInitializerRegistrationTests {
     }
 
     @Test(arguments: [false, true])
+    func testUserMembersWithEnumHelperPrefixRemainVisible(enumFileFirst: Bool) throws {
+        let classSource = """
+        package t
+        class Probe {
+            fun `$enumConstructorProperty$ordinary`(): Int = 7
+            fun `$enumPropertySetter$ordinary`(): Int = 8
+            fun `$enumEnsureInit$ordinary`(): Int = 9
+            fun other(): Int = 10
+        }
+        fun probe(): Any = Probe::class
+        """
+        let enumSource = """
+        package t
+        enum class Color(var value: Int) {
+            RED(1);
+            fun `$enumConstructorProperty$ordinary`(): Int = 7
+            fun `$enumPropertySetter$ordinary`(): Int = 8
+            fun `$enumEnsureInit$ordinary`(): Int = 9
+        }
+        fun color(): Any = Color::class
+        """
+        let sources = enumFileFirst ? [enumSource, classSource] : [classSource, enumSource]
+        let ctx = try loweringContext(from: sources, moduleName: "ReflectUserEnumNames", emit: .kirDump)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let names = ["$enumConstructorProperty$ordinary", "$enumPropertySetter$ordinary", "$enumEnsureInit$ordinary"]
+        let registrations = try javaMethodRegistrations(in: ctx)
+        for owner in ["Probe", "Color"] {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["t", owner].map(ctx.interner.intern)))
+            let type = sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+            let token = RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: ctx.interner)
+            let registered = Set(registrations.filter { $0.token == token }.map { $0.name })
+            #expect(Set(names).isSubset(of: registered))
+            if owner == "Probe" {
+                #expect(registered.contains("other"))
+            } else {
+                #expect(registered.contains("getValue"))
+                #expect(!registered.contains("$enumConstructorProperty$value"))
+                #expect(!registered.contains("$enumPropertySetter$value"))
+                #expect(!registered.contains("$enumEnsureInit$"))
+            }
+            let sourceMembers = sema.symbols.declaredChildren(of: symbol).compactMap { sema.symbols.symbol($0) }
+            for name in names {
+                #expect(sourceMembers.contains { member in
+                    ctx.interner.resolve(member.name) == name && !member.flags.contains(.synthetic)
+                })
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
     func testClassSharedByTwoFilesIsRegisteredOnceWithAllMembers(reversed: Bool) throws {
         let files = [
             """

@@ -3,9 +3,19 @@ enum EnumPropertyHelperNames {
     static let setterPrefix = "$enumPropertySetter$"
     static let ensureInitName = "$enumEnsureInit$"
 
-    static func isHelperName(_ name: InternedString, interner: StringInterner) -> Bool {
-        let text = interner.resolve(name)
-        return [getterPrefix, setterPrefix, ensureInitName].contains(where: text.hasPrefix)
+    static func isGeneratedHelper(
+        _ symbol: SemanticSymbol, symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        // Only the actual compiler-generated enum helper owns this exclusion.
+        // Backtick-escaped Kotlin member names may use the same spelling.
+        guard symbol.kind == .function,
+              symbol.flags.contains([.synthetic, .static]),
+              !symbol.flags.contains(.importedLibrary),
+              let owner = symbols.parentSymbolIfKnown(for: symbol.id),
+              symbols.symbol(owner)?.kind == .enumClass
+        else { return false }
+        let text = interner.resolve(symbol.name)
+        return text.hasPrefix(getterPrefix) || text.hasPrefix(setterPrefix) || text == ensureInitName
     }
 
     /// owner symbol rawValue is not stable across .kklib boundaries, so
