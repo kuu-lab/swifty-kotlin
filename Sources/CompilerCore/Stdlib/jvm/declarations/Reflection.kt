@@ -26,13 +26,21 @@ interface KProperty0<out V>: KProperty<V>, () -> V {
     override val getter: Getter<V>
     interface Getter<out V>: KProperty.Getter<V> { operator fun invoke(): V }
 }
-interface KProperty1<T, out V>: KProperty<V>, (T) -> V { fun get(receiver: T): V }
+interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
+    fun get(receiver: T): V
+    override val getter: Getter<T, V>
+    interface Getter<T, out V>: KProperty.Getter<V>, (T) -> V
+}
 interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     fun set(value: V)
     override val setter: Setter<V>
     interface Setter<V>: KMutableProperty.Setter<V> { operator fun invoke(value: V) }
 }
-interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> { fun set(receiver: T, value: V) }
+interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
+    fun set(receiver: T, value: V)
+    override val setter: Setter<T, V>
+    interface Setter<T, V>: KMutableProperty.Setter<V>, (T, V) -> Unit
+}
 interface KClassifier
 interface KDeclarationContainer {
     val members: Collection<KCallable<*>>

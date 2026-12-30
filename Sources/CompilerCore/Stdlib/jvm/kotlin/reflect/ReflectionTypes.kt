@@ -27,7 +27,11 @@ interface KProperty0<out V>: KProperty<V>, kotlin.jvm.functions.Function0<V> {
     override val getter: Getter<V>
     interface Getter<out V>: KProperty.Getter<V>, kotlin.jvm.functions.Function0<V>
 }
-interface KProperty1<T, out V>: KProperty<V>, kotlin.jvm.functions.Function1<T, V> { fun get(receiver: T): V }
+interface KProperty1<T, out V>: KProperty<V>, kotlin.jvm.functions.Function1<T, V> {
+    fun get(receiver: T): V
+    override val getter: Getter<T, V>
+    interface Getter<T, out V>: KProperty.Getter<V>, kotlin.jvm.functions.Function1<T, V>
+}
 interface KProperty2<D, E, out V>: KProperty<V>, kotlin.jvm.functions.Function2<D, E, V> {
     fun get(receiver1: D, receiver2: E): V
     fun getDelegate(receiver1: D, receiver2: E): Any?
@@ -39,7 +43,11 @@ interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     override val setter: Setter<V>
     interface Setter<V>: KMutableProperty.Setter<V>, kotlin.jvm.functions.Function1<V, Unit>
 }
-interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> { fun set(receiver: T, value: V) }
+interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
+    fun set(receiver: T, value: V)
+    override val setter: Setter<T, V>
+    interface Setter<T, V>: KMutableProperty.Setter<V>, kotlin.jvm.functions.Function2<T, V, Unit>
+}
 interface KClassifier
 interface KDeclarationContainer {
     val members: Collection<KCallable<*>>

@@ -1822,6 +1822,101 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedStdlibProvidesCovariantArityOneAccessorAbi() throws {
+        let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            let source = #"""
+            import kotlin.reflect.KProperty
+            import kotlin.reflect.KProperty1
+            import kotlin.reflect.KMutableProperty
+            import kotlin.reflect.KMutableProperty1
+
+            class Owner {
+                var reads=0
+                var writes=0
+                private var stored:Int?=null
+                val plain:Int? get()=stored
+                var tracked:Int?
+                    get(){ reads++; return stored }
+                    set(value){ writes++; stored=value }
+            }
+            private var extensionStored:Int?=null
+            var String.tracked:Int?
+                get()=extensionStored
+                set(value){ extensionStored=value }
+
+            fun main(){
+                val o=Owner()
+                val member=Owner::tracked
+                val getter:KProperty1.Getter<Owner, Int?> = member.getter
+                val setter:KMutableProperty1.Setter<Owner, Int?> = member.setter
+                val getFunction:(Owner)->Int? = getter
+                val setFunction:(Owner, Int?)->Unit = setter
+                println(getFunction(o))
+                println(o.reads)
+                setFunction(o,3)
+                println(o.writes)
+                println(getter.call(o))
+                setter.callBy(mapOf(setter.parameters[0] to o, setter.parameters[1] to 5))
+                println(getter.callBy(mapOf(getter.parameters[0] to o)))
+                println(o.reads)
+                println(o.writes)
+                val erased:KProperty<Int?> = member
+                val erasedMutable:KMutableProperty<Int?> = member
+                erasedMutable.setter.call(o,7)
+                println(erased.getter.call(o))
+                println(Owner::plain.getter.invoke(o))
+                println(o::tracked.getter.invoke())
+                o::tracked.setter.invoke(9)
+                println(o::tracked.getter.invoke())
+                val extension=String::tracked
+                println(extension.getter.invoke("a"))
+                extension.setter.invoke("b",11)
+                println(extension.getter.call("b"))
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("AccessorProbe.kt"), atomically: true, encoding: .utf8)
+            let expected = "null\n1\n1\n3\n5\n3\n2\n7\n7\n7\n9\nnull\n11\n"
+            for indexed in [false, true] {
+                let flags = indexed ? ["-Xuse-type-table"] : []
+                for (name, runtime) in [("official", official), ("owned", library.path)] {
+                    let jar = name + (indexed ? "-indexed.jar" : "-inline.jar")
+                    let compile = try jvmTool("kotlinc", flags + ["-no-stdlib", "-no-reflect", "-cp", runtime,
+                        "AccessorProbe.kt", "-d", jar], root: root)
+                    try #require(compile.exitCode == 0, "\(compile.stderr)")
+                    let executionRuntimes = name == "official" ? [official, library.path] : [library.path]
+                    for executionRuntime in executionRuntimes {
+                        let result = try java(["-cp", root.appendingPathComponent(jar).path + ":" + executionRuntime, "AccessorProbeKt"])
+                        #expect(result.exitCode == 0, "\(result.stderr)")
+                        #expect(result.stderr.isEmpty)
+                        #expect(result.stdout == expected)
+                    }
+                }
+            }
+            let own = try compile(source, root: root, mode: .jvmClass, inputName: "AccessorProbe.kt", classpath: [library.path])
+            try #require(own.0 == 0, "\(own.1.map(\.message))")
+            let classes = root.appendingPathComponent("classes")
+            let ownExecution = try java(["-cp", classes.path + ":" + library.path, "AccessorProbeKt"])
+            #expect(ownExecution.exitCode == 0, "\(ownExecution.stderr)")
+            #expect(ownExecution.stderr.isEmpty)
+            #expect(ownExecution.stdout == expected)
+            #expect(!FileManager.default.fileExists(atPath: classes.appendingPathComponent("kotlin/reflect/KProperty1$Getter.class").path))
+            #expect(!FileManager.default.fileExists(atPath: classes.appendingPathComponent("kotlin/reflect/KMutableProperty1$Setter.class").path))
+            for (owner, access, typed, erased) in [
+                ("kotlin.reflect.KProperty1", "getGetter", "()Lkotlin/reflect/KProperty1$Getter;", "()Lkotlin/reflect/KProperty$Getter;"),
+                ("kotlin.reflect.KMutableProperty1", "getSetter", "()Lkotlin/reflect/KMutableProperty1$Setter;", "()Lkotlin/reflect/KMutableProperty$Setter;"),
+            ] {
+                let inspection = try javap(["-s", "-p", "-classpath", library.path, owner])
+                try #require(inspection.exitCode == 0, "\(inspection.stderr)")
+                #expect(inspection.stdout.contains(access))
+                #expect(inspection.stdout.contains("descriptor: " + typed))
+                #expect(inspection.stdout.contains("descriptor: " + erased))
+            }
+        }
+    }
+
+    @Test
     func ownStdlibJavaReflectTypesUseOrdinaryJDKMembers() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

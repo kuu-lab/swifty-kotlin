@@ -2,6 +2,7 @@ package kotlin.jvm.internal
 
 import kotlin.reflect.KProperty1
 import kotlin.reflect.jvm.internal.RuntimeProperty
+import kotlin.reflect.jvm.internal.RuntimeProperty1Getter
 
 abstract class PropertyReference1 protected constructor(
     owner: java.lang.Class<*>, name: String, signature: String, receiver: Any?, bound: Boolean
@@ -12,4 +13,5 @@ abstract class PropertyReference1 protected constructor(
         this(owner, name, signature, receiver, true)
 
     override fun invoke(receiver: Any?): Any? = get(receiver)
+    override val getter: KProperty1.Getter<Any?, Any?> get() = RuntimeProperty1Getter(this)
 }

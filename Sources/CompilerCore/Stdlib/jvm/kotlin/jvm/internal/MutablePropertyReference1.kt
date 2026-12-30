@@ -1,8 +1,9 @@
 package kotlin.jvm.internal
 
-import kotlin.reflect.KMutableProperty
+import kotlin.reflect.KProperty1
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.jvm.internal.RuntimeProperty
+import kotlin.reflect.jvm.internal.RuntimeProperty1Getter
 import kotlin.reflect.jvm.internal.RuntimeProperty1Setter
 
 public abstract class MutablePropertyReference1 protected constructor(
@@ -14,5 +15,6 @@ public abstract class MutablePropertyReference1 protected constructor(
         this(owner, name, signature, receiver, true)
 
     override fun invoke(receiver: Any?): Any? = get(receiver)
-    override val setter: KMutableProperty.Setter<Any?> get() = RuntimeProperty1Setter(this)
+    override val getter: KProperty1.Getter<Any?, Any?> get() = RuntimeProperty1Getter(this)
+    override val setter: KMutableProperty1.Setter<Any?, Any?> get() = RuntimeProperty1Setter(this)
 }
