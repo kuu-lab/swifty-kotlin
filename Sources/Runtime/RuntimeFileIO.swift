@@ -957,12 +957,7 @@ public func __kk_buffered_writer_new_line(_ writerRaw: Int, _ outThrown: UnsafeM
 @_cdecl("__kk_buffered_writer_flush")
 public func __kk_buffered_writer_flush(_ writerRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        let writer: any RuntimeJavaWriter
-        if let bufferedWriter = runtimeBufferedWriterBox(from: writerRaw) {
-            writer = bufferedWriter
-        } else if let stringWriter = runtimeStringWriterBox(from: writerRaw) {
-            writer = stringWriter
-        } else {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_flush received invalid Writer handle")
         }
         do {
@@ -1476,8 +1471,7 @@ public func __kk_reader_copyTo(
         guard let source = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Reader handle")
         }
-        guard let writer = runtimeBufferedWriterBox(from: writerRaw).map({ $0 as any RuntimeJavaWriter })
-            ?? runtimeStringWriterBox(from: writerRaw).map({ $0 as any RuntimeJavaWriter }) else {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Writer handle")
         }
 
