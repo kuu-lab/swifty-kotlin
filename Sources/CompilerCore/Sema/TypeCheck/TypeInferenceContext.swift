@@ -848,6 +848,14 @@ struct TypeInferenceContext: CustomStringConvertible {
                 else {
                     return false
                 }
+                if isSyntheticStandIn,
+                   sema.symbols.externalLinkName(for: id)?.isEmpty == false,
+                   signature.typeParameterSymbols.isEmpty, otherSignature.typeParameterSymbols.isEmpty,
+                   let receiver = signature.receiverType, let otherReceiver = otherSignature.receiverType,
+                   sema.types.areDistinctConcreteInvariantExtensionReceivers(receiver, otherReceiver)
+                {
+                    return false
+                }
                 return hasSameSourceErasedSignature(signature, otherSignature)
             }
         case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
