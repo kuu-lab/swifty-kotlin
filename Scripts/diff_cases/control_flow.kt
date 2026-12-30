@@ -1054,7 +1054,7 @@ fun caseBreakContinueEvaluation(): String {
     return values.joinToString(",")
 }
 
-private fun skipOrRhs(): Boolean {
+private fun observedTrueRhs(): Boolean {
     println("SIDE EFFECT EVALUATED")
     return true
 }
@@ -1102,27 +1102,17 @@ private fun caseExplicitArrayIndexExceptionHierarchy() {
 }
 
 private fun caseLogicalOrShortCircuitTrue(): String {
-    val result = true || skipOrRhs()
+    val result = true || observedTrueRhs()
     return "result=$result"
-}
-
-private fun skipAndRhs(): Boolean {
-    println("SIDE EFFECT EVALUATED")
-    return true
 }
 
 private fun caseLogicalAndShortCircuitFalse(): String {
-    val result = false && skipAndRhs()
+    val result = false && observedTrueRhs()
     return "result=$result"
 }
 
-private fun evaluateOrRhs(): Boolean {
-    println("SIDE EFFECT EVALUATED")
-    return true
-}
-
 private fun caseLogicalOrEvaluatesRhsWhenNeeded() {
-    val result = false || evaluateOrRhs()
+    val result = false || observedTrueRhs()
     println("result=$result")
 }
 
