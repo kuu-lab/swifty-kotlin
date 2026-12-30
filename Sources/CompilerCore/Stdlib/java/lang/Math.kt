@@ -366,9 +366,10 @@ public object Math {
     }
 
     public fun clamp(value: kotlin.Float, min: kotlin.Float, max: kotlin.Float): kotlin.Float {
-        if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        if (min == 0.0f && max == 0.0f && min.toRawBits() >= 0 && max.toRawBits() < 0) {
-            throw IllegalArgumentException("0.0 > -0.0")
+        if (min.isNaN()) throw IllegalArgumentException("min is NaN")
+        if (max.isNaN()) throw IllegalArgumentException("max is NaN")
+        if (min > max || (min == 0.0f && max == 0.0f && min.toRawBits() >= 0 && max.toRawBits() < 0)) {
+            throw IllegalArgumentException("$min > $max")
         }
         if (value < min) return min
         if (value > max) return max
@@ -380,9 +381,10 @@ public object Math {
     }
 
     public fun clamp(value: kotlin.Double, min: kotlin.Double, max: kotlin.Double): kotlin.Double {
-        if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        if (min == 0.0 && max == 0.0 && min.toRawBits() >= 0L && max.toRawBits() < 0L) {
-            throw IllegalArgumentException("0.0 > -0.0")
+        if (min.isNaN()) throw IllegalArgumentException("min is NaN")
+        if (max.isNaN()) throw IllegalArgumentException("max is NaN")
+        if (min > max || (min == 0.0 && max == 0.0 && min.toRawBits() >= 0L && max.toRawBits() < 0L)) {
+            throw IllegalArgumentException("$min > $max")
         }
         if (value < min) return min
         if (value > max) return max
