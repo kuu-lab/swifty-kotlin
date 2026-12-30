@@ -584,6 +584,8 @@ extension CallLowerer {
         // An explicit range extremum is a throwing operation, even when
         // Sema left it unbound or selected the similarly named property.
         // Progression functions retain their Kotlin body and exception text.
+        // A genuine selected user/project member is not a numeric range
+        // operation merely because its receiver has a canonical spelling.
         if sourceArgExprs.isEmpty,
            calleeName == knownNames.first || calleeName == knownNames.last,
            let callExprID, ast?.arena.isExplicitCall(callExprID) == true,
@@ -595,7 +597,11 @@ extension CallLowerer {
                receiverExpr: receiver.expr, receiverType: receiver.type(in: sema) ?? sema.types.anyType,
                sema: sema, interner: interner
            ),
-           !kind.isProgression
+           !kind.isProgression,
+           !isUserOwnedNominalVirtualMember(
+               callee: chosenCallee, receiverType: receiver.type(in: sema),
+               sema: sema, sourceManager: driver.ctx.sourceManager
+           )
         {
             let runtime = MemberRuntimeDispatch.rangeFirstLastOrThrowLinkName(
                 kind: kind, wantLast: calleeName == knownNames.last
