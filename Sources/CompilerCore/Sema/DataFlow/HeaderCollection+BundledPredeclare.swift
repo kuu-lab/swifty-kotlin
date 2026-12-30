@@ -131,6 +131,13 @@ extension LeanBundledPredeclareRowInput {
             packageFQName: ["kotlin", "sequences"], kind: .interfaceOnly, names: ["Sequence"],
             authoredNominals: [.init(packageFQName: ["kotlin", "sequences"], kind: .interface, names: ["Sequence"])]
         ),
+        // The actual Flow interface (including a vendored source declaration)
+        // must own its header before the coroutine bootstrap supplies an absent
+        // nominal and legacy collect member. No source-origin privileges change.
+        .init(
+            packageFQName: ["kotlinx", "coroutines", "flow"], kind: .interfaceOnly,
+            names: ["Flow"]
+        ),
         // The Channel bootstrap must see the ordinary compatibility alias
         // before installing the declaration-free residual alias.
         .init(
