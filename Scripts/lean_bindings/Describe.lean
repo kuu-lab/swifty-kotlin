@@ -155,7 +155,10 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           shapes == #[(["USize", "UInt32"], "IO UInt64"), (["USize", "UInt32", "USize"], "IO UInt64"),
             (["USize"], "IO Bool"), (["USize", "UInt32"], "IO Unit")] ||
           parameters == ["USize", "UInt32"] && result == "IO UInt64" &&
-          shapes == #[(["USize", "UInt32"], "IO UInt64"), (["USize", "UInt32", "USize"], "IO UInt32")] do
+          shapes == #[(["USize", "UInt32"], "IO UInt64"), (["USize", "UInt32", "USize"], "IO UInt32")] ||
+          parameters == ["USize", "UInt64", "USize", "USize"] && result == "IO Bool" &&
+          shapes == #[(["USize", "UInt64"], "IO UInt64"), (["USize", "USize"], "IO UInt64"),
+            (["USize", "UInt64", "Bool"], "IO Bool")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
@@ -179,8 +182,17 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
 elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : command => liftTermElabM do
   describeBorrowedMultiQueries fn #[first, second] none
 
-elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident transform:ident : command => liftTermElabM do
-  describeBorrowedMultiQueries fn #[first, second] (some transform)
+elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident : command => liftTermElabM do
+  let thirdName ← realizeGlobalConstNoOverloadWithInfo third
+  let operationName ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  if env.getModuleIdxFor? thirdName != env.getModuleIdxFor? operationName then
+    throwError "borrowedMultiQueryScan transform or callback must belong to the operation's imported module"
+  let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
+  if inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool" then
+    describeBorrowedMultiQueries fn #[first, second, third] none
+  else
+    describeBorrowedMultiQueries fn #[first, second] (some third)
 
 elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident fourth:ident : command => liftTermElabM do
   describeBorrowedMultiQueries fn #[first, second, third, fourth] none

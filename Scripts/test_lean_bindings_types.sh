@@ -1000,6 +1000,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted widened annotation argument ID")
 
+metadata_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift",
+                  "parameters": ["USize", "UInt64", "USize", "USize"], "result": "IO Bool",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode",
+                       "parameters": ["USize", "UInt64"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild",
+                       "parameters": ["USize", "USize"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode",
+                       "parameters": ["USize", "UInt64", "Bool"], "result": "IO Bool"}]},
+}
+Generate.generate([metadata_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_expand_jvm_metadata_type(uint64_t arg0, size_t arg1, size_t arg2, void *state, uint64_t (*query0)(void *, uint64_t), uint64_t (*query1)(void *, size_t), uint8_t (*query2)(void *, uint64_t, uint8_t))" in dispatch
+assert "int32_t matches = lean_io_result_is_ok(result) && lean_unbox(lean_io_result_get_value(result));" in dispatch
+assert "lean_dec_ref(result);" in dispatch and "return 0;" in dispatch
+assert "UnsafeMutableRawPointer, UInt64, UInt8) -> UInt8" in swift
+bad = json.loads(json.dumps(metadata_op))
+bad["signature"]["callbacks"][2]["result"] = "Bool"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted pure instead of IO finish callback")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1658,6 +1687,23 @@ def compute (context : USize) (root : UInt32) : IO UInt64 := do
   return (← readArgument context root node.toUSize).toUInt64
 end ParserProofs.Runtime.AnnotationConstantFFI
 
+namespace ParserProofs.Runtime.JVMMetadataIndexedTypesFFI
+@[extern "kswiftk_lean_jvm_metadata_type_load"]
+opaque loadNode (context : USize) (reference : UInt64) : IO UInt64
+@[extern "kswiftk_lean_jvm_metadata_type_child"]
+opaque readChild (context index : USize) : IO UInt64
+@[extern "kswiftk_lean_jvm_metadata_type_finish"]
+opaque finishNode (context : USize) (reference : UInt64) (nullable : Bool) : IO Bool
+@[export kswiftk_lean_jvm_metadata_type_expand]
+def expandFromSwift (context : USize) (root : UInt64) (tableSize firstNullable : USize) : IO Bool := do
+  if tableSize == 0 then return false
+  let header ← loadNode context root
+  if header == 0xFFFFFFFFFFFFFFFF then throw (IO.userError "fixture failure")
+  let child ← readChild context firstNullable
+  finishNode context child (header == 1)
+end ParserProofs.Runtime.JVMMetadataIndexedTypesFFI
+
+
 
 
 
@@ -1745,7 +1791,7 @@ for transform in ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchM
     echo "FAIL: Describe accepted invalid callback transform $transform" >&2
     exit 1
   fi
-  grep -Eq "borrowedMultiQueryScan (requires an audited transformed callback shape|transform must belong to the operation's imported module)" "$TMP_DIR/bad-transform.log"
+  grep -Eq "borrowedMultiQueryScan (requires an audited transformed callback shape|transform( or callback)? must belong to the operation's imported module)" "$TMP_DIR/bad-transform.log"
 done
 echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
@@ -1800,6 +1846,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TypeVariableSearchFFI.search ParserProofs.Runtime.TypeVariableSearchFFI.loadNode ParserProofs.Runtime.TypeVariableSearchFFI.readChild
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument
 #describe borrowedMultiQueryScan ParserProofs.Runtime.AnnotationConstantFFI.compute ParserProofs.Runtime.AnnotationConstantFFI.readNode ParserProofs.Runtime.AnnotationConstantFFI.readArgument
+#describe borrowedMultiQueryScan ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1901,6 +1948,7 @@ extern uint8_t kswiftk_lean_nested_call_type_contains_compute(size_t, uint32_t, 
 extern lean_object *kswiftk_lean_type_variable_search(size_t, uint32_t);
 extern lean_object *kswiftk_lean_nested_call_expected_compute(size_t, uint8_t, uint32_t, uint32_t);
 extern lean_object *kswiftk_lean_annotation_constant_compute(size_t, uint32_t);
+extern lean_object *kswiftk_lean_jvm_metadata_type_expand(size_t, uint64_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2913,6 +2961,38 @@ withUnsafeMutablePointer(to:&annotationState) { state in
     state.pointee = AnnotationState(node:UInt64.max)
     precondition(annotationScan.call(UInt32.max,state,annotationNode,annotationArgument) == UInt64.max)
     precondition(state.pointee.trace == [[0,UInt64(UInt32.max)]])
+}
+let metadataScan = JVMMetadataIndexedTypesBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct MetadataState { var header: UInt64 = 1; var finish: UInt8 = 1; var trace: [[UInt64]] = [] }
+var metadataState = MetadataState()
+let metadataLoad: JVMMetadataIndexedTypesBorrowedMultiQueryScan.Query0 = { pointer,id in
+    let state = pointer.assumingMemoryBound(to:MetadataState.self)
+    state.pointee.trace.append([0,id]); return state.pointee.header
+}
+let metadataChild: JVMMetadataIndexedTypesBorrowedMultiQueryScan.Query1 = { pointer,index in
+    pointer.assumingMemoryBound(to:MetadataState.self).pointee.trace.append([1,UInt64(bitPattern:Int64(index))])
+    return UInt64.max
+}
+let metadataFinish: JVMMetadataIndexedTypesBorrowedMultiQueryScan.Query2 = { pointer,id,nullable in
+    let state = pointer.assumingMemoryBound(to:MetadataState.self)
+    state.pointee.trace.append([2,id,UInt64(nullable)])
+    return state.pointee.finish
+}
+withUnsafeMutablePointer(to:&metadataState) { state in
+    failPreparation(1)
+    precondition(metadataScan.call(UInt64.max,-1,-1,state,metadataLoad,metadataChild,metadataFinish) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(metadataScan.call(UInt64.max,0,-1,state,metadataLoad,metadataChild,metadataFinish) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(metadataScan.call(UInt64.max,-1,-1,state,metadataLoad,metadataChild,metadataFinish) == 1)
+    precondition(state.pointee.trace == [[0,UInt64.max],[1,UInt64.max],[2,UInt64.max,1]])
+    state.pointee = MetadataState(finish:0)
+    precondition(metadataScan.call(UInt64.max,-1,-1,state,metadataLoad,metadataChild,metadataFinish) == 0)
+    precondition(state.pointee.trace == [[0,UInt64.max],[1,UInt64.max],[2,UInt64.max,1]])
+    state.pointee = MetadataState(header:UInt64.max)
+    precondition(metadataScan.call(UInt64.max,-1,-1,state,metadataLoad,metadataChild,metadataFinish) == 0)
+    precondition(state.pointee.trace == [[0,UInt64.max]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

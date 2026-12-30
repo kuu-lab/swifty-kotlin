@@ -1718,6 +1718,16 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "state", "query0", "query1"], "UnsafeRawPointer", "const void *",
     ),
+    "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift": (
+        "JVMMetadataIndexedTypesBorrowedMultiQueryScan", "kswiftk_lean_parser_expand_jvm_metadata_type",
+        "kswiftk_lean_jvm_metadata_type_expand", ["UInt64", "USize", "USize"], "IO Bool",
+        [
+            ("ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode", "kswiftk_lean_jvm_metadata_type_load", ["UInt64"], "IO UInt64"),
+            ("ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild", "kswiftk_lean_jvm_metadata_type_child", ["USize"], "IO UInt64"),
+            ("ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode", "kswiftk_lean_jvm_metadata_type_finish", ["UInt64", "Bool"], "IO Bool"),
+        ],
+        ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
+    ),
 }
 
 
@@ -1735,6 +1745,12 @@ MULTI_QUERY_TRANSFORMS = {
 # context for the emit callback. C uses void* for each callback.
 MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
     "ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute": (0, 1, 2),
+}
+
+
+# Some IO Bool entries are boolean success/failure instead of tri-state.
+MULTI_QUERY_BOOL_STATUS = {
+    "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift",
 }
 
 
@@ -1799,13 +1815,20 @@ def borrowed_multi_query_scan(op):
         "UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "IO UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
     }[result]
+    if function in MULTI_QUERY_BOOL_STATUS:
+        failure = "0"
     if result == "IO Unit":
         completion = [f"    lean_object *result = {compute_call};",
                       "    bool ok = lean_io_result_is_ok(result);",
                       "    lean_dec_ref(result);", "    return ok;"]
     elif result == "IO Bool":
+        expression = (
+            "lean_io_result_is_ok(result) && lean_unbox(lean_io_result_get_value(result))"
+            if function in MULTI_QUERY_BOOL_STATUS else
+            "lean_io_result_is_ok(result) ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1"
+        )
         completion = [f"    lean_object *result = {compute_call};",
-                      "    int32_t matches = lean_io_result_is_ok(result) ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1;",
+                      f"    int32_t matches = {expression};",
                       "    lean_dec_ref(result);", "    return matches;"]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
