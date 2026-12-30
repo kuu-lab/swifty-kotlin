@@ -1200,6 +1200,34 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong boolean return representation")
 
+local_operator_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.LocalOperatorExtensionFFI.compute",
+                  "parameters": ["USize", "USize", "UInt8", "UInt8"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.LocalOperatorExtensionFFI.query",
+                       "parameters": ["USize", "USize", "USize"], "result": "UInt8"},
+                      {"function": "ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord",
+                       "parameters": ["USize", "UInt64"], "result": "IO Unit"}]},
+}
+Generate.generate([local_operator_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static void kswiftk_borrowed_query_write_word(") == 1
+assert "return callbacks.output.valid && callbacks.output.written == result ? result : UINT64_MAX;" in dispatch
+assert "uint8_t arg1, uint8_t arg2, size_t arg0, const void *state, uint8_t (*query0)(const void *, size_t, size_t), uint64_t *output, size_t capacity" in dispatch
+assert "UInt8, UInt8, Int, UnsafeRawPointer, Query0, UnsafeMutablePointer<UInt64>?, Int" in swift
+assert "typealias Query1" not in swift
+bad = json.loads(json.dumps(local_operator_op))
+bad["signature"]["callbacks"][1]["parameters"][1] = "UInt32"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted wrong output word width")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1985,6 +2013,22 @@ def compute (context count : USize) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.CallableReferenceTargetFFI
 
+namespace ParserProofs.Runtime.LocalOperatorExtensionFFI
+@[extern "kswiftk_lean_local_operator_extension_query"]
+opaque query (context candidate fact : USize) : UInt8
+@[extern "kswiftk_lean_local_operator_extension_write"]
+opaque writeWord (context : USize) (word : UInt64) : IO Unit
+@[export kswiftk_lean_local_operator_extension_compute]
+def compute (context count : USize) (mode extra : UInt8) : IO UInt64 := do
+  if mode == 0 then return 0
+  if mode == 3 then throw (IO.userError "fixture failure")
+  let fact := query context count extra.toUSize
+  writeWord context count.toUInt64
+  writeWord context fact.toUInt64
+  return if mode == 2 then 1 else 2
+end ParserProofs.Runtime.LocalOperatorExtensionFFI
+
+
 
 
 
@@ -2141,6 +2185,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NominalLayoutOrderFFI.compute ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents ParserProofs.Runtime.NominalLayoutOrderFFI.readParent ParserProofs.Runtime.NominalLayoutOrderFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.CallableReferenceTargetFFI.compute ParserProofs.Runtime.CallableReferenceTargetFFI.readCandidate ParserProofs.Runtime.CallableReferenceTargetFFI.expectedContextCode ParserProofs.Runtime.CallableReferenceTargetFFI.bindingCode ParserProofs.Runtime.CallableReferenceTargetFFI.allowsUnmatched
+#describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2249,6 +2294,7 @@ extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(size_t, uint64
 extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t);
 extern lean_object *kswiftk_lean_nominal_layout_compute(size_t, size_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_t);
+extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3478,6 +3524,33 @@ precondition(callableReferenceState.trace.isEmpty)
     callableReferenceState.trace.removeAll()
     precondition(callableReferenceScan.call(words.baseAddress,1,callableReferencePointer,callableReferenceContext,callableReferenceBinding,callableReferenceAllows) == UInt64.max)
     precondition(callableReferenceState.trace.isEmpty)
+}
+let localOperatorScan = LocalOperatorExtensionBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+final class LocalOperatorState { var trace: [UInt64] = [] }
+let localOperatorState = LocalOperatorState()
+let localOperatorPointer = UnsafeRawPointer(Unmanaged.passUnretained(localOperatorState).toOpaque())
+let localOperatorQuery: LocalOperatorExtensionBorrowedMultiQueryScan.Query0 = { pointer,candidate,fact in
+    Unmanaged<LocalOperatorState>.fromOpaque(pointer).takeUnretainedValue().trace += [UInt64(bitPattern:Int64(candidate)),UInt64(bitPattern:Int64(fact))]
+    return UInt8.max
+}
+precondition(localOperatorScan.call(0,0,0,localOperatorPointer,localOperatorQuery,nil,0) == 0)
+precondition(localOperatorScan.call(0,0,0,localOperatorPointer,localOperatorQuery,nil,1) == UInt64.max)
+precondition(localOperatorState.trace.isEmpty)
+var localOutput = [UInt64](repeating:17,count:4)
+localOutput.withUnsafeMutableBufferPointer { words in
+    failPreparation(1)
+    precondition(localOperatorScan.call(1,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,2) == UInt64.max)
+    failPreparation(0)
+    precondition(localOperatorScan.call(3,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,2) == UInt64.max)
+    precondition(localOperatorState.trace.isEmpty)
+    precondition(Array(words) == [17,17,17,17])
+    precondition(localOperatorScan.call(1,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,1) == UInt64.max)
+    precondition(Array(words) == [UInt64.max,17,17,17])
+    precondition(localOperatorScan.call(2,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,2) == UInt64.max)
+    precondition(Array(words) == [UInt64.max,255,17,17])
+    precondition(localOperatorScan.call(1,255,-1,localOperatorPointer,localOperatorQuery,words.baseAddress,4) == 2)
+    precondition(Array(words) == [UInt64.max,255,17,17])
+    precondition(localOperatorState.trace == [UInt64.max,255,UInt64.max,255,UInt64.max,255])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

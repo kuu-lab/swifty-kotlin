@@ -1728,6 +1728,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.LocalOperatorExtensionFFI.compute": (
+        "LocalOperatorExtensionBorrowedMultiQueryScan", "kswiftk_lean_parser_local_operator_extension",
+        "kswiftk_lean_local_operator_extension_compute", ["USize", "UInt8", "UInt8"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.LocalOperatorExtensionFFI.query", "kswiftk_lean_local_operator_extension_query", ["USize", "USize"], "UInt8"),
+            ("ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord", "kswiftk_lean_local_operator_extension_write", ["UInt64"], "IO Unit"),
+        ],
+        ["arg1", "arg2", "arg0", "state", "query0", "output", "capacity"], "UnsafeRawPointer", "const void *",
+    ),
     "ParserProofs.Runtime.CallableReferenceTargetFFI.compute": (
         "CallableReferenceTargetBorrowedMultiQueryScan", "kswiftk_lean_parser_choose_callable_reference_target",
         "kswiftk_lean_callable_reference_target_compute", ["USize"], "IO UInt64",
@@ -1850,6 +1859,21 @@ def borrowed_word_query_helper(word_type):
     ]
 
 
+# Some operations write a bounded word result directly into the caller's
+# buffer. The final Lean count must agree with the number actually written.
+BORROWED_WORD_QUERY_OUTPUTS = {
+    "ParserProofs.Runtime.LocalOperatorExtensionFFI.compute": (1, "UnsafeMutablePointer<UInt64>?"),
+}
+
+BORROWED_WORD_OUTPUT_HELPER = [
+    "typedef struct { uint64_t *words; size_t capacity; size_t written; bool valid; } kswiftk_borrowed_query_output;",
+    "static void kswiftk_borrowed_query_write_word(kswiftk_borrowed_query_output *output, uint64_t value) {",
+    "    if (output->written >= output->capacity) { output->valid = false; return; }",
+    "    output->words[output->written++] = value;",
+    "}",
+]
+
+
 def borrowed_multi_query_scan(op):
     function = op["function"]
     transform = MULTI_QUERY_TRANSFORMS.get(function)
@@ -1904,7 +1928,28 @@ def borrowed_multi_query_scan(op):
                 f"    size_t {extent} = {stride} * {count_arg} + {tail};",
             ]
         initializers.append(f".words = {{words, {extent}, true}}")
+    word_output = BORROWED_WORD_QUERY_OUTPUTS.get(function)
+    if word_output:
+        writer_index, swift_output = word_output
+        if result != "IO UInt64":
+            raise ValueError(f"borrowed output requires an IO word count: {function}")
+        c_decls["output"], c_decls["capacity"] = "uint64_t *output", "size_t capacity"
+        swift_decls["output"], swift_decls["capacity"] = f"_ output: {swift_output}", "_ capacity: Int"
+        swift_types["output"], swift_types["capacity"] = swift_output, "Int"
+        fields.append("kswiftk_borrowed_query_output output;")
+        initializers.append(".output = {output, capacity, 0, true}")
     for i, (_, query, params, output) in enumerate(callbacks):
+        if word_output and i == writer_index:
+            if params != ["UInt64"] or output != "IO Unit":
+                raise ValueError(f"unsupported borrowed word writer shape: {function}")
+            adapters.extend([
+                f"lean_object *{query}(size_t context, uint64_t value) {{",
+                f"    {context} *callbacks = ({context} *)context;",
+                "    kswiftk_borrowed_query_write_word(&callbacks->output, value);",
+                "    return lean_io_result_mk_ok(lean_box(0));",
+                "}",
+            ])
+            continue
         if word_input and i == 0:
             if len(params) != 1 or params[0] not in ("USize", "UInt64") or output != word_type:
                 raise ValueError(f"unsupported borrowed word reader shape: {function}")
@@ -1962,12 +2007,18 @@ def borrowed_multi_query_scan(op):
                       "    lean_dec_ref(result);", "    return matches;"]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
-        if word_input:
+        if word_input or word_output:
+            checks = []
+            if word_input:
+                checks.append("callbacks.words.valid")
+            if word_output:
+                checks.extend(["callbacks.output.valid", "callbacks.output.written == result"])
             completion = [f"    uint64_t result = {compute_return};",
-                          "    return callbacks.words.valid ? result : UINT64_MAX;"]
+                          f"    return {' && '.join(checks)} ? result : UINT64_MAX;"]
         else:
             completion = [f"    return {compute_return};"]
-    callback_guards = [f"!query{i}" for i in range(len(callbacks)) if not word_input or i != 0]
+    callback_guards = [f"!query{i}" for i in range(len(callbacks))
+                       if (not word_input or i != 0) and (not word_output or i != writer_index)]
     if word_input:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
     c = [
@@ -1977,6 +2028,7 @@ def borrowed_multi_query_scan(op):
         f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
         *extent_checks,
         f"    if ({' || '.join(callback_guards)} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
+        *(["    if (capacity != 0 && !output) return UINT64_MAX;"] if word_output else []),
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
         *completion,
         "}",
@@ -2236,6 +2288,8 @@ def generate(operations, out):
                   if function in BORROWED_WORD_QUERY_INPUTS}
     for word_type in sorted(word_types):
         c_decls.extend(borrowed_word_query_helper(word_type))
+    if any(function in BORROWED_WORD_QUERY_OUTPUTS for function in borrowed_multi_queries):
+        c_decls.extend(BORROWED_WORD_OUTPUT_HELPER)
     c_cases = []
     c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
     if borrowed_scalar or borrowed_events:
