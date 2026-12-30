@@ -56,8 +56,9 @@ extension CallTypeChecker {
 
     /// The mutable-list predicate compatibility path infers a Boolean
     /// callback before it can see an ordinary lexical overload. Leave that
-    /// contextual inference to the normal resolver when the actual scoped
-    /// declaration has a matching call shape.
+    /// contextual inference to the normal resolver when an ordinary lexical
+    /// declaration is potentially applicable or the real bundled predicate
+    /// owns the receiver. A rejected callback must not revive legacy binding.
     func hasOrdinaryMutableListPredicateExtension(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -126,6 +127,25 @@ extension CallTypeChecker {
                   !request.ctx.isCandidateBlockedByDslMarker(candidate),
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
             else { return false }
+            let isBundled = sema.symbols.isImportedStdlibSymbol(candidate)
+                || symbol.declSite.map {
+                    driver.sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true
+                } == true
+            if isBundled,
+               symbol.fqName == request.knownNames.kotlinCollectionsPackage + [request.calleeName],
+               let signature = sema.symbols.functionSignature(for: candidate),
+               signature.receiverType != nil,
+               signature.returnType == sema.types.booleanType,
+               signature.parameterTypes.count == 1,
+               case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[0]),
+               !callback.isSuspend, callback.receiver == nil,
+               callback.params.count == 1, callback.returnType == sema.types.booleanType
+            {
+                // The scoped lookup checks the declared receiver. Do not also
+                // require callback applicability: invalid labels/arity/types
+                // need the resolver's diagnostic, not a legacy binding.
+                return true
+            }
             let isOrdinary = if let site = symbol.declSite {
                 driver.sourceManager?.origin(of: site.start.file) == .user
             } else {
