@@ -180,14 +180,13 @@ open ParserProofs.AnnotationStringLiteral
 
 structure ScanInput where
   bytes : ByteArray
-  legacy : UInt64
 
 structure ScanResult where
   words : Array UInt64
 
 -- @describe word ParserProofs.Runtime.AnnotationStringLiteral.run
 def run (input : ScanInput) : ScanResult :=
-  match extract input.bytes.toList (input.legacy != 0) with
+  match extractCanonical input.bytes.toList with
   | some extraction =>
     ⟨#[1, if extraction.isRaw then 1 else 0, UInt64.ofNat extraction.start, UInt64.ofNat extraction.stop]⟩
   | none => ⟨#[0, 0, 0, 0]⟩

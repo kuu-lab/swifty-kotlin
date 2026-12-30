@@ -259,12 +259,12 @@ extension LeanParser {
 extension LeanParser {
     /// Runs the Lean delimiter-stripping plan over the literal's UTF-8 bytes.
     /// Returns `(start, stop, isRaw)` byte offsets into the input, or nil when
-    /// the literal is malformed for its provenance.
+    /// the literal has malformed delimiters.
     static func annotationStringLiteral(
-        bytes: [UInt8], legacy: Bool
+        bytes: [UInt8]
     ) -> (start: Int, stop: Int, isRaw: Bool)?? {
         guard let result = runScan(AnnotationStringLiteralInput(
-            bytes: bytes, legacy: legacy ? 1 : 0
+            bytes: bytes
         )), result.words.count == 4 else { return nil }
         let found = result.words[0]
         guard found <= 1 else { return nil }
