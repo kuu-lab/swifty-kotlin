@@ -751,6 +751,11 @@ extension CallTypeChecker {
             // package-parented pseudo-member, resolve through the ordinary
             // extension path instead; it yields the same candidates when
             // nothing nearer applies.
+            let hasLexicalAggregateCallback = hasLexicalAggregateCallbackCandidate(
+                named: request.calleeName, knownNames: request.knownNames,
+                receiverType: memberLookupType, args: request.args,
+                range: request.range, ctx: request.ctx, locals: locals
+            )
             let effectiveMemberCandidates: [SymbolID] = {
                 let primitiveProbePackages: [[InternedString]] = [
                     [request.knownNames.kotlin],
@@ -775,9 +780,16 @@ extension CallTypeChecker {
                     // lexical extension, not a receiver-declared member.
                     // Keep their bootstrap fallback when no scoped extension
                     // applies, but never give the alias a nominal-tier advantage.
+                    // These aggregate compatibility entries do not declare
+                    // real receiver members. A visible user extension must
+                    // be considered by ordinary scoped applicability.
+                    let isAggregateCompatibilityEntry = hasLexicalAggregateCallback
+                        && (isScopeExtensionCandidate(candidate, ctx: request.ctx)
+                            || request.sema.symbols.isSyntheticStubSymbol(candidate))
                     return (includeRuntimeAliases && declaration.flags.contains(.extensionMemberAlias))
                         || primitiveArraySourceCandidates.contains(candidate)
                         || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                        || isAggregateCompatibilityEntry
                 }
                 func isExtensionProbePseudoMember(_ candidate: SymbolID) -> Bool {
                     isExtensionProbePseudoMember(candidate, includeRuntimeAliases: true)

@@ -201,6 +201,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
 
+                if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
+
                 if calleeName == knownNames.flatMap,
                    checker.requiresDeclaredCollectionFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
                 {

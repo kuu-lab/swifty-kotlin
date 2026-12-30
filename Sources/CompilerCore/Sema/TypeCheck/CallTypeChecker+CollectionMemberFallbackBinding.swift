@@ -40,6 +40,14 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
+        if !isSuperReceiver,
+           let range = ctx.ast.arena.exprRange(id),
+           hasLexicalAggregateCallbackCandidate(
+               named: calleeName, knownNames: knownNames, receiverType: receiverType, args: args,
+               range: range, ctx: ctx, locals: locals
+           ) {
+            return nil
+        }
         // A nominal Sequence has an ordinary requireNoNulls declaration.
         // Do not synthesize a narrowed Sequence when that declaration is absent
         // or inapplicable. Keep the separate synthetic-marker and Iterable
