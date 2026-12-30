@@ -436,32 +436,11 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        if symbols.companionObjectSymbol(for: ownerSymbol) != nil {
-            return
-        }
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
-            return
-        }
-        let companionName = interner.intern("Companion")
-        let companionFQName = ownerInfo.fqName + [companionName]
-        if let existing = symbols.lookupAll(fqName: companionFQName).first(where: { symbolID in
-            guard let symbol = symbols.symbol(symbolID) else { return false }
-            return symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
-        }) {
-            symbols.setParentSymbol(ownerSymbol, for: existing)
-            symbols.setCompanionObjectSymbol(existing, for: ownerSymbol)
-            return
-        }
-        let companionSymbol = symbols.define(
-            kind: .object,
-            name: companionName,
-            fqName: companionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .static]
+        // Primitive registration has always left an existing mapping intact.
+        guard symbols.companionObjectSymbol(for: ownerSymbol) == nil else { return }
+        _ = ensureSyntheticCompanionSymbol(
+            ownerSymbol: ownerSymbol, symbols: symbols, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: companionSymbol)
-        symbols.setCompanionObjectSymbol(companionSymbol, for: ownerSymbol)
     }
 }
 
@@ -640,9 +619,9 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) {
-        let kotlinTimePkg = ensureDurationPackageHierarchy(
-            symbols: symbols,
-            interner: interner
+        // Intern both names before the first indexed lookup, as before.
+        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
+            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
         )
 
         let durationSymbol = ensureClassSymbol(
@@ -656,29 +635,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureDurationPackageHierarchy(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let kotlinName = interner.intern("kotlin")
-        let timeName = interner.intern("time")
-        let kotlinFQ: [InternedString] = [kotlinName]
-        if symbols.lookup(fqName: kotlinFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: kotlinName, fqName: kotlinFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        let kotlinTimeFQ: [InternedString] = [kotlinName, timeName]
-        if symbols.lookup(fqName: kotlinTimeFQ) == nil {
-            _ = symbols.define(
-                kind: .package, name: timeName, fqName: kotlinTimeFQ,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-        }
-        return kotlinTimeFQ
     }
 }
 
