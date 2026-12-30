@@ -289,14 +289,23 @@ extension CallTypeChecker {
 
         if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
            [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
-            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName),
-           let propertyResult = driver.helpers.lookupMemberProperty(
-               named: calleeName,
-               receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
-               sema: sema
-           )
+            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
         {
-            sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            if let propertyResult = driver.helpers.lookupMemberProperty(
+                named: calleeName,
+                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
+                sema: sema
+            ) {
+                sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            } else if let receiverType,
+                      let owner = resolveClassTypeSymbol(receiverType, sema: sema),
+                      sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+            {
+                // A nominal source/artifact receiver has declared members.
+                // Do not synthesize an endpoint that its declaration lacks.
+                // Untyped bootstrap range expressions still use the fallback.
+                return nil
+            }
         }
 
         var mappedElementType: TypeID?

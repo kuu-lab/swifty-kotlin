@@ -64,6 +64,28 @@ struct RangeMemberFallbackEligibilityTests {
         #expect(ctx.errorDiagnostics.count == 4)
     }
 
+    @Test func nominalRangeDoesNotInventMissingEndpointProperty() throws {
+        _ = try semaContext(from: [
+            "package kotlin.ranges; class IntRange",
+            "fun endpoint(range: IntRange): Int = range.first",
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "first")], includeStdlib: false)
+
+        // The ordinary declared property owns its actual type, including safe
+        // access. The no-declaration bootstrap primitive range remains valid.
+        _ = try semaContext(from: [
+            "package kotlin.ranges; class IntRange(val first: String)",
+            """
+            fun endpoint(range: IntRange): String = range.first
+            fun safe(range: IntRange?): String? = range?.first
+            """,
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        fun bare(): Int = (1..3).first
+        fun wide(): Long = (1L..3L).last
+        fun chars(): Char = ('a'..'b').first
+        """, includeStdlib: false)
+    }
+
     @Test func crossTypeContainsCandidateTablesRejectMissingAndWrongAritySignatures() {
         let fixture = makeTypeCheckFixture()
         let types = fixture.types
