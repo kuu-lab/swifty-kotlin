@@ -446,7 +446,9 @@ extension CallTypeChecker {
         }
         let argumentExpr = args[0].expr
         if ctx.ast.arena.expr(argumentExpr)?.isLambdaOrCallableRef == true {
-            return true
+            // Unlike the mutation overloads, containsAll has no predicate
+            // overload in the retained collection-value contract.
+            return !isContainsAll
         }
         let sema = ctx.sema
         guard let argumentType = checkableCollectionFallbackArgumentType(

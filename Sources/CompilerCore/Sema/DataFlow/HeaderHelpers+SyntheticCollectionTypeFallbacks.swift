@@ -80,6 +80,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [TypeID],
             returnType: TypeID,
             flags: SymbolFlags,
+            valueParameterNames: [String] = [],
             externalLinkName: String? = nil
         ) {
             let memberName = interner.intern(name)
@@ -98,11 +99,18 @@ extension DataFlowSemaPhase {
             if let externalLinkName {
                 symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
             }
+            let valueParameterSymbols = defineSyntheticCollectionValueParameters(
+                names: valueParameterNames, memberSymbol: memberSymbol,
+                memberFQName: memberFQName, symbols: symbols, interner: interner
+            )
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: collectionReceiverType,
                     parameterTypes: parameterTypes,
                     returnType: returnType,
+                    valueParameterSymbols: valueParameterSymbols,
+                    valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
+                    valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count),
                     typeParameterSymbols: [typeParamSymbol],
                     classTypeParameterCount: 1
                 ),
@@ -190,6 +198,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [collectionParameterType],
             returnType: types.booleanType,
             flags: [.synthetic],
+            valueParameterNames: ["elements"],
             externalLinkName: "__kk_collection_containsAll_checked"
         )
 
@@ -353,6 +362,25 @@ extension DataFlowSemaPhase {
         )
     }
 
+    private func defineSyntheticCollectionValueParameters(
+        names: [String], memberSymbol: SymbolID, memberFQName: [InternedString],
+        symbols: SymbolTable, interner: StringInterner
+    ) -> [SymbolID] {
+        names.map { parameterName in
+            let interned = interner.intern(parameterName)
+            let parameterSymbol = symbols.define(
+                kind: .valueParameter,
+                name: interned,
+                fqName: memberFQName + [interned],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(memberSymbol, for: parameterSymbol)
+            return parameterSymbol
+        }
+    }
+
     func registerSyntheticMutableCollectionStub(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -423,20 +451,10 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
             }
 
-            var valueParameterSymbols: [SymbolID] = []
-            for parameterName in valueParameterNames {
-                let interned = interner.intern(parameterName)
-                let parameterSymbol = symbols.define(
-                    kind: .valueParameter,
-                    name: interned,
-                    fqName: memberFQName + [interned],
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(memberSymbol, for: parameterSymbol)
-                valueParameterSymbols.append(parameterSymbol)
-            }
+            let valueParameterSymbols = defineSyntheticCollectionValueParameters(
+                names: valueParameterNames, memberSymbol: memberSymbol,
+                memberFQName: memberFQName, symbols: symbols, interner: interner
+            )
 
             symbols.setFunctionSignature(
                 FunctionSignature(
