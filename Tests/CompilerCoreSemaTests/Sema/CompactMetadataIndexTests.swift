@@ -359,7 +359,7 @@ struct CompactMetadataIndexTests {
             data = Data("kklib-metadata-v2\nrecords=1\nindex\n0\t\(body.utf8.count)\tclass _box fq=demo.Box schema=v1 typeParamsSig=C0\nbody\n\(body)".utf8)
         }
         try data.write(to: directory.appendingPathComponent("metadata.bin"))
-        try "{\"formatVersion\":2,\"moduleName\":\"InvalidCompact\",\"metadata\":\"metadata.bin\"}"
+        try "{\"formatVersion\":2,\"sourceVarargStorageABI\":\"array-v1\",\"moduleName\":\"InvalidCompact\",\"metadata\":\"metadata.bin\"}"
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let context = makeCompilationContext(inputs: [], searchPaths: [directory.path], includeStdlib: false)
         let diagnostics = DiagnosticEngine()

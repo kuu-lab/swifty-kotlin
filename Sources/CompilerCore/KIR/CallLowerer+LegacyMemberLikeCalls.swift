@@ -394,16 +394,11 @@ extension CallLowerer {
             }
             return !sema.symbols.isSourceBackedSymbol(chosenCallee)
         }()
-        let bootstrapWindowedPlan: BootstrapListWindowedArguments? = {
-            guard calleeNameStr == "windowed", chosenCalleeForArgumentAdaptation == nil,
-                  let receiverType = sema.bindings.exprType(for: receiverExpr),
-                  isConcreteListLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner),
-                  let range = ast.arena.exprRange(exprID)
-            else { return nil }
-            return BootstrapListWindowedArguments.resolve(
-                args: args, callRange: range, ast: ast, sema: sema, interner: interner
-            )
-        }()
+        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: calleeName,
+            chosenCallee: chosenCalleeForArgumentAdaptation, args: args, ast: ast,
+            sema: sema, interner: interner
+        )
         let normalizedArgIDs: [KIRExprID] = {
             // The typed bootstrap plan needs source-order operands, then
             // expands just its selected callback after argument mapping.

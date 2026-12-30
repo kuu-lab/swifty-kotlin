@@ -159,6 +159,7 @@ struct LibraryManifestSchemaTests {
         defer { try? fm.removeItem(at: library) }
 
         var fields = schemaFields
+        if fields["formatVersion"] as? Int == 2 { fields["sourceVarargStorageABI"] = "array-v1" }
         fields["metadata"] = "metadata.bin"
         fields["inlineKIRDir"] = "inline-kir"
         fields["objects"] = ["library.o"]
@@ -223,12 +224,12 @@ struct LibraryMetadataLayoutValidationTests {
         "itable=-1",
         "fieldOffsets=fixture.C.field@-1",
         "fieldOffsets=fixture.C.field@1000001",
-        "vtableSlots=fixture.C.call#0#0@9223372036854775808",
-        "vtableSlots=fixture.C.call#0#0@bad",
+        "vtableSlots=v2:fixture.C.call#0#0@9223372036854775808",
+        "vtableSlots=v2:fixture.C.call#0#0@bad",
         "itableSlots=fixture.I@-1",
         "vtableSlots=v2:fixture.C.first@-1|fixture.C.second@2",
         "vtableSlots=v2:fixture.C.first#F2<I,I>@1|fixture.C.second@1000001",
-        "vtableSlots=fixture.C.first@1,fixture.C.second@",
+        "vtableSlots=v2:fixture.C.first@1|fixture.C.second@",
         "fieldOffsets=fixture.C.field@1@1000001",
     ], [false, true])
     func rejectsOutOfRangeLayoutMetadata(layoutValue: String, predecoded: Bool) throws {
@@ -288,7 +289,7 @@ struct LibraryMetadataLayoutValidationTests {
         let target = defaultTargetTriple()
         try """
         {
-          "formatVersion": 2, "moduleName": "DemandLayout", "metadata": "metadata.bin",
+          "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "DemandLayout", "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20", "target": "\(target.arch)-\(target.vendor)-\(target.os)"
         }
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
@@ -350,8 +351,8 @@ struct LibraryMetadataLayoutValidationTests {
         })
     }
 
-    @Test(arguments: ["legacy", "v2"])
-    func restoresVtableSlotsFromKklibSearchPath(format: String) throws {
+    @Test
+    func restoresVtableSlotsFromKklibSearchPath() throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
@@ -360,6 +361,7 @@ struct LibraryMetadataLayoutValidationTests {
         try """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LayoutFixture",
           "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20",
@@ -367,9 +369,7 @@ struct LibraryMetadataLayoutValidationTests {
         }
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
-        let slots = format == "legacy"
-            ? "fixture.C.first#0#0@0,fixture.C.second#0#0@1"
-            : "v2:fixture.C.first#0#0@0|fixture.C.second#0#0@1"
+        let slots = "v2:fixture.C.first#0#0@0|fixture.C.second#0#0@1"
         let records = [
             MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C",
                            declaredVtableSize: 2, vtableSlots: slots),
@@ -395,10 +395,32 @@ struct LibraryMetadataLayoutValidationTests {
         }
     }
 
+    @Test(arguments: [
+        "fixture.C.first#0#0@0,fixture.C.second#0#0@1",
+        "v2:property:fixture.C.value#0#0#I@0",
+    ], [false, true])
+    func obsoleteVtableSlotEncodingRequiresRebuild(slots: String, predecoded: Bool) throws {
+        let path = "fixture.kklib/metadata.bin"
+        let file = try layoutFixture(
+            [MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C")],
+            bodies: [Data("class _ fq=fixture.C schema=v1 vtable=2 vtableSlots=\(slots)".utf8)]
+        )
+        let entry = try #require(file.entries.first)
+        if predecoded { try #require(file.record(for: entry) != nil) }
+        let diagnostics = DiagnosticEngine()
+        #expect(DataFlowSemaPhase().decodeImportedLibraryRecord(
+            entry, in: file, path: path, diagnostics: diagnostics, interner: StringInterner()
+        ) == nil)
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0024"])
+        let diagnostic = try #require(diagnostics.diagnostics.first)
+        #expect(diagnostic.severity == .error)
+        #expect(diagnostic.message.contains("rebuild"))
+    }
+
     @Test func acceptsMaximumLayoutValuesForEmptyAndPopulatedLayouts() throws {
         let metadata = """
         class _ fq=fixture.Empty schema=v1 fields=1000000 layoutWords=1000000 vtable=1000000 itable=1000000
-        class _ fq=fixture.Populated schema=v1 fields=1 fieldOffsets=fixture.Populated.field@1000000 vtableSlots=fixture.Populated.call#0#0@1000000 itableSlots=fixture.IFace@1000000
+        class _ fq=fixture.Populated schema=v1 fields=1 fieldOffsets=fixture.Populated.field@1000000 vtableSlots=v2:fixture.Populated.call#0#0@1000000 itableSlots=fixture.IFace@1000000
         """
         let interner = StringInterner()
         let path = "fixture.kklib/metadata.bin"

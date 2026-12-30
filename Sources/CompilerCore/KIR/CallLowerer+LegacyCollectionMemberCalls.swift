@@ -2,6 +2,21 @@ import RuntimeABI
 
 extension CallLowerer {
 
+    func unboundBootstrapListWindowedPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapListWindowedArguments? {
+        guard interner.resolve(calleeName) == "windowed", chosenCallee == nil,
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              isConcreteListLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner),
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapListWindowedArguments.resolve(
+            args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,

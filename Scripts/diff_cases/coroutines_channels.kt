@@ -731,6 +731,13 @@ private fun caseCoroutineThisSurvivesSuspension() = runBlocking {
         }
     }.join()
     println(async { this is CoroutineScope }.await())
+
+    fun describeAwait(value: Any): String = "any:" + value.toString()
+    fun describeAwait(value: Long): String = "long:" + value.toString()
+    val widened: Deferred<Any> = async { 1L }
+    println(describeAwait(widened.await()))
+    val inferred = async { 2L }
+    println(describeAwait(inferred.await()))
     coroutineScope {
         println(this is CoroutineScope)
     }

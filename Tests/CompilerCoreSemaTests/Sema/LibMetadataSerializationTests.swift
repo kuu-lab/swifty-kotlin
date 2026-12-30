@@ -75,7 +75,7 @@ struct LibMetadataSerializationTests {
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: library) }
         try """
-        { "formatVersion": 2, "moduleName": "Bounds", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Bounds", "metadata": "metadata.bin" }
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         func writeMetadata(_ records: [MetadataRecord]) throws {
             let metadata = encoder.serializeCompactIndexed(records)
@@ -177,6 +177,7 @@ struct LibMetadataSerializationTests {
         try """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LazyMetadata",
           "metadata": "metadata.bin"
         }
@@ -241,7 +242,7 @@ struct LibMetadataSerializationTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion": 2, "moduleName": "CompactShells", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "CompactShells", "metadata": "metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let records = [
@@ -558,7 +559,7 @@ struct LibMetadataSerializationTests {
             declaredItableSize: 1,
             superFQName: "ext.Base",
             fieldOffsets: "ext.Box.x@2,ext.Box.y@3",
-            vtableSlots: "ext.Box.get#0#0@0",
+            vtableSlots: "v2:ext.Box.get#0#0@0",
             itableSlots: "ext.IFace@0"
         )
         let encoder = MetadataEncoder()
@@ -576,7 +577,7 @@ struct LibMetadataSerializationTests {
         #expect(r.declaredItableSize == 1)
         #expect(r.superFQName == "ext.Base")
         #expect(r.fieldOffsets == "ext.Box.x@2,ext.Box.y@3")
-        #expect(r.vtableSlots == "ext.Box.get#0#0@0")
+        #expect(r.vtableSlots == "v2:ext.Box.get#0#0@0")
         #expect(r.itableSlots == "ext.IFace@0")
     }
 
@@ -910,6 +911,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtDataClass",
           "metadata": "metadata.bin"
         }
@@ -952,6 +954,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtOpenClass",
           "metadata": "metadata.bin"
         }
@@ -1009,6 +1012,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtPhantomTypeParam",
           "metadata": "metadata.bin"
         }
@@ -1077,6 +1081,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtInterspersedTypeParam",
           "metadata": "metadata.bin"
         }
@@ -1148,6 +1153,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtOverloadedTypeParam",
           "metadata": "metadata.bin"
         }

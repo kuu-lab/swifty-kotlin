@@ -1,27 +1,9 @@
 import Foundation
 
-struct JVMKotlinSuspendFunction {
-    struct Parameter {
-        let name: String?
-        let isNullable: Bool
-        let sourceType: String?
-    }
-
-    let name: String
-    let result: JVMValueType
-    let sourceResult: String?
-    let parameters: [Parameter]
-    let receiverIsNullable: Bool?
-    let typeParameters: [JVMKotlinFunction.TypeParameter]
-}
-
 struct JVMKotlinFunction {
     static let valueOperators: Set<String> = ["plus", "minus", "times", "div", "rem", "compareTo"]
 
-    struct TypeParameter {
-        let name: String
-        let bounds: [String]
-    }
+    typealias TypeParameter = JVMKotlinCallableTypeParameter
 
     struct Parameter {
         /// Root function-type facts from actual Kotlin metadata. Ordinary
@@ -42,9 +24,11 @@ struct JVMKotlinFunction {
         var isCrossinline = false
         var isNoinline = false
         let callbackShape: CallbackShape?
+        let containsFunctionType: Bool
 
         init(name: String?, sourceType: String, isVararg: Bool, hasDefaultValue: Bool,
-             isCrossinline: Bool = false, isNoinline: Bool = false, callbackShape: CallbackShape? = nil) {
+             isCrossinline: Bool = false, isNoinline: Bool = false, callbackShape: CallbackShape? = nil,
+             containsFunctionType: Bool = false) {
             self.name = name
             self.sourceType = sourceType
             self.isVararg = isVararg
@@ -52,6 +36,7 @@ struct JVMKotlinFunction {
             self.isCrossinline = isCrossinline
             self.isNoinline = isNoinline
             self.callbackShape = callbackShape
+            self.containsFunctionType = containsFunctionType || callbackShape != nil
         }
     }
 
@@ -73,7 +58,12 @@ struct JVMKotlinFunction {
     var mangledExtensionReceiverDescriptor: String?
     var isGenericFinalGetter = false
     var hasStableFinalParameters = false
+    var resultContainsFunctionType = false
+    var receiverContainsFunctionType = false
 
+    var containsFunctionTypes: Bool {
+        resultContainsFunctionType || receiverContainsFunctionType || parameters.contains(where: \.containsFunctionType)
+    }
     var leadingParameterCount: Int { contextParameters.count + (receiver == nil ? 0 : 1) }
     var composableParameters: Set<Int> {
         Set(parameters.indices.filter { parameters[$0].callbackShape?.usesComposableABI == true })
@@ -83,15 +73,6 @@ struct JVMKotlinFunction {
             $0.callbackShape?.usesInlineContextABI == true && !$0.isCrossinline && !$0.isNoinline
         }
     }
-}
-
-struct JVMKotlinTopLevelProperty {
-    let name: String
-    var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-    let receiver: String?
-    let result: String
-    let getterName: String
-    let getterDescriptor: String
 }
 
 struct JVMKotlinValueConstructor {
@@ -132,7 +113,7 @@ struct JVMKotlinMetadataPayload {
         guard kind != 4, let isFileFacade, let major = version.first, (1...2).contains(major) else { return nil }
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         let declaration = try ProtoFields(bytes[cursor.position...])
         let classTypes = try TypeTable(declaration.message(30))
@@ -326,7 +307,7 @@ struct JVMKotlinMetadataPayload {
                 parameters: parameters, receiverIsNullable: receiver?.nullable,
                 typeParameters: typeParameters
             )
-            guard result.updateValue(info, forKey: jvmName + descriptor) == nil else { throw JVMClassReader.Invalid() }
+            guard result.updateValue(info, forKey: jvmName + descriptor) == nil else { throw JVMClassfileFormatError() }
         }
         return result
     }
@@ -335,7 +316,7 @@ struct JVMKotlinMetadataPayload {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         let declaration = try ProtoFields(bytes[cursor.position...])
         var result = Set<String>()
@@ -433,7 +414,7 @@ struct JVMKotlinMetadataPayload {
     private func declarationData(byteLimit: Int) throws -> (ProtoFields, JVMMetadataNames) {
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         return (try ProtoFields(bytes[cursor.position...]), names)
     }
@@ -561,7 +542,7 @@ struct JVMKotlinMetadataPayload {
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
                       let rendered = try Self.renderSourceType(type, types: types, names: names) else { return nil }
                 return .init(name: name, sourceType: rendered.text, isVararg: false, hasDefaultValue: hasDefaultValue,
-                             callbackShape: rendered.callbackShape)
+                             callbackShape: rendered.callbackShape, containsFunctionType: rendered.containsFunctionType)
             }
             guard fields.count == parameters.count else { continue }
             result.append(.init(descriptor: plan.descriptor, parameters: parameters, visibility: visibility))
@@ -585,7 +566,7 @@ struct JVMKotlinMetadataPayload {
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
                       let rendered = try Self.renderSourceType(type, types: types, names: names) else { return nil }
                 return .init(name: name, sourceType: rendered.text, isVararg: false, hasDefaultValue: false,
-                             callbackShape: rendered.callbackShape)
+                             callbackShape: rendered.callbackShape, containsFunctionType: rendered.containsFunctionType)
             }
             guard !fields.isEmpty, fields.count == parameters.count else { return nil }
             return .init(descriptor: descriptor, parameters: parameters, visibility: "")
@@ -616,9 +597,9 @@ struct JVMKotlinMetadataPayload {
                 property.messages(4), types: &types, names: names
             ) else { return nil }
             let receiver = try types.resolve(property, inline: 5, indexed: 10)
-            let receiverType = try receiver.flatMap { try Self.sourceType($0, types: types, names: names) }
+            let receiverType = try receiver.flatMap { try Self.renderSourceType($0, types: types, names: names) }
             guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
-                  receiver == nil || receiverType != nil, receiverType?.contains("->") != true,
+                  receiver == nil || receiverType != nil, receiverType?.containsFunctionType != true,
                   let result = try types.resolve(property, inline: 3, indexed: 9),
                   let resultType = try Self.sourceType(result, types: types, names: names),
                   let signature = try property.message(100),
@@ -627,7 +608,7 @@ struct JVMKotlinMetadataPayload {
                   let descriptor = try names.resolve(getter.int32(2))
             else { return nil }
             return JVMKotlinTopLevelProperty(name: name, typeParameters: typeParameters,
-                                              receiver: receiverType, result: resultType,
+                                              receiver: receiverType?.text, result: resultType,
                                               getterName: getterName, getterDescriptor: descriptor)
         }
     }
@@ -763,16 +744,18 @@ struct JVMKotlinMetadataPayload {
                 typeParameterMessages, types: &types, names: names
             ) else { continue }
             guard let returnResolved = try types.resolve(function, inline: 3, indexed: 7),
-                  let resultType = try Self.sourceType(returnResolved, types: types, names: names) else { continue }
+                  let renderedResult = try Self.renderSourceType(returnResolved, types: types, names: names) else { continue }
+            let resultType = renderedResult.text
             let receiver = try types.resolve(function, inline: 5, indexed: 8)
-            let receiverType = try receiver.flatMap { try Self.sourceType($0, types: types, names: names) }
-            guard receiver == nil || receiverType != nil else { continue }
+            let renderedReceiver = try receiver.flatMap { try Self.renderSourceType($0, types: types, names: names) }
+            let receiverType = renderedReceiver?.text
+            guard receiver == nil || renderedReceiver != nil else { continue }
             let contextMessages = try function.messages(13)
             let contextTypes = try contextMessages.compactMap { try types.resolve($0, inline: 3, indexed: 5) }
             let contextParameters = try zip(contextMessages, contextTypes).compactMap { parameter, resolved -> JVMKotlinFunction.Parameter? in
                 guard let rendered = try Self.renderSourceType(resolved, types: types, names: names) else { return nil }
                 return .init(name: try names.resolve(parameter.int32(2)), sourceType: rendered.text,
-                             isVararg: false, hasDefaultValue: false, callbackShape: rendered.callbackShape)
+                             isVararg: false, hasDefaultValue: false, callbackShape: rendered.callbackShape, containsFunctionType: rendered.containsFunctionType)
             }
             guard contextParameters.count == contextMessages.count else { continue }
             let parameterMessages = try function.messages(6)
@@ -785,7 +768,7 @@ struct JVMKotlinMetadataPayload {
                 && !parameterMessages.isEmpty && flags & (1 << 15) == 0
                 && parameterMessages.allSatisfy { ($0.int32(1) ?? 0) & 2 == 0 }
             var parameters: [JVMKotlinFunction.Parameter] = []
-            var hasFunctionTypes = resultType.contains("->") || (receiverType?.contains("->") ?? false)
+            var hasFunctionTypes = renderedResult.containsFunctionType || (renderedReceiver?.containsFunctionType ?? false)
             var valid = true
             for parameter in parameterMessages {
                 let parameterName = try names.resolve(parameter.int32(2))
@@ -797,8 +780,8 @@ struct JVMKotlinMetadataPayload {
                         break
                     }
                     parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: element.text,
-                        isVararg: true, hasDefaultValue: hasDefaultValue, callbackShape: element.callbackShape))
-                    hasFunctionTypes = hasFunctionTypes || element.text.contains("->")
+                        isVararg: true, hasDefaultValue: hasDefaultValue, callbackShape: element.callbackShape, containsFunctionType: element.containsFunctionType))
+                    hasFunctionTypes = hasFunctionTypes || element.containsFunctionType
                     continue
                 }
                 guard let resolved = try types.resolve(parameter, inline: 3, indexed: 5),
@@ -808,8 +791,8 @@ struct JVMKotlinMetadataPayload {
                 }
                 parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: rendered.text, isVararg: false,
                     hasDefaultValue: hasDefaultValue, isCrossinline: flags & 4 != 0, isNoinline: flags & 8 != 0,
-                    callbackShape: rendered.callbackShape))
-                hasFunctionTypes = hasFunctionTypes || rendered.text.contains("->")
+                    callbackShape: rendered.callbackShape, containsFunctionType: rendered.containsFunctionType))
+                hasFunctionTypes = hasFunctionTypes || rendered.containsFunctionType
             }
             let isSuspend = flags & (1 << 13) != 0
             let isValueOperator = isValueClass && isOperator && receiver == nil && contextParameters.isEmpty
@@ -877,7 +860,9 @@ struct JVMKotlinMetadataPayload {
                 mangledMemberParameterDescriptors: isMangledMember ? logicalParameterDescriptors : nil,
                 mangledExtensionReceiverDescriptor: mangledExtensionReceiverDescriptor,
                 isGenericFinalGetter: isGenericFinalGetter,
-                hasStableFinalParameters: hasStableParameters
+                hasStableFinalParameters: hasStableParameters,
+                resultContainsFunctionType: renderedResult.containsFunctionType,
+                receiverContainsFunctionType: renderedReceiver?.containsFunctionType ?? false
             ))
         }
         return result
@@ -893,8 +878,11 @@ struct JVMKotlinMetadataPayload {
     }
 
     private struct RenderedSourceType {
-        let text: String
+        var text: String
         var callbackShape: JVMKotlinFunction.Parameter.CallbackShape? = nil
+        var containsNestedFunctionType = false
+
+        var containsFunctionType: Bool { callbackShape != nil || containsNestedFunctionType }
     }
 
     private static func renderSourceType(
@@ -981,15 +969,17 @@ struct JVMKotlinMetadataPayload {
         }
         var base = sourceClassName(name)
         let arguments = try type.messages(2)
+        var containsNestedFunctionType = false
         if !arguments.isEmpty {
             var rendered: [String] = []
             for argument in arguments {
-                guard let argumentType = try argumentSource(argument, types: types, names: names, depth: depth + 1) else { return nil }
-                rendered.append(argumentType)
+                guard let argumentType = try renderArgumentSource(argument, types: types, names: names, depth: depth + 1) else { return nil }
+                rendered.append(argumentType.text)
+                containsNestedFunctionType = containsNestedFunctionType || argumentType.containsFunctionType
             }
             base += "<" + rendered.joined(separator: ", ") + ">"
         }
-        return .init(text: base + suffix)
+        return .init(text: base + suffix, containsNestedFunctionType: containsNestedFunctionType)
     }
 
     private static func argumentSource(
@@ -998,13 +988,22 @@ struct JVMKotlinMetadataPayload {
         names: JVMMetadataNames,
         depth: Int
     ) throws -> String? {
+        try renderArgumentSource(argument, types: types, names: names, depth: depth)?.text
+    }
+
+    private static func renderArgumentSource(
+        _ argument: ProtoFields,
+        types: TypeTable,
+        names: JVMMetadataNames,
+        depth: Int
+    ) throws -> RenderedSourceType? {
         let projection = argument.int32(1) ?? 2
-        if projection == 3 { return "*" }
+        if projection == 3 { return .init(text: "*") }
         guard let resolved = try types.resolve(argument, inline: 2, indexed: 3),
-              var type = try sourceType(resolved, types: types, names: names, depth: depth + 1) else { return nil }
+              var type = try renderSourceType(resolved, types: types, names: names, depth: depth + 1) else { return nil }
         switch projection {
-        case 0: type = "in " + type
-        case 1: type = "out " + type
+        case 0: type.text = "in " + type.text
+        case 1: type.text = "out " + type.text
         default: break
         }
         return type
@@ -1021,7 +1020,7 @@ struct JVMKotlinMetadataPayload {
         for annotation in try type.messages(100) where try names.resolve(annotation.int32(1)) == "kotlin/ContextFunctionTypeParams" {
             guard let argument = try annotation.message(2), let value = try argument.message(2),
                   let zigzag = value.varint(2), zigzag % 2 == 0, let count = Int(exactly: zigzag >> 1) else {
-                throw JVMClassReader.Invalid()
+                throw JVMClassfileFormatError()
             }
             return count
         }
@@ -1050,7 +1049,7 @@ struct JVMKotlinMetadataPayload {
         } else {
             try LeanParser.decodeKotlinMetadata(data1, limit: limit)
         }
-        guard let bytes else { throw JVMClassReader.Invalid() }
+        guard let bytes else { throw JVMClassfileFormatError() }
         return bytes
     }
 }
@@ -1064,7 +1063,7 @@ private struct JVMMetadataNames {
         var records: [ProtoFields] = []
         for record in try table.messages(1) {
             let count = Int(record.int32(1) ?? 1)
-            guard count > 0, count <= strings.count - records.count else { throw JVMClassReader.Invalid() }
+            guard count > 0, count <= strings.count - records.count else { throw JVMClassfileFormatError() }
             records.append(contentsOf: repeatElement(record, count: count))
         }
         self.records = records
