@@ -382,7 +382,7 @@ struct MetadataSerializerTests {
             declaredItableSize: 6,
             superFQName: "com.example.Base",
             fieldOffsets: "f1@0,f2@1",
-            vtableSlots: "m1@0",
+            vtableSlots: "v2:m1#0#0@0",
             itableSlots: "i1@0",
             isDataClass: true,
             isSealedClass: true,
@@ -523,7 +523,7 @@ struct MetadataSerializerTests {
             declaredItableSize: 1,
             superFQName: "test.Base",
             fieldOffsets: "test.Foo.x@0,test.Foo.y@1",
-            vtableSlots: "test.Foo.bar#0#0@0",
+            vtableSlots: "v2:test.Foo.bar#0#0@0",
             itableSlots: "test.IFoo.baz@0"
         )
         let output = encoder.serialize([record])
@@ -535,7 +535,7 @@ struct MetadataSerializerTests {
         #expect(parsed.fields["itable"] == "1")
         #expect(parsed.fields["superFq"] == "test.Base")
         #expect(parsed.fields["fieldOffsets"] == "test.Foo.x@0,test.Foo.y@1")
-        #expect(parsed.fields["vtableSlots"] == "test.Foo.bar#0#0@0")
+        #expect(parsed.fields["vtableSlots"] == "v2:test.Foo.bar#0#0@0")
         #expect(parsed.fields["itableSlots"] == "test.IFoo.baz@0")
     }
 
@@ -865,7 +865,7 @@ struct MetadataSerializerTests {
 
     @Test func testDecodeClassWithLayout() {
         let decoder = MetadataDecoder()
-        let content = "symbols=1\nclass _KK fq=test.Foo schema=v1 layoutWords=5 fields=3 vtable=2 itable=1 superFq=test.Base fieldOffsets=x@0 vtableSlots=bar@0 itableSlots=baz@0\n"
+        let content = "symbols=1\nclass _KK fq=test.Foo schema=v1 layoutWords=5 fields=3 vtable=2 itable=1 superFq=test.Base fieldOffsets=x@0 vtableSlots=v2:bar#0#0@0 itableSlots=baz@0\n"
         let records = decoder.decode(content)
         #expect(records.count == 1)
         #expect(records[0].kind == .class)
@@ -875,7 +875,7 @@ struct MetadataSerializerTests {
         #expect(records[0].declaredItableSize == 1)
         #expect(records[0].superFQName == "test.Base")
         #expect(records[0].fieldOffsets == "x@0")
-        #expect(records[0].vtableSlots == "bar@0")
+        #expect(records[0].vtableSlots == "v2:bar#0#0@0")
         #expect(records[0].itableSlots == "baz@0")
     }
 

@@ -699,7 +699,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             )
             let hasContextParameters = funDecl.contextReceivers.contains(where: \.isContextParameter)
             let receiverType = explicitReceiverType ?? (hasContextParameters ? nil : contextReceiverTypes.first)
@@ -729,7 +730,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 explicit
             } else {
@@ -892,7 +894,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) ?? types.nullableAnyType
             symbols.setPropertyType(resolvedType, for: symbol)
             if let setterVisibility = propertyDecl.setter?.visibility {
@@ -960,7 +963,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: package,
                 imports: file.imports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             )
             if let receiverType {
                 checkAndReportDuplicateExtensionPropertyReceiver(
