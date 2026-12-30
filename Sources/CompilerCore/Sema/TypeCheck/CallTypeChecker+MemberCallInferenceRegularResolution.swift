@@ -167,7 +167,14 @@ extension CallTypeChecker {
             return inferredType
         }
 
-        let baseLookupReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+        let baseLookupReceiverType: TypeID
+        if request.safeCall,
+           case .typeParam = request.sema.types.kind(of: receiverType),
+           request.sema.types.canHoldNull(receiverType) {
+            baseLookupReceiverType = request.sema.types.definitelyNonNullForm(of: receiverType)
+        } else {
+            baseLookupReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+        }
         let callableReferenceFunctionType: TypeID? = {
             guard case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
                   functionType.isCallableReference
