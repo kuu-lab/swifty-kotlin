@@ -296,12 +296,20 @@ open class RuntimeCallable(
             }
             return result
         }
+        // Function.context_parameter (13) precedes the extension receiver
+        // in the JVM descriptor and in the ordinary reflective parameter list.
+        val contextParameters = if (displayName == "<init>") emptyList() else node.children(13)
+        var contextIndex = 0
+        for (parameter in contextParameters) {
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), false, false, annotationsAt(annotations, contextIndex)))
+            contextIndex++
+        }
         val receiverOffset = if (node.hasExtensionReceiver()) 1 else 0
-        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, 0)))
+        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, contextParameters.size)))
         var index = 0
         while (index < declarations.size) {
             val parameter = declarations[index]
-            val javaIndex = index + receiverOffset
+            val javaIndex = index + contextParameters.size + receiverOffset
             result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, parameter.declaresVararg(), annotationsAt(annotations, javaIndex)))
             index++
         }
@@ -381,8 +389,11 @@ open class RuntimeCallable(
         val instance = takesInstance(method)
         val receiverOffset = if (instance && !bound) 1 else 0
         val extensionOffset = if (node.hasExtensionReceiver()) 1 else 0
+        val contextOffset = if (displayName == "<init>") 0 else node.children(13).size
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)
-        val maskCount = (valueParameters.size + 31) / 32
+        // Kotlin's default-argument mask reserves a bit for every context
+        // parameter before the value parameters, but not for either receiver.
+        val maskCount = (contextOffset + valueParameters.size + 31) / 32
         val actual = arrayOfNulls<Any?>(originalTypes.size + (if (instance) 1 else 0) + maskCount + 1)
         var index = 0
         if (instance) actual[index++] = if (bound) boundReceiver else values[0]
@@ -399,8 +410,11 @@ open class RuntimeCallable(
             var mask = 0
             var bit = 0
             while (bit < 32) {
-                val parameterIndex = receiverOffset + (if (bound) 0 else extensionOffset) + maskIndex * 32 + bit
-                if (parameterIndex < parameters.size && !args.containsKey(parameters[parameterIndex])) mask = mask or (1 shl bit)
+                val maskParameter = maskIndex * 32 + bit
+                if (maskParameter >= contextOffset) {
+                    val parameterIndex = receiverOffset + (if (bound) 0 else extensionOffset) + maskParameter
+                    if (parameterIndex < parameters.size && !args.containsKey(parameters[parameterIndex])) mask = mask or (1 shl bit)
+                }
                 bit++
             }
             actual[index++] = mask

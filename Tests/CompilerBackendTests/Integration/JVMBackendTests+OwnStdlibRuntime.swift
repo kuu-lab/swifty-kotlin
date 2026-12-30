@@ -856,6 +856,64 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibReflectsNamedContextParametersInPhysicalOrder() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try #"""
+            @Target(AnnotationTarget.VALUE_PARAMETER)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val label:String)
+
+            class ContextSample(val base:Int) {
+                context(@Mark("prefix") prefix:String, @Mark("multiplier") multiplier:Int)
+                fun @receiver:Mark("receiver") Int.describe(@Mark("value") value:Int=3):String=prefix+(base+this+value)*multiplier
+                fun default(add:Int=3):Int=base+add
+                context(prefix:String, multiplier:Int)
+                fun boundary(a0:Int, a1:Int, a2:Int, a3:Int, a4:Int, a5:Int, a6:Int, a7:Int, a8:Int, a9:Int, a10:Int, a11:Int, a12:Int, a13:Int, a14:Int, a15:Int, a16:Int, a17:Int, a18:Int, a19:Int, a20:Int, a21:Int, a22:Int, a23:Int, a24:Int, a25:Int, a26:Int, a27:Int, a28:Int, a29:Int, last:Int=7):String=prefix+(base+last+a0+a29)*multiplier
+            }
+            fun main(){
+                val call = ContextSample::class.members.first { it.name=="describe" }
+                println(call.parameters.joinToString(",") { "${it.index}/${it.name}/${it.isOptional}/${it.isVararg}" })
+                println(call.parameters.joinToString(",") { p ->
+                    val labels = mutableListOf<String>()
+                    for (a in p.annotations) if (a is Mark) labels.add(a.label)
+                    labels.joinToString("|")
+                })
+                val p=call.parameters
+                val instance=ContextSample(1)
+                println(call.call(instance,"p",2,3,5))
+                println(call.callBy(mapOf(p[0] to instance, p[1] to "p", p[2] to 2, p[3] to 3)))
+                println(call.callBy(mapOf(p[0] to instance, p[1] to "p", p[2] to 2, p[3] to 3, p[4] to 5)))
+                println(runCatching { call.callBy(mapOf(p[0] to instance, p[2] to 2, p[3] to 3)) }.isFailure)
+                println(p == call.parameters)
+                println(instance::default.callBy(emptyMap()))
+                val boundary = ContextSample::class.members.first { it.name=="boundary" }
+                val args = mutableMapOf<kotlin.reflect.KParameter, Any?>()
+                for (parameter in boundary.parameters) {
+                    when(parameter.name) {
+                        null -> args[parameter] = instance
+                        "prefix" -> args[parameter] = "b"
+                        "multiplier" -> args[parameter] = 2
+                        "last" -> {}
+                        else -> args[parameter] = 1
+                    }
+                }
+                println(boundary.callBy(args))
+            }
+            """#.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            for indexed in [false, true] {
+                let jar = indexed ? "indexed.jar" : "inline.jar"
+                let flags = indexed ? ["-Xuse-type-table"] : []
+                _ = try jvmTool("kotlinc", flags + ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", jar], root: root)
+                let result = try java(["-cp", root.appendingPathComponent(jar).path + ":" + library.path, "ProbeKt"])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == "0/null/false/false,1/prefix/false/false,2/multiplier/false/false,3/null/false/false,4/value/true/false\n,prefix,multiplier,receiver,value\np18\np14\np18\ntrue\ntrue\n4\nb20\n")
+            }
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
