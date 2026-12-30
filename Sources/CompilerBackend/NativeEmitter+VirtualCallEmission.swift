@@ -159,7 +159,7 @@ extension NativeEmitter.FunctionEmissionContext {
             .map { spec in
                 spec.isThrowing && spec.returnType == .intptr
                     && spec.parameters.count == argumentValues.count + 1
-                    && spec.parameters.last?.type == .nullableIntptrPointer
+                    && spec.parameters.last?.isThrownResult == true
                     && spec.parameters.dropLast().allSatisfy { $0.type == .intptr }
             } == true
         let declaredFunctionAggregateResult: Bool? = signatureSymbol
