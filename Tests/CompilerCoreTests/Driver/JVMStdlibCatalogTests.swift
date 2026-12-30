@@ -714,14 +714,12 @@ struct JVMStdlibCatalogTests {
         for file in expectedBindings {
             let actual = try #require(context.jvmTextLibraryBindings[file])
             let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
-            #expect(actual.path == manifestEntry.path)
-            #expect(actual.virtualPath == manifestEntry.virtualPath)
             #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
             #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
             #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)
             #expect(actual.legacyTextLibraryBinding == manifestEntry.legacyTextLibraryBinding)
-            #expect(actual.legacyInlineBodyOnly == manifestEntry.legacyInlineBodyOnly)
-            #expect(actual.publicInlineFacadeReferences == manifestEntry.publicInlineFacadeReferences)
+            #expect(actual.inlineBodyOnly == (manifestEntry.excludeFromStdlibBuild && manifestEntry.legacyInlineBodyOnly == true))
+            #expect(actual.publicInlineFacadeReferences == (manifestEntry.publicInlineFacadeReferences == true))
         }
         if !stdlibOnly {
             #expect(!expected.isEmpty)

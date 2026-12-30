@@ -50,7 +50,7 @@ extension JVMFunctionBuilder {
                   context.sourceManager.origin(of: file) == .residualStdlib
             else { return nil }
             guard let declaration = context.jvmTextLibraryBindings[file],
-                  declaration.publicInlineFacadeReferences == true,
+                  declaration.publicInlineFacadeReferences,
                   let facade = declaration.runtimeFacade else { return nil }
             publicInlineFacade = facade
         }

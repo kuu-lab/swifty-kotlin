@@ -27,14 +27,6 @@ package enum JVMStdlibCatalog {
             return facades
         }
     }
-    /// Explicit ABI/member registration still needed for authored legacy
-    /// declarations. File naming does not select these binding contracts.
-    enum LegacyTextLibraryBinding: String, Decodable, Sendable {
-        case nominalMembers
-        case collections
-        case regex
-    }
-
     enum ConsumerCapability: String, Decodable, Sendable {
         case kotlinPath
     }
@@ -49,7 +41,7 @@ package enum JVMStdlibCatalog {
         /// An exact source function's facade can differ from its declaration
         /// group's ordinary facade (e.g. Sequence.toMap).
         let legacyFunctionFacadeOverrides: [String: String]?
-        let legacyTextLibraryBinding: LegacyTextLibraryBinding?
+        let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?
         let runtimeFacade: String?
         /// This declaration may use the legacy text operation table when no facade applies.
@@ -77,10 +69,16 @@ package enum JVMStdlibCatalog {
         /// catalog entry rather than generated from the platform classfile.
         let jdkNominalBindings: [String]?
 
-        var needsTextLibraryBinding: Bool {
-            runtimeFacade != nil || legacyFunctionFacade != nil
-                || legacyTextLibraryBinding != nil
-                || (excludeFromStdlibBuild && legacyInlineBodyOnly == true)
+        var textLibraryBinding: JVMTextLibrarySourceBinding? {
+            let inlineBodyOnly = excludeFromStdlibBuild && legacyInlineBodyOnly == true
+            guard runtimeFacade != nil || legacyFunctionFacade != nil
+                || legacyTextLibraryBinding != nil || inlineBodyOnly else { return nil }
+            return JVMTextLibrarySourceBinding(
+                runtimeFacade: runtimeFacade, legacyFunctionFacade: legacyFunctionFacade,
+                legacyFunctionFacadeOverrides: legacyFunctionFacadeOverrides,
+                legacyTextLibraryBinding: legacyTextLibraryBinding, inlineBodyOnly: inlineBodyOnly,
+                publicInlineFacadeReferences: publicInlineFacadeReferences == true
+            )
         }
     }
     static func resourceRoot() throws -> URL {
@@ -227,8 +225,8 @@ package enum JVMStdlibCatalog {
                     throw JVMFrontendError(message: "Duplicate JVM catalog JDK nominal owner: " + owner)
                 }
             }
-            if declaration.needsTextLibraryBinding {
-                ctx.jvmTextLibraryBindings[file] = declaration
+            if let binding = declaration.textLibraryBinding {
+                ctx.jvmTextLibraryBindings[file] = binding
             }
             if declaration.runtimeFacade != nil {
                 ctx.externalJVMFacadeFiles.insert(file)
