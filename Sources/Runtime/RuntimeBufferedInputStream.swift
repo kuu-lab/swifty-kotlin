@@ -35,21 +35,28 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox {
             Thread.sleep(forTimeInterval: 0.001)
             runtimeGCSafepoints.endBlocking()
         }
-        operationDepth += 1
+        runtimeStorage.withGCLock { _ in operationDepth += 1 }
         defer {
-            operationDepth -= 1
-            if operationDepth == 0 && closed {
-                // A reentrant close must keep the active callback's raw
-                // upstream and scratch handles traced until it has returned.
-                runtimeStorage.withGCLock { _ in
-                    upstreamRaw = nil
-                    scratchRaw = 0
-                }
-                scratch = nil
-            }
+            finishOperation()
             lock.unlock()
         }
         return try work()
+    }
+
+    private func finishOperation() {
+        let retired = runtimeStorage.withGCLock { _ -> RuntimeArrayBox? in
+            operationDepth -= 1
+            guard operationDepth == 0 && closed else { return nil }
+            // A close may happen reentrantly or on another mutator while
+            // a read is inside user code. Keep both roots until all callers
+            // have returned, and release the Swift buffer outside the GC lock.
+            upstreamRaw = nil
+            scratchRaw = 0
+            let previous = scratch
+            scratch = nil
+            return previous
+        }
+        withExtendedLifetime(retired) {}
     }
 
     private func checkedCall(_ work: (UnsafeMutablePointer<Int>) -> Int) throws -> Int {
@@ -60,10 +67,14 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox {
     }
 
     private func open() throws -> (Int, RuntimeArrayBox) {
-        guard !closed, let upstreamRaw, let scratch else {
+        let state = runtimeStorage.withGCLock { _ -> (Int, RuntimeArrayBox)? in
+            guard !closed, let upstreamRaw, let scratch else { return nil }
+            return (upstreamRaw, scratch)
+        }
+        guard let state else {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed"))
         }
-        return (upstreamRaw, scratch)
+        return state
     }
 
     private func refill() throws {
@@ -88,8 +99,10 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox {
                     let raw = registerRuntimeObject(next)
                     let pin = kk_pin_object(raw)
                     runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray"))
-                    scratch = next
-                    runtimeStorage.withGCLock { _ in scratchRaw = raw }
+                    runtimeStorage.withGCLock { _ in
+                        scratch = next
+                        scratchRaw = raw
+                    }
                     _ = kk_unpin_object(pin)
                 }
             }
@@ -227,14 +240,17 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox {
     }
 
     func closeChecked() throws {
-        try synchronized {
-            guard !closed, let upstreamRaw else { return }
+        // Do not take the stream lock: the current reader may be blocked
+        // waiting for the underlying stream's close to release its read.
+        let upstream = runtimeStorage.withGCLock { _ -> Int? in
+            guard !closed, let upstreamRaw else { return nil }
             closed = true
-            position = 0
-            end = 0
-            markPosition = nil
-            _ = try checkedCall { __kk_input_stream_close_throwing(upstreamRaw, $0) }
+            operationDepth += 1
+            return upstreamRaw
         }
+        guard let upstream else { return }
+        defer { finishOperation() }
+        _ = try checkedCall { __kk_input_stream_close_throwing(upstream, $0) }
     }
 
     override func close() { try? closeChecked() }
