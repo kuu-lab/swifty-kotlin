@@ -412,13 +412,7 @@ extension CallTypeChecker {
                 )
             }
             if candidates.isEmpty, !dslBlockedCandidates.isEmpty {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-DSLMARKER",
-                    "'@DslMarker' implicit access to '\(interner.resolve(calleeName))' from outer receiver is restricted. Use explicit receiver.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             var resolvedFromLocalShadow = false
             var localFunctionCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
@@ -558,6 +552,14 @@ extension CallTypeChecker {
                         resolvedFromLocalShadow = true
                     }
                 }
+            }
+            if !resolvedFromLocalShadow, locals[calleeName] == nil,
+               applicableHiddenNominalPrecedesScopeCandidates(
+                   candidates, named: calleeName, args: args, range: range,
+                   explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
+               )
+            {
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             // KSP-CAP-006: a class/enum/annotation-class/object may coexist
             // with a top-level function of the same name (e.g. `class Random`

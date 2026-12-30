@@ -816,6 +816,13 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
             }
+            if let calleeName,
+               implicitNominalCallUsesHiddenDslReceiver(
+                   chosen, suppliedReceiver: resolvedImplicitReceiverType ?? callImplicitReceiverType, ctx: ctx
+               )
+            {
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
+            }
             if sema.symbols.externalLinkName(for: chosen) == "__kk_deep_recursive_function_new" {
                 for argument in args {
                     if case .lambdaLiteral = ast.arena.expr(argument.expr) {

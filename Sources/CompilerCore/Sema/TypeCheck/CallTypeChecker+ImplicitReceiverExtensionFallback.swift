@@ -866,6 +866,9 @@ extension CallTypeChecker {
                           )
                 else { continue }
 
+                if implicitNominalCallUsesHiddenDslReceiver(chosen, suppliedReceiver: group.receiverType, ctx: ctx) {
+                    return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
+                }
                 let resultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
                 sema.bindings.markImplicitReceiverMember(id, name: calleeName)
                 if let receiverSymbol = receiver.symbol {
