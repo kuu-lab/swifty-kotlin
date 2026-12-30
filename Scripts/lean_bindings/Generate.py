@@ -1709,6 +1709,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2", "query3"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.AnnotationConstantFFI.compute": (
+        "AnnotationConstantBorrowedMultiQueryScan", "kswiftk_lean_parser_annotation_constant",
+        "kswiftk_lean_annotation_constant_compute", ["UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.AnnotationConstantFFI.readNode", "kswiftk_lean_annotation_constant_read_node", ["UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.AnnotationConstantFFI.readArgument", "kswiftk_lean_annotation_constant_read_argument", ["UInt32", "USize"], "IO UInt32"),
+        ],
+        ["arg0", "state", "query0", "query1"], "UnsafeRawPointer", "const void *",
+    ),
 }
 
 

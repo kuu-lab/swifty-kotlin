@@ -973,6 +973,33 @@ for mutation in ("remove", "reorder"):
     else:
         raise AssertionError("accepted malformed four-query ABI")
 
+annotation_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.AnnotationConstantFFI.compute",
+                  "parameters": ["USize", "UInt32"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.AnnotationConstantFFI.readNode",
+                       "parameters": ["USize", "UInt32"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.AnnotationConstantFFI.readArgument",
+                       "parameters": ["USize", "UInt32", "USize"], "result": "IO UInt32"}]},
+}
+Generate.generate([annotation_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_annotation_constant(uint32_t arg0, const void *state, uint64_t (*query0)(const void *, uint32_t), uint32_t (*query1)(const void *, uint32_t, size_t))" in dispatch
+assert "lean_io_result_mk_ok(lean_box_uint32(callbacks->query1(callbacks->state, input0, input1)))" in dispatch
+assert "return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_annotation_constant_compute((size_t)&callbacks, arg0));" in dispatch
+assert "UnsafeRawPointer, UInt32, Int) -> UInt32" in swift
+bad = json.loads(json.dumps(annotation_op))
+bad["signature"]["callbacks"][1]["result"] = "IO UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted widened annotation argument ID")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1617,6 +1644,21 @@ def compute (context : USize) (mode : UInt8) (original expected : UInt32) : IO U
   return arg
 end ParserProofs.Runtime.NestedCallExpectedTypeFFI
 
+namespace ParserProofs.Runtime.AnnotationConstantFFI
+@[extern "kswiftk_lean_annotation_constant_read_node"]
+opaque readNode (context : USize) (id : UInt32) : IO UInt64
+@[extern "kswiftk_lean_annotation_constant_read_argument"]
+opaque readArgument (context : USize) (id : UInt32) (index : USize) : IO UInt32
+@[export kswiftk_lean_annotation_constant_compute]
+def compute (context : USize) (root : UInt32) : IO UInt64 := do
+  if root == 0 then return 0
+  let node ← readNode context root
+  if node == 1 then return 1
+  if node == 0xFFFFFFFFFFFFFFFF then throw (IO.userError "fixture failure")
+  return (← readArgument context root node.toUSize).toUInt64
+end ParserProofs.Runtime.AnnotationConstantFFI
+
+
 
 
 
@@ -1757,6 +1799,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TypeVariableSearchFFI.search ParserProofs.Runtime.TypeVariableSearchFFI.loadNode ParserProofs.Runtime.TypeVariableSearchFFI.readChild
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument
+#describe borrowedMultiQueryScan ParserProofs.Runtime.AnnotationConstantFFI.compute ParserProofs.Runtime.AnnotationConstantFFI.readNode ParserProofs.Runtime.AnnotationConstantFFI.readArgument
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1857,6 +1900,7 @@ extern lean_object *kswiftk_lean_object_outer_compute(size_t, uint64_t, uint64_t
 extern uint8_t kswiftk_lean_nested_call_type_contains_compute(size_t, uint32_t, uint8_t, uint64_t);
 extern lean_object *kswiftk_lean_type_variable_search(size_t, uint32_t);
 extern lean_object *kswiftk_lean_nested_call_expected_compute(size_t, uint8_t, uint32_t, uint32_t);
+extern lean_object *kswiftk_lean_annotation_constant_compute(size_t, uint32_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2840,6 +2884,35 @@ withUnsafeMutablePointer(to:&expectedState) { state in
     state.pointee = ExpectedState()
     precondition(expectedScan.call(1,UInt32.max,0,state,expectedShape,expectedArg,expectedMap,expectedEmit) == UInt64.max-2)
     precondition(state.pointee.trace == [[2],[0,UInt64(UInt32.max)],[1,0,UInt64.max-1],[3,UInt64(UInt32.max)-2]])
+}
+let annotationScan = AnnotationConstantBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct AnnotationState { var node: UInt64 = 1; var trace: [[UInt64]] = [] }
+var annotationState = AnnotationState()
+let annotationNode: AnnotationConstantBorrowedMultiQueryScan.Query0 = { pointer,id in
+    let state = UnsafeMutableRawPointer(mutating:pointer).assumingMemoryBound(to:AnnotationState.self)
+    state.pointee.trace.append([0,UInt64(id)])
+    return state.pointee.node
+}
+let annotationArgument: AnnotationConstantBorrowedMultiQueryScan.Query1 = { pointer,id,index in
+    let state = UnsafeMutableRawPointer(mutating:pointer).assumingMemoryBound(to:AnnotationState.self)
+    state.pointee.trace.append([1,UInt64(id),UInt64(bitPattern:Int64(index))])
+    return UInt32.max
+}
+withUnsafeMutablePointer(to:&annotationState) { state in
+    failPreparation(1)
+    precondition(annotationScan.call(UInt32.max,state,annotationNode,annotationArgument) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(annotationScan.call(0,state,annotationNode,annotationArgument) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(annotationScan.call(UInt32.max,state,annotationNode,annotationArgument) == 1)
+    precondition(state.pointee.trace == [[0,UInt64(UInt32.max)]])
+    state.pointee = AnnotationState(node:UInt64.max-1)
+    precondition(annotationScan.call(UInt32.max,state,annotationNode,annotationArgument) == UInt64(UInt32.max))
+    precondition(state.pointee.trace == [[0,UInt64(UInt32.max)],[1,UInt64(UInt32.max),UInt64.max-1]])
+    state.pointee = AnnotationState(node:UInt64.max)
+    precondition(annotationScan.call(UInt32.max,state,annotationNode,annotationArgument) == UInt64.max)
+    precondition(state.pointee.trace == [[0,UInt64(UInt32.max)]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

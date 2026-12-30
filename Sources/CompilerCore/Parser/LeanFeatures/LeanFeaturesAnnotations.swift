@@ -1,14 +1,8 @@
 import Foundation
 
 extension LeanParser {
-    private typealias ReadAnnotationNode = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadAnnotationArgument = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt32
-    private typealias CheckAnnotationConstant = @convention(c) (
-        UInt32, UnsafeRawPointer, ReadAnnotationNode, ReadAnnotationArgument
-    ) -> UInt64
-
-    private static let annotationConstantEntry = featureSymbol(
-        "kswiftk_lean_parser_annotation_constant", as: CheckAnnotationConstant.self
+    private static let annotationConstantEntry = AnnotationConstantBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private struct AnnotationConstantInput {
@@ -41,7 +35,7 @@ extension LeanParser {
         kind?.annotationNodeSymbolKindCode ?? AnnotationNodeSymbolKindCode.other.rawValue
     }
 
-    private static let readAnnotationNode: ReadAnnotationNode = { state, rawID in
+    private static let readAnnotationNode: AnnotationConstantBorrowedMultiQueryScan.Query0 = { state, rawID in
         let input = state.assumingMemoryBound(to: AnnotationConstantInput.self).pointee
         let id = ExprID(rawValue: Int32(bitPattern: rawID))
         guard let expression = input.ctx.ast.arena.expr(id) else { return AnnotationNodeShape.invalid.rawValue }
@@ -87,7 +81,7 @@ extension LeanParser {
         }
     }
 
-    private static let readAnnotationArgument: ReadAnnotationArgument = { state, rawID, index in
+    private static let readAnnotationArgument: AnnotationConstantBorrowedMultiQueryScan.Query1 = { state, rawID, index in
         let input = state.assumingMemoryBound(to: AnnotationConstantInput.self).pointee
         let id = ExprID(rawValue: Int32(bitPattern: rawID))
         switch input.ctx.ast.arena.expr(id) {
@@ -107,7 +101,7 @@ extension LeanParser {
         guard let check = annotationConstantEntry else { return nil }
         let input = AnnotationConstantInput(ctx: ctx, names: KnownCompilerNames(interner: ctx.interner), folds: folds)
         let result = withUnsafePointer(to: input) {
-            check(UInt32(bitPattern: root.rawValue), UnsafeRawPointer($0), readAnnotationNode, readAnnotationArgument)
+            check.call(UInt32(bitPattern: root.rawValue), UnsafeRawPointer($0), readAnnotationNode, readAnnotationArgument)
         }
         switch result {
         case 0: return false
