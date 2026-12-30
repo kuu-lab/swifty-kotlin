@@ -16,7 +16,8 @@ func runCodegenPipeline(
     stdlibLibraryPath: String? = nil,
     includeStdlib: Bool = true,
     frontendFlags: [String] = [],
-    prepareTestStdlibCache: Bool = true
+    prepareTestStdlibCache: Bool = true,
+    expectsDiagnosticErrors: Bool = false
 ) throws -> CompilationContext {
     prepareSelectedTestStdlib(
         emit: emit,
@@ -45,6 +46,7 @@ func runCodegenPipeline(
         interner: StringInterner()
     )
     try runToKIR(ctx)
+    try checkEarlyDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     try LoweringPhase().run(ctx)
     if emit == .kirDump {
         guard let kir = ctx.kir else {
@@ -56,6 +58,7 @@ func runCodegenPipeline(
     } else {
         try CodegenPhase().run(ctx)
     }
+    try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     return ctx
 }
 

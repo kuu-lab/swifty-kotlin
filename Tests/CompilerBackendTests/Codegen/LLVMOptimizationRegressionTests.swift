@@ -421,7 +421,8 @@ struct LLVMOptimizationRegressionTests {
         optimization: OptimizationLevel,
         stdlibPath: String? = nil,
         stdlibFromSource: Bool = false,
-        target: TargetTriple? = nil
+        target: TargetTriple? = nil,
+        expectsDiagnosticErrors: Bool = false
     ) throws {
         try withTemporaryFile(contents: source) { path in
             let outputPath = FileManager.default.temporaryDirectory
@@ -452,8 +453,10 @@ struct LLVMOptimizationRegressionTests {
                 interner: StringInterner()
             )
             try runToKIR(context)
+            try checkEarlyDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
+            try checkFinalDiagnostics(context, expectsDiagnosticErrors: expectsDiagnosticErrors)
             try LinkPhase().run(context)
 
             let result = try CommandRunner.run(executable: outputPath, arguments: [])
