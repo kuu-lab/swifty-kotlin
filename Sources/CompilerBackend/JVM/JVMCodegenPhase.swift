@@ -62,14 +62,14 @@ final class JVMCodegenPhase: CompilerPhase {
                         options: ctx.options, className: program.internalClassName,
                         classFile: classFile, hasMain: program.hasMain,
                         module: (modulePath, module), classes: dexClasses,
-                        inputs: ctx.androidBuildInputs, phaseTimer: ctx.phaseTimer
+                        inputs: ctx.androidPreparation?.inputs, phaseTimer: ctx.phaseTimer
                     )
                 } else {
                     try AndroidPackaging.emitAPK(
                         options: ctx.options, className: program.internalClassName,
                         classFile: classFile, hasMain: program.hasMain,
                         module: (modulePath, module), classes: dexClasses + ctx.androidResourceClassFiles,
-                        linkedResources: ctx.androidResourceLink, inputs: ctx.androidBuildInputs,
+                        linkedResources: ctx.androidPreparation?.resources, inputs: ctx.androidPreparation?.inputs,
                         phaseTimer: ctx.phaseTimer
                     )
                 }

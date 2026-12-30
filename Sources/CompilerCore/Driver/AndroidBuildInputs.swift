@@ -3,7 +3,7 @@ import Foundation
 /// Inputs of a `--emit dex|apk` build beyond the Kotlin sources and
 /// `--classpath`: Maven dependencies, local libraries and Java sources.
 /// Prepared before Sema because Kotlin code compiles against all of them.
-package final class AndroidBuildInputs {
+package final class AndroidBuildInputs: AndroidPreparedInputs {
     /// Builds the Kotlin/JVM runtime jar for `-include-runtime`. The runtime
     /// is compiled by the JVM backend, which installs this hook; Java
     /// sources need it on the `javac` classpath when they use `kotlin.*`.
@@ -15,6 +15,10 @@ package final class AndroidBuildInputs {
 
     /// Jars d8 packages in addition to `--classpath` jars.
     package var dexJars: [String] { (libraries?.jars ?? []) + [javaClassesJar].compactMap { $0 } }
+
+    package var nativeLibraryDirectories: [URL] {
+        libraries?.libraries.compactMap(\.nativeLibraries) ?? []
+    }
 
     private init(libraries: AndroidLibrarySet?, javaClassesJar: String?, directory: URL?) {
         self.libraries = libraries
