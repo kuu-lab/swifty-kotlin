@@ -68,6 +68,9 @@ public enum CallableTarget: Equatable {
 }
 
 public struct CallableValueCallBinding {
+    /// An unparenthesized invocation continuing a selected safe member's
+    /// nullable result wrapper. The member itself returns a non-null callable.
+    public internal(set) var isImplicitSafeChainInvoke = false
     public let target: CallableTarget?
     public let functionType: TypeID
     public let parameterMapping: [Int: Int]

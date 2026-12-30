@@ -600,8 +600,13 @@ struct RuntimeProcessStreamAccessTests {
         _ = kk_array_set(envArray, 1, runtimeNullSentinelInt, nil)
         _ = kk_array_set(envArray, 2, runtimeMakeStringRaw("KSWIFTK_TEST_PROCESS_ENV=local=value"), nil)
         _ = kk_array_set(envArray, 3, runtimeMakeStringRaw("KSWIFTK_TEST_EMPTY"), nil)
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
-        let dirRaw = runtimeMakeStringRaw(directory)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let physicalPath = try #require(realpath(directory.path, nil))
+        defer { free(physicalPath) }
+        let expectedDirectory = String(cString: physicalPath)
+        let dirRaw = runtimeMakeStringRaw(directory.path)
         let starters: [(Int, Int, Int) -> Int] = [
             __kk_process_start_ex,
             { __kk_process_start_full($0, $1, $2, runtimeNullSentinelInt, 0) },
@@ -645,7 +650,7 @@ struct RuntimeProcessStreamAccessTests {
 
             #expect(try capture(envProgram + "\0KSWIFTK_TEST_PROCESS_ENV", envArray, dirRaw) == "local=value\n")
             #expect(try capture(envProgram + "\0KSWIFTK_TEST_EMPTY", envArray, dirRaw) == "\n")
-            #expect(try capture(pwdProgram, runtimeNullSentinelInt, dirRaw) == directory + "\n")
+            #expect(try capture(pwdProgram + "\0-P", runtimeNullSentinelInt, dirRaw) == expectedDirectory + "\n")
             #expect(start(runtimeMakeStringRaw(""), envArray, dirRaw) == 0)
             #expect(start(runtimeMakeStringRaw("/no-such-kswiftk-test-executable"), envArray, dirRaw) == 0)
             #expect(start(runtimeNullSentinelInt, runtimeNullSentinelInt, runtimeNullSentinelInt) == 0)

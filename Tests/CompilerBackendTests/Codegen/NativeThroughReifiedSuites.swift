@@ -31,6 +31,8 @@ struct NativeVTableRootABIMigrationTests {
             candidate(slot: -1, distance: 0, symbol: 0),
             candidate(slot: 0, distance: -1, symbol: 0),
             candidate(slot: 0, distance: 0, symbol: -1),
+            candidate(slot: 1, distance: -1, symbol: 0),
+            candidate(slot: 1, distance: 0, symbol: -1),
         ] {
             #expect(NativeVTableRootABIPlanner.selectionIndex(slot: 0, candidates: [eligible, invalid]) == nil)
         }

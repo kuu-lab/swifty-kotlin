@@ -1,6 +1,7 @@
 package kotlin.io
 
 import java.io.File
+import java.io.IOException
 import kotlin.jvm.internal.__jvmFileName
 
 private fun fileRootLength(path: String): Int {
@@ -57,3 +58,15 @@ public fun File.resolve(relative: String): File = resolve(File(relative))
 )
 public fun createTempFile(prefix: String = "tmp", suffix: String? = null, directory: File? = null): File =
     File.createTempFile(prefix, suffix, directory)!!
+
+@Deprecated(
+    message = "Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.",
+    replaceWith = ReplaceWith("kotlin.io.path.createTempDirectory(prefix)"),
+    level = DeprecationLevel.ERROR
+)
+public fun createTempDir(prefix: String = "tmp", suffix: String? = null, directory: File? = null): File {
+    val dir = File.createTempFile(prefix, suffix, directory)!!
+    dir.delete()
+    if (dir.mkdir()) return dir
+    throw IOException("Unable to create temporary directory $dir.")
+}

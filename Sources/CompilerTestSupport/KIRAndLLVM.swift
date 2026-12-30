@@ -130,6 +130,51 @@ func makeModule(
     return (module, declID)
 }
 
+func makeInlineBudgetTestFunction(symbol: Int32, bodyCount: Int = 0) -> KIRFunction {
+    let interner = StringInterner()
+    return KIRFunction(
+        symbol: SymbolID(rawValue: symbol), name: interner.intern("f\(symbol)"), params: [],
+        returnType: TypeSystem().unitType,
+        body: Array(repeating: .nop, count: bodyCount), isSuspend: false, isInline: false
+    )
+}
+
+func makeInlineFixtureFunction(
+    _ name: String,
+    symbol: Int32,
+    interner: StringInterner,
+    types: TypeSystem,
+    body: [KIRInstruction] = [.returnUnit],
+    isInline: Bool = false,
+    isInlineOnly: Bool = false,
+    params: [KIRParameter] = [],
+    sourceRange: SourceRange? = nil
+) -> KIRFunction {
+    KIRFunction(
+        symbol: SymbolID(rawValue: symbol), name: interner.intern(name),
+        params: params, returnType: types.unitType,
+        body: body, isSuspend: false, isInline: isInline,
+        isInlineOnly: isInlineOnly, sourceRange: sourceRange
+    )
+}
+
+func makeInlineFixtureModule(_ functions: [KIRFunction]) -> KIRModule {
+    let arena = KIRArena()
+    for function in functions {
+        _ = arena.appendDecl(.function(function))
+    }
+    return KIRModule(files: [], arena: arena)
+}
+
+func makeInlineFixtureCall(
+    to symbol: SymbolID?,
+    callee: String,
+    interner: StringInterner,
+    arguments: [KIRExprID] = []
+) -> KIRInstruction {
+    .call(symbol: symbol, callee: interner.intern(callee), arguments: arguments, result: nil, canThrow: false)
+}
+
 func bodyInDecl(_ declID: KIRDeclID, module: KIRModule) -> [KIRInstruction] {
     module.arena.decl(declID)?.function?.body ?? []
 }

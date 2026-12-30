@@ -358,8 +358,7 @@ final class ReifiedEnumValuesLoweringPass: LoweringPass {
             module.recordLowering(Self.name)
             return
         }
-        let enumTypesByToken = Dictionary(uniqueKeysWithValues: sema.symbols.allSymbols().compactMap { symbol -> (Int64, TypeID)? in
-            guard symbol.kind == .enumClass else { return nil }
+        let enumTypesByToken = Dictionary(uniqueKeysWithValues: sema.symbols.symbolRecords(ofKind: .enumClass).map { symbol -> (Int64, TypeID) in
             let type = sema.types.make(.classType(ClassType(classSymbol: symbol.id, args: [], nullability: .nonNull)))
             return (RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: ctx.interner), type)
         })

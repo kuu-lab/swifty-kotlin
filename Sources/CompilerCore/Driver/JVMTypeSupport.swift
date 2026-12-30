@@ -45,6 +45,24 @@ extension JVMClasspathIndex {
         if ["kotlin/concurrent/atomics/AtomicArray", "kotlin/concurrent/AtomicArray"].contains(name) { return "java/util/concurrent/atomic/AtomicReferenceArray" }
         return nil
     }
+    /// Recover a nominal box only when an erased Object carrier and the
+    /// actual imported box/unbox methods prove that carrier's representation.
+    /// Semantic specialization remains demand-driven after the carrier gate.
+    static func nominalBoxForErasedObject(
+        _ semantic: @autoclosure () -> TypeID, carrier: JVMValueType,
+        sema: SemaModule, ctx: CompilationContext
+    ) -> JVMValueType? {
+        guard !ctx.options.stdlibOnly, carrier.referenceName == "java/lang/Object",
+              case let .classType(nominal) = sema.types.kind(of: semantic()),
+              nominal.nullability == .nonNull,
+              let symbol = sema.symbols.symbol(nominal.classSymbol) else { return nil }
+        let name = binaryName(symbol.id, sema: sema, ctx: ctx)
+        let boxed: JVMValueType = .reference(name, nullable: false)
+        guard boxed.descriptor != carrier.descriptor,
+              ctx.jvmImports?.importedValueCarrier(for: boxed)?.descriptor == carrier.descriptor else { return nil }
+        return boxed
+    }
+
     static func argumentType(_ arg: TypeArg, sema: SemaModule, ctx: CompilationContext) throws -> JVMValueType {
         switch arg {
         case let .invariant(t), let .out(t):
