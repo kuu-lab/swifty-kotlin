@@ -26,12 +26,37 @@ struct RuntimeCalendarWeekSnapshot {
     var weekdayOrdinal: Int
 }
 
+// Keep the civil date basis while week-derived or DAY_OF_YEAR writes
+// are pending. box.date is updated eagerly, so its year/month may have
+// moved even though Java Calendar still has the original civil fields.
+fileprivate struct RuntimeCalendarPendingCivilAnchor {
+    var era: Int?
+    var year: Int?
+    var month: Int?
+
+    init(components: DateComponents) {
+        era = components.era
+        year = components.year
+        month = components.month
+    }
+
+    func apply(to components: inout DateComponents) {
+        components.era = era
+        components.year = year
+        components.month = month
+    }
+}
+
 final class RuntimeCalendarBox {
     var calendar: Foundation.Calendar
     var date: Date
     var timeZoneIdentifier: String
     var weekSnapshot: RuntimeCalendarWeekSnapshot?
     var pendingWeekFields: [Int: Int] = [:]
+    fileprivate var pendingCivilAnchor: RuntimeCalendarPendingCivilAnchor?
+    // The unnormalized DAY_OF_YEAR while that date group is selected.
+    // YEAR/MONTH writes do not select a different day group.
+    fileprivate var selectedDayOfYear: Int?
     // Calendar field id (WEEK_OF_YEAR/WEEK_OF_MONTH/DAY_OF_WEEK_IN_MONTH) of
     // the week-field group most recently written via set(); DAY_OF_WEEK
     // writes resolve within that group. 0 selects the default
@@ -136,6 +161,8 @@ private func runtimeCalendarMaterializeWeekFields(_ box: RuntimeCalendarBox) {
         weekdayOrdinal: components.weekdayOrdinal ?? 1
     )
     box.pendingWeekFields.removeAll()
+    box.pendingCivilAnchor = nil
+    box.selectedDayOfYear = nil
     box.weekFieldGroup = 0
 }
 
@@ -168,50 +195,62 @@ private func runtimeCalendarPendingWeekValue(_ field: Int, box: RuntimeCalendarB
 private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalendarBox) {
     var components = runtimeCalendarComponents(box)
     switch field {
-    case 0: components.era = value
-    case 1: components.year = value
-    case 2: components.month = value + 1
+    case 0:
+        components.era = value
+        box.pendingCivilAnchor?.era = value
+    case 1:
+        components.year = value
+        box.pendingCivilAnchor?.year = value
+    case 2:
+        components.month = value + 1
+        box.pendingCivilAnchor?.month = components.month
+        if box.selectedDayOfYear != nil { return }
     case 3, 4, 7, 8:
+        box.selectedDayOfYear = nil
+        if box.pendingCivilAnchor == nil {
+            box.pendingCivilAnchor = RuntimeCalendarPendingCivilAnchor(components: components)
+        }
+        box.pendingCivilAnchor?.apply(to: &components)
         let group = field == 7 ? (box.weekFieldGroup == 0 ? 4 : box.weekFieldGroup) : field
+        let (weekField, currentWeekValue): (Int, Int?)
+        switch group {
+        case 3: (weekField, currentWeekValue) = (3, components.weekOfYear)
+        case 8: (weekField, currentWeekValue) = (8, components.weekdayOrdinal)
+        default: (weekField, currentWeekValue) = (4, components.weekOfMonth)
+        }
+        let weekValue = field == weekField ? value : (runtimeCalendarPendingWeekValue(weekField, box: box) ?? currentWeekValue)
+        let weekday = field == 7 ? value : (runtimeCalendarPendingWeekValue(7, box: box) ?? components.weekday)
+        let year = components.year
+        runtimeCalendarClearWeekComponents(&components)
+        components.day = nil
+        components.weekday = weekday
         switch group {
         case 3:
-            components.yearForWeekOfYear = components.year
-            components.weekOfYear = field == 3 ? value : (runtimeCalendarPendingWeekValue(3, box: box) ?? components.weekOfYear)
-            components.weekday = field == 7 ? value : (runtimeCalendarPendingWeekValue(7, box: box) ?? components.weekday)
+            components.yearForWeekOfYear = year
+            components.weekOfYear = weekValue
             components.year = nil
             components.month = nil
-            components.day = nil
-            components.weekOfMonth = nil
-            components.weekdayOrdinal = nil
-            components.quarter = nil
-            components.isLeapMonth = nil
         case 8:
-            components.weekdayOrdinal = field == 8 ? value : (runtimeCalendarPendingWeekValue(8, box: box) ?? components.weekdayOrdinal)
-            components.weekday = field == 7 ? value : (runtimeCalendarPendingWeekValue(7, box: box) ?? components.weekday)
-            components.day = nil
-            components.weekOfYear = nil
-            components.yearForWeekOfYear = nil
-            components.weekOfMonth = nil
-            components.quarter = nil
-            components.isLeapMonth = nil
+            components.weekdayOrdinal = weekValue
         default:
-            components.weekOfMonth = field == 4 ? value : (runtimeCalendarPendingWeekValue(4, box: box) ?? components.weekOfMonth)
-            components.weekday = field == 7 ? value : (runtimeCalendarPendingWeekValue(7, box: box) ?? components.weekday)
-            components.day = nil
-            components.weekOfYear = nil
-            components.yearForWeekOfYear = nil
-            components.weekdayOrdinal = nil
-            components.quarter = nil
-            components.isLeapMonth = nil
+            components.weekOfMonth = weekValue
         }
         if field != 7 {
             box.weekFieldGroup = field
         }
         box.pendingWeekFields[field] = value
-    case 5: components.day = value
-    case 6:
-        components.month = 1
+    case 5:
+        // A later DAY_OF_MONTH write selects the civil month/day group.
+        // Resolve it against pending civil fields, not the interim date.
+        box.selectedDayOfYear = nil
+        box.pendingCivilAnchor?.apply(to: &components)
         components.day = value
+    case 6:
+        // DAY_OF_YEAR selects its civil year, not the normalized date.
+        if box.pendingCivilAnchor == nil {
+            box.pendingCivilAnchor = RuntimeCalendarPendingCivilAnchor(components: components)
+        }
+        box.selectedDayOfYear = value
     case 9:
         let hour = components.hour ?? 0
         components.hour = (hour % 12) + value * 12
@@ -226,6 +265,11 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
         return
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar.set received unsupported field \(field)")
+    }
+    if let dayOfYear = box.selectedDayOfYear, field == 0 || field == 1 || field == 6 {
+        box.pendingCivilAnchor?.apply(to: &components)
+        components.month = 1
+        components.day = dayOfYear
     }
     // dateComponents(in:from:) also reports week-derived fields
     // (weekOfYear/yearForWeekOfYear/weekday...). When they stay populated,
@@ -486,16 +530,13 @@ public func __kk_calendar_set_time_in_millis(_ calendarRaw: Int, _ value: Int) {
 public func __kk_calendar_set_week_date(_ calendarRaw: Int, _ weekYear: Int, _ weekOfYear: Int, _ dayOfWeek: Int) {
     let box = requiredRuntimeCalendar(calendarRaw, symbol: "__kk_calendar_set_week_date")
     var components = runtimeCalendarComponents(box)
+    runtimeCalendarClearWeekComponents(&components)
     components.yearForWeekOfYear = weekYear
     components.weekOfYear = weekOfYear
     components.weekday = dayOfWeek
     components.year = nil
     components.month = nil
     components.day = nil
-    components.weekOfMonth = nil
-    components.weekdayOrdinal = nil
-    components.quarter = nil
-    components.isLeapMonth = nil
     if let updatedDate = box.calendar.date(from: components) {
         box.date = updatedDate
     }

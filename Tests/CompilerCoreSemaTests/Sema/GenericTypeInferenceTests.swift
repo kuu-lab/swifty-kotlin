@@ -228,7 +228,7 @@ struct GenericExtensionPropertyTypeCheckingTests {
 struct GenericConstructorElvisVarargInferenceTests {
     @Test
     func infersEmptyVarargFallbackFromElvisLeftHandType() throws {
-        let ctx = try makeContext("""
+        let ctx = makeContextFromSource("""
         class List<out E>
         fun <E> listOf(vararg elements: E): List<E> = null as List<E>
         class Box<T>(val value: T?)
@@ -242,14 +242,6 @@ struct GenericConstructorElvisVarargInferenceTests {
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
-    }
-
-    private func makeContext(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }
 
