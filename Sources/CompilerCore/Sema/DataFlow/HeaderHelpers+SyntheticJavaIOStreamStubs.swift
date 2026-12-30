@@ -173,9 +173,9 @@ extension DataFlowSemaPhase {
         }
 
         // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the existing JVM/Wasm compatibility declarations until their
-        // target-specific source ownership is available.
-        if isJVMTarget || isWasmTarget {
+        // Keep the JVM compatibility declarations. Neither Wasm stdlib target
+        // exposes these Java file APIs or implements their runtime bridges.
+        if isJVMTarget {
             let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
                 fqName: [interner.intern("kotlin"), interner.intern("io")],
                 symbols: symbols
