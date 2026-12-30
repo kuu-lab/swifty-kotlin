@@ -678,13 +678,13 @@ extension CallTypeChecker {
             interner: interner
         ) {
             let declaredBulkMapping: [Int: Int]?
-            // The value-collection mutation overloads share the declared
+            // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
             // existing contextual resolution path.
             let isValueRemoval = (calleeName == knownNames.removeAll || calleeName == knownNames.retainAll)
                 && args.count == 1
                 && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true
-            if calleeName == knownNames.addAll || isValueRemoval {
+            if calleeName == knownNames.addAll || calleeName == knownNames.containsAll || isValueRemoval {
                 guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
                       let range = ctx.ast.arena.exprRange(id),
                       let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
