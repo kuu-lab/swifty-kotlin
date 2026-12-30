@@ -145,3 +145,101 @@ struct ListSearchDeclarationOwnershipTests {
         }
     }
 }
+
+@Suite
+struct SequenceSearchBootstrapArgumentShapeTests {
+    @Test(arguments: [
+        "fun wrong(xs: Sequence<Int>): Int = xs.indexOf(wrong = 1)",
+        "fun safeWrong(xs: Sequence<Int>?): Int? = xs?.indexOf(wrong = 1)",
+        "fun spread(xs: Sequence<Int>, a: Array<Int>): Int = xs.indexOf(*a)",
+        "fun namedSpread(xs: Sequence<Int>, a: Array<Int>): Int = xs.indexOf(element = *a)",
+    ])
+    func bootstrapSearchRejectsMalformedElementShape(source: String) throws {
+        let ctx = makeContextFromSource(source)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError, "\(source): \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func normalBootstrapShapeRetainsExistingApplicabilityAndABI() throws {
+        let ctx = try kirContext(from: """
+            fun named(xs: Sequence<Int>): Int = xs.indexOf(element = 1)
+            fun positional(xs: Sequence<Int>): Int = xs.indexOf(1)
+            fun safe(xs: Sequence<Int>?): Int? = xs?.indexOf(element = 1)
+            fun nullable(xs: Sequence<Int?>): Int = xs.indexOf(null)
+            open class Parent
+            class Child : Parent()
+            fun wider(xs: Sequence<Child>, p: Parent): Int = xs.indexOf(p)
+            fun bottom(): Nothing = bottom()
+            fun value(xs: Sequence<Int>): Int = xs.indexOf(bottom())
+            fun <T> generic(xs: Sequence<T>, value: T): Int = xs.indexOf(element = value)
+            """, includeStdlib: false)
+        try LoweringPhase().run(ctx)
+        let kir = try #require(ctx.kir)
+        for function in ["named", "positional", "safe", "nullable", "wider", "generic"] {
+            let body = try findKIRFunctionBody(named: function, in: kir, interner: ctx.interner)
+            #expect(body.contains {
+                guard case let .call(_, callee, args, _, _, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == "kk_sequence_indexOf" && args.count == 2
+            }, "\(function)")
+        }
+    }
+
+    @Test
+    func ordinarySourceAndProjectSearchWithAlternateLabelAndVarargRemainApplicable() throws {
+        let declaration = """
+            package sample
+            fun Sequence<Int>.indexOf(needle: String): String = needle
+            fun Sequence<Int>.indexOf(vararg elements: String): String = "vararg"
+            """
+        let calls = """
+            fun alternate(xs: Sequence<Int>): String = xs.indexOf(needle = "x")
+            fun safe(xs: Sequence<Int>?): String? = xs?.indexOf(needle = "y")
+            fun spread(xs: Sequence<Int>, values: Array<String>): String = xs.indexOf(*values)
+            """
+        func check(_ ctx: CompilationContext) throws {
+            let sema = try #require(ctx.sema)
+            let ast = try #require(ctx.ast)
+            let name = ctx.interner.intern("indexOf")
+            let selected = ast.arena.exprs.indices.compactMap { index -> SymbolID? in
+                switch ast.arena.exprs[index] {
+                case let .memberCall(_, member, _, _, _), let .safeMemberCall(_, member, _, _, _):
+                    guard member == name else { return nil }
+                    return sema.bindings.callBinding(for: ExprID(rawValue: Int32(index)))?.chosenCallee
+                default: return nil
+                }
+            }
+            #expect(selected.count == 3)
+            #expect(Set(selected).count == 2)
+            for symbol in selected {
+                #expect(sema.symbols.symbol(symbol)?.fqName == ["sample", "indexOf"].map(ctx.interner.intern))
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            }
+        }
+        try check(kirContext(from: declaration + "\n" + calls, includeStdlib: false))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("SearchProject.kklib")
+        try withTemporaryFile(contents: declaration) { input in
+            let options = CompilerOptions(
+                moduleName: "SearchProject", inputs: [input], outputPath: library.path,
+                emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: """
+            package client
+            import sample.indexOf
+            """ + "\n" + calls) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try check(ctx)
+        }
+    }
+}
