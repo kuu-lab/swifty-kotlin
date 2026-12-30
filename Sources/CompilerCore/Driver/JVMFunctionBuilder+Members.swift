@@ -148,16 +148,7 @@ extension JVMFunctionBuilder {
     }
 
     func javaImportedTypeInherits(_ name: String, _ target: String) -> Bool {
-        guard let imports = context.jvmImports else { return false }
-        var visited: Set<String> = []
-        var pending = [name]
-        while let current = pending.popLast() {
-            if current == target { return true }
-            guard visited.insert(current).inserted, let info = imports.classes[current] else { continue }
-            if let superclass = info.superclass { pending.append(superclass) }
-            pending.append(contentsOf: info.interfaces)
-        }
-        return false
+        context.jvmImports?.inheritsJavaType(name, target) ?? false
     }
 
     func propertyBinding(_ id: ExprID) -> JVMProperty? {

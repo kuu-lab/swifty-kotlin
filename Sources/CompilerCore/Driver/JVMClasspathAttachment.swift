@@ -44,6 +44,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo?
     func isJavaConcurrentMapClass(_ name: String) -> Bool
     func isJavaCollectionOrMapClass(_ name: String) -> Bool
+    func inheritsJavaType(_ name: String, _ target: String) -> Bool
     func importedValueCarrier(for type: JVMValueType) -> JVMValueType?
     func kotlinMetadata(_ info: JVMClassInfo) -> JVMKotlinClassMetadata?
     func kotlinFunction(_ method: JVMForeignMethod) -> JVMKotlinFunctionInfo?
