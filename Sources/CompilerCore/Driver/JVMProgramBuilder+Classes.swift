@@ -239,7 +239,7 @@ extension JVMProgramBuilder {
             }
         }
         try prepareLocalNominalCaptures()
-        try prepareSerialization()
+        try generatedDeclarations.prepare()
         for plan in classes.values.sorted(by: { $0.name < $1.name }) {
             let numberSubclass = isKotlinNumberSubclass(plan.symbol)
             guard plan.name.split(whereSeparator: { $0 == "/" || $0 == "$" }).allSatisfy({ component in
@@ -598,6 +598,7 @@ extension JVMProgramBuilder {
             let modality: UInt16 = abstract ? 0x0400 : (plan.modifiers.contains(.open) || hasEnumSubclasses || plan.escapesInline ? 0 : 16)
             let access: UInt16 = plan.isInterface ? ((plan.isAnnotation ? 0x2600 : 0x0600) | visibility) : (0x0020 | visibility | modality)
             var result = JVMClass(name: plan.name, superclass: plan.superclass, interfaces: plan.isAnnotation ? ["java/lang/annotation/Annotation"] : plan.interfaces, access: access | (plan.isEnum || plan.enumParent != nil ? 0x4000 : 0), functions: functions, properties: plan.properties.map { $0.2 } + plan.delegatedProperties.map { $0.0 }, modifiers: plan.modifiers)
+            result.escapesInline = plan.escapesInline
             try decorateNominal(plan, result: &result)
             result.isAnnotation = plan.isAnnotation; result.isValue = plan.isValue
             result.annotations = try annotations(for: plan.symbol, target: nil)
@@ -625,7 +626,7 @@ extension JVMProgramBuilder {
             let parents = ([plan.superclass] + plan.interfaces).map { parentSignatures[$0] ?? "L" + $0 + ";" }
             result.genericSignature = (result.typeParameters.isEmpty ? "" : "<" + result.typeParameters.map(\.signature).joined() + ">") + parents.joined()
             results.append(result)
-            if let serializer = try serializerClass(for: plan) { results.append(serializer) }
+            results += try generatedDeclarations.additionalClasses(for: plan)
             if let defaultImpls { results.append(defaultImpls) }
         }
         return results

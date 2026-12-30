@@ -114,38 +114,34 @@ package enum BundledStdlib {
         return bundledSources.sorted(by: { $0.path < $1.path })
     }
 
+    private struct SourceSelection: Hashable {
+        let profile: StdlibProfile
+        let forWasmTarget: Bool
+    }
+
     private final class ProfileCache: @unchecked Sendable {
         private let lock = NSLock()
-        private var sources: [StdlibProfile: [(path: String, contents: Data)]] = [:]
-        private var hashes: [StdlibProfile: String] = [:]
+        private var sources: [SourceSelection: [(path: String, contents: Data)]] = [:]
+        private var hashes: [SourceSelection: String] = [:]
 
-        func sources(for profile: StdlibProfile) -> [(path: String, contents: Data)] {
+        func sources(for selection: SourceSelection) -> [(path: String, contents: Data)] {
             lock.lock()
             defer { lock.unlock() }
-            if let cached = sources[profile] { return cached }
-            let loaded = (try? BundledStdlib.collectBundledStdlibSources(profile: profile)) ?? []
-            sources[profile] = loaded
+            if let cached = sources[selection] { return cached }
+            let loaded = (try? BundledStdlib.collectBundledStdlibSources(
+                profile: selection.profile, forWasmTarget: selection.forWasmTarget
+            )) ?? []
+            sources[selection] = loaded
             return loaded
         }
 
-        func hash(for profile: StdlibProfile) -> String {
-            let loaded = sources(for: profile)
+        func hash(for selection: SourceSelection) -> String {
+            let loaded = sources(for: selection)
             lock.lock()
             defer { lock.unlock() }
-            if let cached = hashes[profile] { return cached }
-            // Rebuild artifacts predating metadata or callback ABI changes. The
-            // profile is part of the hash so a minimal artifact can never
-            // validate as full (or the reverse); the full profile keeps the
-            // pre-profile hash input.
-            var hashed = loaded + [
-                (path: "__metadata_visibility_v2", contents: Data()),
-                (path: "__metadata_callback_abi_v1", contents: Data()),
-            ]
-            if profile != .full {
-                hashed.append((path: "__stdlib_profile_\(profile.rawValue)", contents: Data()))
-            }
-            let value = BundledStdlib.manifestHash(for: hashed)
-            hashes[profile] = value
+            if let cached = hashes[selection] { return cached }
+            let value = BundledStdlib.manifestHash(for: loaded, selection: selection)
+            hashes[selection] = value
             return value
         }
     }
@@ -155,11 +151,24 @@ package enum BundledStdlib {
     package static func bundledStdlibSources(
         profile: StdlibProfile = .full
     ) -> [(path: String, contents: Data)] {
-        profileCache.sources(for: profile)
+        profileCache.sources(for: SourceSelection(profile: profile, forWasmTarget: false))
     }
 
-    package static func manifestHash(profile: StdlibProfile = .full) -> String {
-        profileCache.hash(for: profile)
+    package static func manifestHash(
+        profile: StdlibProfile = .full, forWasmTarget: Bool = false
+    ) -> String {
+        profileCache.hash(for: SourceSelection(profile: profile, forWasmTarget: forWasmTarget))
+    }
+
+    // Uncached resource fixture uses precisely the same selection and hash
+    // material as the production process-cached entry point.
+    internal static func manifestHash(
+        resourcePath: String, profile: StdlibProfile, forWasmTarget: Bool
+    ) throws -> String {
+        let sources = try collectBundledStdlibSources(
+            resourcePath: resourcePath, profile: profile, forWasmTarget: forWasmTarget
+        )
+        return manifestHash(for: sources, selection: SourceSelection(profile: profile, forWasmTarget: forWasmTarget))
     }
 
     package static func excludedPackages(for profile: StdlibProfile) -> [String] {
@@ -173,9 +182,24 @@ package enum BundledStdlib {
         return all.subtracting(kept).sorted()
     }
 
-    private static func manifestHash(for sources: [(path: String, contents: Data)]) -> String {
+    private static func manifestHash(
+        for sources: [(path: String, contents: Data)], selection: SourceSelection
+    ) -> String {
+        // Preserve the existing Native hash material byte-for-byte. Wasm
+        // artifacts previously used the Native source list, so explicitly
+        // mark their own source-set hash even if the selected files coincide.
+        var hashed = sources + [
+            (path: "__metadata_visibility_v2", contents: Data()),
+            (path: "__metadata_callback_abi_v1", contents: Data()),
+        ]
+        if selection.profile != .full {
+            hashed.append((path: "__stdlib_profile_\(selection.profile.rawValue)", contents: Data()))
+        }
+        if selection.forWasmTarget {
+            hashed.append((path: "__stdlib_target_wasm", contents: Data()))
+        }
         var hasher = StableFNV1a64.Hasher()
-        for (path, contents) in sources {
+        for (path, contents) in hashed {
             hasher.update(bytes: path.utf8)
             hasher.update(bytes: contents)
         }

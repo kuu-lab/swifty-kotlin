@@ -698,16 +698,11 @@ extension LeanParser {
         case inheritAbstract = 8
     }
 
-    private typealias MemberQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt
-    private typealias InheritAbstractActualMemberFlags = @convention(c) (
-        UnsafeMutableRawPointer, MemberQuery, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt8
-
-    private static let inheritAbstractActualMemberFlagsEntry = featureSymbol(
-        "kswiftk_lean_parser_inherit_abstract_actual_member_flags", as: InheritAbstractActualMemberFlags.self
+    private static let inheritAbstractActualMemberFlagsEntry = AbstractActualMemberBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let abstractActualMemberQuery: MemberQuery = { context, rawQuery, expected, actual in
+    private static let abstractActualMemberQuery: AbstractActualMemberBorrowedQueryScan.Query = { context, rawQuery, expected, actual in
         guard let query = AbstractActualMemberQuery(rawValue: rawQuery) else {
             preconditionFailure("Lean requested an invalid abstract actual member query")
         }
@@ -728,7 +723,7 @@ extension LeanParser {
         let succeeded = withoutActuallyEscaping(query) { query in
             var callback = query
             return withUnsafeMutablePointer(to: &callback) { context in
-                inherit(
+                inherit.call(
                     UnsafeMutableRawPointer(context), abstractActualMemberQuery,
                     expectIsClass ? 1 : 0, actualIsClass ? 1 : 0,
                     expectIsAbstract ? 1 : 0, actualIsAbstract ? 1 : 0

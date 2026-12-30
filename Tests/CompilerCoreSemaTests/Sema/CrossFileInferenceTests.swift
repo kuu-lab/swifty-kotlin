@@ -115,7 +115,7 @@ import Testing
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
                     surface: "known-signature calls and member reads across files",
-                    includeStdlib: true
+                    includeStdlib: false
                 ).make(sources: sources)
 
                 try expectPropertyType(
@@ -232,7 +232,7 @@ import Testing
             """
 
             for sources in [[use, declarations], [declarations, use]] {
-                let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
+                let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: false)
                 #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
             }
         }
@@ -252,7 +252,7 @@ import Testing
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
                     surface: "direct constructor property pre-inference",
-                    includeStdlib: true
+                    includeStdlib: false
                 ).make(sources: sources)
                 let tokenSymbol = try #require(sema.symbols.lookup(
                     fqName: ["sample", "Token"].map(interner.intern)
@@ -292,7 +292,7 @@ import Testing
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
                     surface: "generic constructor binds Nothing from a companion member",
-                    includeStdlib: true
+                    includeStdlib: false
                 ).make(sources: sources)
                 let nodeSymbol = try #require(sema.symbols.lookup(
                     fqName: ["sample", "Node"].map(interner.intern)
@@ -415,7 +415,7 @@ import Testing
             """
             let (sema, interner) = try SemaFixture(
                 surface: "function-initialized property order",
-                includeStdlib: true
+                includeStdlib: false
             ).make(source: source)
             let tokenSymbol = try #require(sema.symbols.lookup(
                 fqName: ["sample", "Token"].map(interner.intern)

@@ -1062,9 +1062,9 @@ extension OverloadResolver {
         let projectedSubArg = involvesStar
             ? subArg
             : applyDeclarationVariance(subArg, declarationVariance: declarationVariance)
-        let projectedSuperArg = involvesStar
-            ? superArg
-            : applyDeclarationVariance(superArg, declarationVariance: declarationVariance)
+        // A star on the source side retains its projection, but the target
+        // still has its declared variance (notably a contravariant target).
+        let projectedSuperArg = applyDeclarationVariance(superArg, declarationVariance: declarationVariance)
 
         func forward(_ sub: TypeID, _ sup: TypeID, extraDepth: Int = 0) -> [VariableConstraint] {
             decomposeSubtypeConstraintImpl(
@@ -1108,9 +1108,9 @@ extension OverloadResolver {
                 ?? starProjectionUpperBound(for: superInner, typeSystem: typeSystem)
             return forward(starUpperBound, superInner) + reversed(superInner, starUpperBound)
 
-        case let (.out(_), .in(superInner)):
-            // `Context<out X>` <: `Context<in T>` requires `T <: CAP` where the
-            // `out` projection captures with lower bound `Nothing` — only
+        case let (.out(_), .in(superInner)), let (.star, .in(superInner)):
+            // `Context<out X>` or `Context<*>` <: `Context<in T>` requires
+            // `T <: CAP` where the projection has lower bound `Nothing` — only
             // `Nothing` itself satisfies that containment, so an inferred `T`
             // collapses to `Nothing` (JVM then throws
             // `KotlinNothingValueException` on the value edge, KUU-3792).

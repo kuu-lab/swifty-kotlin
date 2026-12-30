@@ -485,6 +485,41 @@ struct StringBodyScanLeanTests {
         ])
     }
 
+    @Test(arguments: [
+        ("", 0, 0, 0), ("alpha_123", 9, 1, 1), ("_", 1, 1, 1),
+        ("$a", 0, 0, 0), ("1foo", 0, 0, 1), ("π2", 3, 2, 2),
+        ("𐐀9", 5, 4, 4), ("e\u{301}2", 4, 1, 1), ("\u{301}x", 0, 0, 2),
+        ("🧪a", 0, 0, 0),
+    ])
+    func typedTemplateIdentifierScanPreservesSlicedByteOffsets(value: String, name: Int, start: Int, continuation: Int) {
+        var framed = Data([0xFF, 0xFE])
+        framed.append(contentsOf: value.utf8)
+        let bytes = framed[2...]
+        #expect(LeanParser.templateIdentifierWidth(in: bytes, at: bytes.startIndex, mode: .name) == name)
+        #expect(LeanParser.templateIdentifierWidth(in: bytes, at: bytes.startIndex, mode: .startScalar) == start)
+        #expect(LeanParser.templateIdentifierWidth(in: bytes, at: bytes.startIndex, mode: .continuationScalar) == continuation)
+        #expect(LeanParser.templateIdentifierWidth(in: bytes, at: bytes.startIndex - 1, mode: .name) == 0)
+        #expect(LeanParser.templateIdentifierWidth(in: bytes, at: bytes.endIndex, mode: .name) == 0)
+        let malformed = Data([0xFF, 0xC3])[1...]
+        #expect(LeanParser.templateIdentifierWidth(in: malformed, at: malformed.startIndex, mode: .name) == 0)
+    }
+
+    @Test(arguments: [
+        ("", ["7:0:0"]), ("a\"", ["0:0:1", "1:1:2"]),
+        ("$π2!", ["6:0:4"]), ("\\u0041\"", ["2:0:6", "0:0:6", "1:6:7"]),
+        ("\\u\"", ["3:0:2", "1:2:3"]),
+    ])
+    func typedStringBodyEventScanPreservesEmptyAndByteRanges(value: String, expected: [String]) throws {
+        var framed = Data([0xFF])
+        framed.append(contentsOf: value.utf8)
+        let events = try #require(LeanParser.stringBodyScan(in: framed, at: 1))
+        #expect(events.map { "\($0.type):\($0.start):\($0.end)" } == expected)
+        #expect(LeanParser.stringBodyScan(in: framed, at: -1) == nil)
+        #expect(LeanParser.stringBodyScan(in: framed, at: framed.count + 1) == nil)
+        let empty = try #require(LeanParser.stringBodyScan(in: Data(), at: 0))
+        #expect(empty.map { "\($0.type):\($0.start):\($0.end)" } == ["7:0:0"])
+    }
+
     @Test
     func unicodeAndBacktickedTemplatesUseByteRanges() {
         let (tokens, diagnostics) = lex(#""$π2 $𐐀 $`a b` $🧪 \$π ${x}""#)

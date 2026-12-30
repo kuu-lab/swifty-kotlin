@@ -8,4 +8,8 @@ public interface Semaphore {
 
     @KsSymbolName("kk_semaphore_release")
     public fun release()
+
+    public fun tryAcquire(): Boolean
+
+    public val availablePermits: Int
 }

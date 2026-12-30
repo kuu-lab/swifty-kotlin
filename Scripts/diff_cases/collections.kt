@@ -492,6 +492,75 @@ private class ObservedQuantifierList<T>(
     }
 }
 
+private fun caseLexicalAggregateExtensions() {
+    val p: (Int) -> Boolean = { it > 0 }
+    val f: (Int) -> Int = { it }
+    var factoryCalls = 0
+    fun predicateFactory(): (Int) -> Boolean {
+        factoryCalls += 1
+        return p
+    }
+    fun selectorFactory(): (Int) -> Int {
+        factoryCalls += 1
+        return f
+    }
+    run {
+        fun List<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun List<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: List<Int> = listOf(1, 2)
+        println("List " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+        println("factory " + r.count(predicateFactory()) + " " + r.sumOf(selectorFactory()) + " calls=" + factoryCalls)
+    }
+    run {
+        fun MutableList<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableList<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableList<Int> = mutableListOf(1, 2)
+        println("MutableList " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Set<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Set<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Set<Int> = setOf(1, 2)
+        println("Set " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun MutableSet<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableSet<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableSet<Int> = mutableSetOf(1, 2)
+        println("MutableSet " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Collection<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Collection<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Collection<Int> = listOf(1, 2)
+        println("Collection " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun MutableCollection<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableCollection<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableCollection<Int> = mutableListOf(1, 2)
+        println("MutableCollection " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Iterable<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Iterable<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Iterable<Int> = listOf(1, 2)
+        println("Iterable " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Sequence<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Sequence<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Sequence<Int> = sequenceOf(1, 2)
+        println("Sequence " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun List<Int>.count(word: String): String = word
+        fun List<Int>.sumOf(word: String): String = word
+        val r: List<Int> = listOf(1, 2)
+        println("ordinary " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+}
+
 private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
     val nums = listOf(1, 2, 3)
     println(nums.any())
@@ -794,6 +863,44 @@ private fun case_migrated_list_average_supports_double_elements() {
             println(probe.calls)
         }
     }
+}
+
+private fun declaredListByteAverage(xs: List<Byte>): Double = xs.average()
+private fun declaredListShortAverage(xs: List<Short>): Double = xs.average()
+private fun declaredListIntAverage(xs: List<Int>): Double = xs.average()
+private fun declaredListLongAverage(xs: List<Long>): Double = xs.average()
+private fun declaredListFloatAverage(xs: List<Float>): Double = xs.average()
+private fun declaredListDoubleAverage(xs: List<Double>): Double = xs.average()
+private fun declaredListSafeLongAverage(xs: List<Long>?): Double? = xs?.average()
+private fun caseDeclaredListNumericAverageWidths() {
+    val bytes = mutableListOf<Byte>()
+    bytes.add(1)
+    bytes.add(2)
+    val shorts = mutableListOf<Short>()
+    shorts.add(1)
+    shorts.add(2)
+    val ints = mutableListOf<Int>()
+    ints.add(1)
+    ints.add(2)
+    val longs = mutableListOf<Long>()
+    longs.add(4294967297L)
+    longs.add(4294967299L)
+    val floats = mutableListOf<Float>()
+    floats.add(1.0f)
+    floats.add(2.5f)
+    val doubles = mutableListOf<Double>()
+    doubles.add(1.0)
+    doubles.add(2.5)
+    println(declaredListByteAverage(bytes))
+    println(declaredListShortAverage(shorts))
+    println(declaredListIntAverage(ints))
+    println(declaredListLongAverage(longs))
+    println(declaredListFloatAverage(floats))
+    println(declaredListDoubleAverage(doubles))
+    println(if (declaredListSafeLongAverage(null) == null) "null" else "unexpected")
+    println(declaredListSafeLongAverage(longs)!!)
+    val empty = mutableListOf<Int>()
+    println(declaredListIntAverage(empty))
 }
 
 private fun case_migrated_list_min_or_null_smallest_or_empty() {
@@ -11155,6 +11262,8 @@ fun main() {
     caseDeclaredSetIterator()
     println("[declared_map_entries_getter]")
     caseDeclaredMapEntriesGetter()
+    println("[declared_map_keys_getter]")
+    caseDeclaredMapKeysGetter()
     println("[declared_map_size_getter]")
     caseDeclaredMapSizeGetter()
     println("[stdlib_list_filter_map_output]")
@@ -11252,6 +11361,8 @@ fun main() {
     caseFirstNotNullOfDeclaredTransforms()
     println("[codegen_list_any_none_count_use_source_implementation]")
     caseCodegenListAnyNoneCountUseSourceImplementation()
+    println("[lexical_aggregate_extensions]")
+    caseLexicalAggregateExtensions()
     println("[codegen_mutable_list_sort_by_descending_mutates_primitive_and_object_selector_lists_in_place]")
     caseCodegenMutableListSortByDescendingMutatesPrimitiveAndObjectSelectorListsInPlace()
     println("[codegen_mutable_list_sort_by_mutates_primitive_and_object_selector_lists_in_place]")
@@ -11269,6 +11380,8 @@ fun main() {
     case_migrated_list_average_uses_runtime_helper()
     println("[migrated_list_average_supports_double_elements]")
     case_migrated_list_average_supports_double_elements()
+    println("[declared_list_numeric_average_widths]")
+    caseDeclaredListNumericAverageWidths()
     println("[migrated_list_min_or_null_smallest_or_empty]")
     case_migrated_list_min_or_null_smallest_or_empty()
     println("[migrated_list_min_by_or_null_selected_or_empty]")
@@ -12163,6 +12276,23 @@ private fun caseFixtureCollectionsIterableReduceFamily() {
     println(widened)
     println(widenedIndexed)
 
+    // Explicit S/T arguments widen the accumulator, not the input type.
+    val explicitList: List<String> = listOf("", "a", "b")
+    val explicitSet: Set<String> = mutableSetOf("", "a", "b")
+    val explicitCollection: MutableCollection<String> = mutableSetOf("", "a", "b")
+    println(explicitList.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitList.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitList.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitList.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitSet.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitSet.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitSet.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitSet.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitCollection.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitCollection.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(explicitCollection.reduceIndexed<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+    println(explicitCollection.reduceIndexedOrNull<Any,String> { index, acc, item -> if (item == "") acc else index }.toString())
+
     val probe = FixtureProbeIterable(listOf(1, 2, 3, 4))
     try {
         probe.reduce { acc: Int, value: Int ->
@@ -12708,10 +12838,15 @@ private fun caseDeclaredMapTransformDestinations() {
 
 private class ObservedEntriesMap(
     private val content: Map<String, Int>,
-    private val fail: Boolean
+    private val fail: Boolean,
+    private val failKeys: Boolean = false
 ) : Map<String, Int> {
     override val size: Int get() = content.size
-    override val keys: Set<String> get() = content.keys
+    override val keys: Set<String>
+        get() {
+            if (failKeys) throw IllegalStateException("keys")
+            return content.keys
+        }
     override val values: Collection<Int> get() = content.values
     override fun isEmpty(): Boolean = content.isEmpty()
     override fun containsKey(key: String): Boolean = content.containsKey(key)
@@ -12726,10 +12861,15 @@ private class ObservedEntriesMap(
 
 private class ObservedMutableEntriesMap(
     private val content: MutableMap<String, Int>,
-    private val fail: Boolean
+    private val fail: Boolean,
+    private val failKeys: Boolean = false
 ) : MutableMap<String, Int> {
     override val size: Int get() = content.size
-    override val keys: MutableSet<String> get() = content.keys
+    override val keys: MutableSet<String>
+        get() {
+            if (failKeys) throw IllegalStateException("mutable keys")
+            return content.keys
+        }
     override val values: MutableCollection<Int> get() = content.values
     override fun isEmpty(): Boolean = content.isEmpty()
     override fun containsKey(key: String): Boolean = content.containsKey(key)
@@ -12782,6 +12922,42 @@ private fun caseDeclaredMapEntriesGetter() {
     try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
 }
 
+
+private fun readKeys(map: Map<String, Int>): Set<String> = map.keys
+private fun readSafeKeys(map: Map<String, Int>?): Set<String>? = map?.keys
+private fun Map<String, Int>.readImplicitKeys(): Set<String> = keys
+private fun readMutableKeys(map: MutableMap<String, Int>): MutableSet<String> = map.keys
+private fun MutableMap<String, Int>.readImplicitMutableKeys(): MutableSet<String> = keys
+private fun readBoundKeys(map: Map<String, Int>): Set<String> {
+    val getter: () -> Set<String> = map::keys
+    return getter()
+}
+
+private fun caseDeclaredMapKeysGetter() {
+    val backing = linkedMapOf("a" to 1, "b" to 2)
+    val custom: Map<String, Int> = ObservedEntriesMap(backing, false)
+    val mutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false)
+    println(readKeys(backing).size)
+    println(readKeys(custom).contains("a"))
+    println(readSafeKeys(custom)?.size)
+    println(readSafeKeys(null))
+    println(custom.readImplicitKeys().size)
+    println(readBoundKeys(custom).contains("b"))
+    val keys = readMutableKeys(mutable)
+    println(keys.remove("a"))
+    println(backing.containsKey("a"))
+    backing["c"] = 3
+    println(keys.contains("c"))
+    println(mutable.readImplicitMutableKeys().size)
+    val throwing: Map<String, Int> = ObservedEntriesMap(backing, false, true)
+    val throwingMutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false, true)
+    try { readKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("explicit:${e.message}") }
+    try { readSafeKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("safe:${e.message}") }
+    try { throwing.readImplicitKeys(); println("unexpected") } catch (e: IllegalStateException) { println("implicit:${e.message}") }
+    try { readBoundKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("bound:${e.message}") }
+    try { readMutableKeys(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwingMutable.readImplicitMutableKeys(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+}
 
 private fun caseLLVMArrayListMemberThrowing() {
     val list = ArrayList<Int>()
