@@ -641,6 +641,37 @@ except ValueError as error:
 else:
     raise AssertionError("accepted boxed IO instead of unboxed BaseIO")
 
+zip_event_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedByteEventScan",
+                  "function": "ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory",
+                  "parameters": ["USize", "UInt64", "UInt64", "UInt64"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ZipDirectoryFFI.readByte",
+                       "parameters": ["USize", "UInt64"], "result": "UInt8"},
+                      {"function": "ParserProofs.Runtime.ZipDirectoryFFI.emitEntry",
+                       "parameters": ["USize", "UInt64", "UInt64", "UInt64", "UInt64", "UInt16", "UInt32", "UInt32"],
+                       "result": "IO Unit"},
+                      {"function": "ParserProofs.Runtime.ZipDirectoryFFI.setErrorName",
+                       "parameters": ["USize", "UInt64", "UInt64"], "result": "IO Unit"}]},
+}
+Generate.generate([zip_event_op, borrowed_event_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static inline uint8_t kswiftk_borrowed_byte_at") == 1
+assert "return kswiftk_borrowed_byte_at(io->bytes, io->count, offset, NULL);" in dispatch
+assert "return kswiftk_borrowed_byte_at(io->input.bytes, io->input.count, index, NULL);" in dispatch
+assert "io->error_name[0] = start; io->error_name[1] = stop;" in dispatch
+assert "struct ZipDirectoryBorrowedByteEventScan: Sendable" in swift
+bad = json.loads(json.dumps(zip_event_op))
+bad["signature"]["callbacks"][1]["parameters"][-1] = "UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedByteEventScan callbacks" in str(error)
+else:
+    raise AssertionError("accepted wrong ZIP entry width")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1096,6 +1127,25 @@ def compute (context : USize) : IO UInt64 := do
   if first != 0 then return first.toUInt64
   return (← query context 3).toUInt64
 end ParserProofs.Runtime.ClassifierLookupFFI
+
+namespace ParserProofs.Runtime.ZipDirectoryFFI
+@[extern "kswiftk_lean_zip_read_byte"]
+opaque readByte (context : USize) (offset : UInt64) : UInt8
+@[extern "kswiftk_lean_zip_emit_entry"]
+opaque emitEntry (context : USize) (a b c d : UInt64) (method : UInt16) (crc size : UInt32) : IO Unit
+@[extern "kswiftk_lean_zip_set_error_name"]
+opaque setErrorName (context : USize) (a b : UInt64) : IO Unit
+@[export kswiftk_lean_zip_decode]
+def decodeDirectory (context : USize) (count entryLimit totalLimit : UInt64) : IO UInt64 := do
+  if count == 0 then return 1
+  let value := readByte context 0
+  if value == 255 then throw (IO.userError "fixture failure")
+  if value == 254 then
+    setErrorName context entryLimit totalLimit
+    return 6
+  emitEntry context 0 count entryLimit totalLimit value.toUInt16 0xffffffff 0xfffffffe
+  return (readByte context count).toUInt64
+end ParserProofs.Runtime.ZipDirectoryFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1206,6 +1256,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.JVMContextResolutionFFI.compute ParserProofs.Runtime.JVMContextResolutionFFI.probe
 #describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
 #describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
+#describe borrowedByteEventScan ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory ParserProofs.Runtime.ZipDirectoryFFI.readByte ParserProofs.Runtime.ZipDirectoryFFI.emitEntry ParserProofs.Runtime.ZipDirectoryFFI.setErrorName
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1292,6 +1343,7 @@ extern lean_object *kswiftk_lean_match_expect_actual_function_signature(size_t, 
 extern lean_object *kswiftk_lean_jvm_context_resolution_compute(size_t, uint8_t, size_t, size_t);
 extern uint8_t kswiftk_lean_method_identity_compute(size_t, uint8_t, uint32_t, uint32_t);
 extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t);
+extern lean_object *kswiftk_lean_zip_decode(size_t, uint64_t, uint64_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1936,6 +1988,37 @@ withUnsafeMutablePointer(to: &classifierState) { state in
         state.pointee = ClassifierQueryState(first: 255)
         precondition(classifierQueryScan.call(state, classifierCallback) == UInt64.max)
         precondition(state.pointee.visited == [0])
+    }
+}
+let zipEventScan = ZipDirectoryBorrowedByteEventScan(resolve: LeanParser.resolve)!
+let zipEmitter: ZipDirectoryBorrowedByteEventScan.Emitter = { pointer,a,b,c,d,method,crc,size in
+    pointer.assumingMemoryBound(to: [[UInt64]].self).pointee.append([a,b,c,d,UInt64(method),UInt64(crc),UInt64(size)])
+}
+var zipRows: [[UInt64]] = []
+var errorName: [UInt64] = [7,9]
+withUnsafeMutablePointer(to: &zipRows) { rows in
+    errorName.withUnsafeMutableBufferPointer { error in
+        let pointer = UnsafeMutableRawPointer(rows)
+        failPreparation(1)
+        precondition(zipEventScan.call(nil,0,0,0,pointer,zipEmitter,error.baseAddress!) == UInt64.max)
+        precondition(rows.pointee.isEmpty && Array(error) == [7,9])
+        failPreparation(0)
+        precondition(zipEventScan.call(nil,0,0,0,pointer,zipEmitter,error.baseAddress!) == 1)
+        precondition(rows.pointee.isEmpty)
+        [UInt8(17)].withUnsafeBufferPointer { bytes in
+            precondition(zipEventScan.call(bytes.baseAddress,1,UInt64.max,UInt64.max-1,pointer,zipEmitter,error.baseAddress!) == 0)
+        }
+        precondition(rows.pointee == [[0,1,UInt64.max,UInt64.max-1,17,0xffffffff,0xfffffffe]])
+        [UInt8(254)].withUnsafeBufferPointer { bytes in
+            precondition(zipEventScan.call(bytes.baseAddress,1,UInt64.max,UInt64.max-1,pointer,zipEmitter,error.baseAddress!) == 6)
+        }
+        precondition(Array(error) == [UInt64.max,UInt64.max-1])
+        [UInt8(255)].withUnsafeBufferPointer { bytes in
+            for _ in 0..<128 {
+                precondition(zipEventScan.call(bytes.baseAddress,1,0,0,pointer,zipEmitter,error.baseAddress!) == UInt64.max)
+            }
+        }
+        precondition(rows.pointee.count == 1)
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

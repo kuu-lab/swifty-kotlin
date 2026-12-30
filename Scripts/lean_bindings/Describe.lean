@@ -67,6 +67,29 @@ private def describeRecord (name : Name) : MetaM Json := do
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 
+private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String × String) := do
+  let mut parameters : List String := []
+  let mut result := type
+  for _ in [:8] do
+    match result with
+    | .forallE _ (.const field []) tail .default =>
+      unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool].contains field do
+        throwError "borrowed scan requires explicit bounded machine-width inputs"
+      parameters := parameters ++ [field.toString]
+      result := tail
+    | _ => break
+  match result with
+  | .const value [] =>
+    unless [``Bool, ``UInt8, ``UInt64].contains value do
+      throwError "borrowed scan requires a bounded scalar result"
+    return (parameters, value.toString)
+  | .app (.const io _) (.const value []) =>
+    if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
+    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
+      throwError "borrowed scan requires a bounded IO result"
+    return (parameters, "IO " ++ value.toString)
+  | _ => throwError "borrowed scan requires a bounded machine-width result"
+
 elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let callbackName ← realizeGlobalConstNoOverloadWithInfo callback
@@ -76,30 +99,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   unless env.getModuleIdxFor? callbackName == some moduleIdx do
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
-  let describeMachineFunction (type : Expr) : MetaM (List String × String) := do
-    let mut parameters : List String := []
-    let mut result := type
-    for _ in [:5] do
-      match result with
-      | .forallE _ (.const field []) tail .default =>
-        unless [``USize, ``UInt8, ``UInt32, ``UInt64, ``Bool].contains field do
-          throwError "borrowedQueryScan requires explicit bounded machine-width inputs"
-        parameters := parameters ++ [field.toString]
-        result := tail
-      | _ => break
-    match result with
-    | .const value [] =>
-      unless [``Bool, ``UInt64].contains value do
-        throwError "borrowedQueryScan requires a bounded scalar result"
-      return (parameters, value.toString)
-    | .app (.const io _) (.const value []) =>
-      if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
-      unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
-        throwError "borrowedQueryScan requires a bounded IO result"
-      return (parameters, "IO " ++ value.toString)
-    | _ => throwError "borrowedQueryScan requires a bounded machine-width result"
-  let (parameters, result) ← describeMachineFunction (← getConstInfo name).type
-  let (queryParameters, queryResult) ← describeMachineFunction (← getConstInfo callbackName).type
+  let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
+  let (queryParameters, queryResult) ← describeBorrowedMachineFunction (← getConstInfo callbackName).type
   unless (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
@@ -119,6 +120,32 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     ("parameters", toJson queryParameters), ("result", toJson queryResult)]
   let signature := Json.mkObj [("abi", toJson "borrowedQueryScan"), ("function", toJson name.toString),
     ("parameters", toJson parameters), ("result", toJson result), ("callback", query)]
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
+elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident write:ident : command => liftTermElabM do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
+  unless parameters == ["USize", "UInt64", "UInt64", "UInt64"] && result == "IO UInt64" do
+    throwError "borrowedByteEventScan requires an audited operation shape"
+  let names ← #[read, emit, write].mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
+  let shapes := #[
+    (["USize", "UInt64"], "UInt8"),
+    (["USize", "UInt64", "UInt64", "UInt64", "UInt64", "UInt16", "UInt32", "UInt32"], "IO Unit"),
+    (["USize", "UInt64", "UInt64"], "IO Unit")]
+  let callbacks ← names.zipIdx |>.mapM fun (callback, i) => do
+    unless env.getModuleIdxFor? callback == some moduleIdx do
+      throwError "borrowedByteEventScan callbacks must belong to the operation's imported module"
+    let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo callback).type
+    unless (inputs, output) == shapes[i]! do
+      throwError "borrowedByteEventScan requires an audited callback shape"
+    return Json.mkObj [("function", toJson callback.toString),
+      ("parameters", toJson inputs), ("result", toJson output)]
+  let signature := Json.mkObj [("abi", toJson "borrowedByteEventScan"), ("function", toJson name.toString),
+    ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr callbacks)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
