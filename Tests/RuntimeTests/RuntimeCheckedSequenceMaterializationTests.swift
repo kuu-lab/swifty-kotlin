@@ -52,6 +52,21 @@ private func sourceSequence(value: Int, failure: Int, phase: Int) -> (Int, Int) 
     return (seq, iterator)
 }
 
+private func yieldRangeBetweenValues(_ builder: Int, checked: Bool, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    _ = __kk_sequence_builder_yield(builder, 1)
+    let range = kk_op_rangeTo(2, 3)
+    let root = RuntimeGCRootedValue(range)
+    defer { withExtendedLifetime(root) {} }
+    if checked {
+        _ = __kk_sequence_builder_yieldAll_checked(builder, range, outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+    } else {
+        _ = __kk_sequence_builder_yieldAll(builder, range)
+    }
+    _ = __kk_sequence_builder_yield(builder, 4)
+    return 0
+}
+
 // Trace the callback arguments, not just a commutative checksum. Return a boxed
 // Long to capture the existing accumulator unboxing between successive calls.
 private func traceRightReduction(
@@ -109,6 +124,38 @@ struct RuntimeCheckedSequenceMaterializationTests {
         }
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func legacyAndCheckedYieldAllKeepBothLiveBuilderKinds(iteratorBuilder: Bool, checked: Bool) {
+        let sequenceProducer: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { mode, builder, thrown in
+            yieldRangeBetweenValues(builder, checked: mode != 0, outThrown: thrown)
+        }
+        let legacyIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: false, outThrown: thrown)
+        }
+        let checkedIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: true, outThrown: thrown)
+        }
+        var thrown = 0
+        if iteratorBuilder {
+            let source = __kk_iterator_builder_build(unsafeBitCast(checked ? checkedIteratorProducer : legacyIteratorProducer, to: Int.self))
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            var values: [Int] = []
+            while kk_iterator_hasNext(source, &thrown) != 0 {
+                #expect(kk_iterator_hasNext(source, &thrown) == 1)
+                values.append(kk_unbox_int(kk_iterator_next(source, &thrown)))
+            }
+            #expect(values == [1, 2, 3, 4])
+        } else {
+            let source = __kk_sequence_builder_build(unsafeBitCast(sequenceProducer, to: Int.self), checked ? 1 : 0)
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            let values = runtimeTestListElements(kk_sequence_to_list(source, &thrown))
+            #expect(values.map(kk_unbox_int) == [1, 2, 3, 4])
+        }
+        #expect(thrown == 0)
+    }
+
     @Test(arguments: [1, 2, 3])
     func compatibilityTerminalsDoNotReturnPartialLists(phase: Int) {
         let failure = kk_illegal_state_exception_new()
@@ -161,6 +208,44 @@ struct RuntimeCheckedSequenceMaterializationTests {
         #expect(count == (fails ? 0 : 4))
         #expect(thrown == (fails ? failure : 0))
         #expect(kk_array_get(context, 2, nil) == (fails ? 1 : 2))
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func delegatedIteratorCreationKeepsInitialFailureAndLazyConsumption(transformed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        var roots = [RuntimeGCRootedValue(failure)]
+        defer { withExtendedLifetime(roots) {} }
+        let (source, originalIterator) = sourceSequence(value: 7, failure: failure, phase: fails ? 3 : 0)
+        roots.append(RuntimeGCRootedValue(source))
+        roots.append(RuntimeGCRootedValue(originalIterator))
+        var steps: [SequenceStepKind] = [.delegatedSource(raw: source)]
+        if transformed {
+            let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, raw, thrown in
+                thrown?.pointee = 0
+                return raw + 1
+            }
+            steps.append(.mapStep(fnPtr: unsafeBitCast(transform, to: Int.self), closureRaw: 0))
+        }
+        let seq = registerRuntimeObject(RuntimeSequenceBox(steps: steps))
+        roots.append(RuntimeGCRootedValue(seq))
+        var thrown = 123
+        let iterator = kk_sequence_box_iterator(seq, &thrown)
+        #expect(kk_array_get(originalIterator, 1, nil) == 0)
+        if fails {
+            #expect(iterator == 0)
+            #expect(thrown == failure)
+            return
+        }
+        roots.append(RuntimeGCRootedValue(iterator))
+        #expect(iterator != 0 && thrown == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_array_get(originalIterator, 1, nil) == (transformed ? 1 : 0))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_array_get(originalIterator, 1, nil) == 2)
+        #expect(thrown == 0)
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -268,6 +353,24 @@ struct RuntimeCheckedSequenceMaterializationTests {
         #expect(kk_sequence_toMap(native, &thrown) == runtimeNullSentinelInt)
         #expect(thrown == failure)
 
+    }
+
+    @Test(arguments: [false, true])
+    func plainMaterializationStillHonorsOutstandingException(typedValues: Bool) {
+        let step: SequenceStepKind = typedValues
+            ? .valueSource(values: [.init(raw: 17), .init(raw: 19)])
+            : .source(elements: [17, 19])
+        let sequence = RuntimeSequenceBox(steps: [step])
+        var thrown = 0
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [17, 19])
+        #expect(thrown == 0)
+        let failure = kk_illegal_state_exception_new()
+        let root = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(root) {} }
+        thrown = failure
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [])
+        #expect(thrown == failure)
+        #expect(evaluateSequence(sequence, outThrown: nil) == [17, 19])
     }
 
     @Test

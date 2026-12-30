@@ -786,6 +786,11 @@ final class JVMClasspathIndex {
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
+    private func isLoweredValueClassMember(_ method: JVMForeignMethod) -> Bool {
+        method.kotlinFunction?.valueOperatorParameterDescriptors != nil
+            || method.kotlinFunction?.valueMemberParameterDescriptors != nil
+    }
+
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
         if isExcludedByFrameworkClasspathRules(method) { return false }
         let exposedName = memberSourceName(for: method)
@@ -811,7 +816,7 @@ final class JVMClasspathIndex {
             }
         }
         if let function = method.kotlinFunction {
-            if function.valueOperatorParameterDescriptors != nil {
+            if isLoweredValueClassMember(method) {
                 return method.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType(method.result)
             }
             if function.isSuspend {
@@ -1935,7 +1940,7 @@ final class JVMClasspathIndex {
     // nominal header. Callers supply that ordered, receiver-filtered view.
     private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
         metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
-        let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
+        let statics = own.filter { $0.isStatic && !isLoweredValueClassMember($0) }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
             kotlinProperties.contains { $0.getter == method.name || $0.setter == method.name }
@@ -2207,8 +2212,9 @@ final class JVMClasspathIndex {
             }
             source += "constructor(" + declarations.joined(separator: ", ") + ") : this() {}\n"
         }
-        for method in own where method.kotlinFunction?.valueOperatorParameterDescriptors != nil {
-            if info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
+        for method in own where isLoweredValueClassMember(method) {
+            if method.kotlinFunction?.valueOperatorParameterDescriptors != nil,
+               info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
                 source += "override "
             }
             source += "external " + functionDeclaration(method) + "\n"

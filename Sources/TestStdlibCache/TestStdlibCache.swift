@@ -81,9 +81,7 @@ public final class TestStdlibCache: @unchecked Sendable {
             CompilerOptions.defaultStdlibLibraryPath = path
         } catch {
             let message = "[TestStdlibCache] Failed to build shared stdlib artifact: \(error)\n"
-            if let data = message.data(using: .utf8) {
-                FileHandle.standardError.write(data)
-            }
+            FileHandle.standardError.write(Data(message.utf8))
         }
     }
 
@@ -291,11 +289,9 @@ public final class TestStdlibCache: @unchecked Sendable {
         }
     }
 
-    static func contentKey(manifestHash: String, compilerFingerprint: String?) throws -> String {
-        try contentKey(manifestHash: manifestHash, compilerFingerprint: compilerFingerprint, failureDetail: nil)
-    }
-
-    static func contentKey(manifestHash: String, compilerFingerprint: String?, failureDetail: String?) throws -> String {
+    static func contentKey(
+        manifestHash: String, compilerFingerprint: String?, failureDetail: String? = nil
+    ) throws -> String {
         guard let compilerFingerprint, !compilerFingerprint.isEmpty else {
             throw TestStdlibCacheError.compilerFingerprintUnavailable(failureDetail)
         }

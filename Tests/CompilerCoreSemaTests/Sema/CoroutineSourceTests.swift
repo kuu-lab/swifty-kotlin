@@ -31,6 +31,7 @@ struct CoroutineScopeSourceMigrationTests {
         phase.registerCoroutinePackageTree(context: &context)
         phase.registerChannelAndFlowPackages(context: &context)
         var previousTypesInOrder: [TypeID] = []
+        var previousBinders: [SymbolID] = []
         for _ in 0 ..< 2 {
             phase.registerCoreCoroutineTypes(context: &context)
             phase.registerCoroutineNominalTypes(context: &context)
@@ -69,6 +70,36 @@ struct CoroutineScopeSourceMigrationTests {
                 #expect(ids == previousTypesInOrder)
             }
             previousTypesInOrder = ids
+            let genericRows: [(path: [String], parameter: String, variance: TypeVariance, parented: Bool)] = [
+                (["kotlin", "Result"], "T", .out, true),
+                (["kotlin", "coroutines", "SuspendFunction"], "R", .out, true),
+                (["kotlin", "coroutines", "Continuation"], "T", .in, true),
+                (["kotlinx", "coroutines", "flow", "Flow"], "T", .out, false),
+            ]
+            var binders: [SymbolID] = []
+            for row in genericRows {
+                let path = row.path.map(interner.intern)
+                let owner = try #require(symbols.lookup(fqName: path))
+                let parameterPath = path + [interner.intern(row.parameter)]
+                let candidates = symbols.lookupAll(fqName: parameterPath)
+                try #require(candidates.count == 1)
+                let binder = candidates[0]
+                let symbol = try #require(symbols.symbol(binder))
+                #expect(symbol.kind == .typeParameter)
+                #expect(symbol.visibility == .private)
+                #expect(symbol.flags == [])
+                #expect(symbols.parentSymbol(for: binder) == (row.parented ? owner : nil))
+                #expect(types.nominalTypeParameterSymbols(for: owner) == [binder])
+                #expect(types.nominalTypeParameterVariances(for: owner) == [row.variance])
+                binders.append(binder)
+            }
+            let factory = try #require(context.continuationFactoryTypeParamSymbol)
+            #expect(!binders.contains(factory))
+            #expect(symbols.symbol(factory)?.flags == [.synthetic])
+            if !previousBinders.isEmpty {
+                #expect(binders == previousBinders)
+            }
+            previousBinders = binders
         }
     }
 
