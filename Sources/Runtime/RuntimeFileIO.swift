@@ -885,6 +885,18 @@ private func runtimeJavaWriterOperation(_ operation: () throws -> Void) throws {
     }
 }
 
+// Legacy write/flush exports preserve a Kotlin callback throwable, but
+// remap every other Swift error (including RuntimeThrownHandle) to IOException.
+private func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
+    do {
+        try operation()
+    } catch let failure as RuntimeKotlinThrownError {
+        throw RuntimeThrownHandle(failure.thrownRaw)
+    } catch {
+        throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
+    }
+}
+
 @_cdecl("__kk_buffered_writer_write")
 public func __kk_buffered_writer_write(_ writerRaw: Int, _ textRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -943,13 +955,7 @@ public func __kk_buffered_writer_new_line(_ writerRaw: Int, _ outThrown: UnsafeM
         guard let writer = runtimeBufferedWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_new_line received invalid BufferedWriter handle")
         }
-        do {
-            try writer.newLine()
-        } catch let failure as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(failure.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try writer.newLine() }
         return 0
     }
 }
@@ -965,13 +971,7 @@ public func __kk_buffered_writer_flush(_ writerRaw: Int, _ outThrown: UnsafeMuta
         } else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_flush received invalid Writer handle")
         }
-        do {
-            try writer.flush()
-        } catch let failure as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(failure.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try writer.flush() }
         return 0
     }
 }
@@ -1328,13 +1328,7 @@ public func __kk_output_stream_write_byte(_ streamRaw: Int, _ valueRaw: Int, _ o
         guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_write_byte received invalid OutputStream handle")
         }
-        do {
-            try stream.writeByte(valueRaw)
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.writeByte(valueRaw) }
         return 0
     }
 }
@@ -1348,13 +1342,7 @@ public func __kk_output_stream_write_bytes(_ streamRaw: Int, _ bytesRaw: Int, _ 
         guard let bytes = runtimeByteArrayBytes(from: bytesRaw) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "expected ByteArray/List<Int> buffer"))
         }
-        do {
-            try stream.write(Data(bytes))
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.write(Data(bytes)) }
         return 0
     }
 }
@@ -1365,13 +1353,7 @@ public func __kk_output_stream_flush(_ streamRaw: Int, _ outThrown: UnsafeMutabl
         guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_flush received invalid OutputStream handle")
         }
-        do {
-            try stream.flush()
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.flush() }
         return 0
     }
 }

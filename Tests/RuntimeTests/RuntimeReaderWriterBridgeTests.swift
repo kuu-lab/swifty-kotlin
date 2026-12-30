@@ -149,6 +149,69 @@ struct RuntimeWriterRangeBridgeTests {
         }
     }
 
+    private final class FailingWriteTarget: RuntimeJavaWriter, RuntimeOutputStreamSink {
+        let failure: any Error
+        var writes = 0
+        var flushes = 0
+
+        init(_ failure: any Error) { self.failure = failure }
+        func write(_ text: String) throws { writes += 1; throw failure }
+        func write(_ data: Data) throws { writes += 1; throw failure }
+        func flush() throws { flushes += 1; throw failure }
+        func close() {}
+        func closeThrowing() throws {}
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func writeAndFlushRetainLegacyAndCheckedErrorMapping(mode: Int) throws {
+        let original = runtimeAllocateIllegalStateException(message: "original callback")
+        let error: any Error = switch mode {
+        case 0: RuntimeKotlinThrownError(thrownRaw: original)
+        case 1: RuntimeThrownHandle(original)
+        default: NSError(domain: "Fixture", code: 9, userInfo: [NSLocalizedDescriptionKey: "native failure"])
+        }
+        let text = runtimeMakeStringRaw("A")
+        let data = chars([65])
+        func verify(_ thrown: Int, checked: Bool = false) throws {
+            if mode == 0 || (mode == 1 && checked) {
+                #expect(thrown == original)
+            } else {
+                #expect(thrown != original)
+                let failure = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIOExceptionBox.self))
+                #expect(failure.message == error.localizedDescription)
+            }
+        }
+        for operation in 0..<4 {
+            let upstream = FailingWriteTarget(error)
+            let writer = runtimeRegisterJavaWriter(RuntimeBufferedWriterBox(writer: upstream, bufferSize: 1),
+                fqName: "java.io.BufferedWriter", parentFQName: "java.io.Writer")
+            var thrown = -1
+            switch operation {
+            case 0: _ = __kk_buffered_writer_new_line(writer, &thrown)
+            case 1: _ = __kk_buffered_writer_flush(writer, &thrown)
+            case 2: _ = __kk_buffered_writer_write(writer, text, &thrown)
+            default: _ = __kk_buffered_writer_write_range(writer, data, 0, 1, &thrown)
+            }
+            try verify(thrown, checked: operation >= 2)
+            #expect(upstream.writes == (operation == 1 ? 0 : 1))
+            #expect(upstream.flushes == (operation == 1 ? 1 : 0))
+        }
+        for operation in 0..<3 {
+            let sink = FailingWriteTarget(error)
+            let stream = registerRuntimeObject(RuntimeOutputStreamBox(sink: sink))
+            var thrown = -1
+            switch operation {
+            case 0: _ = __kk_output_stream_write_byte(stream, 65, &thrown)
+            case 1: _ = __kk_output_stream_write_bytes(stream, runtimeMakeArrayRaw([65]), &thrown)
+            default: _ = __kk_output_stream_flush(stream, &thrown)
+            }
+            try verify(thrown)
+            #expect(sink.writes == (operation == 2 ? 0 : 1))
+            #expect(sink.flushes == (operation == 2 ? 1 : 0))
+        }
+    }
+
     private final class RetryWriter: RuntimeJavaWriter {
         var writes = 0
         var values: [String] = []
