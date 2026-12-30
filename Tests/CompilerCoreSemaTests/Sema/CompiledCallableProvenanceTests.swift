@@ -86,7 +86,7 @@ struct CompiledCallableProvenanceTests {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: directory) }
         try """
-        {"formatVersion":2,"moduleName":"Producer","metadata":"metadata.bin"}
+        {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"Producer","metadata":"metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try data.write(to: directory.appendingPathComponent("metadata.bin"))
         try withTemporaryFile(contents: """
