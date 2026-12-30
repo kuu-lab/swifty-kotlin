@@ -197,6 +197,41 @@ struct RuntimeCharArithmeticTests {
         #expect(result == [], "empty CharRange (first > last, step=1) must produce zero iterations")
     }
 
+    @Test(arguments: [false, true])
+    func charRangeSharedTraversalKeepsStepAndThrownPrefix(descending: Bool) {
+        let start = kk_box_char(descending ? 101 : 97)
+        let end = kk_box_char(descending ? 97 : 101)
+        let base = descending ? __kk_op_downTo(start, end) : kk_op_rangeTo(start, end)
+        var thrown = 123
+        let range = __kk_char_range_step(base, 2, &thrown)
+        #expect(thrown == 0)
+        let expected = descending ? [101, 99, 97] : [97, 99, 101]
+        func chars(_ raw: Int) -> [Int] { runtimeTestListElements(raw).map(kk_unbox_char) }
+        #expect(chars(kk_char_range_toList(range)) == expected)
+        #expect(chars(kk_char_range_take(range, 2, &thrown)) == Array(expected.prefix(2)))
+        #expect(thrown == 0)
+        #expect(chars(kk_char_range_take(range, 0, nil)).isEmpty)
+        #expect(chars(kk_char_range_take(range, 9, nil)) == expected)
+        #expect(chars(kk_char_range_drop(range, 1, nil)) == Array(expected.dropFirst()))
+        #expect(chars(kk_char_range_sorted(range)) == [97, 99, 101])
+
+        let failure = kk_illegal_state_exception_new()
+        let trace = runtimeTestMakeList([])
+        let context = runtimeTestMakeArray([trace, failure])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, current, slot in
+            _ = kk_mutable_list_add(kk_array_get(ctx, 0, nil), current, nil)
+            slot?.pointee = current == 99 ? kk_array_get(ctx, 1, nil) : 0
+            return 0
+        }
+        #expect(kk_char_range_forEach(range, unsafeBitCast(callback, to: Int.self), context, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(runtimeTestListElements(trace) == Array(expected.prefix(2)))
+        let nilTrace = runtimeTestMakeList([])
+        let nilContext = runtimeTestMakeArray([nilTrace, failure])
+        #expect(kk_char_range_forEach(range, unsafeBitCast(callback, to: Int.self), nilContext, nil) == 0)
+        #expect(runtimeTestListElements(nilTrace) == Array(expected.prefix(2)))
+    }
+
     @Test
     func testCharRangeForEach_descending() {
         // 'e' downTo 'a' has step=-1; forEach uses the negative-step branch
