@@ -62,6 +62,12 @@ func runCodegenPipeline(
     return ctx
 }
 
+func removeTestExecutable(atPath path: String) {
+    for suffix in ["", ".o", ".o.objects"] {
+        try? FileManager.default.removeItem(atPath: path + suffix)
+    }
+}
+
 func assertKotlinOutput(
     _ source: String,
     moduleName: String,
@@ -78,6 +84,7 @@ func assertKotlinOutput(
     try withTemporaryFile(contents: source) { path in
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
+        defer { removeTestExecutable(atPath: outputBase) }
         let ctx = try runCodegenPipeline(
             inputPath: path,
             moduleName: moduleName,
@@ -115,7 +122,7 @@ func runKotlinExecutable(
 ) throws -> CommandResult {
     let outputBase = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString).path
-    defer { try? FileManager.default.removeItem(atPath: outputBase) }
+    defer { removeTestExecutable(atPath: outputBase) }
     prepareSelectedTestStdlib(
         emit: .executable,
         includeStdlib: includeStdlib,

@@ -169,6 +169,7 @@ struct CodegenBackendIntroducedAtVersionOverloadingTests {
         """
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent("introduced-at-context-\(UUID().uuidString)").path
+        defer { removeTestExecutable(atPath: outputBase) }
 
         try withTemporaryFile(contents: source) { inputPath in
             let context = try runCodegenPipeline(
@@ -256,6 +257,7 @@ struct CodegenBackendIntroducedAtVersionOverloadingTests {
         """
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent("introduced-at-reified-\(UUID().uuidString)").path
+        defer { removeTestExecutable(atPath: outputBase) }
 
         try withTemporaryFile(contents: source) { inputPath in
             let context = try runCodegenPipeline(

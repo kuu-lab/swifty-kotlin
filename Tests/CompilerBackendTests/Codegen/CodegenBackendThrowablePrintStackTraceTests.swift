@@ -35,6 +35,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
 
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowablePrintStackTraceRuntime",
@@ -91,6 +92,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableStackTraceToString",
@@ -125,6 +127,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
             let fileName = URL(fileURLWithPath: path).lastPathComponent
             let facadeName = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent + "Kt"
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableJvmStyleStackTrace",
@@ -183,6 +186,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableCircularStackTraceToString",
@@ -234,6 +238,7 @@ struct CodegenBackendThrowablePrintStackTraceTests {
         """
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "ThrowableEnclosedStackTraceFormat",

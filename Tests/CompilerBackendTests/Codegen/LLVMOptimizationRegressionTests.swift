@@ -428,6 +428,7 @@ struct LLVMOptimizationRegressionTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent("llvm-optimization-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let libraryPath: String?
             if stdlibFromSource {
                 libraryPath = nil
