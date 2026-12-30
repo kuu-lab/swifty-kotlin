@@ -69,6 +69,110 @@ private let bufferedInputConcurrentFailure: @convention(c) (Int, Int, Int, Int, 
     return -1
 }
 
+private final class BufferedInputBlockingCloseState: RuntimeChildReferenceProviding, @unchecked Sendable {
+    let readEntered = DispatchSemaphore(value: 0)
+    let sourceClosed = DispatchSemaphore(value: 0)
+    let readDone = DispatchSemaphore(value: 0)
+    let closeDone = DispatchSemaphore(value: 0)
+    let readFailure: Int
+    let closeFailure: Int
+    private let lock = NSLock()
+    private var closes = 0
+    private var ranges = 0
+    private var requestedRange = (offset: -1, count: -1)
+    private var timedOut = false
+    private var rooted = false
+    private var readResult: (Int, Int)?
+    private var closeResult: Int?
+    private var upstreamRaw = 0
+
+    init(readFailure: Int, closeFailure: Int) {
+        self.readFailure = readFailure
+        self.closeFailure = closeFailure
+    }
+
+    var childRefs: [Int] { [readFailure, closeFailure].filter { $0 != 0 } }
+
+    func setUpstream(_ raw: Int) { lock.withLock { upstreamRaw = raw } }
+    func upstream() -> Int { lock.withLock { upstreamRaw } }
+
+    func recordRange(offset: Int, count: Int) {
+        lock.withLock {
+            ranges += 1
+            requestedRange = (offset, count)
+        }
+        readEntered.signal()
+    }
+
+    func recordClose() {
+        lock.withLock { closes += 1 }
+        sourceClosed.signal()
+    }
+
+    func recordWait(timedOut: Bool, rooted: Bool) {
+        lock.withLock { self.timedOut = timedOut; self.rooted = rooted }
+    }
+
+    func recordRead(_ result: Int, _ thrown: Int) {
+        lock.withLock { readResult = (result, thrown) }
+        readDone.signal()
+    }
+
+    func recordCloseResult(_ thrown: Int) {
+        lock.withLock { closeResult = thrown }
+        closeDone.signal()
+    }
+
+    func verify() {
+        let snapshot = lock.withLock { (closes, ranges, requestedRange, timedOut, rooted, readResult, closeResult) }
+        #expect(snapshot.0 == 1 && snapshot.1 == 1)
+        #expect(snapshot.2.offset == 0 && snapshot.2.count == 2)
+        #expect(!snapshot.3 && snapshot.4)
+        #expect(snapshot.5?.0 == -1 && snapshot.5?.1 == readFailure)
+        #expect(snapshot.6 == closeFailure)
+    }
+}
+
+private func bufferedInputBlockingCloseState(_ raw: Int) -> BufferedInputBlockingCloseState? {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
+    return tryCast(pointer, to: BufferedInputBlockingCloseState.self)
+}
+
+private func bufferedInputWait(_ semaphore: DispatchSemaphore, seconds: Double) -> Bool {
+    let blocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
+    defer { if blocking { runtimeGCSafepoints.endBlocking() } }
+    return semaphore.wait(timeout: .now() + seconds) == .success
+}
+
+private let bufferedInputBlockingRange: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    raw, bytes, offset, count, thrown in
+    guard let state = bufferedInputBlockingCloseState(raw) else { return -1 }
+    state.recordRange(offset: offset, count: count)
+    let released = bufferedInputWait(state.sourceClosed, seconds: 3)
+    // The concurrent closer can return before this callback completes; both
+    // the upstream and scratch handles must remain traced during collection.
+    if released { kk_gc_collect() }
+    let upstream = state.upstream()
+    let rooted = runtimeStorage.withGCLock {
+        $0.objectPointers.contains(UInt(bitPattern: bytes)) && $0.objectPointers.contains(UInt(bitPattern: upstream))
+    }
+    state.recordWait(timedOut: !released, rooted: rooted)
+    thrown?.pointee = state.readFailure
+    return -1
+}
+
+private let bufferedInputBlockingClose: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let state = bufferedInputBlockingCloseState(raw) else { return 0 }
+    state.recordClose()
+    thrown?.pointee = state.closeFailure
+    return 0
+}
+
+private let bufferedInputUnusedCallback: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+    thrown?.pointee = 0
+    return 0
+}
+
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeBufferedInputStreamContractTests {
     private func source(count: Int = 4, short: Bool = false) throws -> (Int, RuntimeArrayBox) {
@@ -342,6 +446,76 @@ struct RuntimeBufferedInputStreamContractTests {
             var error = 0
             #expect(__kk_input_stream_read(buffered, &error) == -1 && error == failures[index])
         }
+    }
+
+    @Test(arguments: [false, true])
+    func concurrentCloseUnblocksUpstreamReadAndPreservesBothExceptions(closeFails: Bool) throws {
+        let state = BufferedInputBlockingCloseState(
+            readFailure: runtimeAllocateIOException(message: "source closed"),
+            closeFailure: closeFails ? runtimeAllocateIOException(message: "close failure") : 0
+        )
+        let raw = registerRuntimeObject(state)
+        let statePin = kk_pin_object(raw)
+        defer { _ = kk_unpin_object(statePin) }
+        let upstream = __kk_kotlin_source_input_stream(
+            unsafeBitCast(bufferedInputUnusedCallback, to: Int.self), raw,
+            unsafeBitCast(bufferedInputBlockingRange, to: Int.self), raw,
+            unsafeBitCast(bufferedInputUnusedCallback, to: Int.self), raw,
+            unsafeBitCast(bufferedInputBlockingClose, to: Int.self), raw,
+            unsafeBitCast(bufferedInputUnusedCallback, to: Int.self), raw
+        )
+        state.setUpstream(upstream)
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(upstream, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let wrapper = try #require(runtimeBufferedInputStreamBox(from: buffered))
+        let pin = kk_pin_object(buffered)
+        defer { _ = kk_unpin_object(pin) }
+
+        DispatchQueue.global().async {
+            __kk_gc_mutator_enter()
+            var error = 0
+            let result = __kk_input_stream_read(buffered, &error)
+            __kk_gc_mutator_leave()
+            state.recordRead(result, error)
+        }
+        let readEntered = bufferedInputWait(state.readEntered, seconds: 2)
+        DispatchQueue.global().async {
+            __kk_gc_mutator_enter()
+            var error = 0
+            _ = __kk_input_stream_close_throwing(buffered, &error)
+            __kk_gc_mutator_leave()
+            state.recordCloseResult(error)
+        }
+        let promptlyClosed = bufferedInputWait(state.closeDone, seconds: 1)
+        let readReturned = bufferedInputWait(state.readDone, seconds: 4)
+        // Always allow the old implementation's bounded callback to return
+        // before releasing the pins, so baseline failure cannot leak a worker.
+        let closeReturned = promptlyClosed || bufferedInputWait(state.closeDone, seconds: 2)
+        // On a pathological failure, release the bounded callback before
+        // disposing any fixture pins.
+        if !readReturned { state.sourceClosed.signal() }
+        try #require(readReturned && closeReturned)
+        #expect(readEntered && promptlyClosed)
+        state.verify()
+        #expect(wrapper.childRefs.isEmpty)
+        _ = __kk_input_stream_close_throwing(buffered, &thrown)
+        #expect(thrown == 0)
+        state.verify()
+    }
+
+    @Test func directBypassPreservesOverlappingByteArrayBacking() throws {
+        let raw = runtimeMakeArrayRaw([1, 2, 3, 4])
+        let bytes = try #require(runtimeArrayBox(from: raw))
+        var thrown = 0
+        let memory = __kk_bytearrayinputstream_new(raw, &thrown)
+        let buffered = __kk_input_stream_buffered(memory, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        #expect(__kk_input_stream_read_range(buffered, raw, 1, 2, &thrown) == 2 && thrown == 0)
+        #expect(bytes.elements == [1, 1, 2, 4])
+        #expect(__kk_input_stream_read(buffered, &thrown) == 2 && thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 4 && thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == -1 && thrown == 0)
     }
 
     @Test(arguments: [false, true])
