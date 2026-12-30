@@ -42,6 +42,52 @@ struct NativePlatformOwnershipTests {
 
 @Suite
 struct NativeClassLoaderSourceOwnershipTests {
+    @Test
+    func jvmWithoutClassfilesKeepsTheExistingClassLoaderShell() throws {
+        let ctx = makeContextFromSource("fun noop() {}", includeStdlib: false)
+        let index = JVMClasspathIndex()
+        try index.injectJDKPlatformDeclarations(into: ctx)
+        let info = try #require(index.classes["java/lang/ClassLoader"])
+        #expect(info.methods.isEmpty)
+        #expect(info.flags == 0x0401)
+        let path = "<kswiftk-jvm>/platform/java/lang/ClassLoader.kt"
+        let file = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.path(of: $0) == path })
+        #expect(index.sourceClasses[file]?.name == "java/lang/ClassLoader")
+        #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
+    }
+
+    @Test
+    func userClassLoaderAndFactoryOwnTheirNames() throws {
+        let ctx = makeContextFromSource("""
+        package java.lang
+        class ClassLoader { fun getResource(name: String): Int = name.length }
+        fun getSystemClassLoader(): ClassLoader = ClassLoader()
+        fun read(): Int = getSystemClassLoader().getResource("abc")
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+        #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+        let factory = try #require(sema.symbols.lookup(fqName: ["java", "lang", "getSystemClassLoader"].map(ctx.interner.intern)))
+        let member = try #require(sema.symbols.lookup(fqName: owner + [ctx.interner.intern("getResource")]))
+        #expect(sema.symbols.externalLinkName(for: factory) == nil)
+        #expect(sema.symbols.externalLinkName(for: member) == nil)
+        let kir = try #require(ctx.kir)
+        let function = try findKIRFunction(named: "read", in: kir, interner: ctx.interner)
+        let calls = function.body.compactMap { instruction -> SymbolID? in
+            switch instruction {
+            case let .call(symbol, _, _, _, _, _, _, _),
+                 let .virtualCall(symbol, _, _, _, _, _, _, _):
+                return symbol
+            default: return nil
+            }
+        }
+        #expect(calls.contains(factory))
+        #expect(calls.contains(member))
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func bundledResourceLookupsRetainNullableNativeABI(profile: StdlibProfile) throws {
         let sourcePath = "__bundled_native/ClassLoader.kt"
@@ -76,6 +122,16 @@ struct NativeClassLoaderSourceOwnershipTests {
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
                 allowDefaultStdlibLibrary: false, stdlibProfile: profile
             ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            if !bundled && !target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+                let factory = ["java", "lang", "getSystemClassLoader"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupAll(fqName: factory).isEmpty)
+                continue
+            }
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -115,7 +171,9 @@ struct NativeClassLoaderSourceOwnershipTests {
                     let signature = try #require(sema.symbols.functionSignature(for: method.id))
                     if arity == 0 {
                         #expect(method.fqName.map(ctx.interner.resolve) == ["java", "lang", "getSystemClassLoader"])
-                        #expect(signature.returnType == sema.symbols.propertyType(for: owner))
+                        #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+                            classSymbol: owner, args: [], nullability: .nonNull
+                        )))
                     } else {
                         #expect(sema.symbols.parentSymbol(for: method.id) == owner)
                         #expect(sema.types.nullability(of: signature.returnType) == .nullable)

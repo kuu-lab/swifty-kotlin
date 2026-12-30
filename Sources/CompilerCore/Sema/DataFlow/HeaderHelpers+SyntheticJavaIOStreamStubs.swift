@@ -71,6 +71,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         isJVMTarget: Bool,
+        isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
@@ -507,10 +508,11 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let javaLangPkgSymbol = symbols.lookup(fqName: javaLangPkg)
-        let (classLoaderSymbol, classLoaderType) = declareClass(
-            named: "ClassLoader", in: javaLangPkg, parent: javaLangPkgSymbol
-        )
+        // Native owns ClassLoader in source and JVM imports the JDK class.
+        // Wasm still needs the declarations for common Class/Thread analysis.
+        let wasmClassLoader = isWasmTarget
+            ? declareClass(named: "ClassLoader", in: javaLangPkg, parent: symbols.lookup(fqName: javaLangPkg))
+            : nil
         let inputStreamSymbol = ensureClassSymbol(
             named: "InputStream",
             in: javaIOPkg,
@@ -802,22 +804,24 @@ extension DataFlowSemaPhase {
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered", ret: outputStreamType)
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", intType)], ret: outputStreamType)
 
-        if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
-            let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
-            classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
-            classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
-        }
+        if let (classLoaderSymbol, classLoaderType) = wasmClassLoader {
+            if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
+                let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
+                classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
+                classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+            }
 
-        if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
-            registerTopLevelResourceFunction(
-                packageFQName: javaLangPkg,
-                name: "getSystemClassLoader",
-                parameters: [],
-                returnType: classLoaderType,
-                externalLinkName: "__kk_classloader_getSystemClassLoader",
-                symbols: symbols,
-                interner: interner
-            )
+            if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
+                registerTopLevelResourceFunction(
+                    packageFQName: javaLangPkg,
+                    name: "getSystemClassLoader",
+                    parameters: [],
+                    returnType: classLoaderType,
+                    externalLinkName: "__kk_classloader_getSystemClassLoader",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
 
         let kotlinTextPkgFQName = ensurePackage(

@@ -209,7 +209,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
-                    isJVMTarget: ctx.options.emit.isJVM
+                    isJVMTarget: ctx.options.emit.isJVM,
+                    isWasmTarget: ctx.options.target.isWasm
                 )
                 if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
                    !ctx.sourceManager.fileIDs().contains(where: {

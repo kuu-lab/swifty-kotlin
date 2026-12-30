@@ -11,6 +11,7 @@ struct SyntheticDelegateStubRegistryContext {
     let nativeSourceIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
     let isJVMTarget: Bool
+    let isWasmTarget: Bool
 }
 
 private struct SyntheticDelegateStubRegistryEntry {
@@ -121,7 +122,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,
-                isJVMTarget: context.isJVMTarget, bundledIndex: context.bundledIndex
+                isJVMTarget: context.isJVMTarget, isWasmTarget: context.isWasmTarget,
+                bundledIndex: context.bundledIndex
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
