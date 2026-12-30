@@ -740,13 +740,6 @@ struct TypeCheckHelpers {
         case interner.intern("kk_array_set"):
             guard argumentCount == 3 else { return nil }
             return sema.types.unitType
-        case knownNames.flow:
-            guard argumentCount == 1 else { return nil }
-            return makeFlowType(
-                elementType: sema.types.anyType,
-                sema: sema,
-                interner: interner
-            ) ?? sema.types.anyType
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
