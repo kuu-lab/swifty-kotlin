@@ -33,6 +33,38 @@ struct RuntimeRegisteredReflectionHandleTests {
         }
     }
 
+    @Test func ktypeAndProjectionAccessorsRequireRegisteredHandles() throws {
+        let classifier = __kk_kclass_create(Int(RuntimeTypeTokenEncoding.intBase), 0)
+        let typeRaw = __kk_ktype_create(classifier, 0, 1)
+        let type = try #require(resolveRuntimeHandle(typeRaw, as: RuntimeKTypeBox.self))
+        let projectionRaw = __kk_ktypeprojection_create(typeRaw, 2)
+        let projection = try #require(resolveRuntimeHandle(projectionRaw, as: RuntimeKTypeProjectionBox.self))
+        let tagged = kk_box_int(12_345)
+        defer { _ = runtimeReleaseObject(tagged) }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        #expect(__kk_ktype_is_runtime(typeRaw) == 1)
+        #expect(__kk_ktype_classifier(typeRaw) == classifier)
+        #expect(__kk_ktype_isMarkedNullable(typeRaw) == 1)
+        #expect(__kk_ktypeprojection_get_type(projectionRaw) == typeRaw)
+        #expect(__kk_ktypeprojection_get_variance(projectionRaw) != runtimeNullSentinelInt)
+        #expect(runtimeReleaseObject(typeRaw))
+        #expect(runtimeReleaseObject(projectionRaw))
+        // Real objects remain retained, but their raw handles are no longer registered.
+        withExtendedLifetime((type, projection)) {
+            for invalid in [typeRaw, projectionRaw, classifier, tagged, 0, runtimeNullSentinelInt] {
+                #expect(__kk_ktype_is_runtime(invalid) == 0)
+                #expect(__kk_ktype_classifier(invalid) == runtimeNullSentinelInt)
+                #expect(__kk_ktype_isMarkedNullable(invalid) == 0)
+                #expect(kk_list_size(__kk_ktype_arguments(invalid)) == 0)
+                #expect(__kk_ktype_with_nullability(invalid, 0) == invalid)
+                #expect(__kk_ktypeprojection_get_type(invalid) == runtimeNullSentinelInt)
+                #expect(__kk_ktypeprojection_get_variance(invalid) == runtimeNullSentinelInt)
+            }
+            #expect(type.classifierRaw == classifier)
+            #expect(projection.typeRaw == typeRaw)
+        }
+    }
+
     @Test func throwableOptionsRequireMembershipForBothBoxRepresentations() throws {
         let nativeRaw = runtimeAllocateThrowable(message: "native")
         let native = try #require(resolveRuntimeHandle(nativeRaw, as: RuntimeThrowableBox.self))

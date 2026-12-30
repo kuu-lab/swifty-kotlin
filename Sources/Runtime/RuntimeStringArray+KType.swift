@@ -461,29 +461,11 @@ public func kk_typeof(_ typeToken: Int, _ nameHint: Int, _ argsRaw: Int, _ isNul
 }
 
 private func runtimeKTypeBox(from raw: Int) -> RuntimeKTypeBox? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let ptr = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
-            return nil
-        }
-        return tryCast(ptr, to: RuntimeKTypeBox.self)
-    }
+    guard raw != 0, raw != runtimeNullSentinelInt else { return nil }
+    return runtimeReflectionObject(from: raw, as: RuntimeKTypeBox.self)
 }
 
 private func runtimeKTypeProjectionBox(from raw: Int) -> RuntimeKTypeProjectionBox? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let ptr = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
-            return nil
-        }
-        return tryCast(ptr, to: RuntimeKTypeProjectionBox.self)
-    }
+    guard raw != 0, raw != runtimeNullSentinelInt else { return nil }
+    return runtimeReflectionObject(from: raw, as: RuntimeKTypeProjectionBox.self)
 }
