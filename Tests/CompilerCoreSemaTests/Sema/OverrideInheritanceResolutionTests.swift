@@ -231,7 +231,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class B : A() { override fun plus(n: Int) = n * 2 }
         fun probe(): Int = B() + 1
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -249,7 +249,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class C : B() { override fun contains(x: Int) = x % 2 == 0 }
         fun probe(): Boolean = 4 in C() && 1 in B()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -275,7 +275,7 @@ struct OverrideOperatorModifierInheritanceTests {
         }
         fun lookup(): Item? = Empty()[Item]
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -291,11 +291,23 @@ struct OverrideOperatorModifierInheritanceTests {
         open class A { open fun plus(n: Int) = n }
         class B : A() { override fun plus(n: Int) = n * 2 }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
 
         let sema = try #require(ctx.sema)
         let bPlus = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("B"), ctx.interner.intern("plus")]).first)
         #expect(sema.symbols.symbol(bPlus)?.flags.contains(.operatorFunction) == false)
+    }
+
+    private func operatorContext(_ source: String) throws -> CompilationContext {
+        // These are user-defined operator declarations and builtin arithmetic;
+        // no ordinary stdlib surface is required for modifier inheritance.
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.options.inputs[0]))
+        #expect(ctx.sourceManager.fileIDs() == [file])
+        #expect(ctx.sourceManager.origin(of: file) == .user)
+        return ctx
     }
 }
 #endif

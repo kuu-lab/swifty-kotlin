@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
@@ -204,6 +205,7 @@ enum WasmRuntimeHelpers {
         "__kk_chararray_copy_range",
         "kk_list_iterator",
         "__kk_set_iterator_checked",
+        "__kk_list_iterator_checked",
         "kk_list_iterator_hasNext",
         "kk_list_iterator_next",
         "__kk_wasm_elem_eq",
@@ -252,7 +254,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_get",
         "__kk_map_contains_key",
         "__kk_map_contains_value",
-        "__kk_map_keys",
+        "__kk_map_keys", "__kk_map_keys_checked",
         "__kk_map_values",
         "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
@@ -651,6 +653,7 @@ enum WasmRuntimeHelpers {
         "__kk_bytearray_output_stream_new_default": 0,
         "__kk_bytearray_output_stream_new": 1,
         "__kk_bytearray_output_stream_to_byte_array": 1,
+        "__kk_bytearray_output_stream_to_string": 1,
         "__kk_bytearray_output_stream_reset": 1,
         "__kk_bytearray_output_stream_size": 1,
         "__kk_output_stream_write_byte": 2,
@@ -1022,6 +1025,12 @@ enum WasmRuntimeHelpers {
         case "__kk_bytearray_output_stream_to_byte_array":
             extraLocals = 2
             emitByteOutputSnapshotBody(&code, ctx: ctx)
+        case "__kk_bytearray_output_stream_to_string":
+            extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_output_stream_to_byte_array", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_charset", 2)
         case "__kk_bytearray_output_stream_size", "__kk_bytearray_output_stream_reset":
             extraLocals = 0
             emitByteOutputSizeOrResetBody(&code, ctx: ctx, reset: name == "__kk_bytearray_output_stream_reset")
@@ -1770,6 +1779,9 @@ enum WasmRuntimeHelpers {
         case "__kk_set_iterator_checked":
             extraLocals = 1
             emitCheckedSetIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_list_iterator_checked":
+            extraLocals = 1
+            emitCheckedListIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_list_iterator":
             // Iterator box: slot2 = list, slot3 = index, slot4 = expected
             // modCount (concurrent-modification sentinel). Five slots —
@@ -1966,6 +1978,13 @@ enum WasmRuntimeHelpers {
         case "__kk_map_keys":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .keys, argumentCount: argumentCount)
+        case "__kk_map_keys_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: Int64(RuntimeCollectionInterfaceSlots.Map.keys),
+                propertyName: "keys", fallbackHelper: "__kk_map_keys"
+            )
         case "__kk_map_values":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .values, argumentCount: argumentCount)

@@ -17,15 +17,27 @@ extension DataFlowSemaPhase {
         let existing = symbols.lookupAll(fqName: getFQName)
         for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
             if existing.contains(where: { symbol in
+                // Matching the erased receiver/result shape is insufficient:
+                // a narrower CVariable overload cannot supply the general
+                // CPointed contract. Retain it as its own ordinary candidate.
                 guard symbols.externalLinkName(for: symbol) == "kk_cpointer_get",
+                      let declaration = symbols.symbol(symbol),
+                      declaration.flags.contains(.operatorFunction),
                       let signature = symbols.functionSignature(for: symbol),
                       signature.parameterTypes == [indexType],
                       signature.typeParameterSymbols.count == 1,
+                      signature.typeParameterUpperBoundsList == [[pointedType]],
+                      signature.contextReceiverTypes.isEmpty,
+                      signature.contextParameterTypes.isEmpty,
+                      !signature.isSuspend, !signature.canThrow,
                       let receiver = signature.receiverType,
                       case let .classType(receiverClass) = types.kind(of: receiver),
                       receiverClass.classSymbol == pointer,
+                      receiverClass.nullability == .nonNull,
                       receiverClass.args == [.invariant(signature.returnType)],
-                      case let .typeParam(result) = types.kind(of: signature.returnType)
+                      case let .typeParam(result) = types.kind(of: signature.returnType),
+                      result.nullability == .nonNull,
+                      result.capture == nil
                 else { return false }
                 return result.symbol == signature.typeParameterSymbols[0]
             }) {

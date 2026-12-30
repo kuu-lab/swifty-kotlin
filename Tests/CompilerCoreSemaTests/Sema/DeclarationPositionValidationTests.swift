@@ -351,21 +351,21 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func abstractFinalMemberFunctionReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract class AC {
                 abstract final fun af(): Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
     }
 
     @Test func privateAbstractMemberFunctionReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract class AC {
                 private abstract fun pa(): Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'private' is incompatible with 'abstract'." })
@@ -373,11 +373,11 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func abstractPrivateMemberFunctionReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract class AC {
                 abstract private fun ap(): Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'private'." })
@@ -385,31 +385,31 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateAbstractMemberPropertyReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract class AC {
                 private abstract val pa: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
     }
 
     @Test func privateAbstractNestedClassIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class Outer {
                 private abstract class Module(val name: String)
             }
             private abstract class TopLevel
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0402", in: ctx)
     }
 
     @Test func expectActualMemberFunctionReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 expect actual fun ea(): Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message == "modifier 'expect' is not applicable to 'member function'." })
@@ -419,11 +419,11 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func expectActualMemberPropertyReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 expect actual val ea: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'expect'") })
@@ -433,9 +433,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func expectActualTopLevelFunctionReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             expect actual fun ea(): Int
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'expect' is incompatible with 'actual'." })
@@ -443,33 +443,33 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateAbstractInterfaceFunctionKeepsBodilessDiagnostic() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I {
                 private abstract fun pa()
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         assertHasDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
     }
 
     @Test func privateAbstractInterfacePropertyOmitsCannotBePrivate() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I {
                 private abstract val pa: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         assertNoDiagnostic("KSWIFTK-SEMA-0428", in: ctx)
     }
 
     @Test func privateImplicitAbstractInterfacePropertyKeepsCannotBePrivate() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I {
                 private val pa: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0428", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0402", in: ctx)
     }
@@ -734,30 +734,30 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateLocalVariableIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { private val x = 1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func internalLocalVariableIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { internal var y = 2 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func privateLocalFunctionIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { private fun g() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func localInterfaceIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { interface J { fun g() } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
     }
 
@@ -1411,22 +1411,22 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationMemberWithInvalidTypeIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class SB
             annotation class A(val x: SB)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0411", in: ctx)
     }
 
     @Test func annotationClassMembersAreRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A(val x: Int) { fun f() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0419", in: ctx)
     }
 
     @Test func annotationNestedTypesAreAllowed() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class Tag(val mode: Mode = Mode.FIRST) {
                 enum class Mode { FIRST, SECOND }
                 class Nested(val value: Int)
@@ -1434,7 +1434,7 @@ struct DeclarationPositionValidationTests {
                 object Named { val value: Int = 2 }
                 companion object { const val DEFAULT: Int = 3 }
             }
-            """, includeStdlib: true)
+            """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -1442,17 +1442,17 @@ struct DeclarationPositionValidationTests {
         "val value: Int = 1", "init {}", "constructor(value: Int) : this()", "typealias Value = String",
     ])
     func annotationInstanceMembersRemainRejected(member: String) throws {
-        let ctx = try semaContext(from: "annotation class A { \(member) }", expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContextWithoutStdlib(from: "annotation class A { \(member) }", expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0419", in: ctx)
     }
 
     @Test func annotationNestedInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: "annotation class A { inner class Inner }", expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContextWithoutStdlib(from: "annotation class A { inner class Inner }", expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
     @Test func annotationMemberDiagnosticsAnchorAtDeclarationKeywords() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A {
                 fun b() {}
                 val x = 1
@@ -1464,7 +1464,7 @@ struct DeclarationPositionValidationTests {
                 private fun c() {}
                 internal var y = 0
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc underlines the declaring keyword of each prohibited member
         // (`fun`/`val`/`var`/`constructor`/`init`/`typealias`), one diagnostic
         // per member in source order.
@@ -1496,12 +1496,12 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationMemberPropertyRequiresInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A {
                 val v1 = 1
                 internal val v2: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc underlines `val` for 'property must be initialized or be
         // abstract.' — even though sibling members are initialized, annotation
         // members cannot be assigned through init blocks or constructors.
@@ -1513,9 +1513,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationVarParameterIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A(var x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0427", in: ctx)
     }
 
@@ -1540,23 +1540,23 @@ struct DeclarationPositionValidationTests {
     // MARK: - Functional interfaces
 
     @Test func funInterfaceWithTwoAbstractFunctionsIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun a(); fun b() }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 
     @Test func funInterfaceWithZeroAbstractFunctionsIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun a() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 
     @Test func funInterfaceWithOneAbstractFunctionIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun interface F { fun run(): Int; fun helper() = 1 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0406", in: ctx)
     }
 

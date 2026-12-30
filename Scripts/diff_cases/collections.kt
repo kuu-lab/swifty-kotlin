@@ -11155,6 +11155,8 @@ fun main() {
     caseDeclaredSetIterator()
     println("[declared_map_entries_getter]")
     caseDeclaredMapEntriesGetter()
+    println("[declared_map_keys_getter]")
+    caseDeclaredMapKeysGetter()
     println("[declared_map_size_getter]")
     caseDeclaredMapSizeGetter()
     println("[stdlib_list_filter_map_output]")
@@ -12708,10 +12710,15 @@ private fun caseDeclaredMapTransformDestinations() {
 
 private class ObservedEntriesMap(
     private val content: Map<String, Int>,
-    private val fail: Boolean
+    private val fail: Boolean,
+    private val failKeys: Boolean = false
 ) : Map<String, Int> {
     override val size: Int get() = content.size
-    override val keys: Set<String> get() = content.keys
+    override val keys: Set<String>
+        get() {
+            if (failKeys) throw IllegalStateException("keys")
+            return content.keys
+        }
     override val values: Collection<Int> get() = content.values
     override fun isEmpty(): Boolean = content.isEmpty()
     override fun containsKey(key: String): Boolean = content.containsKey(key)
@@ -12726,10 +12733,15 @@ private class ObservedEntriesMap(
 
 private class ObservedMutableEntriesMap(
     private val content: MutableMap<String, Int>,
-    private val fail: Boolean
+    private val fail: Boolean,
+    private val failKeys: Boolean = false
 ) : MutableMap<String, Int> {
     override val size: Int get() = content.size
-    override val keys: MutableSet<String> get() = content.keys
+    override val keys: MutableSet<String>
+        get() {
+            if (failKeys) throw IllegalStateException("mutable keys")
+            return content.keys
+        }
     override val values: MutableCollection<Int> get() = content.values
     override fun isEmpty(): Boolean = content.isEmpty()
     override fun containsKey(key: String): Boolean = content.containsKey(key)
@@ -12782,6 +12794,42 @@ private fun caseDeclaredMapEntriesGetter() {
     try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
 }
 
+
+private fun readKeys(map: Map<String, Int>): Set<String> = map.keys
+private fun readSafeKeys(map: Map<String, Int>?): Set<String>? = map?.keys
+private fun Map<String, Int>.readImplicitKeys(): Set<String> = keys
+private fun readMutableKeys(map: MutableMap<String, Int>): MutableSet<String> = map.keys
+private fun MutableMap<String, Int>.readImplicitMutableKeys(): MutableSet<String> = keys
+private fun readBoundKeys(map: Map<String, Int>): Set<String> {
+    val getter: () -> Set<String> = map::keys
+    return getter()
+}
+
+private fun caseDeclaredMapKeysGetter() {
+    val backing = linkedMapOf("a" to 1, "b" to 2)
+    val custom: Map<String, Int> = ObservedEntriesMap(backing, false)
+    val mutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false)
+    println(readKeys(backing).size)
+    println(readKeys(custom).contains("a"))
+    println(readSafeKeys(custom)?.size)
+    println(readSafeKeys(null))
+    println(custom.readImplicitKeys().size)
+    println(readBoundKeys(custom).contains("b"))
+    val keys = readMutableKeys(mutable)
+    println(keys.remove("a"))
+    println(backing.containsKey("a"))
+    backing["c"] = 3
+    println(keys.contains("c"))
+    println(mutable.readImplicitMutableKeys().size)
+    val throwing: Map<String, Int> = ObservedEntriesMap(backing, false, true)
+    val throwingMutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false, true)
+    try { readKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("explicit:${e.message}") }
+    try { readSafeKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("safe:${e.message}") }
+    try { throwing.readImplicitKeys(); println("unexpected") } catch (e: IllegalStateException) { println("implicit:${e.message}") }
+    try { readBoundKeys(throwing); println("unexpected") } catch (e: IllegalStateException) { println("bound:${e.message}") }
+    try { readMutableKeys(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwingMutable.readImplicitMutableKeys(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+}
 
 private fun caseLLVMArrayListMemberThrowing() {
     val list = ArrayList<Int>()
