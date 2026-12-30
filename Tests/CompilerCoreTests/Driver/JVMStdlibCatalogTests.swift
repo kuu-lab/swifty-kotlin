@@ -294,6 +294,13 @@ struct JVMStdlibCatalogTests {
         #expect(delimiters.path == "kotlin/text/StringsDelimiterOperations.kt")
         #expect(delimiters.runtimeFacade == "kotlin/text/StringsKt")
         #expect(delimiters.excludeFromStdlibBuild)
+        let base64Path = "kotlin/io/encoding/Base64.kt"
+        #expect(manifest.commonSources.filter { $0 == base64Path }.count == 1)
+        let base64Entries = manifest.declarations.filter { $0.path == base64Path }
+        #expect(base64Entries.count == 1)
+        let base64 = try #require(base64Entries.first)
+        #expect(base64.commonSource == true)
+        #expect(base64.excludeFromStdlibBuild)
         for declaration in manifest.declarations {
             let data = try JVMStdlibCatalog.read(declaration.path, commonSource: declaration.commonSource == true)
             #expect(!data.isEmpty)
@@ -316,6 +323,8 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
             // Padding defaults are declared in the producer's original Kotlin bodies.
             #expect(paths.contains("<kswiftk-jvm>/string-padding.kt") == !stdlib)
+            #expect(paths.filter { $0 == base64.virtualPath }.count == (stdlib ? 0 : 1))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/" + base64Path) }.count == (stdlib ? 1 : 0))
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))
                 #expect(!paths.contains("<kswiftk-jvm>/kotlin-io-path.kt"))
