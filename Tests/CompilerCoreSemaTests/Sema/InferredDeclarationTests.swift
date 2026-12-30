@@ -289,7 +289,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         abstract class A { abstract fun a(); fun b() = "b" }
         class B : A() { override fun a() = "a" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -339,7 +339,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class A { open fun f() = 5 }
         class B : A() { override fun f(): String = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -352,7 +352,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class A { open fun f() = "x" }
         class B : A() { override fun f(): String = "y" }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -362,7 +362,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -375,7 +375,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val q = object : B() { override fun g(): String = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -388,7 +388,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         fun f() { class L : B() { override fun g() = 1.5 } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: false)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -402,7 +402,7 @@ struct InferredOverrideReturnTypeTests {
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = 7 }
         fun f() { class L : B() { override fun g() = 9 } }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
