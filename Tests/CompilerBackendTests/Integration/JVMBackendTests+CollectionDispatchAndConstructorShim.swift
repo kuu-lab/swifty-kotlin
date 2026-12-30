@@ -6,6 +6,97 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func classfileConstructorDelegationUsesPhysicalVisibilityDespiteMetadata() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let source = root.appendingPathComponent("ConstructorAccess.java")
+            try """
+            @kotlin.Metadata class PackageCtor { PackageCtor() {} }
+            @kotlin.Metadata class PrivateCtor { private PrivateCtor() {} }
+            @kotlin.Metadata class ProtectedCtor { protected ProtectedCtor() {} }
+            @kotlin.Metadata class PublicCtor { public PublicCtor() {} }
+            """.write(to: source, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", runtime, "-d", root.path, source.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            for (name, expected) in [("PackageCtor", false), ("PrivateCtor", false),
+                                     ("ProtectedCtor", true), ("PublicCtor", true)] {
+                let bytes = try Data(contentsOf: root.appendingPathComponent(name + ".class"))
+                var reader = JVMClassReader(bytes: Array(bytes))
+                let info = try reader.read()
+                #expect(info.hasKotlinMetadata, "\(name)")
+                let ctor = info.methods.first { $0.isConstructor && $0.descriptor == "()V" }
+                #expect((ctor?.isSubclassAccessibleConstructor ?? false) == expected, "\(name)")
+                if name == "PackageCtor" { #expect(ctor != nil) }
+                if name == "PrivateCtor" { #expect(ctor == nil) }
+            }
+
+            // Keep real javac bytes and the Kotlin metadata; change only the
+            // one constructor's access bits to exercise malformed and synthetic
+            // physical visibility without hand-assembling a new classfile.
+            let original = Array(try Data(contentsOf: root.appendingPathComponent("PublicCtor.class")))
+            let poolEnd = try JVMRawConstantPool.parse(original, at: 8).end
+            let interfaces = poolEnd + 6
+            func u2(_ offset: Int) -> UInt16 {
+                UInt16(original[offset]) << 8 | UInt16(original[offset + 1])
+            }
+            let fieldCount = interfaces + 2 + 2 * Int(u2(interfaces))
+            try #require(u2(fieldCount) == 0)
+            try #require(u2(fieldCount + 2) == 1)
+            let accessOffset = fieldCount + 4
+            try #require(u2(accessOffset) == 0x0001)
+            for access: UInt16 in [0x0003, 0x1001] {
+                var bytes = original
+                bytes[accessOffset] = UInt8(access >> 8)
+                bytes[accessOffset + 1] = UInt8(truncatingIfNeeded: access)
+                var reader = JVMClassReader(bytes: bytes)
+                let info = try reader.read()
+                #expect(info.hasKotlinMetadata)
+                let ctor = info.methods.first { $0.isConstructor && $0.descriptor == "()V" }
+                #expect(ctor != nil)
+                #expect(ctor?.isSubclassAccessibleConstructor == false)
+            }
+        }
+    }
+
+    @Test
+    func coveredSuperclassConstructorUsesExactPhysicalDeclaration() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let (exitCode, diagnostics) = try compile(
+                "abstract class ConstructorParent : AbstractCollection<Int>()",
+                root: root, classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(exitCode == 0, "\(diagnostics)")
+            let classes = root.appendingPathComponent("classes")
+            let inspected = try javap(["-c", "-p", "-classpath", classes.path, "ConstructorParent"])
+            #expect(inspected.exitCode == 0, "\(inspected.stderr)")
+            #expect(inspected.stdout.contains(#"kotlin/collections/AbstractCollection."<init>":()V"#))
+            let javaSource = root.appendingPathComponent("CtorJavaChild.java")
+            try """
+            import java.util.*;
+            public final class CtorJavaChild extends ConstructorParent {
+                public int getSize() { return 2; }
+                public Iterator<Integer> iterator() { return Arrays.asList(7, 8).iterator(); }
+                public static void main(String[] args) {
+                    CtorJavaChild child = new CtorJavaChild();
+                    System.out.println(child.size());
+                    System.out.println(child.iterator().next());
+                }
+            }
+            """.write(to: javaSource, atomically: true, encoding: .utf8)
+            let classpath = classes.path + ":" + runtime
+            let compiled = try javac(["-cp", classpath, "-d", classes.path, javaSource.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let executed = try java(["-Xverify:all", "-cp", classpath, "CtorJavaChild"])
+            #expect(executed.exitCode == 0, "\(executed.stderr)")
+            #expect(executed.stdout == "2\n7\n")
+            #expect(executed.stderr.isEmpty)
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
     func collectionMemberDispatchGaps() throws {
         let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath)

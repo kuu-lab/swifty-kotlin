@@ -84,8 +84,7 @@ public func kk_cpointer_toLong(_ handle: Int) -> Int {
 
 @_cdecl("kk_cpointer_toKStringFromUtf32")
 public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
-    guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
+    guard let box = resolveCPointerBox(from: handle) else { return 0 }
     guard box.address != 0, let utf32 = UnsafePointer<Int32>(bitPattern: box.address) else { return 0 }
     guard let result = withLiveCInteropAllocation(box.allocation, {
         var result = ""
@@ -104,8 +103,7 @@ public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
 
 @_cdecl("kk_cpointer_toKStringFromUtf16")
 public func kk_cpointer_toKStringFromUtf16(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
-    guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
+    guard let box = resolveCPointerBox(from: handle) else { return 0 }
     guard box.address != 0, let utf16 = UnsafePointer<UInt16>(bitPattern: box.address) else { return 0 }
     guard let units = withLiveCInteropAllocation(box.allocation, {
         var units: [UInt16] = []
