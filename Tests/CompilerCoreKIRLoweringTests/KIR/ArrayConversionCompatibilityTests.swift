@@ -222,6 +222,56 @@ struct AtomicArrayInitializerEvaluationTests {
     }
 
     @Test
+    func bareNumericParameterSizesKeepLiteralLambdaBodiesInsideLoop() throws {
+        let ctx = try kirContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.AtomicLongArray
+            fun intBody(index: Int): Int = index + 1
+            fun longBody(index: Int): Long = 4294967297L
+            fun ints(size: Int) = AtomicIntArray(size) { intBody(it) }
+            fun longs(size: Int) = AtomicLongArray(size) { longBody(it) }
+            """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        for (function, callback, createLink, storeLink) in [
+            ("ints", "intBody", "kk_atomic_int_array_create", "__kk_atomic_int_array_store"),
+            ("longs", "longBody", "kk_atomic_long_array_create", "__kk_atomic_long_array_store"),
+        ] {
+            let callbackSymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern(callback)).first)
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let allocation = try #require(body.firstIndex {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 { return ctx.interner.resolve(callee) == createLink }
+                return false
+            })
+            let gate = try #require(body.firstIndex {
+                if case .jumpIfEqual = $0 { return true }
+                return false
+            })
+            let callbackIndices = body.indices.filter {
+                if case let .call(symbol, _, _, _, _, _, _, _) = body[$0] { return symbol == callbackSymbol }
+                return false
+            }
+            try #require(callbackIndices.count == 1)
+            let callbackIndex = try #require(callbackIndices.first)
+            let store = try #require(body.firstIndex {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 { return ctx.interner.resolve(callee) == storeLink }
+                return false
+            })
+            #expect(allocation < gate)
+            #expect(gate < callbackIndex)
+            #expect(callbackIndex < store)
+            #expect(!body.contains {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_function_invoke"
+                }
+                return false
+            })
+        }
+    }
+
+    @Test
     func bareNumericFactoriesEvaluateBeforeAllocationAndLoop() throws {
         let ctx = try kirContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
