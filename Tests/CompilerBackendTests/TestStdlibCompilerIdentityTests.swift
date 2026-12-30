@@ -61,6 +61,22 @@ import Testing
 @Suite
 struct TestStdlibCompilerIdentityFramingTests {
     @Test
+    func diagnosticSemaTimingDoesNotInvalidateCompilerEnvironment() {
+        let base = ["SDKROOT": "/sdk", "KSWIFTK_OPTIMIZE_COMPILER_CORE": "0"]
+        let original = TestStdlibCompilerIdentity.environmentFingerprint(base)
+        for timing in ["0", "1"] {
+            var environment = base
+            environment["KSWIFTK_TEST_SEMA_TIMING"] = timing
+            #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment) == original)
+            environment["SDKROOT"] = "/other"
+            #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment) != original)
+        }
+        var semanticChange = base
+        semanticChange["KSWIFTK_OPTIMIZE_COMPILER_CORE"] = "1"
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(semanticChange) != original)
+    }
+
+    @Test
     func fingerprintsLengthPrefixedUTF8AndRelevantEnvironmentOnly() {
         var environment = [
             "KSWIFTK_CUSTOM": "é漢字\0",
