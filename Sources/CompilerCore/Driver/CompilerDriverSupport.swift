@@ -130,6 +130,32 @@ struct BuiltinTypeNames {
         return nil
     }
 
+    /// An import alias changes the spelling, not the representation, of an
+    /// already selected canonical Kotlin builtin classifier. Ordinary user and
+    /// project declarations (even with the same short name) are not builtin
+    /// type anchors.
+    func resolveBuiltinType(
+        for declaration: SemanticSymbol,
+        symbols: SymbolTable,
+        sourceManager: SourceManager?,
+        interner: StringInterner,
+        nullability: Nullability,
+        types: TypeSystem
+    ) -> TypeID? {
+        guard declaration.fqName == [interner.intern("kotlin"), declaration.name],
+              declaration.kind == .class || declaration.kind == .interface
+        else { return nil }
+        let compilerAnchor = declaration.declSite == nil
+            && declaration.flags.contains(.synthetic)
+            && !declaration.flags.contains(.importedLibrary)
+            && !symbols.isLocalDeclSynthetic(declaration.id)
+        let authored = (symbols.sourceFileID(for: declaration.id) ?? declaration.declSite?.start.file).map {
+            sourceManager?.hasBundledDeclarationAuthority(for: $0) == true
+        } == true
+        guard compilerAnchor || authored || symbols.isImportedStdlibSymbol(declaration.id) else { return nil }
+        return resolveBuiltinType(declaration.name, nullability: nullability, types: types)
+    }
+
     func resolveBuiltinType(
         _ name: InternedString,
         nullability: Nullability = .nonNull,

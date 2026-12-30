@@ -143,7 +143,7 @@ extension DataFlowSemaPhase {
                 }
                 // Named imports and same-package declarations can shadow a
                 // builtin; wildcard imports and root fallbacks cannot.
-                if builtinShadow == nil || builtinShadow?.fqName.first == kotlinRoot { return builtinType }
+                if builtinShadow == nil { return builtinType }
             }
 
             func fallbackNominalCandidates() -> [SemanticSymbol] {
@@ -269,6 +269,14 @@ extension DataFlowSemaPhase {
                         range: usageRange,
                         diagnostics: diagnostics
                     )
+                }
+                if namedType.args.isEmpty,
+                   let builtin = builtinTypeNames(interner: interner).resolveBuiltinType(
+                       for: resolved, symbols: symbols, sourceManager: sourceManager,
+                       interner: interner, nullability: nullability, types: types
+                   )
+                {
+                    return builtin
                 }
                 let validArgumentSegmentIndices = NamedTypeArgumentSegments.validIndices(
                     in: namedType,
