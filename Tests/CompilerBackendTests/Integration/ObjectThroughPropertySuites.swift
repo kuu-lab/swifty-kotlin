@@ -107,6 +107,7 @@ struct PropertyReferenceGetDelegateExecutionTests {
             source,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "PropertyReferenceGetDelegateExecution",
+            allowDefaultStdlibLibrary: false,
             stdlibProfile: .minimal,
             frontendFlags: ["jobs=8", "sema-parallel", "codegen-parallel"]
         )

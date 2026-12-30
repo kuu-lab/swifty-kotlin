@@ -6,7 +6,7 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true], [0, 2])
+    @Test(arguments: [false, true], [0, 2])
     func testGenericDelegateFactoryOnObjectExtensionProperty(
         useArtifact: Bool,
         optimization: Int
