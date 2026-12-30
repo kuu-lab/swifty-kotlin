@@ -8,9 +8,11 @@ mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/wasm.kklib/inli
 cp "$scripts/diff_kotlinc.sh" "$scripts/wasi_node_runner.mjs" "$repo/Scripts/"
 source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 cat > "$repo/wasm.kklib/manifest.json" <<'JSON'
-{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash"}
+{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","bundledMemberIndex":"bundled-members.bin","stdlibManifestHash":"mock-source-hash"}
 JSON
-printf mock > "$repo/wasm.kklib/metadata.bin"
+# Current empty compact metadata index and declaration-owned KKMI fixture.
+printf 'kklib-metadata-v3\n\000\000\000\000\001\000\000\000\004\000\000\000\120\000\000\000\000\000\000\000' > "$repo/wasm.kklib/metadata.bin"
+printf 'KKMI\002\000\000\000\000\000\000\000' > "$repo/wasm.kklib/bundled-members.bin"
 python3 - "$repo" <<'PYTEST'
 from pathlib import Path
 import sys

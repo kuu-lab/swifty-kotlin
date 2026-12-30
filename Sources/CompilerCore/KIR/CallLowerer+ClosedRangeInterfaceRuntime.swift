@@ -13,6 +13,7 @@ extension CallLowerer {
         receiverExpr: ExprID,
         receiverType: TypeID,
         chosenCallee: SymbolID?,
+        requireLinkedOpenEndRangeMember: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -47,6 +48,17 @@ extension CallLowerer {
         let calleeParentID = chosenCallee.flatMap(symbols.parentSymbol(for:))
         let calleeParent = calleeParentID.flatMap(symbols.symbol)
         let signature = chosenCallee.flatMap(symbols.functionSignature(for:))
+        if requireLinkedOpenEndRangeMember {
+            // Safe calls sharing the direct representation bridge must still
+            // preserve unrelated external links and source extension bindings.
+            guard nominalOpenEndRange,
+                  callee?.kind == .function,
+                  calleeParent?.fqName == openEndRange,
+                  Self.isNominalRangeMember(callee, owner: calleeParent),
+                  signature?.receiverType != nil,
+                  !Self.isSourceBackedLinkName(chosenCallee.flatMap(symbols.externalLinkName(for:)))
+            else { return nil }
+        }
         let expressionElement = bindings.floatingPointRangeElementType(forExpr: receiverExpr)
         let symbolElement = receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))
         let isFloatingRange = expressionElement != nil || symbolElement != nil

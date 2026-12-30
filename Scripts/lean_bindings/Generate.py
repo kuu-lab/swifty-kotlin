@@ -284,12 +284,12 @@ def swift_enum_return_property(type_name, property_name, return_type, cases, def
 
 def generate_enum_codes(
     symbol_kind_source, visibility_source, primitive_type_source, native_name_source, annotation_source,
-    parser_source, annotation_member_type_source, jvm_value_type_source, binary_op_source, out
+    parser_source, annotation_member_type_source, jvm_value_type_source, binary_op_source, nullability_source, out
 ):
     symbol_kinds = parse_swift_enum_cases(symbol_kind_source.read_text(), "SymbolKind")
     visibilities = parse_swift_enum_cases(visibility_source.read_text(), "Visibility")
     primitive_types = parse_swift_enum_cases(primitive_type_source.read_text(), "PrimitiveType")
-    nullabilities = parse_swift_enum_cases(primitive_type_source.read_text(), "Nullability")
+    nullabilities = parse_swift_enum_cases(nullability_source.read_text(), "Nullability")
     native_decl_kinds = parse_swift_enum_cases(
         native_name_source.read_text(), "MangledDeclKind", max_value=0xFFFFFFFFFFFFFFFF
     )
@@ -1445,7 +1445,7 @@ if __name__ == "__main__":
         generate_enum_codes(
             Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]),
             Path(sys.argv[6]), Path(sys.argv[7]), Path(sys.argv[8]), Path(sys.argv[9]),
-            Path(sys.argv[10]), Path(sys.argv[11])
+            Path(sys.argv[10]), Path(sys.argv[11]), Path(sys.argv[12])
         )
     else:
         operations = [json.loads(line) for line in sys.stdin if line.strip()]

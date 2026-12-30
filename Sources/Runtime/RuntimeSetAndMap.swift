@@ -166,18 +166,11 @@ public func kk_set_size(_ setRaw: Int) -> Int {
 // iterator contract before using a native set backing implementation.
 @_cdecl("__kk_set_iterator_checked")
 public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        var thrown = 0
-        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
-        if thrown != 0 {
-            throw RuntimeThrownHandle(thrown)
-        }
-        if let iterator { return iterator }
-        guard runtimeSetBox(from: setRaw) != nil else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
-        }
-        return kk_list_iterator(setRaw)
-    }
+    runtimeCheckedCollectionIterator(
+        setRaw, outThrown: outThrown,
+        hasNativeBacking: { runtimeSetBox(from: setRaw) != nil },
+        missingMessage: "Set.iterator is unavailable"
+    )
 }
 
 @_cdecl("__kk_set_contains")
@@ -287,27 +280,39 @@ public func kk_collection_isEmpty(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_containsAll")
 public func kk_collection_containsAll(_ collRaw: Int, _ elementsRaw: Int) -> Int {
+    kk_collection_containsAll_checked(collRaw, elementsRaw, nil)
+}
+
+@_cdecl("__kk_collection_containsAll_checked")
+public func kk_collection_containsAll_checked(
+    _ collRaw: Int,
+    _ elementsRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    var pins: [RuntimeForeignCallbackPin] = []
+    defer { withExtendedLifetime(pins) {} }
+    let argumentRunsUserCode = runtimeCollectionValues(from: elementsRaw) == nil
     let contains: (Int) -> Int
     if let range = runtimeRangeBox(from: collRaw) {
         contains = { runtimeRangeContains(range, $0) }
     } else if let list = runtimeListBox(from: collRaw) {
-        let membership = runtimeCollectionMembership(collRaw, values: list.values)
+        let values = list.values
+        if argumentRunsUserCode { pins = runtimePinValues(values) }
+        let membership = runtimeCollectionMembership(collRaw, values: values)
         contains = { membership($0) ? 1 : 0 }
     } else if let set = runtimeSetBox(from: collRaw) {
         contains = { set.contains(rawValue: $0) ? 1 : 0 }
     } else if let array = runtimeArrayBox(from: collRaw) {
+        if argumentRunsUserCode { pins = runtimePinValues(array.values) }
         let elementSet = Set(array.values.lazy.map { RuntimeElementKey(value: $0.legacyRawValue) })
         contains = { elementSet.contains(RuntimeElementKey(value: $0)) ? 1 : 0 }
     } else {
         contains = { _ in 0 }
     }
-    let iteratorRaw = kk_list_iterator(elementsRaw)
-    while kk_list_iterator_hasNext(iteratorRaw) != 0 {
-        if contains(kk_list_iterator_next(iteratorRaw)) == 0 {
-            return 0
-        }
+    let containsEvery = runtimeForEachArgumentValue(from: elementsRaw, outThrown: outThrown) {
+        contains($0.legacyRawValue) != 0
     }
-    return 1
+    return containsEvery ? 1 : 0
 }
 
 
@@ -420,13 +425,33 @@ private func runtimeMutableSetFilter(
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
         }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
-        }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
         let originalCount = set.count
-        _ = set.removeAll { elem in
-            contains(elem.legacyRawValue) == removeMatches
+        if removeMatches, !set.sorted, runtimeCollectionValues(from: collectionRaw) == nil,
+           let argumentSize = runtimeSourceCollectionSize(collectionRaw, outThrown: outThrown),
+           outThrown?.pointee ?? 0 == 0, originalCount > argumentSize
+        {
+            let completed = runtimeForEachArgumentValue(from: collectionRaw, outThrown: outThrown) { value in
+                _ = set.remove(rawValue: value.legacyRawValue)
+                return true
+            }
+            guard completed else { return 0 }
+            return set.count != originalCount ? 1 : 0
+        }
+        guard outThrown?.pointee ?? 0 == 0 else { return 0 }
+        var thrown = 0
+        let values = set.values
+        let modCount = set.modCount
+        let mask = runtimeRejectionMask(
+            by: collectionRaw, count: values.count, retain: !removeMatches, thrown: &thrown,
+            valueAt: { values[$0] },
+            isModified: { set.count != originalCount || set.modCount != modCount }
+        )
+        if let mask, mask.contains(true) {
+            set.removeElements(values, mask: mask)
+        }
+        if mask == nil || thrown != 0 {
+            runtimePropagateFilterFailure(thrown, outThrown: outThrown)
+            return 0
         }
         return set.count != originalCount ? 1 : 0
     }
@@ -731,41 +756,58 @@ private func runtimeCopySourceMapEntries(
         methodSlot: runtimeMapEntriesGetterSlot,
         context: "Map.entries dispatch",
         outThrown: &thrown
-    ), thrown == 0 else { return }
-    let iterator = kk_iterable_iterator(entries, &thrown)
+    ) else {
+        if thrown == 0 { invalidContainerPanic(#function, "map") }
+        return
+    }
     guard thrown == 0 else { return }
+    let entriesPin = RuntimeForeignCallbackPin(root: entries)
+    defer { entriesPin.finish() }
     let entryTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
-    while kk_iterator_hasNext(iterator, &thrown) != 0 {
-        guard thrown == 0 else { return }
-        let entry = kk_iterator_next(iterator, &thrown)
-        guard thrown == 0,
-              let key = runtimeSourceInterfaceCall0(
-                  entry, interfaceTypeID: entryTypeID, methodSlot: 0,
-                  context: "Map.Entry.key dispatch", outThrown: &thrown
-              ), thrown == 0,
-              let value = runtimeSourceInterfaceCall0(
-                  entry, interfaceTypeID: entryTypeID, methodSlot: 1,
-                  context: "Map.Entry.value dispatch", outThrown: &thrown
-              ), thrown == 0
-        else { return }
+    var iterationThrown = 0
+    defer { if iterationThrown != 0 { thrown = iterationThrown } }
+    _ = runtimeForEachArgumentValue(from: entries, outThrown: &iterationThrown) { element in
+        let entry = element.legacyRawValue
+        let nativeEntry = runtimeMapEntryValues(rawValue: entry)
+        guard let key = nativeEntry?.key ?? runtimeSourceInterfaceCall0(
+            entry, interfaceTypeID: entryTypeID, methodSlot: 0,
+            context: "Map.Entry.key dispatch", outThrown: &thrown
+        ) else {
+            if thrown == 0 { invalidContainerPanic(#function, "map entry") }
+            return false
+        }
+        guard thrown == 0 else { return false }
+        let keyPin = RuntimeForeignCallbackPin(root: key)
+        defer { keyPin.finish() }
+        guard let value = nativeEntry?.value ?? runtimeSourceInterfaceCall0(
+            entry, interfaceTypeID: entryTypeID, methodSlot: 1,
+            context: "Map.Entry.value dispatch", outThrown: &thrown
+        ) else {
+            if thrown == 0 { invalidContainerPanic(#function, "map entry") }
+            return false
+        }
+        guard thrown == 0 else { return false }
+        let valuePin = RuntimeForeignCallbackPin(root: value)
+        defer { valuePin.finish() }
         if map.sorted, outThrown != nil {
             do {
                 _ = try map.putSortedChecked(key: runtimeValueFromCollectionABI(key),
                                              value: runtimeValueFromCollectionABI(value))
             } catch let failure as RuntimeThrownHandle {
                 thrown = failure.handle
-                return
+                return false
             } catch {
                 thrown = runtimeAllocateException(message: String(describing: error))
-                return
+                return false
             }
         } else {
             if !map.acceptsInsertion(rawKey: key) {
                 thrown = runtimeAllocateIllegalArgumentException(message: "Key outside range view")
-                return
+                return false
             }
             _ = map.put(key: key, value: value)
         }
+        return true
     }
 }
 
@@ -976,6 +1018,22 @@ public func kk_map_keys(_ mapRaw: Int) -> Int {
         return runtimeSourceMapKeys(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_keys_checked")
+public func kk_map_keys_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceKeys = runtimeSourceMapKeys(mapRaw, outThrown: outThrown) {
+        return sourceKeys
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+private func runtimeMapKeysView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     let view = RuntimeSetBox(mapKeysOf: mapRaw)
     if map.sorted {
         view.enableSorted(comparatorRaw: map.exposedComparatorRaw())

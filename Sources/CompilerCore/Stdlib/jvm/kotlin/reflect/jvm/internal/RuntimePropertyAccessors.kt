@@ -51,7 +51,7 @@ internal class RuntimeProperty0Getter(private val owner: RuntimeProperty): KProp
 internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): KMutableProperty0.Setter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
-    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, emptyList()))
+    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList()))
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
@@ -77,7 +77,7 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMuta
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
         val result = owner.parameters.toMutableList()
-        result.add(RuntimeParameter(owner, result.size, null, false, emptyList()))
+        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList()))
         return result
     }
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))

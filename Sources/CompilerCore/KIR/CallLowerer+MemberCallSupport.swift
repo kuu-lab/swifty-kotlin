@@ -15,8 +15,10 @@ struct MemberCallReceiver {
     }
 }
 
-/// Selects the runtime operator after the direct or safe call admits the receiver.
-func integralMemberOperatorCallee(
+/// Selects the retained integral floorDiv/mod runtime fallback after
+/// the direct or safe call admits the receiver. Ordinary selected arithmetic
+/// uses its declared operation/ABI, not this compatibility route.
+func retainedIntegralFlooringCallee(
     _ name: String,
     receiverType nonNullReceiverType: TypeID,
     rawRhsType: TypeID,
@@ -27,21 +29,9 @@ func integralMemberOperatorCallee(
     let nonNullRhsType = types.makeNonNullable(rawRhsType)
     let isUnsignedReceiver = types.isUnsigned(nonNullReceiverType)
     return switch name {
-    case "plus":
-        interner.intern("kk_op_add")
-    case "minus":
-        interner.intern("kk_op_sub")
-    case "times":
-        interner.intern("kk_op_mul")
-    case "div":
-        // swiftlint:disable:next void_function_in_ternary
-        isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
     case "floorDiv":
         // swiftlint:disable:next void_function_in_ternary
         isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-    case "rem":
-        // swiftlint:disable:next void_function_in_ternary
-        isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
     case "mod":
         isUnsignedReceiver
             // swiftlint:disable:next void_function_in_ternary
@@ -788,6 +778,27 @@ extension CallLowerer {
         return endLabel
     }
 
+    func emitRethrowingToStringCall<Instructions: RangeReplaceableCollection<KIRInstruction>>(
+        _ callee: String,
+        arguments: [KIRExprID],
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout Instructions
+    ) {
+        let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+        instructions.append(.call(callee: interner.intern(callee),
+            arguments: arguments, result: result, canThrow: true, thrownResult: thrown))
+        let failure = driver.ctx.makeLoopLabel()
+        let continuation = driver.ctx.makeLoopLabel()
+        instructions.append(.jumpIfNotNull(value: thrown, target: failure))
+        instructions.append(.jump(continuation))
+        instructions.append(.label(failure))
+        instructions.append(.rethrow(value: thrown))
+        instructions.append(.label(continuation))
+    }
+
     func emitRuntimeStringConversion(
         valueID: KIRExprID,
         valueType: TypeID,
@@ -901,16 +912,10 @@ extension CallLowerer {
         default: objectConversionCanThrow = true
         }
         if objectConversionCanThrow {
-            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
-            instructions.append(.call(callee: interner.intern("__kk_any_to_string_throwing"),
-                arguments: [renderedValue, tagID], result: converted, canThrow: true, thrownResult: thrown))
-            let failure = driver.ctx.makeLoopLabel()
-            let continuation = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: thrown, target: failure))
-            instructions.append(.jump(continuation))
-            instructions.append(.label(failure))
-            instructions.append(.rethrow(value: thrown))
-            instructions.append(.label(continuation))
+            emitRethrowingToStringCall(
+                "__kk_any_to_string_throwing", arguments: [renderedValue, tagID], result: converted,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             return converted
         }
         guard isNullable, tag == 5 || tag == 6 || tag == 7 else {

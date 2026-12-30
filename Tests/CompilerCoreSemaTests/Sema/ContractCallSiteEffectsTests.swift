@@ -439,7 +439,7 @@ struct ContractCallSiteEffectsTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 2, "moduleName": "Contracts", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Contracts", "metadata": "metadata.bin"}
         """
         var record = MetadataRecord(
             kind: .function, mangledName: "_KK_present", fqName: "test.present", arity: 1,
@@ -484,7 +484,7 @@ struct ContractCallSiteEffectsTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 2, "moduleName": "ReceiverContracts", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "ReceiverContracts", "metadata": "metadata.bin"}
         """
         let record = MetadataRecord(
             kind: .function, fqName: "test.isString", arity: 0,

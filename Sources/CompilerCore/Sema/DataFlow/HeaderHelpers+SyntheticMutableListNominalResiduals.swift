@@ -60,7 +60,7 @@ extension DataFlowSemaPhase {
         return mutableListInterfaceSymbol
     }
 
-    func patchSourceBackedMutableListSupertypes(
+    func patchImportedMutableListSupertypes(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
@@ -70,13 +70,14 @@ extension DataFlowSemaPhase {
         let mutableIterableName = interner.intern("MutableIterable")
         guard let mutableListSymbol = symbols.lookupNominal(fqName: collectionsPackage + [mutableListName]),
               let mutableListInfo = symbols.symbol(mutableListSymbol),
+              mutableListInfo.flags.contains(.importedLibrary),
               !mutableListInfo.flags.contains(.synthetic),
               let mutableIterableSymbol = symbols.lookupNominal(fqName: collectionsPackage + [mutableIterableName])
         else {
             return
         }
         if symbols.deferUntilAfterImportedShellMaterializes(mutableListSymbol, work: { [self] in
-            patchSourceBackedMutableListSupertypes(symbols: symbols, types: types, interner: interner)
+            patchImportedMutableListSupertypes(symbols: symbols, types: types, interner: interner)
         }) {
             return
         }

@@ -103,14 +103,27 @@ struct InfixCallModifierTests {
     }
 
     @Test
-    func unsignedPrimitiveCompareToAllowsInfixAndOrdinaryCalls() throws {
+    func comparableDeclarationAllowsInfixAndOrdinaryCalls() throws {
         let source = """
+        class Ordered(val value: Int): Comparable<Ordered> {
+            override fun compareTo(other: Ordered): Int = value.compareTo(other.value)
+        }
+        class Explicit {
+            infix fun compareTo(other: Explicit): Int = 0
+        }
         infix fun UInt.sameAs(other: UInt): Boolean = this == other
-        fun accepted(ui: UInt, ul: ULong) {
+        fun <T: Comparable<T>> generic(a: T, b: T): Int = a compareTo b
+        fun accepted(i: Int, byte: Byte, ub: UByte, us: UShort, ui: UInt, ul: ULong,
+                     text: String, ordered: Ordered, explicit: Explicit) {
+            i compareTo 1
+            byte compareTo byte
+            ub compareTo ub
+            us compareTo us
             ui compareTo 1u
             ul compareTo 1uL
-            ui compareTo ul
-            ul compareTo ui
+            text compareTo "a"
+            ordered compareTo ordered
+            explicit compareTo explicit
             ui.compareTo(1u)
             ul.compareTo(1uL)
             ui sameAs 1u
@@ -119,31 +132,56 @@ struct InfixCallModifierTests {
         let ctx = try semaContext(from: source, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let infixCalls = ast.arena.snapshot().infixCallExpressions.filter {
-            guard let range = ast.arena.exprRange($0) else { return false }
-            return ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
-        }
-        #expect(infixCalls.count == 5)
-        for id in infixCalls {
-            guard case let .memberCall(receiverID, calleeName, _, _, _) = ast.arena.expr(id),
-                  ctx.interner.resolve(calleeName) == "compareTo"
+        let comparable = try #require(sema.types.comparableInterfaceSymbol)
+        let compareTo = ctx.interner.intern("compareTo")
+        let declaration = try #require(sema.symbols.lookupAll(
+            fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Comparable"), compareTo]
+        ).first)
+        #expect(sema.symbols.parentSymbol(for: declaration) == comparable)
+        #expect(sema.symbols.isSourceBackedSymbol(declaration))
+        #expect(sema.symbols.symbol(declaration)?.flags.contains(.infixFunction) == true)
+        var compareCalls = 0
+        var inherited = 0
+        for id in ast.arena.snapshot().infixCallExpressions {
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
+                  name == compareTo
             else { continue }
-            let receiverType = sema.bindings.exprType(for: receiverID)
-            #expect(
-                receiverType == sema.types.uintType || receiverType == sema.types.ulongType,
-                "Unexpected infix compareTo receiver type: \(receiverType.map { sema.types.kind(of: $0) } as Any)"
-            )
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            #expect(sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.infixFunction) == true)
             #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+            if sema.symbols.parentSymbol(for: binding.chosenCallee) == comparable { inherited += 1 }
+            compareCalls += 1
         }
+        #expect(compareCalls == 10)
+        #expect(inherited > 0)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(diagnosticsForPath(ctx.inputPath(), in: ctx))")
     }
 
     @Test
-    func primitiveCompareToInfixEligibilityRemainsNarrow() throws {
+    func comparableInfixEligibilityDoesNotApplyToUnrelatedMethods() throws {
         let source = """
-        fun rejected(value: Int, small: UByte, ui: UInt, ul: ULong) {
-            value compareTo 1
-            small compareTo 1.toUByte()
+        class Plain { fun compareTo(other: Plain): Int = 0 }
+        class OperatorOnly { operator fun compareTo(other: OperatorOnly): Int = 0 }
+        fun reverse(l: Long, i: Int) {
+            l compareTo i
+            l.compareTo(i)
+        }
+        fun rejected(plain: Plain, op: OperatorOnly, i: Int, l: Long,
+                     ub: UByte, us: UShort, ui: UInt, ul: ULong) {
+            plain compareTo plain
+            op compareTo op
+            // Warm dotted numeric compatibility bindings before infix
+            // applicability; the receiver-owned anchor must not reuse them.
+            i.compareTo(l)
+            i compareTo l
+            ub.compareTo(us)
+            ub compareTo us
+            ui.compareTo(ul)
+            ui compareTo ul
+            ul.compareTo(ui)
+            ul compareTo ui
             ui compareTo "not unsigned"
             ui.compareTo("not unsigned")
             ul compareTo "not unsigned"
@@ -151,9 +189,8 @@ struct InfixCallModifierTests {
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
-        #expect(errors.count == 5, "Unexpected diagnostics: \(errors)")
-        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0307" }.count == 2)
-        #expect(errors.filter { $0.code != "KSWIFTK-SEMA-0307" }.count == 3)
+        #expect(errors.count == 10, "Unexpected diagnostics: \(errors)")
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0307" }.count >= 2)
     }
 
     @Test
@@ -291,8 +328,6 @@ struct InfixCallEligibilityTests {
 
     @Test
     func selectsEligibleExtensionsBeforeOrdinaryMembers() throws {
-        TestStdlibCache.shared.prepare()
-        let libraryPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let source = """
         class Token { fun select(other: Token): String = "member" }
         infix fun Token.select(other: Token): String = "extension"
@@ -305,7 +340,7 @@ struct InfixCallEligibilityTests {
         fun member(): String = InfixToken() select InfixToken()
         fun extensionOnly(): String = ExtensionToken() select ExtensionToken()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

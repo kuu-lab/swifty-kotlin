@@ -33,6 +33,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case overloadResolutionByLambdaReturnType = "kotlin.OverloadResolutionByLambdaReturnType"
     case contextFunctionTypeParams = "kotlin.ContextFunctionTypeParams"
     case unsafeVariance = "kotlin.UnsafeVariance"
+    case ksPlatformType = "kotlin.internal.KsPlatformType"
     case ksSymbolName = "kotlin.internal.KsSymbolName"
     case nativeThreadLocal = "kotlin.native.concurrent.ThreadLocal"
     case inlineOnly = "kotlin.internal.InlineOnly"
@@ -63,7 +64,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     /// not widen it implicitly.
     private var isKnownBuiltInFallback: Bool {
         switch self {
-        case .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
+        case .ksPlatformType, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
              .lowPriorityInOverloadResolution, .implicitIntegerCoercion, .onlyInputTypes,
              .nonStableParameterNames, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
             false
@@ -1298,6 +1299,7 @@ package struct KnownCompilerNames {
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
         reusableSyntheticSourceBackedFQNames = Set([
+            ["java", "io", "Reader"],
             ["java", "io", "BufferedReader"],
             ["kotlin", "collections", "Iterator"],
             ["kotlin", "collections", "Map", "Entry"],
