@@ -550,12 +550,13 @@ extension CallLowerer {
             instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
             let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
             instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
+            emitTaggedAnyEquality(
+                chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
+                receiverType: anyFallbackReceiverType,
                 arguments: [loweredReceiverID, receiverTagID, equalsArgID, argTagID],
-                result: result,
-                canThrow: false
-            ))
+                boxedResult: result, sema: sema, arena: arena, interner: interner,
+                instructions: &instructions.instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
