@@ -178,14 +178,70 @@ extension CallTypeChecker {
         excluding excluded: Set<SymbolID> = []
     ) -> [SymbolID]? {
         guard explicitTypeArgs.isEmpty, locals[name] == nil,
-              !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
-              let file = ctx.currentASTFile
+              !original.isEmpty, let file = ctx.currentASTFile
         else { return nil }
+        let originalExtensions = original.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
+        let originalPackageFunctions = !originalExtensions && original.allSatisfy { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate), symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  Array(symbol.fqName.dropLast()) == file.packageFQName,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil
+            else { return false }
+            if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
+               ctx.sema.symbols.symbol(parent)?.kind != .package
+            {
+                return false
+            }
+            return true
+        }
+        guard originalExtensions || originalPackageFunctions else { return nil }
         let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
         guard !explicitImports.isEmpty else { return nil }
         let sema = ctx.sema
         let imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
         guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
+            return nil
+        }
+
+        func visibleExtension(_ candidate: SymbolID) -> Bool {
+            guard !excluded.contains(candidate),
+                  isScopeExtensionCandidate(candidate, ctx: ctx),
+                  let symbol = ctx.cachedSymbol(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
+                  ctx.visibilityChecker.isAccessible(
+                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  )
+            else { return false }
+            return true
+        }
+
+        if originalPackageFunctions {
+            // Nonreceiver package functions sit below an applicable explicitly
+            // imported extension of an implicit receiver. A truly local
+            // function is not in this package-only group. Use the normal
+            // closed-input overload probe, including literal and default
+            // argument mapping; do not guess deferred/contextual arguments.
+            let importedSet = Set(imported)
+            for entry in ctx.implicitReceiverMemberLookupEntries() {
+                let tier = ctx.valueScopeLookup(name, matching: { candidate in
+                    guard importedSet.contains(candidate), visibleExtension(candidate) else { return false }
+                    return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
+                }).matches
+                guard !tier.isEmpty else { continue }
+                switch closedMemberInputApplicability(
+                    tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                    receiverType: entry.type, name: name, ctx: ctx, locals: locals
+                ) {
+                case .applicable:
+                    return tier
+                case .inapplicable:
+                    continue
+                case .deferred:
+                    return nil
+                }
+            }
             return nil
         }
 
@@ -214,15 +270,7 @@ extension CallTypeChecker {
         let call = CallExpr(range: range, calleeName: name, args: callArgs)
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                guard !excluded.contains(candidate),
-                      isScopeExtensionCandidate(candidate, ctx: ctx),
-                      let symbol = ctx.cachedSymbol(candidate),
-                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                      !ctx.isCandidateBlockedByDslMarker(candidate),
-                      ctx.visibilityChecker.isAccessible(
-                          symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-                      )
-                else { return false }
+                guard visibleExtension(candidate) else { return false }
                 return !ctx.resolver.probeCall(
                     candidates: [candidate], call: call, expectedType: nil,
                     implicitReceiverType: entry.type, ctx: sema
