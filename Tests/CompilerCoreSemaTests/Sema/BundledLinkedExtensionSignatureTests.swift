@@ -155,3 +155,102 @@ struct BundledLinkedExtensionSignatureTests {
         #expect(symbols.externalLinkName(for: matched) == "example_decode")
     }
 }
+
+@Suite
+struct BundledLinkedMemberSignatureTests {
+    @Test
+    func exactSourceOwnerDistinguishesSameArityAndSharedLink() throws {
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
+        let source = """
+            package example
+            public abstract class Stream {
+                @kotlin.internal.KsSymbolName("write_shared")
+                public open external fun write(buffer: kotlin.ByteArray): kotlin.Unit
+                @kotlin.internal.KsSymbolName("write_shared")
+                public open external fun write(buffer: kotlin.collections.List<out kotlin.Int>): kotlin.Unit
+                @kotlin.internal.KsSymbolName("close")
+                public open external override fun close(): kotlin.Unit
+                @kotlin.internal.KsSymbolName("description")
+                public final external override fun toString(): kotlin.String
+                @kotlin.internal.KsSymbolName("missing")
+                public open external fun unqualified(buffer: ByteArray): kotlin.Unit
+                @kotlin.internal.KsSymbolName("defaulted")
+                public open external fun defaulted(size: kotlin.Int = 1): kotlin.Unit
+                @kotlin.internal.KsSymbolName("duplicate")
+                public open external fun duplicate(): kotlin.Unit
+                @kotlin.internal.KsSymbolName("duplicate")
+                public open external fun duplicate(): kotlin.Unit
+            }
+            public abstract class Partial {
+                @kotlin.internal.KsSymbolName("write_shared")
+                public open external fun write(buffer: kotlin.ByteArray): kotlin.Unit
+            }
+            @kotlin.internal.KsSymbolName("write_shared")
+            public external fun example.Stream.write(buffer: kotlin.Int): kotlin.Unit
+            """
+        _ = ctx.sourceManager.addFile(path: "actual-source.kt", contents: Data(source.utf8), origin: .bundledStdlib)
+        for (path, origin) in [("user.kt", SourceOrigin.user), ("residual.kt", .residualStdlib)] {
+            _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+                package example
+                public class Unowned {
+                    @kotlin.internal.KsSymbolName("unowned")
+                    public open external fun write(buffer: kotlin.ByteArray): kotlin.Unit
+                }
+                """.utf8), origin: origin)
+        }
+        try LexPhase().run(ctx)
+        try ParsePhase().run(ctx)
+        try BuildASTPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let i = ctx.interner
+        let owner = ["example", "Stream"].map(i.intern)
+        let unit = BundledLinkedNominalType(["kotlin", "Unit"].map(i.intern))
+        let int = BundledLinkedNominalType(["kotlin", "Int"].map(i.intern))
+        let array = BundledLinkedNominalType(["kotlin", "ByteArray"].map(i.intern))
+        let listName = ["kotlin", "collections", "List"].map(i.intern)
+        let projectedList = BundledLinkedNominalType(listName, arguments: [int], argumentProjections: [.out])
+        let invariantList = BundledLinkedNominalType(listName, arguments: [int])
+        func signature(_ name: String, _ parameters: [BundledLinkedExtensionParameter] = [],
+                       link: String, open: Bool = true, override: Bool = false, final: Bool = false,
+                       result: BundledLinkedNominalType? = nil, ownerFQName: [InternedString]? = nil) -> BundledLinkedConcreteMemberSignature {
+            BundledLinkedConcreteMemberSignature(ownerFQName: ownerFQName ?? owner, name: i.intern(name),
+                parameters: parameters, isOpen: open, isOverride: override, isFinal: final, result: result ?? unit, link: link)
+        }
+        func buffer(_ type: BundledLinkedNominalType) -> [BundledLinkedExtensionParameter] {
+            [BundledLinkedExtensionParameter(name: i.intern("buffer"), type: type)]
+        }
+        var index = BundledDeclarationIndex.build(ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+            sourceManager: ctx.sourceManager, interner: i, includeUserSources: true)
+        let arrayKey = signature("write", buffer(array), link: "write_shared")
+        let listKey = signature("write", buffer(projectedList), link: "write_shared")
+        #expect(index.containsSourceLinkedConcreteMember(arrayKey))
+        #expect(index.containsSourceLinkedConcreteMember(listKey))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(invariantList), link: "write_shared")))
+        let partial = ["example", "Partial"].map(i.intern)
+        #expect(index.containsSourceLinkedConcreteMember(signature("write", buffer(array), link: "write_shared", ownerFQName: partial)))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(projectedList), link: "write_shared", ownerFQName: partial)))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(int), link: "write_shared")))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(array), link: "wrong_link")))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(array), link: "write_shared", open: false)))
+        #expect(index.containsSourceLinkedConcreteMember(signature("close", link: "close", override: true)))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("close", link: "close")))
+        let string = BundledLinkedNominalType(["kotlin", "String"].map(i.intern))
+        #expect(index.containsSourceLinkedConcreteMember(signature("toString", link: "description", open: false, override: true, final: true, result: string)))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("toString", link: "description", open: true, override: true, result: string)))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("unqualified", buffer(array), link: "missing")))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("defaulted", [.init(name: i.intern("size"), type: int)], link: "defaulted")))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("duplicate", link: "duplicate")))
+        #expect(!index.containsSourceLinkedConcreteMember(signature("write", buffer(array), link: "unowned", ownerFQName: ["example", "Unowned"].map(i.intern))))
+        let coarse = BundledMemberKey(ownerFQName: owner, name: i.intern("write"), arity: 1)
+        var importedOnly = BundledDeclarationIndex.empty
+        importedOnly.insertImportedStdlibSymbols(keys: [coarse])
+        #expect(importedOnly.contains(coarse))
+        #expect(!importedOnly.containsSourceLinkedConcreteMember(arrayKey))
+        #expect(!importedOnly.containsSourceLinkedConcreteMember(listKey))
+        index.insert(coarse)
+        index.insertImportedStdlibSymbols(keys: [coarse])
+        #expect(index.containsSourceLinkedConcreteMember(arrayKey))
+        #expect(index.containsSourceLinkedConcreteMember(listKey))
+    }
+}
