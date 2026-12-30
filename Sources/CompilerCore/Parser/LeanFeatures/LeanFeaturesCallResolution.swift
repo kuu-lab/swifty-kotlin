@@ -342,16 +342,8 @@ extension LeanParser {
         case adapterGeneric = 4
     }
 
-    private typealias ReadCallableContext = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias ProbeCallableBinding = @convention(c) (UnsafeRawPointer, UInt8, UInt32) -> UInt8
-    private typealias CheckUnmatchedCallable = @convention(c) (UnsafeRawPointer, UInt32) -> UInt8
-    private typealias ChooseCallableTarget = @convention(c) (
-        UnsafePointer<UInt32>?, Int, UnsafeRawPointer,
-        ReadCallableContext, ProbeCallableBinding, CheckUnmatchedCallable
-    ) -> UInt64
-
-    private static let chooseCallableTargetEntry = featureSymbol(
-        "kswiftk_lean_parser_choose_callable_reference_target", as: ChooseCallableTarget.self
+    private static let chooseCallableTargetEntry = CallableReferenceTargetBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private static let callableTargetSignBit: UInt32 = 1 << 31
@@ -381,7 +373,7 @@ extension LeanParser {
         )
         let result = encodedCandidates.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: queries) { pointer in
-                choose(
+                choose.call(
                     buffer.baseAddress, buffer.count, UnsafeRawPointer(pointer),
                     { context in
                         context.assumingMemoryBound(to: CallableTargetQueries.self)
