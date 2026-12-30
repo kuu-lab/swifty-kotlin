@@ -18,13 +18,9 @@ extension DataFlowSemaPhase {
         // Every variable subtype has the same raw address type and ABI.
         // Unlike ptr (whose CPointer type argument is concrete), rawPtr
         // needs no leaf-specific redeclaration.
-        registerAtomicReadOnlyProperty(
-            ownerSymbol: cVariableSymbol,
-            propertyName: "rawPtr",
-            valueType: nativePtrType,
-            getterLinkName: "kk_cvar_raw_ptr",
-            symbols: symbols,
-            interner: interner
+        registerCVariableRawPointerProperty(
+            ownerSymbol: cVariableSymbol, nativePtrType: nativePtrType,
+            symbols: symbols, interner: interner
         )
         // KUU-1375: primitive `*Var` classes subtype `CPrimitiveVar` (which is a
         // `CVariable`) so `alloc<IntVar>()` satisfies its `T : CVariable` bound.
@@ -150,6 +146,38 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
+    }
+
+    /// Keep the historical rawPtr slot before the aggregate ptr slots.
+    /// An authored external getter supplies its own type and runtime link in
+    /// ordinary member header collection; the early anchor is solely the
+    /// existing open-owner layout identity, not a second semantic stub.
+    func registerCVariableRawPointerProperty(
+        ownerSymbol: SymbolID, nativePtrType: TypeID,
+        symbols: SymbolTable, interner: StringInterner
+    ) {
+        guard let owner = symbols.symbol(ownerSymbol) else { return }
+        let name = interner.intern("rawPtr")
+        let link = "kk_cvar_raw_ptr"
+        if BundledSyntheticStubRegistration.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: owner.fqName, name: name, link: link
+        ) {
+            let fqName = owner.fqName + [name]
+            if !symbols.lookupAll(fqName: fqName).contains(where: { symbols.symbol($0)?.kind == .property }) {
+                let anchor = symbols.define(
+                    kind: .property, name: name, fqName: fqName, declSite: nil,
+                    visibility: .public, flags: [.synthetic]
+                )
+                if symbols.symbol(anchor)?.kind == .property {
+                    symbols.setParentSymbol(ownerSymbol, for: anchor)
+                }
+            }
+            return
+        }
+        registerAtomicReadOnlyProperty(
+            ownerSymbol: ownerSymbol, propertyName: "rawPtr", valueType: nativePtrType,
+            getterLinkName: link, symbols: symbols, interner: interner
+        )
     }
 
     /// Resolve the authored array signatures after type aliases and headers,
