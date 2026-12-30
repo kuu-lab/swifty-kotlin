@@ -68,6 +68,47 @@ struct RuntimeCheckedSequenceMaterializationTests {
     }
 
     @Test(arguments: [false, true], [false, true])
+    func rawFlatMapCountStopsAfterNestedSourceIteratorFailure(indexed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let failureRoot = RuntimeGCRootedValue(failure)
+        let (first, _) = sourceSequence(value: 10, failure: failure, phase: fails ? 3 : 0)
+        let firstRoot = RuntimeGCRootedValue(first)
+        let (second, _) = sourceSequence(value: 20, failure: 0, phase: 0)
+        let secondRoot = RuntimeGCRootedValue(second)
+        let context = runtimeTestMakeArray([first, second, 0])
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer {
+            withExtendedLifetime(failureRoot) {}
+            withExtendedLifetime(firstRoot) {}
+            withExtendedLifetime(secondRoot) {}
+            withExtendedLifetime(contextRoot) {}
+        }
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, thrown in
+            _ = kk_array_set(ctx, 2, kk_array_get(ctx, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(ctx, value - 1, nil)
+        }
+        let indexedTransform: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, index, _, thrown in
+            _ = kk_array_set(ctx, 2, kk_array_get(ctx, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(ctx, index, nil)
+        }
+        let source = kk_sequence_from_list(runtimeTestMakeList([1, 2]))
+        let sourceRoot = RuntimeGCRootedValue(source)
+        defer { withExtendedLifetime(sourceRoot) {} }
+        let flat = indexed
+            ? kk_sequence_flatMapIndexed(source, unsafeBitCast(indexedTransform, to: Int.self), context)
+            : kk_sequence_flatMap(source, unsafeBitCast(transform, to: Int.self), context)
+        let flatRoot = RuntimeGCRootedValue(flat)
+        defer { withExtendedLifetime(flatRoot) {} }
+        var thrown = 0
+        let count = kk_sequence_count(flat, &thrown)
+        #expect(count == (fails ? 0 : 4))
+        #expect(thrown == (fails ? failure : 0))
+        #expect(kk_array_get(context, 2, nil) == (fails ? 1 : 2))
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func flatMapCheckedMaterializationStopsAfterNestedFailure(indexed: Bool, fails: Bool) {
         let failure = kk_illegal_state_exception_new()
         let failureRoot = RuntimeGCRootedValue(failure)
