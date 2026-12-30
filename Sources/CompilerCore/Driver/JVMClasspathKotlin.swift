@@ -48,6 +48,39 @@ extension JVMClasspathIndex {
         return nil
     }
 
+    /// Keep an exact covariant generic self result even when parameter
+    /// projection must stay erased to match an inherited declaration.
+    func covariantKotlinSelfOverrideResult(_ method: JVMForeignMethod, owner: JVMClassInfo) -> String? {
+        guard method.owner == owner.name, method.result.referenceName == owner.name,
+              method.kotlinFunction?.descriptor == method.descriptor,
+              let metadata = kotlinMetadata(owner), !metadata.typeParameters.isEmpty,
+              let function = kotlinFunction(method), function.typeParameters.isEmpty,
+              function.receiver == nil, !function.isSuspend,
+              function.parameters.count == method.parameters.count,
+              case let .named(_, arguments, false) = function.result,
+              arguments.count == metadata.typeParameters.count
+        else { return nil }
+        // Only the declaring owner's exact invariant type parameters, not
+        // unknown or method-local parameters (whose declaration was erased).
+        for (argument, parameter) in zip(arguments, metadata.typeParameters) {
+            guard argument.variance == 2, case let .parameter(id, false, false)? = argument.type,
+                  id == parameter.id else { return nil }
+        }
+        let parameters = metadata.typeParameters
+        let descriptor = "(" + function.parameters.map { kotlinErasure($0.type, parameters: parameters) }.joined()
+            + ")" + kotlinErasure(function.result, parameters: parameters)
+        guard descriptor == method.descriptor,
+              owner.bridgeMethods.contains(where: { bridge in
+                  guard bridge.name == method.name, !bridge.isStatic,
+                        bridge.parameters.map(\.descriptor) == method.parameters.map(\.descriptor),
+                        bridge.result.descriptor != method.result.descriptor,
+                        let parent = bridge.result.referenceName else { return false }
+                  return inheritsJavaType(owner.name, parent)
+              }) else { return nil }
+        let names = Dictionary(parameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
+        return kotlinSourceType(function.result, parameters: names)
+    }
+
     func kotlinFunctionParameterCount(_ function: JVMKotlinFunctionInfo) -> Int {
         function.parameters.count + (function.receiver == nil ? 0 : 1) + (function.isSuspend ? 1 : 0)
     }
