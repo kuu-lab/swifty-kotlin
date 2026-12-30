@@ -54,6 +54,103 @@ extension CallTypeChecker {
         }
     }
 
+    /// The mutable-list predicate compatibility path infers a Boolean
+    /// callback before it can see an ordinary lexical overload. Leave that
+    /// contextual inference to the normal resolver when the actual scoped
+    /// declaration has a matching call shape.
+    func hasOrdinaryMutableListPredicateExtension(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        locals: LocalBindings
+    ) -> Bool {
+        let sema = request.sema
+        guard request.calleeName == request.knownNames.removeAll
+                || request.calleeName == request.knownNames.retainAll,
+              request.ctx.builderInference == nil, request.explicitTypeArgs.isEmpty,
+              request.args.count == 1,
+              request.ast.arena.expr(request.args[0].expr)?.isLambdaOrCallableRef == true,
+              ReceiverClassifier(sema: sema, interner: request.interner)
+                .isMutableListCollectionType(sema.types.makeNonNullable(receiverType))
+        else { return false }
+        if case .superRef = request.ast.arena.expr(request.receiverID) { return false }
+        let lookupType = request.safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
+        // A named callback may be malformed, but the presence of an ordinary
+        // single-callback declaration must not make the legacy path erase the
+        // bad label. This positional probe is only an ownership check; the
+        // actual resolver still receives the original, unmodified arguments.
+        let positionalProbe: MemberCallInferenceRequest? = if let argument = request.args.first,
+                                                              argument.label != nil,
+                                                              !argument.isSpread {
+            MemberCallInferenceRequest(
+                id: request.id, receiverID: request.receiverID, calleeName: request.calleeName,
+                args: [CallArgument(isTrailingLambda: argument.isTrailingLambda, expr: argument.expr)],
+                range: request.range, ctx: request.ctx, expectedType: request.expectedType,
+                explicitTypeArgs: request.explicitTypeArgs, safeCall: request.safeCall
+            )
+        } else { nil }
+        let inputAnnotations: [TypeID?]? = if case let .lambdaLiteral(parameters, _, _, _) =
+            request.ast.arena.expr(request.args[0].expr),
+            request.ast.arena.lambdaParamTypeRefs(for: request.args[0].expr)?.contains(where: { $0 != nil }) == true
+        {
+            driver.exprChecker.resolveLambdaParamAnnotations(
+                request.args[0].expr, ctx: request.ctx, paramCount: parameters.count
+            )
+        } else { nil }
+        func hasCompatibleShape(_ candidate: SymbolID, probe: MemberCallInferenceRequest) -> Bool {
+            guard extensionCandidateMatchesCallShape(
+                candidate, request: probe, argumentTypes: [sema.types.anyType],
+                receiverType: lookupType
+            ) else { return false }
+            guard let inputAnnotations,
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let raw = lambdaParameterTypeForArgument(
+                      at: 0, args: probe.args, callRange: probe.range, in: signature, ctx: probe.ctx
+                  ),
+                  case let .functionType(function) = sema.types.kind(of: sema.types.makeNonNullable(
+                      applyReceiverClassTypeArgs(
+                          to: raw, signature: signature, candidate: candidate,
+                          receiverType: lookupType, sema: sema
+                      )
+                  )),
+                  inputAnnotations.count == function.params.count
+            else { return true }
+            return zip(function.params, inputAnnotations).allSatisfy { expected, annotation in
+                sema.types.typeContainsAnyTypeParam(expected)
+                    || (annotation.map { sema.types.isSubtype(expected, $0) } ?? true)
+            }
+        }
+        func matches(_ candidate: SymbolID) -> Bool {
+            guard let symbol = request.ctx.cachedSymbol(candidate),
+                  sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  !request.ctx.isCandidateBlockedByDslMarker(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            else { return false }
+            let isOrdinary = if let site = symbol.declSite {
+                driver.sourceManager?.origin(of: site.start.file) == .user
+            } else {
+                symbol.flags.contains(.importedLibrary)
+                    && !sema.symbols.isImportedStdlibSymbol(candidate)
+                    && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
+            }
+            guard isOrdinary else { return false }
+            if hasCompatibleShape(candidate, probe: request) { return true }
+            guard let positionalProbe,
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.count == 1,
+                  case .functionType = sema.types.kind(of: sema.types.makeNonNullable(signature.parameterTypes[0]))
+            else { return false }
+            return hasCompatibleShape(candidate, probe: positionalProbe)
+        }
+        let candidates = collectExtensionCallCandidates(
+            named: request.calleeName, memberLookupType: lookupType,
+            isSuperCall: false, supertypeSymbols: [], ctx: request.ctx,
+            locals: locals, sema: sema, interner: request.interner,
+            callShapeMatches: matches, requiresInfix: request.ast.arena.isInfixCall(request.id)
+        )
+        return request.ctx.filterByVisibility(candidates).visible.contains(where: matches)
+    }
+
     /// The caller supplies its already-visible candidate tier. Do not turn
     /// "there is a source declaration somewhere" into permission to bypass
     /// either scope lookup or legacy recovery for incomplete overloads.
@@ -69,6 +166,20 @@ extension CallTypeChecker {
         // both entry points until their provenance can be distinguished.
         guard candidates.contains(where: { request.sema.symbols.isSourceBackedSymbol($0) }) else {
             return false
+        }
+        // A lexical aggregate extension in the already-selected candidate
+        // tier owns its parameters and result, even for a contextual lambda.
+        if (request.calleeName == request.knownNames.count || request.calleeName == request.knownNames.sumOf),
+           candidates.contains(where: { candidate in
+               guard let symbol = request.sema.symbols.symbol(candidate),
+                     isScopeExtensionCandidate(candidate, ctx: request.ctx) || symbol.flags.contains(.localFunction),
+                     request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
+                     let site = symbol.declSite,
+                     driver.sourceManager?.origin(of: site.start.file) == .user
+               else { return false }
+               return !request.sema.symbols.isSyntheticStubSymbol(candidate)
+           }) {
+            return true
         }
         if (request.calleeName == request.knownNames.sortBy
             || request.calleeName == request.knownNames.sortByDescending),

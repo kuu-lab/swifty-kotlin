@@ -1147,6 +1147,15 @@ extension DataFlowSemaPhase {
                 return builtinType
             }
             let resolvedType: (SymbolID) -> TypeID = { nominalSymbol in
+                if namedType.args.isEmpty,
+                   let declaration = symbols.symbol(nominalSymbol),
+                   let builtin = BuiltinTypeNames(interner: interner).resolveBuiltinType(
+                       for: declaration, symbols: symbols, sourceManager: nil,
+                       interner: interner, nullability: nullability, types: types
+                   )
+                {
+                    return builtin
+                }
                 let resolvedArgs = self.resolveTypeArgRefsForInheritance(
                     namedType.args(in: NamedTypeArgumentSegments.validIndices(
                         in: namedType,

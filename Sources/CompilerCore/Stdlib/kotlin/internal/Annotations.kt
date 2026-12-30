@@ -4,6 +4,8 @@ internal annotation class KsSymbolName(val name: String)
 
 internal annotation class KsNoInline
 
+internal annotation class KsCharSequenceGet
+
 @Target(AnnotationTarget.TYPE_PARAMETER)
 @Retention(AnnotationRetention.BINARY)
 internal annotation class OnlyInputTypes

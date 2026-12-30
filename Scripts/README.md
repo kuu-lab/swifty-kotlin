@@ -74,6 +74,22 @@ ABI contract assertions and RuntimeTests are not targets of the check.
 
 `Scripts/swift_test.sh` wraps `swift test` with parallel execution enabled by default.
 
+For local iteration on a single suite, opt in to focused source selection:
+
+```bash
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.WasmLEB128Tests/'
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.CInteropSizeOfSourceOwnershipTests/(sizeOfUsesOrdinaryReifiedDeclaration|sizeOfRejectsNonCVariable)'
+```
+
+Place `--focused` first and run from the repository root. It builds only the
+selected test sources and their conservative helper closure, with the normal
+production targets. Use an exact literal module and suite followed by `/`, with
+optional simple method-name prefixes. Ambiguous sources or unsupported filters
+fail rather than omitting tests. Do not combine it with `--skip-build`, listing,
+explicit test products, other package paths or PR CI source selection. Switching
+back to the full test bundle may recompile test sources; normal and PR CI
+invocations are unchanged.
+
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
 - Cap WMO frontend threads separately from build jobs (explicit native SwiftPM only):
@@ -90,6 +106,27 @@ wrapper rejects the opt-in unless native is explicitly selected. It never
 changes build systems automatically. No compiler flags are added by default,
 and discovery/listing invocations are unchanged.
 - Disable parallel mode: `bash Scripts/swift_test.sh --no-parallel`
+
+Native link tests can also launch a separate release Runtime SwiftPM producer
+on a cache miss. Its optional job limit is independent of the outer build and
+test settings:
+
+```bash
+SWIFT_BUILD_SYSTEM=native KSWIFTK_RUNTIME_BUILD_JOBS=2 bash Scripts/swift_test.sh
+```
+
+`KSWIFTK_RUNTIME_BUILD_JOBS` must be an ASCII positive integer (no leading
+zero, at most 2147483647). It sets both the nested SwiftPM driver job limit
+and WMO frontend thread count. It requires explicit native SwiftPM for the
+same reason as `SWIFT_FRONTEND_THREADS`; the nested producer never silently
+switches engines. The runtime-specific setting is not inherited from
+`SWIFT_TEST_BUILD_JOBS`, `SWIFT_BUILD_JOBS`, or `SWIFT_FRONTEND_THREADS`.
+Unset it to preserve the normal Runtime producer invocation. Existing valid
+cached Runtime objects can still be reused without building. This is not a
+process-wide CPU guarantee. A small cap can make a cold build slower; if
+needed, set the separately supported `KSWIFTK_RUNTIME_BUILD_TIMEOUT` in
+seconds (default 600). Cache identity, locking and the SwiftPM sandbox are
+unchanged.
 
 `SWIFT_TEST_WORKERS` must be a positive integer. Explicit Swift Testing
 `--experimental-maximum-parallelization-width` or

@@ -902,6 +902,7 @@ import TestStdlibCache
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "BaseLib",
           "metadata": "metadata.bin"
         }
