@@ -348,6 +348,10 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
+        registerMissingWriterBufferedFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
         registerMissingCInteropNativeNullPointerFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
@@ -980,7 +984,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("synthesizeNominalLayouts", timer: ctx.phaseTimer) {
             synthesizeNominalLayouts(
                 symbols: symbols, types: types,
-                interner: ctx.interner, diagnostics: ctx.diagnostics
+                interner: ctx.interner, diagnostics: ctx.diagnostics,
+                bundledSourceFileIDs: Set(ctx.sourceManager.fileIDs().filter {
+                    ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+                }.map(\.rawValue))
             )
         }
         withSubPhaseTiming("attachCompilerMetadataAnnotations", timer: ctx.phaseTimer) {
