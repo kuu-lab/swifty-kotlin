@@ -239,40 +239,6 @@ extension DataFlowSemaPhase {
         // (all three parameters have default values).
         // Registering a separate zero-parameter overload here would cause ambiguity
         // when calling bytes.toKString() with no arguments.
-        let byteArrayReceiverType = syntheticClassType(
-            packagePath: ["kotlin"],
-            name: "ByteArray",
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        let byteArrayToCValuesReturnType = types.make(.classType(ClassType(
-            classSymbol: cValuesSymbol,
-            args: [.invariant(byteVarType)],
-            nullability: .nonNull
-        )))
-        let byteVarNominal = BundledLinkedNominalType(
-            cinteropPkg + [interner.intern("ByteVarOf")],
-            arguments: [BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("Byte")])]
-        )
-        let byteArraySignature = BundledLinkedConcreteExtensionSignature(
-            packageFQName: cinteropPkg, name: interner.intern("toCValues"),
-            receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("ByteArray")]),
-            result: BundledLinkedNominalType(
-                cinteropPkg + [interner.intern("CValues")],
-                arguments: [byteVarNominal]
-            ),
-            link: "kk_byteArray_toCValues"
-        )
-        // ByteVar is the existing alias for ByteVarOf<Byte>; claim only an
-        // exact linked return shape, not an arbitrary same-name extension.
-        registerLinkedConcreteExtensionFallback(
-            byteArraySignature, receiverType: byteArrayReceiverType,
-            resultType: byteArrayToCValuesReturnType,
-            bundledIndex: BundledSyntheticStubRegistration.bundledIndex,
-            symbols: symbols, interner: interner
-        )
-
         let cOpaquePointerUnderlyingType = types.make(.classType(ClassType(
             classSymbol: cPointerSymbol,
             args: [.out(cPointedType)],

@@ -711,7 +711,7 @@ extension OverloadResolver {
 
         let typeVarBySymbol = ctx.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         // Flexible argument occurrences are distinct from their inference
-        // variables. Only a concrete binding already fixed by the caller may
+        // variables. Only a binding already fixed by the caller may
         // instantiate T! before collecting argument constraints.
         let flexibleArgumentVariables: Set<TypeVarID> = if typeVarBySymbol.isEmpty {
             []
@@ -724,6 +724,22 @@ extension OverloadResolver {
             })
         }
         var fixedFlexibleArguments: [TypeVarID: TypeID] = [:]
+        func isFixedFlexibleArgument(_ type: TypeID) -> Bool {
+            guard type != ctx.types.errorType else { return false }
+            if !ctx.types.typeContainsAnyTypeParamIncludingCaptured(type) { return true }
+            // A direct, declared caller parameter outside this candidate's
+            // inference map is a rigid type. Preserve that parameter's identity
+            // when instantiating its flexible occurrence; never substitute a
+            // capture, synthetic inference variable or composite generic type.
+            guard case let .typeParam(parameter) = ctx.types.kind(of: type),
+                  parameter.capture == nil, parameter.nullability != .platformType,
+                  typeVarBySymbol[parameter.symbol] == nil,
+                  let declaration = ctx.symbols.symbol(parameter.symbol),
+                  declaration.kind == .typeParameter, declaration.declSite != nil,
+                  !declaration.flags.contains(.synthetic)
+            else { return false }
+            return true
+        }
 
         // Apply explicit type argument constraints if provided.
         // For constructors, explicit type args map to the class type params
@@ -1165,8 +1181,7 @@ extension OverloadResolver {
                        case .invariant = argument,
                        rawOwnerArguments.indices.contains(index),
                        rawOwnerArguments[index] == argument,
-                       type != ctx.types.errorType,
-                       !ctx.types.typeContainsAnyTypeParamIncludingCaptured(type)
+                       isFixedFlexibleArgument(type)
                     {
                         fixedFlexibleArguments[variable] = type
                     }
@@ -1230,8 +1245,7 @@ extension OverloadResolver {
             if let typeVar = typeVarBySymbol[typeParamSymbol] {
                 explicitTypeSubstitution[typeVar] = explicitArg
                 if flexibleArgumentVariables.contains(typeVar),
-                   explicitArg != ctx.types.errorType,
-                   !ctx.types.typeContainsAnyTypeParamIncludingCaptured(explicitArg)
+                   isFixedFlexibleArgument(explicitArg)
                 {
                     fixedFlexibleArguments[typeVar] = explicitArg
                 }
@@ -1952,6 +1966,18 @@ extension OverloadResolver {
             bindingSubstitution = substitution
         }
 
+        if !substitution.isEmpty, !call.args.isEmpty,
+           candidateImplicitReceiverType != nil,
+           !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+               || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+           let violation = capturedExtensionWriteLowerBoundViolation(
+               signature: signature, call: call, parameterMapping: parameterMapping,
+               substitution: substitution, typeVarBySymbol: typeVarBySymbol, sema: ctx
+           )
+        {
+            return .constraintFailure(violation)
+        }
+
         let instantiatedParameterTypes: [TypeID] = call.args.indices.compactMap { argIndex in
             guard let parameterType = self.declaredParameter(
                 forArgument: argIndex, in: signature,
@@ -2183,8 +2209,26 @@ extension OverloadResolver {
                 declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
             )
         }
-        guard !inferredSlots.isEmpty else { return receiver }
         let isDirectReceiver = actual.classSymbol == declared.classSymbol
+        // A projected child is lifted through invariant supertype templates
+        // before argument constraints are decomposed. For a wholly
+        // contravariant inferred target, open the child captures first so
+        // that this lift cannot widen their writable lower bounds. Mixed
+        // readable/invariant target slots keep the existing capture path.
+        let capturesInheritedWriteOnlyReceiver = !isDirectReceiver
+            && inferredSlots.isEmpty
+            && !declaredArgs.isEmpty
+            && declaredArgs.indices.allSatisfy { index in
+                guard declaredVariances.indices.contains(index),
+                      case let .in(inner) = typeSystem.composedProjection(
+                          declarationVariance: declaredVariances[index], useSite: declaredArgs[index]
+                      ),
+                      case let .typeParam(parameter) = typeSystem.kind(of: inner),
+                      parameter.capture == nil
+                else { return false }
+                return typeVarBySymbol[parameter.symbol] != nil
+            }
+        guard !inferredSlots.isEmpty || capturesInheritedWriteOnlyReceiver else { return receiver }
         guard isDirectReceiver || typeSystem.isNominalSubtypeSymbol(actual.classSymbol, of: declared.classSymbol)
         else { return receiver }
 
@@ -2230,17 +2274,98 @@ extension OverloadResolver {
             }
             // The extension call opens this particular receiver. Do not
             // reuse another receiver's capture just because its type matches.
-            arguments[index] = .invariant(typeSystem.makeCapturedType(
+            let captured = typeSystem.makeCapturedType(
                 parameter: parameters[index],
                 lower: lower,
                 upper: upper,
                 writeForbidden: writeForbidden
-            ))
+            )
+            // In this write-only lift the lower bound determines null
+            // admission; a nullable upper bound alone must not admit null.
+            // Explicit nullable occurrences in supertype templates are
+            // applied by the existing nominal substitution.
+            let receiverArgument = capturesInheritedWriteOnlyReceiver
+                ? typeSystem.withNullability(typeSystem.nullability(of: lower), for: captured)
+                : captured
+            arguments[index] = .invariant(receiverArgument)
         }
         guard arguments != actualArgs else { return receiver }
-        return typeSystem.make(.classType(typeSystem.classType(
+        let capturedClass = typeSystem.classType(
             for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
-        )))
+        )
+        if capturesInheritedWriteOnlyReceiver {
+            // Lower-normalized captures must not escape through a nested
+            // readable type (e.g. Consumer<X>). Only direct lifted capture
+            // slots are the write-only shape covered here.
+            guard let lifted = typeSystem.liftedNominalSupertypeArgs(
+                from: capturedClass, to: declared.classSymbol
+            ), lifted.count == declaredArgs.count,
+                lifted.allSatisfy({ argument in
+                    guard case let .invariant(type) = argument else { return false }
+                    if case .typeParam = typeSystem.kind(of: type) { return true }
+                    return !typeSystem.typeContainsAnyTypeParamIncludingCaptured(type)
+                })
+            else { return receiver }
+            return typeSystem.make(.classType(typeSystem.classType(
+                for: declared.classSymbol, arguments: lifted, nullability: actual.nullability
+            )))
+        }
+        return typeSystem.make(.classType(capturedClass))
+    }
+
+    /// A captured type's nullable upper bound describes reads, not permission
+    /// to write null. For a direct unmarked extension type parameter, check
+    /// supplied values against the actual capture lower bound without applying
+    /// the upper bound's nullability. An explicitly nullable `T?` remains a
+    /// different parameter contract, and an identical capture is still valid.
+    private func capturedExtensionWriteLowerBoundViolation(
+        signature: FunctionSignature,
+        call: CallExpr,
+        parameterMapping: [Int: Int],
+        substitution: [TypeVarID: TypeID],
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        sema: SemaModule
+    ) -> Diagnostic? {
+        guard let receiver = signature.receiverType else { return nil }
+        let types = sema.types
+        for (index, argument) in call.args.enumerated() {
+            guard let parameterIndex = parameterMapping[index],
+                  signature.parameterTypes.indices.contains(parameterIndex),
+                  case let .typeParam(declared) = types.kind(of: signature.parameterTypes[parameterIndex]),
+                  declared.capture == nil, declared.nullability == .nonNull,
+                  let variable = typeVarBySymbol[declared.symbol],
+                  let inferred = substitution[variable],
+                  case let .typeParam(projected) = types.kind(of: inferred),
+                  let capture = projected.capture, projected.nullability == .nullable,
+                  types.nullability(of: capture.lower) != .nullable,
+                  types.typeContainsTypeParam(receiver, symbol: declared.symbol)
+            else { continue }
+            let isVararg = signature.valueParameterIsVararg.indices.contains(parameterIndex)
+                && signature.valueParameterIsVararg[parameterIndex]
+            let actual: TypeID
+            if isVararg, argument.label != nil || argument.isSpread {
+                guard let element = varargArrayArgumentElementType(
+                    argument.type, parameterType: signature.parameterTypes[parameterIndex], sema: sema
+                ) else { continue }
+                actual = element
+            } else {
+                actual = argument.type
+            }
+            guard types.canHoldNull(actual), !types.isSubtype(actual, capture.lower) else { continue }
+            if case let .typeParam(actualParameter) = types.kind(of: actual),
+               let actualCapture = actualParameter.capture,
+               capture.isSameProjectedCapture(as: actualCapture) {
+                continue
+            }
+            return Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-TYPE-0001",
+                message: "Type constraint is not satisfied: \(types.renderType(actual)) <: \(types.renderType(capture.lower)).",
+                primaryRange: call.range,
+                secondaryRanges: []
+            )
+        }
+        return nil
     }
 
     // Receiver capture is shallow. Within an invariant slot, the resolved
