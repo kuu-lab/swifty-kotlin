@@ -257,7 +257,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_contains_key",
         "__kk_map_contains_value",
         "__kk_map_keys", "__kk_map_keys_checked",
-        "__kk_map_values",
+        "__kk_map_values", "__kk_map_values_checked",
         "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
         "__kk_mutable_map_remove",
@@ -2017,6 +2017,13 @@ enum WasmRuntimeHelpers {
         case "__kk_map_values":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .values, argumentCount: argumentCount)
+        case "__kk_map_values_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: Int64(RuntimeCollectionInterfaceSlots.Map.values),
+                propertyName: "values", fallbackHelper: "__kk_map_values"
+            )
         case "__kk_map_entries":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)

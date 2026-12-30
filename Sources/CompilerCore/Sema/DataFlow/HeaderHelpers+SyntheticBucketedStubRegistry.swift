@@ -10,6 +10,7 @@ struct SyntheticDelegateStubRegistryContext {
     let bundledIndex: BundledDeclarationIndex
     let nativeSourceIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
+    var jvmImports: (any JVMSemaClasspathAttachment)? = nil
     let isJVMTarget: Bool
     let isWasmTarget: Bool
 }
@@ -75,6 +76,7 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 interner: interner,
                 bundledIndex: context.bundledIndex,
                 projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive,
+                jvmImports: context.jvmImports,
                 isWasmTarget: context.isWasmTarget
             )
         },
@@ -151,9 +153,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         },
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "CoroutineIntrinsics") { phase, symbols, types, interner in
-            phase.registerSyntheticCoroutineIntrinsicsStubs(symbols: symbols, types: types, interner: interner)
         },
         SyntheticStubRegistryEntry(name: "NativeRefRuntime") { phase, symbols, types, interner in
             phase.registerSyntheticNativeRefRuntimeStubs(symbols: symbols, types: types, interner: interner)

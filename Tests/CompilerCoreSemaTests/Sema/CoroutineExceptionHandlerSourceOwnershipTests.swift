@@ -40,7 +40,7 @@ struct CoroutineExceptionHandlerSourceOwnershipTests {
             for _ in 0 ..< 2 {
                 phase.registerContinuationStubs(context: &context)
                 phase.registerCoroutineContextHierarchy(context: &context)
-                phase.registerCoroutineContextElements(context: &context)
+                phase.registerCoroutineContextElements(context: &context, isWasmTarget: false)
                 phase.registerEmptyCoroutineContextStub(context: &context)
                 let rootCancellation = try #require(context.rootCancellationSymbol)
                 let coroutineContext = try #require(context.coroutineContextSymbol)

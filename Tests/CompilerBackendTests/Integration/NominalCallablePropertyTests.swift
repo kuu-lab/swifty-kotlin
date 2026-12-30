@@ -1,6 +1,7 @@
 import Foundation
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -136,6 +137,124 @@ struct NominalCallablePropertyTests {
         #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
         if mode == "ambiguous" {
             #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        }
+    }
+}
+
+@Suite
+struct ImplicitExtensionPropertyGetterRankingTests {
+    private func declarations(reverse: Bool) -> String {
+        let properties = [
+            "val Parent.label:Int get()=1",
+            "val Child.label:String get()=\"child\"",
+            "val Left.ambiguous:String get()=\"left\"",
+            "val Right.ambiguous:String get()=\"right\"",
+            "val <T> T.genericLabel:Int get()=1",
+            "val Carrier.genericLabel:String get()=\"nominal\"",
+        ]
+        return """
+            interface Parent
+            interface Child:Parent
+            class Both:Child
+            class Owner(val label:Boolean):Child
+            interface Left
+            interface Right
+            class Diamond:Left,Right
+            class Carrier
+            \((reverse ? Array(properties.reversed()) : properties).joined(separator: "\n"))
+            """
+    }
+
+    private let valid = """
+        fun Both.pick():String=label
+        fun direct(x:Both):String=x.label
+        fun safe(x:Both?):String?=x?.label
+        fun Carrier.genericPick():String=genericLabel
+        fun genericDirect(x:Carrier):String=x.genericLabel
+        fun genericSafe(x:Carrier?):String?=x?.genericLabel
+        fun <T> T.genericControl():Int=genericLabel
+        fun Owner.nominal():Boolean=label
+        fun Both.shadow():Boolean { val label=true; return label }
+        """
+    private let invalid = """
+        fun Diamond.pick():String=ambiguous
+        """
+
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
+    func actualGetterRankingRespectsImplicitReceiver(importedAndOrder: (Bool, Bool), ambiguous: Bool) throws {
+        let (imported, reverse) = importedAndOrder
+        let declarations = declarations(reverse: reverse)
+        let consumer = ambiguous ? invalid : valid
+        func check(_ context: CompilationContext, prefix: [String]) throws {
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let interner = context.interner
+            let diagnostics = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let nameReads = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+                guard case let .nameRef(name, _) = expression,
+                      ["label", "genericLabel", "ambiguous"].contains(interner.resolve(name))
+                else { return nil }
+                return ExprID(rawValue: Int32(index))
+            }
+            if ambiguous {
+                #expect(diagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"], "\(diagnostics)")
+                let properties = Set(sema.symbols.lookupAll(fqName: (prefix + ["ambiguous"]).map(interner.intern)))
+                #expect(nameReads.allSatisfy { read in
+                    sema.bindings.identifierSymbol(for: read).map { !properties.contains($0) } ?? true
+                })
+                return
+            }
+            try #require(diagnostics.isEmpty, "\(diagnostics)")
+            for (owner, name) in [("Child", "label"), ("Carrier", "genericLabel")] {
+                let nominal = try #require(sema.symbols.lookup(fqName: (prefix + [owner]).map(interner.intern)))
+                let selected = try #require(sema.symbols.lookupAll(fqName: (prefix + [name]).map(interner.intern)).first {
+                    guard let receiver = sema.symbols.extensionPropertyReceiverType(for: $0),
+                          case let .classType(cls) = sema.types.kind(of: receiver)
+                    else { return false }
+                    return cls.classSymbol == nominal
+                })
+                let reads = nameReads.filter { sema.bindings.identifierSymbol(for: $0) == selected }
+                #expect(reads.count == 1)
+                #expect(reads.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+                let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: selected))
+                #expect(sema.bindings.extensionPropertyGetterCalls.values.filter {
+                    $0.chosenCallee == getter && $0.parameterMapping.isEmpty
+                }.count == 2)
+            }
+            let owner = try #require(sema.symbols.lookup(fqName: (prefix + ["Owner", "label"]).map(interner.intern)))
+            #expect(nameReads.filter { sema.bindings.identifierSymbol(for: $0) == owner }.count == 1)
+            let generic = try #require(sema.symbols.lookupAll(fqName: (prefix + ["genericLabel"]).map(interner.intern)).first {
+                guard let receiver = sema.symbols.extensionPropertyReceiverType(for: $0),
+                      case .typeParam = sema.types.kind(of: receiver) else { return false }
+                return true
+            })
+            let genericReads = nameReads.filter { sema.bindings.identifierSymbol(for: $0) == generic }
+            #expect(genericReads.count == 1)
+            #expect(genericReads.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
+        }
+        if !imported {
+            let context = CompilerTestSupport.makeContextFromSource(declarations + "\n" + consumer, includeStdlib: false)
+            try runSema(context)
+            try check(context, prefix: [])
+            return
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("GetterRanking.kklib")
+        try withTemporaryFile(contents: "package adapters\n" + declarations) { input in
+            let options = CompilerOptions(moduleName: "GetterRanking", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: "package client\nimport adapters.*\n" + consumer) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try check(context, prefix: ["adapters"])
         }
     }
 }

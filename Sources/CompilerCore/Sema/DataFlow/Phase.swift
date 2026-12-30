@@ -218,6 +218,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
+                    jvmImports: ctx.options.emit.isJVM ? ctx.jvmSemaImports : nil,
                     isJVMTarget: ctx.options.emit.isJVM,
                     isWasmTarget: ctx.options.target.isWasm
                 )
@@ -372,6 +373,12 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropDeferFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        if !ctx.options.emit.isJVM {
+            registerReaderReadTextFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
@@ -384,7 +391,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         if !ctx.options.emit.isJVM {
-            registerByteArrayDefaultInputStreamFallback(
+            registerByteArrayInputStreamFallbacks(
                 symbols: symbols, types: types, interner: ctx.interner,
                 bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
             )

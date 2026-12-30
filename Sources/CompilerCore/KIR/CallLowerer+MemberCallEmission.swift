@@ -578,7 +578,7 @@ extension CallLowerer {
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
         unboundCompatibilityCallee: InternedString? = nil,
-        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
+        bootstrapRangeWindowedPlan: BootstrapListWindowChunkArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
