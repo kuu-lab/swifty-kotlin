@@ -185,6 +185,8 @@ struct SequenceExtensionReceiverInferenceTests {
             "val s = sequence<Path> { collect(Path(1)) }; accept(s.first())",
             "val s: Sequence<Path> = sequence { collect(Path(1)) }; accept(s.first())",
             "val s = sequence { yieldValue(Path(1)) }; accept(s.first())",
+            "val s = sequence { yieldValue(value = Path(1)) }; accept(s.first())",
+            "val s = sequence { yieldValue<Path>(Path(1)) }; accept(s.first())",
             "val s = sequence { val nested = sequence { yieldI(2) }; collect(Path(1)) }; accept(s.first())",
             "val s = sequence { if (true) collect(Path(1)) else collect(Path(2)) }; accept(s.first())",
             "val s = sequence { listOf(1).forEach { collect(Path(it)) } }; accept(s.first())",
@@ -197,6 +199,16 @@ struct SequenceExtensionReceiverInferenceTests {
             from: declarations + "\n" + functions,
             includeStdlib: true
         )
+    }
+
+    @Test
+    func ambiguousExtensionsDoNotFixTheBuilderElement() throws {
+        _ = try semaContext(from: declarations + """
+
+        suspend fun SequenceScope<Path>.ambiguous(value: String) { yield(Path(value.length)) }
+        suspend fun SequenceScope<Int>.ambiguous(value: String) { yield(value.length) }
+        fun unresolved() = sequence { ambiguous("x") }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
     }
 
     @Test
@@ -233,9 +245,10 @@ struct SequenceExtensionReceiverInferenceTests {
     func explicitOtherReceiverDoesNotConstrainBuilder() throws {
         _ = try semaContext(from: declarations + """
 
+        fun SequenceScope<Int>.observeInt(value: Int) {}
         suspend fun SequenceScope<Path>.outer(other: SequenceScope<Int>) {
             val s = sequence {
-                other.yieldI(2)
+                other.observeInt(2)
                 collect(Path(1))
             }
             accept(s.first())
