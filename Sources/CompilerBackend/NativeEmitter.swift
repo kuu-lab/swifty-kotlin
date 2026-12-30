@@ -750,13 +750,24 @@ final class NativeEmitter {
     /// excluded lazy symbol materialization.
     struct GlobalDeclarationPlan {
         let declarations: [(slotName: String, global: KIRGlobal)]
+        /// Already eligible for imported/weak declaration. Only the immutable
+        /// no-lazy planner may construct these rows.
         let importedReferences: [(slotName: String, symbol: SymbolID)]
+
+        fileprivate init(
+            declarations: [(slotName: String, global: KIRGlobal)],
+            importedReferences: [(slotName: String, symbol: SymbolID)]
+        ) {
+            self.declarations = declarations
+            self.importedReferences = importedReferences
+        }
     }
 
     func makeGlobalDeclarationPlan() -> GlobalDeclarationPlan {
-        GlobalDeclarationPlan(
+        precondition(symbols?.hasLazySymbolMaterialization != true)
+        return GlobalDeclarationPlan(
             declarations: sortedGlobalDeclarations(),
-            importedReferences: sortedImportedGlobalReferences()
+            importedReferences: sortedImportedGlobalReferences(onlyEligible: true)
         )
     }
 
@@ -774,9 +785,16 @@ final class NativeEmitter {
         }
     }
 
-    private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
+    private func isEligibleImportedGlobalReference(_ symbol: SymbolID) -> Bool {
+        shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+    }
+
+    private func sortedImportedGlobalReferences(onlyEligible: Bool = false) -> [(slotName: String, symbol: SymbolID)] {
         importedGlobalReferenceCandidates
-            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
+            .compactMap { symbol -> (slotName: String, symbol: SymbolID)? in
+                guard !onlyEligible || isEligibleImportedGlobalReference(symbol) else { return nil }
+                return (slotName: stableGlobalSlotName(for: symbol), symbol: symbol)
+            }
             .sorted { $0.slotName < $1.slotName }
     }
 
@@ -802,7 +820,7 @@ final class NativeEmitter {
         let sortedReferencedSymbols = plan?.importedReferences ?? sortedImportedGlobalReferences()
         for (slotName, symbol) in sortedReferencedSymbols {
             guard globalVariables[symbol] == nil,
-                  shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+                  plan != nil || isEligibleImportedGlobalReference(symbol)
             else {
                 continue
             }
