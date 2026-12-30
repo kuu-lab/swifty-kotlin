@@ -312,6 +312,10 @@ try:
     require(version == 2 and entries <= 2_000_000 and file_size >= 12 + entries * 12
             and (entries != 0 or file_size == 12),
             "malformed or obsolete bundled member index; rebuild stdlib artifact")
+    # Match current project-library admission after structural readiness, so
+    # existing malformed-artifact diagnostics retain their precedence.
+    require(manifest.get("sourceVarargStorageABI") == "array-v1",
+            "unsupported sourceVarargStorageABI; rebuild stdlib artifact")
 except (OSError, ValueError, RuntimeError) as error:
     print(f"Invalid WASM stdlib artifact: {artifact}: {error}", file=sys.stderr)
     sys.exit(1)
