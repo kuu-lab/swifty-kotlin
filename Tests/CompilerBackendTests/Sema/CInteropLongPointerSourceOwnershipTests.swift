@@ -44,6 +44,27 @@ struct CInteropLongPointerSourceOwnershipTests {
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
             try CodegenPhase().run(producer)
+            let records = MetadataDecoder().decode(try Data(contentsOf: library.appendingPathComponent("metadata.bin")))
+                .filter { $0.kind == .function && $0.fqName == "kotlinx.cinterop.toCPointer" }
+            if authored {
+                let record = try #require(records.first)
+                #expect(records.count == 1)
+                #expect(record.externalLinkName == "kk_long_to_cpointer")
+                #expect(record.visibility == .public)
+                #expect(record.callableBodyOrigin == .noSourceBody)
+                #expect(!record.isInline)
+                #expect(record.reifiedTypeParameterIndices.isEmpty)
+                #expect(record.callableTypeParameterSignatures.count == 1)
+                #expect(record.typeParameterUpperBoundsSignatures.count == 1)
+                #expect(record.typeParameterUpperBoundsSignatures.first?.isEmpty == false)
+            } else {
+                // Current-format legacy producer may omit source-absent
+                // bootstrap declarations. Any preserved entry must retain
+                // the historical link and non-reified signature.
+                #expect(records.count <= 1)
+                #expect(records.allSatisfy { $0.externalLinkName == "kk_long_to_cpointer" && $0.reifiedTypeParameterIndices.isEmpty })
+                print("LEGACY_LONG_POINTER_RECORDS=\(records.count)")
+            }
         }
         let path = "/virtual/long-pointer-consumer.kt"
         let ctx = makeCompilationContext(inputs: [path], emit: .object, includeStdlib: false,
