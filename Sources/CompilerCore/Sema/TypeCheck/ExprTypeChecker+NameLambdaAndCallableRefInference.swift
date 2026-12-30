@@ -233,7 +233,13 @@ extension ExprTypeChecker {
                 // Within one implicit receiver tier, its nominal member wins.
                 // An applicable extension belongs to that same receiver tier,
                 // before nominal members of farther implicit receivers.
-                guard index < implicitReceiverLookupEntries.count - 1 else { continue }
+                // The last receiver has no outer nominal member to preempt,
+                // but competing declared getters still need ordinary ranking.
+                guard index < implicitReceiverLookupEntries.count - 1
+                        || (candidates.count > 1 && candidates.allSatisfy {
+                            sema.symbols.extensionPropertyGetterAccessor(for: $0.id) != nil
+                        })
+                else { continue }
                 var matched: [SymbolID: ExtensionPropertyMatch] = [:]
                 let extensionCandidates = ctx.valueScopeLookup(name) { candidate in
                     guard !ctx.isCandidateBlockedByDslMarker(candidate),
