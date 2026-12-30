@@ -1,4 +1,6 @@
 import Foundation
+import CompilerBackend
+@testable import CompilerTestSupport
 @testable import CompilerCore
 import Testing
 
@@ -293,6 +295,206 @@ struct ExtensionCallablePropertyTests {
         if kind == "private" {
             #expect(context.diagnostics.diagnostics.contains { $0.message.contains("private") })
         }
+    }
+}
+
+@Suite
+struct ImplicitExtensionPropertyReceiverTierTests {
+    private let declarations = """
+        class Carrier
+        val Carrier.label:String get()="ordinary"
+        class NullableCarrier(val label:Int)
+        val NullableCarrier?.label:String get()="nullable extension"
+        class SameOwner(val label:Int)
+        val SameOwner.label:String get()="extension"
+        class Other
+        class Box<T>(val item:T)
+        val <T:Any> Box<T>.boundedLabel:T get()=item
+        """
+
+    private let controls = """
+        fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+        class Outer(val label:Int, val boundedLabel:Int) {
+            fun nearerExtension(x:Carrier):String=use(x){label}
+            fun nullableExtension(x:NullableCarrier?):String=use(x){label}
+            fun outerNominal(x:Other):Int=use(x){label}
+            fun sameReceiverNominal(x:SameOwner):Int=use(x){label}
+            fun localShadow(x:Carrier):Boolean=use(x){val label=true; label}
+            fun nullableInapplicable(x:Carrier?):Int=use(x){label}
+            fun genericExtension(x:Box<String>):String=use(x){boundedLabel}
+            fun failedBound(x:Box<String?>):Int=use(x){boundedLabel}
+        }
+        fun direct(x:Carrier):String=x.label
+        fun safe(x:Carrier?):String?=x?.label
+        fun Carrier.implicit():String=label
+        """
+    @Test(arguments: [false, true])
+    func nearerOrdinaryExtensionUsesItsReceiverBeforeOuterNominal(imported: Bool) throws {
+        func check(_ context: CompilationContext, prefix: [String]) throws {
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let interner = context.interner
+            let reads = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+                guard case let .nameRef(name, _) = expr,
+                      ["label", "boundedLabel"].contains(interner.resolve(name))
+                else { return nil }
+                return ExprID(rawValue: Int32(index))
+            }
+            // The two overloads share the name but have distinct declared receivers.
+            let labels = sema.symbols.lookupAll(fqName: (prefix + ["label"]).map(interner.intern))
+            let carrier = try #require(sema.symbols.lookup(fqName: (prefix + ["Carrier"]).map(interner.intern)))
+            let nullableCarrier = try #require(sema.symbols.lookup(fqName: (prefix + ["NullableCarrier"]).map(interner.intern)))
+            for (owner, count) in [(carrier, 2), (nullableCarrier, 1)] {
+                let property = try #require(labels.first { candidate in
+                    guard let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate),
+                          case let .classType(cls) = sema.types.kind(of: sema.types.makeNonNullable(receiver))
+                    else { return false }
+                    return cls.classSymbol == owner
+                })
+                let selected = reads.filter { sema.bindings.identifierSymbol(for: $0) == property }
+                #expect(selected.count == count)
+                #expect(selected.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+            }
+            let generic = try #require(sema.symbols.lookup(fqName: (prefix + ["boundedLabel"]).map(interner.intern)))
+            let genericReads = reads.filter { sema.bindings.identifierSymbol(for: $0) == generic }
+            #expect(genericReads.count == 1)
+            #expect(genericReads.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+            let outer = prefix.isEmpty ? ["Outer"] : ["client", "Outer"]
+            for (owner, name, count) in [
+                (outer, "label", 2),
+                (outer, "boundedLabel", 1),
+                (prefix + ["SameOwner"], "label", 1),
+            ] {
+                let property = try #require(sema.symbols.lookup(fqName: (owner + [name]).map(interner.intern)))
+                let selected = reads.filter { sema.bindings.identifierSymbol(for: $0) == property }
+                #expect(selected.count == count)
+                #expect(selected.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
+            }
+        }
+        if !imported {
+            try check(semaContext(from: declarations + "\n" + controls, includeStdlib: false), prefix: [])
+            return
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("PropertyTier.kklib")
+        try withTemporaryFile(contents: "package adapters\n" + declarations) { input in
+            let options = CompilerOptions(moduleName: "PropertyTier", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: "package client\nimport adapters.*\n" + controls) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try check(context, prefix: ["adapters"])
+        }
+    }
+    @Test(arguments: ["explicit", "alias", "missing", "private"])
+    func nearerExtensionRequiresOrdinaryVisibility(mode: String) throws {
+        let propertyName = mode == "alias" ? "chosen" : "label"
+        let imports = switch mode {
+        case "explicit": "import adapters.label"
+        case "private": "import adapters.*"
+        case "alias": "import adapters.label as chosen"
+        default: ""
+        }
+        let isVisible = mode == "explicit" || mode == "alias"
+        let receiverProperty = mode == "private" ? "private val" : "val"
+        let context = CompilerTestSupport.makeContextFromSources([
+            "package adapters\nclass Carrier\n\(receiverProperty) Carrier.label:String get()=\"ordinary\"",
+            """
+            package client
+            import adapters.Carrier
+            \(imports)
+            fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+            class Outer(val \(propertyName):Int) {
+                fun test(x:Carrier):\(isVisible ? "String" : "Int")=use(x){\(propertyName)}
+            }
+            """,
+        ], includeStdlib: false)
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let expected = isVisible ? ["adapters", "label"] : ["client", "Outer", propertyName]
+        let property = try #require(sema.symbols.lookup(fqName: expected.map(interner.intern)))
+        let selected = sema.bindings.identifierSymbols.filter { $0.value == property }
+        #expect(selected.count == 1)
+        #expect(selected.keys.allSatisfy {
+            sema.bindings.exprType(for: $0) == (isVisible ? sema.types.stringType : sema.types.intType)
+        })
+    }
+    @Test
+    func nearerExtensionDoesNotRequireHiddenDslOuterReceiver() throws {
+        let context = try semaContext(from: """
+            @DslMarker annotation class Scope
+            @Scope class Outer(val label:Int)
+            @Scope class Inner
+            val Inner.label:String get()="inner"
+            fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+            fun Outer.test(x:Inner):String=use(x){label}
+            """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let property = try #require(sema.symbols.lookup(fqName: [context.interner.intern("label")]))
+        let bindings = sema.bindings.identifierSymbols.filter { $0.value == property }
+        #expect(bindings.count == 1)
+        #expect(bindings.keys.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+    }
+
+    @Test(arguments: [false, true])
+    func ordinaryGetterSpecificityWinsWithinNearerTier(reverse: Bool) throws {
+        let declarations = [
+            "val Parent.label:Int get()=1",
+            "val Child.label:String get()=\"child\"",
+        ]
+        let context = try semaContext(from: """
+            interface Parent
+            interface Child:Parent
+            class Both:Child
+            \((reverse ? Array(declarations.reversed()) : declarations).joined(separator: "\n"))
+            class Outer(val label:Boolean) {
+                fun pick(x:Both):String=use<Both,String>(x){label}
+            }
+            fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+            """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let child = try #require(sema.symbols.lookup(fqName: [interner.intern("Child")]))
+        let selected = try #require(sema.symbols.lookupAll(fqName: [interner.intern("label")]).first { property in
+            guard let receiver = sema.symbols.extensionPropertyReceiverType(for: property),
+                  case let .classType(cls) = sema.types.kind(of: receiver)
+            else { return false }
+            return cls.classSymbol == child
+        })
+        let reads = sema.bindings.identifierSymbols.filter { $0.value == selected }
+        #expect(reads.count == 1)
+        #expect(reads.keys.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+    }
+    @Test(arguments: [false, true])
+    func equallyApplicableNearerGettersRemainAmbiguous(reverse: Bool) throws {
+        let declarations = [
+            "val Left.label:String get()=\"left\"",
+            "val Right.label:String get()=\"right\"",
+        ]
+        let context = try semaContext(from: """
+            interface Left
+            interface Right
+            class Both:Left,Right
+            \((reverse ? Array(declarations.reversed()) : declarations).joined(separator: "\n"))
+            class Outer(val label:String) {
+                fun pick(x:Both):String=use<Both,String>(x){label}
+            }
+            fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+            """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+        let sema = try #require(context.sema)
+        let outer = try #require(sema.symbols.lookup(fqName: ["Outer", "label"].map(context.interner.intern)))
+        #expect(!sema.bindings.identifierSymbols.values.contains(outer))
     }
 }
 

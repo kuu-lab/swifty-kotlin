@@ -291,5 +291,54 @@ extension JVMBackendTests {
             #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
         }
     }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func reflectionFieldOperationsUseOrdinaryJDKDeclarations(mode: EmitMode) throws {
+        let source = """
+        class Data {
+            @JvmField var x: Int = 1
+            @JvmField var text: String? = "before"
+        }
+        class Container { class Nested }
+        fun main() {
+            val cls = Data::class.java
+            val data = Data()
+            val number = cls.getDeclaredField("x")
+            val text = cls.getDeclaredField("text")
+            println(number.getType().name)
+            println(text.getType().name)
+            number.set(data, 7)
+            text.set(data, null)
+            println(data.x)
+            println(data.text)
+            text.set(data, "after")
+            println(data.text)
+            println(cls.getDeclaringClass() == null)
+            println(Container.Nested::class.java.getDeclaringClass() == Container::class.java)
+        }
+        """
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            let expected = "int\njava.lang.String\n7\nnull\nafter\ntrue\ntrue\n"
+            #expect(execution.exitCode == 0)
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
+            _ = try jvmTool("kotlinc", ["-cp", runtime, "hello.kt", "-d", "reference.jar"], root: root)
+            let oracle = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            #expect(oracle.exitCode == 0)
+            #expect(oracle.stdout == expected)
+            #expect(oracle.stderr.isEmpty)
+            let methods = try javap(["-c", "-p", "-classpath", artifact, "HelloKt"])
+            try #require(methods.exitCode == 0)
+            #expect(methods.stdout.contains("java/lang/reflect/Field.getType:()Ljava/lang/Class;"))
+            #expect(methods.stdout.contains("java/lang/reflect/Field.set:(Ljava/lang/Object;Ljava/lang/Object;)V"))
+            #expect(methods.stdout.contains("java/lang/Class.getDeclaringClass:()Ljava/lang/Class;"))
+        }
+    }
+
 }
 #endif

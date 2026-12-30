@@ -430,13 +430,7 @@ extension CallTypeChecker {
                 return callableInvocationScopePriority(property, named: calleeName, ctx: ctx) != priority
             }
         }
-        getterCandidates = preferMostSpecificMemberReceiverCandidates(
-            getterCandidates,
-            receiverType: resolvedBuilderInferenceType(receiverType, ctx: ctx),
-            sema: sema,
-            interner: ctx.interner
-        )
-        getterCandidates = preferNominalPropertyReceiverOverBareTypeParameter(
+        getterCandidates = rankExtensionPropertyGetterCandidates(
             getterCandidates, propertyForGetter: propertyForGetter, receiverType: receiverType,
             calleeName: calleeName, range: range, ctx: ctx
         )
@@ -578,6 +572,24 @@ extension CallTypeChecker {
             guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)) else { return false }
             return sema.types.isNominalSubtypeSymbol(type.classSymbol, of: owner)
         }
+    }
+
+    func rankExtensionPropertyGetterCandidates(
+        _ getters: [SymbolID],
+        propertyForGetter: [SymbolID: SymbolID],
+        receiverType: TypeID,
+        calleeName: InternedString,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let ranked = preferMostSpecificMemberReceiverCandidates(
+            getters, receiverType: resolvedBuilderInferenceType(receiverType, ctx: ctx),
+            sema: ctx.sema, interner: ctx.interner
+        )
+        return preferNominalPropertyReceiverOverBareTypeParameter(
+            ranked, propertyForGetter: propertyForGetter, receiverType: receiverType,
+            calleeName: calleeName, range: range, ctx: ctx
+        )
     }
 
     /// A viable Foo<T> getter is narrower than a getter on an unconstrained

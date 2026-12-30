@@ -85,17 +85,18 @@ extension JVMBackendTests {
         try JVMOwnStdlibCache.shared.library()
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func deprecatedTempFileUsesOrdinaryJVMFacadeAndDefaultArguments(mode: EmitMode) throws {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], ["createTempFile", "createTempDir"])
+    func deprecatedTemporaryPathUsesOrdinaryJVMFacadeAndDefaultArguments(mode: EmitMode, name: String) throws {
+        let kindCheck = name == "createTempDir" ? "isDirectory" : "isFile"
         try runRuntimeParity("""
         @file:Suppress("DEPRECATION_ERROR")
         import java.io.File
         import java.io.IOException
-        import kotlin.io.createTempFile
+        import kotlin.io.\(name)
 
         fun verify(file: File, prefix: String, suffix: String, directory: File) {
             try {
-                println(file.isFile() && file.getName().startsWith(prefix)
+                println(file.\(kindCheck)() && file.getName().startsWith(prefix)
                     && file.getName().endsWith(suffix)
                     && file.getParentFile()!!.getCanonicalPath() == directory.getCanonicalPath())
             } finally {
@@ -105,15 +106,15 @@ extension JVMBackendTests {
 
         fun main() {
             val directory = File(System.getProperty("java.io.tmpdir")!!)
-            verify(createTempFile(), "tmp", ".tmp", directory)
-            verify(createTempFile(prefix = "scope"), "scope", ".tmp", directory)
-            verify(createTempFile(suffix = ".txt"), "tmp", ".txt", directory)
-            verify(createTempFile(directory = directory), "tmp", ".tmp", directory)
-            verify(createTempFile(directory = directory, suffix = ".data", prefix = "scope"),
+            verify(\(name)(), "tmp", ".tmp", directory)
+            verify(\(name)(prefix = "scope"), "scope", ".tmp", directory)
+            verify(\(name)(suffix = ".txt"), "tmp", ".txt", directory)
+            verify(\(name)(directory = directory), "tmp", ".tmp", directory)
+            verify(\(name)(directory = directory, suffix = ".data", prefix = "scope"),
                 "scope", ".data", directory)
-            verify(createTempFile("scope", null, directory), "scope", ".tmp", directory)
+            verify(\(name)("scope", null, directory), "scope", ".tmp", directory)
             try {
-                createTempFile(prefix = "ab", directory = directory).delete()
+                \(name)(prefix = "ab", directory = directory).delete()
                 println(false)
             } catch (e: IllegalArgumentException) {
                 println(true)
@@ -121,7 +122,7 @@ extension JVMBackendTests {
             val notDirectory = File.createTempFile("scope", ".tmp", directory)!!
             try {
                 try {
-                    createTempFile(directory = notDirectory).delete()
+                    \(name)(directory = notDirectory).delete()
                     println(false)
                 } catch (e: IOException) {
                     println(true)

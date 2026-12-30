@@ -84,8 +84,14 @@ struct MapEntriesSourceOwnershipTests {
         }
         let legacyLink = "__kk_map_\(propertyName)"
         let sourceLink = legacyLink + "_checked"
+        let entryReaders = propertyName == "entries" ? """
+        fun readEntryKey(entry: Map.Entry<String, Int>): String = entry.key
+        fun readEntryValue(entry: Map.Entry<String, Int>): Int = entry.value
+        fun mutateEntry(entry: MutableMap.MutableEntry<String, Int>): Int = entry.setValue(7)
+        """ : ""
         let source = """
         fun readMapProperty(map: Map<String, Int>): \(readOnlyType) = map.\(propertyName)
+        \(entryReaders)
         fun readSafeMapProperty(map: Map<String, Int>?): \(readOnlyType)? = map?.\(propertyName)
         fun Map<String, Int>.readImplicitMapProperty(): \(readOnlyType) = \(propertyName)
         fun readMutableMapProperty(map: MutableMap<String, Int>): \(mutableType) = map.\(propertyName)
@@ -172,6 +178,54 @@ struct MapEntriesSourceOwnershipTests {
             #expect(sema.symbols.externalLinkName(for: property) == link)
             let mutableOwner = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
             #expect(index.containsSourceLinkedMemberProperty(owner: mutableOwner, name: name, link: sourceLink) == withSourceLink)
+            if propertyName == "entries" {
+                let entryPaths = [
+                    owner + [ctx.interner.intern("Entry")],
+                    mutableOwner + [ctx.interner.intern("MutableEntry")],
+                ]
+                #expect(entryPaths.allSatisfy { index.containsNominal(fqName: $0) })
+                #expect(index.contains(owner: entryPaths[0], name: ctx.interner.intern("key"), arity: 0))
+                #expect(index.contains(owner: entryPaths[0], name: ctx.interner.intern("value"), arity: 0))
+                #expect(index.contains(owner: entryPaths[1], name: ctx.interner.intern("setValue"), arity: 1))
+                let earlySymbols = SymbolTable()
+                let earlyTypes = TypeSystem()
+                earlyTypes.symbolTable = earlySymbols
+                let phase = DataFlowSemaPhase()
+                let collectionPackage = phase.ensurePackage(
+                    path: ["kotlin", "collections"], symbols: earlySymbols, interner: ctx.interner
+                )
+                for nominal in ["Map", "MutableMap"] {
+                    _ = phase.ensureInterfaceSymbol(named: nominal, in: collectionPackage, symbols: earlySymbols, interner: ctx.interner)
+                }
+                phase.registerSyntheticMapEntryResiduals(
+                    symbols: earlySymbols, types: earlyTypes, interner: ctx.interner,
+                    kotlinCollectionsPkg: collectionPackage, bundledIndex: index
+                )
+                for entryPath in entryPaths {
+                    #expect((earlySymbols.lookupNominal(fqName: entryPath) == nil) == withSourceLink)
+                }
+                if withSourceLink {
+                    for (entryPath, expectedOwner, sourceFile, variances) in [
+                        (entryPaths[0], owner, sourcePath, [TypeVariance.out, TypeVariance.out]),
+                        (entryPaths[1], mutableOwner, mutableSourcePath, [TypeVariance.invariant, TypeVariance.invariant]),
+                    ] {
+                        let entry = try #require(sema.symbols.lookupNominal(fqName: entryPath))
+                        let entryInfo = try #require(sema.symbols.symbol(entry))
+                        let parent = try #require(sema.symbols.lookupNominal(fqName: expectedOwner))
+                        #expect(sema.symbols.parentSymbol(for: entry) == parent)
+                        #expect(entryInfo.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == sourceFile)
+                        #expect(!sema.symbols.isSyntheticStubSymbol(entry))
+                        let parameters = sema.types.nominalTypeParameterSymbols(for: entry)
+                        #expect(parameters.count == 2)
+                        #expect(parameters.allSatisfy {
+                            sema.symbols.symbol($0)?.fqName.starts(with: entryPath) == true
+                        })
+                        #expect(parameters.map { sema.symbols.symbol($0)?.name } == [ctx.interner.intern("K"), ctx.interner.intern("V")])
+                        #expect(Set(parameters).isDisjoint(with: sema.types.nominalTypeParameterSymbols(for: parent)))
+                        #expect(sema.types.nominalTypeParameterVariances(for: entry) == variances)
+                    }
+                }
+            }
             let mutableProperties = sema.symbols.lookupAll(fqName: mutableOwner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }

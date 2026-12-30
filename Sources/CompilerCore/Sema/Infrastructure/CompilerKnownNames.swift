@@ -1301,6 +1301,7 @@ package struct KnownCompilerNames {
         reusableSyntheticSourceBackedFQNames = Set([
             ["java", "io", "Reader"],
             ["java", "io", "BufferedReader"],
+            ["java", "io", "InputStream"],
             ["kotlin", "collections", "Iterator"],
             ["kotlin", "collections", "Map", "Entry"],
             ["kotlin", "collections", "MutableMap", "MutableEntry"],
