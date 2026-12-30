@@ -301,14 +301,6 @@ struct FunctionTypeIsCheckLoweringTests {
 
 @Suite
 struct ComparableCharComponentDispatchTests {
-    private func makeMinimalComparableContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return context
-    }
-
     private func acceptedLocalNames(_ context: CompilationContext) throws -> Set<String> {
         let sema = try #require(context.sema)
         return Set(sema.bindings.nonEscapingComparableCharLocals.compactMap { symbol in
@@ -360,7 +352,7 @@ struct ComparableCharComponentDispatchTests {
 
     @Test
     func chainsCyclesAndIsolatedCandidatesUseComponentWideEscape() throws {
-        let context = makeMinimalComparableContext("""
+        let context = makeContextFromSource("""
         fun probe() {
             val chainA: Comparable<Char> = 'a'
             val chainB = chainA
@@ -402,7 +394,7 @@ struct ComparableCharComponentDispatchTests {
 
     @Test
     func capturedChainTailKeepsGenericCompareToWhileCleanChainCanSpecialize() throws {
-        let context = makeMinimalComparableContext("""
+        let context = makeContextFromSource("""
         fun probe() {
             val acceptedA: Comparable<Char> = 'a'
             val acceptedB = acceptedA

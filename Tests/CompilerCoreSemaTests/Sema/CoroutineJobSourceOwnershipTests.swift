@@ -309,11 +309,11 @@ struct JobAwaitCompletionOwnershipTests {
 @Suite
 struct CoroutineFactoryNominalAuthorityTests {
     enum RegistrationOrder: String, CaseIterable {
-        case factoryOnly, factoryThenInterface, interfaceThenFactory
+        case factoryOnly, factoryThenNominal, nominalThenFactory
     }
 
     @Test(arguments: RegistrationOrder.allCases, [false, true])
-    func coroutineFactoriesNeverBecomeInterfaceOwners(order: RegistrationOrder, imported: Bool) throws {
+    func coroutineFactoriesNeverBecomeNominalOwners(order: RegistrationOrder, imported: Bool) throws {
         let phase = DataFlowSemaPhase()
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -341,22 +341,38 @@ struct CoroutineFactoryNominalAuthorityTests {
         let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
         let range = SourceRange(start: location, end: location)
         let flags: SymbolFlags = imported ? [.synthetic, .importedLibrary] : []
-        var cases: [(path: [InternedString], factory: SymbolID, nominal: SymbolID?, signature: FunctionSignature)] = []
-        for (name, input) in [("Job", types.stringType), ("CoroutineScope", types.intType)] {
+        let enumEntries = ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"]
+        let contracts: [(String, TypeID, SymbolKind)] = [
+            ("Job", types.stringType, .interface),
+            ("CoroutineScope", types.intType, .interface),
+            ("CoroutineStart", types.stringType, .enumClass),
+        ]
+        var cases: [(path: [InternedString], kind: SymbolKind, factory: SymbolID, nominal: SymbolID?, signature: FunctionSignature)] = []
+        for (name, input, kind) in contracts {
             let path = context.coroutinesPkg + [interner.intern(name)]
-            func defineInterface() -> SymbolID {
-                // The imported/declared interface's identity must survive a
+            func defineNominal() -> SymbolID {
+                // The imported/declared nominal's identity must survive a
                 // same-name function registered either before or after it.
-                symbols.define(kind: .interface, name: path.last!, fqName: path,
-                               declSite: imported ? nil : range, visibility: .public, flags: flags)
+                let owner = symbols.define(kind: kind, name: path.last!, fqName: path,
+                                           declSite: imported ? nil : range, visibility: .public, flags: flags)
+                if kind == .enumClass {
+                    for entryName in enumEntries {
+                        let name = interner.intern(entryName)
+                        let entry = symbols.define(kind: .field, name: name, fqName: path + [name],
+                                                   declSite: imported ? nil : range, visibility: .public, flags: flags)
+                        symbols.setParentSymbol(owner, for: entry)
+                        symbols.setPropertyType(nominalType(owner, types: types), for: entry)
+                    }
+                }
+                return owner
             }
-            var nominal: SymbolID? = order == .interfaceThenFactory ? defineInterface() : nil
+            var nominal: SymbolID? = order == .nominalThenFactory ? defineNominal() : nil
             let factory = symbols.define(kind: .function, name: path.last!, fqName: path,
                                          declSite: imported ? nil : range, visibility: .public, flags: flags)
             let signature = FunctionSignature(parameterTypes: [input], returnType: types.intType)
             symbols.setFunctionSignature(signature, for: factory)
-            if order == .factoryThenInterface { nominal = defineInterface() }
-            cases.append((path, factory, nominal, signature))
+            if order == .factoryThenNominal { nominal = defineNominal() }
+            cases.append((path, kind, factory, nominal, signature))
         }
 
         for _ in 0..<2 {
@@ -366,48 +382,83 @@ struct CoroutineFactoryNominalAuthorityTests {
             for row in cases {
                 let owner = try #require(symbols.lookupNominal(fqName: row.path))
                 #expect(owner != row.factory)
-                #expect(symbols.symbol(owner)?.kind == .interface)
+                #expect(symbols.symbol(owner)?.kind == row.kind)
                 if let expected = row.nominal { #expect(owner == expected) }
-                #expect(symbols.lookupAll(fqName: row.path).filter { symbols.symbol($0)?.kind == .interface } == [owner])
+                #expect(symbols.lookupAll(fqName: row.path).filter { symbols.symbol($0)?.kind == row.kind } == [owner])
                 #expect(symbols.functionSignature(for: row.factory) == row.signature)
                 #expect(symbols.propertyType(for: row.factory) == nil)
-                let active = try #require(symbols.lookup(fqName: row.path + [interner.intern("isActive")]))
-                #expect(symbols.parentSymbol(for: active) == owner)
-                #expect(symbols.propertyType(for: active) == types.booleanType)
+                if row.kind == .enumClass {
+                    #expect(context.coroutineStartSymbol == owner)
+                    #expect(context.coroutineStartType == nominalType(owner, types: types))
+                    for entryName in enumEntries {
+                        let entries = symbols.lookupAll(fqName: row.path + [interner.intern(entryName)])
+                        let entry = try #require(entries.first)
+                        #expect(entries.count == 1)
+                        #expect(symbols.symbol(entry)?.kind == .field)
+                        #expect(symbols.parentSymbol(for: entry) == owner)
+                        #expect(symbols.propertyType(for: entry) == nominalType(owner, types: types))
+                    }
+                } else {
+                    let active = try #require(symbols.lookup(fqName: row.path + [interner.intern("isActive")]))
+                    #expect(symbols.parentSymbol(for: active) == owner)
+                    #expect(symbols.propertyType(for: active) == types.booleanType)
+                }
                 #expect(symbols.children(of: row.factory).isEmpty)
             }
         }
     }
 
-    @Test
-    func ordinarySameNameFactoriesAndInterfacesKeepTheirOwnCalls() throws {
+    @Test(arguments: [false, true])
+    func ordinarySameNameFactoriesAndNominalsKeepTheirOwnCalls(authoredEnum: Bool) throws {
         let ctx = try kirContext(from: [
             """
             package kotlinx.coroutines
             public fun Job(value: String): Int = value.length
             public fun CoroutineScope(value: Int): Int = value
+            public fun CoroutineStart(value: String): Int = value.length
             """,
             """
             import kotlinx.coroutines.*
             fun factoryJob(): Int = Job("abc")
             fun factoryScope(): Int = CoroutineScope(17)
+            fun factoryStart(): Int = CoroutineStart("abc")
+            fun startIsLazy(start: CoroutineStart): Boolean = start === CoroutineStart.LAZY
+            fun lazy(): Boolean = startIsLazy(CoroutineStart.LAZY)
+            fun defaultStart(): Boolean = startIsLazy(CoroutineStart.DEFAULT)
             fun active(job: Job): Boolean = job.isActive
             fun scopeActive(scope: CoroutineScope): Boolean = scope.isActive
             """
-        ])
+        ], bundledStdlibFiles: authoredEnum ? ["kotlinx/coroutines/CoroutineStart.kt"] : [])
         let sema = try #require(ctx.sema)
-        for (name, input) in [("Job", sema.types.stringType), ("CoroutineScope", sema.types.intType)] {
+        let contracts: [(String, TypeID, SymbolKind)] = [
+            ("Job", sema.types.stringType, .interface),
+            ("CoroutineScope", sema.types.intType, .interface),
+            ("CoroutineStart", sema.types.stringType, .enumClass),
+        ]
+        for (name, input, kind) in contracts {
             let path = ["kotlinx", "coroutines", name].map(ctx.interner.intern)
             let nominal = try #require(sema.symbols.lookupNominal(fqName: path))
-            #expect(sema.symbols.symbol(nominal)?.kind == .interface)
+            #expect(sema.symbols.symbol(nominal)?.kind == kind)
             let factory = try #require(sema.symbols.lookupAll(fqName: path).first {
                 sema.symbols.functionSignature(for: $0)?.parameterTypes == [input]
             })
             #expect(factory != nominal)
             #expect(sema.symbols.functionSignature(for: factory)?.returnType == sema.types.intType)
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == factory })
-            let active = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("isActive")]))
-            #expect(sema.symbols.parentSymbol(for: active) == nominal)
+            if kind == .enumClass {
+                #expect(sema.symbols.isSourceBackedSymbol(nominal) == authoredEnum)
+                for name in ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"] {
+                    let rows = sema.symbols.lookupAll(fqName: path + [ctx.interner.intern(name)])
+                    let entry = try #require(rows.first)
+                    #expect(rows.count == 1)
+                    #expect(sema.symbols.parentSymbol(for: entry) == nominal)
+                    #expect(sema.symbols.propertyType(for: entry) == nominalType(nominal, types: sema.types))
+                    #expect(sema.symbols.isSourceBackedSymbol(entry) == authoredEnum)
+                }
+            } else {
+                let active = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("isActive")]))
+                #expect(sema.symbols.parentSymbol(for: active) == nominal)
+            }
         }
     }
 }

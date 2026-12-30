@@ -1178,11 +1178,35 @@ extension BuildASTPhase.ExpressionParser {
         return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next))
     }
 
+    /// The CST has already recognized unbraced handler boundaries. Keep
+    /// these unescaped soft keywords available to the AST try parser instead
+    /// of consuming them as infix calls in an inline recovery body.
+    func isTryBodyHandlerBoundary() -> Bool {
+        guard let start = tryBodyStartIndex, start <= index,
+              matches(.keyword(.catch)) || matches(.keyword(.finally))
+        else { return false }
+        var depth = BuildASTPhase.BracketDepth()
+        for token in tokens[start ..< index] {
+            depth.track(token.kind)
+        }
+        return depth.isBracketBraceParenTopLevel && depth.template == 0 && tryHandlerAccepts()
+    }
+
+    private func parseTryBodyExpression() -> ExprID? {
+        if matches(.symbol(.lBrace)) {
+            return parseControlFlowBodyExpression()
+        }
+        let previous = tryBodyStartIndex
+        tryBodyStartIndex = index
+        defer { tryBodyStartIndex = previous }
+        return parseControlFlowBodyExpression()
+    }
+
     func parseTryExpression() -> ExprID? {
         guard let tryToken = consume() else {
             return nil
         }
-        guard let bodyExpr = parseControlFlowBodyExpression() else {
+        guard let bodyExpr = parseTryBodyExpression() else {
             return nil
         }
 
@@ -1199,7 +1223,7 @@ extension BuildASTPhase.ExpressionParser {
         while matches(.keyword(.catch)), tryHandlerAccepts() {
             let catchToken = consume()!
             let (paramName, paramType) = parseCatchParameter()
-            if let catchExpr = parseControlFlowBodyExpression() {
+            if let catchExpr = parseTryBodyExpression() {
                 let clauseEnd = astArena.exprRange(catchExpr)?.end ?? catchToken.range.end
                 let clauseRange = SourceRange(start: catchToken.range.start, end: clauseEnd)
                 catchClauses.append(CatchClause(paramName: paramName, paramType: paramType, body: catchExpr, range: clauseRange))

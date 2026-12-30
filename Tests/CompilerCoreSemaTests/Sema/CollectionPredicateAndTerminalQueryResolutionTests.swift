@@ -3,6 +3,59 @@
 import Testing
 import Foundation
 
+// The authored declarations may move between source files; their nominal
+// receiver, selected function and parameter contract are the invariant.
+private func declaredQuantifierCalls(_ ctx: CompilationContext, names: Set<String>) throws -> [String] {
+    let ast = try #require(ctx.ast)
+    let sema = try #require(ctx.sema)
+    let owners = [
+        "list": ["kotlin", "collections", "List"],
+        "nested": ["kotlin", "collections", "Iterable"],
+        "map": ["kotlin", "collections", "Map"],
+        "stream": ["kotlin", "sequences", "Sequence"],
+    ]
+    let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+        guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
+        return names.contains(ctx.interner.resolve(callee))
+    }
+    return try calls.map { id in
+        guard case let .memberCall(receiver, callee, _, arguments, _) = ast.arena.expr(id),
+              case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+        else { throw QuantifierFixtureError.missingQuantifierReceiver }
+        let name = ctx.interner.resolve(callee)
+        let receiverNameText = ctx.interner.resolve(receiverName)
+        let owner = try #require(owners[receiverNameText])
+        let binding = try #require(sema.bindings.callBinding(for: id))
+        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
+        #expect(ctx.sourceManager.origin(of: file)?.isBundledStdlib == true)
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == Array(owner.dropLast()) + [name])
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        let declaredReceiver = try #require(signature.receiverType)
+        let nominal = try #require(resolveClassTypeSymbol(declaredReceiver, sema: sema))
+        #expect(nominal.symbol.fqName.map(ctx.interner.resolve) == owner)
+        #expect(signature.parameterTypes.count == arguments.count)
+        #expect(signature.returnType == sema.types.booleanType)
+        #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
+        #expect(binding.parameterMapping == (arguments.isEmpty ? [:] : [0: 0]))
+        if let parameter = signature.parameterTypes.first {
+            guard case let .functionType(predicate) = sema.types.kind(of: parameter) else {
+                throw QuantifierFixtureError.missingQuantifierPredicate
+            }
+            #expect(predicate.params.count == 1)
+            #expect(predicate.returnType == sema.types.booleanType)
+        }
+        return "\(receiverNameText).\(name)/\(arguments.count)"
+    }
+}
+
+private enum QuantifierFixtureError: Error {
+    case missingQuantifierReceiver
+    case missingQuantifierPredicate
+}
+
 @Suite
 struct CollectionAllResolutionTests {
     @Test func resolvesListIterableMapAndSequencePredicates() throws {
@@ -15,24 +68,8 @@ struct CollectionAllResolutionTests {
             map.all { it.key.length == it.value } &&
             stream.all { it?.length == 1 }
         """, includeStdlib: true)
-        let ast = try #require(ctx.ast)
-        let sema = try #require(ctx.sema)
-        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
-            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
-            return ctx.interner.resolve(callee) == "all"
-        }
-        #expect(calls.count == 4)
-        let files = try calls.map { call in
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
-            return ctx.sourceManager.path(of: file)
-        }
-        #expect(Set(files) == [
-            "__bundled_kotlin/collections/ListSearchHOF.kt",
-            "__bundled_kotlin/collections/Iterables.kt",
-            "__bundled_kotlin/collections/MapHOF.kt",
-            "__bundled_kotlin/sequences/SequenceAggregateHOF.kt",
-        ])
+        let calls = try declaredQuantifierCalls(ctx, names: ["all"])
+        #expect(calls.sorted() == ["list.all/1", "map.all/1", "nested.all/1", "stream.all/1"])
     }
 
     @Test func localPredicateOverloadKeepsItsOwnArgumentAndResultTypes() throws {
@@ -55,24 +92,10 @@ struct CollectionAnyNoneResolutionTests {
             map.any() && map.none { it.key.length == it.value } &&
             stream.none() && stream.any { it?.length == 1 }
         """, includeStdlib: true)
-        let ast = try #require(ctx.ast)
-        let sema = try #require(ctx.sema)
-        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
-            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
-            return ["any", "none"].contains(ctx.interner.resolve(callee))
-        }
-        #expect(calls.count == 8)
-        var declarations = [String: Int]()
-        for id in calls {
-            let binding = try #require(sema.bindings.callBinding(for: id))
-            let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
-            declarations[ctx.sourceManager.path(of: file), default: 0] += 1
-        }
-        #expect(declarations == [
-            "__bundled_kotlin/collections/ListSearchHOF.kt": 2,
-            "__bundled_kotlin/collections/Iterables.kt": 2,
-            "__bundled_kotlin/collections/MapHOF.kt": 2,
-            "__bundled_kotlin/sequences/SequenceAggregateHOF.kt": 2,
+        let calls = try declaredQuantifierCalls(ctx, names: ["any", "none"])
+        #expect(calls.sorted() == [
+            "list.any/0", "list.none/1", "map.any/0", "map.none/1",
+            "nested.any/1", "nested.none/0", "stream.any/1", "stream.none/0",
         ])
     }
 

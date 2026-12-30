@@ -223,19 +223,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 resultElementType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
                 sourceTypeArguments = [collectionElementType, otherElementType, resultElementType]
-            } else if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
-                resultElementType = sema.types.make(.classType(ClassType(
-                    classSymbol: pairSymbol,
-                    args: [.invariant(collectionElementType), .invariant(otherElementType)],
-                    nullability: .nonNull
-                )))
-                sourceTypeArguments = [collectionElementType, otherElementType]
             } else {
-                resultElementType = sema.types.anyType
+                resultElementType = checker.makeCanonicalPairType(
+                    symbols: sema.symbols, types: sema.types,
+                    pairFQName: [knownNames.kotlin, knownNames.pair],
+                    firstType: collectionElementType, secondType: otherElementType
+                ) ?? sema.types.anyType
                 sourceTypeArguments = [collectionElementType, otherElementType]
             }
 
-            let resultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+            let resultType = if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(resultElementType)],
@@ -281,7 +278,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 callID: id, args: args, elementType: resolvedCollectionElementType(
                     receiverID: receiverID, receiverType: receiverType,
                     sema: sema, interner: interner, ctx: ctx
-                ), expectedType: expectedType, ctx: ctx, locals: &locals
+                ), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
             ) else {
                 didReturnNil = true
                 return nil

@@ -23,23 +23,20 @@ final class RuntimeFloatRangeBox {
 }
 
 private func runtimeDoubleRangeBox(from raw: Int) -> RuntimeDoubleRangeBox? {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    guard runtimeIsObjectPointer(pointer) else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeDoubleRangeBox.self)
+    resolveRuntimeHandle(raw, as: RuntimeDoubleRangeBox.self)
 }
 
 private func runtimeFloatRangeBox(from raw: Int) -> RuntimeFloatRangeBox? {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    guard runtimeIsObjectPointer(pointer) else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeFloatRangeBox.self)
+    resolveRuntimeHandle(raw, as: RuntimeFloatRangeBox.self)
+}
+
+private func runtimeFloatingRangeContains<T: BinaryFloatingPoint>(_ first: T, _ last: T, _ endExclusive: Bool, _ value: T) -> Int {
+    guard first <= value else { return 0 }
+    return (endExclusive ? value < last : value <= last) ? 1 : 0
+}
+
+private func runtimeFloatingRangeIsEmpty<T: BinaryFloatingPoint>(_ first: T, _ last: T, _ endExclusive: Bool) -> Int {
+    (endExclusive ? !(first < last) : !(first <= last)) ? 1 : 0
 }
 
 private func runtimeCoerceInError(minimum: String, maximum: String) -> Int {
@@ -98,14 +95,10 @@ public func __kk_floating_range_endpoint_or_null(_ rangeRaw: Int, _ endpoint: In
 @_cdecl("__kk_floating_range_contains_or_null")
 public func __kk_floating_range_contains_or_null(_ rangeRaw: Int, _ valueBits: Int) -> Int {
     if let range = runtimeDoubleRangeBox(from: rangeRaw) {
-        let value = doubleValue(from: valueBits)
-        guard range.first <= value else { return 0 }
-        return (range.endExclusive ? value < range.last : value <= range.last) ? 1 : 0
+        return runtimeFloatingRangeContains(range.first, range.last, range.endExclusive, doubleValue(from: valueBits))
     }
     if let range = runtimeFloatRangeBox(from: rangeRaw) {
-        let value = floatValue(from: valueBits)
-        guard range.first <= value else { return 0 }
-        return (range.endExclusive ? value < range.last : value <= range.last) ? 1 : 0
+        return runtimeFloatingRangeContains(range.first, range.last, range.endExclusive, floatValue(from: valueBits))
     }
     return runtimeNullSentinelInt
 }
@@ -113,10 +106,10 @@ public func __kk_floating_range_contains_or_null(_ rangeRaw: Int, _ valueBits: I
 @_cdecl("__kk_floating_range_isEmpty_or_null")
 public func __kk_floating_range_isEmpty_or_null(_ rangeRaw: Int) -> Int {
     if let range = runtimeDoubleRangeBox(from: rangeRaw) {
-        return (range.endExclusive ? !(range.first < range.last) : !(range.first <= range.last)) ? 1 : 0
+        return runtimeFloatingRangeIsEmpty(range.first, range.last, range.endExclusive)
     }
     if let range = runtimeFloatRangeBox(from: rangeRaw) {
-        return (range.endExclusive ? !(range.first < range.last) : !(range.first <= range.last)) ? 1 : 0
+        return runtimeFloatingRangeIsEmpty(range.first, range.last, range.endExclusive)
     }
     return runtimeNullSentinelInt
 }
@@ -207,9 +200,7 @@ public func __kk_double_range_contains(_ rangeRaw: Int, _ valueBits: Int) -> Int
     guard let range = runtimeDoubleRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_double_range_contains")
     }
-    let value = doubleValue(from: valueBits)
-    guard range.first <= value else { return 0 }
-    return (range.endExclusive ? value < range.last : value <= range.last) ? 1 : 0
+    return runtimeFloatingRangeContains(range.first, range.last, range.endExclusive, doubleValue(from: valueBits))
 }
 
 @_cdecl("__kk_float_range_contains")
@@ -217,9 +208,7 @@ public func __kk_float_range_contains(_ rangeRaw: Int, _ valueBits: Int) -> Int 
     guard let range = runtimeFloatRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_float_range_contains")
     }
-    let value = floatValue(from: valueBits)
-    guard range.first <= value else { return 0 }
-    return (range.endExclusive ? value < range.last : value <= range.last) ? 1 : 0
+    return runtimeFloatingRangeContains(range.first, range.last, range.endExclusive, floatValue(from: valueBits))
 }
 
 @_cdecl("__kk_double_range_isEmpty")
@@ -227,7 +216,7 @@ public func __kk_double_range_isEmpty(_ rangeRaw: Int) -> Int {
     guard let range = runtimeDoubleRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_double_range_isEmpty")
     }
-    return (range.endExclusive ? !(range.first < range.last) : !(range.first <= range.last)) ? 1 : 0
+    return runtimeFloatingRangeIsEmpty(range.first, range.last, range.endExclusive)
 }
 
 @_cdecl("__kk_float_range_isEmpty")
@@ -235,7 +224,7 @@ public func __kk_float_range_isEmpty(_ rangeRaw: Int) -> Int {
     guard let range = runtimeFloatRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_float_range_isEmpty")
     }
-    return (range.endExclusive ? !(range.first < range.last) : !(range.first <= range.last)) ? 1 : 0
+    return runtimeFloatingRangeIsEmpty(range.first, range.last, range.endExclusive)
 }
 
 @_cdecl("__kk_double_range_lessThanOrEquals")

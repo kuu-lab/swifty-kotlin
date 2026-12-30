@@ -17,7 +17,7 @@ struct ExplicitContextArgumentTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let call = try call(named: "render", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "render", path: ctx.inputPath(), in: ctx)
         let binding = try #require(sema.bindings.callBinding(for: call))
         #expect(binding.contextParameterArgumentMapping == [0: 0])
         #expect(binding.parameterMapping == [1: 0])
@@ -60,7 +60,7 @@ struct ExplicitContextArgumentTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let call = try call(named: "choose", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "choose", path: ctx.inputPath(), in: ctx)
         let binding = try #require(sema.bindings.callBinding(for: call))
         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
         let child = try #require(ctx.symbol("Child"))
@@ -92,7 +92,7 @@ struct ExplicitContextArgumentTests {
         }
         let valueSymbol = try #require(ctx.symbol("value"))
         let contextValueSymbol = try #require(ctx.symbol("contextValue"))
-        let call = try call(named: "render", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "render", path: ctx.inputPath(), in: ctx)
         let renderSymbol = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         guard let valueIndex = calledSymbols.firstIndex(of: valueSymbol),
               let contextIndex = calledSymbols.firstIndex(of: contextValueSymbol),
@@ -104,17 +104,6 @@ struct ExplicitContextArgumentTests {
         #expect(valueIndex < contextIndex && contextIndex < renderIndex)
     }
 
-    private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
-        let ast = try #require(ctx.ast)
-        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-            guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(calleeName, _) = ast.arena.expr(callee)
-            else { return false }
-            return ctx.interner.resolve(calleeName) == name
-        }
-        #expect(calls.count == 1)
-        return try #require(calls.first)
-    }
 }
 
 @Suite

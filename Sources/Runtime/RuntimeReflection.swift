@@ -502,7 +502,6 @@ func runtimeKParameterCallableRaw(_ box: RuntimeKParameterBox) -> Int {
 func runtimeKParameterBoxesEqual(_ lhs: RuntimeKParameterBox, _ rhs: RuntimeKParameterBox) -> Bool {
     guard lhs.callableOwner != 0,
           lhs.callableOwner == rhs.callableOwner,
-          lhs.callableOwnerDiscriminator == rhs.callableOwnerDiscriminator,
           lhs.index == rhs.index,
           lhs.boundArguments.count == rhs.boundArguments.count
     else {
@@ -514,9 +513,6 @@ func runtimeKParameterBoxesEqual(_ lhs: RuntimeKParameterBox, _ rhs: RuntimeKPar
 
 func runtimeKParameterHashCode(_ box: RuntimeKParameterBox) -> Int {
     var hash = Int32(truncatingIfNeeded: box.callableOwner ^ (box.callableOwner >> 32))
-    if box.callableOwnerDiscriminator != RuntimeKParameterCallableOwnerDiscriminator.property {
-        hash = 31 &* hash &+ Int32(truncatingIfNeeded: box.callableOwnerDiscriminator)
-    }
     for argument in box.boundArguments {
         hash = 31 &* hash &+ Int32(truncatingIfNeeded: runtimeValueHash(argument))
     }

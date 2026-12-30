@@ -80,6 +80,56 @@ struct RuntimeRangeValueSemanticsTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func floatingRangePredicatesAgreeAcrossTypedAndNullableDispatch(exclusive: Bool) {
+        // Bounds, reversals, signed zero, NaN and infinities; the NaN predicate
+        // stays unordered rather than canonicalizing the carrier bits.
+        let rows: [(Double, Double, Double, Int, Int, Int, Int)] = [
+            (1, 2, 1, 1, 1, 0, 0), (1, 2, 2, 1, 0, 0, 0),
+            (1, 2, 0, 0, 0, 0, 0), (1, 2, 3, 0, 0, 0, 0),
+            (2, 1, 1, 0, 0, 1, 1), (-0.0, 0.0, -0.0, 1, 0, 0, 1),
+            (.nan, 1, 0, 0, 0, 1, 1), (0, .nan, 0, 0, 0, 1, 1),
+            (1, 2, .nan, 0, 0, 0, 0), (-.infinity, .infinity, .infinity, 1, 0, 0, 0),
+            (-.infinity, .infinity, -.infinity, 1, 1, 0, 0),
+        ]
+        for (first, last, value, closedContains, openContains, closedEmpty, openEmpty) in rows {
+            let d = exclusive ? __kk_double_rangeUntil(kk_double_to_bits(first), kk_double_to_bits(last))
+                : __kk_double_rangeTo(kk_double_to_bits(first), kk_double_to_bits(last))
+            let f = exclusive ? __kk_float_rangeUntil(kk_float_to_bits(Float(first)), kk_float_to_bits(Float(last)))
+                : __kk_float_rangeTo(kk_float_to_bits(Float(first)), kk_float_to_bits(Float(last)))
+            let expectedContains = exclusive ? openContains : closedContains
+            let expectedEmpty = exclusive ? openEmpty : closedEmpty
+            for bits in [kk_double_to_bits(value), kk_box_double_nonnull(kk_double_to_bits(value)), kk_box_float(kk_float_to_bits(Float(value)))] {
+                #expect(__kk_double_range_contains(d, bits) == expectedContains)
+                #expect(__kk_floating_range_contains_or_null(d, bits) == expectedContains)
+            }
+            for bits in [kk_float_to_bits(Float(value)), kk_box_float(kk_float_to_bits(Float(value))), kk_box_double_nonnull(kk_double_to_bits(value))] {
+                #expect(__kk_float_range_contains(f, bits) == expectedContains)
+                #expect(__kk_floating_range_contains_or_null(f, bits) == expectedContains)
+            }
+            #expect(__kk_double_range_isEmpty(d) == expectedEmpty)
+            #expect(__kk_float_range_isEmpty(f) == expectedEmpty)
+            #expect(__kk_floating_range_isEmpty_or_null(d) == expectedEmpty)
+            #expect(__kk_floating_range_isEmpty_or_null(f) == expectedEmpty)
+        }
+    }
+
+    @Test func floatingRangeNullableProbesRequireCurrentTypedMembership() {
+        let double = RuntimeDoubleRangeBox(first: 1, last: 2)
+        let float = RuntimeFloatRangeBox(first: 1, last: 2)
+        let doubleRaw = registerRuntimeObject(double)
+        let floatRaw = registerRuntimeObject(float)
+        #expect(__kk_floating_range_isEmpty_or_null(doubleRaw) == 0)
+        #expect(__kk_floating_range_isEmpty_or_null(floatRaw) == 0)
+        _ = runtimeReleaseObject(doubleRaw)
+        _ = runtimeReleaseObject(floatRaw)
+        for raw in [doubleRaw, floatRaw, 0, runtimeNullSentinelInt, kk_op_rangeTo(1, 2), kk_box_double(0)] {
+            #expect(__kk_floating_range_contains_or_null(raw, 0) == runtimeNullSentinelInt)
+            #expect(__kk_floating_range_isEmpty_or_null(raw) == runtimeNullSentinelInt)
+        }
+        withExtendedLifetime((double, float)) {}
+    }
+
     @Test
     func rangesCompareByValueAndEmptyRangesCompareEqual() {
         let range = kk_op_rangeTo(1, 3)
