@@ -676,11 +676,9 @@ public func kk_coroutine_name_get(_ handleRaw: Int) -> Int {
           let ptr = UnsafeMutableRawPointer(bitPattern: handleRaw),
           let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     else {
-        let emptyBox = RuntimeStringBox("")
-        return runtimeRegisterObject(emptyBox)
+        return runtimeMakeStringRaw("")
     }
-    let resultBox = RuntimeStringBox(nameBox.name)
-    return runtimeRegisterObject(resultBox)
+    return runtimeMakeStringRaw(nameBox.name)
 }
 
 /// KUU-CORO-101: this is a *synthetic* top-level function
@@ -1347,8 +1345,7 @@ public func kk_context_get_name(_ contextRaw: Int) -> Int {
     guard let name = resolveToCoroutineContext(contextRaw).name else {
         return 0
     }
-    let resultBox = RuntimeStringBox(name)
-    return runtimeRegisterObject(resultBox)
+    return runtimeMakeStringRaw(name)
 }
 
 

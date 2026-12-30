@@ -292,12 +292,7 @@ private func runtimeThrowableMessageHandle(boxRaw: inout Int, text: String?) -> 
     guard let text else {
         return runtimeNullSentinelInt
     }
-    let box = RuntimeStringBox(text)
-    let opaque = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: opaque))
-    }
-    let raw = Int(bitPattern: opaque)
+    let raw = runtimeMakeStringRaw(text)
     boxRaw = raw
     return raw
 }
