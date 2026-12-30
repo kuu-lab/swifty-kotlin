@@ -1,5 +1,11 @@
 import CompilerJVMABI
 
+// Package clients retain the original Core metadata names. The regular
+// JVMKotlinFunction.TypeParameter alias refers to this shared carrier too.
+typealias JVMKotlinCallableTypeParameter = CompilerJVMABI.JVMKotlinCallableTypeParameter
+typealias JVMKotlinSuspendFunction = CompilerJVMABI.JVMKotlinSuspendFunction
+typealias JVMKotlinTopLevelProperty = CompilerJVMABI.JVMKotlinTopLevelProperty
+
 // Keep both import CompilerCore and CompilerCore.<type> client spellings.
 public typealias JVMConstant = CompilerJVMABI.JVMConstant
 public typealias JVMKotlinType = CompilerJVMABI.JVMKotlinType

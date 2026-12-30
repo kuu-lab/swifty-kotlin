@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct WasmCheckedMapPropertyABITests {
-    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked", "__kk_set_iterator_checked"])
+    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked", "__kk_map_keys_checked", "__kk_set_iterator_checked"])
     func declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: String) throws {
         let spec = try #require(RuntimeABISpec.byName[name])
         #expect(spec.isThrowing)
@@ -47,6 +47,12 @@ struct WasmCheckedMapPropertyABITests {
         // cannot be emitted as a zero-return unresolved runtime stub.
         #expect(emission.stubbedCallees.isEmpty)
     }
+
+    @Test
+    func checkedListIteratorProducesRealHelperWithNormalReceiverABI() throws {
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
+    }
+
 }
 
 @Suite
@@ -84,7 +90,7 @@ struct WasmUnavailableHelperDiagnosticTests {
             } else {
                 #expect(warnings.count == 1)
                 #expect(warnings.first?.severity == .warning)
-                #expect(warnings.first?.message.contains("were stubbed to return 0") == true)
+                #expect(warnings.first?.message.contains("trap when called") == true)
                 #expect(result.stubbedCallees == ["__kk_println_raw"])
                 #expect(result.unresolvedCallees == [
                     WasmStubRecord(callee: "__kk_println_raw", argumentCount: 1,
@@ -153,7 +159,7 @@ struct WasmUnavailableHelperDiagnosticTests {
             ])
             let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-WASM-0001" }
             #expect(warnings.count == 1)
-            #expect(warnings.first?.message.contains("were stubbed to return 0") == true)
+            #expect(warnings.first?.message.contains("trap when called") == true)
             #expect(warnings.first?.message.contains("kk_missing_diagnostic_probe/0") == true)
             #expect(warnings.first?.message.contains("kk_missing_diagnostic_probe/1") == true)
             #expect(warnings.first?.message.contains("reason=invalidArity") == true)

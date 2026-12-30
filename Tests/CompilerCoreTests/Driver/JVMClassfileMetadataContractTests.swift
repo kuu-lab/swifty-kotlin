@@ -149,6 +149,32 @@ struct JVMClassSignatureLeanTests {
         #expect(CompilerCore.JVMValueType.unit.withBoxedUnit == .reference("kotlin/Unit", nullable: false))
     }
 
+    @Test func sharedSuspendAndTopLevelPropertyCarriersPreserveCoreTypeIdentity() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.TypeParameter.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinCallableTypeParameter.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinSuspendFunction.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinSuspendFunction.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTopLevelProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTopLevelProperty.self))
+        let generic: CompilerCore.JVMKotlinFunction.TypeParameter = CompilerJVMABI.JVMKotlinCallableTypeParameter(
+            name: "T", bounds: ["kotlin.Any", "fixture.Marker"])
+        let suspend: CompilerCore.JVMKotlinSuspendFunction = CompilerJVMABI.JVMKotlinSuspendFunction(
+            name: "probe", result: .reference("java/lang/Object", nullable: true), sourceResult: "T?",
+            parameters: [.init(name: "value", isNullable: true, sourceType: "T?"),
+                         .init(name: nil, isNullable: false, sourceType: nil)],
+            receiverIsNullable: true, typeParameters: [generic])
+        #expect(suspend.name == "probe" && suspend.result.descriptor == "Ljava/lang/Object;" && suspend.result.isNullable)
+        #expect(suspend.sourceResult == "T?" && suspend.receiverIsNullable == true)
+        #expect(suspend.parameters[0].name == "value" && suspend.parameters[0].isNullable && suspend.parameters[0].sourceType == "T?")
+        #expect(suspend.parameters[1].name == nil && !suspend.parameters[1].isNullable && suspend.parameters[1].sourceType == nil)
+        #expect(suspend.typeParameters[0].name == "T" && suspend.typeParameters[0].bounds == ["kotlin.Any", "fixture.Marker"])
+        var property: CompilerCore.JVMKotlinTopLevelProperty = CompilerJVMABI.JVMKotlinTopLevelProperty(
+            name: "first", receiver: "fixture.Box<T>", result: "T?",
+            getterName: "readFirst", getterDescriptor: "(Lfixture/Box;)Ljava/lang/Object;")
+        #expect(property.typeParameters.isEmpty)
+        property.typeParameters = [generic]
+        #expect(property.typeParameters[0].name == "T" && property.name == "first")
+        #expect(property.receiver == "fixture.Box<T>" && property.result == "T?")
+        #expect(property.getterName == "readFirst" && property.getterDescriptor == "(Lfixture/Box;)Ljava/lang/Object;")
+    }
+
     private let wrapper = JVMValueType.reference("Box", nullable: false)
     private let list = JVMValueType.reference("java/util/List", nullable: false)
     private let object = JVMValueType.reference("java/lang/Object", nullable: false)
