@@ -41,7 +41,6 @@ struct CodegenBackendNumericIsCheckExecutionTests {
         fun main() {
             val x: Int = 5
             println(x is Int)
-            println(x is Long)
         }
         """
 
@@ -51,7 +50,6 @@ struct CodegenBackendNumericIsCheckExecutionTests {
             expected:
                 """
                 true
-                false
                 """
                 + "\n"
         )

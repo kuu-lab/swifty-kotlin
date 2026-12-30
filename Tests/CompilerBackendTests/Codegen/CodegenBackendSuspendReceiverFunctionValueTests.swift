@@ -9,6 +9,7 @@ struct CodegenBackendSuspendReceiverFunctionValueTests {
     func testRunTestAcceptsSuspendExtensionReferences() throws {
         let source = """
         import kotlinx.coroutines.CoroutineScope
+        import kotlinx.coroutines.ExperimentalCoroutinesApi
         import kotlinx.coroutines.test.*
 
         @OptIn(ExperimentalCoroutinesApi::class)
