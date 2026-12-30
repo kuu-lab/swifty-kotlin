@@ -306,6 +306,10 @@ private let runtimeJavaDeeplyNestedImplClassNames: Set<String> = [
 enum RuntimeReflectedClassIdentity {
     case named(typeID: Int64, qualifiedName: String)
     case anonymous(typeID: Int64)
+
+    fileprivate static func implementation(_ name: String) -> Self {
+        .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
+    }
 }
 
 private let runtimeAnonymousSingletonIteratorClassID = runtimeStableNominalTypeID(
@@ -409,10 +413,7 @@ func runtimeReflectedCollectionClass(rawValue: Int, typeID: Int64) -> RuntimeRef
             return identity
         }
         if list.count == 0, rawValue == emptyListSingletonRaw {
-            return .named(
-                typeID: runtimeReflectedImplTypeID("kotlin.collections.EmptyList"),
-                qualifiedName: "kotlin.collections.EmptyList"
-            )
+            return .implementation("kotlin.collections.EmptyList")
         }
         return .named(
             typeID: arrayListRuntimeTypeID,
@@ -440,25 +441,16 @@ func runtimeReflectedCollectionClass(rawValue: Int, typeID: Int64) -> RuntimeRef
     case mapRuntimeTypeID:
         guard let map = runtimeMapBox(from: rawValue) else { return nil }
         if map.usesReferenceEquality {
-            return .named(
-                typeID: runtimeReflectedImplTypeID("java.util.IdentityHashMap"),
-                qualifiedName: "java.util.IdentityHashMap"
-            )
+            return .implementation("java.util.IdentityHashMap")
         }
         switch map.count {
         case 0 where rawValue == emptyMapSingletonRaw:
-            return .named(
-                typeID: runtimeReflectedImplTypeID("kotlin.collections.EmptyMap"),
-                qualifiedName: "kotlin.collections.EmptyMap"
-            )
+            return .implementation("kotlin.collections.EmptyMap")
         case 1 where map.isEffectivelyReadOnly:
             // KUU-3962: same singleton-vs-LinkedHashMap split as sets — a
             // one-entry map deduplicated from `mapOf(k to v1, k to v2)` is a
             // mutable `LinkedHashMap` on the JVM.
-            return .named(
-                typeID: runtimeReflectedImplTypeID("java.util.Collections.SingletonMap"),
-                qualifiedName: "java.util.Collections.SingletonMap"
-            )
+            return .implementation("java.util.Collections.SingletonMap")
         default:
             return .named(
                 typeID: linkedHashMapRuntimeTypeID,
@@ -466,10 +458,7 @@ func runtimeReflectedCollectionClass(rawValue: Int, typeID: Int64) -> RuntimeRef
             )
         }
     case mutableMapRuntimeTypeID:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("kotlin.collections.builders.MapBuilder"),
-            qualifiedName: "kotlin.collections.builders.MapBuilder"
-        )
+        return .implementation("kotlin.collections.builders.MapBuilder")
     default:
         return nil
     }
@@ -484,21 +473,18 @@ private func runtimeReflectedListViewClass(
         if let base = list.subListBaseBox,
            runtimeObjectTypeID(rawValue: runtimeObjectRawValue(base)) == arrayListRuntimeTypeID
         {
-            return .named(
-                typeID: runtimeReflectedImplTypeID("java.util.ArrayList.SubList"),
-                qualifiedName: "java.util.ArrayList.SubList"
-            )
+            return .implementation("java.util.ArrayList.SubList")
         }
         let name = randomAccess
             ? "java.util.AbstractList.RandomAccessSubList"
             : "java.util.AbstractList.SubList"
-        return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
+        return .implementation(name)
     }
     if list.isReversedStorageView {
         let name = mutable
             ? "kotlin.collections.ReversedList"
             : "kotlin.collections.ReversedListReadOnly"
-        return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
+        return .implementation(name)
     }
     if let mapRaw = list.mapValuesViewBackingRaw {
         return runtimeReflectedMapValuesViewClass(mapRaw: mapRaw)
@@ -524,18 +510,12 @@ private func runtimeReflectedSetClass(rawValue: Int, set: RuntimeSetBox) -> Runt
     }
     switch set.count {
     case 0 where rawValue == emptySetSingletonRaw:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("kotlin.collections.EmptySet"),
-            qualifiedName: "kotlin.collections.EmptySet"
-        )
+        return .implementation("kotlin.collections.EmptySet")
     case 1 where set.isEffectivelyReadOnly:
         // KUU-3962: only the unmodifiable singleton reads as
         // `Collections$SingletonSet`; a one-element set produced by
         // `setOf(e1, e1)` dedup is a `LinkedHashSet` like the JVM.
-        return .named(
-            typeID: runtimeReflectedImplTypeID("java.util.Collections.SingletonSet"),
-            qualifiedName: "java.util.Collections.SingletonSet"
-        )
+        return .implementation("java.util.Collections.SingletonSet")
     default:
         return .named(
             typeID: linkedHashSetRuntimeTypeID,
@@ -616,10 +596,7 @@ private func runtimeReflectedMapEntryClass(rawValue: Int) -> RuntimeReflectedCla
     guard let pair = resolveRuntimeHandle(rawValue, as: RuntimePairBox.self),
           pair.mutableMapRaw != 0
     else {
-        return .named(
-            typeID: runtimeReflectedImplTypeID("java.util.AbstractMap.SimpleImmutableEntry"),
-            qualifiedName: "java.util.AbstractMap.SimpleImmutableEntry"
-        )
+        return .implementation("java.util.AbstractMap.SimpleImmutableEntry")
     }
     let name: String = switch runtimeObjectTypeID(rawValue: pair.mutableMapRaw) {
     case hashMapRuntimeTypeID:
@@ -637,7 +614,7 @@ private func runtimeReflectedMapEntryClass(rawValue: Int) -> RuntimeReflectedCla
     default:
         "java.util.LinkedHashMap.Entry"
     }
-    return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
+    return .implementation(name)
 }
 
 private func runtimeReflectedIteratorClass(rawValue: Int) -> RuntimeReflectedClassIdentity? {
@@ -727,6 +704,10 @@ private func runtimeReflectedMapViewIteratorName(
     return (runtimeReflectedImplTypeID(name), name)
 }
 
+private func runtimeReflectedNamedIterator(_ name: String) -> (typeID: Int64, qualifiedName: String?) {
+    (runtimeReflectedImplTypeID(name), name)
+}
+
 func runtimeReflectedListIteratorClass(
     sourceRaw: Int,
     list: RuntimeListBox,
@@ -743,37 +724,33 @@ func runtimeReflectedListIteratorClass(
             let name = listIterator
                 ? "kotlin.collections.AbstractList.ListIteratorImpl"
                 : "kotlin.collections.AbstractList.IteratorImpl"
-            return (runtimeReflectedImplTypeID(name), name)
+            return runtimeReflectedNamedIterator(name)
         }
         let name = listIterator
             ? "java.util.AbstractList.ListItr"
             : "java.util.Arrays.ArrayItr"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator(name)
     }
     switch runtimeObjectTypeID(rawValue: sourceRaw) {
     case singletonListRuntimeTypeID:
         return listIterator
-            ? (runtimeReflectedImplTypeID("java.util.AbstractList.ListItr"), "java.util.AbstractList.ListItr")
+            ? runtimeReflectedNamedIterator("java.util.AbstractList.ListItr")
             : (runtimeAnonymousSingletonIteratorClassID, nil)
     case arraysBackedListRuntimeTypeID:
         return listIterator
-            ? (runtimeReflectedImplTypeID("java.util.AbstractList.ListItr"), "java.util.AbstractList.ListItr")
-            : (runtimeReflectedImplTypeID("java.util.Arrays.ArrayItr"), "java.util.Arrays.ArrayItr")
+            ? runtimeReflectedNamedIterator("java.util.AbstractList.ListItr")
+            : runtimeReflectedNamedIterator("java.util.Arrays.ArrayItr")
     case arrayDequeRuntimeTypeID:
         let name = listIterator ? "java.util.AbstractList.ListItr" : "java.util.AbstractList.Itr"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator(name)
     case runtimeListBuilderTypeID:
-        return (
-            runtimeReflectedImplTypeID("kotlin.collections.builders.ListBuilder.Itr"),
-            "kotlin.collections.builders.ListBuilder.Itr"
-        )
+        return runtimeReflectedNamedIterator("kotlin.collections.builders.ListBuilder.Itr")
     case arrayListRuntimeTypeID, listRuntimeTypeID, mutableListRuntimeTypeID:
         if list.count == 0, sourceRaw == emptyListSingletonRaw {
-            let name = "kotlin.collections.EmptyIterator"
-            return (runtimeReflectedImplTypeID(name), name)
+            return runtimeReflectedNamedIterator("kotlin.collections.EmptyIterator")
         }
         let name = listIterator ? "java.util.ArrayList.ListItr" : "java.util.ArrayList.Itr"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator(name)
     default:
         return (0, nil)
     }
@@ -795,32 +772,26 @@ func runtimeReflectedSetIteratorClass(
         || setTag == sortedSetRuntimeTypeID
         || setTag == navigableSetRuntimeTypeID
     {
-        let name = "java.util.TreeMap.KeyIterator"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator("java.util.TreeMap.KeyIterator")
     }
     switch setTag {
     case hashSetRuntimeTypeID:
-        let name = "java.util.HashMap.KeyIterator"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator("java.util.HashMap.KeyIterator")
     case linkedHashSetRuntimeTypeID:
-        let name = "java.util.LinkedHashMap.LinkedKeyIterator"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator("java.util.LinkedHashMap.LinkedKeyIterator")
     case runtimeSetBuilderTypeID:
-        let name = "kotlin.collections.builders.MapBuilder.KeysItr"
-        return (runtimeReflectedImplTypeID(name), name)
+        return runtimeReflectedNamedIterator("kotlin.collections.builders.MapBuilder.KeysItr")
     default:
         switch set.count {
         case 0 where setRaw == emptySetSingletonRaw:
-            let name = "kotlin.collections.EmptyIterator"
-            return (runtimeReflectedImplTypeID(name), name)
+            return runtimeReflectedNamedIterator("kotlin.collections.EmptyIterator")
         case 1 where set.isEffectivelyReadOnly:
             // KUU-3962: the anonymous singleton iterator only applies to the
             // unmodifiable singleton; dedup-to-one sets keep the
             // `LinkedHashMap` node iterator.
             return (runtimeAnonymousSingletonIteratorClassID, nil)
         default:
-            let name = "java.util.LinkedHashMap.LinkedKeyIterator"
-            return (runtimeReflectedImplTypeID(name), name)
+            return runtimeReflectedNamedIterator("java.util.LinkedHashMap.LinkedKeyIterator")
         }
     }
 }
