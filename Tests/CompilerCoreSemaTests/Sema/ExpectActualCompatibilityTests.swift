@@ -172,8 +172,9 @@ struct ExpectActualCompatibilityTests {
             """
             actual object O
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -330,8 +331,9 @@ struct ExpectActualCompatibilityTests {
                 actual final override fun equals(other: Any?): Boolean = false
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -364,8 +366,9 @@ struct ExpectActualCompatibilityTests {
             actual class F3 actual constructor(actual override val cap: Int) : IP
             actual abstract class F4 { actual val p: Int get() = 0 }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected expect/actual member properties to pair, got: \(errors)")
 
