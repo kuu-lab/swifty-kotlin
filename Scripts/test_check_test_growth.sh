@@ -1,48 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
-# Preserve Python's splitlines semantics across chunk boundaries and keep
-# both diff consumers from retaining the full line list on a large diff.
+# Preserve physical Git LF lines across chunk boundaries (including CRLF)
+# and keep both consumers from retaining a full line list on a large diff.
 python3 -B - "$scripts" <<'PYTEST'
 import random
 import sys
 import tracemalloc
 from itertools import zip_longest
+from unittest.mock import patch
 
 sys.path.insert(0, sys.argv[1])
 import check_test_growth as growth
 
-split = getattr(growth, "diff_lines", lambda text: text.splitlines())
+split = growth.diff_lines
+
+def oracle(text):
+    physical = text.split("\n")
+    last = physical.pop()
+    result = [line.removesuffix("\r") for line in physical]
+    return result + ([last] if last else [])
 separators = ("\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e",
               "\x85", "\u2028", "\u2029")
 for text in ("", "plain", "\n", "\r\n", "\n\n", "a" * 300000):
-    assert list(split(text)) == text.splitlines()
+    assert list(split(text)) == oracle(text)
 for sep in separators + ("\x00", "\x1f", "π", "😀"):
     for prefix in (65534, 65535, 65536, 65537):
         for end in ("", "\r\n", "tail"):
             text = "x" * prefix + sep + "\r\n" + sep + end
-            assert list(split(text)) == text.splitlines(), (repr(sep), prefix, end)
+            assert list(split(text)) == oracle(text), (repr(sep), prefix, end)
 # Also cross several chunks with mixed separators and repeated empty lines.
 rng = random.Random(59)
 for _ in range(20):
     text = "".join(rng.choices(separators + ("π", "a", "😀"), k=100000))
-    assert list(split(text)) == text.splitlines()
+    assert list(split(text)) == oracle(text)
 class CustomDiff(str):
     def splitlines(self):
-        return ["custom splitlines"]
-assert list(split(CustomDiff("ignored"))) == ["custom splitlines"]
+        raise AssertionError("Git patch framing must not use splitlines")
+assert list(split(CustomDiff("literal\u2028separator\rnext\n"))) == ["literal\u2028separator\rnext"]
 
 path = "Tests/CompilerBackendTests/Domain.swift"
 diff = (f"diff --git a/{path} b/{path}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,100000 @@\n"
         + "+let x = 42; ordinary source line\n" * 100000
         + "diff --git a/Scripts/diff_cases/new.kt b/Scripts/diff_cases/new.kt\r\n"
           "new file mode 100644\r\n+++ b/Scripts/diff_cases/new.kt\r\n")
-# A str subclass uses full splitlines, giving the exact pre-chunk parser oracle.
-class FullSplitDiff(str):
-    pass
-assert all(left == right for left, right in zip_longest(
-    growth.changed_lines(diff), growth.changed_lines(FullSplitDiff(diff)), fillvalue=object()))
-assert list(growth.new_diff_case_paths(diff)) == list(growth.new_diff_case_paths(FullSplitDiff(diff))) == ["Scripts/diff_cases/new.kt"]
+expected_changes = list(growth.changed_lines(diff))
+expected_paths = list(growth.new_diff_case_paths(diff))
+with patch.object(growth, "diff_lines", side_effect=oracle):
+    assert all(left == right for left, right in zip_longest(
+        expected_changes, growth.changed_lines(diff), fillvalue=object()))
+    assert expected_paths == list(growth.new_diff_case_paths(diff)) == ["Scripts/diff_cases/new.kt"]
+del expected_changes
 
 for iterator, expected in ((growth.changed_lines, 100000), (growth.new_diff_case_paths, 1)):
     tracemalloc.start()
@@ -51,7 +59,7 @@ for iterator, expected in ((growth.changed_lines, 100000), (growth.new_diff_case
     tracemalloc.stop()
     assert count == expected, count
     assert peak < 2 * 1024 * 1024, peak
-print("PASS bounded diff line chunks preserve splitlines and both consumers")
+print("PASS bounded physical Git diff line chunks and both consumers")
 PYTEST
 
 repo="$(mktemp -d)"
@@ -527,4 +535,69 @@ with tempfile.TemporaryDirectory() as temp:
     git("commit", "-qm", "replace")
     assert not advisory("HEAD^")
 print("PASS Git quoted advisory paths preserve counts, source reads, exclusions, renames and safe logs")
+PYTEST
+
+# Git hunk coordinates are LF-delimited, even when source contains Unicode
+# separators or a bare CR. A CRLF source wrapper still matches normally.
+python3 -B - "$scripts" <<'PYTEST'
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+scripts = Path(sys.argv[1])
+sys.path.insert(0, str(scripts))
+import check_test_growth as growth
+
+with tempfile.TemporaryDirectory() as temp:
+    repo = Path(temp)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo).decode("utf-8")
+    def put(name, text):
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test fixture")
+    git("config", "commit.gpgsign", "false")
+    git("config", "core.autocrlf", "false")
+    pin = 'Tests/CompilerCoreKIRLoweringTests/Pin "日本".swift'
+    wrapper = 'Tests/CompilerBackendTests/Wrapper Ω.swift'
+    # These are physical Git lines; use literal separator/control characters
+    # inside harmless comment text. Long comments also cross the chunk size.
+    old_comment = "// old\u2028 // retained before deletion"
+    new_comment = "// " + "x" * 70000 + "\u2028 // separator\r // bare CR\u2029 // paragraph"
+    old_opt_in = "let old = fixture(includeStdlib: true)"
+    new_pin = '#expect(callees.contains("kk_simple"))'
+    put(pin, old_comment + "\n" + old_opt_in + "\n")
+    git("add", "Tests")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").strip()
+    put(pin, new_comment + "\n" + new_pin + "\n")
+    wrapper_lines = ["// before\u2028 // separator-safe\r // bare CR", "@Test", "func pure() throws {",
+                     ' let source = try diffCaseSource("pure.kt")', ' try assertKotlinOutput(source, expected: "ok")', "}"]
+    put(wrapper, "\r\n".join(wrapper_lines) + "\r\n")
+    # Balance the removed opt-in. The advisory should neither report a net
+    # increase nor miss the two real additions due to shifted line numbers.
+    put("Tests/CompilerCoreTests/Replacement.swift", "let new = fixture(includeStdlib: true)\n")
+    git("add", "Tests")
+    git("commit", "-qm", "physical source lines")
+    diff = git("-c", "core.quotePath=true", "diff", "--unified=0", base, "HEAD")
+    assert "@@ -1,2 +1,2 @@" in diff and "@@ -0,0 +1,6 @@" in diff
+    rows = list(growth.changed_lines(diff))
+    assert [row for row in rows if row[1] == pin] == [
+        ("-", pin, 1, old_comment), ("-", pin, 2, old_opt_in),
+        ("+", pin, 1, new_comment), ("+", pin, 2, new_pin),
+    ], [(sign, path, line) for sign, path, line, _ in rows]
+    assert [row for row in rows if row[1] == wrapper] == [
+        ("+", wrapper, i + 1, text) for i, text in enumerate(wrapper_lines)
+    ]
+    output = subprocess.check_output([sys.executable, str(scripts / "check_test_growth.py"), base], cwd=repo, text=True)
+    lines = output.splitlines()
+    assert len(lines) == 2, output
+    assert any(line.startswith(pin + ":2: warning: Positive runtime-symbol") for line in lines), output
+    assert any(line.startswith(wrapper + ":2: warning: New simple stdout-only") for line in lines), output
+print("PASS real Git LF hunk coordinates preserve Unicode/control source content, CRLF wrappers and quoted paths")
 PYTEST

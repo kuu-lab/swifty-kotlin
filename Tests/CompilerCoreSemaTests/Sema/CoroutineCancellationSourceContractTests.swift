@@ -157,3 +157,152 @@ struct JobStatePropertySourceTests {
         }
     }
 }
+
+@Suite
+struct YieldSourceTests {
+    @Test func sameFQNameUserAliasRemainsAnOrdinarySuspendCall() throws {
+        let ctx = makeContextFromSources([
+            """
+            package kotlinx.coroutines
+            suspend fun yield(): Int = 17
+            """,
+            """
+            package sample
+            import kotlinx.coroutines.yield as userYield
+            suspend fun callUserYield(): Int = userYield()
+            """
+        ], includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let fqName = ["kotlinx", "coroutines", "yield"].map(ctx.interner.intern)
+        let ordinary = try #require(sema.symbols.lookupAll(fqName: fqName).first {
+            sema.symbols.symbol($0)?.declSite != nil
+        })
+        #expect(sema.symbols.externalLinkName(for: ordinary) == nil)
+        let sourceCalls = kir.arena.declarations.flatMap { declaration -> [KIRInstruction] in
+            guard case let .function(record) = declaration else { return [] }
+            return record.body
+        }
+        #expect(sourceCalls.filter {
+            if case let .call(symbol, _, args, _, _, _, _, _) = $0 { return symbol == ordinary && args.isEmpty }
+            return false
+        }.count == 1)
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(!kir.arena.declarations.contains { declaration in
+            guard case let .function(record) = declaration else { return false }
+            return record.body.contains {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_coroutine_yield"
+                }
+                return false
+            }
+        })
+    }
+
+    @Test(arguments: StdlibProfile.allCases)
+    func sourceAndBootstrapPreserveSchedulerContinuation(profile: StdlibProfile) throws {
+        let source = """
+        package sample
+        import kotlinx.coroutines.yield as coroutineYield
+
+        suspend fun yield(): Int = 7
+        suspend fun ordinary(): Int = yield()
+        suspend fun twice() {
+            coroutineYield()
+            coroutineYield()
+        }
+        """
+        let sourcePath = "__bundled_native/Yield.kt"
+        let native = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+        let declaration = native.first { $0.path == sourcePath }
+        #expect((declaration != nil) == (profile == .full))
+        #expect(try !BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true).contains {
+            $0.path == sourcePath
+        })
+        let routes: [(target: TargetTriple, bundled: Bool)] = [
+            (.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false),
+        ]
+        for route in routes {
+            let user = "yield-user.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: user, contents: Data(source.utf8))
+            let resource = route.bundled ? declaration : nil
+            if let resource {
+                _ = manager.addFile(path: resource.path, contents: resource.contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "YieldSourceTests", inputs: [user], outputPath: "unused.kir",
+                    emit: .kirDump, target: route.target, includeStdlib: false,
+                    allowDefaultStdlibLibrary: false, stdlibProfile: profile
+                ),
+                sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            if profile == .minimal {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.diagnostics.contains {
+                    $0.code == "KSWIFTK-LIB-0036" && $0.message.contains("kotlinx.coroutines.yield")
+                })
+                continue
+            }
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let sema = try #require(ctx.sema)
+            let kir = try #require(ctx.kir)
+            let name = ctx.interner.intern("yield")
+            let owner = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+            #expect(sema.bundledIndex.contains(owner: owner, name: name, arity: 0) == (resource != nil))
+            let matches = sema.symbols.lookupAll(fqName: owner + [name])
+            try #require(matches.count == 1)
+            let function = try #require(matches.first)
+            #expect(sema.symbols.isSourceBackedSymbol(function) == (resource != nil))
+            #expect(sema.symbols.externalLinkName(for: function) == "kk_coroutine_yield")
+            let signature = try #require(sema.symbols.functionSignature(for: function))
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == sema.types.unitType)
+            #expect(signature.isSuspend)
+            let ordinary = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("sample"), name]))
+            let initialCalls = kir.arena.declarations.flatMap { decl -> [KIRInstruction] in
+                guard case let .function(record) = decl else { return [] }
+                return record.body
+            }
+            #expect(initialCalls.filter {
+                if case let .call(symbol, _, args, _, _, _, _, _) = $0 { return symbol == function && args.isEmpty }
+                return false
+            }.count == 2)
+            #expect(initialCalls.filter {
+                if case let .call(symbol, _, args, _, _, _, _, _) = $0 { return symbol == ordinary && args.isEmpty }
+                return false
+            }.count == 1)
+            try LoweringPhase().run(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            var schedulerCalls = 0
+            for declaration in kir.arena.declarations {
+                guard case let .function(record) = declaration else { continue }
+                let sentinels = Set(record.body.compactMap { instruction -> KIRExprID? in
+                    guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
+                          ctx.interner.resolve(callee) == "kk_coroutine_suspended" else { return nil }
+                    return result
+                })
+                for instruction in record.body {
+                    guard case let .call(symbol, callee, arguments, result?, canThrow, _, _, _) = instruction,
+                          ctx.interner.resolve(callee) == "kk_coroutine_yield"
+                    else { continue }
+                    #expect(symbol == function)
+                    #expect(arguments.count == 1, "Only the hidden continuation crosses the scheduler entry")
+                    #expect(!canThrow)
+                    #expect(record.body.contains {
+                        if case let .returnIfEqual(lhs, rhs) = $0 { return lhs == result && sentinels.contains(rhs) }
+                        return false
+                    })
+                    schedulerCalls += 1
+                }
+            }
+            #expect(schedulerCalls == 2)
+        }
+    }
+}

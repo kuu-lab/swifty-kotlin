@@ -20,10 +20,19 @@ struct RuntimePrimitiveArrayElementTests {
         ]
         let empty = kk_array_new(0)
         let populated = kk_array_new(3)
+        let another = kk_array_new(7)
+        let nonArray = registerRuntimeObject(RuntimeListBox(elements: [1, 2]))
         for read in readers {
             #expect(read(empty) == 0)
             #expect(read(populated) == 3)
+            #expect(read(another) == 7)
+            #expect(read(populated) == 3) // Same receiver after another cache access.
             #expect(read(0) == 0)
+            #expect(read(runtimeNullSentinelInt) == 0)
+            #expect(read(nonArray) == 0)
+            for handle in [empty, populated, another, nonArray, 0, runtimeNullSentinelInt] {
+                #expect(read(handle) == kk_array_size(handle))
+            }
         }
     }
 
