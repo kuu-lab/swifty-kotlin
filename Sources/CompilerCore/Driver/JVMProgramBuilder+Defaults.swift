@@ -43,6 +43,23 @@ extension JVMProgramBuilder {
     func defaultReference(_ symbol: SymbolID) throws -> JVMFunctionReference {
         let method = methods[symbol] ?? context.jvmImports?.methods[symbol]
         let ref = references[symbol]
+        // Imported ordinary interface defaults must have a real physical
+        // helper. Do not synthesize a modern owner when only the legacy ABI
+        // exists, or when the helper is missing from the supplied classpath.
+        if ref == nil, let imported = context.jvmImports?.method(for: symbol),
+           imported.isInterface, !imported.isStatic, !imported.isSuspend,
+           imported.kotlinSuspendFunction == nil, imported.kotlinComposeABI == nil,
+           context.jvmImports?.isExtension(symbol) != true,
+           let signature = sema.symbols.functionSignature(for: symbol),
+           signature.contextParameterTypes.isEmpty,
+           let site = sema.symbols.symbol(symbol)?.declSite,
+           context.sourceManager.jvmProvenance(of: site.start.file) == .importedClassfile {
+            guard let helper = context.jvmImports?.importedDefaultMethods[symbol] else {
+                throw JVMFrontendError(message: "Missing physical JVM interface default method.")
+            }
+            return JVMFunctionReference(name: helper.name, parameters: helper.parameters, result: helper.result,
+                                        owner: helper.owner, ownerIsInterface: helper.isInterface)
+        }
         let valueParameterCount = sourceParameters[symbol]?.count ?? sema.symbols.functionSignature(for: symbol)?.parameterTypes.count
         guard let valueParameterCount, ref != nil || method != nil else { throw JVMFrontendError(message: "Missing JVM default declaration.") }
         let dispatch = method.flatMap { $0.isStatic ? nil : JVMValueType.reference($0.owner, nullable: false) }

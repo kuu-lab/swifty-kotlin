@@ -23,7 +23,7 @@ struct GenericCallContextConstraintTests {
         let slotType = sema.types.make(.classType(ClassType(
             classSymbol: slot, args: [], nullability: .nonNull
         )))
-        let call = try call(named: "atomic", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "atomic", path: ctx.inputPath(), in: ctx)
         let binding = try #require(sema.bindings.callBinding(for: call))
         #expect(binding.substitutedTypeArguments == [slotType])
     }
@@ -41,7 +41,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
         let binding = try #require(sema.bindings.callBinding(for: call))
         #expect(binding.substitutedTypeArguments == [sema.types.unitType])
@@ -75,7 +75,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
         #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.unitType])
     }
@@ -92,7 +92,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
@@ -124,7 +124,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
     }
 
@@ -153,7 +153,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.anyType)
     }
 
@@ -167,7 +167,7 @@ struct GenericCallContextConstraintTests {
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let call = try call(named: "scc", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "scc", path: ctx.inputPath(), in: ctx)
         #expect(sema.bindings.exprType(for: call) == sema.types.unitType)
     }
 
@@ -193,7 +193,7 @@ struct GenericCallContextConstraintTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let call = try call(named: "suspendCoroutine", path: ctx.inputPath(), in: ctx)
+        let call = try requireUniqueDirectCall(named: "suspendCoroutine", path: ctx.inputPath(), in: ctx)
         guard case let .call(_, _, arguments, _) = ast.arena.expr(call) else {
             Issue.record("Expected a suspendCoroutine call")
             return
@@ -229,17 +229,6 @@ struct GenericCallContextConstraintTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
-        let ast = try #require(ctx.ast)
-        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-            guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(calleeName, _) = ast.arena.expr(callee)
-            else { return false }
-            return ctx.interner.resolve(calleeName) == name
-        }
-        #expect(calls.count == 1)
-        return try #require(calls.first)
-    }
 }
 
 @Suite

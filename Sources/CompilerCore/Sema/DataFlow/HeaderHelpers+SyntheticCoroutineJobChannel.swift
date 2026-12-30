@@ -177,9 +177,20 @@ extension DataFlowSemaPhase {
             )
         }
         let channelFQName = channelsPkg + [interner.intern("Channel")]
-        if !(bundledIndex.containsNominal(fqName: channelFQName)
-             && bundledIndex.contains(owner: channelFQName, name: interner.intern("receive"), arity: 0))
-        {
+        let declaresReceive = bundledIndex.containsNominal(fqName: channelFQName)
+            && bundledIndex.contains(owner: channelFQName, name: interner.intern("receive"), arity: 0)
+        var inheritsImportedReceive = false
+        if !declaresReceive, let jvmImports = context.jvmImports {
+            let owner = channelFQName.map(interner.resolve).joined(separator: "/")
+            inheritsImportedReceive = jvmImports.projectedDirectInterfaceSuspendMemberOwners(
+                owner: owner, name: "receive", arity: 0
+            ).contains { parent in
+                let fqName = parent.split(separator: "/").map { interner.intern(String($0)) }
+                return bundledIndex.containsNominal(fqName: fqName)
+                    && bundledIndex.contains(owner: fqName, name: interner.intern("receive"), arity: 0)
+            }
+        }
+        if !declaresReceive && !inheritsImportedReceive {
             let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
             let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
                 types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
