@@ -196,6 +196,12 @@
       "runtimeFacade": "kotlin/text/HexExtensionsKt"
     },
     {
+      "path": "kotlin/io/encoding/Base64.kt",
+      "virtualPath": "<kswiftk-jvm>/base64.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
       "path": "kotlin/text/CharStringPlus.kt",
       "virtualPath": "<kswiftk-jvm>/m20-char-string-plus-inline.kt",
       "excludeFromStdlibBuild": true,
