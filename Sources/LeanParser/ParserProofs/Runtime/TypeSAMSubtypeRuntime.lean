@@ -11,6 +11,7 @@ opaque readConcreteKey (context index : USize) : UInt64
 @[extern "kswiftk_lean_sam_query"]
 opaque query (context : USize) (kind : UInt8) (first second : UInt64) : IO UInt64
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.EffectiveSAMFFI.compute ParserProofs.Runtime.EffectiveSAMFFI.readConcreteKey ParserProofs.Runtime.EffectiveSAMFFI.query
 @[export kswiftk_lean_sam_compute]
 def compute (context concreteCount candidateCount : USize) : IO UInt64 := do
   let mut covered : Std.HashSet Nat := {}

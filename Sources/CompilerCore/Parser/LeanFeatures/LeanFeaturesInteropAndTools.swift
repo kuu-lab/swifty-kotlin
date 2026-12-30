@@ -23,12 +23,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias SAMQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64, UInt64) -> UInt64
-    private typealias SelectSAM = @convention(c) (
-        UnsafePointer<UInt64>?, Int, Int, UnsafeMutableRawPointer, SAMQuery
-    ) -> UInt64
-
-    private static let selectSAM = featureSymbol("kswiftk_lean_parser_effective_sam", as: SelectSAM.self)
+    private static let selectSAM = EffectiveSAMBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     private struct SAMQueries {
         let candidates: [SymbolID]
@@ -65,7 +60,7 @@ extension LeanParser {
         var queries = SAMQueries(candidates: candidates, requirement: requirement, owner: owner, isSubtype: isSubtype)
         let selected = concreteKeys.withUnsafeBufferPointer { keys in
             withUnsafeMutablePointer(to: &queries) { context in
-                selectSAM(keys.baseAddress, keys.count, candidates.count, context) { context, kind, first, second in
+                selectSAM.call(keys.baseAddress, keys.count, candidates.count, context) { context, kind, first, second in
                     context.assumingMemoryBound(to: SAMQueries.self).pointee.query(kind, first, second)
                 }
             }
