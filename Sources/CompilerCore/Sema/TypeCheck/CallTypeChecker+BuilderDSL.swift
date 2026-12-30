@@ -263,16 +263,15 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        signature.parameterTypes.contains { parameterType in
+        let names = KnownCompilerNames(interner: interner)
+        return signature.parameterTypes.contains { parameterType in
             guard case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(parameterType)),
                   let receiver = functionType.receiver,
-                  let (_, symbol) = resolveClassTypeSymbol(receiver, sema: sema),
-                  let name = symbol.fqName.last,
-                  let classType = resolveClassType(receiver, sema: sema)
+                  let (classType, symbol) = resolveClassTypeSymbol(receiver, sema: sema),
+                  canonicalBuilderDSLKind(for: symbol, knownNames: names) != nil
             else {
                 return false
             }
-            let simpleName = interner.resolve(name)
             let hasTypeParameter = classType.args.contains { argument in
                 let type: TypeID
                 switch argument {
@@ -286,8 +285,22 @@ extension CallTypeChecker {
                 }
                 return false
             }
-            return ["MutableList", "MutableSet", "MutableMap"].contains(simpleName)
-                && hasTypeParameter
+            return hasTypeParameter
+        }
+    }
+
+    /// Only the existing Kotlin collection interfaces own the compatibility
+    /// syntax scan. Custom receiver lambdas use ordinary builder constraints.
+    private func canonicalBuilderDSLKind(
+        for symbol: SemanticSymbol,
+        knownNames: KnownCompilerNames
+    ) -> BuilderDSLKind? {
+        guard symbol.kind == .interface else { return nil }
+        switch symbol.fqName {
+        case knownNames.kotlinCollectionsMutableListFQName: return .buildList
+        case knownNames.kotlinCollectionsMutableSetFQName: return .buildSet
+        case knownNames.kotlinCollectionsMutableMapFQName: return .buildMap
+        default: return nil
         }
     }
 
@@ -465,16 +478,15 @@ extension CallTypeChecker {
         into substitution: inout [TypeVarID: TypeID]
     ) {
         let sema = ctx.sema
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              let simpleName = symbol.fqName.last
+              let kind = canonicalBuilderDSLKind(for: symbol, knownNames: knownNames)
         else {
             return
         }
 
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        switch simpleName {
-        case knownNames.mutableList, knownNames.mutableSet:
-            let kind: BuilderDSLKind = simpleName == knownNames.mutableList ? .buildList : .buildSet
+        switch kind {
+        case .buildList, .buildSet:
             let elementType = builderDSLUnaryElementType(
                 kind: kind,
                 lambdaExprID: lambdaExprID,
@@ -489,7 +501,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol,
                 into: &substitution
             )
-        case knownNames.mutableMap:
+        case .buildMap:
             let (keyType, valueType) = builderDSLMapElementTypes(
                 lambdaExprID: lambdaExprID,
                 ctx: ctx,
@@ -512,8 +524,6 @@ extension CallTypeChecker {
                     into: &substitution
                 )
             }
-        default:
-            break
         }
     }
 
