@@ -12,7 +12,7 @@ private func assertEnumProgramSucceeds(
     let outputPath = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
         .path
-    defer { try? FileManager.default.removeItem(atPath: outputPath) }
+    defer { removeTestExecutable(atPath: outputPath) }
     try withTemporaryFile(contents: source) { inputPath in
         let ctx = try runCodegenPipeline(
             inputPath: inputPath,

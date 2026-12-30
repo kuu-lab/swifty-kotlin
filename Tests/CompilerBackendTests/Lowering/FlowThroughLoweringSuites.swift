@@ -86,7 +86,7 @@ struct LoweringCodegenRegressionTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "KxMiniExecutable",

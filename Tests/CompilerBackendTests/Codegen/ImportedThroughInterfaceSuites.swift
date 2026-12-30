@@ -31,7 +31,7 @@ struct ImportedVirtualStringABIRegressionTests {
             """) { path in
                 let output = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable,
                     outputPath: output, searchPaths: [libraryPath], includeStdlib: true

@@ -38,7 +38,7 @@ struct LinkPhaseIntegrationTests {
             try withTemporaryFile(contents: appSource) { appPath in
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
+                defer { removeTestExecutable(atPath: outputPath) }
                 let ctx = makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "StoredValuesApp",
@@ -85,7 +85,7 @@ struct LinkPhaseIntegrationTests {
             try withTemporaryFile(contents: appSource) { appPath in
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
+                defer { removeTestExecutable(atPath: outputPath) }
                 let ctx = makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "ObjectHandleInitApp",
@@ -110,6 +110,10 @@ struct LinkPhaseIntegrationTests {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libraryDir = baseDir.appendingPathExtension("kklib")
+        defer {
+            try? fm.removeItem(at: baseDir)
+            try? fm.removeItem(at: libraryDir)
+        }
         let objectsDir = libraryDir.appendingPathComponent("objects")
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: objectsDir, withIntermediateDirectories: true)
@@ -281,7 +285,7 @@ struct LinkPhaseIntegrationTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [inputPath],
                 moduleName: "PrelinkedRuntimeLink",
@@ -476,7 +480,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "MemberLocalMain",
@@ -547,7 +551,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: out) }
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtReport", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -590,7 +594,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: out) }
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtChains", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -640,7 +644,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: out) }
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtCircular", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -693,7 +697,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: out) }
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtFormat", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -777,7 +781,7 @@ struct LinkPhaseIntegrationTests {
             try withTemporaryFile(contents: testCase.source) { path in
                 let out = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: out) }
+                defer { removeTestExecutable(atPath: out) }
                 let ctx = makeCompilationContext(
                     inputs: [path],
                     moduleName: testCase.module,
@@ -838,7 +842,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: out) }
+            defer { removeTestExecutable(atPath: out) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "CoroutineMainExitStatus",
@@ -974,6 +978,7 @@ struct LinkPhaseIntegrationTests {
     @Test
     func testLinkPhaseFailsWhenKIRModuleIsMissing() throws {
         let tempObjectURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".o")
+        defer { try? FileManager.default.removeItem(at: tempObjectURL) }
         try Data().write(to: tempObjectURL)
 
         let noKirCtx = makeCompilationContext(inputs: [], moduleName: "NoKir", emit: .executable, includeStdlib: true)
@@ -1155,7 +1160,7 @@ struct LinkPhaseIntegrationTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = CompilerTestSupport.makeCompilationContext(
                 inputs: [path],
                 moduleName: "PartitionedExecutable",
@@ -1200,7 +1205,7 @@ struct LinkPhaseIntegrationTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "OptimizedPartitionedExecutable",
                 inputs: [path],
