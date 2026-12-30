@@ -1855,6 +1855,17 @@ final class JVMClasspathIndex {
 
     private func memberDeclarations(info: JVMClassInfo, members: [JVMForeignMethod], allowsCompanion: Bool = true, projectsKotlinObject: Bool = false) -> String {
         let metadata = kotlinMetadata(info)
+        // The class graph has finished its inherited-member projection
+        // before source rendering. Reuse the owner's exact hierarchy result
+        // on demand instead of traversing it again for each member.
+        var concurrentMapOwner: Bool?
+        func ownerIsConcurrentMap() -> Bool {
+            if let concurrentMapOwner { return concurrentMapOwner }
+            let value = isJavaConcurrentMapClass(info.name)
+            concurrentMapOwner = value
+            return value
+        }
+
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
         let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
@@ -1912,7 +1923,7 @@ final class JVMClasspathIndex {
             // Java synthetic properties require a value-producing getter.
             // Kotlin's own metadata remains authoritative for Kotlin members.
             if isJavaDeclaration && method.result == .unit { return nil }
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 switch method.name {
                 case "keySet": return ("keys", nil)
                 case "values": return ("values", nil)
@@ -2169,7 +2180,7 @@ final class JVMClasspathIndex {
             if !info.isInterface { source += "external " }
             let javaTypeParameterResult: String? = {
                 guard usesKotlinMetadata, method.kotlinSuspendFunction == nil,
-                      isJavaConcurrentMapClass(info.name), method.name == "get",
+                      ownerIsConcurrentMap(), method.name == "get",
                       method.sourceParameters.count == 1,
                       method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;" else { return nil }
                 let value = info.classTypeParameterNames.count > 1 ? info.classTypeParameterNames[1] : "kotlin.Any"
@@ -2218,7 +2229,7 @@ final class JVMClasspathIndex {
                     && shape.setterName.map({ !ancestorHasSetter($0, type: erasedType) }) != false
                     && requiredProps[propertyName]?.isVar != true)
             var propertyType = canUseGenericType ? genericType ?? erasedType : erasedType
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 let typeParameters = info.classTypeParameterNames
                 let key = typeParameters.count > 0 ? typeParameters[0] : "kotlin.Any"
                 let value = typeParameters.count > 1 ? typeParameters[1] : "kotlin.Any"
@@ -2240,7 +2251,7 @@ final class JVMClasspathIndex {
             var modifiers = ""
             if getter.isProtected && !info.isInterface { modifiers += "protected " }
             if !info.isInterface && getter.isFinal { modifiers += "final " }
-            let isConcurrentMapView = isJavaConcurrentMapClass(info.name)
+            let isConcurrentMapView = ownerIsConcurrentMap()
                 && ["keys", "values", "entries", "size"].contains(propertyName)
             if isConcurrentMapView { modifiers += "override " }
             else if overridesParent(getter, in: info) { modifiers += "override " }
