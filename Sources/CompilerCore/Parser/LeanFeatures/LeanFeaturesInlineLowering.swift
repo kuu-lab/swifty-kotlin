@@ -472,18 +472,8 @@ extension LeanParser {
 extension LeanParser {
     typealias InlineSnapshotDependency = (symbol: SymbolID, isBodylessCall: Bool)
 
-    private typealias AppendSnapshotDependency = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Void
-    private typealias ScanSnapshotDependencies = @convention(c) (
-        UnsafeMutableRawPointer, UInt32, UnsafeMutableRawPointer, AppendSnapshotDependency
-    ) -> Void
-    private typealias EmitInlineSnapshot = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias ScheduleInlineSnapshots = @convention(c) (
-        UnsafePointer<UInt32>?, Int, UnsafeMutableRawPointer, ScanSnapshotDependencies, EmitInlineSnapshot
-    ) -> UInt8
-
-    private static let inlineSnapshotScheduleEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_snapshot_schedule", as: ScheduleInlineSnapshots.self
-    )
+    private static let inlineSnapshotScheduleEntry =
+        InlineSnapshotBorrowedArrayQuery(resolve: resolveFeatureSymbol)
 
     private final class InlineSnapshotScheduleState {
         let dependencies: (SymbolID) -> [InlineSnapshotDependency]
@@ -501,7 +491,7 @@ extension LeanParser {
         guard let schedule = inlineSnapshotScheduleEntry else { return nil }
         let state = InlineSnapshotScheduleState(dependencies: dependencies)
         let status = roots.map { UInt32(bitPattern: $0.rawValue) }.withUnsafeBufferPointer { input in
-            schedule(
+            schedule.call(
                 input.baseAddress, input.count, Unmanaged.passUnretained(state).toOpaque(),
                 { opaque, symbol, output, append in
                     let state = Unmanaged<InlineSnapshotScheduleState>.fromOpaque(opaque).takeUnretainedValue()
