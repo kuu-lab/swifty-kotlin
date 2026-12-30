@@ -128,6 +128,26 @@ extension MemberCandidateSelectionTests {
 @Suite
 struct NominalInvokeApplicabilityTests {
 
+    @Test
+    func nominalInvokeQueryPreservesPriorityAndLaziness() {
+        for member in LeanParser.NominalInvokeTierStatus.allCases {
+            for dispatch in LeanParser.NominalInvokeTierStatus.allCases {
+                for scoped in LeanParser.NominalInvokeTierStatus.allCases {
+                    let statuses = [member, dispatch, scoped]
+                    var visited: [UInt8] = []
+                    let selected = LeanParser.selectNominalInvokeTier { tier in
+                        visited.append(tier.rawValue)
+                        return statuses[Int(tier.rawValue)]
+                    }
+                    let applicable = statuses.firstIndex(of: .applicable)
+                    let expected = applicable ?? statuses.firstIndex(of: .inapplicable)
+                    #expect(selected?.rawValue == expected.map(UInt8.init))
+                    #expect(visited == Array(0...UInt8(applicable ?? 2)))
+                }
+            }
+        }
+    }
+
     @Test(arguments: [1, 2, 3])
     func bindsNominalPropertyInvokeUsingLambdaArity(_ arity: Int) throws {
         let call: String

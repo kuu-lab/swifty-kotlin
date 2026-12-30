@@ -444,12 +444,20 @@ extension TypeCheckHelpers {
             }
         }
 
-        func mostSpecificIntersectionReturnCandidates(
+        func mostSpecificReturnCandidates(
             _ candidates: [(symbol: SymbolID, owner: SymbolID, depth: Int)],
-            alignedMethodParameters: [SymbolID]
+            alignedMethodParameters: [SymbolID],
+            nominalAbstractInterfaces: Bool = false
         ) -> [(symbol: SymbolID, owner: SymbolID, depth: Int)] {
-            let intersectionParts: [TypeID]
+            guard candidates.count > 1 else { return candidates }
+            let intersectionParts: [TypeID]?
             switch sema.types.kind(of: receiverType) {
+            case .classType where nominalAbstractInterfaces:
+                guard allowedOwnerSymbols == nil, candidates.allSatisfy({ candidate in
+                    sema.symbols.symbol(candidate.owner)?.kind == .interface
+                        && sema.symbols.symbol(candidate.symbol)?.flags.contains(.abstractType) == true
+                }) else { return candidates }
+                intersectionParts = nil
             case let .intersection(parts):
                 intersectionParts = parts
             case let .typeParam(typeParameter):
@@ -468,23 +476,25 @@ extension TypeCheckHelpers {
             default:
                 return candidates
             }
-            guard candidates.count > 1 else { return candidates }
 
             let returnTypes: [(symbol: SymbolID, type: TypeID)] = candidates.compactMap { candidate in
                 guard let signature = sema.symbols.functionSignature(for: candidate.symbol) else {
                     return nil
                 }
-                let matchingParts = intersectionParts.filter {
-                    allNominalSymbols(of: $0, types: sema.types, symbols: sema.symbols, interner: interner)
-                        .contains(candidate.owner)
+                let specializedReceiver: TypeID
+                if let intersectionParts {
+                    let matchingParts = intersectionParts.filter {
+                        allNominalSymbols(of: $0, types: sema.types, symbols: sema.symbols, interner: interner)
+                            .contains(candidate.owner)
+                    }
+                    guard matchingParts.count == 1 else { return nil }
+                    specializedReceiver = matchingParts[0]
+                } else {
+                    specializedReceiver = receiverType
                 }
-                guard matchingParts.count == 1,
-                      let specializedReturnType = dispatchTypes(
-                          [signature.returnType], owner: candidate.owner, from: matchingParts[0]
-                      ).first
-                else {
-                    return nil
-                }
+                guard let specializedReturnType = dispatchTypes(
+                    [signature.returnType], owner: candidate.owner, from: specializedReceiver
+                ).first else { return nil }
                 let methodParameters = Array(
                     signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount)
                 )
@@ -515,6 +525,14 @@ extension TypeCheckHelpers {
             return filtered.isEmpty ? candidates : filtered
         }
 
+        // An authored compiler-owned primitive member keeps its real
+        // lexical/package owner for source linkage and debug metadata. The
+        // canonical primitive receiver is its authority for member lookup.
+        let primitiveReceiver = sema.types.makeNonNullable(receiverType)
+        let primitiveOwner: SymbolID? = if case .primitive = sema.types.kind(of: primitiveReceiver) {
+            nominalRoots.first
+        } else { nil }
+
         func appendCandidates(
             owner: SymbolID,
             ownerFQName: [InternedString],
@@ -523,7 +541,25 @@ extension TypeCheckHelpers {
             acceptsSymbol: (SemanticSymbol) -> Bool = { _ in true }
         ) {
             let memberFQName = ownerFQName + [calleeName]
-            for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
+            var members = sema.symbols.lookupAll(fqName: memberFQName)
+            var authoredPrimitiveMembers: Set<SymbolID> = []
+            if owner == primitiveOwner {
+                // The package FQName uses the existing exact symbol index,
+                // while the marked declaration's receiver identifies the
+                // actual primitive member. Never elevate unrelated extensions.
+                let sourceFQName = Array(ownerFQName.dropLast()) + [calleeName]
+                for candidate in sema.symbols.lookupAll(fqName: sourceFQName) {
+                    guard let symbol = sema.symbols.symbol(candidate),
+                          symbol.flags.contains(.compilerDefinedMember),
+                          sema.symbols.isSourceBackedSymbol(candidate),
+                          !sema.symbols.isSyntheticStubSymbol(candidate),
+                          sema.symbols.functionSignature(for: candidate)?.receiverType == primitiveReceiver
+                    else { continue }
+                    authoredPrimitiveMembers.insert(candidate)
+                    members.append(candidate)
+                }
+            }
+            for candidate in members {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function, acceptsSymbol(symbol),
                       let signature = sema.symbols.functionSignature(for: candidate),
@@ -545,7 +581,7 @@ extension TypeCheckHelpers {
                 let isUnattachedPackageExtension = includeUnattachedPackageExtensions
                     && sema.symbols.parentSymbol(for: candidate) == nil
                     && sema.symbols.symbol(owner)?.kind == .package
-                guard parentMatchesOwner || isUnattachedPackageExtension else {
+                guard parentMatchesOwner || isUnattachedPackageExtension || authoredPrimitiveMembers.contains(candidate) else {
                     continue
                 }
                 guard seenCandidates.insert(candidate).inserted else {
@@ -701,15 +737,29 @@ extension TypeCheckHelpers {
                         && !sema.types.isNominalSubtypeSymbol(candidate.owner, of: other.owner)
                 }
             }
-            let minDepth = maximal.map(\.depth).min() ?? 0
-            let mostSpecificAtDepth = maximal.filter { $0.depth == minDepth }
+            // Unrelated inherited abstract interface declarations can have
+            // covariant returns even when the narrower declaration is reached
+            // through a longer path. Compare their specialized returns before
+            // applying distance; concrete/default implementations retain their
+            // existing precedence.
+            let covariantMaximal: [(symbol: SymbolID, owner: SymbolID, depth: Int)]
+            if case .classType = receiverKind {
+                covariantMaximal = mostSpecificReturnCandidates(
+                    maximal, alignedMethodParameters: methodParametersByKey[key] ?? [],
+                    nominalAbstractInterfaces: true
+                )
+            } else {
+                covariantMaximal = maximal
+            }
+            let minDepth = covariantMaximal.map(\.depth).min() ?? 0
+            let mostSpecificAtDepth = covariantMaximal.filter { $0.depth == minDepth }
             let classBacked = mostSpecificAtDepth.filter { candidate in
                 guard let ownerSymbol = sema.symbols.symbol(candidate.owner) else {
                     return false
                 }
                 return ownerSymbol.kind == .class || ownerSymbol.kind == .enumClass || ownerSymbol.kind == .object
             }
-            let winners = mostSpecificIntersectionReturnCandidates(
+            let winners = mostSpecificReturnCandidates(
                 classBacked.isEmpty ? mostSpecificAtDepth : classBacked,
                 alignedMethodParameters: methodParametersByKey[key] ?? []
             )

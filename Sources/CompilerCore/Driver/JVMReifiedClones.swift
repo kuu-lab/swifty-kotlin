@@ -117,13 +117,12 @@ extension JVMFunctionBuilder {
         let clone = JVMReifiedClone(name: cloneName, descriptor: descriptor, body: body, patches: patches)
         // The copied code and constant pool come from the library class, so its
         // bytes are part of the identity: two library versions never share a class.
-        var hasher = StableFNV1a64.Hasher()
-        hasher.update(bytes: [method.owner, method.name, method.descriptor, String(describing: patches), String(describing: host.helpers.map(\.instructions))].joined(separator: "\u{1}").utf8)
-        hasher.update(bytes: body.classBytes)
-        hasher.update(bytes: withUnsafeBytes(of: body.codeOffset) { Array($0) })
-        let fingerprint = hasher.hexString()
+        let fingerprint = try JVMReifiedFingerprint.digest(
+            owner: method.owner, name: method.name, descriptor: method.descriptor,
+            body: body, patches: patches, helpers: host.helpers
+        )
         let shortOwner = method.owner.split(separator: "/").last.map(String.init) ?? method.owner
-        host.name = (package.isEmpty ? "" : package + "/") + shortOwner.replacingOccurrences(of: "$", with: "_") + "$Reified$" + fingerprint
+        host.name = (package.isEmpty ? "" : package + "/") + shortOwner.replacingOccurrences(of: "$", with: "_") + "$Reified$" + JVMReifiedFingerprint.namespace + fingerprint
         for index in host.helpers.indices { host.helpers[index].owner = host.name }
         host.clone = clone
         program.reifiedHosts[key] = host
@@ -154,7 +153,7 @@ extension JVMFunctionBuilder {
         default: return false
         }
         guard let token = try? program.classTokenType(type) else { return false }
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
         guard let name = boxed.referenceName else { return false }
         return name != "kotlin/jvm/functions/FunctionN" && !name.hasPrefix("kotlin/jvm/functions/Function")
     }
@@ -256,7 +255,7 @@ extension JVMFunctionBuilder {
         default: throw unsupported("the type argument is not a class type")
         }
         let token = try program.classTokenType(type)
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
         guard let name = boxed.referenceName, name != "kotlin/jvm/functions/FunctionN",
               !name.hasPrefix("kotlin/jvm/functions/Function") else {
             throw unsupported("a function type argument needs Kotlin's arity checks")
@@ -364,7 +363,7 @@ extension JVMFunctionBuilder {
             if !isNullable, let wrapper = primitives[token] {
                 instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classValue.type, access: 0x19), classValue))
             } else {
-                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
                 guard let name = boxed.referenceName else {
                     throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
                 }

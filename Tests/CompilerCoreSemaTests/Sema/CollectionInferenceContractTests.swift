@@ -604,3 +604,109 @@ extension CollectionInferenceContractTests {
     }
 }
 
+
+@Suite
+struct SequenceFactoryNominalCollisionTests {
+    @Test(arguments: [false, true])
+    func factoryOnlyDoesNotOwnNominalOrNominalBinder(imported: Bool) throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        defer { BundledSyntheticStubRegistration.bundledIndex = previousIndex }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = ["kotlin", "sequences"].map(interner.intern)
+        let name = interner.intern("Sequence")
+        let path = pkg + [name]
+        let binderPath = path + [interner.intern("T")]
+        let iteratorPath = path + [interner.intern("iterator")]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.synthetic, .importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: interner.intern("T"), fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let factoryType = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let factorySignature = FunctionSignature(
+            parameterTypes: [factoryType], returnType: factoryType, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let collections = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let iterator = phase.ensureInterfaceSymbol(named: "Iterator", in: collections, symbols: symbols, interner: interner)
+        let nominal = phase.registerSyntheticSequenceStub(
+            packageFQName: pkg, symbols: symbols, types: types, interner: interner
+        )
+        #expect(nominal != factory)
+        #expect(symbols.symbol(nominal)?.kind == .interface)
+        #expect(symbols.lookupAll(fqName: path).count == 2)
+        #expect(symbols.lookupNominal(fqName: path) == nominal)
+        let binder = try #require(types.nominalTypeParameterSymbols(for: nominal).first)
+        #expect(binder != factoryBinder)
+        #expect(types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(types.nominalOwner(ofTypeParameter: factoryBinder) != nominal)
+        #expect(types.nominalTypeParameterSymbols(for: nominal) == [binder])
+        #expect(types.nominalTypeParameterVariances(for: nominal) == [.out])
+        #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+        #expect(symbols.symbol(binder)?.fqName == path + [interner.intern("$iface\(nominal.rawValue)"), interner.intern("T")])
+        #expect(symbols.symbol(factory)?.kind == .function)
+        #expect(symbols.functionSignature(for: factory) == factorySignature)
+        #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+        let binderType = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        for _ in 0 ..< 2 {
+            #expect(phase.registerSyntheticSequenceStub(packageFQName: pkg, symbols: symbols, types: types, interner: interner) == nominal)
+            #expect(types.nominalTypeParameterSymbols(for: nominal) == [binder])
+            let entries = symbols.lookupAll(fqName: iteratorPath)
+            try #require(entries.count == 1)
+            let member = try #require(entries.first)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(symbols.parentSymbol(for: member) == nominal)
+            #expect(signature.typeParameterSymbols == [binder])
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.returnType == types.make(.classType(ClassType(
+                classSymbol: iterator, args: [.out(binderType)], nullability: .nonNull
+            ))))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func ordinaryFactoryAndNominalStayDistinct(authored: Bool) throws {
+        let ctx = try kirContext(from: [
+            """
+            package kotlin.sequences
+            public fun <T> Sequence(value: T): T = value
+            """,
+            """
+            import kotlin.sequences.Sequence
+            fun echo(): Int = Sequence(17)
+            fun iterator(value: Sequence<Int>): Iterator<Int> = value.iterator()
+            """
+        ], bundledStdlibFiles: authored ? ["kotlin/sequences/Sequence.kt"] : [])
+        let sema = try #require(ctx.sema)
+        let path = ["kotlin", "sequences", "Sequence"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: path))
+        #expect(sema.symbols.symbol(nominal)?.kind == .interface)
+        #expect(sema.bundledIndex.containsNominal(fqName: path) == authored)
+        if !authored {
+            #expect(!sema.symbols.isSourceBackedSymbol(nominal))
+        }
+        let factory = try #require(sema.symbols.lookupAll(fqName: path).first {
+            sema.symbols.symbol($0)?.kind == .function
+        })
+        let member = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("iterator")]))
+        #expect(sema.symbols.parentSymbol(for: member) == nominal)
+        #expect(factory != nominal)
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == factory })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == member })
+        let nominalBinder = try #require(sema.types.nominalTypeParameterSymbols(for: nominal).first)
+        let factoryBinder = try #require(sema.symbols.functionSignature(for: factory)?.typeParameterSymbols.first)
+        #expect(nominalBinder != factoryBinder)
+    }
+}

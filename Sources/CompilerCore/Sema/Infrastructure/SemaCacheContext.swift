@@ -84,6 +84,7 @@ final class SemaCacheContext {
         let argIsCallableReference: [Bool]
         let argBindsToLastParameter: [Bool]
         let isOperatorCall: Bool
+        let primitiveDispatchReceiverAnchor: SymbolID?
         let isJvmClasspathStub: Bool
         let suppressesTypeParameterBounds: Bool
         let implicitSignedToUnsignedIntegerConversionEnabled: Bool
@@ -170,6 +171,7 @@ final class SemaCacheContext {
         // to their declaration (e.g. header/imported or synthesized symbols),
         // because inference can read their annotations independently.
         let bindingDependencySymbols = candidates + candidates.compactMap { defaultArgumentOwners[$0] }
+            + [call.primitiveDispatchReceiverAnchor].compactMap { $0 }
             + (signatures + ownerSignatures).compactMap { $0 }.flatMap {
                 $0.typeParameterSymbols + $0.valueParameterSymbols + $0.contextParameterSymbols
             }
@@ -199,6 +201,7 @@ final class SemaCacheContext {
             argIsCallableReference: call.args.map(\.isCallableReference),
             argBindsToLastParameter: call.args.map(\.bindsToLastParameter),
             isOperatorCall: call.isOperatorCall,
+            primitiveDispatchReceiverAnchor: call.primitiveDispatchReceiverAnchor,
             isJvmClasspathStub: isJvmClasspathStub,
             suppressesTypeParameterBounds: suppressesTypeParameterBounds,
             implicitSignedToUnsignedIntegerConversionEnabled: ctx.implicitSignedToUnsignedIntegerConversionEnabled,

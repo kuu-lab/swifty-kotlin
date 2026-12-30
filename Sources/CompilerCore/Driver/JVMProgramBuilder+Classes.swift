@@ -136,7 +136,7 @@ extension JVMProgramBuilder {
             $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName && $0.useSiteTarget != "file"
         }), let raw = annotation.arguments.first {
             let literal = raw.components(separatedBy: "=").last!.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let data = ("[" + literal + "]").data(using: .utf8), let names = try? JSONSerialization.jsonObject(with: data) as? [String], let explicit = names.first, (Self.isIdentifier(explicit) || context.options.stdlibOnly && Self.isIdentifier(explicit.replacingOccurrences(of: "-", with: "_"))) else { throw JVMFrontendError(message: "Invalid JVM method name.") }
+            guard let data = ("[" + literal + "]").data(using: .utf8), let names = try? JSONSerialization.jsonObject(with: data) as? [String], let explicit = names.first, (JVMPortableIdentifier.accepts(explicit) || context.options.stdlibOnly && JVMPortableIdentifier.accepts(explicit.replacingOccurrences(of: "-", with: "_"))) else { throw JVMFrontendError(message: "Invalid JVM method name.") }
             internalName += "$jvmName$" + explicit
         }
         return JVMFunctionReference(name: internalName, parameters: parameters, result: result, isSuspend: function.isSuspend)
@@ -239,7 +239,7 @@ extension JVMProgramBuilder {
             }
         }
         try prepareLocalNominalCaptures()
-        try prepareSerialization()
+        try generatedDeclarations.prepare()
         for plan in classes.values.sorted(by: { $0.name < $1.name }) {
             let numberSubclass = isKotlinNumberSubclass(plan.symbol)
             guard plan.name.split(whereSeparator: { $0 == "/" || $0 == "$" }).allSatisfy({ component in
@@ -434,7 +434,7 @@ extension JVMProgramBuilder {
             let extensionReceiver = try extensionReceiverSemantic.map(self.type)
             let getterParameters = extensionReceiver.map { [$0] } ?? []
             let setterParameters = getterParameters + [type]
-            guard Self.isIdentifier(name), type != .unit else { throw JVMFrontendError(message: "Unsupported JVM property name/type.") }
+            guard JVMPortableIdentifier.accepts(name), type != .unit else { throw JVMFrontendError(message: "Unsupported JVM property name/type.") }
             let isAbstract = p.modifiers.contains(.abstract) || (plan.isInterface && (p.getter?.body ?? .unit) == .unit)
             let capital = String(name.prefix(1)).uppercased() + name.dropFirst()
             let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
@@ -598,6 +598,7 @@ extension JVMProgramBuilder {
             let modality: UInt16 = abstract ? 0x0400 : (plan.modifiers.contains(.open) || hasEnumSubclasses || plan.escapesInline ? 0 : 16)
             let access: UInt16 = plan.isInterface ? ((plan.isAnnotation ? 0x2600 : 0x0600) | visibility) : (0x0020 | visibility | modality)
             var result = JVMClass(name: plan.name, superclass: plan.superclass, interfaces: plan.isAnnotation ? ["java/lang/annotation/Annotation"] : plan.interfaces, access: access | (plan.isEnum || plan.enumParent != nil ? 0x4000 : 0), functions: functions, properties: plan.properties.map { $0.2 } + plan.delegatedProperties.map { $0.0 }, modifiers: plan.modifiers)
+            result.escapesInline = plan.escapesInline
             try decorateNominal(plan, result: &result)
             result.isAnnotation = plan.isAnnotation; result.isValue = plan.isValue
             result.annotations = try annotations(for: plan.symbol, target: nil)
@@ -625,7 +626,7 @@ extension JVMProgramBuilder {
             let parents = ([plan.superclass] + plan.interfaces).map { parentSignatures[$0] ?? "L" + $0 + ";" }
             result.genericSignature = (result.typeParameters.isEmpty ? "" : "<" + result.typeParameters.map(\.signature).joined() + ">") + parents.joined()
             results.append(result)
-            if let serializer = try serializerClass(for: plan) { results.append(serializer) }
+            results += try generatedDeclarations.additionalClasses(for: plan)
             if let defaultImpls { results.append(defaultImpls) }
         }
         return results

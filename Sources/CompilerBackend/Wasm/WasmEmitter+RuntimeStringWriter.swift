@@ -218,6 +218,51 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    /// The existing Wasm StringWriter box is always open, even after close.
+    /// Validate the caller's CharArray range before the unchecked UTF-16
+    /// conversion and reuse the ordinary box write operation.
+    static func emitStringWriterRangeWriteBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitStringWriterGuard(&code, ctx: ctx)
+        emitIsNullish(&code, local: 1)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "expected CharArray buffer")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+        // Signed bounds without offset + length overflow.
+        code.localGet(2)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(3)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
+        code.end()
+        code.localGet(2)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.metaOffset)
+        code.localGet(3)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf()
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
+        code.end()
+        code.localGet(3)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(1)
+        code.localGet(2)
+        code.localGet(2)
+        code.localGet(3)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "__kk_chararray_range_to_string", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_buffered_writer_write", 2)
+    }
+
     static func emitStringWriterToStringBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         emitStringWriterGuard(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: stringWriterBufferOffset)

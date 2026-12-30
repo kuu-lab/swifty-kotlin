@@ -317,6 +317,7 @@ public extension RuntimeABISpec {
         abiReflectionFunctions.nt("__kk_function_set_description", "value descriptionRaw identity", ret: .void),
         abiReflectionFunctions.nt("kk_callable_ref_tag_kfunction", "callable name returnType arity flags"),
         abiReflectionFunctions.nt("__kk_callable_ref_set_identity", "callable targetRaw capturesRaw", ret: .void),
+        abiReflectionFunctions.nt("__kk_function_value_set_forwarded_identity", "wrapper original", ret: .void),
         abiReflectionFunctions.nt("__kk_function_value_set_callable_ref_identity", "callable targetRaw capturesRaw arity kind flags", ret: .void),
         abiReflectionFunctions.nt("__kk_reflection_member_set_identity", "member targetRaw returnTypeRaw arity kind flags", ret: .void),
         abiReflectionFunctions.nt("__kk_callable_adapter_set_identity", "callable samInterfaceTypeID targetRaw capturesRaw arity flags returnTypeRaw", ret: .void),

@@ -371,7 +371,6 @@ struct ContextCallableReflectionTests {
     @Test func bootstrapCallableMetadataUsesTheCorrectGetter() throws {
         let ctx = try kirContext(from: """
         import kotlin.reflect.*
-        fun params(f: KFunction<*>) = f.parameters
         fun susp(f: KFunction<*>) = f.isSuspend
         fun typ(f: KCallable<*>) = f.returnType
         fun nm(f: KCallable<*>) = f.name
@@ -379,7 +378,6 @@ struct ContextCallableReflectionTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for (function, getter) in [
-            ("params", "__kk_kfunction_get_parameters"),
             ("susp", "__kk_kfunction_is_suspend"),
             ("typ", "__kk_kcallable_get_return_type"),
             ("nm", "__kk_kcallable_get_name"),

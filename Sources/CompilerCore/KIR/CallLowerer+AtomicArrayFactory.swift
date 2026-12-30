@@ -197,7 +197,7 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            lambdaResultExpr = emitArrayInitializerCall(
+            lambdaResultExpr = emitIndexedFunctionValueCall(
                 actionExpr, index: indexExpr, indexType: intType, resultType: valueType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )

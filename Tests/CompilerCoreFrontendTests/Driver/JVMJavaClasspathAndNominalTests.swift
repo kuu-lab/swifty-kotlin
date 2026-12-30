@@ -53,11 +53,31 @@ struct JVMJDKImportSelectionTests {
         let marker = try #require(imports.classes["java/util/RandomAccess"])
         #expect(marker.isInterface)
         let markerFiles = imports.declarationFiles.filter {
-            imports.sourceClasses[$0]?.name == "java/util/RandomAccess"
+            imports.sourceClassName(file: $0) == "java/util/RandomAccess"
         }
         #expect(markerFiles.count == 1)
+        // java.lang.Class's authored reflection declaration references this
+        // real JDK type even though the user source never names ClassLoader.
+        let loader = try #require(imports.classes["java/lang/ClassLoader"])
+        let loaderFiles = imports.declarationFiles.filter {
+            imports.sourceClassName(file: $0) == "java/lang/ClassLoader"
+        }
+        #expect(loaderFiles.count == 1)
+        #expect(loaderFiles.isDisjoint(with: result.context.jvmJDKPlatformDeclarationFiles))
+        #expect(loader.methods.contains {
+            $0.isStatic && $0.name == "getSystemClassLoader"
+                && $0.descriptor == "()Ljava/lang/ClassLoader;"
+        })
+        #expect(loader.methods.contains {
+            !$0.isStatic && $0.name == "getResource"
+                && $0.descriptor == "(Ljava/lang/String;)Ljava/net/URL;"
+        })
         #expect(imports.classpathStubFiles == imports.declarationFiles)
         #expect(imports.classpathStubFiles.isDisjoint(with: result.context.jvmJDKPlatformDeclarationFiles))
+        let semaImports = try #require(result.context.jvmSemaImports)
+        #expect(semaImports === imports)
+        #expect(semaImports.classpathStubFiles == imports.declarationFiles)
+        #expect(result.context.sema?.jvmClasspathStubFiles == semaImports.importedSourceFileIDs)
         #expect(result.context.jvmProgram != nil)
     }
 

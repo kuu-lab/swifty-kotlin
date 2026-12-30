@@ -128,16 +128,10 @@ extension CallLowerer {
                 driver.ctx.clearLocalValue(for: lambdaParamSymbol)
             }
         } else if let actionExpr = evaluatedAction {
-            if let callableInfo = driver.ctx.callableValueInfo(for: actionExpr) {
-                let actionResult = arena.appendTemporary(type: unitType)
-                instructions.append(.call(
-                    symbol: callableInfo.symbol,
-                    callee: callableInfo.callee,
-                    arguments: callableInfo.captureArguments + [indexExpr],
-                    result: actionResult,
-                    canThrow: false
-                ))
-            }
+            _ = emitIndexedFunctionValueCall(
+                actionExpr, index: indexExpr, indexType: intType, resultType: unitType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         instructions.append(.label(continueLabel))

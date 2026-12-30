@@ -187,7 +187,8 @@ extension OverloadResolver {
             dispatchReceiverTypes: call.dispatchReceiverTypes,
             elvisLhsExpectedTypeHint: call.elvisLhsExpectedTypeHint,
             elvisRhsCallResultTypeHint: call.elvisRhsCallResultTypeHint,
-            isOperatorCall: call.isOperatorCall
+            isOperatorCall: call.isOperatorCall,
+            primitiveDispatchReceiverAnchor: call.primitiveDispatchReceiverAnchor
         )
     }
 

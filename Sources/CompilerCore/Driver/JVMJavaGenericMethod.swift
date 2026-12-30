@@ -267,7 +267,7 @@ extension JVMClasspathIndex {
             remaining.removeFirst()
             while remaining.first != ">", let colon = remaining.firstIndex(of: ":") {
                 let name = String(remaining[..<colon])
-                guard JVMProgramBuilder.isIdentifier(name), !methodTypeParameters.contains(name),
+                guard JVMPortableIdentifier.accepts(name), !methodTypeParameters.contains(name),
                       methodTypeParameters.count < 16 else { return nil }
                 methodTypeParameters.append(name)
                 remaining = remaining[remaining.index(after: colon)...]

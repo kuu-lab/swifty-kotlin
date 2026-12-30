@@ -45,12 +45,11 @@ extension CollectionLiteralConstructionLoweringPass {
             case .mapSize: lookup.kkMapSizeName
             case .setSize: lookup.kkSetSizeName
             case .arraySize: lookup.kkArraySizeName
-            case .rangeCount: lookup.kkRangeCountName
             case .listIsEmpty: lookup.kkListIsEmptyName
             case .setIsEmpty: lookup.kkSetIsEmptyName
             case .mapIsEmpty: lookup.kkMapIsEmptyName
             case .rangeIsEmpty: lookup.kkRangeIsEmptyName
-            case .sourceFallback: nil
+            case .rangeCount, .sourceFallback: nil
             }
             guard let replacementCallee else { return false }
             loweredBody.append(.call(
