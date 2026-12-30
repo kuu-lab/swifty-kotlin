@@ -3005,7 +3005,49 @@ final class JVMClasspathIndex {
             guard method.kotlinSuspendFunction != nil, method.isStatic,
                   method.kotlinComposeABI == nil, info.isKotlinFileFacade == true else { return nil }
         }
-        return LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
+        if let direct = LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods) {
+            return direct
+        }
+        guard info.name == method.owner, info.isInterface,
+              let function = ordinaryInterfaceDefaultFunction(for: method)
+        else { return nil }
+
+        func select(in candidates: [JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool) {
+            guard let selected = LeanJVMClasspathDefault.select(for: method, function: function, candidates: candidates) else {
+                return (nil, false)
+            }
+            let count = candidates.filter {
+                $0.isStatic && $0.name == selected.name && $0.descriptor == selected.descriptor
+            }.count
+            return count == 1 ? (selected, false) : (nil, true)
+        }
+
+        // The declaration's own physical helper always takes precedence,
+        // including compatibility-mode interfaces with both carriers.
+        let direct = select(in: info.defaultArgumentMethods)
+        if let selected = direct.method { return selected }
+        guard !direct.ambiguous else { return nil }
+
+        // Old Kotlin interface defaults live in an actual synthetic nested
+        // class. Its name is the ABI convention, not sufficient authority:
+        // require both classfiles' InnerClasses ownership and metadata kind.
+        let helperName = method.owner + "$DefaultImpls"
+        guard let entry = innerClassMetadata[helperName], entry.outerName == method.owner,
+              entry.innerName == "DefaultImpls", entry.access & 0x0019 == 0x0019
+        else { return nil }
+        func recordsHelper(_ info: JVMClassInfo) -> Bool {
+            let entries = info.innerClasses.filter { $0.name == helperName }
+            guard entries.count == 1, let record = entries.first else { return false }
+            return record.outerName == entry.outerName && record.innerName == entry.innerName && record.access == entry.access
+        }
+        guard let rawOwner = hierarchyClasses[method.owner], rawOwner.isInterface,
+              let helper = hierarchyClasses[helperName], !helper.isInterface,
+              helper.flags & 0x0011 == 0x0011, !helper.hasEnclosingMethod,
+              recordsHelper(rawOwner), recordsHelper(helper),
+              let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
+              case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
+        else { return nil }
+        return select(in: helper.defaultArgumentMethods).method
     }
 
     /// Generic signatures name the declaring class's own type variables
