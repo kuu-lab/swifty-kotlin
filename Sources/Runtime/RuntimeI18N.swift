@@ -55,24 +55,14 @@ func runtimeLocaleBox(from raw: Int) -> RuntimeLocaleBox? {
     return tryCast(ptr, to: RuntimeLocaleBox.self)
 }
 
-private func i18nStringFromFlat(
-    data: UnsafePointer<UInt8>?,
-    length: Int,
-    byteCount: Int,
-    hash: Int
-) -> String {
-    runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-}
-
 func normalizeLocaleIdentifier(_ identifier: String) -> String {
     identifier.replacingOccurrences(of: "_", with: "-")
 }
 
-private func localeIdentifier(language: String, country: String, variant: String) -> String {
+private func localeIdentifier(language: String, country: String) -> String {
     var parts: [String] = []
     if !language.isEmpty { parts.append(language.lowercased()) }
     if !country.isEmpty { parts.append(country) }
-    if !variant.isEmpty { parts.append(variant) }
     return parts.joined(separator: "-")
 }
 
@@ -93,7 +83,7 @@ private func makeRuntimeLocaleBox(language: String, country: String) -> RuntimeL
     let normalizedCountry = String(String.UnicodeScalarView(country.unicodeScalars.map { scalar in
         (0x61 ... 0x7A).contains(scalar.value) ? UnicodeScalar(scalar.value - 0x20)! : scalar
     }))
-    let identifier = localeIdentifier(language: language, country: normalizedCountry, variant: "")
+    let identifier = localeIdentifier(language: language, country: normalizedCountry)
     return RuntimeLocaleBox(
         identifier: identifier,
         language: language.lowercased(),
@@ -238,9 +228,7 @@ public func __kk_locale_toString_flat(
     _ outByteCount: UnsafeMutablePointer<Int>?,
     _ outHash: UnsafeMutablePointer<Int>?
 ) -> UnsafeMutablePointer<UInt8>? {
-    guard let box = runtimeLocaleBox(from: localeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_locale_toString_flat received invalid Locale handle")
-    }
+    let box = requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_toString_flat")
     return runtimeRegisterFlatString(
         runtimeLocaleToString(box),
         outLength: outLength,
@@ -256,7 +244,7 @@ public func __kk_locale_new_flat(
     _ identifierByteCount: Int,
     _ identifierHash: Int
 ) -> Int {
-    let identifier = i18nStringFromFlat(
+    let identifier = runtimeStringFromFlatFields(
         data: identifierData,
         length: identifierLength,
         byteCount: identifierByteCount,
@@ -278,13 +266,13 @@ public func __kk_locale_new_language_country_flat(
     _ countryByteCount: Int,
     _ countryHash: Int
 ) -> Int {
-    let language = i18nStringFromFlat(
+    let language = runtimeStringFromFlatFields(
         data: languageData,
         length: languageLength,
         byteCount: languageByteCount,
         hash: languageHash
     )
-    let country = i18nStringFromFlat(
+    let country = runtimeStringFromFlatFields(
         data: countryData,
         length: countryLength,
         byteCount: countryByteCount,
@@ -300,10 +288,6 @@ private func requiredRuntimeLocale(_ raw: Int, symbol: String) -> RuntimeLocaleB
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(symbol) received invalid Locale handle")
     }
     return box
-}
-
-private func runtimeLocaleStringRaw(_ value: String) -> Int {
-    runtimeMakeStringRaw(value)
 }
 
 private func runtimeLocaleDisplayLanguage(_ box: RuntimeLocaleBox, in displayLocale: RuntimeLocaleBox) -> String {
@@ -358,38 +342,38 @@ public func __kk_locale_for_language_tag(_ tagRaw: Int) -> Int {
 
 @_cdecl("__kk_locale_get_language")
 public func __kk_locale_get_language(_ localeRaw: Int) -> Int {
-    runtimeLocaleStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_language").language)
+    runtimeMakeStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_language").language)
 }
 
 @_cdecl("__kk_locale_get_country")
 public func __kk_locale_get_country(_ localeRaw: Int) -> Int {
-    runtimeLocaleStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_country").country)
+    runtimeMakeStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_country").country)
 }
 
 @_cdecl("__kk_locale_get_variant")
 public func __kk_locale_get_variant(_ localeRaw: Int) -> Int {
-    runtimeLocaleStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_variant").variant)
+    runtimeMakeStringRaw(requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_variant").variant)
 }
 
 @_cdecl("__kk_locale_get_display_name")
 public func __kk_locale_get_display_name(_ localeRaw: Int, _ displayLocaleRaw: Int) -> Int {
     let locale = requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_display_name")
     let displayLocale = requiredRuntimeLocale(displayLocaleRaw, symbol: "__kk_locale_get_display_name")
-    return runtimeLocaleStringRaw(runtimeLocaleDisplayName(locale, in: displayLocale))
+    return runtimeMakeStringRaw(runtimeLocaleDisplayName(locale, in: displayLocale))
 }
 
 @_cdecl("__kk_locale_get_display_language")
 public func __kk_locale_get_display_language(_ localeRaw: Int, _ displayLocaleRaw: Int) -> Int {
     let locale = requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_display_language")
     let displayLocale = requiredRuntimeLocale(displayLocaleRaw, symbol: "__kk_locale_get_display_language")
-    return runtimeLocaleStringRaw(runtimeLocaleDisplayLanguage(locale, in: displayLocale))
+    return runtimeMakeStringRaw(runtimeLocaleDisplayLanguage(locale, in: displayLocale))
 }
 
 @_cdecl("__kk_locale_get_display_country")
 public func __kk_locale_get_display_country(_ localeRaw: Int, _ displayLocaleRaw: Int) -> Int {
     let locale = requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_get_display_country")
     let displayLocale = requiredRuntimeLocale(displayLocaleRaw, symbol: "__kk_locale_get_display_country")
-    return runtimeLocaleStringRaw(runtimeLocaleDisplayCountry(locale, in: displayLocale))
+    return runtimeMakeStringRaw(runtimeLocaleDisplayCountry(locale, in: displayLocale))
 }
 
 @_cdecl("__kk_locale_to_language_tag")
@@ -403,7 +387,7 @@ public func __kk_locale_to_language_tag(_ localeRaw: Int) -> Int {
         let region = locale.country.utf8
         let validRegion = (region.count == 2 && region.allSatisfy { (0x41 ... 0x5A).contains($0) })
             || (region.count == 3 && region.allSatisfy { (0x30 ... 0x39).contains($0) })
-        return runtimeLocaleStringRaw(validRegion ? "und-" + locale.country : "und")
+        return runtimeMakeStringRaw(validRegion ? "und-" + locale.country : "und")
     }
-    return runtimeLocaleStringRaw(locale.identifier.replacingOccurrences(of: "_", with: "-"))
+    return runtimeMakeStringRaw(normalizeLocaleIdentifier(locale.identifier))
 }
