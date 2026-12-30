@@ -410,6 +410,32 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            // Left reduction may widen its accumulator, but the operation
+            // must accept both the initial element and its own result there.
+            // Use the ordinary callable witness for each required input;
+            // do not synthesize a generic result for the retained bridge.
+            if expectation.argumentIndex == 0,
+               case let .functionType(expectedReduction) = sema.types.kind(of: expectation.expectedType),
+               expectedReduction.params.count >= 2,
+               expectedReduction.params.suffix(2).allSatisfy({ $0 == expectedReduction.returnType }),
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType
+            {
+                let inputShape = sema.types.make(.functionType(FunctionType(
+                    params: expectedReduction.params, returnType: sema.types.nullableAnyType
+                )))
+                guard let witness = sema.types.functionTypeWitness(
+                    from: inferredTransformType, compatibleWith: inputShape
+                ), case let .functionType(operation) = sema.types.kind(of: witness)
+                else { return nil }
+                var repeatedInputs = expectedReduction.params
+                repeatedInputs[repeatedInputs.count - 2] = operation.returnType
+                let repeatedShape = sema.types.make(.functionType(FunctionType(
+                    params: repeatedInputs, returnType: sema.types.nullableAnyType
+                )))
+                guard sema.types.functionTypeWitness(from: witness, compatibleWith: repeatedShape) != nil
+                else { return nil }
+            }
             // A retained fold callback still needs a real non-null callable
             // with the runtime's input count. Leave accumulator inference to
             // declared overloads; this only rejects invalid bootstrap shapes.
