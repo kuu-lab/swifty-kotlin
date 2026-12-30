@@ -3104,7 +3104,14 @@ extension OverloadResolver {
         }
         switch decision {
         case .noCandidates:
-            if let diagnostic = evaluation.failures.first {
+            if let first = evaluation.failures.first {
+                // A mapped candidate with a mismatched supplied argument
+                // gives a more relevant error than another overload missing a
+                // required parameter. Keep the existing failure order and
+                // operator filtering for every other case.
+                let diagnostic = first.code == "KSWIFTK-SEMA-0480"
+                    ? evaluation.failures.first(where: { $0.code == "KSWIFTK-SEMA-0473" }) ?? first
+                    : first
                 return ResolvedCall(
                     chosenCallee: nil,
                     substitutedTypeArguments: [:],
