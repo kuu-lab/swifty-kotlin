@@ -61,6 +61,7 @@
     "kotlin/collections/Maps.kt",
     "kotlin/collections/ArrayFlatMapTo.kt",
     "kotlin/ExperimentalStdlibApi.kt",
+    "kotlin/ExperimentalContextParameters.kt",
     "kotlin/collections/ArrayNumericAggregates.kt",
     "kotlin/OptIn.kt",
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
@@ -3015,6 +3016,12 @@
     {
       "path": "kotlin/ExperimentalStdlibApi.kt",
       "virtualPath": "<kswiftk-jvm>/experimental-stdlib-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/ExperimentalContextParameters.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-context-parameters.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
     },
