@@ -12,6 +12,20 @@ extension JVMProgramBuilder {
         default: break
         }
     }
+    /// FunctionN erases a value to Object, not its value-class carrier.
+    /// Recover the nominal box only when the semantic type and its imported
+    /// box/unbox pair prove that this physical carrier is the underlying value.
+    fileprivate func erasedFunctionBoundaryBox(_ semantic: TypeID, carrier: JVMValueType) -> JVMValueType? {
+        guard !context.options.stdlibOnly, carrier.referenceName == "java/lang/Object",
+              case let .classType(nominal) = sema.types.kind(of: specialized(semantic)),
+              nominal.nullability == .nonNull,
+              let name = try? className(nominal.classSymbol) else { return nil }
+        let boxed: JVMValueType = .reference(name, nullable: false)
+        guard boxed.descriptor != carrier.descriptor,
+              context.jvmImports?.importedValueCarrier(for: boxed)?.descriptor == carrier.descriptor else { return nil }
+        return boxed
+    }
+
     func addingSyntheticMethods(_ type: JVMClass) -> JVMClass {
         var result = type; result.functions += syntheticFunctions[type.name] ?? []; return result
     }
@@ -60,12 +74,28 @@ extension JVMFunctionBuilder {
         guard arguments.count == parameters.count, parameters.count <= 22 else { throw fail("JVM function-value argument count mismatch.") }
         program.functionArities.insert(parameters.count + (signature.isSuspend ? 1 : 0))
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
+        let composable = id.flatMap { program.sema.bindings.callableValueCallBinding(for: $0) }.map { callable in
+            if case let .localValue(symbol) = callable.target {
+                return program.sema.composableFunctionParameters.contains(symbol)
+            }
+            return false
+        } ?? false
         var args: [JVMValue] = []
-        for arg in arguments { args.append(try convert(arg, to: object)) }
+        for (arg, semantic) in zip(arguments, parameters) {
+            if !signature.isSuspend, !composable,
+               let boxed = program.erasedFunctionBoundaryBox(semantic, carrier: arg.type) {
+                let nominal = try convert(arg, to: boxed)
+                // Erase the reference, not the carrier. Ordinary convert
+                // deliberately unboxes a value class going to its carrier.
+                let erased = try value(object)
+                instructions.append(.copy(nominal, erased))
+                args.append(erased)
+            } else {
+                args.append(try convert(arg, to: object))
+            }
+        }
         let result = try resultType ?? program.type(signature.returnType)
-        if let id, let callable = program.sema.bindings.callableValueCallBinding(for: id),
-           case let .localValue(symbol) = callable.target,
-           program.sema.composableFunctionParameters.contains(symbol) {
+        if composable {
             guard let composer = activeComposer else { throw fail("JVM Compose callback requires an active Composer.", id) }
             let changed = try constant(.int(0), .int)
             args.append(try convert(composer, to: object))
@@ -84,7 +114,16 @@ extension JVMFunctionBuilder {
             instructions.append(.foreignCall(method, receiver: function, arguments: args, result: returned))
             return returned
         }
-        return try jdkCall("kotlin/jvm/functions/Function" + String(parameters.count), "invoke", Array(repeating: object, count: args.count), object, receiver: function, arguments: args, interface: true, resolved: result == .unit ? object : result).flatMap { result == .unit ? nil : $0 }
+        let boxedResult = program.erasedFunctionBoundaryBox(signature.returnType, carrier: result)
+        let returned = try jdkCall("kotlin/jvm/functions/Function" + String(parameters.count), "invoke", Array(repeating: object, count: parameters.count), object, receiver: function, arguments: args, interface: true, resolved: result == .unit || boxedResult != nil ? object : result)
+        if let boxedResult, let returned {
+            // FunctionN already returned a nominal box. A regular conversion
+            // from the Object carrier would box it again; cast, then unbox.
+            let boxed = try value(boxedResult)
+            instructions.append(.copy(returned, boxed))
+            return try convert(boxed, to: result)
+        }
+        return result == .unit ? nil : returned
     }
     private func selectedInheritedInvokeType(_ receiver: ExprID, argumentCount: Int, id: ExprID) -> FunctionType? {
         let sema = program.sema
@@ -230,7 +269,8 @@ extension JVMFunctionBuilder {
             captures.append(("type\(i)Nullable", token.nullable))
             captures.append(("type\(i)MutableKind", token.mutableKind))
         }
-        let logicalInputs = try (function.contextReceivers + [function.receiver].compactMap { $0 } + function.params).map(program.type)
+        let semanticInputs = function.contextReceivers + [function.receiver].compactMap { $0 } + function.params
+        let logicalInputs = try semanticInputs.map(program.type)
         let inputTypes = logicalInputs + (composable ? JVMCompose.suffix : [])
         let resultType = try program.type(function.returnType)
         let unitType = JVMValueType.reference("kotlin/Unit", nullable: false)
@@ -296,8 +336,18 @@ extension JVMFunctionBuilder {
         let continuationType = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
         let objectType = JVMValueType.reference("java/lang/Object", nullable: true)
         let invokedInputs = inputTypes + (function.isSuspend ? [continuationType] : [])
-        let instantiatedInputs = invokedInputs.map { $0 == .unit ? unitType : $0.boxedCarrier }
-        let instantiatedResult = function.isSuspend ? objectType : (resultType == .unit ? unitType : resultType.boxedCarrier)
+        var instantiatedInputs = invokedInputs.map { $0 == .unit ? unitType : $0.boxedCarrier }
+        var instantiatedResult = function.isSuspend ? objectType : (resultType == .unit ? unitType : resultType.boxedCarrier)
+        if !function.isSuspend, !composable {
+            for (index, semantic) in semanticInputs.enumerated() {
+                if let boxed = program.erasedFunctionBoundaryBox(semantic, carrier: logicalInputs[index]) {
+                    instantiatedInputs[index] = boxed
+                }
+            }
+            if let boxed = program.erasedFunctionBoundaryBox(function.returnType, carrier: resultType) {
+                instantiatedResult = boxed
+            }
+        }
         let arity = invokedInputs.count
         if composable { program.functionArities.insert(arity) }
         let adapterReference = JVMFunctionReference(

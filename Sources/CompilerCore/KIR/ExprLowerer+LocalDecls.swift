@@ -751,19 +751,18 @@ extension ExprLowerer {
             let componentIndex = index + 1
             let componentName = interner.intern("component\(componentIndex)")
 
-            let memberCandidates = TypeCheckHelpers().collectMemberFunctionCandidates(
-                named: componentName,
-                receiverType: nonNullRhsType,
-                sema: sema,
-                interner: interner
-            )
             // Sema's chosen callee wins: `componentN` is an overloaded name across
             // Pair/Triple, user extensions and bundled stdlib extensions, so the
             // symbol has to travel to codegen instead of being re-resolved by name.
             let chosenCallee = sema.bindings.destructuringComponentCallee(
                 for: exprID,
                 index: index
-            ) ?? memberCandidates.first
+            ) ?? TypeCheckHelpers().collectMemberFunctionCandidates(
+                named: componentName,
+                receiverType: nonNullRhsType,
+                sema: sema,
+                interner: interner
+            ).first
             let calleeName: InternedString = if let chosenCallee,
                                                 let linkName = sema.symbols.externalLinkName(for: chosenCallee),
                                                 !linkName.isEmpty

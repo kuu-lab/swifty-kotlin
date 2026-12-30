@@ -226,7 +226,8 @@ struct CollectionFallbackElementTypeTests {
         #expect(admits("contains", map: false, list: true))
         #expect(admits("forEach", map: false, list: true))
         #expect(admits("requireNoNulls", map: false, list: true))
-        #expect(admits("get", map: false, list: true))
+        // List.get has an actual typed nominal declaration even in bare mode.
+        #expect(!admits("get", map: false, list: true))
         #expect(!admits("get", map: true))
         #expect(admits("sortBy", map: false, list: true, mutable: true))
         #expect(!admits("sortBy", map: false, list: true))

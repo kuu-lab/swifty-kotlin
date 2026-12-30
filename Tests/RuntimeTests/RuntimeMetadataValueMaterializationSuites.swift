@@ -97,6 +97,45 @@ struct RuntimeTypedAnnotationFactoryTests {
         return (token, __kk_kclass_create(token, 0))
     }
 
+    @Test func javaFieldLegacyRegistrationSharesFactoryRecordAndMaterialization() throws {
+        let (token, _) = klass("sample.FieldAnnotations")
+        let classRaw = runtimeJavaClassHandle(typeToken: token, nameHint: runtimeMakeStringRaw("sample.FieldAnnotations"))
+        let fieldName = runtimeMakeStringRaw("entry")
+        let named = runtimeMakeStringRaw("sample.Named")
+        let empty = runtimeMakeStringRaw("sample.Empty")
+        let encoded = runtimeMakeStringRaw("first|second")
+        #expect(__kk_java_class_register_declared_field(token, fieldName) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, named, encoded, 1) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, empty, encoded, 0) == 0)
+        let initial = try #require(runtimeJavaFieldRegistry.field(for: token, name: "entry"))
+        #expect(initial.annotations.map(\.arguments) == [["first", "second"], []])
+        #expect(initial.annotations.map(\.factory) == [0, 0])
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+        #expect(__kk_java_field_register_annotation_factory(token, fieldName, named, encoded, 1, factory) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, named, encoded, 1) == 0)
+        let field = __kk_java_class_get_declared_field(classRaw, fieldName)
+        let metadata = try #require(runtimeReflectionObject(from: field, as: RuntimeJavaFieldBox.self))
+        #expect(metadata.metadata.annotations.map(\.annotationFQName) == ["sample.Empty", "sample.Named"])
+        #expect(metadata.metadata.annotations.map(\.arguments) == [[], ["first", "second"]])
+        #expect(metadata.metadata.annotations.map(\.factory) == [0, factory])
+        var thrown = -1
+        let array = try #require(runtimeArrayBox(from: __kk_java_field_get_annotations_typed(field, &thrown)))
+        #expect(thrown == 0 && array.elements.count == 2)
+        #expect(runtimeReflectionObject(from: array.elements[0], as: RuntimeAnnotationBox.self) != nil)
+        #expect(runtimeObjectTypeID(rawValue: array.elements[1]) == 73101)
+        // Missing names stay rejected and nonzero factory failures still pass
+        // through the unchanged typed annotation retrieval.
+        #expect(__kk_java_field_register_single_annotation(token, 0, named, encoded, 1) == 0)
+        #expect(runtimeJavaFieldRegistry.field(for: token, name: "") == nil)
+        let bad: KKThunkEntryPoint = throwingAnnotationFactory
+        _ = __kk_java_field_register_annotation_factory(token, fieldName, runtimeMakeStringRaw("sample.Throwing"), 0, 0,
+                                                         unsafeBitCast(bad, to: Int.self))
+        let refreshed = __kk_java_class_get_declared_field(classRaw, fieldName)
+        #expect(__kk_java_field_get_annotations_typed(refreshed, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "annotation factory")
+    }
+
     @Test func materializesActualObjectsAndPreservesRecordsAcrossRegistration() throws {
         let (token, value) = klass("sample.TaggedFactory")
         let bridge: KKThunkEntryPoint = reflectedAnnotationFactory

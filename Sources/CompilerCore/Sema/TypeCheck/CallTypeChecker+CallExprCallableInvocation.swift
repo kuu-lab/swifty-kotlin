@@ -211,6 +211,12 @@ extension CallTypeChecker {
                 callableCalleeType = property.type
                 callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
             } else if !scopeCandidates.isEmpty, !scopeContainsOnlyLocalFunctionsOrImplicitProperty {
+                // Named function declarations have already had their call
+                // candidates considered. They are not callable values;
+                // leave the remaining implicit member lookup reachable.
+                guard scopeCandidates.contains(where: {
+                    ctx.cachedSymbol($0)?.kind != .function
+                }) else { return nil }
                 callableCalleeType = driver.inferExpr(
                     calleeID,
                     ctx: ctx,

@@ -215,24 +215,13 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let abstractListName = interner.intern("AbstractList")
         let abstractListFQName = kotlinCollectionsPkg + [abstractListName]
-        let abstractListSymbol: SymbolID = if let existing = symbols.lookup(fqName: abstractListFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .class,
-                name: abstractListName,
-                fqName: abstractListFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .abstractType]
-            )
-        }
+        let abstractListSymbol = ensureSyntheticAbstractCollectionClass(
+            name: abstractListName, fqName: abstractListFQName, symbols: symbols
+        )
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
-            in: abstractListFQName,
-            symbols: symbols,
-            interner: interner
+        let typeParamSymbol = ensureSyntheticAbstractCollectionTypeParameter(
+            owner: abstractListSymbol, fqName: abstractListFQName,
+            symbols: symbols, types: types, interner: interner
         )
         let typeParamType = types.make(.typeParam(TypeParamType(
             symbol: typeParamSymbol,
