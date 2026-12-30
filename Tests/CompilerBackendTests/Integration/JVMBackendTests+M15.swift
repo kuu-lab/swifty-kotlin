@@ -6,6 +6,58 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func reifiedReferenceSuperclassPreservesDisplayNameAndAdaptation() throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.KFunction
+
+            inline fun <reified T> typeName(value: T): String = T::class.simpleName ?: "unknown"
+            inline fun <reified T> T.receiverName(): String = typeName(this)
+            inline fun <reified T> `name$unsigned$tail`(value: T): String = typeName(value)
+            class Holder(val n: Int) {
+                inline fun <reified T> label(value: T): String = typeName(value) + ":" + n.toString()
+            }
+            suspend fun main() {
+                val stringName: (String) -> String = ::typeName
+                val nullableName: (String?) -> String = ::typeName
+                val holder = Holder(3)
+                val bound: (String) -> String = holder::label
+                val unbound: (Holder, String) -> String = Holder::label
+                val receiverBound = "receiver"::receiverName
+                val receiverUnbound: (String) -> String = String::receiverName
+                val unusual: (Int) -> String = ::`name$unsigned$tail`
+                val discard: (String) -> Unit = ::typeName
+                val suspended: suspend (String) -> String = ::typeName
+                println(stringName("a"))
+                println(nullableName(null))
+                println(bound("b"))
+                println(unbound(holder, "c"))
+                println(receiverBound())
+                println(receiverUnbound("d"))
+                println(unusual(1))
+                println((unusual as KFunction<*>).name)
+                discard("discarded")
+                println(suspended("s"))
+            }
+            """
+            let runtime = try m11Runtime()
+            try source.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let stock = try jvmTool("kotlinc", ["Oracle.kt", "-d", "oracle.jar"], root: root)
+            try #require(stock.exitCode == 0, "\(stock.stderr)")
+            let oracle = try java(["-Xverify:all", "-cp", root.appendingPathComponent("oracle.jar").path + ":" + runtime, "OracleKt"])
+            try #require(oracle.exitCode == 0, "\(oracle.stderr)")
+            #expect(oracle.stdout == "String\nString\nString:3\nString:3\nString\nString\nInt\nname$unsigned$tail\nString\n")
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                try assertJVMOutputInWorkspace(
+                    source, root: root, expected: oracle.stdout, mode: mode,
+                    classpath: runtime.components(separatedBy: ":"), runtimeClasspath: runtime.components(separatedBy: ":"),
+                    useJarLauncher: false, javaOptions: ["-Xverify:all"]
+                )
+            }
+        }
+    }
+
+    @Test
     func primitiveJavaClassUsesStaticKotlinTypeAndEvaluatesReceiver() throws {
         let source = """
         fun <T:Any> generic(t:T) = t.javaClass.name

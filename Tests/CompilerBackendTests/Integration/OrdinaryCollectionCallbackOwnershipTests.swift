@@ -181,3 +181,109 @@ struct OrdinaryCollectionCallbackOwnershipTests {
         }
     }
 }
+
+@Suite
+struct SequenceIndexPredicateOwnershipTests {
+    @Test(arguments: [
+        "fun bad(xs: Sequence<Int>, f: (String)->Boolean): Int = xs.indexOfFirst(f)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->String): Int = xs.indexOfLast(f)",
+        "fun bad(xs: Sequence<Int>): Int = xs.indexOfFirst(42)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->Boolean): Int = xs.indexOfLast(wrong=f)",
+        "fun bad(xs: Sequence<Int>?, f: (String)->Boolean): Int? = xs?.indexOfFirst(f)",
+        "fun bad(xs: Sequence<Int>, f: (Int,Int)->Boolean): Int = xs.indexOfLast(f)",
+        "fun bad(xs: Sequence<Int>, f: ((Int)->Boolean)?): Int = xs.indexOfFirst(f)",
+    ])
+    func malformedRetainedPredicateRequiresDeclaration(source: String) throws {
+        try withTemporaryFile(contents: source) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError, "Expected invalid predicate diagnostic: \(source)")
+        }
+    }
+
+    @Test
+    func validRetainedPredicateWitnessesRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+            fun test(x: Int): Boolean = x > 0
+            fun direct(xs: Sequence<Int>, f: (Int)->Boolean): Int = xs.indexOfFirst(f)
+            fun named(xs: Sequence<Int>, f: (Int)->Boolean): Int = xs.indexOfLast(predicate=f)
+            fun safe(xs: Sequence<Int>?, f: (Int)->Boolean): Int? = xs?.indexOfFirst(f)
+            fun wide(xs: Sequence<Int>, f: (Any)->Boolean): Int = xs.indexOfLast(f)
+            fun literal(xs: Sequence<Int>): Int = xs.indexOfFirst { it > 0 }
+            fun reference(xs: Sequence<Int>): Int = xs.indexOfLast(::test)
+            fun bottom(xs: Sequence<Int>, f: (Int)->Nothing): Int = xs.indexOfFirst(f)
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = Set(["indexOfFirst", "indexOfLast"].map(ctx.interner.intern))
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return names.contains(name) ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+        #expect(calls.count == 7)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) }.filter { $0 == sema.types.intType }.count == 6)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) }.filter { $0 == sema.types.makeNullable(sema.types.intType) }.count == 1)
+    }
+
+    private static let producer = """
+        package provider
+        fun Sequence<Int>.indexOfFirst(match: (String)->Boolean): String = if (match("x")) "yes" else "no"
+        fun Sequence<Int>.indexOfLast(match: (String)->Boolean): String = if (match("x")) "yes" else "no"
+        """
+    private static let consumer = """
+        package consumer
+        import provider.indexOfFirst
+        import provider.indexOfLast
+        fun direct(xs: Sequence<Int>, f: (String)->Boolean): String = xs.indexOfFirst(f)
+        fun named(xs: Sequence<Int>, f: (String)->Boolean): String = xs.indexOfLast(match=f)
+        fun safe(xs: Sequence<Int>?, f: (String)->Boolean): String? = xs?.indexOfFirst(f)
+        """
+
+    @Test
+    func ordinarySourcePredicateOverloadsRetainTheirOwnShape() throws {
+        let ctx = try semaContext(from: [Self.producer, Self.consumer], includeStdlib: false)
+        try checkDeclared(ctx, imported: false)
+    }
+
+    @Test
+    func ordinaryImportedPredicateOverloadsRetainTheirOwnShape() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("SequenceIndexPredicateProvider.kklib")
+        try withTemporaryFile(contents: Self.producer) { input in
+            let options = CompilerOptions(moduleName: "SequenceIndexPredicateProvider", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.consumer) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try checkDeclared(ctx, imported: true)
+        }
+    }
+
+    private func checkDeclared(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let names = Set(["indexOfFirst", "indexOfLast"].map(ctx.interner.intern))
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee).map { names.contains($0.name) } == true
+        }
+        #expect(calls.count == 3)
+        for call in calls {
+            let symbol = try #require(sema.symbols.symbol(call.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["provider", ctx.interner.resolve(symbol.name)])
+            #expect(symbol.flags.contains(.importedLibrary) == imported)
+            #expect(call.parameterMapping == [0: 0])
+        }
+    }
+}

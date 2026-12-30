@@ -351,6 +351,7 @@ struct LoweringFlowCodegenTests {
     @Test
     func testFlowLoweringLeavesNoUnresolvedIntrinsicCalls() throws {
         let source = """
+        import kotlinx.coroutines.flow.flow
         fun println(value: Any?) {}
 
         fun main() {
@@ -393,7 +394,7 @@ struct LoweringFlowCodegenTests {
     @Test(arguments: [true, false])
     func testCoroutineLoweringFlowCollectInjectsSuspendCollectorFunctionID(includeStdlib: Bool) throws {
         let source = """
-        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "")
+        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "import kotlinx.coroutines.flow.flow")
         fun observeCollector(value: Int) = value
 
         fun main() {
@@ -454,6 +455,7 @@ struct LoweringFlowCodegenTests {
     @Test
     func testFlowMapCollectExecutablePrintsExpectedOutput() throws {
         let source = """
+        import kotlinx.coroutines.flow.flow
         suspend fun runFlowCollectExecutable() {
             flow {
                 emit(1)
@@ -478,6 +480,7 @@ struct LoweringFlowCodegenTests {
     @Test
     func testNestedFlowCollectorsDoNotReenterTheInnerCollector() throws {
         let source = """
+        import kotlinx.coroutines.flow.flow
         import kotlinx.coroutines.flow.toList
 
         fun main() {
@@ -505,7 +508,7 @@ struct LoweringFlowCodegenTests {
     @Test(arguments: [true, false])
     func testCollectingColdFlowTwiceRunsBothCollectors(includeStdlib: Bool) throws {
         let source = """
-        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "")
+        \(includeStdlib ? "import kotlinx.coroutines.flow.*" : "import kotlinx.coroutines.flow.flow")
 
         suspend fun runFlowCollectTwice(): Int {
             val stream = flow {

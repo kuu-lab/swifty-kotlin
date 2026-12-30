@@ -37,7 +37,6 @@ extension DataFlowSemaPhase {
         if isWasmTarget {
             registerCoroutineSyncStubs(context: &context)
         }
-        registerCoroutineCancellationExtension(context: &context)
     }
 
 }

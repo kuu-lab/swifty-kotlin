@@ -28,7 +28,6 @@ RUNTIME_ABI_CI_PATHS = {
     "Package.swift", "Package.resolved", ".github/workflows/ci.yml",
     "Scripts/resolve_ci_test_sources.py", "Scripts/test_resolve_ci_test_sources.sh",
     "Scripts/build_swift_tests.sh", "Scripts/swift_test.sh", "Scripts/lib/common.sh",
-    "Tests/RuntimeTests/RuntimeStringHOFTests.swift",
     "Tests/RuntimeTests/RuntimeTestValueHelpers.swift",
     "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
 }

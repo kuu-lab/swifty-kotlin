@@ -598,6 +598,67 @@ struct RuntimeMutableMapSourceInputTests {
     }
 
     @Test
+    func checkedValuesPreserveLiveViewDuplicateRemovalAndReadOnlyRepresentations() throws {
+        let backing = registerRuntimeObject(RuntimeMapBox(keys: [1, 2], values: [10, 10]))
+        var thrown = 99
+        let values = kk_map_values_checked(backing, &thrown)
+        #expect(thrown == 0)
+        let view = try #require(runtimeListBox(from: values))
+        #expect(view.isMapValuesView && view.elements == [10, 10])
+        #expect(runtimeObjectTypeID(rawValue: values) == runtimeObjectTypeID(rawValue: kk_map_values(backing)))
+        _ = kk_mutable_map_put(backing, 3, 30, &thrown)
+        #expect(thrown == 0 && view.elements == [10, 10, 30])
+        #expect(kk_unbox_bool(kk_mutable_collection_remove_throwing(values, 10, &thrown)) == 1)
+        #expect(thrown == 0)
+        #expect(runtimeMapBox(from: backing)?.keys == [2, 3])
+        #expect(view.elements == [10, 30])
+
+        let singleton = kk_map_of(runtimeTestMakeArray([1]), runtimeTestMakeArray([10]), 1)
+        let singletonValues = kk_map_values_checked(singleton, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeSetBox(from: singletonValues)?.elements == [10])
+        #expect(runtimeSetBox(from: singletonValues)?.isEffectivelyReadOnly == true)
+        #expect(runtimeObjectTypeID(rawValue: singletonValues) == runtimeObjectTypeID(rawValue: kk_map_values(singleton)))
+
+        let empty = kk_emptyMap()
+        let emptyValues = kk_map_values_checked(empty, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeListBox(from: emptyValues)?.elements.isEmpty == true)
+        #expect(runtimeObjectTypeID(rawValue: emptyValues) == runtimeObjectTypeID(rawValue: kk_map_values(empty)))
+    }
+
+    @Test
+    func checkedValuesPreferCustomGetterAndRetainThrownIdentity() throws {
+        let custom = registerRuntimeObject(RuntimeListBox(elements: [42]))
+        let source = sourceMap(propertyValue: custom, methodSlot: RuntimeCollectionInterfaceSlots.Map.values)
+        var thrown = 99
+        #expect(kk_map_values(source) == custom)
+        #expect(kk_map_values_checked(source, &thrown) == custom)
+        #expect(thrown == 0)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: source)!, to: RuntimeObjectBox.self))
+        box.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+        #expect(kk_map_values_checked(source, &thrown) == custom)
+        #expect(thrown == 0)
+        // The historical ABI intentionally retains its backing-first behavior.
+        #expect(runtimeListBox(from: kk_map_values(source))?.elements == [19])
+
+        let exception = runtimeAllocateException(message: "values")
+        let throwing = sourceMap(
+            propertyValue: exception, methodSlot: RuntimeCollectionInterfaceSlots.Map.values, throwing: true
+        )
+        for hasBacking in [false, true] {
+            if hasBacking {
+                let throwingBox = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: throwing)!, to: RuntimeObjectBox.self))
+                throwingBox.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+                #expect(runtimeListBox(from: kk_map_values(throwing))?.elements == [19])
+            }
+            thrown = 99
+            #expect(kk_map_values_checked(throwing, &thrown) == 0)
+            #expect(thrown == exception)
+        }
+    }
+
+    @Test
     func putAllCopiesCustomMapAndCustomEntryGetters() throws {
         let entry = sourceObject([7, 9])
         let type = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
@@ -664,6 +725,15 @@ struct RuntimeMutableMapSourceInputTests {
         _ = kk_mutable_map_putAll(target, target, &thrown)
         #expect(thrown == 0)
         let map = try #require(runtimeMapBox(from: target))
+        #expect(map.keys == [1, 3])
+        #expect(map.values == [4, runtimeNullSentinelInt])
+
+        thrown = 99
+        #expect(kk_mutable_map_put(target, 1, 8, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_mutable_map_put(target, 1, 4, nil) == 8)
+        _ = kk_mutable_map_putAll(target, source, nil)
+        _ = kk_mutable_map_putAll(target, target, nil)
         #expect(map.keys == [1, 3])
         #expect(map.values == [4, runtimeNullSentinelInt])
     }
