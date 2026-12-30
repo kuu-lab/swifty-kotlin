@@ -68,11 +68,18 @@ extension DataFlowSemaPhase {
                 coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
             }
 
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Double")],
-                name: interner.intern("toFloat"), arity: 0
-            ) {
-                coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
+            let doubleOwner = kotlinPkg + [interner.intern("Double")]
+            if !nativeSourceIndex.contains(owner: doubleOwner, name: interner.intern("toFloat"), arity: 0) {
+                // The bare compiler owns the genuine primitive member. The
+                // ordinary stub registrar also honours imported stdlib owners.
+                registerSyntheticFunctionStub(
+                    named: "toFloat", ownerFQName: doubleOwner,
+                    parentSymbol: ensureClassSymbol(named: "Double", in: kotlinPkg, symbols: symbols, interner: interner),
+                    receiverType: types.doubleType, parameters: [],
+                    returnType: types.floatType, externalLinkName: "kk_double_to_float",
+                    flags: [.synthetic, .compilerDefinedMember], matchReturnType: true,
+                    types: types, symbols: symbols, interner: interner
+                )
             }
 
             // Unsigned integer conversion functions (KUU-919). For

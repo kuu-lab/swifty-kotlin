@@ -474,6 +474,39 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
+    func obsoleteSourceABIIsRejectedAndCacheRebuilt() throws {
+        let target = TargetTriple.hostDefault()
+        let cache = makeTemporaryCacheDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: cache) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+        let artifact = try resolve()
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+        let manifestURL = URL(fileURLWithPath: artifact + "/manifest.json")
+        for marker in [nil, "array-v2"] as [String?] {
+            var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+            manifest["sourceVarargStorageABI"] = marker
+            try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": artifact]
+                )
+                Issue.record("Obsolete source ABI was accepted")
+            } catch let StdlibArtifactCache.Error.explicitArtifactInvalid(_, reason) {
+                #expect(reason.contains("obsolete source storage ABI"))
+            }
+            #expect(try resolve() == artifact)
+        }
+        #expect(builds == 3)
+    }
+
+    @Test
     func cachedArtifactMissingInlineKIRBlobIsRebuilt() throws {
         let fm = FileManager.default
         let cacheDirectory = makeTemporaryCacheDirectory()

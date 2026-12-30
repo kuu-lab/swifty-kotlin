@@ -136,6 +136,36 @@ extension CallTypeChecker {
                     return sema.types.isNominalSubtypeSymbol(parameterSymbol, of: collection)
                 })
         {
+            // Do not infer a context-dependent generic factory without its
+            // destination parameter type just to classify a legacy argument.
+            // When ordinary declarations are available, let the regular
+            // candidate-specific nested argument inference own that call.
+            if ctx.builderInference == nil,
+               hasUncontextualizedGenericFactoryArgument(arg.expr, ctx: ctx),
+               let callRange = ctx.ast.arena.exprRange(id)
+            {
+                func isDeclaredCallShape(_ candidate: SymbolID) -> Bool {
+                    sema.symbols.isSourceBackedSymbol(candidate)
+                        && !sema.symbols.isSyntheticStubSymbol(candidate)
+                        && !ctx.isCandidateBlockedByDslMarker(candidate)
+                        && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                        && sema.symbols.functionSignature(for: candidate).map {
+                            parameterMappingForCallArguments(args, in: $0, callRange: callRange, ctx: ctx) != nil
+                        } == true
+                }
+                let ordinaryMembers = driver.helpers.collectMemberFunctionCandidates(
+                    named: calleeName, receiverType: sema.types.makeNonNullable(receiverType),
+                    sema: sema, interner: interner
+                )
+                let ordinaryExtensions = collectExtensionCallCandidates(
+                    named: calleeName, memberLookupType: receiverType,
+                    isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
+                    sema: sema, interner: interner, callShapeMatches: isDeclaredCallShape
+                )
+                if ctx.filterByVisibility(ordinaryMembers + ordinaryExtensions).visible.contains(where: isDeclaredCallShape) {
+                    return nil
+                }
+            }
             let inferredType = sema.bindings.exprTypes[arg.expr] ?? {
                 var argumentCtx = ctx
                 argumentCtx.callArgumentExprBeingInferred = arg.expr
@@ -418,7 +448,8 @@ extension CallTypeChecker {
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
                 || calleeName == knownNames.windowed
                 || calleeName == knownNames.addAll,
-            allowsTypedFunctionArguments: calleeName == knownNames.windowed
+            allowsTypedFunctionArguments: calleeName == knownNames.windowed,
+            preinferredArgumentExpr: addAllFirstArgumentExpr
         ) {
             // The applicable declaration must go through ordinary resolution;
             // in particular, the declared addAll Array/Sequence/Iterable
@@ -786,7 +817,7 @@ extension CallTypeChecker {
             return nil
         }
         guard ctx.builderInference == nil,
-              let plan = BootstrapListWindowedArguments.resolve(
+              let plan = BootstrapWindowedArguments.resolve(
                   args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
               ),
               let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)
@@ -835,6 +866,47 @@ extension CallTypeChecker {
         return final
     }
 
+    /// Recognize an unresolved zero-argument generic call whose return
+    /// depends on its own type parameter. It cannot supply a concrete argument
+    /// type before the ordinary resolver provides context. This is an
+    /// eligibility check, not a second inference or overload selection.
+    private func hasUncontextualizedGenericFactoryArgument(
+        _ expression: ExprID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard case let .call(callee, typeArgs, args, range) = ctx.ast.arena.expr(expression),
+              typeArgs.isEmpty, args.isEmpty,
+              case let .nameRef(name, _) = ctx.ast.arena.expr(callee)
+        else { return false }
+        // Regular member inference may already have attempted a provisional
+        // uncontextualized argument. Only retry that case when there is a
+        // diagnostic within the nested call, the same evidence used by
+        // candidateSpecificNestedCallArgumentTypes.
+        if sema.bindings.exprTypes[expression] != nil,
+           !sema.diagnostics.diagnostics.contains(where: { diagnostic in
+               diagnostic.severity == .error
+                   && diagnostic.primaryRange.map(range.contains) == true
+           }) {
+            return false
+        }
+        let candidates = ctx.filterByVisibility(ctx.cachedScopeLookup(name)).visible.filter { candidate in
+            guard sema.symbols.symbol(candidate)?.kind == .function,
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx) != nil
+        }
+        guard candidates.count == 1, let candidate = candidates.first,
+              let signature = sema.symbols.functionSignature(for: candidate)
+        else { return false }
+        return ctx.resolver.containsTypeVariable(
+            signature.returnType,
+            typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols),
+            typeSystem: sema.types
+        )
+    }
+
     func hasApplicableScopedCollectionExtension(
         callID: ExprID,
         named name: InternedString,
@@ -845,7 +917,8 @@ extension CallTypeChecker {
         locals: LocalBindings,
         requiresUpperBoundReceiver: Bool = false,
         includesBundledDeclarations: Bool = false,
-        allowsTypedFunctionArguments: Bool = false
+        allowsTypedFunctionArguments: Bool = false,
+        preinferredArgumentExpr: ExprID? = nil
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -892,9 +965,21 @@ extension CallTypeChecker {
                     }
                     argumentType = local.type
                 default:
-                    // Interpolations, integer literal adaptation and contextual
-                    // argument inference still belong to the original path.
-                    return false
+                    // Only the caller's already inferred concrete argument may
+                    // enter this non-mutating applicability probe. Do not infer
+                    // an arbitrary expression here or guess contextual types.
+                    guard arg.expr == preinferredArgumentExpr,
+                          let bound = sema.bindings.exprTypes[arg.expr],
+                          bound != sema.types.anyType, bound != sema.types.nullableAnyType,
+                          !typeContainsErrorType(bound, sema: sema),
+                          !typeMentionsTypeParameter(bound, sema: sema)
+                    else { return false }
+                    if !allowsTypedFunctionArguments,
+                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(bound))
+                    {
+                        return false
+                    }
+                    argumentType = bound
                 }
                 inputs.append(CallArg.source(arg, type: argumentType, callRange: range, ast: ctx.ast))
             }

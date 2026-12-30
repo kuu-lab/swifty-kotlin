@@ -282,6 +282,7 @@ struct ParallelCodegenEmissionTests {
             func namesIn(_ records: [PhaseTimer.PhaseRecord]) -> [String] {
                 records.flatMap { [$0.name] + namesIn($0.subRecords) }
             }
+            #expect(namesIn(phase.subRecords).filter { $0 == "IR/merged function catalog" }.count == 1)
             #expect(namesIn(phase.subRecords).contains("IR/partition merge"))
             #expect(namesIn(phase.subRecords).filter { $0 == "IR/merged global catalog" }.count == 1)
 

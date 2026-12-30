@@ -79,6 +79,7 @@ final class JVMClasspathIndex {
         _ paths: [String], lazilyInjecting lazyPaths: Set<String> = [],
         platformClassFiles: [JVMJDKClasspath.ClassFile] = [],
         fallbackClassFiles: [(String, Data)] = [],
+        lazyFallbackClassFiles: [(String, Data)] = [],
         sourcePackages: Set<String> = [], sourceClassNames: Set<String> = [],
         requiredLazyClassNames: Set<String> = [],
         automaticLazyClasspathMemberLimit: Int = defaultAutomaticLazyClasspathMemberLimit,
@@ -136,9 +137,11 @@ final class JVMClasspathIndex {
         }
         // Preserve an explicitly supplied resource class, including when its
         // JAR will be dexed along with the application.
-        for (path, data) in fallbackClassFiles where !seen.contains(String(path.dropLast(".class".count))) {
-            insert(try readClass(Array(data), path: path, descriptorCache: descriptors))
-            result.fallbackClassFiles.append((path, data))
+        for (files, isLazy) in [(fallbackClassFiles, false), (lazyFallbackClassFiles, true)] {
+            for (path, data) in files where !seen.contains(String(path.dropLast(".class".count))) {
+                insert(try readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
+                result.fallbackClassFiles.append((path, data))
+            }
         }
         result.linkKotlinMultifileFacades()
         result.indexInnerClasses()
@@ -161,8 +164,8 @@ final class JVMClasspathIndex {
         if eagerClasspathMemberCount >= automaticLazyClasspathMemberLimit {
             // Eager stubs for a classpath this large can exhaust the synthetic
             // symbol band. Keep every class indexed, but emit only the classes
-            // reachable from user sources and eager signatures. Explicitly
-            // supplied fallback classes are not classpath entries and stay eager.
+            // reachable from user sources and eager signatures. Fallback
+            // classes retain their explicitly assigned eager/lazy policy.
             let fallbackClassNames = Set(result.fallbackClassFiles.map {
                 String($0.0.dropLast(".class".count))
             })

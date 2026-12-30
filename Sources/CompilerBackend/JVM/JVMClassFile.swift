@@ -18,7 +18,7 @@ enum JVMClassFile {
             methods.append(JVMMethodCode(name: try pool.utf8("main"), descriptor: try pool.utf8(launcherDescriptor), access: 0x0009, code: launcher.data, stack: 0, locals: 1, frames: nil))
         }
         let metadata = try JVMMetadata.annotation(program, pool: pool)
-        return try write(name: program.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x0031, fields: program.properties.compactMap(\.field) + program.extraFields, fieldSignatures: Dictionary(uniqueKeysWithValues: program.properties.compactMap { property in property.field.flatMap { field in (property.fieldGenericSignature ?? property.genericSignature).flatMap { $0 == field.type.descriptor ? nil : (field.key, $0) } } }), methods: methods, sourceFile: program.sourceFileName, metadata: metadata, annotations: program.annotations.filter { $0.descriptor != JVMMetadata.filePackageAnnotation }, signature: nil, classIndex: classIndex, rootClassName: program.internalClassName, majorVersion: target.classFileMajorVersion, pool: pool)
+        return try write(name: program.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x0031, fields: program.properties.compactMap(\.field) + program.extraFields, fieldSignatures: fieldSignatures(program.properties), methods: methods, sourceFile: program.sourceFileName, metadata: metadata, annotations: program.annotations.filter { $0.descriptor != JVMMetadata.filePackageAnnotation }, signature: nil, classIndex: classIndex, rootClassName: program.internalClassName, majorVersion: target.classFileMajorVersion, pool: pool)
     }
     static func emit(_ type: JVMClass, program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex) throws -> Data {
         if type.isFileFacade {
@@ -32,7 +32,14 @@ enum JVMClassFile {
         if let source = type.reifiedClones.first { try pool.seed(try source.body.analyze().pool) }
         var methods = try type.functions.map { try emitMethod($0, owner: type.name, javaParameters: javaParameters, pool: pool) }
         methods += try type.reifiedClones.map { try JVMReifiedCloneEmitter.emit($0, owner: type.name, pool: pool) }
-        return try write(name: type.name, superclass: type.superclass, interfaces: type.interfaces, access: type.access, fields: type.properties.compactMap(\.field) + type.extraFields, fieldSignatures: Dictionary(uniqueKeysWithValues: type.properties.compactMap { property in property.field.flatMap { field in (property.fieldGenericSignature ?? property.genericSignature).flatMap { $0 == field.type.descriptor ? nil : (field.key, $0) } } }).merging(type.extraFieldSignatures, uniquingKeysWith: { _, moved in moved }), methods: methods, sourceFile: type.sourceFileName ?? program.sourceFileName, metadata: type.emitMetadata ? try JVMMetadata.annotation(program, type: type, pool: pool) : nil, annotations: type.annotations, signature: type.genericSignature, typeParameters: type.typeParameters, recordComponents: type.recordComponents, classIndex: classIndex, rootClassName: program.internalClassName, enclosingMethod: type.enclosingMethod, majorVersion: target.classFileMajorVersion, pool: pool)
+        return try write(name: type.name, superclass: type.superclass, interfaces: type.interfaces, access: type.access, fields: type.properties.compactMap(\.field) + type.extraFields, fieldSignatures: fieldSignatures(type.properties).merging(type.extraFieldSignatures, uniquingKeysWith: { _, moved in moved }), methods: methods, sourceFile: type.sourceFileName ?? program.sourceFileName, metadata: type.emitMetadata ? try JVMMetadata.annotation(program, type: type, pool: pool) : nil, annotations: type.annotations, signature: type.genericSignature, typeParameters: type.typeParameters, recordComponents: type.recordComponents, classIndex: classIndex, rootClassName: program.internalClassName, enclosingMethod: type.enclosingMethod, majorVersion: target.classFileMajorVersion, pool: pool)
+    }
+    private static func fieldSignatures(_ properties: [JVMProperty]) -> [JVMFieldKey: String] {
+        Dictionary(uniqueKeysWithValues: properties.compactMap { property in
+            guard let field = property.field, let signature = property.fieldGenericSignature ?? property.genericSignature,
+                  signature != field.type.descriptor else { return nil }
+            return (field.key, signature)
+        })
     }
     private static func emitMethod(_ function: JVMFunction, owner: String, javaParameters: Bool, pool: JVMConstantPool) throws -> JVMMethodCode {
         var method = try JVMMethodEmitter(function: function, owner: owner, pool: pool).emit()
@@ -144,7 +151,7 @@ enum JVMClassFile {
         let enclosingMethodIndices = try enclosingMethod.map { method in
             let methodIndex = try method.name == "<clinit>"
                 ? 0
-                : pool.pair(12, pool.utf8(method.name), pool.utf8(method.descriptor))
+                : pool.nameAndType(method.name, method.descriptor)
             return (
                 try pool.classInfo(method.owner),
                 methodIndex
@@ -161,64 +168,82 @@ enum JVMClassFile {
         for (i, pair) in zip(fields, fieldIndices).enumerated() {
             let (field, indices) = pair
             bytes.u2(field.access); bytes.u2(indices.0); bytes.u2(indices.1); bytes.u2(UInt16((fieldGenerics[i] == nil ? 0 : 1) + (fieldConstants[i] == nil ? 0 : 1) + fieldAnnotations[i].count))
-            for (name, data) in fieldAnnotations[i] { bytes.u2(name); bytes.u4(UInt32(data.count)); bytes.data.append(data) }
-            if let constant = fieldConstants[i] { bytes.u2(constantName); bytes.u4(2); bytes.u2(constant) }
-            if let generic = fieldGenerics[i] { bytes.u2(signatureName); bytes.u4(2); bytes.u2(generic) }
+            for (name, data) in fieldAnnotations[i] { bytes.attribute(name, data) }
+            if let constant = fieldConstants[i] { bytes.attribute(constantName, index: constant) }
+            if let generic = fieldGenerics[i] { bytes.attribute(signatureName, index: generic) }
         }
         bytes.u2(UInt16(methods.count))
         for (i, pair) in zip(methods, methodSignatures).enumerated() {
             let (method, generic) = pair
             let attributes = methodAttributes[i]
             guard method.exceptions.count <= 65_535 else { throw JVMEmissionError.limit("JVM exception table exceeds the classfile limit.") }
-            if method.access & 0x0400 != 0 {
-                bytes.u2(method.access); bytes.u2(method.name); bytes.u2(method.descriptor); bytes.u2(UInt16((generic == nil ? 0 : 1) + attributes.count))
-                for (name, data) in attributes { bytes.u2(name); bytes.u4(UInt32(data.count)); bytes.data.append(data) }
-                if let generic { bytes.u2(signatureName); bytes.u4(2); bytes.u2(generic) }; continue
+            let codeSize: UInt32?
+            if method.access & 0x0400 == 0 {
+                let nestedSize = method.frames.map { 6 + $0.count } ?? 0
+                let attributeSize = 12 + method.code.count + nestedSize + 8 * method.exceptions.count
+                guard let size = UInt32(exactly: attributeSize) else { throw JVMEmissionError.limit("JVM Code attribute exceeds the classfile size limit.") }
+                codeSize = size
+            } else { codeSize = nil }
+            bytes.u2(method.access); bytes.u2(method.name); bytes.u2(method.descriptor)
+            bytes.u2(UInt16((generic == nil ? 0 : 1) + (codeSize == nil ? 0 : 1) + attributes.count))
+            for (name, data) in attributes { bytes.attribute(name, data) }
+            if let codeSize {
+                bytes.attributeHeader(codeName, length: codeSize)
+                bytes.u2(method.stack); bytes.u2(method.locals); bytes.u4(UInt32(method.code.count))
+                bytes.data.append(method.code); bytes.u2(UInt16(method.exceptions.count))
+                for entry in method.exceptions { bytes.u2(entry.0); bytes.u2(entry.1); bytes.u2(entry.2); bytes.u2(entry.3) }
+                if let frames = method.frames {
+                    bytes.u2(1); bytes.attribute(stackMapName, frames)
+                } else { bytes.u2(0) }
             }
-            let nestedSize = method.frames.map { 6 + $0.count } ?? 0
-            let attributeSize = 12 + method.code.count + nestedSize + 8 * method.exceptions.count
-            guard let size = UInt32(exactly: attributeSize) else { throw JVMEmissionError.limit("JVM Code attribute exceeds the classfile size limit.") }
-            bytes.u2(method.access); bytes.u2(method.name); bytes.u2(method.descriptor); bytes.u2(UInt16((generic == nil ? 1 : 2) + attributes.count))
-            for (name, data) in attributes { bytes.u2(name); bytes.u4(UInt32(data.count)); bytes.data.append(data) }
-            bytes.u2(codeName); bytes.u4(size)
-            bytes.u2(method.stack); bytes.u2(method.locals); bytes.u4(UInt32(method.code.count))
-            bytes.data.append(method.code); bytes.u2(UInt16(method.exceptions.count))
-            for entry in method.exceptions { bytes.u2(entry.0); bytes.u2(entry.1); bytes.u2(entry.2); bytes.u2(entry.3) }
-            if let frames = method.frames {
-                bytes.u2(1); bytes.u2(stackMapName); bytes.u4(UInt32(frames.count)); bytes.data.append(frames)
-            } else { bytes.u2(0) }
-            if let generic { bytes.u2(signatureName); bytes.u4(2); bytes.u2(generic) }
+            if let generic { bytes.attribute(signatureName, index: generic) }
         }
         let classAttributeCount = 1 + classAnnotations.count + typeParameterAttributes.count + (classSignature == nil ? 0 : 1) + (relevantInnerClasses.isEmpty ? 0 : 1) + (enclosingMethod == nil ? 0 : 1) + (bootstrapAttribute == nil ? 0 : 1) + (recordAttributeName == nil ? 0 : 1)
         guard classAttributeCount <= 65_535 else { throw JVMEmissionError.limit("JVM class attribute count exceeds the classfile limit.") }
-        bytes.u2(UInt16(classAttributeCount)); bytes.u2(sourceName); bytes.u4(2); bytes.u2(sourceIndex)
-        for (name, data) in classAnnotations { bytes.u2(name); bytes.u4(UInt32(data.count)); bytes.data.append(data) }
-        for (name, data) in typeParameterAttributes { bytes.u2(name); bytes.u4(UInt32(data.count)); bytes.data.append(data) }
-        if let classSignature { bytes.u2(signatureName); bytes.u4(2); bytes.u2(classSignature) }
+        bytes.u2(UInt16(classAttributeCount)); bytes.attribute(sourceName, index: sourceIndex)
+        for (name, data) in classAnnotations { bytes.attribute(name, data) }
+        for (name, data) in typeParameterAttributes { bytes.attribute(name, data) }
+        if let classSignature { bytes.attribute(signatureName, index: classSignature) }
         if !relevantInnerClasses.isEmpty {
-            bytes.u2(innerName!); bytes.u4(UInt32(2 + 8 * innerIndices.count)); bytes.u2(UInt16(innerIndices.count))
+            bytes.attributeHeader(innerName!, length: UInt32(2 + 8 * innerIndices.count)); bytes.u2(UInt16(innerIndices.count))
             for entry in innerIndices { bytes.u2(entry.0); bytes.u2(entry.1); bytes.u2(entry.2); bytes.u2(entry.3) }
         }
         if let enclosingMethodIndices {
-            bytes.u2(enclosingMethodName!); bytes.u4(4); bytes.u2(enclosingMethodIndices.0); bytes.u2(enclosingMethodIndices.1)
+            bytes.attributeHeader(enclosingMethodName!, length: 4); bytes.u2(enclosingMethodIndices.0); bytes.u2(enclosingMethodIndices.1)
         }
         if let bootstrapAttribute {
             guard let size = UInt32(exactly: bootstrapAttribute.data.count) else { throw JVMEmissionError.limit("JVM BootstrapMethods attribute exceeds the classfile size limit.") }
-            bytes.u2(bootstrapAttribute.nameIndex); bytes.u4(size); bytes.data.append(bootstrapAttribute.data)
+            bytes.attributeHeader(bootstrapAttribute.nameIndex, length: size); bytes.data.append(bootstrapAttribute.data)
         }
         if let recordAttributeName {
-            var attribute = JVMBytes()
-            attribute.u2(UInt16(recordComponents.count))
+            var recordData = JVMBytes()
+            recordData.u2(UInt16(recordComponents.count))
             for indices in recordComponentIndices {
-                attribute.u2(indices.0); attribute.u2(indices.1)
-                attribute.u2(indices.2 == nil ? 0 : 1)
+                recordData.u2(indices.0); recordData.u2(indices.1)
+                recordData.u2(indices.2 == nil ? 0 : 1)
                 if let generic = indices.2 {
-                    attribute.u2(signatureName); attribute.u4(2); attribute.u2(generic)
+                    recordData.attribute(signatureName, index: generic)
                 }
             }
-            guard let size = UInt32(exactly: attribute.data.count) else { throw JVMEmissionError.limit("JVM Record attribute exceeds the classfile size limit.") }
-            bytes.u2(recordAttributeName); bytes.u4(size); bytes.data.append(attribute.data)
+            guard let size = UInt32(exactly: recordData.data.count) else { throw JVMEmissionError.limit("JVM Record attribute exceeds the classfile size limit.") }
+            bytes.attributeHeader(recordAttributeName, length: size); bytes.data.append(recordData.data)
         }
         return bytes.data
+    }
+}
+
+private extension JVMBytes {
+    mutating func attributeHeader(_ name: UInt16, length: UInt32) {
+        u2(name); u4(length)
+    }
+
+    mutating func attribute(_ name: UInt16, _ payload: Data) {
+        attributeHeader(name, length: UInt32(payload.count))
+        data.append(payload)
+    }
+
+    mutating func attribute(_ name: UInt16, index: UInt16) {
+        attributeHeader(name, length: 2)
+        u2(index)
     }
 }

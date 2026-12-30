@@ -327,7 +327,18 @@ extension CallTypeChecker {
                     break
                 }
             }
-            if candidates.isEmpty,
+            // The scope lookup keeps extensions with incompatible receivers
+            // for diagnostics. They are not a viable tower level and must not
+            // prevent an ordinary lexical outer member from being considered.
+            let scopeHasOnlyIncompatibleExtensionReceivers =
+                !candidates.isEmpty && candidates == implicitReceiverScopeCandidates
+                && candidates.allSatisfy { candidate in
+                    isScopeExtensionCandidate(candidate, ctx: ctx)
+                        && !tower.entries.contains { entry in
+                            callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
+                        }
+                }
+            if (candidates.isEmpty || scopeHasOnlyIncompatibleExtensionReceivers),
                locals[calleeName] == nil,
                let activeReceiverType = ctx.implicitReceiverType,
                driver.helpers.collectMemberFunctionCandidates(
@@ -342,6 +353,11 @@ extension CallTypeChecker {
                 // member of that class for visibility checks. Resolve the
                 // method against the lexical receiver that owns it.
                 for lexicalReceiverType in ctx.outerReceiverTypes.reversed().map(\.type) {
+                    if scopeHasOnlyIncompatibleExtensionReceivers,
+                       tower.hiddenReceiverTypes.contains(lexicalReceiverType)
+                    {
+                        continue
+                    }
                     let outerType = sema.types.makeNonNullable(lexicalReceiverType)
                     let outerClassSymbol: SymbolID? = if let nominal = driver.helpers.nominalSymbol(
                         of: outerType,
@@ -370,6 +386,27 @@ extension CallTypeChecker {
                     ).visible
                     guard !visibleOuterCandidates.isEmpty else {
                         continue
+                    }
+                    if scopeHasOnlyIncompatibleExtensionReceivers {
+                        let regular = visibleOuterCandidates.filter { candidate in
+                            sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                                && isOrdinaryImplicitMember(candidate, ctx: ctx)
+                                && !ctx.isCandidateBlockedByDslMarker(candidate)
+                                && !isUnsafeNullableImplicitReceiverCall(
+                                    candidate, supplyingReceiverType: lexicalReceiverType,
+                                    argCount: args.count, sema: sema, interner: interner
+                                )
+                        }
+                        guard !regular.isEmpty,
+                              closedMemberInputApplicability(
+                                  regular, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                                  receiverType: lexicalReceiverType, name: calleeName, ctx: ctx, locals: locals
+                              ) != .inapplicable
+                        else { continue }
+                        candidates = regular
+                        callImplicitReceiverType = lexicalReceiverType
+                        callInvisible = []
+                        break
                     }
                     var memberExtensionCandidates: [(symbol: SymbolID, receiverType: TypeID)] = []
                     var regularCandidates: [SymbolID] = []
@@ -416,13 +453,7 @@ extension CallTypeChecker {
                 )
             }
             if candidates.isEmpty, !dslBlockedCandidates.isEmpty {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-DSLMARKER",
-                    "'@DslMarker' implicit access to '\(interner.resolve(calleeName))' from outer receiver is restricted. Use explicit receiver.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             var resolvedFromLocalShadow = false
             var localFunctionCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
@@ -562,6 +593,14 @@ extension CallTypeChecker {
                         resolvedFromLocalShadow = true
                     }
                 }
+            }
+            if !resolvedFromLocalShadow, locals[calleeName] == nil,
+               applicableHiddenNominalPrecedesScopeCandidates(
+                   candidates, named: calleeName, args: args, range: range,
+                   explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
+               )
+            {
+                return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
             // KSP-CAP-006: a class/enum/annotation-class/object may coexist
             // with a top-level function of the same name (e.g. `class Random`

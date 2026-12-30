@@ -199,7 +199,8 @@ internal class RuntimeParameter(
     override val name: String?,
     override val isOptional: Boolean,
     override val isVararg: Boolean,
-    override val annotations: List<Annotation>
+    override val annotations: List<Annotation>,
+    override val kind: KParameter.Kind
 ): KParameter {
     override fun equals(other: Any?): Boolean = other is RuntimeParameter && key == other.key && index == other.index
     override fun hashCode(): Int = key.hashCode() * 31 + index
@@ -268,6 +269,7 @@ open class RuntimeCallable(
         return result
     }
     override val annotations: List<Annotation> get() = if (isAnnotationConstructor) emptyList() else visibleAnnotations(method)
+    @OptIn(ExperimentalContextParameters::class)
     override val parameters: List<KParameter> get() {
         val result = mutableListOf<KParameter>()
         if (isAnnotationConstructor) {
@@ -276,13 +278,13 @@ open class RuntimeCallable(
                 val name = metadata.string(parameter.number(2))
                 var optional = false
                 for (method in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
-                result.add(RuntimeParameter(this, result.size, name, optional, parameter.declaresVararg(), emptyList()))
+                result.add(RuntimeParameter(this, result.size, name, optional, parameter.declaresVararg(), emptyList(), KParameter.Kind.VALUE))
             }
             return result
         }
         val method = method
         val instance = takesInstance(method)
-        if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList()))
+        if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE))
         val declarations = node.children(if (displayName == "<init>") 2 else 6)
         val annotations = (method as java.lang.reflect.Executable).getParameterAnnotations()
         if (node.bytes.isEmpty()) {
@@ -291,18 +293,26 @@ open class RuntimeCallable(
             var parameterIndex = 0
             while (parameterIndex < parameterTypes.size) {
                 val isVararg = hasJavaVararg && parameterIndex == parameterTypes.size - 1
-                result.add(RuntimeParameter(this, result.size, null, false, isVararg, annotationsAt(annotations, parameterIndex)))
+                result.add(RuntimeParameter(this, result.size, null, false, isVararg, annotationsAt(annotations, parameterIndex), KParameter.Kind.VALUE))
                 parameterIndex++
             }
             return result
         }
+        // Function.context_parameter (13) precedes the extension receiver
+        // in the JVM descriptor and in the ordinary reflective parameter list.
+        val contextParameters = if (displayName == "<init>") emptyList() else node.children(13)
+        var contextIndex = 0
+        for (parameter in contextParameters) {
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), false, false, annotationsAt(annotations, contextIndex), KParameter.Kind.CONTEXT))
+            contextIndex++
+        }
         val receiverOffset = if (node.hasExtensionReceiver()) 1 else 0
-        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, 0)))
+        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, contextParameters.size), KParameter.Kind.EXTENSION_RECEIVER))
         var index = 0
         while (index < declarations.size) {
             val parameter = declarations[index]
-            val javaIndex = index + receiverOffset
-            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, parameter.declaresVararg(), annotationsAt(annotations, javaIndex)))
+            val javaIndex = index + contextParameters.size + receiverOffset
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, parameter.declaresVararg(), annotationsAt(annotations, javaIndex), KParameter.Kind.VALUE))
             index++
         }
         return result
@@ -381,8 +391,11 @@ open class RuntimeCallable(
         val instance = takesInstance(method)
         val receiverOffset = if (instance && !bound) 1 else 0
         val extensionOffset = if (node.hasExtensionReceiver()) 1 else 0
+        val contextOffset = if (displayName == "<init>") 0 else node.children(13).size
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)
-        val maskCount = (valueParameters.size + 31) / 32
+        // Kotlin's default-argument mask reserves a bit for every context
+        // parameter before the value parameters, but not for either receiver.
+        val maskCount = (contextOffset + valueParameters.size + 31) / 32
         val actual = arrayOfNulls<Any?>(originalTypes.size + (if (instance) 1 else 0) + maskCount + 1)
         var index = 0
         if (instance) actual[index++] = if (bound) boundReceiver else values[0]
@@ -399,8 +412,11 @@ open class RuntimeCallable(
             var mask = 0
             var bit = 0
             while (bit < 32) {
-                val parameterIndex = receiverOffset + (if (bound) 0 else extensionOffset) + maskIndex * 32 + bit
-                if (parameterIndex < parameters.size && !args.containsKey(parameters[parameterIndex])) mask = mask or (1 shl bit)
+                val maskParameter = maskIndex * 32 + bit
+                if (maskParameter >= contextOffset) {
+                    val parameterIndex = receiverOffset + (if (bound) 0 else extensionOffset) + maskParameter
+                    if (parameterIndex < parameters.size && !args.containsKey(parameters[parameterIndex])) mask = mask or (1 shl bit)
+                }
                 bit++
             }
             actual[index++] = mask

@@ -999,7 +999,7 @@ struct TypeInferenceContext: CustomStringConvertible {
         return candidates.contains(actual)
     }
 
-    func collectDslMarkerAnnotations(for typeID: TypeID) -> Set<String> {
+    func collectDslMarkerAnnotations(for typeID: TypeID, requiringCanonicalMarker: Bool = false) -> Set<String> {
         let nonNull = sema.types.makeNonNullable(typeID)
         guard let classType = resolveClassType(nonNull, sema: sema) else {
             return []
@@ -1009,20 +1009,22 @@ struct TypeInferenceContext: CustomStringConvertible {
         var dslMarkers: Set<String> = []
         for annotation in annotations {
             let annotationFQName = annotation.annotationFQName
-            if isDslMarkerAnnotation(annotationFQName) {
+            if isDslMarkerAnnotation(annotationFQName, requiringCanonicalMarker: requiringCanonicalMarker) {
                 dslMarkers.insert(annotationFQName)
             }
         }
         return dslMarkers
     }
 
-    private func isDslMarkerAnnotation(_ annotationFQName: String) -> Bool {
+    private func isDslMarkerAnnotation(_ annotationFQName: String, requiringCanonicalMarker: Bool) -> Bool {
         let parts = annotationFQName.split(separator: ".").map { String($0) }
         let internedParts = parts.map { interner.intern($0) }
 
         func hasDslMarker(_ symbol: SymbolID) -> Bool {
             sema.symbols.annotations(for: symbol).contains {
-                KnownCompilerAnnotation.dslMarker.matches($0.annotationFQName)
+                requiringCanonicalMarker
+                    ? $0.annotationFQName == KnownCompilerAnnotation.dslMarker.qualifiedName
+                    : KnownCompilerAnnotation.dslMarker.matches($0.annotationFQName)
             }
         }
 
@@ -1080,16 +1082,31 @@ struct TypeInferenceContext: CustomStringConvertible {
 
     func implicitReceiverLookupTower() -> ImplicitReceiverLookupTower {
         let entries = implicitReceiverMemberLookupEntries()
+        return ImplicitReceiverLookupTower(
+            entries: entries, hiddenReceiverTypes: hiddenDslReceiverTypes(in: entries, requiringCanonicalMarker: false)
+        )
+    }
+
+    /// The ordinary tower retains historical short-name marker compatibility.
+    /// Kotlin's hidden-applicable tier diagnostic requires the actual resolved
+    /// standard annotation identity, not an unrelated user annotation of that name.
+    func canonicalDslHiddenReceiverTypes(in tower: ImplicitReceiverLookupTower) -> Set<TypeID> {
+        hiddenDslReceiverTypes(in: tower.entries, requiringCanonicalMarker: true)
+    }
+
+    private func hiddenDslReceiverTypes(
+        in entries: [(type: TypeID, symbol: SymbolID?)], requiringCanonicalMarker: Bool
+    ) -> Set<TypeID> {
         var hidden: Set<TypeID> = []
         var nearerMarkers: Set<String> = []
         for entry in entries {
-            let markers = collectDslMarkerAnnotations(for: entry.type)
+            let markers = collectDslMarkerAnnotations(for: entry.type, requiringCanonicalMarker: requiringCanonicalMarker)
             if !nearerMarkers.isDisjoint(with: markers) {
                 hidden.insert(entry.type)
             }
             nearerMarkers.formUnion(markers)
         }
-        return ImplicitReceiverLookupTower(entries: entries, hiddenReceiverTypes: hidden)
+        return hidden
     }
 
     var description: String {
