@@ -347,7 +347,9 @@ extension CallTypeChecker {
         calleeName: InternedString,
         range: SourceRange,
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        argumentTypes: [TypeID] = [],
+        parameterMapping: [Int: Int] = [:]
     ) -> Diagnostic? {
         var firstViolatedParamType: TypeID?
         var hasProjectionCompatibleCandidate = false
@@ -369,7 +371,10 @@ extension CallTypeChecker {
 
             if let violatingParamIndex = sema.types.checkVarianceViolationInParameters(
                 signature: signature,
-                writeForbiddenSymbols: varianceResult.writeForbiddenSymbols
+                writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
+                nullableWriteSymbols: varianceResult.nullableWriteSymbols,
+                argumentTypes: argumentTypes,
+                parameterMapping: parameterMapping
             ) {
                 if firstViolatedParamType == nil {
                     firstViolatedParamType = signature.parameterTypes[violatingParamIndex]

@@ -249,15 +249,15 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(argumentCount)))
     }
 
-    /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
-    /// Native-layout sets retain their existing iteration implementation.
+    /// Resolve the ordinary source method before choosing a recognized native layout.
     private static func emitCheckedUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         methodLocal: Int,
         interfaceName: String,
         methodSlot: Int64,
-        fallbackTypeNames: [String],
+        fallbackTypeNames: [String] = [],
+        fallbackTypeIDs: [Int64] = [],
         fallbackHelper: String,
         missingMessage: String
     ) {
@@ -268,9 +268,9 @@ extension WasmRuntimeHelpers {
         code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        for fqName in fallbackTypeNames {
+        for typeID in fallbackTypeNames.map({ stableNominalTypeID($0) }) + fallbackTypeIDs {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-            code.i64Const(stableNominalTypeID(fqName))
+            code.i64Const(typeID)
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
@@ -301,6 +301,19 @@ extension WasmRuntimeHelpers {
                 "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
             ],
             fallbackHelper: "kk_list_iterator", missingMessage: "Set.iterator is unavailable"
+        )
+    }
+
+    static func emitCheckedListIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Iterable", methodSlot: 0,
+            fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            fallbackHelper: "kk_list_iterator", missingMessage: "List.iterator is unavailable"
         )
     }
 
