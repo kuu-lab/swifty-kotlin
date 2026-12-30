@@ -475,7 +475,19 @@ extension TypeSystem {
                 guard leftClass.args.count == 1 else { return false }
                 return isProjectionSubtype(projection(from: leftClass.args[0]), .invariant(rightKClass.argument))
             }
-            return false
+            // The ordinary lift substitutes use-site in/out arguments with
+            // their underlying types. Until inherited projections retain
+            // their captures, only lift invariant arguments to this canonical
+            // invariant interface representation.
+            guard allTypeArguments(for: leftClass).allSatisfy({
+                if case .invariant = $0 { return true }
+                return false
+            }) else { return false }
+            let nominalTarget = make(.classType(ClassType(
+                classSymbol: kClassSymbol, args: [.invariant(rightKClass.argument)],
+                nullability: rightKClass.nullability
+            )))
+            return isSubtype(subtype, nominalTarget)
 
         default:
             return false
