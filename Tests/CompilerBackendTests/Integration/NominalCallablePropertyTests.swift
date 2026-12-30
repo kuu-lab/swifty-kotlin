@@ -6,6 +6,108 @@ import Testing
 
 @Suite(.serialized)
 struct NominalCallablePropertyTests {
+    @Test(arguments: [false, true], [
+        "bound", "unbound", "nearMatching", "uncontextual", "inferredGeneric", "propertyBound",
+        "propertyUnbound", "genericBound", "genericUnbound", "ambiguous", "specific", "noViable",
+        "hidden", "privateNear",
+    ])
+    func contextualExtensionPropertyReferenceSelectsApplicableLexicalTier(imported: Bool, mode: String) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("ContextualProperty.kklib")
+        func addDeclarations(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Lib.kt", contents: Data("""
+                package lib
+                open class V(val n: Int)
+                class B<T>(n: Int) : V(n)
+                class P<T : V>(val x: T)
+                val V.item: Int get() = n
+                val <T : V> T.generic: P<T> get() = P(this)
+                val V.specific: Int get() = n
+                private val V.hidden: Int get() = n
+                """.utf8), origin: .bundledStdlib)
+            _ = ctx.sourceManager.addFile(path: "__bundled_alt/Alt.kt", contents: Data("""
+                package alt
+                import lib.*
+                val V.item: Int get() = n + 100
+                val B<Int>.specific: Int get() = n + 100
+                """.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "ContextualProperty", emit: .library,
+                outputPath: artifact.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addDeclarations(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/contextual-property-reference.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addDeclarations(ctx) }
+        let near = "val V.item: String get() = \"near\"\n"
+        let genericNear = "val B<Int>.generic: String get() = \"near-generic\"\n"
+        let declaration = switch mode {
+        case "bound": near + "fun ref(v: V): () -> Int = v::item"
+        case "unbound": near + "fun ref(): (V) -> Int = V::item"
+        case "nearMatching": near + "fun ref(v: V): () -> String = v::item"
+        case "uncontextual": near + "fun ref(v: V) = v::item"
+        case "inferredGeneric": near + "fun <R> supply(ref: () -> R): R = ref()\nfun ref(v: V): String = supply(v::item)"
+        case "propertyBound": "import kotlin.reflect.KProperty0\n" + near + "fun ref(v: V): KProperty0<Int> = v::item"
+        case "propertyUnbound": "import kotlin.reflect.KProperty1\n" + near + "fun ref(): KProperty1<V, Int> = V::item"
+        case "genericBound": genericNear + "fun ref(v: B<Int>): () -> P<B<Int>> = v::generic"
+        case "genericUnbound": genericNear + "fun ref(): (B<Int>) -> P<B<Int>> = B<Int>::generic"
+        case "ambiguous": "import alt.*\n" + near + "fun ref(v: V): () -> Int = v::item"
+        case "specific": "import alt.*\nval B<Int>.specific: String get() = \"near\"\nfun ref(v: B<Int>): () -> Int = v::specific"
+        case "noViable": near + "fun ref(v: V): () -> Boolean = v::item"
+        case "hidden": "fun ref(v: V): () -> Int = v::hidden"
+        default: "private " + near + "fun ref(v: V): () -> Int = v::item"
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(("package app\nimport lib.*\n" + declaration).utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let reference = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        if ["ambiguous", "noViable", "hidden"].contains(mode) {
+            let expectedCode = mode == "ambiguous" ? "KSWIFTK-SEMA-0003" : mode == "hidden" ? "KSWIFTK-SEMA-0022" : "KSWIFTK-SEMA-0469"
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == expectedCode }, "\(ctx.diagnostics.diagnostics)")
+            if mode == "noViable" {
+                #expect(sema.bindings.identifierSymbol(for: reference) == ctx.symbol("app.item"))
+            }
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let expectedProperty = switch mode {
+        case "nearMatching", "uncontextual", "inferredGeneric": "app.item"
+        case "genericBound", "genericUnbound": "lib.generic"
+        case "specific": "alt.specific"
+        default: "lib.item"
+        }
+        let property = try #require(ctx.symbol(expectedProperty))
+        #expect(sema.bindings.identifierSymbol(for: reference) == property)
+        #expect(sema.bindings.isUnboundCallableRef(reference) == ["unbound", "propertyUnbound", "genericUnbound"].contains(mode))
+        if mode == "genericBound" || mode == "genericUnbound" {
+            guard case let .callableRef(receiver?, _, _) = ast.arena.expr(reference) else {
+                Issue.record("Expected explicit receiver")
+                return
+            }
+            let receiverType = try #require(sema.bindings.exprType(for: receiver))
+            let substitution = try #require(sema.bindings.callableReferenceBinding(for: reference))
+            #expect(substitution.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
+            #expect(substitution.substitutedTypeArguments == [receiverType])
+            guard case let .functionType(functionType) = sema.types.kind(of: try #require(sema.bindings.exprType(for: reference))),
+                  case let .classType(resultType) = sema.types.kind(of: functionType.returnType) else {
+                Issue.record("Expected instantiated reference result")
+                return
+            }
+            #expect(resultType.classSymbol == ctx.symbol("lib.P"))
+            #expect(resultType.args == [.invariant(receiverType)])
+        }
+    }
+
     private let expected = "12\ngetters:1\n13\n14\nsum:15\n24\n26\n13\n6\n7\n22\n32\ngeneric\nnull\ngetters:4\n8\ngetters:5\n3\nreceiver\ngetter\nargument\n12\n16\n19\n8\n42\n9\n42\nthrowing-getter\ngetter\nthrowing-argument\nargument\ngetters:6\ninvoke\n12\n"
     private func fixture() throws -> String {
         let repository = backendIntegrationRepositoryRoot(from: #filePath)
