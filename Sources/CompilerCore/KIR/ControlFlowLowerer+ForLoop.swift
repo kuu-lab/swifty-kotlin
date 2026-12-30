@@ -110,13 +110,27 @@ extension ControlFlowLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let iterableType = sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType
-        if isBuiltInIntRange(
+        let intRange = isBuiltInIntRange(
             iterableExpr: iterableExpr,
             iterableType: iterableType,
             ast: ast,
             sema: sema,
             interner: interner
-        ) {
+        )
+        let signedRange = !intRange && isBuiltInSignedRange(
+            iterableExpr: iterableExpr,
+            iterableType: iterableType,
+            ast: ast,
+            sema: sema,
+            interner: interner
+        )
+        let loopBinding = sema.bindings.loopIterationBinding(for: exprID)
+        // A real user/project iterator selected by Sema takes precedence over
+        // range-name-based induction. Bundled and bootstrap iterators retain
+        // their existing runtime representation and optimized path.
+        let ordinaryIterator = (intRange || signedRange)
+            && hasOrdinaryUserIterator(loopBinding, iterableType: iterableType, sema: sema)
+        if intRange && !ordinaryIterator {
             return lowerBuiltInIntRangeForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -130,13 +144,7 @@ extension ControlFlowLowerer {
                 instructions: &instructions
             )
         }
-        if isBuiltInSignedRange(
-            iterableExpr: iterableExpr,
-            iterableType: iterableType,
-            ast: ast,
-            sema: sema,
-            interner: interner
-        ) {
+        if signedRange && !ordinaryIterator {
             return lowerBuiltInSignedRangeForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -150,7 +158,7 @@ extension ControlFlowLowerer {
                 instructions: &instructions
             )
         }
-        if let loopBinding = sema.bindings.loopIterationBinding(for: exprID) {
+        if let loopBinding {
             return lowerCustomForExpr(
                 exprID,
                 iterableExpr: iterableExpr,
@@ -402,6 +410,28 @@ extension ControlFlowLowerer {
         let unit = arena.appendExpr(.unit, type: sema.types.unitType)
         instructions.append(.constValue(result: unit, value: .unit))
         return unit
+    }
+
+    private func hasOrdinaryUserIterator(
+        _ binding: LoopIterationBinding?, iterableType: TypeID, sema: SemaModule
+    ) -> Bool {
+        guard let selected = binding?.iteratorCall?.chosenCallee,
+              let symbol = sema.symbols.symbol(selected),
+              let (_, receiver) = resolveClassTypeSymbol(sema.types.makeNonNullable(iterableType), sema: sema),
+              !sema.symbols.isSyntheticStubSymbol(selected),
+              !sema.symbols.isSyntheticStubSymbol(receiver.id),
+              CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: selected))
+        else { return false }
+
+        func isUserDeclaration(_ declaration: SemanticSymbol) -> Bool {
+            if declaration.flags.contains(.importedLibrary) {
+                return !sema.symbols.isImportedStdlibSymbol(declaration.id)
+            }
+            guard let file = sema.symbols.sourceFileID(for: declaration.id) ?? declaration.declSite?.start.file
+            else { return false }
+            return driver.ctx.sourceManager?.origin(of: file) == .user
+        }
+        return isUserDeclaration(receiver) && isUserDeclaration(symbol)
     }
 
     private func isBuiltInIntRange(
