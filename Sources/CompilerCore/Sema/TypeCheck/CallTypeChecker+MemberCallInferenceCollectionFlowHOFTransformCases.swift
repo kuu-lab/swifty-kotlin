@@ -103,11 +103,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         didReturnNil = true
                         return nil
                     }
-                    resultType = (isSequenceReceiver
+                    guard let selectedOrKnownType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
-                        ?? sema.types.intType
+                    else {
+                        // An erased or nonnumeric element is not evidence of an Int sum.
+                        didReturnNil = true
+                        return nil
+                    }
+                    resultType = selectedOrKnownType
                 case knownNames.average:
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
                         didReturnNil = true
