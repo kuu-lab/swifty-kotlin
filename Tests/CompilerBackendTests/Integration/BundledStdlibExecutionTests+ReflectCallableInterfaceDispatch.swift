@@ -66,8 +66,7 @@ extension BundledStdlibExecutionTests {
                 "property-direct",
                 "property-interface",
                 "property returnType threw",
-            ].joined(separator: "\n") + "\n",
-            allowDefaultStdlibLibrary: false
+            ].joined(separator: "\n") + "\n"
         )
     }
 
@@ -92,8 +91,7 @@ extension BundledStdlibExecutionTests {
                 println(delegatedValue)
             }
             """,
-            expectedOutput: "v\n1\n42\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "v\n1\n42\n"
         )
     }
 
@@ -126,8 +124,7 @@ extension BundledStdlibExecutionTests {
                 println(callables.map { describe(it) })
             }
             """,
-            expectedOutput: "count\ncount\ncount\n[count, user]\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "count\ncount\ncount\n[count, user]\n"
         )
     }
 
@@ -163,8 +160,7 @@ extension BundledStdlibExecutionTests {
                 println(u.annotations.size)
             }
             """,
-            expectedOutput: "0:x:0\n1:y:0\n0:a:0\n1:b:0\n0\n1\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "0:x:0\n1:y:0\n0:a:0\n1:b:0\n0\n1\n"
         )
     }
 
@@ -207,8 +203,7 @@ extension BundledStdlibExecutionTests {
                 println(describe(u))
             }
             """,
-            expectedOutput: "0\ntrue\n0\n0\n0\n2\n0\n0\n2\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "0\ntrue\n0\n0\n0\n2\n0\n0\n2\n"
         )
     }
 }

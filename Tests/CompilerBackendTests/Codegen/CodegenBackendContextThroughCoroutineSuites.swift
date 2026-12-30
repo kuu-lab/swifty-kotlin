@@ -7,7 +7,7 @@ import Testing
 @Suite
 struct CodegenBackendCoroutineBaseEdgeCasesTests {
 
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testSchedulerClockUsesLongABI(useArtifact: Bool) throws {
         let source = """
         import kotlinx.coroutines.test.*

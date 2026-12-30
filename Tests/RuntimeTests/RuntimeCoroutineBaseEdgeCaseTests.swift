@@ -1,4 +1,5 @@
 import Dispatch
+import RuntimeABI
 @testable import Runtime
 import Testing
 
@@ -752,5 +753,64 @@ struct RuntimeCoroutineBaseEdgeCaseTests {
         let ctx = kk_context_plus(dispatcher, name)
         #expect(runtimeRenderAnyForPrint(ctx) == "[CoroutineName(n), Dispatchers.Default]")
         #expect(runtimeRenderAnyForPrint(name) == "CoroutineName(n)")
+    }
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeExceptionHandlerInterfaceDispatchTests {
+    @Test
+    func factoryCarrierKeepsCapturedCallbackAndLegacyEntry() throws {
+        let closure = kk_object_new(3, 0)
+        let storage = try #require(resolveRuntimeHandle(closure, as: RuntimeObjectBox.self))
+        let callback: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, context, exception, thrown in
+            guard let storage = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return -1 }
+            storage.elements[0] += 1
+            storage.elements[1] = context
+            storage.elements[2] = exception
+            thrown?.pointee = 0
+            return 0
+        }
+        var thrown = 0
+        let fn = kk_function_create_2(unsafeBitCast(callback, to: Int.self), closure, &thrown)
+        try #require(thrown == 0 && fn != 0)
+        let handler = kk_exception_handler_create(fn)
+        let context = kk_object_new(0, 0)
+        let ex = runtimeAllocateThrowable(message: "handler test")
+        let iface = runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.CoroutineExceptionHandler")
+        #expect(runtimeSourceInterfaceCall2(handler, context, ex, interfaceTypeID: iface,
+            methodSlot: RuntimeCoroutineInterfaceSlots.ExceptionHandler.handleException,
+            context: "factory handler interface", outThrown: &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(storage.elements == [1, context, ex])
+        #expect(kk_exception_handler_invoke(handler, context, ex) == 0)
+        #expect(storage.elements == [2, context, ex])
+    }
+
+    @Test
+    func ordinaryCheckedInterfaceDispatchPreservesThrownIdentity() throws {
+        let receiver = kk_object_new(3, 0)
+        let storage = try #require(resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self))
+        let callback: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, context, exception, thrown in
+            guard let storage = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return -1 }
+            storage.elements[0] += 1
+            storage.elements[1] = context
+            storage.elements[2] = exception
+            runtimeSetThrown(thrown, exception)
+            return 0
+        }
+        let iface = runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.CoroutineExceptionHandler")
+        let slot = RuntimeCoroutineInterfaceSlots.ExceptionHandler.handleException
+        _ = kk_object_register_itable_iface(receiver, Int(iface), 3)
+        _ = kk_object_register_itable_method(receiver, 3, slot, unsafeBitCast(callback, to: Int.self))
+        let context = kk_object_new(0, 0)
+        let ex = runtimeAllocateThrowable(message: "ordinary failure")
+        var thrown = 0
+        #expect(runtimeSourceInterfaceCall2(receiver, context, ex, interfaceTypeID: iface,
+            methodSlot: slot, context: "ordinary handler interface", outThrown: &thrown) == 0)
+        #expect(thrown == ex)
+        #expect(storage.elements == [1, context, ex])
+        // Historical raw entry intentionally recognizes only the factory box.
+        #expect(kk_exception_handler_invoke(receiver, context, ex) == 0)
+        #expect(storage.elements[0] == 1)
     }
 }

@@ -592,7 +592,7 @@ extension ExprTypeChecker {
                 let memberProperty = driver.helpers.lookupMemberProperty(
                     named: member,
                     receiverType: nonNullImplicitReceiver,
-                    sema: sema
+                    sema: sema, lexicalContext: ctx
                 ).flatMap { property in
                     sema.symbols.extensionPropertyReceiverType(for: property.symbol) == nil
                         ? property
@@ -772,7 +772,7 @@ extension ExprTypeChecker {
             let memberProperty = driver.helpers.lookupMemberProperty(
                 named: member,
                 receiverType: nonNullReceiver,
-                sema: sema
+                sema: sema, lexicalContext: ctx
             ) ?? {
                 guard let receiver,
                       case .thisRef = ast.arena.expr(receiver),

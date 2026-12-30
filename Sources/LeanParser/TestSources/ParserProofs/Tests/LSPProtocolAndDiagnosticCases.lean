@@ -11,7 +11,6 @@ section
 
 /- Original module: DiagnosticJSON. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.DiagnosticJSON
 

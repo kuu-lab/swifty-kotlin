@@ -1005,7 +1005,8 @@ extension TypeCheckHelpers {
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         allowBackingFieldRefinement: Bool = true,
-        sema: SemaModule
+        sema: SemaModule,
+        lexicalContext: TypeInferenceContext? = nil
     ) -> (symbol: SymbolID, type: TypeID)? {
         let nominalRoots = allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols)
         guard !nominalRoots.isEmpty else {
@@ -1037,6 +1038,12 @@ extension TypeCheckHelpers {
                       sym.visibility != .private || nominalRootSet.contains(owner),
                       let propType = sema.symbols.propertyType(for: candidate)
                 else {
+                    continue
+                }
+                if let replacement = sema.linkedPropertyCompatibilityReplacements[candidate],
+                   let lexicalContext,
+                   lexicalContext.filterByVisibility(lexicalContext.cachedScopeLookup(calleeName)).visible.contains(replacement)
+                {
                     continue
                 }
                 let readType = allowBackingFieldRefinement && owner == nominalRoots.first

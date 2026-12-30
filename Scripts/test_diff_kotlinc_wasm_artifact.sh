@@ -71,6 +71,7 @@ root = Path(sys.argv[1])
 manifest = {"formatVersion": 2, "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20", "compilerVersion": "0.1.0",
             "target": "wasm32-unknown-wasi", "objects": [], "metadata": "metadata.bin",
+            "sourceVarargStorageABI": "array-v1",
             "inlineKIRDir": "inline-kir", "stdlibManifestHash": "mock-source-hash",
             "bundledMemberIndex": "bundled-members.bin", "precomputedSyntheticStubs": True}
 
@@ -92,6 +93,10 @@ def create(name, data=None, metadata=True, inline=True, index=True):
     return path
 
 create("valid", manifest)
+create("missing-source-abi", {k: v for k, v in manifest.items() if k != "sourceVarargStorageABI"})
+for name, marker in (("wrong-source-abi", "old"), ("null-source-abi", None),
+                     ("number-source-abi", 1)):
+    create(name, dict(manifest, sourceVarargStorageABI=marker))
 create("empty", metadata=False, inline=False, index=False)
 create("malformed").joinpath("manifest.json").write_text("{")
 create("array", [])
@@ -149,7 +154,8 @@ p = create("contained-symlink", manifest, metadata=False)
 # Legacy stdlib no longer admitted. Keep current default metadata path and
 # object omission coverage independently of retired format/index.
 legacy = {k: v for k, v in manifest.items()
-          if k not in {"metadata", "objects", "bundledMemberIndex", "precomputedSyntheticStubs"}}
+          if k not in {"metadata", "objects", "bundledMemberIndex", "precomputedSyntheticStubs",
+                       "sourceVarargStorageABI"}}
 create("legacy", dict(legacy, formatVersion=1, kotlinLanguageVersion="2.3.10"), index=False)
 create("current-defaults", {k: v for k, v in manifest.items() if k not in {"metadata", "objects"}})
 create("minimal", dict(manifest, stdlibProfile="minimal"))
@@ -216,6 +222,11 @@ for name in legacy-member-index truncated-member-index trailing-member-index; do
     [[ ! -s "$TRACE" ]]
     printf 'PASS rejected %s before provisioning or compile\n' "$name"
 done
+for name in missing-source-abi wrong-source-abi null-source-abi number-source-abi; do
+    run_check 1 'unsupported sourceVarargStorageABI; rebuild stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
 for name in valid current-defaults minimal contained-symlink unique-escaped-target standard-numbers; do
     run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
     [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
@@ -234,6 +245,9 @@ printf 'PASS duplicate generated manifest stops before candidate and stock compi
 run_check 1 'non-standard JSON constant in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/nonstandard-positive"
 [[ "$(cat "$TRACE")" == producer ]]
 printf 'PASS non-standard generated manifest stops before candidate and stock compile\n'
+run_check 1 'unsupported sourceVarargStorageABI; rebuild stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/missing-source-abi"
+[[ "$(cat "$TRACE")" == producer ]]
+printf 'PASS obsolete generated artifact stops before candidate and stock compile\n'
 run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1
 [[ "$(cat "$TRACE")" == $'producer\nstock\nreference-run\ncandidate\ncandidate-run' ]]
 printf 'PASS validated generated artifact runs ordinary parity\n'

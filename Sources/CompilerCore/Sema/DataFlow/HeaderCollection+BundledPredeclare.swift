@@ -128,6 +128,12 @@ extension LeanBundledPredeclareRowInput {
             packageFQName: ["kotlin", "sequences"], kind: .interfaceOnly, names: ["Sequence"],
             authoredNominals: [.init(packageFQName: ["kotlin", "sequences"], kind: .interface, names: ["Sequence"])]
         ),
+        // The Channel bootstrap must see the ordinary compatibility alias
+        // before installing the declaration-free residual alias.
+        .init(
+            authoredNominals: [.init(packageFQName: ["kotlinx", "coroutines", "channels"], kind: .typeAlias, names: ["ReceiveChannel"])],
+            bundledStdlibOnly: true
+        ),
     ]
 }
 

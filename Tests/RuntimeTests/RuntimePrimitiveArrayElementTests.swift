@@ -20,10 +20,19 @@ struct RuntimePrimitiveArrayElementTests {
         ]
         let empty = kk_array_new(0)
         let populated = kk_array_new(3)
+        let another = kk_array_new(7)
+        let nonArray = registerRuntimeObject(RuntimeListBox(elements: [1, 2]))
         for read in readers {
             #expect(read(empty) == 0)
             #expect(read(populated) == 3)
+            #expect(read(another) == 7)
+            #expect(read(populated) == 3) // Same receiver after another cache access.
             #expect(read(0) == 0)
+            #expect(read(runtimeNullSentinelInt) == 0)
+            #expect(read(nonArray) == 0)
+            for handle in [empty, populated, another, nonArray, 0, runtimeNullSentinelInt] {
+                #expect(read(handle) == kk_array_size(handle))
+            }
         }
     }
 
@@ -173,23 +182,58 @@ struct RuntimePrimitiveArrayElementTests {
 
     @Test
     func primitiveArrayListConversionsCopyStorage() throws {
-        let conversions: [(Int) -> Int] = [
-            kk_intArray_toList, kk_longArray_toList, kk_byteArray_toList,
-            kk_shortArray_toList, kk_uIntArray_toList, kk_uLongArray_toList,
-            kk_doubleArray_toList, kk_floatArray_toList, kk_booleanArray_toList,
-            kk_charArray_toList, kk_uByteArray_toList, kk_uShortArray_toList,
+        let floatNegativeZero = Int(Float(-0.0).bitPattern)
+        let doubleOne = Int(bitPattern: UInt(Double(1.0).bitPattern))
+        let rows: [(convert: (Int) -> Int, unbox: (Int) -> Int, token: Int64,
+                    storage: [Int], logical: [Int], display: String)] = [
+            (kk_intArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.intBase,
+             [Int(Int32.min), 7], [Int(Int32.min), 7], "[-2147483648, 7]"),
+            (kk_longArray_toList, kk_unbox_long, RuntimeTypeTokenEncoding.longBase,
+             [Int.min, Int.max], [Int.min, Int.max], "[-9223372036854775808, 9223372036854775807]"),
+            (kk_byteArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.byteBase,
+             [-128, 127], [-128, 127], "[-128, 127]"),
+            (kk_shortArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.shortBase,
+             [-32768, 32767], [-32768, 32767], "[-32768, 32767]"),
+            (kk_uIntArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.uintBase,
+             [-1, Int(Int32.min)], [4294967295, 2147483648], "[4294967295, 2147483648]"),
+            (kk_uLongArray_toList, kk_unbox_ulong, RuntimeTypeTokenEncoding.ulongBase,
+             [Int.min, -1], [Int.min, -1], "[9223372036854775808, 18446744073709551615]"),
+            (kk_doubleArray_toList, kk_unbox_double, RuntimeTypeTokenEncoding.doubleBase,
+             [Int.min, doubleOne], [Int.min, doubleOne], "[-0.0, 1.0]"),
+            (kk_floatArray_toList, kk_unbox_float, RuntimeTypeTokenEncoding.floatBase,
+             [floatNegativeZero, Int(Float(1.5).bitPattern)],
+             [floatNegativeZero, Int(Float(1.5).bitPattern)], "[-0.0, 1.5]"),
+            (kk_booleanArray_toList, kk_unbox_bool, RuntimeTypeTokenEncoding.booleanBase,
+             [1, 0], [1, 0], "[true, false]"),
+            (kk_charArray_toList, kk_unbox_char, RuntimeTypeTokenEncoding.charBase,
+             [0x3042, 90], [0x3042, 90], "[あ, Z]"),
+            (kk_uByteArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.ubyteBase,
+             [-1, -128], [255, 128], "[255, 128]"),
+            (kk_uShortArray_toList, kk_unbox_int, RuntimeTypeTokenEncoding.ushortBase,
+             [-1, -32768], [65535, 32768], "[65535, 32768]"),
         ]
         let array = RuntimeArrayBox(length: 2)
         let raw = registerRuntimeObject(array)
         let empty = registerRuntimeObject(RuntimeArrayBox(length: 0))
-        for convert in conversions {
-            array.elements = [0, 1]
-            let list = try #require(runtimeListBox(from: convert(raw)))
-            let copiedElements = list.elements
-            #expect(copiedElements.count == 2)
-            array.elements[1] = 0
-            #expect(list.elements == copiedElements)
-            #expect(runtimeListBox(from: convert(empty))?.elements == [])
+        for row in rows {
+            array.elements = row.storage
+            let listRaw = row.convert(raw)
+            let list = try #require(runtimeListBox(from: listRaw))
+            #expect(list.elements.count == 2)
+            #expect(!list.isEffectivelyFixedSize)
+            #expect(runtimeObjectTypeID(rawValue: listRaw) == listRuntimeTypeID)
+            #expect(list.elements.map(row.unbox) == row.logical)
+            #expect(runtimeElementToString(listRaw) == row.display)
+            for element in list.elements {
+                #expect(element != runtimeNullSentinelInt)
+                #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: element)))
+                #expect(kk_op_is(element, Int(row.token)) == 1)
+            }
+            #expect(array.elements == row.storage)
+            array.elements = [0, 0]
+            #expect(list.elements.map(row.unbox) == row.logical)
+            #expect(runtimeElementToString(listRaw) == row.display)
+            #expect(runtimeListBox(from: row.convert(empty))?.elements == [])
         }
     }
 
