@@ -196,17 +196,6 @@ extension CallTypeChecker {
         {
             return false
         }
-        // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
-        // Sequence cannot fold from the right), so the legacy collection
-        // fallback must not admit these names for a Sequence receiver either.
-        if isSequenceReceiver,
-           memberName == knownNames.reduceRight
-               || memberName == knownNames.reduceRightIndexed
-               || memberName == knownNames.reduceRightOrNull
-               || memberName == knownNames.reduceRightIndexedOrNull
-        {
-            return false
-        }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: isIterableReceiver,
             isListReceiver: isListReceiver,
@@ -226,7 +215,7 @@ extension CallTypeChecker {
         let mutableListOnlyMembers = knownNames.mutableListOnlyMembers
         let mutableCollectionMembers = knownNames.mutableCollectionMembers
         if collectionSpecificMembers.contains(memberName) {
-            return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
+            return isSequenceReceiver
         }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
