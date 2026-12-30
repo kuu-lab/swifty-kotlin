@@ -1,10 +1,7 @@
 package kotlin.collections
 
 public inline fun <T, R> List<T>.map(transform: (T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var i = 0
-    while (i < size) { result.add(transform(this[i])); i += 1 }
-    return result
+    return mapTo(ArrayList<R>(collectionSizeOrDefault(10)), transform)
 }
 
 public inline fun <T, R, C : MutableCollection<R>> List<T>.mapTo(destination: C, transform: (T) -> R): C {
@@ -13,10 +10,7 @@ public inline fun <T, R, C : MutableCollection<R>> List<T>.mapTo(destination: C,
 }
 
 public inline fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var i = 0
-    while (i < size) { result.add(transform(i, this[i])); i += 1 }
-    return result
+    return mapIndexedTo(ArrayList<R>(collectionSizeOrDefault(10)), transform)
 }
 
 public inline fun <T, R, C : MutableCollection<R>> List<T>.mapIndexedTo(destination: C, transform: (Int, T) -> R): C {
@@ -76,8 +70,7 @@ public inline fun <T, R : Any, C : MutableCollection<R>> List<T>.mapNotNullTo(de
 public inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) { result.add(nestedIterator.next()) }
+        result.addAll(transform(element))
     }
     return result
 }

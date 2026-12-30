@@ -1320,9 +1320,10 @@ final class CallSupportLowerer {
                 ))
                 let valueIdxExpr = arena.appendExpr(.intLiteral(Int64(pairIdx * 2 + 1)), type: intType)
                 instructions.append(.constValue(result: valueIdxExpr, value: .intLiteral(Int64(pairIdx * 2 + 1))))
-                let elementValue = (isSpread || !boxPrimitiveElements)
-                    ? providedArguments[idx]
-                    : boxVarargElementIfNeeded(
+                let elementValue: KIRExprID = if isSpread {
+                    providedArguments[idx]
+                } else if boxPrimitiveElements {
+                    boxVarargElementIfNeeded(
                         providedArguments[idx],
                         types: types,
                         symbols: symbols,
@@ -1332,6 +1333,14 @@ final class CallSupportLowerer {
                         anyType: anyType,
                         instructions: &instructions
                     )
+                } else if let sema {
+                    UnsignedElementStore.convert(
+                        providedArguments[idx], arrayType: resultType,
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
+                } else {
+                    providedArguments[idx]
+                }
                 instructions.append(.call(
                     callee: interner.intern("kk_array_set"),
                     arguments: [pairsArray, valueIdxExpr, elementValue],
@@ -1364,8 +1373,8 @@ final class CallSupportLowerer {
         for (slotIndex, argIndex) in argIndices.enumerated() {
             let indexExpr = arena.appendExpr(.intLiteral(Int64(slotIndex)), type: intType)
             instructions.append(.constValue(result: indexExpr, value: .intLiteral(Int64(slotIndex))))
-            let elementValue = boxPrimitiveElements
-                ? boxVarargElementIfNeeded(
+            let elementValue: KIRExprID = if boxPrimitiveElements {
+                boxVarargElementIfNeeded(
                     providedArguments[argIndex],
                     types: types,
                     symbols: symbols,
@@ -1375,7 +1384,14 @@ final class CallSupportLowerer {
                     anyType: anyType,
                     instructions: &instructions
                 )
-                : providedArguments[argIndex]
+            } else if let sema {
+                UnsignedElementStore.convert(
+                    providedArguments[argIndex], arrayType: resultType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            } else {
+                providedArguments[argIndex]
+            }
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
                 arguments: [arrayID, indexExpr, elementValue],

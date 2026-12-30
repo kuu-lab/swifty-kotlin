@@ -168,7 +168,7 @@ struct SortedSetFactoryProvenanceIdentityTests {
             #expect(calls[0].callee == (isCopy ? lookup.kkHashMapOfName : lookup.kkLinkedHashMapOfName))
             #expect(calls[0].result == result && calls[0].index == 3 && !calls[0].canThrow)
             #expect(calls[0].arguments.compactMap(arena.expr) == [.intLiteral(0), .intLiteral(0), .intLiteral(0)])
-            #expect(calls[1].arguments == [result, arguments.last!] && !calls[1].canThrow)
+            #expect(calls[1].arguments == [result, arguments.last!] && calls[1].canThrow == isCopy)
             if isCopy { #expect(calls[1].callee == lookup.kkMutableMapPutAllName) }
         }
     }

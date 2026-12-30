@@ -5,10 +5,11 @@ import Testing
 
 @Suite
 struct LambdaLowererDirectCoverageTests {
-    @Test(arguments: [false, true], [false, true], [false, true])
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
     func resolvedArgumentOperandsRetainFreezeAndAllowancePolicy(
-        freezesMutableOperands: Bool, laterMayMutate: Bool, savedAllowance: Bool
+        mode: (Bool, Bool), savedAllowance: Bool
     ) throws {
+        let (freezesMutableOperands, laterMayMutate) = mode
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let localSymbol = defineSemanticSymbol(

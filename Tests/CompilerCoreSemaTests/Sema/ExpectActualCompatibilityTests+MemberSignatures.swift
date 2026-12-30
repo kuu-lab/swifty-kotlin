@@ -218,8 +218,9 @@ struct ExpectActualAbstractCompletenessTests {
                 override fun match() = 3
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareExpectActualFixture(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
 
@@ -242,8 +243,9 @@ struct ExpectActualAbstractCompletenessTests {
             """
             actual class RegexToken actual constructor() : Token()
             """,
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: false)
 
+        assertBareExpectActualFixture(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-ABSTRACT")
@@ -261,7 +263,7 @@ struct ExpectActualCovariantOverrideReturnTypeTests {
         // Override validation ran before expect/actual linking, so the
         // return-type covariance check could not bridge the two class
         // symbols and reported a false KSWIFTK-SEMA-OVERRIDE-RETURN.
-        _ = try semaContext(from: [
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect interface Greeter {
@@ -280,8 +282,16 @@ struct ExpectActualCovariantOverrideReturnTypeTests {
               actual override fun greet(): Impl = this
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
+        assertBareExpectActualFixture(ctx)
     }
+}
+
+private func assertBareExpectActualFixture(_ ctx: CompilationContext) {
+    #expect(ctx.stdlibSemaSnapshot == nil)
+    let files = ctx.sourceManager.fileIDs()
+    #expect(files.count == ctx.options.inputs.count)
+    #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
 }
 
 #endif

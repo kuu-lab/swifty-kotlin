@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -148,11 +149,13 @@ print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
     wasm = root / "wasm.kklib"
     wasm.mkdir()
     (wasm / "inline").mkdir()
-    (wasm / "metadata.bin").touch()
+    (wasm / "metadata.bin").write_bytes(b"kklib-metadata-v3\n" + struct.pack("<IIIII", 0, 1, 4, 80, 0))
+    (wasm / "bundled-members.bin").write_bytes(b"KKMI" + struct.pack("<II", 2, 0))
     (wasm / "manifest.json").write_text(json.dumps({
         "formatVersion": 2, "target": "wasm32-unknown-wasi",
         "libraryKind": "stdlib", "moduleName": "stdlib",
         "stdlibManifestHash": "mock", "inlineKIRDir": "inline",
+        "bundledMemberIndex": "bundled-members.bin",
     }))
     env = {k: v for k, v in os.environ.items() if not (
         k.startswith(("DIFF_", "KOTLINC_", "JAVA_", "KOTLIN_", "DYLD_", "LD_"))

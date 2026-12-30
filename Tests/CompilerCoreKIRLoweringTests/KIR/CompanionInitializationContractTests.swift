@@ -263,7 +263,8 @@ struct SyntheticCompanionInitializationTests {
             sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
         )
         #expect(plan.map(\.symbol) == expectedCompanions)
-        #expect(plan.allSatisfy(\.emitNominalType))
+        let allEmitNominalType = plan.allSatisfy(\.emitNominalType)
+        #expect(allEmitNominalType)
         let declIDs = fixture.driver.synthesizeReferencedSyntheticCompanions(shared: fixture.makeShared())
         let decls = declarations(declIDs, in: fixture.kirArena)
         #expect(decls.count == expectedCompanions.count * 3)

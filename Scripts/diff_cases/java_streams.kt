@@ -65,6 +65,12 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun caseStreamConcatSourceSequences() {
+    println(Stream.concat(Stream.of("a"), Stream.of("b")).toList())
+    println(Stream.concat(Stream.generate { "g" }.limit(2), Stream.of("h").map { it + "1" }.filter { true }).toList())
+    println(Stream.concat(Stream.of("x").map { it }, Stream.generate { "y" }).limit(3).toList())
+}
+
 private fun concatReuse(stream: Stream<String>): String = try {
     stream.count().toString()
 } catch (e: IllegalStateException) {
@@ -106,6 +112,17 @@ private fun streamTerminalNpe(label: String, f: () -> Unit) {
     try { f(); println("$label: missed") }
     catch (e: NullPointerException) { println("$label: NPE") }
 }
+private fun caseStreamConcatParallelFlag() {
+    println(Stream.concat(Stream.of("a").parallel(), Stream.of("b")).isParallel())
+    println(Stream.concat(Stream.of("a"), Stream.of("b").parallel()).isParallel())
+    println(Stream.concat(Stream.of("a"), Stream.of("b")).isParallel())
+}
+
+private fun caseStreamFlatMapNullStream() {
+    println(Stream.of("a", "b").flatMap { if (it == "a") null else Stream.of(it) }.toList())
+    println(Stream.of("a").flatMap<String> { null }.toList())
+}
+
 private fun caseJavaStreamOptionalBounds() {
     val nullsFirst = Comparator<String?> { a, b ->
         if (a == null) { if (b == null) 0 else -1 }
@@ -418,6 +435,8 @@ private fun casePrimitiveStreamsAreSingleUse() {
 }
 
 fun main() {
+    caseStreamConcatParallelFlag()
+    caseStreamFlatMapNullStream()
     println("[iterate_seed_and_advance_order]")
     caseIterateSeedAndAdvanceOrder()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
@@ -442,4 +461,6 @@ fun main() {
     casePrimitiveStreamsAreSingleUse()
     println("[int_stream_terminal_traversal]")
     caseIntStreamTerminalTraversal()
+    println("[stream_concat_source_sequences]")
+    caseStreamConcatSourceSequences()
 }

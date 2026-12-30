@@ -73,11 +73,13 @@ extension DataFlowSemaPhase {
 
         }
 
-        let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
-        dispatcherMembers.fn(
-            "interceptContinuation", "kk_continuation_interceptor_intercept_continuation", [(name: "continuation", type: continuationType)],
-            ret: continuationType, typeParameterSymbols: [continuationTypeParameterSymbol]
-        )
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("CoroutineDispatcher")], name: interner.intern("interceptContinuation"), arity: 1) {
+            let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
+            dispatcherMembers.fn(
+                "interceptContinuation", "kk_continuation_interceptor_intercept_continuation", [(name: "continuation", type: continuationType)],
+                ret: continuationType, typeParameterSymbols: [continuationTypeParameterSymbol]
+            )
+        }
         // The canonical source extension accepts both the defaulted and
         // explicit start forms. Keep receiverless compatibility stubs only
         // when that three-parameter CoroutineScope extension is unavailable.

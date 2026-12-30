@@ -9,6 +9,9 @@ import Glibc
 protocol CompilerPlugin: Sendable {
     var id: String { get }
 
+    /// Optional runtime linkage probe; registered built-ins determine lazy classpath prefixes.
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { get }
+
     /// Declarative JVM classpath capability probes; existing plugins opt out by default.
     var jvmClasspathCapabilities: [JVMClasspathCapability] { get }
 
@@ -26,6 +29,9 @@ protocol CompilerPlugin: Sendable {
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
+    /// Exact Kotlin-metadata argument substitutions for a superclass owner.
+    var jvmClasspathSupertypeArgumentRewriteRules: [JVMClasspathSupertypeArgumentRewriteRule] { get }
+
     /// Synthetic JVM declarations from a stateless classpath hook; default is no-op.
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
 
@@ -42,8 +48,11 @@ protocol CompilerPlugin: Sendable {
     /// A plugin may replace a nominal source contract or constrain its property exposures.
     /// Default implementations leave ordinary classfile rendering unchanged.
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection?
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection?
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool
+
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection?
 
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
@@ -58,24 +67,31 @@ protocol CompilerPlugin: Sendable {
     /// this hook instead of `applySemaTransform`.
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext)
 
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)?
+
     var loweringPasses: [any LoweringPass] { get }
 }
 
 extension CompilerPlugin {
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { nil }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
     func excludesJVMClasspathClass(_ info: JVMClassInfo) -> Bool { false }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
+    var jvmClasspathSupertypeArgumentRewriteRules: [JVMClasspathSupertypeArgumentRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { [] }
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? { nil }
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)? { nil }
     var loweringPasses: [any LoweringPass] { [] }
 }
 

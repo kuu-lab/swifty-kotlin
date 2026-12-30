@@ -63,6 +63,7 @@ USAGE
 mode=""
 list_filter=""
 list_exclude=""
+list_exclude_file=""
 tests_dir=""
 exclude_subdirectory=""
 target_prefix=""
@@ -80,6 +81,8 @@ while [[ $# -gt 0 ]]; do
             list_filter="$2"; shift 2 ;;
         --list-exclude)
             list_exclude="$2"; shift 2 ;;
+        --list-exclude-file)
+            list_exclude_file="$2"; shift 2 ;;
         --tests-dir)
             tests_dir="$2"; shift 2 ;;
         --exclude-subdirectory)
@@ -128,10 +131,11 @@ run_filter_chunks() {
         chunk_status=0
         run_swift_test --filter "$pattern" || chunk_status=$?
         if (( chunk_status != 0 )); then
-            # Respect ordinary callers' fail-fast behavior and runner
-            # termination signals. A nightly backend shard should otherwise
-            # finish every disjoint chunk and still report the first failure.
-            if (( ! continue_on_failure || chunk_status >= 128 )); then
+            # Respect ordinary callers' fail-fast behavior and job
+            # cancellation (SIGINT, SIGTERM). A nightly shard should otherwise
+            # finish every disjoint chunk, even after one is killed by another
+            # signal, and still report the first failure.
+            if (( ! continue_on_failure || chunk_status == 130 || chunk_status == 143 )); then
                 return "$chunk_status"
             fi
             if (( first_failure == 0 )); then
@@ -264,6 +268,7 @@ if [[ "$mode" == "dynamic" ]]; then
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
             | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
                 '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
+            | if [[ -n "$list_exclude_file" ]]; then grep -Evf "$list_exclude_file"; else cat; fi \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2

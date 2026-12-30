@@ -39,6 +39,7 @@ extension CollectionLiteralConstructionLoweringPass {
             let (arrayExpr, _) = appendRuntimeArrayStorage(
                 arguments: arguments,
                 boxPrimitiveElements: false,
+                arrayType: result.flatMap { module.arena.exprType($0) },
                 module: module,
                 ctx: ctx,
                 lookup: lookup,

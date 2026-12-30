@@ -22,7 +22,8 @@ extension LambdaLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout [KIRInstruction]
+        instructions: inout [KIRInstruction],
+        registrationMemo: ReflectionRegistrationMemo? = nil
     ) {
         func integer(_ value: Int) -> KIRExprID {
             let expr = arena.appendExpr(.intLiteral(Int64(value)), type: sema.types.intType)
@@ -161,7 +162,8 @@ extension LambdaLowerer {
                     sema: sema,
                     arena: arena,
                     interner: interner,
-                    instructions: &instructions
+                    instructions: &instructions,
+                    registrationMemo: registrationMemo
                 )
                 instructions.append(.call(
                     callee: interner.intern("__kk_kparameter_set_type"),
@@ -171,7 +173,8 @@ extension LambdaLowerer {
                 if plan.isVararg, let declarationType,
                    primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner) == nil {
                     let component = runtimeArrayComponentTypeExpr(
-                        for: declarationType, useReifiedToken: false, sema: sema,
+                        for: declarationType, useReifiedToken: false,
+                        declaredCallableSignature: signature, sema: sema,
                         arena: arena, interner: interner, instructions: &instructions
                     )
                     instructions.append(.call(
@@ -292,7 +295,8 @@ extension LambdaLowerer {
             sema: sema,
             arena: arena,
             interner: interner,
-            instructions: &instructions
+            instructions: &instructions,
+            registrationMemo: registrationMemo
         )
         instructions.append(.call(
             callee: interner.intern("__kk_kcallable_register_return_type"),

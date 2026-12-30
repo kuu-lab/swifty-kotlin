@@ -496,8 +496,22 @@ extension CollectionLiteralConstructionLoweringPass {
         }
 
         let nonNullType = sema.types.makeNonNullable(argumentType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+        var classType = nonNullType
+        if case let .typeParam(typeParam) = sema.types.kind(of: nonNullType) {
+            classType = sema.symbols.typeParameterUpperBounds(for: typeParam.symbol)
+                .map { sema.types.makeNonNullable($0) }
+                .first { resolveClassTypeSymbol($0, sema: sema) != nil } ?? nonNullType
+        }
+        guard let (_, symbol) = resolveClassTypeSymbol(classType, sema: sema) else {
             return false
+        }
+        let collectionFQName = ["kotlin", "collections", "Collection"].map { ctx.interner.intern($0) }
+        var pending = [symbol.id]
+        var visited: Set<SymbolID> = []
+        while let current = pending.popLast() {
+            guard visited.insert(current).inserted else { continue }
+            if sema.symbols.symbol(current)?.fqName == collectionFQName { return true }
+            pending.append(contentsOf: sema.symbols.directSupertypes(for: current))
         }
 
         let kotlinCollectionsFQName = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections")]
@@ -535,6 +549,18 @@ extension CollectionLiteralConstructionLoweringPass {
             return false
         }
         return sema.symbols.isSourceBackedSymbol(symbol)
+    }
+
+    func isNonStdlibDeclaration(
+        symbol: SymbolID?,
+        ctx: KIRContext
+    ) -> Bool {
+        guard let symbol,
+              let decl = ctx.sema?.symbols.symbol(symbol)
+        else {
+            return false
+        }
+        return decl.fqName.first != ctx.interner.intern("kotlin")
     }
 
     func sequenceExtensionSimpleName(

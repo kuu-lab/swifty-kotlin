@@ -48,6 +48,62 @@ struct BundledStdlibOrderingTests {
         #expect(wasm.map(\.path) == ["__bundled_kotlin/DiscoveryMarker.kt", "__bundled_wasm/DiscoveryMarker.kt"])
     }
 
+    @Test(arguments: StdlibProfile.allCases)
+    func manifestHashTracksOnlyTheSelectedTargetSources(profile: StdlibProfile) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        func write(_ folder: String, _ value: Int) throws {
+            let directory = root.appendingPathComponent("Stdlib/" + folder)
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("package kotlin\nval marker = \(value)\n".utf8)
+                .write(to: directory.appendingPathComponent("Marker.kt"))
+        }
+        func hash(wasm: Bool) throws -> String {
+            try BundledStdlib.manifestHash(resourcePath: root.path, profile: profile, forWasmTarget: wasm)
+        }
+        for folder in ["kotlin", "native", "wasm", "jvm"] { try write(folder, 1) }
+        let native = try hash(wasm: false)
+        let wasm = try hash(wasm: true)
+        #expect(native != wasm)
+
+        // Compare the exact pre-change Native hash input, including profile
+        // and metadata ABI markers, rather than merely comparing two new hashes.
+        var oldNative = StableFNV1a64.Hasher()
+        let nativeSources = try BundledStdlib.collectBundledStdlibSources(resourcePath: root.path, profile: profile)
+        for source in nativeSources {
+            oldNative.update(bytes: source.path.utf8)
+            oldNative.update(bytes: source.contents)
+        }
+        oldNative.update(bytes: "__metadata_visibility_v2".utf8)
+        oldNative.update(bytes: "__metadata_callback_abi_v1".utf8)
+        if profile != .full { oldNative.update(bytes: "__stdlib_profile_\(profile.rawValue)".utf8) }
+        #expect(native == oldNative.hexString())
+
+        try write("wasm", 2)
+        #expect(try hash(wasm: false) == native)
+        let changedWasm = try hash(wasm: true)
+        #expect(changedWasm != wasm)
+        try write("native", 2)
+        #expect(try hash(wasm: true) == changedWasm)
+        let changedNative = try hash(wasm: false)
+        #expect(changedNative != native)
+        try write("jvm", 2)
+        #expect(try hash(wasm: false) == changedNative)
+        #expect(try hash(wasm: true) == changedWasm)
+        try write("kotlin", 2)
+        #expect(try hash(wasm: false) != changedNative)
+        #expect(try hash(wasm: true) != changedWasm)
+
+        let beforeExcluded = try hash(wasm: true)
+        let excluded = root.appendingPathComponent("Stdlib/wasm/Excluded.kt")
+        try Data("package kotlin.test\nval excluded = 1".utf8).write(to: excluded)
+        let excludedHash = try hash(wasm: true)
+        #expect((excludedHash == beforeExcluded) == (profile == .minimal))
+        #expect(BundledStdlib.manifestHash(profile: profile) == BundledStdlib.manifestHash(profile: profile, forWasmTarget: false))
+        #expect(BundledStdlib.manifestHash(profile: profile) != BundledStdlib.manifestHash(profile: profile, forWasmTarget: true))
+    }
+
     @Test
     func nativeSourceSetIsNotInJVMManifest() throws {
         let manifest = try JVMStdlibCatalog.manifest()
