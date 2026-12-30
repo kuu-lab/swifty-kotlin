@@ -5,6 +5,80 @@ import Testing
 
 @Suite
 struct OverrideModifierInheritanceTests {
+    @Test
+    func kindRecordSnapshotPreservesValueOrderAndUnobservedReads() throws {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let types = TypeSystem()
+        func define(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            return symbols.define(kind: kind, name: id, fqName: [id], declSite: nil,
+                                  visibility: .public, flags: flags)
+        }
+        let first = define("first", kind: .function, flags: [.overrideMember])
+        _ = define("decoy", kind: .property, flags: [.overrideMember])
+        let imported = define("imported", kind: .function, flags: [.importedLibrary])
+        let last = define("last", kind: .function)
+        // Worker creation is allowed only before installing the module-owned loader.
+        let worker = symbols.makeSemaWorkerSymbols()
+        var loaded: [SymbolID] = []
+        var late: SymbolID?
+        symbols.setLazyImportedMetadataLoader { id in
+            loaded.append(id)
+            if id == imported {
+                symbols.insertFlags(.infixFunction, for: first)
+                symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.unitType), for: id)
+                late = define("late", kind: .function)
+            }
+        }
+        defer { symbols.setLazyImportedMetadataLoader(nil) }
+        let (snapshot, reads) = symbols.collectOverloadReads { symbols.symbolRecords(ofKind: .function) }
+        let expected = symbols.allSymbols().filter { $0.kind == .function }
+        #expect(snapshot.map(\.id) == [first, imported, last])
+        #expect(snapshot.map(\.id) == expected.map(\.id))
+        #expect(snapshot.map(\.flags) == expected.map(\.flags))
+        #expect(snapshot.map(\.name) == expected.map(\.name))
+        #expect(snapshot.map(\.fqName) == expected.map(\.fqName))
+        #expect(snapshot.map(\.visibility) == expected.map(\.visibility))
+        #expect(reads.symbolVersions.isEmpty)
+        #expect(loaded.isEmpty)
+        #expect(symbols.symbolRecords(ofKind: .enumClass).isEmpty)
+        #expect(worker.symbolRecords(ofKind: .function).map(\.id) == snapshot.map(\.id))
+        // Match in declaration order. A callback may mutate later records or
+        // append symbols, but the current matched snapshot still observes the
+        // old values and never visits non-function decoys or new IDs.
+        var visited: [SymbolID] = []
+        let (filtered, matchingReads) = symbols.collectOverloadReads {
+            symbols.symbolRecords(ofKind: .function, matching: { record in
+                visited.append(record.id)
+                return !record.flags.contains(.importedLibrary)
+            })
+        }
+        #expect(visited == [first, imported, last])
+        #expect(filtered.map(\.id) == [first, last])
+        #expect(matchingReads.symbolVersions.isEmpty)
+        visited.removeAll()
+        let matching = symbols.symbolRecords(ofKind: .function, matching: { record in
+            visited.append(record.id)
+            if record.id == first {
+                _ = symbols.functionSignature(for: imported)
+                symbols.insertFlags(.infixFunction, for: last)
+            }
+            return !record.flags.contains(.infixFunction)
+        })
+        #expect(visited == [first, imported, last])
+        #expect(matching.map(\.id) == [first, imported, last])
+        #expect(matching.map(\.flags) == snapshot.map(\.flags))
+        let lateID = try #require(late)
+        #expect(loaded == [imported])
+        #expect(snapshot.map(\.id) == [first, imported, last])
+        #expect(snapshot.first?.flags == [.overrideMember])
+        let updated = symbols.symbolRecords(ofKind: .function)
+        #expect(updated.map(\.id) == [first, imported, last, lateID])
+        #expect(updated.first?.flags.contains(.infixFunction) == true)
+        #expect(worker.symbolRecords(ofKind: .function).map(\.id) == snapshot.map(\.id))
+    }
+
     @Test(arguments: [false, true], [false, true])
     func diamondInheritsBothModifiers(reverseDeclarations: Bool, reverseSupertypes: Bool) throws {
         let supertypes = reverseSupertypes ? "Right, Left" : "Left, Right"
@@ -231,7 +305,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class B : A() { override fun plus(n: Int) = n * 2 }
         fun probe(): Int = B() + 1
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -249,7 +323,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class C : B() { override fun contains(x: Int) = x % 2 == 0 }
         fun probe(): Boolean = 4 in C() && 1 in B()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -275,7 +349,7 @@ struct OverrideOperatorModifierInheritanceTests {
         }
         fun lookup(): Item? = Empty()[Item]
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -291,11 +365,23 @@ struct OverrideOperatorModifierInheritanceTests {
         open class A { open fun plus(n: Int) = n }
         class B : A() { override fun plus(n: Int) = n * 2 }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try operatorContext(source)
 
         let sema = try #require(ctx.sema)
         let bPlus = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("B"), ctx.interner.intern("plus")]).first)
         #expect(sema.symbols.symbol(bPlus)?.flags.contains(.operatorFunction) == false)
+    }
+
+    private func operatorContext(_ source: String) throws -> CompilationContext {
+        // These are user-defined operator declarations and builtin arithmetic;
+        // no ordinary stdlib surface is required for modifier inheritance.
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.options.inputs[0]))
+        #expect(ctx.sourceManager.fileIDs() == [file])
+        #expect(ctx.sourceManager.origin(of: file) == .user)
+        return ctx
     }
 }
 #endif

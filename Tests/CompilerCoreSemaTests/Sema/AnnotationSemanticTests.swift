@@ -1269,12 +1269,27 @@ struct AnnotationSemanticTests {
         }
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let markers = ["ContextFunctionTypeParams", "ExtensionFunctionType"]
+        let ctx = try semaContext(
+            from: source,
+            bundledStdlibFiles: markers.map { "kotlin/\($0).kt" }
+        )
         #expect(ctx.diagnostics.diagnostics.isEmpty, "Expected ContextFunctionTypeParams source to compile cleanly, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let file = try #require(ast.files.first)
+        for marker in markers {
+            let id = try #require(ctx.symbol("kotlin.\(marker)"))
+            let symbol = try #require(sema.symbols.symbol(id))
+            let sourceFile = try #require(sema.symbols.sourceFileID(for: id))
+            #expect(symbol.kind == .annotationClass)
+            #expect(!symbol.flags.contains(.synthetic))
+            #expect(ctx.sourceManager.origin(of: sourceFile) == .bundledStdlib)
+            #expect(ctx.sourceManager.path(of: sourceFile) == "__bundled_kotlin/\(marker).kt")
+        }
+        #expect(ctx.sourceManager.fileCount == markers.count + 1)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let file = try #require(ast.files.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
         let interfaceDeclID = try #require(
             file.topLevelDecls.first(where: {
                 if case .interfaceDecl = ast.arena.decl($0) {

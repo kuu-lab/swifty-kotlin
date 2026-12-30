@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -67,6 +68,82 @@ struct CoroutineReturnDeclarationIdentityTests {
         #expect(ctx.errorDiagnostics.map(\.code).sorted() == [
             "KSWIFTK-SEMA-0308", "KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0469",
         ])
+    }
+
+    // Focused source applicability fixture; no native execution or fake
+    // expected sum implementation. Deferred itself is the real bundled file.
+    private func deferredSumContext(_ usage: String) throws -> CompilationContext {
+        let ctx = makeContextFromSource(usage, includeStdlib: false)
+        let deferred = try #require(BundledStdlib.collectBundledStdlibSources().first {
+            $0.path == "__bundled_kotlinx/coroutines/Deferred.kt"
+        })
+        _ = ctx.sourceManager.addFile(path: deferred.path, contents: deferred.contents, origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(
+            path: "__bundled_kotlin/collections/FocusedDeferredSums.kt", contents: Data("""
+            package kotlin.collections
+            public inline fun <T, R> List<T>.map(transform: (T) -> R): List<R> = null!!
+            public external fun List<Int>.sum(): Int
+            public external fun Iterable<Int>.sum(): Int
+            public external fun Iterable<Long>.sum(): Long
+            public external fun Iterable<Float>.sum(): Float
+            public external fun Iterable<Double>.sum(): Double
+            """.utf8), origin: .bundledStdlib
+        )
+        do { try runSema(ctx) } catch {
+            guard ctx.diagnostics.hasError else { throw error }
+        }
+        return ctx
+    }
+
+    @Test
+    func mappedDeferredElementsSelectNumericSumDeclarations() throws {
+        let ctx = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        suspend fun ints(ds: List<Deferred<Int>>): Int = ds.map { it.await() }.sum()
+        suspend fun longs(ds: List<Deferred<Long>>): Long = ds.map { it.await() }.sum()
+        suspend fun floats(ds: List<Deferred<Float>>): Float = ds.map { it.await() }.sum()
+        suspend fun doubles(ds: List<Deferred<Double>>): Double = ds.map { it.await() }.sum()
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let names = ["kotlin", "collections", "sum"].map(ctx.interner.intern)
+        let results = sema.bindings.callBindings.compactMap { expr, binding -> String? in
+            guard sema.symbols.symbol(binding.chosenCallee)?.fqName == names,
+                  let type = sema.bindings.exprTypes[expr] else { return nil }
+            return sema.types.renderType(type)
+        }.sorted()
+        #expect(results == ["Double", "Float", "Int", "Long"])
+    }
+
+    @Test
+    func erasedDeferredSumDoesNotGuessIntAndLexicalSumStillWins() throws {
+        let rejected = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        suspend fun strings(ds: List<Deferred<String>>): Int = ds.map { it.await() }.sum()
+        suspend fun erased(ds: List<Deferred<Any>>): Int = ds.map { it.await() }.sum()
+        suspend fun nullable(ds: List<Deferred<Long?>>): Int = ds.map { it.await() }.sum()
+        fun anyList(xs: List<Any>): Int = xs.sum()
+        fun nullableAnyList(xs: List<Any?>): Int = xs.sum()
+        """)
+        #expect(rejected.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 5))
+        let rejectedSema = try #require(rejected.sema)
+        let bundledSum = ["kotlin", "collections", "sum"].map(rejected.interner.intern)
+        #expect(!rejectedSema.bindings.callBindings.values.contains {
+            rejectedSema.symbols.symbol($0.chosenCallee)?.fqName == bundledSum
+        })
+
+        let accepted = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        fun List<Any>.sum(): String = "lexical"
+        suspend fun mapped(ds: List<Deferred<Any>>): String = ds.map { it.await() }.sum()
+        fun direct(xs: List<Any>): String = xs.sum()
+        """)
+        #expect(!accepted.diagnostics.hasError, "\(accepted.diagnostics.diagnostics)")
+        let acceptedSema = try #require(accepted.sema)
+        let lexical = acceptedSema.symbols.lookupAll(fqName: [accepted.interner.intern("sum")])
+        #expect(lexical.count == 1)
+        let selected = try #require(lexical.first)
+        #expect(acceptedSema.bindings.callBindings.values.filter { $0.chosenCallee == selected }.count == 2)
     }
 
     @Test
