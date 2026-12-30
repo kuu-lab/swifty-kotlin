@@ -119,13 +119,11 @@ extension JVMProgramBuilder {
             }
             for (index, parameter) in signature.valueParameterSymbols.enumerated()
                 where sema.composableFunctionParameters.contains(parameter) {
-                guard case let .functionType(type) = sema.types.kind(of: signature.parameterTypes[index]),
-                      !type.isSuspend, type.contextReceivers.isEmpty,
-                      type.params.count + (type.receiver == nil ? 0 : 1) <= 20
+                guard valueParameterOffset == 0,
+                      let plan = composeCallbackCarrier(signature.parameterTypes[index])
                 else { throw JVMFrontendError(message: "Unsupported JVM @Composable parameter.", range: function.range) }
-                let arity = type.params.count + (type.receiver == nil ? 0 : 1) + JVMCompose.suffix.count
-                parameters[index] = .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false)
-                functionArities.insert(arity)
+                parameters[index] = plan.carrier
+                functionArities.insert(plan.arity)
             }
             parameters += JVMCompose.suffix
             if function.valueParams.contains(where: \.hasDefaultValue) { parameters.append(.int) }
