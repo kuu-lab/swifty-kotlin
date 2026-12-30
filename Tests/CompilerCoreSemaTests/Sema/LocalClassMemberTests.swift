@@ -322,19 +322,12 @@ struct LocalDataClassTests {
 
 @Suite
 struct LocalOperatorDelegateTests {
-    private func makeContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test(arguments: [false, true])
     func localOperatorIsSelectedOverOuterExtension(includeOuter: Bool) throws {
         let outer = includeOuter
             ? "operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 1"
             : ""
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         import kotlin.reflect.KProperty
         class ValueDelegate
         \(outer)
@@ -369,7 +362,7 @@ struct LocalOperatorDelegateTests {
 
     @Test
     func nonOperatorIsAcceptedAsOrdinaryCall() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         import kotlin.reflect.KProperty
         class ValueDelegate
         fun probe(property: KProperty<*>) {
@@ -403,7 +396,7 @@ struct LocalOperatorDelegateTests {
 
     @Test
     func nonOperatorIsRejectedAsDelegate() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         import kotlin.reflect.KProperty
         class ValueDelegate
         fun probe(property: KProperty<*>) {

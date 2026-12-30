@@ -171,6 +171,40 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func unboundResultReferencesAcceptNominalInputWithoutCapturingReceiver(mode: EmitMode) throws {
+        let classpath = try m11Runtime().components(separatedBy: ":")
+        try withWorkspace { root in
+            let source = """
+            typealias MaybeString = String?
+            class Lookalike {
+                fun getOrThrow(): Int = 99
+                fun exceptionOrNull(): String = "ordinary"
+            }
+            fun main() {
+                val get = Result<Int>::getOrThrow
+                val err = Result<Int>::exceptionOrNull
+                println(get(Result.success(42)))
+                println(err(Result.success(42)))
+                println(get.name)
+                println(err.name)
+                val nullGet = Result<MaybeString>::getOrThrow
+                println(nullGet(Result.success<MaybeString>(null)))
+                val problem = IllegalArgumentException("failure")
+                val fail = Result.failure<Int>(problem)
+                println(err(fail) === problem)
+                try { get(fail); println("unexpected") } catch (e: Throwable) { println(e === problem) }
+                val other = Lookalike::getOrThrow
+                val otherError = Lookalike::exceptionOrNull
+                println(other(Lookalike()))
+                println(otherError(Lookalike()))
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                classpath: classpath, expected: "42\nnull\ngetOrThrow\nexceptionOrNull\nnull\ntrue\ntrue\n99\nordinary\n")
+        }
+    }
+
     @Test
     func resultMemberCallsUseValueClassImplMethods() throws {
         let stdlib = try ownStdlibLibrary()

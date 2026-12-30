@@ -268,45 +268,11 @@ public func kk_kxmini_launch_with_exception_handler(_ entryPointRaw: Int, _ func
         return Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue() as? RuntimeExceptionHandlerBox
     }()
 
-    let workItem = DispatchWorkItem {
-        job.markStarted()
-        if job.cancellationSnapshot() {
-            _ = job.complete(with: 0)
-            return
-        }
-        runtimeStartLaunchedBody(
-            entryPointRaw: entryPointRaw,
-            continuation: continuation,
-            scope: callerScope,
-            job: callerJob
-        ) { result, thrownException in
-            // The reported exception is authoritative; do not inspect the
-            // object-pointer registry, where any non-zero boxed value (string,
-            // integer box, ...) that happens to be registered would be
-            // misidentified as an exception.
-            if thrownException != 0 {
-                if let handler = exceptionHandler {
-                    // KUU-CORO-101: this fire-and-forget launch path has no
-                    // CoroutineContext object handy to pass as the handler's
-                    // first argument (unlike kk_exception_handler_invoke, which
-                    // receives one from its caller) -- passing 0 here is an
-                    // existing, unchanged limitation, not something this fix
-                    // introduces.
-                    handler.handler(0, thrownException)
-                    _ = job.complete(with: 0)
-                } else {
-                    runtimeCompleteLaunchJobExceptionally(
-                        job, with: thrownException, parentJob: callerJob, parentScope: callerScope
-                    )
-                }
-                return
-            }
-            _ = job.complete(with: result)
-        }
-    }
-    job.dispatchWorkItem = workItem
-    job.markScheduled()
-    RuntimePendingLaunchQueue.enqueue(job: job, workItem: workItem)
+    runtimeEnqueueEagerLaunch(
+        entryPointRaw: entryPointRaw, continuation: continuation,
+        job: job, callerScope: callerScope, callerJob: callerJob,
+        exceptionHandler: exceptionHandler
+    )
     return Int(bitPattern: jobPtr)
 }
 
