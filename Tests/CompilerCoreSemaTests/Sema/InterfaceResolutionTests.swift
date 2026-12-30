@@ -167,7 +167,7 @@ import Testing
         class C(val d: Indexed) : Indexed by d
         fun use(c: C): Int = c[3]
         fun has(c: C, x: Int): Boolean = x in c
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -293,7 +293,7 @@ import Testing
         val inferred: Parent<Int> = Outer.Nested(Impl())
         val explicit: Parent<Int> = Outer.Nested<Int>(Impl())
         val empty: Outer.Empty<Int> = Outer.Empty<Int>()
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
