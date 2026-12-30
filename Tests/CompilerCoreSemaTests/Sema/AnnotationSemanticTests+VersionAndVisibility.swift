@@ -766,17 +766,19 @@ extension AnnotationSemanticTests {
             let sema = try #require(ctx.sema)
             let interner = ctx.interner
 
-            #expect(sema.symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Metadata")]) != nil)
+            // Native keeps compiler-generated metadata records without a nominal
+            // kotlin.Metadata; that actual declaration belongs to the JVM stdlib.
+            #expect(sema.symbols.lookupNominal(fqName: [interner.intern("kotlin"), interner.intern("Metadata")]) == nil)
 
             let sample26 = interner.intern("sample26")
             for name in ["Plain", "Face", "Singleton", "Color", "Marker"] {
                 let symbol = try #require(sema.symbols.lookup(fqName: [sample26, interner.intern(name)]))
                 let annotations = sema.symbols.annotations(for: symbol)
-                let v34 = annotations.contains(where: { $0.annotationFQName == KnownCompilerAnnotation.metadata.qualifiedName })
-                #expect(
-                    v34,
+                let record = try #require(
+                    annotations.first(where: { $0.annotationFQName == KnownCompilerAnnotation.metadata.qualifiedName }),
                     "Expected \(name) to receive compiler metadata annotation, got: \(annotations)"
                 )
+                #expect(record.factorySymbol == nil)
             }
         }
         do {
@@ -1095,8 +1097,12 @@ extension AnnotationSemanticTests {
         let symbol = try #require(sema.symbols.symbol(symbolID))
 
         #expect(symbol.visibility == .public)
-        #expect(symbol.flags.contains(.synthetic))
+        #expect(!symbol.flags.contains(.synthetic))
         #expect(symbol.kind == .annotationClass)
+        #expect(sema.symbols.lookupAll(fqName: introducedAtFQName) == [symbolID])
+        let sourceFile = try #require(sema.symbols.sourceFileID(for: symbolID))
+        #expect(ctx.sourceManager.origin(of: sourceFile) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: sourceFile) == "__bundled_kotlin/IntroducedAt.kt")
 
         let annotations = sema.symbols.annotations(for: symbolID)
         let v7 = annotations.contains {
