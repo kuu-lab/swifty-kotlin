@@ -108,6 +108,89 @@ struct NominalCallablePropertyTests {
         }
     }
 
+    @Test(arguments: [false, true], [
+        "bound", "unbound", "matchingNear", "genericExplicit", "wrong", "arity",
+        "function", "wrongFunction", "nominalProperty", "nominalWrong", "topLevel",
+    ])
+    func explicitSamConstructorSelectsCompatibleCallableReference(imported: Bool, mode: String) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("SamProperty.kklib")
+        func addDeclarations(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Lib.kt", contents: Data("""
+                package lib
+                class V(val n: Int)
+                val V.item: Int get() = n
+                """.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "SamProperty",
+                emit: .library, outputPath: artifact.path, includeStdlib: false,
+                stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addDeclarations(producer)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        let path = "/virtual/sam-property-reference.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addDeclarations(ctx) }
+        let near = "val V.item: String get() = \"near\"\n"
+        let declaration = switch mode {
+        case "bound": near + "fun interface Supplier { fun get(): Int }\nfun ref(v: V): Supplier = Supplier(v::item)"
+        case "unbound": near + "fun interface Supplier { fun get(v: V): Int }\nfun ref(): Supplier = Supplier(V::item)"
+        case "matchingNear": near + "fun interface Supplier { fun get(): String }\nfun ref(v: V): Supplier = Supplier(v::item)"
+        case "genericExplicit": near + "fun interface Supplier<T> { fun get(): T }\nfun ref(v: V): Supplier<Int> = Supplier<Int>(v::item)"
+        case "wrong": near + "fun interface Supplier { fun get(): Boolean }\nfun ref(v: V): Supplier = Supplier(v::item)"
+        case "arity": near + "fun interface Supplier { fun get(v: V): Int }\nfun ref(v: V): Supplier = Supplier(v::item)"
+        case "function": "fun interface Supplier { fun get(): Int }\nfun number(): Int = 7\nfun ref(): Supplier = Supplier(::number)"
+        case "wrongFunction": "fun interface Supplier { fun get(): Int }\nfun number(): String = \"bad\"\nfun ref(): Supplier = Supplier(::number)"
+        case "nominalWrong": "class C(val item: String)\nfun interface Supplier { fun get(): Int }\nfun ref(v: C): Supplier = Supplier(v::item)"
+        case "topLevel": "val top: Int get() = 7\nfun interface Supplier { fun get(): Int }\nfun ref(): Supplier = Supplier(::top)"
+        default: "class C(val item: Int)\nfun interface Supplier { fun get(): Int }\nfun ref(v: C): Supplier = Supplier(v::item)"
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(("package app\nimport lib.*\n" + declaration).utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let reference = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        if ["wrong", "arity", "wrongFunction", "nominalWrong"].contains(mode) {
+            #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            if mode != "wrongFunction" {
+                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
+                #expect(!sema.bindings.isSamConversion(reference))
+            }
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let target = switch mode {
+        case "matchingNear": "app.item"
+        case "function": "app.number"
+        case "nominalProperty": "app.C.item"
+        case "topLevel": "app.top"
+        default: "lib.item"
+        }
+        #expect(sema.bindings.identifierSymbol(for: reference) == ctx.symbol(target))
+        #expect(sema.bindings.isUnboundCallableRef(reference) == (mode == "unbound"))
+        #expect(sema.bindings.isSamConversion(reference))
+        let interface = try #require(sema.bindings.samInterfaceType(for: reference))
+        #expect(sema.bindings.exprType(for: reference) == interface)
+        guard case let .classType(nominal) = sema.types.kind(of: interface),
+              case let .functionType(function) = sema.types.kind(of: try #require(sema.bindings.samUnderlyingFunctionType(for: reference))) else {
+            Issue.record("Expected actual SAM interface and underlying callable types")
+            return
+        }
+        #expect(nominal.classSymbol == ctx.symbol("app.Supplier"))
+        #expect(function.params.count == (mode == "unbound" ? 1 : 0))
+        let value = sema.types.displayName(of: function.returnType, symbols: sema.symbols, interner: ctx.interner)
+        #expect(value == (mode == "matchingNear" ? "String" : "Int"))
+    }
+
     private let expected = "12\ngetters:1\n13\n14\nsum:15\n24\n26\n13\n6\n7\n22\n32\ngeneric\nnull\ngetters:4\n8\ngetters:5\n3\nreceiver\ngetter\nargument\n12\n16\n19\n8\n42\n9\n42\nthrowing-getter\ngetter\nthrowing-argument\nargument\ngetters:6\ninvoke\n12\n"
     private func fixture() throws -> String {
         let repository = backendIntegrationRepositoryRoot(from: #filePath)
