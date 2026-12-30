@@ -15,7 +15,7 @@ extension WasmCodegenTests {
         let type = WasmFuncType(params: [], results: [])
         let empty = module.addFunction(type: type, name: "empty")
         _ = module.addFunction(type: type, name: "default")
-        module.setBody([], forFunctionIndex: empty)
+        module.setBody(WasmFunctionBody(bytes: []), forFunctionIndex: empty)
         let wasm = module.encode()
         #expect(try wasmSection(10, in: wasm)?.elementsEqual([2, 0, 2, 0, 0x0B]) == true)
         #expect(try wasmSection(11, in: wasm) == nil)

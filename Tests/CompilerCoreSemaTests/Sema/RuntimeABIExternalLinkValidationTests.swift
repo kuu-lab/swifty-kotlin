@@ -471,9 +471,6 @@ struct RuntimeABIExternalLinkValidationTests {
             "kk_uint",
             "kk_ulong",
             "kk_unknown_callable",
-            // CoroutineStart.isLazy const-folds to a Boolean literal in
-            // CallRewriting and is never emitted as a call.
-            "kk_coroutine_start_is_lazy",
             "__kk_string_struct_get_length",
         ]
     }

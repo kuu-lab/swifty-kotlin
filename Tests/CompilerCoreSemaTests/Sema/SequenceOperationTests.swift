@@ -185,6 +185,8 @@ struct SequenceExtensionReceiverInferenceTests {
             "val s = sequence<Path> { collect(Path(1)) }; accept(s.first())",
             "val s: Sequence<Path> = sequence { collect(Path(1)) }; accept(s.first())",
             "val s = sequence { yieldValue(Path(1)) }; accept(s.first())",
+            "val s = sequence { yieldValue(value = Path(1)) }; accept(s.first())",
+            "val s = sequence { yieldValue<Path>(Path(1)) }; accept(s.first())",
             "val s = sequence { val nested = sequence { yieldI(2) }; collect(Path(1)) }; accept(s.first())",
             "val s = sequence { if (true) collect(Path(1)) else collect(Path(2)) }; accept(s.first())",
             "val s = sequence { listOf(1).forEach { collect(Path(it)) } }; accept(s.first())",
@@ -197,6 +199,16 @@ struct SequenceExtensionReceiverInferenceTests {
             from: declarations + "\n" + functions,
             includeStdlib: true
         )
+    }
+
+    @Test
+    func ambiguousExtensionsDoNotFixTheBuilderElement() throws {
+        _ = try semaContext(from: declarations + """
+
+        suspend fun SequenceScope<Path>.ambiguous(value: String) { yield(Path(value.length)) }
+        suspend fun SequenceScope<Int>.ambiguous(value: String) { yield(value.length) }
+        fun unresolved() = sequence { ambiguous("x") }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
     }
 
     @Test
@@ -233,9 +245,10 @@ struct SequenceExtensionReceiverInferenceTests {
     func explicitOtherReceiverDoesNotConstrainBuilder() throws {
         _ = try semaContext(from: declarations + """
 
+        fun SequenceScope<Int>.observeInt(value: Int) {}
         suspend fun SequenceScope<Path>.outer(other: SequenceScope<Int>) {
             val s = sequence {
-                other.yieldI(2)
+                other.observeInt(2)
                 collect(Path(1))
             }
             accept(s.first())
@@ -494,8 +507,14 @@ struct SequenceFactoryLifecycleTests {
         let source = """
         fun <T : Any> probe(seed: () -> T?, next: (T) -> T?): Sequence<T> =
             generateSequence(seedFunction = seed, nextFunction = next)
+        fun factory(): Sequence<Int> = Sequence { listOf(1).iterator() }
+        class Custom<T>(private val element: T) : Sequence<T> {
+            override fun iterator(): Iterator<T> = listOf(element).iterator()
+        }
+        fun <T> explicit(sequence: Sequence<T>): Iterator<T> = sequence.iterator()
+        fun <T> Sequence<T>.implicit(): Iterator<T> = iterator()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, frontendFlags: ["jobs=2"], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -511,6 +530,34 @@ struct SequenceFactoryLifecycleTests {
         #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceFactories.kt")
         #expect(sema.symbols.externalLinkName(for: chosen) == nil)
         #expect(sema.symbols.symbol(chosen)?.flags.contains(.synthetic) == false)
+        let sequenceFQName = ["kotlin", "sequences", "Sequence"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: sequenceFQName))
+        let nominalSite = try #require(sema.symbols.symbol(nominal)?.declSite)
+        #expect(ctx.sourceManager.path(of: nominalSite.start.file) == "__bundled_kotlin/sequences/Sequence.kt")
+        let binders = sema.types.nominalTypeParameterSymbols(for: nominal)
+        try #require(binders.count == 1)
+        #expect(sema.symbols.symbol(binders[0])?.declSite?.start.file == nominalSite.start.file)
+        #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [.out])
+        let iterators = sema.symbols.lookupAll(fqName: sequenceFQName + [ctx.interner.intern("iterator")])
+        try #require(iterators.count == 1)
+        let iterator = iterators[0]
+        #expect(sema.symbols.symbol(iterator)?.declSite?.start.file == nominalSite.start.file)
+        #expect(sema.symbols.nominalLayout(for: nominal)?.vtableSlots[iterator] == 0)
+        let factoryCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return name == ctx.interner.intern("Sequence")
+        })
+        let factory = try #require(sema.bindings.callBinding(for: factoryCall)?.chosenCallee)
+        #expect(sema.symbols.symbol(factory)?.kind == .function)
+        #expect(sema.symbols.lookupAll(fqName: sequenceFQName).filter { sema.symbols.symbol($0)?.kind == .function } == [factory])
+        let factoryFile = try #require(sema.symbols.sourceFileID(for: factory))
+        #expect(ctx.sourceManager.path(of: factoryFile) == "__bundled_kotlin/sequences/SequenceFactories.kt")
+        let userIteratorBindings = sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == iterator
+        }
+        #expect(userIteratorBindings.count == 2)
     }
 
     @Test(arguments: [

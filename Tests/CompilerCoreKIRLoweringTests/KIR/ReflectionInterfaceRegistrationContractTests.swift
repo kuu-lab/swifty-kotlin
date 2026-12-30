@@ -222,6 +222,62 @@ struct KClassAncestorRegistrationTests {
     }
 
     @Test
+    func nominalInitializersDoNotEmitDeadSimpleNameHint() throws {
+        let context = try kirContext(from: """
+        package reflectdead
+        class Nominal(val value: Int)
+        interface Contract
+        object Singleton
+        """, includeStdlib: false)
+        let module = try #require(context.kir)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let functions = findAllKIRFunctions(in: module)
+        for (name, expectedConstructors) in [("Nominal", 1), ("Contract", 0), ("Singleton", 0)] {
+            let fqName = ["reflectdead", name].map(interner.intern)
+            let owner = try #require(sema.symbols.lookup(fqName: fqName))
+            let qualified = KIRExprKind.stringLiteral(interner.intern("reflectdead.\(name)"))
+            let simple = KIRExprKind.stringLiteral(interner.intern(name))
+            // Locate the initializer by the actual KClass creation event,
+            // without depending on its generated function name or symbol ID.
+            let matching = functions.compactMap { function -> (KIRFunction, KIRCallSite)? in
+                guard let create = kirCalls(to: .kClassCreate, in: function.body, interner: interner).first,
+                      create.arguments.count == 2,
+                      module.arena.expr(create.arguments[1]) == qualified
+                else { return nil }
+                return (function, create)
+            }
+            try #require(matching.count == 1, "Expected one qualified-name initializer for \(name)")
+            let (initializer, create) = try #require(matching.first)
+            let createdClass = try #require(create.result)
+            let prefix = initializer.body.prefix(create.index)
+            #expect(prefix.contains(.constValue(result: create.arguments[1], value: qualified)))
+            // The former simple-name KClass hint is no longer consumed;
+            // assert its actual KIR definition is absent before creation.
+            #expect(!prefix.contains { instruction in
+                if case let .constValue(_, value) = instruction { return value == simple }
+                return false
+            })
+            // A constructor registration carries its callable pointer and
+            // the created class. Check the actual owner and retained live
+            // simple-name argument, not a runtime helper-name presence pin.
+            let registrations = kirCalls(in: initializer.body).filter { call in
+                guard call.arguments.count == 7, call.arguments.last == createdClass,
+                      case let .symbolRef(constructor) = module.arena.expr(call.arguments[3]),
+                      sema.symbols.symbol(constructor)?.kind == .constructor
+                else { return false }
+                return sema.symbols.parentSymbol(for: constructor) == owner
+            }
+            #expect(registrations.count == expectedConstructors)
+            for registration in registrations {
+                #expect(module.arena.expr(registration.arguments[2]) == simple)
+                #expect(registration.index > create.index)
+                #expect(initializer.body.contains(.constValue(result: registration.arguments[2], value: simple)))
+            }
+        }
+    }
+
+    @Test
     func reflectionRegistrationConstantsKeepArenaTypesAndArgumentOrder() throws {
         let fixture = makeKIRDirectLoweringFixture()
         let outer = defineFixtureClass("Outer", fixture: fixture)

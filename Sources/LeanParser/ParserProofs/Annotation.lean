@@ -432,47 +432,6 @@ def extractCanonical (bytes : List UInt8) : Option Extraction :=
         none
     | [] => none
 
-/-- Legacy annotation tokens: historical reconstruction double-wrapped every
-    segment and repeated multi-dollar prefixes on closing delimiters. -/
-def extractLegacy (bytes : List UInt8) : Option Extraction :=
-  let dollars := countDollars bytes
-  match bytes.drop dollars with
-  | [] => none
-  | q :: _ =>
-    if !(q == quote || q == squote) then none
-    else
-      let ds := List.replicate dollars dollar
-      let rawPrefix := ds ++ List.replicate 4 q
-      let rawSuffix := [q] ++ ds ++ List.replicate 3 q
-      let emptyRaw := ds ++ List.replicate 3 q ++ ds ++ List.replicate 3 q
-      if bytes == emptyRaw then
-        some { start := bytes.length / 2, stop := bytes.length / 2, isRaw := true }
-      else if startsWith bytes rawPrefix && endsWith bytes rawSuffix then
-        let start := rawPrefix.length
-        let stop := bytes.length - rawSuffix.length
-        some { start := start, stop := max start stop, isRaw := true }
-      else
-        let regularPrefix := ds ++ List.replicate 2 q
-        let regularSuffix := [q] ++ ds ++ [q]
-        if startsWith bytes regularPrefix && endsWith bytes regularSuffix then
-          let start := regularPrefix.length
-          let stop := bytes.length - regularSuffix.length
-          some { start := start, stop := max start stop, isRaw := false }
-        else
-          let emptyRegular := ds ++ [q] ++ ds ++ [q]
-          if bytes == emptyRegular then
-            some { start := bytes.length / 2, stop := bytes.length / 2, isRaw := false }
-          else
-            let singlePrefix := ds ++ [q]
-            if bytes.length > singlePrefix.length && startsWith bytes singlePrefix &&
-                endsWith bytes [q] then
-              some { start := singlePrefix.length, stop := bytes.length - 1, isRaw := false }
-            else
-              none
-
-def extract (bytes : List UInt8) (legacy : Bool) : Option Extraction :=
-  if legacy then extractLegacy bytes else extractCanonical bytes
-
 private def ascii (s : String) : List UInt8 :=
   s.toList.map fun c => UInt8.ofNat c.toNat
 
@@ -497,24 +456,6 @@ theorem canonical_raw_multidollar :
 theorem canonical_raw_keeps_inner_quotes :
     extractCanonical (ascii "\"\"\"\"quoted\"\"\"\"") =
       some { start := 3, stop := 11, isRaw := true } := by decide
-
--- Legacy: double-wrapped regular and raw forms round-trip.
-theorem legacy_wrapped_forms :
-    extractLegacy (ascii "\"\"abc\"\"") = some { start := 2, stop := 5, isRaw := false } ∧
-    extractLegacy (ascii "$$\"\"abc\"$$\"") = some { start := 4, stop := 7, isRaw := false } ∧
-    extractLegacy (ascii "\"\"\"\"A\\nB\"\"\"\"\"") = some { start := 4, stop := 9, isRaw := true } := by decide
-
--- Legacy: empty raw and empty regular multi-dollar forms.
-theorem legacy_empty_forms :
-    extractLegacy (ascii "$$\"\"\"$$\"\"\"") = some { start := 5, stop := 5, isRaw := true } ∧
-    extractLegacy (ascii "$$\"$$\"") = some { start := 3, stop := 3, isRaw := false } := by decide
-
--- Provenance diverges on identical input text.
-theorem provenance_diverges_on_same_input :
-    extract (ascii "\"\"\"\"quoted\"\"\"\"") false =
-      some { start := 3, stop := 11, isRaw := true } ∧
-    extract (ascii "\"\"\"\"quoted\"\"\"\"") true =
-      some { start := 4, stop := 10, isRaw := true } := by decide
 
 end ParserProofs.AnnotationStringLiteral
 
