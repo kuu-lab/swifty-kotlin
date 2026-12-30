@@ -252,7 +252,7 @@ extension BundledStdlibExecutionTests {
                 val job: CompletableJob = Job()
                 println(job.isActive)
                 println(job.complete())
-                job.awaitCompletion()
+                job.join()
                 println(job.isCompleted)
                 println(job.complete())
                 val failed: CompletableJob = Job()
