@@ -83,7 +83,7 @@ private func buildNonStableParameterNamesArtifact(_ declaration: String, in dire
                 inputs: [inputPath],
                 outputPath: outputBase,
                 emit: .library,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false,
                 stdlibOnly: true,
                 allowDefaultStdlibLibrary: false
@@ -120,7 +120,7 @@ private func runNonStableParameterNamesSema(
                 outputPath: FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path,
                 emit: .kirDump,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false,
                 stdlibLibraryPath: libraryPath,
                 allowDefaultStdlibLibrary: false

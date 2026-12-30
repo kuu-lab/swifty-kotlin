@@ -576,7 +576,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinCollectionsPkg: [InternedString]
+        kotlinCollectionsPkg: [InternedString],
+        bundledIndex: BundledDeclarationIndex = .empty
     ) -> SymbolID {
         let iterableName = interner.intern("Iterable")
         let iterableFQName = kotlinCollectionsPkg + [iterableName]
@@ -678,7 +679,6 @@ extension DataFlowSemaPhase {
 
         let iterFnName = interner.intern("iterator")
         let iterFnFQName = iterableFQName + [iterFnName]
-        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         if symbols.lookup(fqName: iterFnFQName) == nil,
            !bundledIndex.contains(owner: iterableFQName, name: iterFnName, arity: 0)
         {
@@ -774,7 +774,10 @@ extension DataFlowSemaPhase {
 
         let removeName = interner.intern("remove")
         let removeFQName = mutableIteratorFQName + [removeName]
-        if symbols.lookup(fqName: removeFQName) == nil {
+        if symbols.lookup(fqName: removeFQName) == nil,
+           !(bundledIndex.containsNominal(fqName: mutableIteratorFQName)
+             && bundledIndex.contains(owner: mutableIteratorFQName, name: removeName, arity: 0))
+        {
             defineNoArgMember(
                 name: removeName, fqName: removeFQName,
                 owner: mutableIteratorSymbol, receiver: mutableIteratorReceiverType, returns: types.unitType,
@@ -791,7 +794,8 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        iterableInterfaceSymbol: SymbolID
+        iterableInterfaceSymbol: SymbolID,
+        bundledIndex: BundledDeclarationIndex = .empty
     ) -> SymbolID {
         let mutableIterableName = interner.intern("MutableIterable")
         let mutableIterableFQName = kotlinCollectionsPkg + [mutableIterableName]
@@ -844,7 +848,10 @@ extension DataFlowSemaPhase {
 
         let iteratorName = interner.intern("iterator")
         let iteratorFQName = mutableIterableFQName + [iteratorName]
-        if symbols.lookup(fqName: iteratorFQName) == nil {
+        if symbols.lookup(fqName: iteratorFQName) == nil,
+           !(bundledIndex.containsNominal(fqName: mutableIterableFQName)
+             && bundledIndex.contains(owner: mutableIterableFQName, name: iteratorName, arity: 0))
+        {
             let iteratorSymbol = symbols.define(
                 kind: .function,
                 name: iteratorName,

@@ -91,6 +91,50 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func functionScopedInvisibleSuppressionBindsCatalogMember() throws {
+        let sources = SourceManager()
+        let declaration = sources.addFile(
+            path: "CatalogSafeContinuation.kt",
+            contents: Data("""
+                package kotlin.coroutines
+                internal class SafeContinuation<in T> {
+                    internal fun getOrThrow(): Any? = null
+                }
+                """.utf8), origin: .residualStdlib
+        )
+        let user = sources.addFile(path: "User.kt", contents: Data("""
+            import kotlin.coroutines.*
+
+            @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+            fun probe(safe: SafeContinuation<Int>): Any? = safe.getOrThrow()
+            """.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "ScopedInvisibleMember", inputs: [sources.path(of: declaration), sources.path(of: user)],
+            outputPath: "/virtual/classes", emit: .jvmClass,
+            target: .hostDefault(), includeStdlib: false
+        )
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibDeclarationFiles.insert(declaration)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let member = try #require(sema.symbols.lookup(fqName:
+            ["kotlin", "coroutines", "SafeContinuation", "getOrThrow"].map(context.interner.intern)))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == member })
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+        let method = try #require(builder.textLibraryMethods[member]?.method)
+        #expect(method.owner == "kotlin/coroutines/SafeContinuation")
+        #expect(method.name == "getOrThrow")
+        #expect(method.descriptor == "()Ljava/lang/Object;")
+        #expect(!method.isStatic)
+    }
+
+    @Test
     func renamedDurationAndRangeDeclarationsKeepTheirJvmBindings() throws {
         let sources = SourceManager()
         let duration = sources.addFile(
