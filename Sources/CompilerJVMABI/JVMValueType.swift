@@ -22,6 +22,13 @@ public enum JVMValueType: Hashable, Sendable {
         }
     }
     public var width: Int { self == .unit ? 0 : (self == .long || self == .ulong || self == .double ? 2 : 1) }
+    /// Box the physical scalar or unsigned-array carrier when it has a JVM
+    /// wrapper. Existing references (including platform types), String and
+    /// Unit are unchanged; Unit-to-object conversion is a separate contract.
+    package var boxedCarrier: JVMValueType {
+        if let name = boxName { return .reference(name, nullable: isNullable) }
+        return self
+    }
     package var withBoxedUnit: JVMValueType {
         self == .unit ? .reference("kotlin/Unit", nullable: false) : self
     }
