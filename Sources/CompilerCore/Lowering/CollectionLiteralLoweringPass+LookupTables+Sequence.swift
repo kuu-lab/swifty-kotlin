@@ -22,7 +22,6 @@ struct SequenceLookupNames {
     let kkSequenceMaxName: InternedString
     let kkSequenceMaxOrNullName: InternedString
     let kkSequenceMinOrNullName: InternedString
-    let kkSequenceFlattenName: InternedString
     let kkSequenceReduceIndexedName: InternedString
     let kkSequenceReduceIndexedOrNullName: InternedString
     let kkSequencePlusName: InternedString
@@ -70,7 +69,6 @@ struct SequenceLookupNames {
         kkSequenceMaxName = interner.intern("kk_sequence_max")
         kkSequenceMaxOrNullName = interner.intern("kk_sequence_maxOrNull")
         kkSequenceMinOrNullName = interner.intern("kk_sequence_minOrNull")
-        kkSequenceFlattenName = interner.intern("kk_sequence_flatten")
         kkSequenceReduceIndexedName = interner.intern("kk_sequence_reduceIndexed")
         kkSequenceReduceIndexedOrNullName = interner.intern("kk_sequence_reduceIndexedOrNull")
         kkSequencePlusName = interner.intern("kk_sequence_plus")

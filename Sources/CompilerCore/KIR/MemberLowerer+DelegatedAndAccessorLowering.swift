@@ -372,7 +372,7 @@ extension MemberLowerer {
     /// keep a single shared instance backed by a real global — but *local*
     /// objects (object literals and named local `object` decls) are per-instance
     /// values whose delegate storage lives in the layout fields like a class.
-    private func loadDelegateHandle(
+    func loadDelegateHandle(
         delegateStorageSymbol: SymbolID,
         propertySymbol: SymbolID,
         ownerSymbol: SymbolID?,

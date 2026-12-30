@@ -88,12 +88,19 @@ extension ExprTypeChecker {
         ctx: TypeInferenceContext,
         paramCount: Int
     ) -> [TypeID?]? {
-        let sema = ctx.sema
         guard let typeRefs = ctx.ast.arena.lambdaParamTypeRefs(for: id),
               typeRefs.count == paramCount
         else {
             return nil
         }
+        return resolveLambdaInputAnnotations(typeRefs, ctx: ctx)
+    }
+
+    func resolveLambdaInputAnnotations(
+        _ typeRefs: [TypeRefID?],
+        ctx: TypeInferenceContext
+    ) -> [TypeID?]? {
+        let sema = ctx.sema
         var resolved: [TypeID?] = []
         resolved.reserveCapacity(typeRefs.count)
         for typeRef in typeRefs {

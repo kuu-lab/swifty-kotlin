@@ -46,8 +46,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
             )
         }
         let functions = (0...2).map { define(["kotlin", "Function", "Function\($0)"]) }
-        let cases = [("KProperty0", 0), ("KProperty1", 1), ("KProperty2", 2),
-                     ("KMutableProperty0", 0), ("KMutableProperty1", 1)]
+        let cases = [("KProperty0", 0), ("KProperty1", 1), ("KProperty2", 2)]
         var properties: [(id: SymbolID, parameters: [SymbolID], arity: Int)] = []
         for (name, arity) in cases {
             let property = define(["kotlin", "reflect", name])
@@ -61,8 +60,6 @@ struct PropertyCallableReferenceDefaultTypeTests {
         }
 
         phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
-        phase.patchKMutableProperty0FunctionSupertype(symbols: symbols, types: types, interner: interner)
-        phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
         let property2 = properties[2]
         #expect(symbols.directSupertypes(for: property2.id).isEmpty)
         #expect(types.directNominalSupertypes(for: property2.id).isEmpty)
@@ -86,6 +83,64 @@ struct PropertyCallableReferenceDefaultTypeTests {
             #expect(symbols.supertypeTypeArgs(for: property, supertype: function) == expected)
             #expect(types.nominalSupertypeTypeArgs(for: property, supertype: function) == expected)
         }
+    }
+
+    @Test func mutablePropertyReferencesUseInheritedFunctionContractsWithoutStdlib() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.reflect.KMutableProperty0
+        import kotlin.reflect.KMutableProperty1
+
+        var global = 3
+        class Holder(var value: Int)
+        fun take0(call: () -> Int): Int = call()
+        fun take1(call: (Holder) -> Int, holder: Holder): Int = call(holder)
+        fun exercise(): Int {
+            val holder = Holder(5)
+            val p: KMutableProperty0<Int> = ::global
+            val q: KMutableProperty1<Holder, Int> = Holder::value
+            val f0: () -> Int = p
+            val f1: (Holder) -> Int = q
+            val before = p.get() + q.get(holder) + f0() + f1(holder)
+            p.set(7)
+            q.set(holder, 9)
+            return before + p() + q(holder) + take0(p) + take1(q, holder)
+        }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let holder = try #require(ctx.symbol("Holder"))
+        let holderType = sema.types.make(.classType(ClassType(classSymbol: holder, args: [], nullability: .nonNull)))
+        let mutableBase = try #require(ctx.symbol("kotlin.reflect.KMutableProperty"))
+        for arity in [0, 1] {
+            let mutable = try #require(ctx.symbol("kotlin.reflect.KMutableProperty\(arity)"))
+            let readOnly = try #require(ctx.symbol("kotlin.reflect.KProperty\(arity)"))
+            let function = try #require(ctx.symbol("kotlin.Function.Function\(arity)"))
+            #expect(Set(sema.symbols.directSupertypes(for: mutable)) == [readOnly, mutableBase])
+            #expect(Set(sema.types.directNominalSupertypes(for: mutable)) == [readOnly, mutableBase])
+            let args: [TypeArg] = arity == 0 ? [.invariant(sema.types.intType)]
+                : [.invariant(holderType), .invariant(sema.types.intType)]
+            let projected: [TypeArg] = arity == 0 ? [.out(sema.types.intType)]
+                : [.in(holderType), .out(sema.types.intType)]
+            #expect(sema.types.liftedNominalSupertypeArgs(from: mutable, childArgs: args, to: function) == projected)
+            let mutableType = sema.types.make(.classType(ClassType(classSymbol: mutable, args: args, nullability: .nonNull)))
+            let functionType = sema.types.make(.classType(ClassType(classSymbol: function, args: projected, nullability: .nonNull)))
+            #expect(sema.types.isSubtype(mutableType, functionType))
+            let setter = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "reflect", "KMutableProperty\(arity)", "set"].map(ctx.interner.intern)).first)
+            #expect(sema.symbols.nominalLayout(for: mutable)?.vtableSlots[setter] == 0)
+        }
+        let ast = try #require(ctx.ast)
+        let userCalls = sema.bindings.callBindings.compactMap { id, binding -> [String]? in
+            guard let range = ast.arena.exprRange(id), ctx.sourceManager.origin(of: range.start.file) == .user else { return nil }
+            return sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }
+        for arity in [0, 1] {
+            #expect(userCalls.contains(["kotlin", "reflect", "KProperty\(arity)", "get"]))
+            #expect(userCalls.contains(["kotlin", "reflect", "KMutableProperty\(arity)", "set"]))
+        }
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        #expect(findAllKIRFunctions(in: module).contains { ctx.interner.resolve($0.name) == "exercise" })
     }
 
     @Test func nullableExtensionPropertyReferences() throws {

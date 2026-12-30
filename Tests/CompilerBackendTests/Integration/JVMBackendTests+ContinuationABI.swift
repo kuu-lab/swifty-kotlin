@@ -101,8 +101,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func safeContinuationConstructorsAndStateTransitions() throws {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func safeContinuationConstructorsAndStateTransitions(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -139,7 +139,7 @@ extension JVMBackendTests {
                 nullable.resumeWith(Result.success(null))
                 println(nullable.getOrThrow())
             }
-            """, expected: "42\nnull\ntrue\n42\nAlready resumed\ntrue\n9\ntrue\nAlready resumed\nfailed-before-suspension\nnull\n", mode: .jvmClass, root: root)
+            """, expected: "42\nnull\ntrue\n42\nAlready resumed\ntrue\n9\ntrue\nAlready resumed\nfailed-before-suspension\nnull\n", mode: mode, root: root)
         }
     }
 
@@ -154,6 +154,19 @@ extension JVMBackendTests {
         }
         """,
             expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")],
+            mode: .jvmClass
+        )
+        try assertJVMDiagnostics(
+            """
+        import kotlin.coroutines.*
+
+        fun probe(completion: Continuation<Int>) {
+            @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+            val safe = SafeContinuation(completion)
+            println(safe.getOrThrow())
+        }
+        """,
+            expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "getOrThrow")],
             mode: .jvmClass
         )
     }

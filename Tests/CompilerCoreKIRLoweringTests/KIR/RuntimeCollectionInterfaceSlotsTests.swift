@@ -13,6 +13,7 @@ struct RuntimeCollectionInterfaceSlotsTests {
         let sema = try #require(ctx.sema)
         let methods: [(String, String, Int, Int)] = [
             ("Collection", "isEmpty", 0, Slots.Collection.isEmpty),
+            ("Collection", "contains", 1, Slots.Collection.contains),
             ("List", "get", 1, Slots.List.get),
             ("List", "listIterator", 1, Slots.List.listIteratorAt),
             ("List", "subList", 2, Slots.List.subList),

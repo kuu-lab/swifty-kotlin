@@ -219,8 +219,10 @@ unset DIFF_ORACLE_CACHE_DIR
 export DIFF_BACKEND=native DIFF_NATIVE_STDLIB_MODE=source
 reject_colon "$repo/probe.kt"
 mkdir -p "$repo/artifact/inline-kir"
-printf '%s\n' '{"formatVersion":2,"target":"wasm32-unknown-wasi","libraryKind":"stdlib","moduleName":"stdlib","stdlibManifestHash":"test","inlineKIRDir":"inline-kir"}' > "$repo/artifact/manifest.json"
-: > "$repo/artifact/metadata.bin"
+printf '%s\n' '{"formatVersion":2,"target":"wasm32-unknown-wasi","libraryKind":"stdlib","moduleName":"stdlib","stdlibManifestHash":"test","inlineKIRDir":"inline-kir","bundledMemberIndex":"bundled-members.bin"}' > "$repo/artifact/manifest.json"
+# Current empty compact metadata index and declaration-owned KKMI fixture.
+printf 'kklib-metadata-v3\n\000\000\000\000\001\000\000\000\004\000\000\000\120\000\000\000\000\000\000\000' > "$repo/artifact/metadata.bin"
+printf 'KKMI\002\000\000\000\000\000\000\000' > "$repo/artifact/bundled-members.bin"
 printf '// DIFF_WASM\nfun main() {}\n' > "$repo/wasm.kt"
 unset DIFF_NATIVE_STDLIB_MODE
 export DIFF_BACKEND=wasm DIFF_ENGINE=node NODE_BIN="$repo/bin/java" DIFF_WASM_STDLIB="$repo/artifact"

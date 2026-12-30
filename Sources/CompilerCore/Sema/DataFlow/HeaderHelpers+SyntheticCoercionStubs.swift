@@ -194,19 +194,14 @@ extension DataFlowSemaPhase {
                 coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
-            // KUU-938: explicit primitive receivers use the conversion path in
-            // CallLowerer+LegacyMemberLikeCalls, but a bare `toX()` in an
-            // extension body resolves through these kotlin.toX stubs. Share
-            // the existing runtime bridges and mark representation-preserving
-            // conversions for a KIR copy (there is no identity runtime symbol).
+            // Signed narrow conversion declarations are source-owned on
+            // Native. Source-absent mode uses the genuine primitive members
+            // with the same existing sign-extended Int runtime carriers.
             // Byte/Short.toChar() is error-level deprecated in Kotlin 2.3;
             // leave it on the existing explicit receiver deprecation path.
             let smallIntegerConversions: [(
                 name: String, link: String, receiver: TypeID, result: TypeID
             )] = [
-                ("toInt", "kk_primitive_identity", types.byteType, types.intType),
-                ("toLong", "kk_primitive_identity", types.byteType, types.longType),
-                ("toShort", "kk_primitive_identity", types.byteType, types.shortType),
                 ("toUInt", "kk_int_to_uint", types.byteType, types.uintType),
                 ("toULong", "kk_int_to_ulong", types.byteType, types.ulongType),
                 ("toFloat", "kk_int_to_float", types.byteType, types.floatType),
@@ -214,8 +209,6 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_int_to_ubyte", types.byteType, types.ubyteType),
                 ("toUShort", "kk_int_to_ushort", types.byteType, types.ushortType),
                 ("toByte", "kk_int_to_byte", types.shortType, types.byteType),
-                ("toInt", "kk_primitive_identity", types.shortType, types.intType),
-                ("toLong", "kk_primitive_identity", types.shortType, types.longType),
                 ("toUInt", "kk_int_to_uint", types.shortType, types.uintType),
                 ("toULong", "kk_int_to_ulong", types.shortType, types.ulongType),
                 ("toFloat", "kk_int_to_float", types.shortType, types.floatType),
@@ -223,17 +216,19 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
                 ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
             ]
-            let byteOwner = kotlinPkg + [interner.intern("Byte")]
-            let shortOwner = kotlinPkg + [interner.intern("Short")]
             for stub in smallIntegerConversions {
-                // The identity rows retain their compiler-provided copy semantics.
-                if stub.link != "kk_primitive_identity" {
-                    let owner = stub.receiver == types.byteType ? byteOwner : shortOwner
-                    if nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) {
-                        continue
-                    }
+                let ownerName = stub.receiver == types.byteType ? "Byte" : "Short"
+                let owner = kotlinPkg + [interner.intern(ownerName)]
+                guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
+                    continue
                 }
-                coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
+                registerSyntheticFunctionStub(
+                    named: stub.name, ownerFQName: owner,
+                    parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                    receiverType: stub.receiver, parameters: [], returnType: stub.result,
+                    externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true, types: types, symbols: symbols, interner: interner
+                )
             }
 
             let primitiveIdentities: [(name: String, type: TypeID)] = [

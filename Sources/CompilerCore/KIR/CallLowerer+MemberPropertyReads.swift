@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
@@ -11,6 +13,29 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
+        // Linked generic properties use the same concrete token contract
+        // even when a normal accessor (e.g. the read half of an assignment)
+        // is selected instead of the direct member-read route.
+        if dispatch == nil,
+           let property = sema.symbols.accessorOwnerProperty(for: getterSymbol),
+           let link = sema.symbols.externalLinkName(for: property),
+           RuntimeABISpec.byName[link]?.propertyGetterResultTypeToken != nil
+        {
+            var arguments = [receiver]
+            let resultType = callExprID.flatMap { sema.bindings.exprTypes[$0] }
+                ?? arena.exprType(result) ?? sema.types.anyType
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &arguments, linkName: link, property: property,
+                resultType: resultType, receiverType: arena.exprType(receiver),
+                receiverDeclaration: nil, usageRange: nil,
+                sema: sema, interner: interner, arena: arena, instructions: &instructions
+            )
+            instructions.append(.call(
+                symbol: property, callee: interner.intern(link), arguments: arguments,
+                result: result, canThrow: false
+            ))
+            return
+        }
         let getterArguments = propertyAccessorArguments(
             for: getterSymbol,
             arguments: [receiver],
@@ -1798,15 +1823,19 @@ extension CallLowerer {
         ) {
             propertyReadArguments.insert(dispatchReceiver, at: 0)
         }
-        if externalLinkName == "kk_cvar_cpointer_load" {
-            propertyReadArguments.append(cinteropCPointerPointeeTypeToken(
-                resultType: resultType,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions
-            ))
-        }
+        appendRuntimePropertyGetterResultTypeToken(
+            to: &propertyReadArguments,
+            linkName: externalLinkName,
+            property: propertySymbol,
+            resultType: resultType,
+            receiverType: sema.bindings.exprTypes[receiverExpr],
+            receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+            usageRange: ast.arena.exprRange(exprID),
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions
+        )
         instructions.append(.call(
             symbol: propertySymbol,
             callee: interner.intern(externalLinkName),
@@ -1827,31 +1856,6 @@ extension CallLowerer {
         )
     }
 
-    private func cinteropCPointerPointeeTypeToken(
-        resultType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        arena: KIRArena,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        var pointeeType: TypeID?
-        if case let .classType(pointerType) = sema.types.kind(of: resultType),
-           let cPointerSymbol = sema.symbols.lookup(fqName: [
-               interner.intern("kotlinx"), interner.intern("cinterop"), interner.intern("CPointer"),
-           ]),
-           pointerType.classSymbol == cPointerSymbol,
-           pointerType.args.count == 1
-        {
-            pointeeType = pointerType.args[0].projectionComponents.type
-        }
-        let token = pointeeType.map {
-            RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
-        } ?? 0
-        let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
-        instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
-        return tokenExpr
-    }
 
     /// Only the selected Collection declaration can use this bridge. Keep
     /// concrete List/Set/Array routes and user-declared accessors unchanged.

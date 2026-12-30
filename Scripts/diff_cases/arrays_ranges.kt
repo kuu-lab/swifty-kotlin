@@ -5773,6 +5773,60 @@ private fun caseEdgePrimitiveArrayCopyOf() {
     println(copy[0])
 }
 
+private class ThrowingObjectArrayElement(val failure: IllegalStateException) {
+    var calls = 0
+    override fun equals(other: Any?): Boolean {
+        calls++
+        throw failure
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun caseObjectArrayEqualityThrows() {
+    val failure = IllegalStateException("original element equals")
+    val a = ThrowingObjectArrayElement(failure)
+    val b = ThrowingObjectArrayElement(failure)
+    val left = arrayOf<Any?>(1, a)
+    val right = arrayOf<Any?>(1, b)
+    val same = arrayOf<Any?>(1, a)
+    val nullRight = arrayOf<Any?>(1, null)
+    val earlierMismatch = arrayOf<Any?>(2, b)
+
+    try { println(left.contentEquals(right)) }
+    catch (caught: IllegalStateException) { println("content:${caught === failure}:${a.calls}") }
+    println(left.contentEquals(same))
+    println(left.contentEquals(earlierMismatch))
+    try { println(left.contentEquals(nullRight)) }
+    catch (caught: IllegalStateException) { println("right-null:${caught === failure}:${a.calls}") }
+    println(nullRight.contentEquals(left))
+
+    try { println(Arrays.equals(left, right)) }
+    catch (caught: IllegalStateException) { println("arrays-equals:${caught === failure}:${a.calls}") }
+    println(Arrays.equals(left, same))
+    println(Arrays.mismatch(left, same))
+    println(Arrays.mismatch(left, earlierMismatch))
+    println(Arrays.mismatch(arrayOf<Any?>(1), left))
+    try { println(Arrays.mismatch(left, right)) }
+    catch (caught: IllegalStateException) { println("mismatch:${caught === failure}:${a.calls}") }
+    try { println(Arrays.mismatch(left, nullRight)) }
+    catch (caught: IllegalStateException) { println("mismatch-null:${caught === failure}:${a.calls}") }
+    println(Arrays.mismatch(nullRight, left))
+
+    println(Objects.equals(a, a))
+    println(Objects.equals(null, a))
+    try { println(Objects.equals(a, b)) }
+    catch (caught: IllegalStateException) { println("objects-equals:${caught === failure}:${a.calls}") }
+    println(Objects.deepEquals(a, a))
+    println(Objects.deepEquals(null, a))
+    try { println(Objects.deepEquals(a, b)) }
+    catch (caught: IllegalStateException) { println("objects-deep-equals:${caught === failure}:${a.calls}") }
+    try { println(Objects.deepEquals(left, nullRight)) }
+    catch (caught: IllegalStateException) { println("objects-deep-null:${caught === failure}:${a.calls}") }
+    println(b.calls)
+    println(intArrayOf(1, 2).contentEquals(intArrayOf(1, 2)))
+    println(Arrays.mismatch(intArrayOf(1, 2), intArrayOf(1, 3)))
+}
+
 private fun caseEdgeBoxedIntArrayContentEquals() {
     val a = arrayOf(1, 2, 3)
     val b = arrayOf(1, 2, 3)
@@ -7744,10 +7798,44 @@ private fun kuu2320Box(): String {
     return "OK"
 }
 
+private class InfixOrdered(val value: Int): Comparable<InfixOrdered> {
+    override fun compareTo(other: InfixOrdered): Int =
+        if (value < other.value) -1 else if (value > other.value) 1 else 0
+}
+private class InfixExplicit {
+    infix fun compareTo(other: InfixExplicit): Int = 42
+}
+private fun <T: Comparable<T>> declaredInfixCompare(a: T, b: T): Int = a compareTo b
+private fun caseDeclaredComparableInfix() {
+    val b: Byte = 1
+    val bb: Byte = 3
+    val s: Short = 1
+    val ss: Short = 3
+    val ub: UByte = 1u
+    val ubb: UByte = 3u
+    val us: UShort = 1u
+    val uss: UShort = 3u
+    println(b compareTo bb)
+    println(s compareTo ss)
+    println(1 compareTo 3)
+    println(1L compareTo 3L)
+    println(1f compareTo 3f)
+    println(1.0 compareTo 3.0)
+    println(ub compareTo ubb)
+    println(us compareTo uss)
+    println(1u compareTo 3u)
+    println(1uL compareTo 3uL)
+    println("a" compareTo "b")
+    println(InfixOrdered(2) compareTo InfixOrdered(1))
+    println(declaredInfixCompare(InfixOrdered(1), InfixOrdered(2)))
+    println(InfixExplicit() compareTo InfixExplicit())
+}
+
 private fun caseBundledUnsignedInfixCompareTo() {
     println(0u compareTo 1u)
     println(0uL compareTo 1uL)
     println(kuu2320Box())
+    caseDeclaredComparableInfix()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -8533,6 +8621,8 @@ fun main() {
     caseEdgePrimitiveArrayCopyOf()
     println("[edge_boxed_int_array_content_equals]")
     caseEdgeBoxedIntArrayContentEquals()
+    println("[object_array_equality_throws]")
+    caseObjectArrayEqualityThrows()
     println("[edge_primitive_array_to_list_round_trip]")
     caseEdgePrimitiveArrayToListRoundTrip()
     println("[unsigned_array_on_each_indexed]")
