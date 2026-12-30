@@ -688,6 +688,19 @@ extension CallLowerer {
         ) {
             return
         }
+        if !isSuperCall, finalArguments.count == 1,
+           finalArguments.first == receiver.loweredID, sourceArgExprs.isEmpty,
+           let receiverType = receiver.type(in: sema),
+           shouldUseCheckedCharSequenceToString(
+               chosenCallee, receiverType: receiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: receiver.loweredID, valueType: receiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
+            )
+            instructions.append(.copy(from: converted, to: result))
+            return
+        }
         if !isSuperCall, finalArguments.first == receiver.loweredID,
            emitAnyMemberCall(
                chosenCallee: chosenCallee,
