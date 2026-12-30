@@ -48,6 +48,7 @@ public extension RuntimeABISpec {
     + [
         collectionABI.nt("kk_list_is_empty", "listRaw"),
         collectionABI.nt("kk_list_iterator", "listRaw"),
+        collectionABI.th("__kk_list_iterator_checked", "listRaw outThrown"),
         collectionABI.nt("kk_list_iterator_hasNext", "iterRaw"),
         collectionABI.nt("__kk_mutable_list_listIterator", "listRaw"),
         collectionABI.nt("__kk_list_listIterator", "listRaw"),
@@ -215,6 +216,7 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.nt("__kk_list_zipWithNext", "listRaw"),
         collectionHOFABI.th("__kk_list_zipWithNextTransform", "listRaw fnPtr closureRaw outThrown"),
+        collectionHOFABI.nt("__kk_list_copy_range", "listRaw fromIndex toIndex"),
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
