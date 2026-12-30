@@ -1540,6 +1540,61 @@ extension CallLowerer {
         return false
     }
 
+    // Explicit erased Any.equals needs the tagged bridge, not structural
+    // equality or Objects.equals's reference-identity short circuit.
+    func emitTaggedAnyEquality(
+        chosenCallee: SymbolID?, receiverType: TypeID, arguments: [KIRExprID],
+        boxedResult: KIRExprID, sema: SemaModule, arena: KIRArena,
+        interner: StringInterner, instructions: inout [KIRInstruction]
+    ) {
+        let receiver = sema.types.makeNonNullable(receiverType)
+        let erasedReceiver: Bool = if case .typeParam = sema.types.kind(of: receiver) {
+            true
+        } else {
+            receiver == sema.types.anyType
+        }
+        let genuineBuiltin: Bool = if erasedReceiver, let anyClass = sema.types.anyClassSymbol {
+            isCanonicalAnyEquals(chosenCallee, anyClass: anyClass, sema: sema, interner: interner)
+        } else {
+            false
+        }
+        if genuineBuiltin {
+            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+            instructions.append(.call(
+                callee: interner.intern("__kk_any_equals_throwing"),
+                arguments: arguments, result: boxedResult, canThrow: true, thrownResult: thrown
+            ))
+            driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
+        } else {
+            // Leave already-supported concrete primitive and other member
+            // bindings on their original tagged path.
+            instructions.append(.call(
+                callee: interner.intern("kk_any_equals"),
+                arguments: arguments, result: boxedResult, canThrow: false
+            ))
+        }
+    }
+
+    private func isCanonicalAnyEquals(
+        _ selected: SymbolID?, anyClass: SymbolID, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        func isDeclaredBuiltin(_ symbol: SymbolID) -> Bool {
+            guard sema.symbols.parentSymbol(for: symbol) == anyClass,
+                  sema.symbols.externalLinkName(for: symbol) == "kk_any_member_equals",
+                  let signature = sema.symbols.functionSignature(for: symbol)
+            else { return false }
+            return signature.parameterTypes == [sema.types.nullableAnyType] &&
+                signature.returnType == sema.types.booleanType
+        }
+        if let selected, selected != .invalid { return isDeclaredBuiltin(selected) }
+        // The current Sema Any fallback validates equals without creating a
+        // call binding. Only this already-selected tagged fallback may recover
+        // the unique canonical declaration; a bound override cannot enter it.
+        guard let owner = sema.symbols.symbol(anyClass) else { return false }
+        let candidates = sema.symbols.lookupAll(fqName: owner.fqName + [interner.intern("equals")])
+        return candidates.count == 1 && isDeclaredBuiltin(candidates[0])
+    }
+
     private func emitAnyMemberCall(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -1680,10 +1735,11 @@ extension CallLowerer {
             let lhsTag = makeTag(receiverType, into: &instructions)
             let rhsTag = makeTag(argType, into: &instructions)
             let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
-                arguments: [lhs, lhsTag, rhs, rhsTag], result: boxedResult, canThrow: false
-            ))
+            emitTaggedAnyEquality(
+                chosenCallee: chosenCallee, receiverType: receiverType,
+                arguments: [lhs, lhsTag, rhs, rhsTag], boxedResult: boxedResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             instructions.append(.call(
                 callee: interner.intern("kk_unbox_bool_static"),
                 arguments: [boxedResult], result: result, canThrow: false

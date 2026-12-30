@@ -31,7 +31,7 @@ struct CollectionZipWithNextShapeResolutionTests {
         fun typed(typedValues: Collection<Int>, transform: (String, String) -> String): String =
             typedValues.zipWithNext(transform)
         fun scalar(scalarValues: Collection<Int>): String = scalarValues.zipWithNext(7)
-        fun badTransform(badValues: Collection<Int>, transform: (Int) -> String) = badValues.zipWithNext(transform)
+        fun unaryTransform(unaryValues: Collection<Int>, transform: (Int) -> String): String = unaryValues.zipWithNext(transform)
         fun badScalar(badValues: Collection<Int>) = badValues.zipWithNext(true)
         fun MutableList<Int>.zipWithNext(marker: Int): String = marker.toString()
         fun MutableList<Int>.zipWithNext(transform: (String, String) -> String): String = transform("a", "b")
@@ -39,7 +39,7 @@ struct CollectionZipWithNextShapeResolutionTests {
         fun typedMutableList(typedMutableListValues: MutableList<Int>, transform: (String, String) -> String): String = typedMutableListValues.zipWithNext(transform)
         fun scalarMutableList(scalarMutableListValues: MutableList<Int>): String = scalarMutableListValues.zipWithNext(7)
         fun contextualMutableList(contextualValues: MutableList<Int>): List<String> = contextualValues.zipWithNext { a: Int, b: Int -> (a - b).toString() }
-        fun badTransformMutableList(badValues: MutableList<Int>, transform: (Int) -> String) = badValues.zipWithNext(transform)
+        fun unaryTransformMutableList(unaryValues: MutableList<Int>, transform: (Int) -> String): String = unaryValues.zipWithNext(transform)
         fun badScalarMutableList(badValues: MutableList<Int>) = badValues.zipWithNext(true)
         fun MutableSet<Int>.zipWithNext(marker: Int): String = marker.toString()
         fun MutableSet<Int>.zipWithNext(transform: (String, String) -> String): String = transform("a", "b")
@@ -47,7 +47,7 @@ struct CollectionZipWithNextShapeResolutionTests {
         fun typedMutableSet(typedMutableSetValues: MutableSet<Int>, transform: (String, String) -> String): String = typedMutableSetValues.zipWithNext(transform)
         fun scalarMutableSet(scalarMutableSetValues: MutableSet<Int>): String = scalarMutableSetValues.zipWithNext(7)
         fun contextualMutableSet(contextualValues: MutableSet<Int>): List<String> = contextualValues.zipWithNext { a: Int, b: Int -> (a - b).toString() }
-        fun badTransformMutableSet(badValues: MutableSet<Int>, transform: (Int) -> String) = badValues.zipWithNext(transform)
+        fun unaryTransformMutableSet(unaryValues: MutableSet<Int>, transform: (Int) -> String): String = unaryValues.zipWithNext(transform)
         fun badScalarMutableSet(badValues: MutableSet<Int>) = badValues.zipWithNext(true)
         fun MutableCollection<Int>.zipWithNext(marker: Int): String = marker.toString()
         fun MutableCollection<Int>.zipWithNext(transform: (String, String) -> String): String = transform("a", "b")
@@ -55,7 +55,7 @@ struct CollectionZipWithNextShapeResolutionTests {
         fun typedMutableCollection(typedMutableCollectionValues: MutableCollection<Int>, transform: (String, String) -> String): String = typedMutableCollectionValues.zipWithNext(transform)
         fun scalarMutableCollection(scalarMutableCollectionValues: MutableCollection<Int>): String = scalarMutableCollectionValues.zipWithNext(7)
         fun contextualMutableCollection(contextualValues: MutableCollection<Int>): List<String> = contextualValues.zipWithNext { a: Int, b: Int -> (a - b).toString() }
-        fun badTransformMutableCollection(badValues: MutableCollection<Int>, transform: (Int) -> String) = badValues.zipWithNext(transform)
+        fun unaryTransformMutableCollection(unaryValues: MutableCollection<Int>, transform: (Int) -> String): String = unaryValues.zipWithNext(transform)
         fun badScalarMutableCollection(badValues: MutableCollection<Int>) = badValues.zipWithNext(true)
         fun unaryFactory(): (Int) -> String = { it.toString() }
         fun binaryFactory(): (Int, Int) -> String = { a, b -> (a - b).toString() }
@@ -74,6 +74,7 @@ struct CollectionZipWithNextShapeResolutionTests {
         var targets: [String] = []
         var invalidRanges: [SourceRange] = []
         var contextualCalls = 0
+        var unaryCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
@@ -83,10 +84,11 @@ struct CollectionZipWithNextShapeResolutionTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
-                #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
-                })
+                let errors = ctx.errorDiagnostics.filter { error in
+                    error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
+                }
+                #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0473"])
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 continue
             }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
@@ -105,6 +107,29 @@ struct CollectionZipWithNextShapeResolutionTests {
             let binding = try #require(sema.bindings.callBinding(for: id))
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver) {
                 #expect(binding.parameterMapping == [0: 0])
+                if ctx.interner.resolve(receiverName) == "unaryValues" {
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", "zipWithNext"])
+                    #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                    #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+                    let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                    let receiverType = try #require(signature.receiverType)
+                    guard case let .classType(owner) = sema.types.kind(of: receiverType) else {
+                        Issue.record("Expected ordinary Collection extension receiver")
+                        continue
+                    }
+                    let nominal = try #require(sema.symbols.symbol(owner.classSymbol))
+                    #expect(nominal.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Collection"])
+                    let parameter = try #require(signature.parameterTypes.first)
+                    guard case let .functionType(callback) = sema.types.kind(of: parameter) else {
+                        Issue.record("Expected ordinary unary callback parameter")
+                        continue
+                    }
+                    #expect(callback.params == [sema.types.intType])
+                    #expect(callback.returnType == sema.types.stringType)
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                    unaryCalls += 1
+                }
                 if ctx.interner.resolve(receiverName) == "standardValues" {
                     #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
                     #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
@@ -148,12 +173,15 @@ struct CollectionZipWithNextShapeResolutionTests {
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
             "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
+            "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
         ])
         #expect(contextualCalls == 3)
-        #expect(invalidRanges.count == 10)
+        #expect(unaryCalls == 4)
+        #expect(invalidRanges.count == 6)
+        #expect(ctx.errorDiagnostics.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 }

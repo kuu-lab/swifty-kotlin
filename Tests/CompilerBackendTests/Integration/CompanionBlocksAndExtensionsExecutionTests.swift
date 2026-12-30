@@ -141,3 +141,115 @@ struct CompanionBlocksAndExtensionsExecutionTests {
         )
     }
 }
+
+@testable import CompilerBackend
+@testable import CompilerTestSupport
+import Foundation
+
+@Suite
+struct ImplicitCharCodeDeclarationTests {
+    @Test(arguments: [false, true], [false, true])
+    func ordinaryPropertyOwnsImplicitCharRead(imported: Bool, aliased: Bool) throws {
+        let name = aliased ? "renamed" : "code"
+        let declarations = """
+            package adapters
+            val Char.\(name): String get() = "ordinary"
+            """
+        let importLine = aliased ? "import adapters.renamed as code" : "import adapters.code"
+        let client = """
+            package client
+            \(importLine)
+            class Other
+            fun <T,R> use(x:T, block:T.()->R):R = x.block()
+            fun Char.implicit():String = code
+            fun explicit(c:Char):String = c.code
+            fun Char.outer(x:Other):String = use(x) { code }
+            fun active(c:Char):String = use(c) { code }
+            """
+        func check(_ context: CompilationContext) throws {
+            try runToKIR(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let property = try #require(sema.symbols.lookup(fqName: ["adapters", name].map(context.interner.intern)))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+            let bindings = sema.bindings.callBindings.filter { $0.value.chosenCallee == getter }
+            #expect(bindings.count == 4)
+            let implicitReads = bindings.keys.filter {
+                sema.bindings.implicitReceiverMemberReceiverType(for: $0) == sema.types.charType
+            }
+            #expect(implicitReads.count == 3)
+            #expect(implicitReads.allSatisfy { sema.bindings.identifierSymbol(for: $0) == property })
+            #expect(bindings.keys.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.stringType })
+            #expect(bindings.values.allSatisfy { $0.parameterMapping.isEmpty })
+            #expect(bindings.keys.filter { sema.bindings.implicitReceiverOuterReceiver(for: $0) != nil }.count == 1)
+            let kir = try #require(context.kir)
+            let calls = findAllKIRFunctions(in: kir).flatMap(\.body).compactMap { instruction -> [KIRExprID]? in
+                guard case let .call(symbol, _, args, result, _, _, _, _) = instruction,
+                      symbol == getter else { return nil }
+                #expect(result.flatMap { kir.arena.exprType($0) } == sema.types.stringType)
+                return args
+            }
+            #expect(calls.count == 4)
+            #expect(calls.allSatisfy { args in
+                args.count == 1 && kir.arena.exprType(args[0]) == sema.types.charType
+            })
+        }
+
+        if !imported {
+            try withTemporaryFiles(contents: [declarations, client]) { paths in
+                try check(CompilerTestSupport.makeCompilationContext(inputs: paths, includeStdlib: false))
+            }
+            return
+        }
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("CharCodeProperty.kklib")
+        try withTemporaryFile(contents: declarations) { input in
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                moduleName: "CharCodeProperty", inputs: [input], outputPath: library.path, emit: .library,
+                target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: client) { input in
+            try check(CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func unrelatedOrUnimportedExtensionPreservesCompatibility(importedWrongReceiver: Bool) throws {
+        let declaration = importedWrongReceiver
+            ? "package adapters; class Other; val Other.code:String get()=\"unrelated\""
+            : "package adapters; val Char.code:String get()=\"hidden\""
+        let importLine = importedWrongReceiver ? "import adapters.code\n" : ""
+        try withTemporaryFiles(contents: [declaration, """
+            package client
+            \(importLine)fun Char.read():Int = code
+            fun explicit(c:Char):Int = c.code
+            fun first():Int = '\\u0000'.read()
+            fun last():Int = '\\uFFFF'.read()
+            """]) { paths in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: paths, includeStdlib: false)
+            try runToKIR(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let property = try #require(sema.symbols.lookup(fqName: ["adapters", "code"].map(context.interner.intern)))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+            #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == getter })
+        }
+    }
+
+    @Test
+    func nullableCompatibilityStillRequiresSafeAccess() throws {
+        let context = CompilerTestSupport.makeContextFromSource(
+            "fun Char?.read():Int = code", includeStdlib: false
+        )
+        try runSema(context)
+        #expect(context.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0026"
+        })
+    }
+
+}

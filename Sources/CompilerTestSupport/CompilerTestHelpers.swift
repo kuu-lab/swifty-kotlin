@@ -187,6 +187,16 @@ func lex(
     return (lexer.lexAll(), interner, diagnostics)
 }
 
+func lexInFixture(_ file: FileID, _ interner: StringInterner, _ source: String) -> (tokens: [Token], diagnostics: DiagnosticEngine) {
+    let diagnostics = DiagnosticEngine()
+    let tokens = KotlinLexer(file: file, source: Data(source.utf8), interner: interner, diagnostics: diagnostics).lexAll()
+    return (tokens, diagnostics)
+}
+
+func lexerFixtureRange(_ file: FileID, _ start: Int, _ end: Int) -> SourceRange {
+    SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
+}
+
 func parse(
     _ source: String,
     interner: StringInterner = StringInterner(),

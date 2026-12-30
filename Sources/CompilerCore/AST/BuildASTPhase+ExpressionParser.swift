@@ -60,6 +60,10 @@ extension BuildASTPhase {
 
         var allowsTrailingWhenBranchElse = false
 
+        // Only an unbraced try/catch recovery body may reserve a top-level
+        // handler keyword instead of treating its soft name as an infix call.
+        var tryBodyStartIndex: Int?
+
         private(set) var hasIncompleteExpression = false
 
         var strayElseToken: Token?
@@ -312,6 +316,7 @@ extension BuildASTPhase {
             guard infixPrecedence >= minPrecedence,
                   let token = current(),
                   isInfixIdentifierToken(token),
+                  !isTryBodyHandlerBoundary(),
                   let lhsRange = astArena.exprRange(lhs),
                   lhsRange.end.offset < token.range.start.offset,
                   newlineBeforeInfixContinuesExpression(token),
