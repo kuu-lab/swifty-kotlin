@@ -1049,7 +1049,10 @@ final class NativeEmitter {
         var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
         let globalDecls = plan?.declarations ?? sortedGlobalDeclarations()
         for (slotName, global) in globalDecls {
-            let isImported = symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
+            // A planned secondary module declares references only. Keep
+            // the original status read for definitions and unplanned paths.
+            let isImported = (plan == nil || emitDefinitions)
+                && symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
                 && symbols?.isKlibDefinedGlobal(global.symbol) != true
             if let llvmGlobal = bindings.addGlobal(module: llvmModule, type: int64Type, name: slotName) {
                 if global.isThreadLocal {
