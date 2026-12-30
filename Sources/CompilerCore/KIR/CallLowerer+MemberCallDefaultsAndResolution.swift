@@ -194,7 +194,7 @@ extension CallLowerer {
             sema: sema, interner: interner
         ) != nil else { return false }
 
-        return !isUserOwnedExactNominalVirtualMember(
+        return !isUserOwnedNominalVirtualMember(
             callee: chosenCallee, receiverType: receiverType,
             sema: sema, sourceManager: driver.ctx.sourceManager
         )

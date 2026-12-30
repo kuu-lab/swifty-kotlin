@@ -14,6 +14,10 @@ struct UserRangeConcreteDispatchTests {
         class Child : IntRange() {
             override fun answer(): Int = 2
         }
+        open class Mid : IntRange()
+        class Leaf : Mid() {
+            override fun answer(): Int = 3
+        }
         open class Plain {
             open fun answer(): Int = 3
         }
@@ -26,6 +30,8 @@ struct UserRangeConcreteDispatchTests {
         fun direct(r: IntRange): Int = r.answer()
         fun safe(r: IntRange?): Int? = r?.answer()
         fun concrete(r: Child): Int = r.answer()
+        fun inherited(r: Mid): Int = r.answer()
+        fun inheritedSafe(r: Mid?): Int? = r?.answer()
         fun plain(r: Plain): Int = r.answer()
         fun plainSafe(r: Plain?): Int? = r?.answer()
         """
@@ -58,6 +64,7 @@ struct UserRangeConcreteDispatchTests {
             package client
             import kotlin.ranges.IntRange
             import kotlin.ranges.Child
+            import kotlin.ranges.Mid
             import kotlin.ranges.Plain
             """ + "\n" + Self.calls) { input in
             let ctx = makeCompilationContext(
@@ -76,18 +83,29 @@ struct UserRangeConcreteDispatchTests {
         let prefix = ["kotlin", "ranges"].map(interner.intern)
         let range = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern("IntRange")]))
         let plain = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern("Plain")]))
+        let mid = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern("Mid")]))
+        #expect(sema.types.isNominalSubtypeSymbol(mid, of: range))
+        #expect(mid != range)
         if imported {
             #expect(sema.symbols.symbol(range)?.flags.contains(.importedLibrary) == true)
             #expect(!sema.symbols.isImportedStdlibSymbol(range))
             #expect(!sema.symbols.isSyntheticStubSymbol(range))
+            #expect(sema.symbols.symbol(mid)?.flags.contains(.importedLibrary) == true)
+            #expect(!sema.symbols.isImportedStdlibSymbol(mid))
+            #expect(!sema.symbols.isSyntheticStubSymbol(mid))
         } else {
             let rangeFile = try #require(sema.symbols.sourceFileID(for: range))
             #expect(ctx.sourceManager.origin(of: rangeFile) == .user)
+            let midFile = try #require(sema.symbols.sourceFileID(for: mid))
+            #expect(ctx.sourceManager.origin(of: midFile) == .user)
         }
         try LoweringPhase().run(ctx)
         let kir = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: kir)
-        for (name, owner) in [("direct", range), ("safe", range), ("plain", plain), ("plainSafe", plain)] {
+        for (name, owner) in [
+            ("direct", range), ("safe", range), ("inherited", range), ("inheritedSafe", range),
+            ("plain", plain), ("plainSafe", plain),
+        ] {
             let ownerInfo = try #require(sema.symbols.symbol(owner))
             let selected = try #require(sema.symbols.lookup(fqName: ownerInfo.fqName + [interner.intern("answer")]))
             let slot = try #require(sema.symbols.nominalLayout(for: owner)?.vtableSlots[selected])
@@ -110,7 +128,7 @@ struct UserRangeConcreteDispatchTests {
                 return false
             }, "\(name)")
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == selected })
-            if name == "safe" || name == "plainSafe" {
+            if name == "safe" || name.hasSuffix("Safe") {
                 let branch = try #require(function.body.firstIndex {
                     if case .jumpIfNotNull = $0 { return true }
                     return false

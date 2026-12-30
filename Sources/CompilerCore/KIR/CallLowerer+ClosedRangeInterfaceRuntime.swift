@@ -122,8 +122,8 @@ extension CallLowerer {
         )
         guard let linkName = LeanParser.closedRangeInterfaceLinkName(input) else { return nil }
         // A typed carrier match cannot override an actual selected ordinary
-        // user/project member on the exact same nominal receiver.
-        guard !isUserOwnedExactNominalVirtualMember(
+        // user/project member on a proven nominal receiver.
+        guard !isUserOwnedNominalVirtualMember(
             callee: chosenCallee, receiverType: receiverType,
             sema: sema, sourceManager: driver.ctx.sourceManager
         ) else { return nil }
