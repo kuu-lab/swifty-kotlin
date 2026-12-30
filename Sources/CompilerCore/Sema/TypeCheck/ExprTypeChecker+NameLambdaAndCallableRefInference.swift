@@ -837,7 +837,7 @@ extension ExprTypeChecker {
         return nil
     }
 
-    private func extensionPropertyReceiverTypeSubstitution(
+    func extensionPropertyReceiverTypeSubstitution(
         for property: SymbolID,
         declaredReceiver: TypeID,
         receiverType: TypeID,

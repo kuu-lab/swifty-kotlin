@@ -652,7 +652,8 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         requireCompanionExtension: Bool = false,
         emitUnresolvedDiagnostics: Bool = true,
-        requireInScope: Bool = false
+        requireInScope: Bool = false,
+        selectedProperty: SymbolID? = nil
     ) -> SymbolID? {
         let sema = ctx.sema
         let scopedCandidates = ctx.cachedScopeLookup(calleeName)
@@ -682,7 +683,8 @@ extension CallTypeChecker {
             }
         }
         func collectSetterCandidate(from candidate: SymbolID, requireSynthetic: Bool) {
-            guard let symbol = sema.symbols.symbol(candidate),
+            guard selectedProperty == nil || candidate == selectedProperty,
+                  let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .property,
                   !requireSynthetic || symbol.flags.contains(.synthetic),
                   !requireCompanionExtension || isCompanionExtension(candidate, ctx: ctx),
@@ -735,17 +737,17 @@ extension CallTypeChecker {
                 propertyForSetter[setterAccessor] = candidate
             }
         }
-        for candidate in scopedCandidates {
+        for candidate in selectedProperty.map({ [$0] }) ?? scopedCandidates {
             collectSetterCandidate(from: candidate, requireSynthetic: false)
         }
-        if setterCandidates.isEmpty {
+        if setterCandidates.isEmpty, selectedProperty == nil {
             for candidate in sema.symbols.lookupByShortName(calleeName)
                 where sema.symbols.isSourceBackedSymbol(candidate)
             {
                 collectSetterCandidate(from: candidate, requireSynthetic: false)
             }
         }
-        if setterCandidates.isEmpty {
+        if setterCandidates.isEmpty, selectedProperty == nil {
             for candidate in sema.symbols.lookupByShortName(calleeName) {
                 collectSetterCandidate(from: candidate, requireSynthetic: true)
             }

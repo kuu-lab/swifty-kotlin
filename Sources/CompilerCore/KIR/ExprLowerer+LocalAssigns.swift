@@ -54,7 +54,19 @@ extension ExprLowerer {
             instructions: &instructions
         )
         if let symbol = sema.bindings.identifierSymbols[exprID] {
-            if let delegateStorageID = driver.ctx.localDelegateStorage(for: symbol),
+            if let extensionReceiver = sema.symbols.extensionPropertyReceiverType(for: symbol),
+               let setter = sema.symbols.extensionPropertySetterAccessor(for: symbol),
+               sema.bindings.callBinding(for: exprID)?.chosenCallee == setter,
+               let receiverID = implicitExtensionPropertyReceiverExpr(
+                   for: exprID, extensionReceiverType: extensionReceiver, sema: sema, arena: arena
+               )
+            {
+                driver.callLowerer.appendMemberPropertySetterCall(
+                    setterSymbol: setter, receiverID: receiverID, valueID: valueID,
+                    callExprID: exprID, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
+                )
+            } else if let delegateStorageID = driver.ctx.localDelegateStorage(for: symbol),
                let setValueSymbol = sema.symbols.delegateSetValueSymbol(for: symbol)
             {
                 let setterArgs = driver.memberLowerer.buildLocalDelegateAccessorArgs(
