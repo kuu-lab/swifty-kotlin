@@ -203,9 +203,9 @@ public extension CompilerDriver {
         for (path, data) in inMemorySources {
             _ = context.sourceManager.addFile(path: path, contents: data)
         }
-        _ = backendPhasesForJavaSources(options)
+        let earlyBackend = backendPhasesForJavaSources(options)
 
-        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: false)
+        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: false, earlyBackend: earlyBackend)
 
         var continuedAfterParseError = false
         for phase in phases {
