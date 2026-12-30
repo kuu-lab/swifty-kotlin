@@ -81,6 +81,7 @@ extension CallLowerer {
         let addCallee = interner.intern("kk_op_add")
         let unboxIntCallee = ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner)
 
+        let firstSizeExpression = arena.expressions.count
         var sizeExpr = driver.lowerExpr(
             args[0].expr,
             ast: ast,
@@ -91,9 +92,9 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        // Only the existing literal/immutable parameter route and an actual
-        // mutable Int local qualify here. Freeze a mutable local under the
-        // same ordinary argument evaluation policy before the factory call.
+        // Existing stable size routes and a selected source call whose fresh
+        // result is already materialized can be evaluated before the factory.
+        // Mutable Int locals still use the ordinary argument freeze policy.
         func hasAdmittedEagerSize() -> Bool {
             switch ast.arena.expr(args[0].expr) {
             case let .intLiteral(size, _):
@@ -109,6 +110,22 @@ extension CallLowerer {
                     return !needsFreeze
                 }
                 return info.kind == .local && info.flags.contains(.mutable) && needsFreeze
+            case .call:
+                // The ordinary call already evaluated the size. Require its
+                // actual result, rather than assuming all call syntax produces
+                // fresh storage (special or inline calls may return an alias).
+                guard sema.bindings.exprTypes[args[0].expr] == intType,
+                      arena.exprType(sizeExpr) == intType,
+                      Int(sizeExpr.rawValue) >= firstSizeExpression,
+                      case .temporary = arena.expr(sizeExpr),
+                      sema.bindings.stdlibSpecialCallKind(for: args[0].expr) == nil,
+                      let binding = sema.bindings.callBinding(for: args[0].expr),
+                      sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+                      sema.symbols.externalLinkNameIfKnown(for: binding.chosenCallee) == nil,
+                      case let .call(symbol, _, _, result, _, _, _, _)? = instructions.last,
+                      symbol == binding.chosenCallee, result == sizeExpr
+                else { return false }
+                return !needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
             default:
                 return false
             }

@@ -428,4 +428,67 @@ extension BuildKIRRegressionTests {
         #expect(safe.contains { if case .jumpIfNotNull = $0 { return true }; return false })
     }
 }
+
+extension AtomicArrayInitializerEvaluationTests {
+    @Test(arguments: ["Int", "Long"], [false, true])
+    func bareComputedSizeUsesSelectedCallResultBeforeFactory(kind: String, captured: Bool) throws {
+        let value = kind == "Int" ? (captured ? "size" : "1") : (captured ? "4294967297L + size" : "4294967297L")
+        let factoryBody = "trace = trace * 10 + 2; \(captured ? "size = 9; " : "")return { i -> trace = trace * 10 + 3; i + \(value) }"
+        let producer = "trace = trace * 10 + 1; return \(captured ? "size" : "n")"
+        let helpers = captured
+            ? "var size = n; fun readSize(): Int { \(producer) }; fun factory(): (Int) -> \(kind) { \(factoryBody) }"
+            : ""
+        let ctx = try kirContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.Atomic\(kind)Array
+            private var trace = 0
+            \(captured ? "" : "fun sizeProducer(n: Int): Int { \(producer) }; fun initializer(): (Int) -> \(kind) { \(factoryBody) }")
+            fun computed(n: Int): Atomic\(kind)Array {
+                \(helpers)
+                return Atomic\(kind)Array(\(captured ? "readSize(), factory()" : "sizeProducer(n), initializer()"))
+            }
+            """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema), ast = try #require(ctx.ast), module = try #require(ctx.kir)
+        let marker: StdlibSpecialCallKind = kind == "Int" ? .atomicIntArrayFactory : .atomicLongArrayFactory
+        let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            sema.bindings.stdlibSpecialCallKind(for: $0) == marker
+        })
+        guard case let .call(_, _, args, _)? = ast.arena.expr(call), args.count == 2 else {
+            Issue.record("Expected two positional arguments"); return
+        }
+        #expect(args.allSatisfy { $0.label == nil && !$0.isSpread })
+        let producerSymbol = try #require(sema.bindings.callBinding(for: args[0].expr)?.chosenCallee)
+        let factorySymbol = try #require(sema.bindings.callBinding(for: args[1].expr)?.chosenCallee)
+        #expect(sema.symbols.isSourceBackedSymbol(producerSymbol) && sema.symbols.isSourceBackedSymbol(factorySymbol))
+        #expect(sema.bindings.exprTypes[args[0].expr] == sema.types.intType)
+        let body = try findKIRFunctionBody(named: "computed", in: module, interner: ctx.interner)
+        func indices(symbol: SymbolID? = nil, link: String? = nil) -> [Int] {
+            body.indices.filter { i in
+                guard case let .call(callee, name, _, _, _, _, _, _) = body[i] else { return false }
+                return symbol.map { callee == $0 } ?? (ctx.interner.resolve(name) == link)
+            }
+        }
+        let sizes = indices(symbol: producerSymbol), factories = indices(symbol: factorySymbol)
+        let invokes = indices(link: "kk_function_invoke")
+        try #require(sizes.count == 1 && factories.count == 1 && invokes.count == 1)
+        let allocation = try #require(indices(link: "kk_atomic_\(kind.lowercased())_array_create").first)
+        let comparison = try #require(indices(link: "kk_op_lt").first)
+        let gate = try #require(body.firstIndex { if case .jumpIfEqual = $0 { return true }; return false })
+        let store = try #require(indices(link: "__kk_atomic_\(kind.lowercased())_array_store").first)
+        #expect(sizes[0] < factories[0] && factories[0] < allocation)
+        #expect(allocation < comparison && comparison < gate && gate < invokes[0] && invokes[0] < store)
+        guard case let .call(_, _, sizeArgs, size?, _, _, _, _) = body[sizes[0]],
+              case let .call(_, _, factoryArgs, action?, _, _, _, _) = body[factories[0]],
+              case let .call(_, _, allocationArgs, array?, _, _, _, _) = body[allocation],
+              case let .call(_, _, comparisonArgs, _, _, _, _, _) = body[comparison],
+              case let .call(_, _, invokeArgs, element?, _, _, _, _) = body[invokes[0]],
+              case let .call(_, _, storeArgs, _, _, _, _, _) = body[store] else { Issue.record("Expected call operands"); return }
+        #expect(module.arena.exprType(size) == sema.types.intType)
+        #expect(allocationArgs == [size] && comparisonArgs.last == size)
+        #expect(invokeArgs.first == action && storeArgs.first == array && storeArgs.last == element)
+        #expect(module.arena.exprType(element) == (kind == "Int" ? sema.types.intType : sema.types.longType))
+        #expect(captured ? (sizeArgs.count == 1 && sizeArgs == factoryArgs) : factoryArgs.isEmpty)
+    }
+}
 #endif
