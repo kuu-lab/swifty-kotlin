@@ -919,11 +919,11 @@ struct LibraryMetadataImportIntegrationTests {
     func testSemaSynthesizesNominalLayoutsAndLibraryMetadataContainsLayoutFields() throws {
         let source = """
         package layoutdemo
-        class Base
-        class Derived: Base
+        open class Base
+        class Derived: Base()
         """
 
-        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: true)
+        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
         let sema = try #require(semaCtx.sema)
         let base = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Base"].map(semaCtx.interner.intern))
@@ -941,7 +941,7 @@ struct LibraryMetadataImportIntegrationTests {
         #expect((baseLayout?.instanceSizeWords ?? 0) >= 2)
         #expect(derivedLayout?.superClass == base.id)
 
-        try withCompiledLibrary(source: source, moduleName: "LayoutLib") { libraryPath in
+        try withCompiledLibrary(source: source, moduleName: "LayoutLib", includeStdlib: false, allowDefaultStdlibLibrary: false) { libraryPath in
             let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
             let records = MetadataDecoder().decode(metadataText)
             let derivedRecord = try #require(records.first { $0.fqName == "layoutdemo.Derived" })
