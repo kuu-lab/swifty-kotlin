@@ -75,6 +75,72 @@ struct RangeZeroArgumentOverloadResolutionTests {
     }
 
     @Test
+    func nominalRangeWithoutToListDoesNotUseBootstrapRangeBox() throws {
+        _ = try semaContext(from: [
+            "package kotlin.ranges; class IntRange",
+            """
+            fun missing(range: IntRange): List<Int> = range.toList()
+            fun missingSafe(range: IntRange?): List<Int>? = range?.toList()
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "toList", count: 2)], includeStdlib: false)
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange { fun toList(): String = "member" }
+            class LongRange
+            fun LongRange.toList(): Long = 7L
+            """,
+            """
+            fun member(range: IntRange): String = range.toList()
+            fun extensionCall(range: LongRange): Long = range.toList()
+            fun safeExtension(range: LongRange?): Long? = range?.toList()
+            """,
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        fun signed(): List<Int> = (1..3).toList()
+        fun wide(): List<Long> = (1L..3L).toList()
+        fun chars(): List<Char> = ('a'..'c').toList()
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func nominalRangeWithoutTransformDoesNotUseBootstrapRangeBox() throws {
+        _ = try semaContext(from: [
+            "package kotlin.ranges; class IntRange",
+            """
+            fun missingMap(range: IntRange): List<Int> = range.map { it }
+            fun missingFold(range: IntRange): Any? = range.fold(0) { acc, _ -> acc }
+            fun missingMapIndexed(range: IntRange): List<Int> = range.mapIndexed { _, value -> value }
+            fun missingMapNotNull(range: IntRange): List<Int> = range.mapNotNull { it }
+            fun missingFoldIndexed(range: IntRange): Any? = range.foldIndexed(0) { _, acc, _ -> acc }
+            """,
+        ], expecting: [
+            .error("KSWIFTK-SEMA-0024", containing: "'map'"),
+            .error("KSWIFTK-SEMA-0024", containing: "'fold'"),
+            .error("KSWIFTK-SEMA-0024", containing: "'mapIndexed'"),
+            .error("KSWIFTK-SEMA-0024", containing: "'mapNotNull'"),
+            .error("KSWIFTK-SEMA-0024", containing: "'foldIndexed'"),
+        ], includeStdlib: false)
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange { fun map(transform: (Int) -> String): String = transform(1) }
+            class LongRange
+            fun LongRange.fold(initial: String, operation: (String, Long) -> String): String = operation(initial, 1L)
+            """,
+            """
+            fun member(range: IntRange): String = range.map { "own" }
+            fun extensionCall(range: LongRange): String = range.fold("own") { acc, _ -> acc }
+            fun safeExtension(range: LongRange?): String? = range?.fold("own") { acc, _ -> acc }
+            """,
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        fun bareMap(): List<Int> = (1..3).map { it }
+        fun bareFold(): Any? = (1..3).fold(0) { acc, _ -> acc }
+        """, includeStdlib: false)
+    }
+
+    @Test
     func unsignedRangeToListUsesOrdinarySourceDeclarations() throws {
         let ctx = try semaContext(from: [
             """

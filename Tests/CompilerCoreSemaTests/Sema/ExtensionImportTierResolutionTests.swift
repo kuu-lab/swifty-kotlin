@@ -319,3 +319,96 @@ struct ImplicitImportedObjectExtensionTests {
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 }
+
+@Suite
+struct ImplicitImportedExtensionBeforePackageFunctionTests {
+    enum Scenario: CaseIterable {
+        case positional, named, typed, receiverLambda, alias, inapplicable, localFunction, noReceiver
+    }
+
+    @Test(arguments: Scenario.allCases)
+    func ordinaryImplicitReceiverPriority(_ scenario: Scenario) throws {
+        let name = scenario == .alias ? "alias" : "pick"
+        let alias = scenario == .alias ? " as alias" : ""
+        let body: String = switch scenario {
+        case .positional, .alias:
+            "fun String.check(): Long = \(name)(16)"
+        case .named:
+            "fun String.check(): Long = pick(marker = 16)"
+        case .typed:
+            "fun String.check(input: Int): Long = pick(input)"
+        case .receiverLambda:
+            "inline fun <T, R> scoped(receiver: T, block: T.() -> R): R = receiver.block(); fun check(): Long = scoped(\"20\") { pick(16) }"
+        case .inapplicable:
+            "fun String.check(): Long = pick(1.0)"
+        case .localFunction:
+            """
+            fun String.check(): Long {
+                fun pick(marker: Int): Long = 104L
+                return pick(16)
+            }
+            """
+        case .noReceiver:
+            "fun check(): Long = pick(16)"
+        }
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            fun String.pick(marker: Int): Long = 32L
+            fun String.pick(marker: Boolean): Long = 33L
+            """,
+            """
+            package consumer
+            import foreign.pick\(alias)
+            fun \(name)(marker: Int, adjust: Long = 100L): Long = adjust
+            fun \(name)(marker: Double): Long = 101L
+            \(body)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee),
+                  calleeName == ctx.interner.intern(name)
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        switch scenario {
+        case .inapplicable, .noReceiver:
+            #expect(selected.fqName == ["consumer", name].map(ctx.interner.intern))
+            #expect(signature.receiverType == nil)
+        case .localFunction:
+            #expect(selected.flags.contains(.localFunction))
+            #expect(signature.receiverType == nil)
+        default:
+            #expect(selected.fqName == ["foreign", "pick"].map(ctx.interner.intern))
+            #expect(signature.receiverType == sema.types.stringType)
+            #expect(signature.parameterTypes == [sema.types.intType])
+        }
+    }
+
+    @Test
+    func ambiguousImportedExtensionsDoNotFallThroughToPackageFunction() throws {
+        _ = try semaContext(from: [
+            """
+            package left
+            fun String.pick(marker: Int): Long = 1L
+            """,
+            """
+            package right
+            fun String.pick(marker: Int): Long = 2L
+            """,
+            """
+            package consumer
+            import left.pick
+            import right.pick
+            fun pick(marker: Int, adjust: Long = 100L): Long = adjust
+            fun String.check(): Long = pick(16)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+}
