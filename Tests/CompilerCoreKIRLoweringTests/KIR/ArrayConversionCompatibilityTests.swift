@@ -120,6 +120,108 @@ struct PrimitiveArrayToTypedArrayCompatibilityTests {
 @Suite
 struct AtomicArrayInitializerEvaluationTests {
     @Test
+    func bareNumericParameterSizesEvaluateFactoryOnceBeforeAllocation() throws {
+        let ctx = try kirContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.AtomicLongArray
+            fun intInitializer(): (Int) -> Int = { it + 1 }
+            fun longInitializer(): (Int) -> Long = { 1L }
+            fun ints(size: Int) = AtomicIntArray(size, intInitializer())
+            fun longs(size: Int) = AtomicLongArray(size, longInitializer())
+            fun intZero() = ints(0)
+            fun intThree() = ints(3)
+            fun longZero() = longs(0)
+            fun longThree() = longs(3)
+            """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        for (function, factory, marker, createLink, storeLink, valueType) in [
+            ("ints", "intInitializer", StdlibSpecialCallKind.atomicIntArrayFactory,
+                "kk_atomic_int_array_create", "__kk_atomic_int_array_store", sema.types.intType),
+            ("longs", "longInitializer", .atomicLongArrayFactory,
+                "kk_atomic_long_array_create", "__kk_atomic_long_array_store", sema.types.longType),
+        ] {
+            let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+                sema.bindings.stdlibSpecialCallKind(for: $0) == marker
+            })
+            guard case let .call(_, _, arguments, _)? = ast.arena.expr(call) else {
+                Issue.record("Expected the ordinary positional atomic array call")
+                continue
+            }
+            try #require(arguments.count == 2)
+            let sizeSymbol = try #require(sema.bindings.identifierSymbol(for: arguments[0].expr))
+            let sizeInfo = try #require(sema.symbols.symbol(sizeSymbol))
+            #expect(sizeInfo.kind == .valueParameter)
+            #expect(!sizeInfo.flags.contains(.mutable))
+            #expect(sema.bindings.exprTypes[arguments[0].expr] == sema.types.intType)
+            let factorySymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern(factory)).first)
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let factoryIndices = body.indices.filter {
+                if case let .call(symbol, _, _, _, _, _, _, _) = body[$0] { return symbol == factorySymbol }
+                return false
+            }
+            try #require(factoryIndices.count == 1)
+            let evaluation = try #require(factoryIndices.first)
+            guard case let .call(_, _, _, factoryResult?, _, _, _, _) = body[evaluation] else {
+                Issue.record("Expected the real function-valued factory result")
+                continue
+            }
+            let allocation = try #require(body.firstIndex {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == createLink
+                }
+                return false
+            })
+            guard case let .call(_, _, allocationArgs, arrayResult?, _, _, _, _) = body[allocation] else {
+                Issue.record("Expected the real array allocation")
+                continue
+            }
+            try #require(allocationArgs.count == 1)
+            let size = allocationArgs[0]
+            #expect(module.arena.exprType(size) == sema.types.intType)
+            let condition = try #require(body.firstIndex {
+                if case .jumpIfEqual = $0 { return true }
+                return false
+            })
+            let loopCompare = try #require(body.first {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_op_lt"
+                }
+                return false
+            })
+            guard case let .call(_, _, compareArgs, _, _, _, _, _) = loopCompare else { continue }
+            #expect(compareArgs.last == size)
+            let invokes = body.indices.filter {
+                if case let .call(_, callee, _, _, _, _, _, _) = body[$0] {
+                    return ctx.interner.resolve(callee) == "kk_function_invoke"
+                }
+                return false
+            }
+            try #require(invokes.count == 1)
+            let invoke = try #require(invokes.first)
+            guard case let .call(_, _, invokeArgs, invokeResult?, _, _, _, _) = body[invoke] else { continue }
+            #expect(invokeArgs.first == factoryResult)
+            #expect(module.arena.exprType(invokeResult) == valueType)
+            let store = try #require(body.firstIndex {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == storeLink
+                }
+                return false
+            })
+            guard case let .call(_, _, storeArgs, _, _, _, _, _) = body[store] else { continue }
+            #expect(storeArgs.first == arrayResult)
+            #expect(storeArgs.last == invokeResult)
+            #expect(evaluation < allocation)
+            #expect(allocation < condition)
+            #expect(condition < invoke)
+            #expect(invoke < store)
+        }
+    }
+
+    @Test
     func bareNumericFactoriesEvaluateBeforeAllocationAndLoop() throws {
         let ctx = try kirContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
