@@ -471,52 +471,69 @@ extension KIRLoweringDriver {
         shared: KIRLoweringSharedContext,
         initInstructions: inout KIRLoweringEmitContext
     ) {
-        let arena = shared.arena
-        let sema = shared.sema
+        let value = lowerLazyDelegateValue(
+            propertyDecl: propertyDecl, symbol: symbol, delegateType: delegateType,
+            sema: shared.sema, arena: shared.arena, shared: shared,
+            resolveOwner: { shared.sema.symbols.parentSymbolIfKnown(for: $0) },
+            emit: &initInstructions
+        )
+        initInstructions.append(.storeGlobal(value: value, symbol: delegateStorageSymbol))
+    }
+
+    /// The caller retains its original owner-resolution policy and storage route.
+    func lowerLazyDelegateValue(
+        propertyDecl: PropertyDecl,
+        symbol: SymbolID,
+        delegateType: TypeID,
+        sema: SemaModule,
+        arena: KIRArena,
+        shared: KIRLoweringSharedContext,
+        resolveOwner: (SymbolID) -> SymbolID?,
+        emit instructions: inout KIRLoweringEmitContext
+    ) -> KIRExprID {
         let interner = shared.interner
         let lambdaFnPtr = lowerDelegateLambdaBody(
             delegateBody: propertyDecl.delegateBody,
             delegateBodyParams: propertyDecl.delegateBodyParams, propertySymbol: symbol,
-            paramCount: 0, shared: shared, emit: &initInstructions
+            paramCount: 0, shared: shared, emit: &instructions
         )
         let lockValue = LazyThreadSafetyModeLowering.lockExpression(
             from: propertyDecl.delegateExpression,
             ast: shared.ast,
             sema: shared.sema,
             interner: interner
-        ).map { lowerExpr($0, shared: shared, emit: &initInstructions) }
+        ).map { lowerExpr($0, shared: shared, emit: &instructions) }
         let modeExpr = lowerLazyModeExpr(
             delegateExpression: propertyDecl.delegateExpression,
-            shared: shared, emit: &initInstructions
+            shared: shared, emit: &instructions
         )
         let lockArgument: KIRExprID
         if let lockValue {
             lockArgument = lockValue
         } else {
             lockArgument = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            initInstructions.append(.constValue(result: lockArgument, value: .null))
+            instructions.append(.constValue(result: lockArgument, value: .null))
         }
         let initialValueExpr = arena.appendExpr(.unit, type: sema.types.anyType)
-        initInstructions.append(.constValue(result: initialValueExpr, value: .null))
-        let initialComputedExpr = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-        initInstructions.append(.constValue(result: initialComputedExpr, value: .boolLiteral(false)))
+        instructions.append(.constValue(result: initialValueExpr, value: .null))
+        let initialComputedExpr = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &instructions)
         guard let ctorSymbol = stdlibDelegateSymbol(
             fqName: [interner.intern("kotlin"), interner.intern("LazyImpl"), interner.intern("<init>")],
             parameterCount: 5, sema: sema
-        ), let ownerSymbol = sema.symbols.parentSymbolIfKnown(for: ctorSymbol) else {
+        ), let ownerSymbol = resolveOwner(ctorSymbol) else {
             preconditionFailure("KSP-491: missing kotlin.LazyImpl constructor")
         }
         let allocatedObj = allocateStdlibDelegateInstance(
             ownerSymbol: ownerSymbol, resultType: delegateType,
-            sema: sema, arena: arena, interner: interner, emit: &initInstructions
+            sema: sema, arena: arena, interner: interner, emit: &instructions
         )
         let createResult = arena.appendTemporary(type: delegateType)
-        initInstructions.append(.call(
+        instructions.append(.call(
             symbol: ctorSymbol, callee: interner.intern("<init>"),
             arguments: [allocatedObj, lambdaFnPtr, modeExpr, lockArgument, initialValueExpr, initialComputedExpr],
             result: createResult, canThrow: false
         ))
-        initInstructions.append(.storeGlobal(value: createResult, symbol: delegateStorageSymbol))
+        return createResult
     }
 
     func lowerLazyModeExpr(
