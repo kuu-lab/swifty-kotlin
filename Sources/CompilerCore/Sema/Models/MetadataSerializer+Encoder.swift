@@ -264,8 +264,8 @@ package final class MetadataEncoder {
                 && !isPrecomputedStdlibSyntheticNominal
             var bodyOrigin = callableBodyOrigins[symbol.id] ?? .unknown
             if includeGeneratedEnumHelperBodyOrigins, bodyOrigin == .unknown,
-               functionLinkNames[symbol.id]?.isEmpty == false,
-               EnumPropertyHelperNames.isGeneratedSourceHelper(symbol, symbols: symbols, interner: interner)
+               EnumPropertyHelperNames.isGeneratedSourceHelper(symbol, symbols: symbols, interner: interner),
+               functionLinkNames[symbol.id]?.isEmpty == false
             {
                 // Actual emitted compiler helpers have no authored Kotlin
                 // body. Existing project records retain their origin policy.
