@@ -289,12 +289,22 @@ final class NativeEmitter {
             guard case let .function(function) = declaration else {
                 continue
             }
-            let aliasSources = Self.valueAliasSources(
-                in: function.body,
-                notNullCallee: notNullCallee,
-                callableTagCallees: callableTagCallees
-            )
+            // Build the complete alias graph only if this function has a
+            // root that can contribute a callback. Forward edges and cycles
+            // still see the same complete body as the eager graph.
+            var cachedAliasSources: [KIRExprID: [KIRExprID]]?
             func collectSymbolRefs(reaching root: KIRExprID, where isIncluded: (SymbolID) -> Bool) {
+                let aliasSources: [KIRExprID: [KIRExprID]]
+                if let cachedAliasSources {
+                    aliasSources = cachedAliasSources
+                } else {
+                    aliasSources = Self.valueAliasSources(
+                        in: function.body,
+                        notNullCallee: notNullCallee,
+                        callableTagCallees: callableTagCallees
+                    )
+                    cachedAliasSources = aliasSources
+                }
                 var visited: Set<KIRExprID> = []
                 var pending = [root]
                 while let exprID = pending.popLast() {
@@ -310,19 +320,22 @@ final class NativeEmitter {
             for instruction in function.body {
                 switch instruction {
                 case let .copy(from, to):
-                    if case let .symbolRef(globalSymbol)? = module.arena.expr(to),
+                    if !topLevelStringCallableRefThunkSymbols.isEmpty,
+                       case let .symbolRef(globalSymbol)? = module.arena.expr(to),
                        globalSymbols.contains(globalSymbol)
                     {
                         collectSymbolRefs(reaching: from, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .storeGlobal(value, globalSymbol):
-                    if globalSymbols.contains(globalSymbol) {
+                    if !topLevelStringCallableRefThunkSymbols.isEmpty,
+                       globalSymbols.contains(globalSymbol) {
                         collectSymbolRefs(reaching: value, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .call(_, callee, arguments, _, _, _, _, _):
-                    if packedValueCallees.contains(callee), arguments.count == 3 {
+                    if !lambdaSymbols.isEmpty,
+                       packedValueCallees.contains(callee), arguments.count == 3 {
                         collectSymbolRefs(reaching: arguments[2], where: lambdaSymbols.contains)
                     }
                     guard let callbackPositions = callbackArgumentPositionsByCallee[callee] else {
@@ -333,7 +346,9 @@ final class NativeEmitter {
                     }
 
                 case let .returnValue(value):
-                    collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
+                    if !lambdaSymbols.isEmpty {
+                        collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
+                    }
 
                 default:
                     continue
