@@ -4836,6 +4836,8 @@ fun main() {
     caseSequenceAllShortCircuit()
     println("[flatten_observed_child_cache]")
     caseFlattenObservedChildCache()
+    println("[sequence_plus_source_children]")
+    caseSequencePlusSourceChildren()
     println("[SequenceFindShortCircuit]")
     caseSequenceFindShortCircuit()
     println("[SequenceFindLastRuntime]")
@@ -5474,6 +5476,30 @@ private fun flattenProbeCursor(id: Int, trace: MutableList<String>): Iterator<St
             return null
         }
     }
+}
+
+private fun caseSequencePlusSourceChildren() {
+    val a = Sequence { listOf("a").iterator() }
+    val b = sequenceOf("b")
+    println((a + b).toList())
+    println((a + "z").toList())
+    println((a + listOf("z")).toList())
+    println((a + arrayOf("z")).toList())
+    println((b.filter { true } + b).toList())
+    println((b.map { it + "!" } + b).toList())
+    println((sequenceOf("b", "b").distinct() + b).toList())
+    println(sequenceOf(a, b).flatten().toList())
+
+    var leftReads = 0
+    var rightReads = 0
+    val left = a.map { leftReads++; it }
+    val right = b.map { rightReads++; it }
+    val combined = left + right
+    println("created:$leftReads:$rightReads")
+    println(combined.take(1).toList())
+    println("first:$leftReads:$rightReads")
+    println(combined.toList())
+    println("full:$leftReads:$rightReads")
 }
 
 private fun caseFlattenObservedChildCache() {
