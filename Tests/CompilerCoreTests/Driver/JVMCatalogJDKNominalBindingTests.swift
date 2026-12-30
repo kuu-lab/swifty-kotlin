@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import CompilerJVMABI
 import Foundation
 import Testing
 
@@ -156,11 +157,74 @@ struct JVMCatalogJDKNominalBindingTests {
         #expect(indexedOwners.sorted() == ["java.util.HashMap", "java.util.HashMap", "java.util.LinkedHashMap", "java.util.TreeMap"])
         #expect(direct == 1)
 
+        // Neighboring physical Java methods still use their original
+        // platform signatures; the explicit authored intent is per row.
+        let imports = try #require(context.jvmImports)
+        for (owner, member, platformParameter, platformReturn) in [
+            ("HashMap", "put", true, true),
+            ("HashMap", "putAll", true, false),
+            ("SortedMap", "comparator", false, true),
+            ("SortedMap", "headMap", true, true),
+        ] {
+            let path = ["java", "util", owner, member].map(context.interner.intern)
+            let symbol = try #require(sema.symbols.lookupAll(fqName: path).first {
+                sema.symbols.symbol($0)?.kind == .function
+            })
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let method = try #require(imports.method(for: symbol))
+            #expect(!method.preservesAuthoredSignature)
+            #expect(sema.symbols.isJVMJavaMethod(symbol))
+            if platformParameter {
+                #expect(signature.parameterTypes.allSatisfy { sema.types.nullability(of: $0) == .platformType })
+            }
+            if platformReturn {
+                #expect(sema.types.nullability(of: signature.returnType) == .platformType)
+            }
+        }
+
         let bad = try semaContext("""
             class Own { fun get(key:String):String = key }
             fun bad(o:Own) = o["x"]
             """)
         #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0432"])
+    }
+
+    @Test
+    func jdkMapIndexedGetsUseSelectedPhysicalMethod() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("main.kt")
+        try """
+            class InheritedHash : java.util.HashMap<String,String>()
+            fun hash(m:java.util.HashMap<String,String>):String? = m["x"]
+            fun linked(m:java.util.LinkedHashMap<String,String>):String? = m["x"]
+            fun tree(m:java.util.TreeMap<String,String>):String? = m["x"]
+            fun inherited(m:InheritedHash):String? = m["x"]
+            fun direct(m:java.util.HashMap<String,String>):String? = m.get("x")
+            """.write(to: path, atomically: true, encoding: .utf8)
+        let frontend = CompilerDriver().runFrontend(options: CompilerOptions(
+            moduleName: "JDKMapPhysicalGet", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ))
+        try #require(!frontend.diagnostics.contains { $0.severity == .error }, "\(frontend.diagnostics)")
+        let program = try #require(frontend.context.jvmProgram)
+        for (function, owner) in [
+            ("hash", "java/util/HashMap"), ("linked", "java/util/LinkedHashMap"),
+            ("tree", "java/util/TreeMap"), ("inherited", "java/util/HashMap"), ("direct", "java/util/HashMap"),
+        ] {
+            let body = try #require(program.functions.first { $0.reference.name == function })
+            let calls = body.instructions.compactMap { instruction -> JVMForeignMethod? in
+                guard case let .foreignCall(method, _, _, _) = instruction,
+                      method.name == "get" else { return nil }
+                return method
+            }
+            let method = try #require(calls.first)
+            #expect(calls.count == 1)
+            #expect(method.owner == owner)
+            #expect(method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;")
+            #expect(!method.isStatic && !method.isInterface)
+        }
     }
 
 }

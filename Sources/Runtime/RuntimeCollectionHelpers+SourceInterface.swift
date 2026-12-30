@@ -137,22 +137,13 @@ func runtimeSourceListGet(
     _ index: Int,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
-    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeListGetInterfaceTypeID), RuntimeCollectionInterfaceSlots.List.get)
-    guard fnPtr != 0 else { return nil }
-    let fn = unsafeBitCast(
-        fnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+    runtimeSourceInterfaceCall1(
+        rawValue, index,
+        interfaceTypeID: runtimeListGetInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.List.get,
+        context: "List.get dispatch",
+        outThrown: outThrown
     )
-    var thrown = 0
-    let result = fn(rawValue, index, &thrown)
-    if thrown != 0 {
-        runtimePropagateThrownOrTrap(
-            thrown,
-            outThrown: outThrown,
-            context: "List.get dispatch"
-        )
-    }
-    return result
 }
 
 /// List.listIterator(index) is slot 1 of List's own methods.
@@ -242,26 +233,13 @@ func runtimeSourceMutableCollectionAdd(
     _ element: Int,
     outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int? {
-    let fnPtr = kk_itable_lookup_dynamic(
-        rawValue,
-        Int(runtimeMutableCollectionInterfaceTypeID),
-        RuntimeCollectionInterfaceSlots.MutableCollection.add
+    runtimeSourceInterfaceCall1(
+        rawValue, element,
+        interfaceTypeID: runtimeMutableCollectionInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.MutableCollection.add,
+        context: "MutableCollection.add dispatch",
+        outThrown: outThrown
     )
-    guard fnPtr != 0 else { return nil }
-    let fn = unsafeBitCast(
-        fnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    var thrown = 0
-    let result = fn(rawValue, element, &thrown)
-    if thrown != 0 {
-        runtimePropagateThrownOrTrap(
-            thrown,
-            outThrown: outThrown,
-            context: "MutableCollection.add dispatch"
-        )
-    }
-    return result
 }
 
 @inline(__always)
@@ -270,22 +248,13 @@ func runtimeSourceMutableSetAdd(
     _ element: Int,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
-    let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeMutableSetInterfaceTypeID), RuntimeCollectionInterfaceSlots.MutableSet.add)
-    guard fnPtr != 0 else { return nil }
-    let fn = unsafeBitCast(
-        fnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+    runtimeSourceInterfaceCall1(
+        rawValue, element,
+        interfaceTypeID: runtimeMutableSetInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.MutableSet.add,
+        context: "MutableSet.add dispatch",
+        outThrown: outThrown
     )
-    var thrown = 0
-    let result = fn(rawValue, element, &thrown)
-    if thrown != 0 {
-        runtimePropagateThrownOrTrap(
-            thrown,
-            outThrown: outThrown,
-            context: "MutableSet.add dispatch"
-        )
-    }
-    return result
 }
 
 @inline(__always)

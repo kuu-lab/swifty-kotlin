@@ -85,6 +85,9 @@ public struct JVMForeignMethod: Sendable {
     public var isProtected = false
     package var isPackagePrivate = false
     package var isSynthetic = false
+    /// An explicitly authored Kotlin declaration in the JDK source profile
+    /// retains its logical signature when the physical Java method is bound.
+    package var preservesAuthoredSignature = false
     /// Physical classfile authority for subclass constructor delegation; never inferred from source projection.
     package var isSubclassAccessibleConstructor = false
     public var annotations: [JVMAnnotation] = []

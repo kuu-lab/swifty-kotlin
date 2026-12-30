@@ -469,7 +469,7 @@ extension CallTypeChecker {
         return isDeclaredInBundledStdlib(nominalID, symbol: nominal, ctx: ctx)
     }
 
-    private func isDeclaredInBundledStdlib(
+    func isDeclaredInBundledStdlib(
         _ symbolID: SymbolID,
         symbol: SemanticSymbol,
         ctx: TypeInferenceContext

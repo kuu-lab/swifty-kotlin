@@ -122,10 +122,11 @@ extension CallTypeChecker {
         }
     }
 
-    // A short-name recovery must not import a top-level user property.
-    // Source-free and bundled member compatibility remain separate.
+    // A short-name recovery must not import a top-level user or project
+    // property. Source-free and bundled member compatibility remain separate.
     private func requiresUserExtensionPropertyScope(_ candidate: SymbolID, sema: SemaModule) -> Bool {
-        isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
+        (isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
+            || sema.symbols.importedProjectProvider(for: candidate) != nil)
             && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
     }
 

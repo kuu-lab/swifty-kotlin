@@ -711,15 +711,35 @@ extension ExprTypeChecker {
             if let symbol = implicitBoundReceiver.symbol {
                 sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: symbol)
             }
-            return bindPropertyCallableRef(
+            // A bare extension property reference inside a receiver scope
+            // captures that receiver just like an explicit bound reference.
+            // Specialize the selected getter with its actual type, retaining
+            // the existing fallback for nominal or unresolved property types.
+            let resolution = sema.symbols.extensionPropertyReceiverType(for: property).flatMap { _ in
+                sema.symbols.propertyType(for: property).flatMap { propertyType in
+                    resolveExtensionPropertyReferenceType(
+                        property,
+                        receiverType: implicitBoundReceiver.type,
+                        fallbackPropertyType: propertyType,
+                        sema: sema,
+                        interner: interner
+                    )
+                }
+            }
+            let result = bindPropertyCallableRef(
                 id,
                 propertySymbol: property,
                 ownerType: nil,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                resolvedPropertyType: implicitPropertyType
+                resolvedPropertyType: resolution?.valueType ?? implicitPropertyType
             )
+            bindExtensionPropertyGetterSpecialization(
+                id, propertySymbol: property,
+                specialization: resolution?.specialization, range: range, ctx: ctx
+            )
+            return result
         }
         // A constructor signature's `receiverType` field carries the class type
         // for the constructor body's own implicit `this`
@@ -1101,7 +1121,7 @@ extension ExprTypeChecker {
                 if candidates.isEmpty {
                     // Only an applicable receiver can stop the lexical
                     // tier walk for an explicit property reference.
-                    let extensionPropertyCandidates = ctx.cachedScopeLookup(member, matching: { symbolID in
+                    func receiverApplicableProperty(_ symbolID: SymbolID) -> Bool {
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID),
@@ -1114,7 +1134,8 @@ extension ExprTypeChecker {
                             declaredReceiver: declaredReceiver,
                             sema: sema
                         )
-                    })
+                    }
+                    var extensionPropertyCandidates = ctx.cachedScopeLookup(member, matching: receiverApplicableProperty)
                     let companionExtensionProperty = unboundClassType == nil ? nil : ctx.cachedScopeLookup(member).first { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
@@ -1153,6 +1174,20 @@ extension ExprTypeChecker {
                             specialization: resolution.specialization, range: range, ctx: ctx
                         )
                         return resultType
+                    }
+                    if let selection = contextualExtensionPropertyReferenceSelection(
+                        nearest: extensionPropertyCandidates, matchingReceiver: receiverApplicableProperty,
+                        member: member, receiverType: effectiveReceiverType, ownerType: unboundClassType,
+                        expectedType: expectedType, expectedFunctionType: expectedFunctionType,
+                        expectedSamInterfaceType: expectedSamInterfaceType, range: range, ctx: ctx
+                    ) {
+                        switch selection {
+                        case let .selected(property):
+                            extensionPropertyCandidates = [property]
+                        case let .ambiguous(diagnostic):
+                            sema.diagnostics.emit(diagnostic)
+                            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                        }
                     }
                     var extensionPropertyReference: (
                         symbol: SymbolID,
@@ -2674,6 +2709,119 @@ extension ExprTypeChecker {
         let resultType = expectedType ?? functionType
         sema.bindings.bindExprType(id, type: resultType)
         return resultType
+    }
+
+    private enum ContextualPropertyReferenceSelection {
+        case selected(SymbolID)
+        case ambiguous(Diagnostic)
+    }
+
+    private func contextualExtensionPropertyReferenceSelection(
+        nearest: [SymbolID],
+        matchingReceiver: (SymbolID) -> Bool,
+        member: InternedString,
+        receiverType: TypeID,
+        ownerType: TypeID?,
+        expectedType: TypeID?,
+        expectedFunctionType: TypeID?,
+        expectedSamInterfaceType: TypeID?,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> ContextualPropertyReferenceSelection? {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        // Like extension function references, retain the receiver-only tier
+        // until a closed contextual shape can establish applicability.
+        guard let expectedType, !nearest.isEmpty,
+              expectedSamInterfaceType == nil,
+              ctx.callableReferenceInferenceParameters.isEmpty,
+              !sema.types.typeContainsAnyTypeParam(expectedType),
+              expectedFunctionType != nil || isConcreteKPropertyReferenceShape(
+                  expectedType, sema: sema, interner: interner
+              )
+        else { return nil }
+        // The existing class-name/companion branch considers both bound and
+        // unbound property reference shapes. Do not preempt that choice.
+        if let ownerType,
+           let companion = classNameCompanionCallableReferenceReceiverType(for: ownerType, ctx: ctx),
+           sema.types.isSubtype(companion, ownerType)
+        {
+            return nil
+        }
+        var inferredTypes: [SymbolID: TypeID] = [:]
+        func inferredType(for property: SymbolID) -> TypeID? {
+            if let cached = inferredTypes[property] { return cached }
+            guard let declared = sema.symbols.propertyType(for: property),
+                  let getter = sema.symbols.extensionPropertyGetterAccessor(for: property),
+                  sema.symbols.functionSignature(for: getter) != nil,
+                  let resolution = resolveExtensionPropertyReferenceType(
+                      property, receiverType: receiverType, fallbackPropertyType: declared,
+                      sema: sema, interner: interner
+                  ),
+                  resolution.valueType != sema.types.errorType,
+                  !sema.types.typeContainsAnyTypeParam(resolution.valueType),
+                  let inferred = kPropertyReferenceType(
+                      ownerType: ownerType, valueType: resolution.valueType,
+                      isMutable: isPropertySetterAccessible(property, ctx: ctx),
+                      sema: sema, interner: interner
+                  )
+            else { return nil }
+            inferredTypes[property] = inferred
+            return inferred
+        }
+        // A nearer unresolved declaration is not evidence that its tier is
+        // contextually inapplicable.
+        guard nearest.allSatisfy({ inferredType(for: $0) != nil }) else { return nil }
+        func matches(_ property: SymbolID) -> Bool {
+            guard matchingReceiver(property),
+                  let symbol = ctx.cachedSymbol(property),
+                  ctx.visibilityChecker.isAccessible(
+                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol,
+                      usageRange: range
+                  ),
+                  let inferred = inferredType(for: property)
+            else { return false }
+            let result = resolvedPropertyReferenceResultType(
+                expectedType: expectedType, inferredType: inferred,
+                sema: sema, interner: interner
+            )
+            return sema.types.isSubtype(result, expectedType)
+        }
+        let matchingNearest = nearest.filter(matches)
+        let contextual = matchingNearest.isEmpty
+            ? ctx.cachedScopeLookup(member, matching: matches)
+            : matchingNearest
+        guard !contextual.isEmpty else { return nil }
+        if contextual.count == 1 { return .selected(contextual[0]) }
+
+        // Rank viable getters within one lexical tier using the same ordinary
+        // property ranking and overload resolution as property reads.
+        let propertyForGetter = Dictionary(contextual.compactMap { property in
+            sema.symbols.extensionPropertyGetterAccessor(for: property).map { ($0, property) }
+        }, uniquingKeysWith: { first, _ in first })
+        guard propertyForGetter.count == contextual.count else { return nil }
+        let getters = contextual.compactMap { sema.symbols.extensionPropertyGetterAccessor(for: $0) }
+        let ranked = driver.callChecker.rankExtensionPropertyGetterCandidates(
+            getters, propertyForGetter: propertyForGetter, receiverType: receiverType,
+            calleeName: member, range: range, ctx: ctx
+        )
+        let resolved = ctx.resolver.resolveCall(
+            candidates: ranked,
+            call: CallExpr(
+                range: range, calleeName: member, args: [],
+                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+            ),
+            expectedType: nil,
+            implicitReceiverType: driver.callChecker.resolvedBuilderInferenceType(receiverType, ctx: ctx),
+            ctx: sema
+        )
+        if let diagnostic = resolved.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003" {
+            return .ambiguous(diagnostic)
+        }
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee,
+              let property = propertyForGetter[chosen]
+        else { return nil }
+        return .selected(property)
     }
 
     private func bindExtensionPropertyGetterSpecialization(

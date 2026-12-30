@@ -92,10 +92,6 @@ struct RuntimeCalendarWallTimeArithmeticTests {
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeCalendarWeekdayMaximumTests {
     @Test func pendingWeekWritesUseCivilFieldsUntilMaterialized() {
-        let previousLocale = __kk_locale_get_default()
-        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
-        defer { __kk_locale_set_default(previousLocale) }
-        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
         let cases: [(String, [(Int, Int)], [Int])] = [
             ("woy-dow-dom", [(3, 8), (7, 4), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
             ("woy-dow-get-dom", [(3, 8), (7, 4), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
@@ -127,6 +123,71 @@ struct RuntimeCalendarWeekdayMaximumTests {
             ("week-zone-preserve", [(3, 8), (7, 4), (11, 5), (5, 20)], [1718861262000, 2024, 5, 20, 25, 4, 5, 3, 5]),
             ("dom-week-wom", [(5, 4), (3, 8), (4, 3), (7, 6)], [1718371662000, 2024, 5, 14, 24, 3, 6, 2, 13]),
         ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    @Test func pendingWeekDayOfYearOverridesUseCivilYear() {
+        let cases: [(String, [(Int, Int)], [Int])] = [
+            ("week-roll-doy", [(3, 54), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-read-doy", [(3, 54), (7, 2), (-1, 0), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("plain-doy", [(6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("year-doy", [(1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("year-week-roll-doy", [(1, 2025), (3, 54), (7, 2), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-year-doy", [(3, 54), (7, 2), (1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-month-doy", [(3, 54), (7, 2), (2, 8), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-wom-doy", [(3, 54), (7, 2), (4, 3), (7, 6), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-doy", [(3, 54), (7, 2), (6, 400), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-dom", [(3, 54), (7, 2), (6, 60), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-roll-doy-read-dom", [(3, 54), (7, 2), (6, 60), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
+            ("week-roll-doy-week", [(3, 54), (7, 2), (6, 60), (3, 12)], [1710768462000, 2024, 2, 18, 12, 4, 2, 3, 13]),
+            ("week-roll-doy-overflow", [(3, 54), (7, 2), (6, 400)], [1738589262000, 2025, 1, 3, 6, 2, 2, 1, 13]),
+            ("week-roll-doy-zero", [(3, 54), (7, 2), (6, 0)], [1704029262000, 2023, 11, 31, 1, 6, 1, 5, 13]),
+            ("week-underflow-doy", [(3, 0), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-underflow-read-doy", [(3, 0), (7, 2), (-1, 0), (6, 60)], [1677677262000, 2023, 2, 1, 9, 1, 4, 1, 13]),
+            ("wom-overflow-doy", [(4, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("ordinal-overflow-doy", [(8, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("weekday-alone-doy", [(7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-hour-doy", [(3, 54), (7, 2), (11, 5), (6, 60)], [1709184462000, 2024, 1, 29, 9, 5, 5, 5, 5]),
+        ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    @Test func pendingDayOfYearRetainsCivilFieldsUntilMaterialized() {
+        let cases: [(String, [(Int, Int)], [Int])] = [
+            ("plain-doy-month", [(6, 60), (2, 8)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("plain-doy-month-dom", [(6, 60), (2, 8), (5, 20)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("plain-doy-dom", [(6, 60), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("plain-doy-month-read-dom", [(6, 60), (2, 8), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
+            ("plain-doy61-year", [(6, 61), (1, 2025)], [1740922062000, 2025, 2, 2, 10, 2, 1, 1, 13]),
+            ("plain-doy1-year", [(6, 1), (1, 2025)], [1735738062000, 2025, 0, 1, 1, 1, 4, 1, 13]),
+            ("plain-doy-overflow-year", [(6, 400), (1, 2025)], [1770211662000, 2026, 1, 4, 6, 1, 4, 1, 13]),
+            ("plain-doy-zero-year", [(6, 0), (1, 2025)], [1735651662000, 2024, 11, 31, 1, 5, 3, 5, 13]),
+            ("plain-doy-overflow-month", [(6, 400), (2, 8)], [1738589262000, 2025, 1, 3, 6, 2, 2, 1, 13]),
+            ("plain-doy-zero-month", [(6, 0), (2, 8)], [1704029262000, 2023, 11, 31, 1, 6, 1, 5, 13]),
+            ("plain-doy-month-doy", [(6, 60), (2, 8), (6, 61)], [1709299662000, 2024, 2, 1, 9, 1, 6, 1, 13]),
+            ("plain-doy-month-week", [(6, 60), (2, 8), (4, 3)], [1726925262000, 2024, 8, 21, 38, 3, 7, 3, 13]),
+            ("plain-doy-month-weekday", [(6, 60), (2, 8), (7, 6)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("plain-doy-month-woy", [(6, 60), (2, 8), (3, 8)], [1708781262000, 2024, 1, 24, 8, 4, 7, 4, 13]),
+            ("plain-doy-dom-month", [(6, 60), (5, 20), (2, 8)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("plain-month-doy-dom", [(2, 8), (6, 60), (5, 20)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("plain-doy-read-month", [(6, 60), (-1, 0), (2, 8)], [1727616462000, 2024, 8, 29, 40, 5, 1, 5, 13]),
+            ("plain-doy61-read-year", [(6, 61), (-1, 0), (1, 2025)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("plain-month-doy-year", [(2, 8), (6, 61), (1, 2025)], [1740922062000, 2025, 2, 2, 10, 2, 1, 1, 13]),
+            ("plain-doy-hour-month", [(6, 60), (11, 5), (2, 8)], [1709184462000, 2024, 1, 29, 9, 5, 5, 5, 5]),
+            ("plain-doy-year-dom", [(6, 61), (1, 2025), (5, 20)], [1750426062000, 2025, 5, 20, 25, 3, 6, 3, 13]),
+            ("plain-dom-month", [(5, 20), (2, 8)], [1726838862000, 2024, 8, 20, 38, 3, 6, 3, 13]),
+            ("plain-month-year", [(2, 8), (1, 2025)], [1757942862000, 2025, 8, 15, 38, 3, 2, 3, 13]),
+            ("plain-doy-doy-year", [(6, 61), (6, 70), (1, 2025)], [1741699662000, 2025, 2, 11, 11, 3, 3, 2, 13]),
+            ("plain-doy-doy-month", [(6, 61), (6, 70), (2, 8)], [1710077262000, 2024, 2, 10, 11, 3, 1, 2, 13]),
+        ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    private func expectCalendarFieldWrites(_ cases: [(String, [(Int, Int)], [Int])]) {
+        let previousLocale = __kk_locale_get_default()
+        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
+        defer { __kk_locale_set_default(previousLocale) }
+        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
         // Pinned Kotlin/JVM 2.4.20 GregorianCalendar, UTC/en-US.
         // -1 is a read which materializes the pending fields before following writes.
         for (name, writes, expected) in cases {
