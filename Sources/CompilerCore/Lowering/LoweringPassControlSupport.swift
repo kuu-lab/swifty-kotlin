@@ -28,7 +28,11 @@ extension ABILoweringPass {
 
     private static let listViewABIArguments: [(name: String, indices: [Int])] =
         RuntimeABISpec.allFunctions.compactMap { spec in
-            guard !LeanParser.listViewBridgeChecksItself(spec.name) else { return nil }
+            // An explicit empty entry is authoritative: the selected runtime
+            // bridge validates its own native view after source dispatch.
+            // Absence alone would let the nominal-member fallback reinsert a
+            // backing check ahead of a source-linked property reference.
+            if LeanParser.listViewBridgeChecksItself(spec.name) { return (spec.name, []) }
             let indices = spec.parameters.indices.filter {
                 LeanParser.listViewArgumentNeedsCheck(spec.parameters[$0].name)
             }

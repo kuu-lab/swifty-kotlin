@@ -20,7 +20,8 @@ import kotlin.js.collections.createJsReadonlyArrayViewFrom
 // Legacy residuals stay available where the corresponding checked source
 // declaration is absent or its migration is not yet complete.
 public interface List<out E> : Collection<E> {
-    public override val size: Int
+    @KsSymbolName("__kk_list_size_checked")
+    public abstract override val size: Int
 
     @KsSymbolName("__kk_list_get")
     public operator fun get(index: Int): E

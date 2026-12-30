@@ -893,6 +893,7 @@ struct LinkPhaseIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NativePlus",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",
@@ -1196,7 +1197,7 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 outputPath: outputPath,
                 emit: .executable,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: .O2,
                 frontendFlags: ["jobs=2", "codegen-parallel"],
                 includeStdlib: false,

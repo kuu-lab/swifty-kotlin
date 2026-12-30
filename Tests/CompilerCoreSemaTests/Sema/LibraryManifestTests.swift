@@ -18,7 +18,7 @@ extension LibraryMetadataCacheBehaviorTests {
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
             libDirs.append(libDir.path)
             let manifest = """
-            { "formatVersion": 2, "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
+            { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
             """
             let metadata = MetadataEncoder().serializeCompactIndexed([
                 MetadataRecord(kind: .function, mangledName: "_", fqName: "multi\(i).fn\(i)", typeSignature: "F0<I>"),
@@ -73,6 +73,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "TypeIDCheck",
           "metadata": "metadata.bin"
         }
@@ -166,6 +167,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "SuspendTest",
           "metadata": "metadata.bin"
         }
@@ -232,6 +234,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NullableTest",
           "metadata": "metadata.bin"
         }
@@ -290,6 +293,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "CacheTest",
           "metadata": "metadata.bin"
         }
@@ -408,6 +412,7 @@ extension LibraryMetadataManifestValidationTests {
         let target = TargetTriple.wasmWASI
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),

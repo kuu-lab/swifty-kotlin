@@ -104,7 +104,10 @@ extension DataFlowSemaPhase {
         // Kotlin-defined implementations via runtimeSourceCollectionSize.
         let sizeName = interner.intern("size")
         let sizeFQName = listFQName + [sizeName]
-        if symbols.lookup(fqName: sizeFQName) == nil {
+        if symbols.lookup(fqName: sizeFQName) == nil,
+           !bundledIndex.containsSourceLinkedMemberProperty(
+               owner: listFQName, name: sizeName, link: "__kk_list_size_checked"
+           ) {
             let sizeSymbol = symbols.define(
                 kind: .property,
                 name: sizeName,

@@ -6,6 +6,29 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func metadataVarintPreservesUnsignedAndZigzagBoundaries() throws {
+        let boundaries = (0..<(Int.bitWidth - 1)).flatMap { [(1 << $0) - 1, 1 << $0] } + [Int.max]
+        for value in boundaries {
+            var proto = JVMMetadata.Proto()
+            proto.varint(value)
+            var cursor = ProtoCursor(Array(proto.bytes)[...])
+            #expect(try cursor.readVarint() == UInt64(value))
+            #expect(cursor.isAtEnd)
+            #expect(proto.bytes.count == max(1, (Int.bitWidth - value.leadingZeroBitCount + 6) / 7))
+        }
+        let signed: [(Int64, UInt64)] = [(0, 0), (-1, 1), (1, 2), (-64, 127), (64, 128),
+                                       (Int64.min, UInt64.max), (Int64.max, UInt64.max - 1)]
+        for (value, encoded) in signed {
+            var proto = JVMMetadata.Proto()
+            proto.sint(2, value)
+            var cursor = ProtoCursor(Array(proto.bytes)[...])
+            #expect(try cursor.readVarint() == 16)
+            #expect(try cursor.readVarint() == encoded)
+            #expect(cursor.isAtEnd)
+        }
+    }
+
+    @Test
     func relocatedFileFacadesKeepTheirLogicalKotlinPackageInBothMetadataFormats() throws {
         let marker = JVMAnnotation(
             descriptor: JVMMetadata.filePackageAnnotation,
@@ -128,9 +151,9 @@ extension JVMBackendTests {
             let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
             func strings(_ element: String) throws -> [String] {
                 let value = try #require(annotation.values.first { $0.0 == element }?.1)
-                guard case let .array(entries) = value else { throw JVMClassReader.Invalid() }
+                guard case let .array(entries) = value else { throw JVMClassfileFormatError() }
                 return try entries.map { entry in
-                    guard case let .constant(.string(string)) = entry else { throw JVMClassReader.Invalid() }
+                    guard case let .constant(.string(string)) = entry else { throw JVMClassfileFormatError() }
                     return string
                 }
             }
@@ -195,6 +218,75 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func primitiveBuiltinsPreserveNumericPromotionOrder() throws {
+        let program = JVMProgram(internalClassName: "EmptyKt", sourceFileName: "Empty.kt",
+                                 functions: [], hasMain: false, moduleName: "test")
+        let resources = try JVMBuiltins.resources(for: program)
+        #expect(resources.map(\.0) == ["kotlin/kotlin.kotlin_builtins", "kotlin/collections/collections.kotlin_builtins"])
+        let bytes = try #require(resources.first?.1)
+        #expect(Array(bytes.prefix(16)) == [0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 7])
+        let fragment = try ProtoFields(Array(bytes.dropFirst(16)))
+        let table = try #require(try fragment.message(1))
+        let strings = table.wireValues(1).compactMap { value in
+            if case .bytes(let bytes) = value { return String(decoding: bytes, as: UTF8.self) }
+            return nil
+        }
+        let names = try #require(try fragment.message(2)).messages(1)
+        func shortName(_ id: UInt64?) throws -> String {
+            let index = try #require(id)
+            let short = try #require(names[Int(index)].varint(2))
+            return strings[Int(short)]
+        }
+        let numeric = ["Byte", "Short", "Int", "Long", "Float", "Double"]
+        let arithmetic = ["plus", "minus", "times", "div", "rem", "compareTo"]
+        var visited: [String] = []
+        for cls in try fragment.messages(4) {
+            let name = try shortName(cls.varint(3))
+            guard let left = numeric.firstIndex(of: name) else { continue }
+            visited.append(name)
+            var actual: [String] = []
+            for function in try cls.messages(9) {
+                let opID = try #require(function.varint(2))
+                let op = strings[Int(opID)]
+                guard arithmetic.contains(op) else { continue }
+                let parameters = try function.messages(6)
+                let parameter = try #require(parameters.first)
+                let argument = try #require(try parameter.message(3))
+                let result = try #require(try function.message(3))
+                actual.append(try "\(op):\(shortName(argument.varint(6))):\(shortName(result.varint(6)))")
+            }
+            let expected = numeric.enumerated().flatMap { right, operand in
+                arithmetic.map { op in
+                    let result = op == "compareTo" ? "Int" : numeric[max(2, max(left, right))]
+                    return "\(op):\(operand):\(result)"
+                }
+            }
+            #expect(actual == expected, "\(name)")
+        }
+        #expect(visited == numeric)
+    }
+
+    @Test
+    func classOutputKeepsModuleWriteAfterAllClassFiles() throws {
+        try withWorkspace { root in
+            let output = root.appendingPathComponent("classes")
+            let modulePath = output.appendingPathComponent("META-INF/JVMTest.kotlin_module")
+            try FileManager.default.createDirectory(at: modulePath, withIntermediateDirectories: true)
+            let result = try compile("import other.Other\nfun main() { println(Other().value()) }", root: root,
+                                     additionalSources: [("Other.kt", "package other\nclass Other { fun value(): Int = 42 }")])
+            #expect(result.0 == 1)
+            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0002" })
+            for path in ["HelloKt.class", "other/Other.class"] {
+                let bytes = try Data(contentsOf: output.appendingPathComponent(path))
+                #expect(Array(bytes.prefix(4)) == [0xCA, 0xFE, 0xBA, 0xBE])
+            }
+            var isDirectory: ObjCBool = false
+            #expect(FileManager.default.fileExists(atPath: modulePath.path, isDirectory: &isDirectory))
+            #expect(isDirectory.boolValue)
+        }
+    }
+
+    @Test
     func kotlinMetadataEncodingsPreserveTypesAndDiagnostics() throws {
         try withWorkspace { root in
             try """
@@ -237,11 +329,11 @@ extension JVMBackendTests {
                 #expect(info.kotlinReadOnlyCollectionSupertypes == types)
                 #expect(types["java/util/List"] == "kotlin.collections.List<kotlin.String?>")
                 #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size - 1) == nil)
-                #expect(throws: JVMClassReader.Invalid.self) {
+                #expect(throws: JVMClassfileFormatError.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
                 }
                 try payload.cacheDecodedPayload(limit: size - 1)
-                #expect(throws: JVMClassReader.Invalid.self) {
+                #expect(throws: JVMClassfileFormatError.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
                 }
 

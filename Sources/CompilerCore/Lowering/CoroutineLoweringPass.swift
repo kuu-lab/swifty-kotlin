@@ -44,7 +44,6 @@ final class CoroutineLoweringPass: LoweringPass {
             ctx.interner.intern("suspendCoroutineUninterceptedOrReturn"),
             ctx.interner.intern("<suspendCoroutineUninterceptedOrReturn>"),
             ctx.interner.intern("kk_await_cancellation"),
-            ctx.interner.intern("kk_coroutine_start_is_lazy"),
             ctx.interner.intern("kk_channel_send"),
             ctx.interner.intern("__kk_channel_receive_catching"),
             ctx.interner.intern("kk_mutex_lock"),

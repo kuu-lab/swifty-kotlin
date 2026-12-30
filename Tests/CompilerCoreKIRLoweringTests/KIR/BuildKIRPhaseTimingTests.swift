@@ -93,7 +93,7 @@ struct BuildKIRPhaseTimingTests {
             .appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"InitOrder","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"InitOrder","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let firstLink = "_KK_probe_First_init", secondLink = "_KK_probe_Second_init"
         let enumLink = "_KK_probe_Color_init", libraryLink = "_KK_probe_library_init"

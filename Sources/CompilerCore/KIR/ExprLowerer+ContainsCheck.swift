@@ -137,7 +137,30 @@ extension ExprLowerer {
             if let linkName = sema.symbols.externalLinkName(for: callBinding.chosenCallee),
                !linkName.isEmpty
             {
-                calleeName = interner.intern(linkName)
+                let declaredLink = interner.intern(linkName)
+                // As in direct and safe member calls, the selected OpenEndRange
+                // declaration's generic link can require a typed carrier ABI.
+                if linkName == "__kk_range_contains",
+                   let receiverType = sema.bindings.exprTypes[containerExpr],
+                   let specializedLink = driver.callLowerer.closedRangeInterfaceRuntimeName(
+                       memberName: "contains",
+                       receiverExpr: containerExpr,
+                       receiverType: receiverType,
+                       chosenCallee: callBinding.chosenCallee,
+                       requireLinkedOpenEndRangeMember: true,
+                       sema: sema,
+                       interner: interner
+                   ), specializedLink != declaredLink
+                {
+                    instructions.append(.call(
+                        callee: specializedLink,
+                        arguments: [containerID, elementID],
+                        result: resultID,
+                        canThrow: false
+                    ))
+                    return
+                }
+                calleeName = declaredLink
             } else if let receiverType = sema.bindings.exprTypes[containerExpr],
                       let rangeLink = driver.callLowerer.closedRangeInterfaceRuntimeName(
                           memberName: "contains",

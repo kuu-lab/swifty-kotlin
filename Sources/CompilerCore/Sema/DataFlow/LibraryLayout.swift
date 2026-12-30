@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 let maximumImportedNominalLayoutValue = 1_000_000
 
@@ -23,7 +24,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, offset in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -42,27 +43,23 @@ extension DataFlowSemaPhase {
         metadataPath: String,
         ownerFQName: [InternedString],
         interner: StringInterner
-    ) -> [ImportedVTableSlotEntry] {
-        // v2-prefixed tokens use `|` as the separator because the
-        // type-signature component may contain commas; legacy tokens are
-        // comma-separated and contain at most `fqName#arity#isSuspend`.
-        let tokenBody: String
-        let separator: Character
-        if token.hasPrefix("v2:") {
-            tokenBody = String(token.dropFirst(3))
-            separator = "|"
-        } else {
-            tokenBody = token
-            separator = ","
+    ) -> [ImportedVTableSlotEntry]? {
+        guard token.hasPrefix("v2:") else {
+            reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+            return nil
         }
         let pairs = parseImportedKeySlotPairs(
-            token: tokenBody,
+            token: String(token.dropFirst(3)),
             diagnostics: diagnostics,
             metadataPath: metadataPath,
             ownerFQName: ownerFQName,
             interner: interner,
-            separator: separator
+            separator: "|"
         )
+        guard !pairs.contains(where: { $0.0.hasPrefix("property:") }) else {
+            reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+            return nil
+        }
         return pairs.compactMap { key, slot in
             let propertyAccessorKind: PropertyAccessorKind?
             let normalizedKey: String
@@ -77,7 +74,7 @@ extension DataFlowSemaPhase {
                 normalizedKey = key
             }
             if let propertyAccessorKind {
-                let fqName = normalizedKey.split(separator: ".").map { interner.intern(String($0)) }
+                let fqName = interner.internQualifiedName(normalizedKey)
                 guard !fqName.isEmpty else {
                     diagnostics.warning(
                         "KSWIFTK-LIB-0003",
@@ -92,10 +89,34 @@ extension DataFlowSemaPhase {
                     isSuspend: false,
                     slot: slot,
                     typeSignature: nil,
-                    propertyAccessorKind: propertyAccessorKind
+                    propertyAccessorKind: propertyAccessorKind,
+                    runtimeProviderLink: nil
                 )
             }
-            let components = key.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
+            let runtimeProviderLink: String?
+            let methodKey: String
+            if key.hasPrefix("rfunc:") {
+                let parts = key.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+                guard parts.count == 3, RuntimeABISpec.byName[String(parts[1])] != nil else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Invalid runtime vtable provider in metadata at \(metadataPath): \(key)", range: nil)
+                    return nil
+                }
+                runtimeProviderLink = String(parts[1])
+                methodKey = String(parts[2])
+            } else {
+                runtimeProviderLink = nil
+                methodKey = key
+            }
+            let components = methodKey.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
+            if runtimeProviderLink != nil {
+                guard components.count == 4, !components[0].isEmpty,
+                      let arity = Int(components[1]), arity >= 0,
+                      components[2] == "0", !components[3].isEmpty
+                else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Malformed runtime vtable reference in metadata at \(metadataPath): \(key)", range: nil)
+                    return nil
+                }
+            }
             guard (components.count == 3 || components.count == 4),
                   let arity = Int(components[1])
             else {
@@ -106,14 +127,7 @@ extension DataFlowSemaPhase {
                 )
                 return nil
             }
-            // `property:` was emitted by the initial BUG-227 serializer before
-            // the metadata format gained an explicit accessor discriminator.
-            // Continue accepting it as a getter for already-built libraries.
-            let isLegacyProperty = components[0].hasPrefix("property:")
-            let rawFQName = isLegacyProperty
-                ? String(components[0].dropFirst("property:".count))
-                : components[0]
-            let fqName = rawFQName.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = components[0].split(separator: ".").map { interner.intern(String($0)) }
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -135,9 +149,18 @@ extension DataFlowSemaPhase {
                 isSuspend: isSuspend,
                 slot: slot,
                 typeSignature: typeSignature,
-                propertyAccessorKind: isLegacyProperty ? .getter : nil
+                propertyAccessorKind: nil,
+                runtimeProviderLink: runtimeProviderLink
             )
         }
+    }
+
+    func reportObsoleteVTableSlotEncoding(diagnostics: DiagnosticEngine, metadataPath: String) {
+        diagnostics.error(
+            "KSWIFTK-LIB-0024",
+            "Obsolete vtable slot encoding in metadata at \(metadataPath); rebuild the library with a compatible compiler.",
+            range: nil
+        )
     }
 
     func parseImportedITableSlots(
@@ -155,7 +178,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, slot in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -255,7 +278,21 @@ extension DataFlowSemaPhase {
         }
 
         var resolvedVTableSlots: [SymbolID: Int] = [:]
+        var pendingRuntimeExternalSlots: [RuntimeExternalVTableReference] = []
         for entry in record.vtableSlots {
+            if let provider = entry.runtimeProviderLink {
+                guard let signature = entry.typeSignature,
+                      let size = record.declaredVtableSize, entry.slot < size
+                else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Runtime vtable reference has no valid declared extent in metadata at \(metadataPath)", range: nil)
+                    continue
+                }
+                pendingRuntimeExternalSlots.append(RuntimeExternalVTableReference(
+                    fqName: entry.fqName, arity: entry.arity, typeSignature: signature,
+                    externalLinkName: provider, slot: entry.slot, metadataPath: metadataPath
+                ))
+                continue
+            }
             if let propertyAccessorKind = entry.propertyAccessorKind {
                 guard let propertySymbol = resolveImportedPropertySymbol(
                     fqName: entry.fqName,
@@ -264,7 +301,7 @@ extension DataFlowSemaPhase {
                     types: types,
                     interner: interner
                 ) else {
-                    let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                    let fq = renderFQName(entry.fqName, interner: interner)
                     diagnostics.warning(
                         "KSWIFTK-LIB-0004",
                         "Unknown metadata property accessor vtable symbol in \(metadataPath): \(fq)",
@@ -289,7 +326,7 @@ extension DataFlowSemaPhase {
                 interner: interner,
                 indexedBindingsBySymbol: indexedBindingsBySymbol
             ) else {
-                let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                let fq = renderFQName(entry.fqName, interner: interner)
                 diagnostics.warning(
                     "KSWIFTK-LIB-0004",
                     "Unknown metadata vtable symbol in \(metadataPath): \(fq) (arity=\(entry.arity), isSuspend=\(entry.isSuspend))",
@@ -361,7 +398,8 @@ extension DataFlowSemaPhase {
                 itableSlots: resolvedITableSlots,
                 vtableSize: vtableSize,
                 itableSize: itableSize,
-                superClass: superClass
+                superClass: superClass,
+                pendingRuntimeExternalSlots: pendingRuntimeExternalSlots.isEmpty ? nil : pendingRuntimeExternalSlots
             ),
             for: symbol
         )
@@ -389,6 +427,63 @@ extension DataFlowSemaPhase {
                 $0.kind == .field || $0.kind == .property || $0.kind == .backingField
             })?
             .id
+    }
+
+    /// Called only when real provider ancestors have completed their own
+    /// layouts, not during pre-header import restoration.
+    func resolveRuntimeProviderLayout(
+        _ layout: NominalLayout, inheritedBy nominal: SymbolID,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        diagnostics: DiagnosticEngine, bundledSourceFileIDs: Set<Int32>
+    ) -> NominalLayout {
+        guard let references = layout.pendingRuntimeExternalSlots else { return layout }
+        var slots = layout.vtableSlots
+        var ancestors: Set<SymbolID> = []
+        var parent = nominal
+        while let superclass = symbols.directSupertypes(for: parent).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }), ancestors.insert(superclass).inserted {
+            if ancestors.count > Self.maxNominalLayoutInheritanceDepth { break }
+            parent = superclass
+        }
+        let mangler = NameMangler()
+        for entry in references {
+            let matches = symbols.lookupAll(fqName: entry.fqName).compactMap { candidate -> SymbolID? in
+                guard let symbol = symbols.symbol(candidate), symbol.kind == .function,
+                      let owner = symbols.parentSymbol(for: candidate), ancestors.contains(owner),
+                      MetadataEncoder.referencedRuntimeClassMethodLink(
+                        symbol, symbols: symbols, types: types, bundledSourceFileIDs: bundledSourceFileIDs
+                      ) == entry.externalLinkName,
+                      let shape = symbols.functionSignature(for: candidate),
+                      shape.parameterTypes.count == entry.arity, !shape.isSuspend
+                else { return nil }
+                let actual = mangler.mangledSignature(
+                    for: symbol, symbols: symbols, types: types, nameResolver: { interner.resolve($0) }
+                )
+                return actual.utf8.elementsEqual(entry.typeSignature.utf8) ? candidate : nil
+            }
+            guard matches.count == 1, let method = matches.first,
+                  let owner = symbols.parentSymbol(for: method),
+                  let providerLayout = symbols.nominalLayout(for: owner),
+                  providerLayout.pendingRuntimeExternalSlots == nil,
+                  providerLayout.vtableSlots[method] == entry.slot,
+                  slots[method].map({ $0 == entry.slot }) ?? true
+            else {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Incompatible runtime vtable reference in metadata at \(entry.metadataPath): \(renderFQName(entry.fqName, interner: interner)) @\(entry.slot)",
+                    range: nil
+                )
+                continue
+            }
+            slots[method] = entry.slot
+        }
+        return NominalLayout(
+            objectHeaderWords: layout.objectHeaderWords, instanceFieldCount: layout.instanceFieldCount,
+            instanceSizeWords: layout.instanceSizeWords, fieldOffsets: layout.fieldOffsets,
+            vtableSlots: slots, itableSlots: layout.itableSlots,
+            vtableSize: layout.vtableSize, itableSize: layout.itableSize, superClass: layout.superClass
+        )
     }
 
     private func resolveImportedMethodSymbol(
