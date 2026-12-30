@@ -90,12 +90,29 @@ final class JVMClasspathIndex {
         result.requiredLazyClassNames = requiredLazyClassNames
         result.sourcePackages = sourcePackages
         result.sourceClassNames = sourceClassNames
+        try result.acquireRawClasses(
+            paths, lazilyInjecting: lazyPaths, platformClassFiles: platformClassFiles,
+            fallbackClassFiles: fallbackClassFiles, lazyFallbackClassFiles: lazyFallbackClassFiles,
+            archiveJobs: archiveJobs, archiveCache: archiveCache
+        )
+        result.projectAcquiredClasses(automaticLazyClasspathMemberLimit: automaticLazyClasspathMemberLimit)
+        return result
+    }
+
+    /// Acquire the selected physical classes in platform, classpath-entry,
+    /// fallback order before deriving any source projection or hierarchy cache.
+    private func acquireRawClasses(
+        _ paths: [String], lazilyInjecting lazyPaths: Set<String>,
+        platformClassFiles: [JVMJDKClasspath.ClassFile],
+        fallbackClassFiles: [(String, Data)], lazyFallbackClassFiles: [(String, Data)],
+        archiveJobs: Int, archiveCache: JVMClasspathArchiveCache?
+    ) throws {
         let descriptors = JVMDescriptorCache()
         var seen: Set<String> = []
         func insert(_ info: JVMClassInfo, isLazy: Bool = false) {
             guard seen.insert(info.name).inserted else { return }
-            result.hierarchyClasses[info.name] = info
-            if isLazy { result.lazyClassNames.insert(info.name) }
+            hierarchyClasses[info.name] = info
+            if isLazy { lazyClassNames.insert(info.name) }
         }
         if let archiveCache, !platformClassFiles.isEmpty {
             let platformClasses = try archiveCache.loadPlatform(platformClassFiles) {
@@ -109,7 +126,7 @@ final class JVMClasspathIndex {
                 insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
             }
         }
-        result.lazyClassNames.formUnion(result.hierarchyClasses.keys)
+        lazyClassNames.formUnion(hierarchyClasses.keys)
         for path in paths {
             let isLazy = lazyPaths.contains(URL(fileURLWithPath: path).standardizedFileURL.path)
             var directory: ObjCBool = false
@@ -126,12 +143,12 @@ final class JVMClasspathIndex {
                 if let archiveCache {
                     let classes = try archiveCache.load(path: url.standardizedFileURL.path, data: data) {
                         var decoded: [JVMClassInfo] = []
-                        try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
+                        try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
                         return decoded
                     }
                     classes.forEach { insert($0, isLazy: isLazy) }
                 } else {
-                    try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
+                    try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
                 }
             }
         }
@@ -139,40 +156,43 @@ final class JVMClasspathIndex {
         // JAR will be dexed along with the application.
         for (files, isLazy) in [(fallbackClassFiles, false), (lazyFallbackClassFiles, true)] {
             for (path, data) in files where !seen.contains(String(path.dropLast(".class".count))) {
-                insert(try readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
-                result.fallbackClassFiles.append((path, data))
+                insert(try Self.readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
+                self.fallbackClassFiles.append((path, data))
             }
         }
-        result.linkKotlinMultifileFacades()
-        result.indexInnerClasses()
-        for var info in result.hierarchyClasses.values where result.isImportableClassifier(info.name, visited: []) {
-            if !sourcePackages.contains(binaryPackage(info.name)) {
+    }
+
+    /// Finalize source projection only once the raw physical winners are known.
+    private func projectAcquiredClasses(automaticLazyClasspathMemberLimit: Int) {
+        linkKotlinMultifileFacades()
+        indexInnerClasses()
+        for var info in hierarchyClasses.values where isImportableClassifier(info.name, visited: []) {
+            if !sourcePackages.contains(Self.binaryPackage(info.name)) {
                 info.methods.removeAll(where: \.isPackagePrivate)
                 info.fields.removeAll(where: \.isPackagePrivate)
             }
-            result.classes[info.name] = info
+            classes[info.name] = info
         }
-        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: result.classes) }
-        result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
+        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: classes) }
+        runtimeCapabilities = Set(runtimeProbes.map(\.capability))
         let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
-        result.lazyClassNames.formUnion(result.classes.keys.filter { name in
+        lazyClassNames.formUnion(classes.keys.filter { name in
             lazyRuntimePrefixes.contains { name.hasPrefix($0) }
         })
-        let eagerClasspathMemberCount = result.classes.values.reduce(0) { count, info in
-            result.lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
+        let eagerClasspathMemberCount = classes.values.reduce(0) { count, info in
+            lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
         }
         if eagerClasspathMemberCount >= automaticLazyClasspathMemberLimit {
             // Eager stubs for a classpath this large can exhaust the synthetic
             // symbol band. Keep every class indexed, but emit only the classes
             // reachable from user sources and eager signatures. Fallback
             // classes retain their explicitly assigned eager/lazy policy.
-            let fallbackClassNames = Set(result.fallbackClassFiles.map {
+            let fallbackClassNames = Set(fallbackClassFiles.map {
                 String($0.0.dropLast(".class".count))
             })
-            result.lazyClassNames.formUnion(Set(result.hierarchyClasses.keys).subtracting(fallbackClassNames))
+            lazyClassNames.formUnion(Set(hierarchyClasses.keys).subtracting(fallbackClassNames))
         }
-        result.importInheritedMembers(for: Set(result.classes.keys).subtracting(result.lazyClassNames))
-        return result
+        importInheritedMembers(for: Set(classes.keys).subtracting(lazyClassNames))
     }
 
     private static func readArchive(
@@ -823,6 +843,37 @@ final class JVMClasspathIndex {
         return javaGenericTypes(method) != nil
     }
     func hasClassFile(_ name: String) -> Bool { hierarchyClasses[name] != nil }
+
+    /// The source projection and classfile must both own the direct
+    /// inheritance edge and the parent's ordinary suspend declaration.
+    /// Synthetic bootstrap can then defer to the normal inherited scope.
+    func projectedDirectInterfaceSuspendMemberOwners(owner: String, name: String, arity: Int) -> [String] {
+        func projectedInterface(_ name: String) -> JVMClassInfo? {
+            sourceClasses.first { file, info in
+                declarationFiles.contains(file) && info.name == name && info.isInterface
+            }?.value
+        }
+        guard let child = projectedInterface(owner),
+              let rawChild = hierarchyClasses[owner], rawChild.isInterface else { return [] }
+        return child.interfaces.filter { parent in
+            guard rawChild.interfaces.contains(parent), projectedInterface(parent) != nil,
+                  supertypeReference(parent, child: child) != nil,
+                  let rawParent = hierarchyClasses[parent], rawParent.isInterface else { return false }
+            let ordinary = rawParent.methods.filter { method in
+                guard method.owner == parent, !method.isStatic, !method.isSynthetic,
+                      !method.isHiddenByDeprecation, !method.isPackagePrivate, !method.isProtected,
+                      let suspend = method.kotlinSuspendFunction, suspend.receiverIsNullable == nil,
+                      method.kotlinFunction?.contextParameters.isEmpty != false,
+                      suspend.name == name, suspend.parameters.count == arity,
+                      method.parameters.count == arity + 1,
+                      method.parameters.last?.referenceName == "kotlin/coroutines/Continuation",
+                      method.result.referenceName == "java/lang/Object"
+                else { return false }
+                return isExposed(method)
+            }
+            return ordinary.count == 1
+        }
+    }
 
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
@@ -1797,7 +1848,10 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += memberDeclarations(info: info, members: info.methods, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info), projectsKotlinObject: isObjectStub)
+                source += renderMemberDeclarations(info: info,
+                    exposedMembers: own.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil },
+                    metadata: metadata, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info),
+                    projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration
@@ -1856,6 +1910,14 @@ final class JVMClasspathIndex {
     private func memberDeclarations(info: JVMClassInfo, members: [JVMForeignMethod], allowsCompanion: Bool = true, projectsKotlinObject: Bool = false) -> String {
         let metadata = kotlinMetadata(info)
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
+        return renderMemberDeclarations(info: info, exposedMembers: own, metadata: metadata,
+            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject)
+    }
+
+    // Top-level projection has already checked exposure before rendering its
+    // nominal header. Callers supply that ordered, receiver-filtered view.
+    private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
+        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
         let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
@@ -2202,8 +2264,7 @@ final class JVMClasspathIndex {
                 usesKotlinMetadata: usesKotlinMetadata,
                 forcedResult: javaTypeParameterResult
             )
-            let hasKotlinDefaultBody = kotlinFunction(method)?.isAbstract == false
-            if info.isInterface, !method.isAbstract || hasKotlinDefaultBody {
+            if info.isInterface, !method.isAbstract || kotlinFunction(method)?.isAbstract == false {
                 source += method.sourceResult == .unit ? " {}" : " = null!!"
                 // A default method with a primitive result still has a
                 // Nothing-typed stub body; it is never emitted or executed.
@@ -3025,7 +3086,49 @@ final class JVMClasspathIndex {
             guard method.kotlinSuspendFunction != nil, method.isStatic,
                   method.kotlinComposeABI == nil, info.isKotlinFileFacade == true else { return nil }
         }
-        return LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
+        if let direct = LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods) {
+            return direct
+        }
+        guard info.name == method.owner, info.isInterface,
+              let function = ordinaryInterfaceDefaultFunction(for: method)
+        else { return nil }
+
+        func select(in candidates: [JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool) {
+            guard let selected = LeanJVMClasspathDefault.select(for: method, function: function, candidates: candidates) else {
+                return (nil, false)
+            }
+            let count = candidates.filter {
+                $0.isStatic && $0.name == selected.name && $0.descriptor == selected.descriptor
+            }.count
+            return count == 1 ? (selected, false) : (nil, true)
+        }
+
+        // The declaration's own physical helper always takes precedence,
+        // including compatibility-mode interfaces with both carriers.
+        let direct = select(in: info.defaultArgumentMethods)
+        if let selected = direct.method { return selected }
+        guard !direct.ambiguous else { return nil }
+
+        // Old Kotlin interface defaults live in an actual synthetic nested
+        // class. Its name is the ABI convention, not sufficient authority:
+        // require both classfiles' InnerClasses ownership and metadata kind.
+        let helperName = method.owner + "$DefaultImpls"
+        guard let entry = innerClassMetadata[helperName], entry.outerName == method.owner,
+              entry.innerName == "DefaultImpls", entry.access & 0x0019 == 0x0019
+        else { return nil }
+        func recordsHelper(_ info: JVMClassInfo) -> Bool {
+            let entries = info.innerClasses.filter { $0.name == helperName }
+            guard entries.count == 1, let record = entries.first else { return false }
+            return record.outerName == entry.outerName && record.innerName == entry.innerName && record.access == entry.access
+        }
+        guard let rawOwner = hierarchyClasses[method.owner], rawOwner.isInterface,
+              let helper = hierarchyClasses[helperName], !helper.isInterface,
+              helper.flags & 0x0011 == 0x0011, !helper.hasEnclosingMethod,
+              recordsHelper(rawOwner), recordsHelper(helper),
+              let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
+              case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
+        else { return nil }
+        return select(in: helper.defaultArgumentMethods).method
     }
 
     /// Generic signatures name the declaring class's own type variables
