@@ -165,15 +165,14 @@ enum JVMBuiltins {
                          nestedClasses: enumCompanion.map { [$0] } ?? [], companion: enumCompanion)
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
         root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) }, constructor: [])
-        for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
+        for name in conversions + ["Char", "Boolean"] {
             let own = root.type("kotlin/" + name)
             var functions: [Data] = []
             if name == "Boolean" { functions.append(root.function("not", boolean, flags: 262)) }
             else {
-                let numeric = ["Byte", "Short", "Int", "Long", "Float", "Double"]
-                if numeric.contains(name) {
-                    for other in numeric {
-                        let result = [name, other].contains("Double") ? "Double" : [name, other].contains("Float") ? "Float" : [name, other].contains("Long") ? "Long" : "Int"
+                if conversions.contains(name) {
+                    for other in conversions {
+                        let result = ["Double", "Float", "Long"].first { $0 == name || $0 == other } ?? "Int"
                         for operation in ["plus", "minus", "times", "div", "rem"] { functions.append(root.function(operation, root.type("kotlin/" + result), [("other", root.type("kotlin/" + other))], flags: 262)) }
                         functions.append(root.function("compareTo", int, [("other", root.type("kotlin/" + other))], flags: 262))
                     }
@@ -212,9 +211,8 @@ enum JVMBuiltins {
             }
             // These open-ended primitive signatures have physical RangesKt.until
             // overloads. Int/Int is emitted separately by closed-range metadata.
-            let halfOpenIntegralOperands = ["Byte", "Short", "Int", "Long"]
-            if halfOpenIntegralOperands.contains(name) || name == "Char" {
-                let operands = name == "Char" ? ["Char"] : halfOpenIntegralOperands
+            if integralRangeOperands.contains(name) || name == "Char" {
+                let operands = name == "Char" ? ["Char"] : integralRangeOperands
                 for other in operands where name != "Int" || other != "Int" {
                     let range = name == "Char" ? "CharRange" : [name, other].contains("Long") ? "LongRange" : "IntRange"
                     functions.append(root.function("rangeUntil", root.type("kotlin/ranges/" + range), [("other", root.type("kotlin/" + other))], flags: 262))

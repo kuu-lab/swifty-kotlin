@@ -6,6 +6,8 @@ extension JVMProgramBuilder {
         var program = input
         var states: [JVMClass] = [], helpers: [String: [JVMFunction]] = [:]
         let interfaces = Set(program.classes.filter(\.isInterface).map(\.name))
+        let escapingInlineOwners = Set(program.classes.lazy.filter(\.escapesInline).map(\.name))
+        var occupiedStateNames = escapingInlineOwners.isEmpty ? Set<String>() : Set(program.classes.map(\.name))
         var valueResults: [String: JVMSuspendValueResult] = [:]
         for function in program.functions + program.classes.flatMap(\.functions) {
             if let result = function.suspendValueResult ?? function.forwardedSuspendValueResult {
@@ -29,9 +31,28 @@ extension JVMProgramBuilder {
                 helpers[owner, default: []].append(body)
             }
             let number = nextClosure; nextClosure += 1
-            let name = owner + "$Continuation" + String(number)
+            let escapesInline = escapingInlineOwners.contains(owner)
+            let name: String
+            if escapesInline {
+                // A Kotlin consumer regenerates the anonymous enclosing class
+                // and its anonymous local continuation class together. Keep
+                // the continuation nested under the physical suspend member
+                // with a distinct numeric anonymous-class identity.
+                let prefix = owner + "$" + function.reference.name + "$"
+                var ordinal = number
+                while !occupiedStateNames.insert(prefix + String(ordinal)).inserted { ordinal += 1 }
+                name = prefix + String(ordinal)
+            } else {
+                name = owner + "$Continuation" + String(number)
+            }
             let lowered = try coroutine(function, stateName: name, helperName: "$resume" + String(number), ownerIsInterface: interfaces.contains(owner), valueResults: valueResults)
-            if let state = lowered.state { states.append(state) }
+            if var state = lowered.state {
+                if escapesInline {
+                    let physical = lowered.wrapper.reference
+                    state.enclosingMethod = JVMEnclosingMethod(owner: owner, name: physical.name, descriptor: physical.descriptor)
+                }
+                states.append(state)
+            }
             if let helper = lowered.helper { helpers[owner, default: []].append(helper) }
             return lowered.wrapper
         }

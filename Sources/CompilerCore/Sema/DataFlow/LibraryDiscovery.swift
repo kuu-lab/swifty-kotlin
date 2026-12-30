@@ -10,6 +10,14 @@ package struct LibraryManifest: Decodable {
     package let formatVersion: Int?
     let moduleName: String?
     package let libraryKind: String?
+    private let hasExplicitLibraryKind: Bool
+
+    /// The current ordinary project writer omits libraryKind. Unknown or
+    /// malformed explicit kinds must not confer project-provider authority.
+    var isCurrentProjectArtifact: Bool {
+        formatVersion == 2 && sourceVarargStorageABI == "array-v1"
+            && !hasExplicitLibraryKind && moduleName?.isEmpty == false
+    }
     package let stdlibManifestHash: String?
     let stdlibProfile: String?
     let kotlinLanguageVersion: String?
@@ -46,6 +54,7 @@ package struct LibraryManifest: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         formatVersion = try? container.decodeIfPresent(Int.self, forKey: .formatVersion)
         moduleName = try? container.decodeIfPresent(String.self, forKey: .moduleName)
+        hasExplicitLibraryKind = container.contains(.libraryKind)
         libraryKind = try? container.decodeIfPresent(String.self, forKey: .libraryKind)
         stdlibManifestHash = try? container.decodeIfPresent(String.self, forKey: .stdlibManifestHash)
         stdlibProfile = try? container.decodeIfPresent(String.self, forKey: .stdlibProfile)
@@ -222,14 +231,23 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let sourceABIIsCurrent = manifest.sourceVarargStorageABI == "array-v1"
+        if schema.isValid && pathsAreValid && !sourceABIIsCurrent {
+            diagnostics.error(
+                "KSWIFTK-LIB-0034",
+                "Unsupported project library source storage ABI; rebuild the library with this compiler.",
+                range: nil
+            )
+        }
+
         return LibraryManifestInfo(
             metadataPath: resolvedManifestPaths.metadata.path,
             inlineKIRDir: resolvedManifestPaths.inlineKIR?.path,
             bundledMemberIndexPath: resolvedManifestPaths.memberIndex?.path,
             moduleName: manifest.moduleName,
-            isValid: schema.isValid && pathsAreValid,
+            isValid: schema.isValid && pathsAreValid && sourceABIIsCurrent,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
-            sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
+            isCurrentProjectArtifact: manifest.isCurrentProjectArtifact,
             runtimeReflectionMetadataScope: isStdlibArtifact
                 && (manifest.objects?.isEmpty == false || currentTarget.isWasm)
                 ? manifest.runtimeReflectionMetadataScope
@@ -255,7 +273,7 @@ extension DataFlowSemaPhase {
             isStdlibArtifact: isStdlibArtifact
         ) { profile in
             withSubPhaseTiming("manifestStdlibHash", timer: phaseTimer) {
-                BundledStdlib.manifestHash(profile: profile)
+                BundledStdlib.manifestHash(profile: profile, forWasmTarget: currentTarget.isWasm)
             }
         })
         let manifestPath = "\(libraryName)/manifest.json"

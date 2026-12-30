@@ -150,7 +150,7 @@ struct DisjointEqualityTypeTests {
             }
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: false)
 
         let valid = diagnosticsForPath(ctx.inputPath(), in: ctx)
         #expect(valid.isEmpty, "Smart-cast lambda parameters should use their declared types: \(valid)")

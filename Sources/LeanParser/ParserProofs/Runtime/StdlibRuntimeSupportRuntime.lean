@@ -77,11 +77,21 @@ def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) :
   else
     none
 
+def readNominalSelector (bytes : List UInt8) : Option (NominalSelector × List UInt8) := do
+  let (packageFQName, rest) ← readTextListPrefixed bytes
+  let (kind, rest) ← readU8 rest
+  if kind > declKindTypeAlias then
+    none
+  else
+    let (names, rest) ← readTextListPrefixed rest
+    some (⟨packageFQName, kind, names⟩, rest)
+
 def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
   let (kind, rest) ← readU8 rest
   let (names, rest) ← readTextListPrefixed rest
-  let (paths, rest) ← readTextListPrefixed rest
+  let (selectorCount, rest) ← readU32 rest
+  let (authoredNominals, rest) ← DescriptionTransport.readMany readNominalSelector selectorCount rest
   let (ownerNominals, rest) ← readTextListPrefixed rest
   let (bundled, rest) ← readU8 rest
   if bundled > 1 then
@@ -95,7 +105,7 @@ def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
       packageFQName := packageFQName
       kind := kind
       names := names
-      paths := paths
+      authoredNominals := authoredNominals
       ownerNominals := ownerNominals
       bundledStdlibOnly := bundled == 1
       skipFileIfDefined := skipFileIfDefined
@@ -117,7 +127,6 @@ def readNominalDecls (bytes : List UInt8) (count : Nat) : Option (List NominalDe
 
 def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
-  let (path, rest) ← readText rest
   let (bundled, rest) ← readU8 rest
   let (bundledSource, rest) ← readU8 rest
   let (hasFileScope, rest) ← readU8 rest
@@ -128,7 +137,6 @@ def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := d
     let (decls, rest) ← readNominalDecls rest declCount
     some (({
       packageFQName := packageFQName
-      path := path
       isBundledStdlib := bundled == 1
       isBundledSource := bundledSource == 1
       hasFileScope := hasFileScope == 1
@@ -140,7 +148,7 @@ def readSourceFiles (bytes : List UInt8) (count : Nat) : Option (List SourceFile
 
 def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
   let (version, rest) ← readU32 bytes
-  if version != 2 then
+  if version != 3 then
     none
   else
     let (rowCount, rest) ← readU32 rest

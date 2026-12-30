@@ -22,25 +22,16 @@ package struct WasmArchivedFunctionValueFactories {
 }
 
 extension DataFlowSemaPhase {
-    func importedInlineUsesComponentTokens(
-        _ binding: ImportedLibraryBinding, symbol: SymbolID, symbols: SymbolTable
-    ) -> Bool {
-        symbols.symbol(symbol)?.flags.contains(.legacyReifiedClassTokenABI) != true
-            && CallLowerer.isSourceBackedLinkName(binding.record.externalLinkName)
-    }
-
     func importedInlinePackedValueTypes(
         _ signature: FunctionSignature?, binding: ImportedLibraryBinding,
-        symbol: SymbolID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) -> [TypeID]? {
         guard let signature, CallLowerer.isSourceBackedLinkName(binding.record.externalLinkName) else { return nil }
-        let current = importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols)
         return signature.parameterTypes.enumerated().map { index, element in
             guard signature.valueParameterIsVararg.indices.contains(index), signature.valueParameterIsVararg[index] else { return element }
             let name: String
             if case let .primitive(primitive, .nonNull) = types.kind(of: element) { name = primitive.kotlinName + "Array" }
             else {
-                guard current else { return element }
                 name = "Array"
             }
             guard let array = symbols.lookup(fqName: ["kotlin", name].map(interner.intern)) else { return element }
@@ -137,8 +128,8 @@ extension DataFlowSemaPhase {
             interner: interner,
             diagnostics: diagnostics,
             resolver: resolver,
-            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
-            packedValueParameterTypes: importedInlinePackedValueTypes(signature, binding: binding, symbol: symbol, symbols: symbols, types: types, interner: interner)
+            reifiedComponentTokens: CallLowerer.isSourceBackedLinkName(binding.record.externalLinkName),
+            packedValueParameterTypes: importedInlinePackedValueTypes(signature, binding: binding, symbols: symbols, types: types, interner: interner)
         )
     }
 
@@ -569,9 +560,9 @@ extension DataFlowSemaPhase {
             path: path,
             signature: signature,
             name: name(),
-            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
+            reifiedComponentTokens: CallLowerer.isSourceBackedLinkName(binding.record.externalLinkName),
             packedValueParameterTypes: importedInlinePackedValueTypes(
-                signature, binding: binding, symbol: symbol,
+                signature, binding: binding,
                 symbols: symbols, types: types, interner: interner
             )
         )
