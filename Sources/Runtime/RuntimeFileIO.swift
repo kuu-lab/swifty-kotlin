@@ -1488,6 +1488,16 @@ public func __kk_reader_copyTo(
             return kk_box_long(0)
         }
 
+        func writeChunk(_ text: String) -> Bool {
+            do {
+                try writer.write(text)
+                return true
+            } catch {
+                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
+                return false
+            }
+        }
+
         if let kotlinSource = source as? RuntimeKotlinReaderCharSource {
             // UTF-16-unit path — keeps surrogate pairs together and preserves
             // the internal lone-surrogate marker encoding a scalar loop would
@@ -1505,23 +1515,13 @@ public func __kk_reader_copyTo(
                 copied += 1
 
                 if pendingUnits.count >= bufferSizeRaw {
-                    do {
-                        try writer.write(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits))
-                    } catch {
-                        outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                        return kk_box_long(copied)
-                    }
+                    guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
                     pendingUnits.removeAll(keepingCapacity: true)
                 }
             }
 
             if !pendingUnits.isEmpty {
-                do {
-                    try writer.write(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits))
-                } catch {
-                    outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                    return kk_box_long(copied)
-                }
+                guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
             }
 
             if kotlinSource.thrown != 0 {
@@ -1549,23 +1549,13 @@ public func __kk_reader_copyTo(
             copied += 1
 
             if pending.count >= bufferSizeRaw {
-                do {
-                    try writer.write(String(pending))
-                } catch {
-                    outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                    return kk_box_long(copied)
-                }
+                guard writeChunk(String(pending)) else { return kk_box_long(copied) }
                 pending.removeAll(keepingCapacity: true)
             }
         }
 
         if !pending.isEmpty {
-            do {
-                try writer.write(String(pending))
-            } catch {
-                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                return kk_box_long(copied)
-            }
+            guard writeChunk(String(pending)) else { return kk_box_long(copied) }
         }
 
         return kk_box_long(copied)
