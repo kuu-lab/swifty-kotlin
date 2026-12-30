@@ -79,12 +79,51 @@ struct NullablePrimitiveHashCodeResolutionTests {
         fun safeCall(x: Int?): Int? = x?.hashCode()
         """)
         let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let any = try #require(sema.types.anyClassSymbol)
+        func requireOrdinaryHashMember(_ call: ExprID) throws {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: chosen) == any)
+            #expect(sema.symbols.symbol(chosen)?.name == ctx.interner.intern("hashCode"))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selected Any member receiver")
+                return
+            }
+            #expect(owner.classSymbol == any && owner.nullability == .nonNull)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == sema.types.intType)
+        }
         let calls = try directHashCalls(ctx)
         #expect(calls.count == 3)
+        let nullableReceivers: Set<TypeID> = [sema.types.makeNullable(sema.types.intType), sema.types.makeNullable(sema.types.longType)]
+        var receivers: Set<TypeID> = []
         for call in calls {
-            #expect(sema.bindings.callBinding(for: call) == nil)
+            guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(call) else {
+                Issue.record("Expected a direct hashCode call")
+                continue
+            }
+            let receiverType = try #require(sema.bindings.exprType(for: receiver))
+            receivers.insert(receiverType)
+            if nullableReceivers.contains(receiverType) {
+                #expect(sema.bindings.callBinding(for: call) == nil)
+            } else {
+                #expect(receiverType == sema.types.intType)
+                try requireOrdinaryHashMember(call)
+            }
             #expect(sema.bindings.exprType(for: call) == sema.types.intType)
         }
+        #expect(receivers == nullableReceivers.union([sema.types.intType]))
+        let safeCalls = ast.arena.snapshot().expressions.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .safeMemberCall(_, callee, _, _, _) = expression,
+                  ctx.interner.resolve(callee) == "hashCode" else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(safeCalls.count == 1)
+        let safeCall = try #require(safeCalls.first)
+        try requireOrdinaryHashMember(safeCall)
+        #expect(sema.bindings.exprType(for: safeCall) == sema.types.makeNullable(sema.types.intType))
     }
 }
 #endif
