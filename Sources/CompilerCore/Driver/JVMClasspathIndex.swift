@@ -3706,30 +3706,6 @@ final class JVMClasspathIndex {
 }
 
 private extension JVMForeignMethod {
-    func withOwner(_ owner: String) -> JVMForeignMethod {
-        var method = JVMForeignMethod(
-            owner: owner, name: name, descriptor: descriptor, parameters: parameters, result: result,
-            isStatic: isStatic, isInterface: isInterface, isAbstract: isAbstract,
-            isFinal: isFinal, isSpecial: isSpecial, isVarargs: isVarargs, isSuspend: isSuspend,
-            isProtected: isProtected
-        )
-        method.isPackagePrivate = isPackagePrivate
-        method.isSynthetic = isSynthetic
-        method.annotations = annotations
-        method.annotationDefault = annotationDefault
-        method.parameterAnnotations = parameterAnnotations
-        method.kotlinSuspendFunction = kotlinSuspendFunction
-        method.genericResultParameter = genericResultParameter
-        method.genericSignature = genericSignature
-        method.kotlinOwnerResultParameter = kotlinOwnerResultParameter
-        method.kotlinConstructorParameterNames = kotlinConstructorParameterNames
-        method.kotlinConstructorParameterSourceTypes = kotlinConstructorParameterSourceTypes
-        method.kotlinCollisionSourceName = kotlinCollisionSourceName
-        method.kotlinFunction = kotlinFunction
-        method.reifiedBody = reifiedBody
-        return method
-    }
-
     var sourceResult: JVMValueType { kotlinSuspendFunction?.result ?? result }
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())
