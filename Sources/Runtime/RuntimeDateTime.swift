@@ -817,8 +817,7 @@ public func __kk_calendar_get_least_maximum(_ calendarRaw: Int, _ field: Int) ->
 
 @_cdecl("__kk_calendar_get_actual_minimum")
 public func __kk_calendar_get_actual_minimum(_ calendarRaw: Int, _ field: Int) -> Int {
-    let box = requiredRuntimeCalendar(calendarRaw, symbol: "__kk_calendar_get_actual_minimum")
-    runtimeCalendarMaterializeWeekFields(box)
+    _ = requiredRuntimeCalendar(calendarRaw, symbol: "__kk_calendar_get_actual_minimum")
     // JDK GregorianCalendar returns getMinimum(field) for every field except
     // DAY_OF_MONTH inside the 1582 cutover year (this runtime is proleptic
     // Gregorian and has no cutover), so the minimum table is authoritative.
@@ -838,6 +837,7 @@ public func __kk_calendar_get_week_year(_ calendarRaw: Int) -> Int {
 @_cdecl("__kk_calendar_get_actual_maximum")
 public func __kk_calendar_get_actual_maximum(_ calendarRaw: Int, _ field: Int) -> Int {
     let box = requiredRuntimeCalendar(calendarRaw, symbol: "__kk_calendar_get_actual_maximum")
-    runtimeCalendarMaterializeWeekFields(box)
+    // Bounds queries inspect the eagerly resolved date without clearing the
+    // caller's pending field selection, like GregorianCalendar's normalized copy.
     return runtimeCalendarActualMaximum(field, box: box)
 }
