@@ -87,6 +87,10 @@ extension JVMBackendTests {
             let library = root.appendingPathComponent("provider.jar")
             let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let index = try JVMClasspathIndex.load([library.path])
+            let getter = try #require(CoroutineClasspathLibrary.contextIsActive.select(in: index))
+            #expect(getter.owner == "kotlinx/coroutines/ProviderKt")
+            #expect(getter.descriptor == "(Lkotlin/coroutines/CoroutineContext;)Z")
             let classpath = [library.path, own.path]
             let source = """
             import kotlin.coroutines.CoroutineContext

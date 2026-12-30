@@ -839,8 +839,6 @@ final class JVMClasspathIndex {
         Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
     }
 
-    private(set) var projectsCoroutineContextIsActive = false
-
     static func javaGetterPropertyName(_ method: String) -> String? {
         guard method.hasPrefix("get"), method.count > 3 else { return nil }
         let suffix = method.dropFirst(3)
@@ -1643,21 +1641,9 @@ final class JVMClasspathIndex {
             }
         }
         importInheritedMembers(for: inheritedMemberTargets)
-        let isContextIsActive: (JVMKotlinTopLevelProperty, JVMForeignMethod) -> Bool = { property, getter in
-            property.name == "isActive" && property.receiver == "kotlin.coroutines.CoroutineContext"
-                && getter.owner.hasPrefix("kotlinx/coroutines/")
-                && getter.descriptor == "(Lkotlin/coroutines/CoroutineContext;)Z"
-        }
-        let contextIsActive = classes.values.sorted { $0.name < $1.name }.lazy
-            .flatMap(\.kotlinTopLevelProperties).first { isContextIsActive($0.source, $0.getter) }
-        if let (_, getter) = contextIsActive {
-            let source = "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n"
-            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
-                path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
-                contents: Data(source.utf8), provenance: .importedProjection
-            ) else { throw JVMClassfileFormatError() }
-            kotlinFacadeGetters[file] = [getter]
-            projectsCoroutineContextIsActive = true
+        for projection in JVMFrameworkClasspathExposureRules.importedPropertyProjections {
+            guard let registered = try projection.register(in: self, sourceManager: ctx.sourceManager) else { continue }
+            kotlinFacadeGetters[registered.file] = [registered.getter]
         }
         for info in classes.values.sorted(by: { $0.name < $1.name }) {
             guard innerClassMetadata[info.name] == nil else { continue }
@@ -1676,7 +1662,7 @@ final class JVMClasspathIndex {
                 $0.isStatic && !projectedMethods.contains($0.owner + "." + $0.name + $0.descriptor)
             }
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
-                !isContextIsActive($0.source, $0.getter)
+                !JVMFrameworkClasspathExposureRules.replacesImportedProperty($0.source, getter: $0.getter)
                     && JVMFrameworkClasspathExposureRules.exposesTopLevelProperty($0.source, getter: $0.getter, owner: info, in: self)
                     && $0.getter.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType($0.getter.result)
             }

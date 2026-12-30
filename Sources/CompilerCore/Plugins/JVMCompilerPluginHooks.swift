@@ -122,6 +122,28 @@ struct JVMClasspathOwnerResultRule: Equatable, Sendable {
     }
 }
 
+/// Imported library property reification, after inherited members are loaded.
+struct JVMClasspathImportedPropertyProjectionRule: Sendable {
+    let key: JVMPluginFileStateKey
+    let path: String
+    let source: String
+    let matches: @Sendable (JVMKotlinTopLevelProperty, JVMForeignMethod) -> Bool
+
+    func select(in classpath: JVMClasspathIndex) -> JVMForeignMethod? {
+        classpath.classes.values.sorted { $0.name < $1.name }.lazy
+            .flatMap(\.kotlinTopLevelProperties).first { matches($0.source, $0.getter) }?.getter
+    }
+
+    func register(in classpath: JVMClasspathIndex, sourceManager: SourceManager) throws -> (file: FileID, getter: JVMForeignMethod)? {
+        guard let getter = select(in: classpath) else { return nil }
+        guard let file = sourceManager.addGeneratedJVMDeclaration(
+            path: path, contents: Data(source.utf8), provenance: .importedProjection
+        ) else { throw JVMClassfileFormatError() }
+        classpath.setPluginFile(file, for: key)
+        return (file, getter)
+    }
+}
+
 /// An already-bound source call and the active builder that owns its emission.
 /// This is synchronous and does not expose the dynamic plugin registry.
 struct JVMPluginCallLoweringContext {
@@ -152,6 +174,12 @@ enum JVMFrameworkClasspathExposureRules {
     // Only Compose contributes the classfile source projection today. Avoid
     // running default no-op hooks for every class in a large Android archive.
     private static let sourceProjectionPlugins: [any CompilerPlugin] = [compose]
+
+    static let importedPropertyProjections = [CoroutineClasspathLibrary.contextIsActive]
+
+    static func replacesImportedProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod) -> Bool {
+        importedPropertyProjections.contains { $0.matches(property, getter) }
+    }
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
 
