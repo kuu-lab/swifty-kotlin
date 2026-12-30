@@ -334,7 +334,8 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
-            if calleeName == knownNames.mapMember {
+            if calleeName == knownNames.mapMember || calleeName == knownNames.mapIndexed
+                || calleeName == knownNames.mapNotNull {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
                 // Do not send an incompatible callable into the range ABI.
@@ -1027,10 +1028,13 @@ extension CallTypeChecker {
         case knownNames.toList, knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
              knownNames.take, knownNames.drop, knownNames.sorted:
             return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
-        case knownNames.mapMember:
+        case knownNames.mapMember, knownNames.mapIndexed:
             return rangeMemberListType(elementType: mappedElementType ?? sema.types.anyType, sema: sema, interner: interner)
-        case knownNames.mapIndexed, knownNames.mapNotNull:
-            return rangeMemberListType(elementType: sema.types.anyType, sema: sema, interner: interner)
+        case knownNames.mapNotNull:
+            return rangeMemberListType(
+                elementType: sema.types.makeNonNullable(mappedElementType ?? sema.types.anyType),
+                sema: sema, interner: interner
+            )
         case knownNames.fold, knownNames.foldIndexed:
             return sema.types.anyType
         case knownNames.chunked, knownNames.windowed:
@@ -1149,7 +1153,7 @@ extension CallTypeChecker {
             expectation = (0, [elementType], sema.types.booleanType)
         case knownNames.mapIndexed:
             guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType], sema.types.anyType)
+            expectation = (0, [sema.types.intType, elementType], sema.types.nullableAnyType)
         case knownNames.filterIndexed:
             guard argCount == 1 else { return nil }
             expectation = (0, [sema.types.intType, elementType], sema.types.booleanType)
