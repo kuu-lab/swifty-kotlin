@@ -475,7 +475,13 @@ extension TypeSystem {
                 guard leftClass.args.count == 1 else { return false }
                 return isProjectionSubtype(projection(from: leftClass.args[0]), .invariant(rightKClass.argument))
             }
-            return false
+            // The canonical literal representation describes the same
+            // invariant interface as a declared nominal KClass supertype.
+            let nominalTarget = make(.classType(ClassType(
+                classSymbol: kClassSymbol, args: [.invariant(rightKClass.argument)],
+                nullability: rightKClass.nullability
+            )))
+            return isSubtype(subtype, nominalTarget)
 
         default:
             return false
