@@ -345,20 +345,26 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "CoroutineExceptionHandler",
-            packageFQName: coroutinesPkg,
-            parameters: [(name: "handler", type: types.make(.functionType(FunctionType(
-                params: [kotlinCoroutineContextType, throwableType],
-                returnType: types.unitType,
-                isSuspend: false,
-                nullability: .nonNull
-            ))))],
-            returnType: coroutineExceptionHandlerType,
-            externalLinkName: "kk_exception_handler_create",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(
+            ownerFQName: coroutinesPkg,
+            name: interner.intern("CoroutineExceptionHandler"),
+            arity: 1
+        ) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "CoroutineExceptionHandler",
+                packageFQName: coroutinesPkg,
+                parameters: [(name: "handler", type: types.make(.functionType(FunctionType(
+                    params: [kotlinCoroutineContextType, throwableType],
+                    returnType: types.unitType,
+                    isSuspend: false,
+                    nullability: .nonNull
+                ))))],
+                returnType: coroutineExceptionHandlerType,
+                externalLinkName: "kk_exception_handler_create",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         if symbols.symbol(coroutineExceptionHandlerSymbol)?.kind == .class {
             registerSyntheticCoroutineConstructor(
                 ownerSymbol: coroutineExceptionHandlerSymbol,
