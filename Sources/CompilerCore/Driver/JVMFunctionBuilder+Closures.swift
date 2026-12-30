@@ -336,8 +336,8 @@ extension JVMFunctionBuilder {
         let continuationType = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
         let objectType = JVMValueType.reference("java/lang/Object", nullable: true)
         let invokedInputs = inputTypes + (function.isSuspend ? [continuationType] : [])
-        var instantiatedInputs = invokedInputs.map { $0 == .unit ? unitType : JVMClasspathIndex.boxed($0) }
-        var instantiatedResult = function.isSuspend ? objectType : (resultType == .unit ? unitType : JVMClasspathIndex.boxed(resultType))
+        var instantiatedInputs = invokedInputs.map { $0 == .unit ? unitType : $0.boxedCarrier }
+        var instantiatedResult = function.isSuspend ? objectType : (resultType == .unit ? unitType : resultType.boxedCarrier)
         if !function.isSuspend, !composable {
             for (index, semantic) in semanticInputs.enumerated() {
                 if let boxed = program.erasedFunctionBoundaryBox(semantic, carrier: logicalInputs[index]) {
