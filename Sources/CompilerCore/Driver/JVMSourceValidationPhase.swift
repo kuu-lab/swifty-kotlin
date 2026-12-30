@@ -780,7 +780,8 @@ private struct JVMSourceGrammar {
                     guard kind == .symbol(.lParen) || startsTrailingLambda()
                         || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
                             && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
-                            && tokens[index + 1].kind == .keyword(.class)) else { throw Unsupported() }
+                            && (tokens[index + 1].kind == .keyword(.class)
+                                || tokens[index + 1].kind.isLabelName)) else { throw Unsupported() }
                 } catch { index = saved; break }
             } else if take(.symbol(.lBracket)) {
                 repeat {
