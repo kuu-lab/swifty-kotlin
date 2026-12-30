@@ -1094,6 +1094,30 @@ private fun caseCoroutineStackTraceRecoverable() {
     println(declined)
 }
 
+private suspend fun deferredIntSum(values: List<Deferred<Int>>): Int = values.map { it.await() }.sum()
+private suspend fun deferredLongSum(values: List<Deferred<Long>>): Long = values.map { it.await() }.sum()
+private suspend fun deferredFloatSum(values: List<Deferred<Float>>): Float = values.map { it.await() }.sum()
+private suspend fun deferredDoubleSum(values: List<Deferred<Double>>): Double = values.map { it.await() }.sum()
+
+private fun caseDeferredNumericSumTypes() = runBlocking {
+    val ints = mutableListOf<Deferred<Int>>()
+    ints.add(async { 3 })
+    ints.add(async { 4 })
+    val longs = mutableListOf<Deferred<Long>>()
+    longs.add(async { 4294967297L })
+    longs.add(async { 9L })
+    val floats = mutableListOf<Deferred<Float>>()
+    floats.add(async { 1.5f })
+    floats.add(async { 2.25f })
+    val doubles = mutableListOf<Deferred<Double>>()
+    doubles.add(async { 1.5 })
+    doubles.add(async { 2.25 })
+    println(deferredIntSum(ints))
+    println(deferredLongSum(longs))
+    println(deferredFloatSum(floats))
+    println(deferredDoubleSum(doubles))
+}
+
 fun main() {
     println("[coroutine_stack_trace_recoverable]")
     caseCoroutineStackTraceRecoverable()
@@ -1169,6 +1193,8 @@ fun main() {
     println("[llvm_channel_receive_pointer]")
     caseLLVMChannelReceivePointer()
     caseSelectedSafeContextCancellation()
+    println("[deferred_numeric_sum_types]")
+    caseDeferredNumericSumTypes()
     println("[kuu1353_failed_deferred_job_state]")
     case_kuu1353_failed_deferred_job_state()
 }

@@ -66,12 +66,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             if args.isEmpty {
                 // A known nonnumeric List element type cannot use the legacy
-                // numeric result assumption. Let actual declarations reject
-                // the receiver or select an applicable lexical overload.
-                // Keep the bootstrap and erased-Any compatibility path.
+                // numeric result assumption. In particular, once Deferred<T>
+                // preserves T, Any in a sum receiver is not evidence of Int.
+                // Let real declarations reject it or select a lexical overload;
+                // keep the separate bootstrap and average compatibility paths.
+                let erasedSumElement = calleeName == knownNames.sum
+                    && (collectionElementType == sema.types.anyType || collectionElementType == sema.types.nullableAnyType)
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
                    receiverClassifier.isConcreteListLikeType(receiverType),
-                   hasKnownNonnumericCollectionElement(),
+                   (hasKnownNonnumericCollectionElement() || erasedSumElement),
                    sema.symbols.lookupAll(fqName: [
                        interner.intern("kotlin"), interner.intern("collections"), calleeName,
                    ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
@@ -106,22 +109,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             typeArguments: [],
                             receiverElementType: collectionElementType
                         )
-                        // KSP-994 regression: `Deferred<T>.await()` can't recover `T`
-                        // statically (Deferred has no class-level type parameter; see
-                        // CallTypeChecker+CoroutineBuilderReturnType.swift), so a
-                        // `List<Deferred<T>>` mapped through `.map { it.await() }`
-                        // erases its element type to `Any` here. None of the
-                        // monomorphic `sum()` overloads declare an `Any` element, so
-                        // the call above never binds and would otherwise reach
-                        // codegen as an unresolved `sum` callee (link failure).
-                        // Fall back to the pre-migration assumption that an unknown
-                        // element type is `Int`, matching historical behavior.
-                        if !bound, collectionElementType == sema.types.anyType {
-                            _ = bindBundledListSourceFunction(
-                                typeArguments: [],
-                                receiverElementType: sema.types.intType
-                            )
-                        } else if !bound {
+                        if !bound {
                             _ = bindBundledIterableSumSource()
                         }
                     } else {
