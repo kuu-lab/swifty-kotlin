@@ -600,39 +600,38 @@ func isNonNullUnboxedValueClassOperand(
 }
 
 func emitValueClassBoxCall<C: RangeReplaceableCollection>(
-    value: KIRExprID,
-    classSymbol: SymbolID,
-    result: KIRExprID,
-    types: TypeSystem,
-    symbols: SymbolTable,
-    interner: StringInterner,
-    arena: KIRArena,
-    into instructions: inout C
+    value: KIRExprID, classSymbol: SymbolID, result: KIRExprID,
+    types: TypeSystem, symbols: SymbolTable, interner: StringInterner,
+    arena: KIRArena, into instructions: inout C
 ) where C.Element == KIRInstruction {
-    let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-        symbol: classSymbol, symbols: symbols, interner: interner
+    emitValueClassConversionCall(
+        "kk_value_class_box", value: value, classSymbol: classSymbol, result: result,
+        types: types, symbols: symbols, interner: interner, arena: arena, into: &instructions
     )
-    let intType = types.make(.primitive(.int, .nonNull))
-    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
-    instructions.append(.call(callee: interner.intern("kk_value_class_box"), arguments: [value, classIDExpr], result: result, canThrow: false))
 }
 
 func emitValueClassUnboxCall<C: RangeReplaceableCollection>(
-    value: KIRExprID,
-    classSymbol: SymbolID,
-    result: KIRExprID,
-    types: TypeSystem,
-    symbols: SymbolTable,
-    interner: StringInterner,
-    arena: KIRArena,
-    into instructions: inout C
+    value: KIRExprID, classSymbol: SymbolID, result: KIRExprID,
+    types: TypeSystem, symbols: SymbolTable, interner: StringInterner,
+    arena: KIRArena, into instructions: inout C
+) where C.Element == KIRInstruction {
+    emitValueClassConversionCall(
+        "kk_value_class_unbox", value: value, classSymbol: classSymbol, result: result,
+        types: types, symbols: symbols, interner: interner, arena: arena, into: &instructions
+    )
+}
+
+private func emitValueClassConversionCall<C: RangeReplaceableCollection>(
+    _ callee: String, value: KIRExprID, classSymbol: SymbolID, result: KIRExprID,
+    types: TypeSystem, symbols: SymbolTable, interner: StringInterner,
+    arena: KIRArena, into instructions: inout C
 ) where C.Element == KIRInstruction {
     let classID = RuntimeTypeCheckToken.stableNominalTypeID(
         symbol: classSymbol, symbols: symbols, interner: interner
     )
     let intType = types.make(.primitive(.int, .nonNull))
     let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
-    instructions.append(.call(callee: interner.intern("kk_value_class_unbox"), arguments: [value, classIDExpr], result: result, canThrow: false))
+    instructions.append(.call(callee: interner.intern(callee), arguments: [value, classIDExpr], result: result, canThrow: false))
 }
 
 func unboxedValueClassReceiverExpr<C: RangeReplaceableCollection>(
