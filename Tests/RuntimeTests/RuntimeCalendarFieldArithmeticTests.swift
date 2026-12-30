@@ -92,10 +92,6 @@ struct RuntimeCalendarWallTimeArithmeticTests {
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeCalendarWeekdayMaximumTests {
     @Test func pendingWeekWritesUseCivilFieldsUntilMaterialized() {
-        let previousLocale = __kk_locale_get_default()
-        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
-        defer { __kk_locale_set_default(previousLocale) }
-        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
         let cases: [(String, [(Int, Int)], [Int])] = [
             ("woy-dow-dom", [(3, 8), (7, 4), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
             ("woy-dow-get-dom", [(3, 8), (7, 4), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
@@ -127,6 +123,40 @@ struct RuntimeCalendarWeekdayMaximumTests {
             ("week-zone-preserve", [(3, 8), (7, 4), (11, 5), (5, 20)], [1718861262000, 2024, 5, 20, 25, 4, 5, 3, 5]),
             ("dom-week-wom", [(5, 4), (3, 8), (4, 3), (7, 6)], [1718371662000, 2024, 5, 14, 24, 3, 6, 2, 13]),
         ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    @Test func pendingWeekDayOfYearOverridesUseCivilYear() {
+        let cases: [(String, [(Int, Int)], [Int])] = [
+            ("week-roll-doy", [(3, 54), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-read-doy", [(3, 54), (7, 2), (-1, 0), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("plain-doy", [(6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("year-doy", [(1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("year-week-roll-doy", [(1, 2025), (3, 54), (7, 2), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-year-doy", [(3, 54), (7, 2), (1, 2025), (6, 60)], [1740835662000, 2025, 2, 1, 9, 1, 7, 1, 13]),
+            ("week-roll-month-doy", [(3, 54), (7, 2), (2, 8), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-wom-doy", [(3, 54), (7, 2), (4, 3), (7, 6), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-doy", [(3, 54), (7, 2), (6, 400), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-doy-dom", [(3, 54), (7, 2), (6, 60), (5, 20)], [1718890062000, 2024, 5, 20, 25, 4, 5, 3, 13]),
+            ("week-roll-doy-read-dom", [(3, 54), (7, 2), (6, 60), (-1, 0), (5, 20)], [1708435662000, 2024, 1, 20, 8, 4, 3, 3, 13]),
+            ("week-roll-doy-week", [(3, 54), (7, 2), (6, 60), (3, 12)], [1710768462000, 2024, 2, 18, 12, 4, 2, 3, 13]),
+            ("week-roll-doy-overflow", [(3, 54), (7, 2), (6, 400)], [1738589262000, 2025, 1, 3, 6, 2, 2, 1, 13]),
+            ("week-roll-doy-zero", [(3, 54), (7, 2), (6, 0)], [1704029262000, 2023, 11, 31, 1, 6, 1, 5, 13]),
+            ("week-underflow-doy", [(3, 0), (7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-underflow-read-doy", [(3, 0), (7, 2), (-1, 0), (6, 60)], [1677677262000, 2023, 2, 1, 9, 1, 4, 1, 13]),
+            ("wom-overflow-doy", [(4, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("ordinal-overflow-doy", [(8, 40), (7, 4), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("weekday-alone-doy", [(7, 2), (6, 60)], [1709213262000, 2024, 1, 29, 9, 5, 5, 5, 13]),
+            ("week-roll-hour-doy", [(3, 54), (7, 2), (11, 5), (6, 60)], [1709184462000, 2024, 1, 29, 9, 5, 5, 5, 5]),
+        ]
+        expectCalendarFieldWrites(cases)
+    }
+
+    private func expectCalendarFieldWrites(_ cases: [(String, [(Int, Int)], [Int])]) {
+        let previousLocale = __kk_locale_get_default()
+        __kk_locale_set_default(__kk_locale_for_language_tag(runtimeMakeStringRaw("en-US")))
+        defer { __kk_locale_set_default(previousLocale) }
+        let zone = __kk_time_zone_get_time_zone(runtimeMakeStringRaw("UTC"))
         // Pinned Kotlin/JVM 2.4.20 GregorianCalendar, UTC/en-US.
         // -1 is a read which materializes the pending fields before following writes.
         for (name, writes, expected) in cases {
