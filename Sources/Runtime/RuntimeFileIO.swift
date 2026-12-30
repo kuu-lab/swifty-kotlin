@@ -127,21 +127,6 @@ private func runtimeOptionalFileBoxArgument(_ raw: Int) -> RuntimeFileBox? {
     return runtimeFileBox(from: raw)
 }
 
-private func runtimeDeprecatedTempRootDirectory(directoryRaw: Int) -> String {
-    if let directory = runtimeOptionalFileBoxArgument(directoryRaw) {
-        return directory.path
-    }
-    return NSTemporaryDirectory()
-}
-
-private func runtimeDeprecatedTempPrefix(_ raw: Int) -> String {
-    runtimeOptionalFileIOStringArgument(raw) ?? "tmp"
-}
-
-private func runtimeDeprecatedTempSuffix(_ raw: Int, default defaultValue: String) -> String {
-    runtimeOptionalFileIOStringArgument(raw) ?? defaultValue
-}
-
 // Each user-supplied fragment must be a single path component. A literal
 // dot within a name is fine; a parent-directory segment is not.
 private func runtimeValidateTempNameFragment(_ fragment: String) throws {
@@ -202,30 +187,17 @@ func runtimeCreateExclusiveTempPath(
     ))
 }
 
-private func runtimeCreateDeprecatedTempFile(
+private func runtimeCreateDeprecatedTempEntry(
     prefixRaw: Int,
     suffixRaw: Int,
-    directoryRaw: Int
+    directoryRaw: Int,
+    isDirectory: Bool
 ) throws -> Int {
     let fullPath = try runtimeCreateExclusiveTempPath(
-        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
-        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
-        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
-        isDirectory: false
-    )
-    return registerRuntimeObject(RuntimeFileBox(fullPath))
-}
-
-private func runtimeCreateDeprecatedTempDirectory(
-    prefixRaw: Int,
-    suffixRaw: Int,
-    directoryRaw: Int
-) throws -> Int {
-    let fullPath = try runtimeCreateExclusiveTempPath(
-        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
-        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
-        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
-        isDirectory: true
+        rootDirectory: runtimeOptionalFileBoxArgument(directoryRaw)?.path ?? NSTemporaryDirectory(),
+        prefix: runtimeOptionalFileIOStringArgument(prefixRaw) ?? "tmp",
+        suffix: runtimeOptionalFileIOStringArgument(suffixRaw) ?? ".tmp",
+        isDirectory: isDirectory
     )
     return registerRuntimeObject(RuntimeFileBox(fullPath))
 }
@@ -233,10 +205,11 @@ private func runtimeCreateDeprecatedTempDirectory(
 @_cdecl("__kk_io_createTempDir_default")
 public func __kk_io_createTempDir_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: runtimeNullSentinelInt,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -244,10 +217,11 @@ public func __kk_io_createTempDir_default(_ outThrown: UnsafeMutablePointer<Int>
 @_cdecl("__kk_io_createTempDir_prefix")
 public func __kk_io_createTempDir_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -255,10 +229,11 @@ public func __kk_io_createTempDir_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMu
 @_cdecl("__kk_io_createTempDir_prefix_suffix")
 public func __kk_io_createTempDir_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -266,10 +241,11 @@ public func __kk_io_createTempDir_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: I
 @_cdecl("__kk_io_createTempDir")
 public func __kk_io_createTempDir(_ prefixRaw: Int, _ suffixRaw: Int, _ directoryRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: directoryRaw
+            directoryRaw: directoryRaw,
+            isDirectory: true
         )
     }
 }
@@ -277,10 +253,11 @@ public func __kk_io_createTempDir(_ prefixRaw: Int, _ suffixRaw: Int, _ director
 @_cdecl("__kk_io_createTempFile_default")
 public func __kk_io_createTempFile_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: runtimeNullSentinelInt,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -288,10 +265,11 @@ public func __kk_io_createTempFile_default(_ outThrown: UnsafeMutablePointer<Int
 @_cdecl("__kk_io_createTempFile_prefix")
 public func __kk_io_createTempFile_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -299,10 +277,11 @@ public func __kk_io_createTempFile_prefix(_ prefixRaw: Int, _ outThrown: UnsafeM
 @_cdecl("__kk_io_createTempFile_prefix_suffix")
 public func __kk_io_createTempFile_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -310,10 +289,11 @@ public func __kk_io_createTempFile_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: 
 @_cdecl("__kk_io_createTempFile")
 public func __kk_io_createTempFile(_ prefixRaw: Int, _ suffixRaw: Int, _ directoryRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: directoryRaw
+            directoryRaw: directoryRaw,
+            isDirectory: false
         )
     }
 }
