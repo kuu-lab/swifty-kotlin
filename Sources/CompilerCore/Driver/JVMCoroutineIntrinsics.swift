@@ -104,25 +104,134 @@ extension JVMFunctionBuilder {
             else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
             let result = try decision.lowering == .continuationResumeWithException ? jdkCall("kotlin/ResultKt", "createFailure", [.reference("java/lang/Throwable", nullable: false)], object, arguments: [argument])! : convert(argument, to: object)
             return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "resumeWith", [object], .unit, receiver: source, arguments: [result], interface: true))
+        case .resultGetOrThrow, .resultIsSuccess, .resultIsFailure, .resultExceptionOrNull:
+            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            return JVMIntrinsicResult(value: try emitResultMember(
+                decision.lowering, source: source,
+                resultType: { try program.expressionType(id) }, id: id
+            ))
+        }
+    }
+
+    private func emitResultMember(
+        _ lowering: LeanJVMCoroutineMemberPlan.Lowering,
+        source: JVMValue, resultType: () throws -> JVMValueType, id: ExprID
+    ) throws -> JVMValue? {
+        let object: JVMValueType = .reference("java/lang/Object", nullable: true)
+        switch lowering {
         case .resultGetOrThrow:
-            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
             _ = try jdkCall("kotlin/ResultKt", "throwOnFailure", [object], .unit, arguments: [source])
-            if try program.expressionType(id) == .unit { return JVMIntrinsicResult(value: nil) }
-            return JVMIntrinsicResult(value: try convert(source, to: program.expressionType(id)))
+            let result = try resultType()
+            return result == .unit ? nil : try convert(source, to: result)
         case .resultIsSuccess, .resultIsFailure:
-            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
             let check = try value(.boolean)
             instructions.append(.instanceOf(source, "kotlin/Result$Failure", check))
-            if decision.lowering == .resultIsSuccess { instructions.append(.unary(.not, check, check)) }
-            return JVMIntrinsicResult(value: check)
+            if lowering == .resultIsSuccess { instructions.append(.unary(.not, check, check)) }
+            return check
         case .resultExceptionOrNull:
-            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
             let check = try value(.boolean), result = try value(.reference("java/lang/Throwable", nullable: true)), no = label(), end = label()
             instructions.append(.instanceOf(source, "kotlin/Result$Failure", check)); instructions.append(.jumpIfFalse(check, no))
             let failure = try convert(source, to: .reference("kotlin/Result$Failure", nullable: false))
             instructions.append(.getField(JVMField(owner: "kotlin/Result$Failure", name: "exception", type: .reference("java/lang/Throwable", nullable: false), access: 0x11), failure, result)); jump(end)
             mark(no); instructions.append(.constant(.null, result)); mark(end)
-            return JVMIntrinsicResult(value: result)
+            return result
+        default:
+            throw fail("Lean selected an invalid JVM Result member lowering.", id)
         }
+    }
+}
+
+extension JVMFunctionBuilder {
+    /// The consumer Result declaration carries a raw Object payload. A bound
+    /// reference still captures a nominal Result, like Kotlin's JVM ABI.
+    func boundResultMemberReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue? {
+        guard !unbound, !context.options.stdlibOnly, let receiver,
+              let declared = program.sema.symbols.symbol(symbol),
+              let file = declared.declSite?.start.file,
+              context.sourceManager.origin(of: file) == .residualStdlib,
+              let catalog = context.jvmTextLibraryBindings[file],
+              let parent = program.sema.symbols.parentSymbol(for: symbol).flatMap(program.sema.symbols.symbol),
+              parent.kind == .class,
+              let semantic = program.sema.bindings.exprType(for: receiver),
+              let signature = program.sema.symbols.functionSignature(for: symbol),
+              !signature.isSuspend, signature.parameterTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              let function = functionType(id), !function.isSuspend,
+              function.receiver == nil, function.params.isEmpty, function.contextReceivers.isEmpty,
+              program.sema.bindings.callableReferenceBinding(for: id)?.isCallableReferenceAdapter != true,
+              program.sema.bindings.callableReferenceBinding(for: id)?.boundContextParameterTypes.isEmpty != false,
+              let imports = context.jvmImports else { return nil }
+        let owner = parent.fqName.map(context.interner.resolve).joined(separator: "/")
+        let name = context.interner.resolve(declared.name)
+        let decision = requireLeanResult(LeanJVMCoroutineMemberPlan.decision(
+            memberName: name, argumentCount: 0, hasSuspendFunctionType: false,
+            suspendFunctionHasReceiver: false, createCoroutineCalleeValid: false,
+            isContinuationReceiver: false,
+            isResultReceiver: hasNominalAncestor(semantic) { $0 == "kotlin/Result" && $0 == owner }
+        ))
+        guard decision.lowering == .resultGetOrThrow || decision.lowering == .resultExceptionOrNull else { return nil }
+        let boxedType: JVMValueType = .reference(owner, nullable: false)
+        guard let carrier = imports.importedValueCarrier(for: boxedType),
+              let info = imports.hierarchyClassInfo(owner) else { return nil }
+
+        let expectedResult = decision.lowering == .resultGetOrThrow
+            ? carrier.descriptor : "Ljava/lang/Throwable;"
+        // Prefer the actual lowered member. Official getOrThrow is instead
+        // a public Kotlin inline extension whose physical method is private.
+        // Its metadata is valid for reflection identity, not invocation.
+        let members = info.methods.filter {
+            $0.isStatic && !$0.isProtected && !$0.isPackagePrivate && $0.kotlinFunction?.name == name
+                && $0.kotlinFunction?.valueMemberParameterDescriptors?.isEmpty == true
+                && $0.parameters.map(\.descriptor) == [carrier.descriptor]
+                && $0.result.descriptor == expectedResult
+        }
+        let target: (owner: String, name: String, descriptor: String, flags: Int32)
+        if members.count == 1, let member = members.first {
+            target = (member.owner, member.name, member.descriptor, 0)
+        } else {
+            guard members.isEmpty, let facade = catalog.runtimeFacade,
+                  let facadeInfo = imports.hierarchyClassInfo(facade),
+                  let metadata = imports.kotlinMetadata(facadeInfo) else { return nil }
+            let extensions = metadata.functions.filter { candidate in
+                guard candidate.name == name, candidate.isPublic, candidate.flags & (1 << 10) != 0,
+                      candidate.parameters.isEmpty,
+                      case let .named(receiverName, _, false)? = candidate.receiver, receiverName == owner,
+                      let descriptor = candidate.descriptor,
+                      let parsed = try? JVMDescriptor.parse(descriptor)
+                else { return false }
+                return parsed.0.map(\.descriptor) == [carrier.descriptor] && parsed.1.descriptor == expectedResult
+            }
+            guard extensions.count == 1, let extensionMethod = extensions.first,
+                  let descriptor = extensionMethod.descriptor else { return nil }
+            target = (facade, extensionMethod.jvmName, descriptor, 1)
+        }
+
+        let boxed = try convert(convert(requireValue(receiver), to: carrier), to: boxedType)
+        let resultType = try program.type(function.returnType)
+        let number = program.nextClosure; program.nextClosure += 1
+        let container = self.owner?.name ?? program.facadeName
+        let helperRef = JVMFunctionReference(
+            name: "$resultReference" + String(number), parameters: [boxedType],
+            result: resultType, owner: container, ownerIsInterface: self.owner?.isInterface == true
+        )
+        let helper = JVMFunctionBuilder(program: program,
+            declaration: FunDecl(range: arena.exprRange(id)!, name: context.interner.intern(helperRef.name), modifiers: [], body: .unit),
+            reference: helperRef, owner: self.owner)
+        helper.isStaticBody = true
+        let boxedInput = try helper.value(boxedType)
+        let source = try helper.convert(boxedInput, to: carrier)
+        let returned = try helper.emitResultMember(decision.lowering, source: source, resultType: { resultType }, id: id)
+        helper.instructions.append(.returnValue(resultType == .unit ? nil : try returned.map { try helper.convert($0, to: resultType) }))
+        program.syntheticFunctions[container, default: []].append(helper.finish())
+        let className = container + "$Reference" + String(number)
+        var generated = try program.closureClass(
+            className, captures: [("bound", boxedType)], inputs: [], result: resultType,
+            helper: helperRef, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+        )
+        try initializeReferenceSuperclass(&generated, arity: 0, bound: boxed,
+            sourceOwner: target.owner, sourceName: name, signatureName: target.name,
+            sourceDescriptor: target.descriptor, flags: target.flags)
+        program.functionArities.insert(0)
+        program.closureClasses.append(generated)
+        return try constructJDK(className, parameters: [boxedType], arguments: [boxed])
     }
 }

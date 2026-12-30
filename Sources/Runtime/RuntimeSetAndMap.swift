@@ -426,6 +426,13 @@ private func runtimeMutableSetFilter(
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
         }
+        // Preserve the legacy ABI's missing-collection no-op. A real source
+        // Collection still reaches its checked callback path below.
+        guard collectionRaw != 0 else { return 0 }
+        // Sorted views compute count by invoking the user comparator for
+        // every visible element. Use the backing root's structural version
+        // for their fail-fast checks, including mutations during the snapshot.
+        let sortedModCount = set.sorted ? set.modCount : nil
         let originalCount = set.count
         if removeMatches, !set.sorted, runtimeCollectionValues(from: collectionRaw) == nil,
            let argumentSize = runtimeSourceCollectionSize(collectionRaw, outThrown: outThrown),
@@ -441,11 +448,11 @@ private func runtimeMutableSetFilter(
         guard outThrown?.pointee ?? 0 == 0 else { return 0 }
         var thrown = 0
         let values = set.values
-        let modCount = set.modCount
+        let modCount = sortedModCount ?? set.modCount
         let mask = runtimeRejectionMask(
             by: collectionRaw, count: values.count, retain: !removeMatches, thrown: &thrown,
             valueAt: { values[$0] },
-            isModified: { set.count != originalCount || set.modCount != modCount }
+            isModified: { (!set.sorted && set.count != originalCount) || set.modCount != modCount }
         )
         if let mask, mask.contains(true) {
             set.removeElements(values, mask: mask)

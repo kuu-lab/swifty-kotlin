@@ -2399,14 +2399,14 @@ private fun case_list_flat_map_conditional_empty() {
 }
 
 private fun case_list_flat_map_indexed() {
-    val values = listOf(10, 20, 30)
-    val result = values.flatMapIndexed { index, value -> listOf(index, value) }
+    val indexedValues = listOf(10, 20, 30)
+    val result = indexedValues.flatMapIndexed { index, value -> listOf(index, value) }
     println(result)
-    println(values.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
+    println(indexedValues.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
     val absent: List<Int>? = null
     println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
     val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
-    println(values.flatMapIndexed(sequenceTransform))
+    println(indexedValues.flatMapIndexed(sequenceTransform))
     class IterableBulkDestination(private val fail: String?) : AbstractMutableCollection<Int>() {
         val values = mutableListOf<Int>()
         val trace = mutableListOf<String>()

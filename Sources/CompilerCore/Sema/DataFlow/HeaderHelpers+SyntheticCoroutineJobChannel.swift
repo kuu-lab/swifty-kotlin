@@ -15,11 +15,9 @@ extension DataFlowSemaPhase {
         let coroutineScopeType = context.coroutineScopeType!
         let deferredSymbol = context.deferredSymbol!
 
-        // STDLIB-CORO-078: `ReceiveChannel<T>` is the read-only view of `Channel<T>`
-        // that `produce { }` returns in real kotlinx.coroutines. Registered as a
-        // type alias (rather than a separate interface) so send/receive/close/
-        // isClosedForReceive/for-loop iteration resolve through the same Channel
-        // member lookup instead of duplicating it for a second symbol.
+        // ReceiveChannel.kt owns the compatibility alias when source or
+        // imported metadata is available. Keep the old alias only for the
+        // declaration-free bootstrap.
         let receiveChannelName = interner.intern("ReceiveChannel")
         let receiveChannelFQName = channelsPkg + [receiveChannelName]
         if symbols.lookup(fqName: receiveChannelFQName) == nil {
@@ -67,7 +65,6 @@ extension DataFlowSemaPhase {
         jobMember("cancel", "kk_job_cancel", arity: 0, parameters: [], ret: types.unitType)
         jobMember("cancel", "kk_job_cancel_with_cause", arity: 1, parameters: [(name: "cause", type: types.nullableAnyType)], ret: types.unitType)
         jobMember("join", "kk_job_join", arity: 0, parameters: [], ret: types.unitType)
-        jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
         let jobFQName = coroutinesPkg + [interner.intern("Job")]
         // The bundled Job interface exposes no completion methods: CompletableJob
         // and CompletableDeferred own their respective completion signatures.
@@ -76,6 +73,7 @@ extension DataFlowSemaPhase {
            !symbols.isSourceBackedSymbol(jobSymbol),
            !symbols.hasPendingImportedNominalMetadata(for: jobSymbol)
         {
+            jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
             jobMember("complete", "kk_job_complete", arity: 1, parameters: [(name: "value", type: types.anyType)], ret: types.booleanType)
             jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
         }

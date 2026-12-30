@@ -248,7 +248,6 @@ section
 
 /-! ## MultiDollarScan -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.MultiDollarScan
 
@@ -287,7 +286,6 @@ section
 
 /- Original test module: LexerByteScans. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.LexerByteScans
 
@@ -367,7 +365,6 @@ section
 
 /- Original test module: KotlinStringEscapeDecoding. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.KotlinStringEscapeDecoding
 

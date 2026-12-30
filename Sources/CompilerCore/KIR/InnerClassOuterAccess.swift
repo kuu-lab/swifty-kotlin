@@ -248,11 +248,6 @@ func allocateAndRegisterConstructedObject(
             ))
         }
     }
-    let childTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
-        symbol: ownerNominalSymbol,
-        sema: sema,
-        interner: interner
-    )
     appendNominalSupertypeEdgeRegistrations(
         childSymbol: ownerNominalSymbol,
         sema: sema,
@@ -291,7 +286,7 @@ func allocateAndRegisterConstructedObject(
     )
     driver.callLowerer.emitKClassMetadataRegistration(
         objectSymbol: ownerNominalSymbol,
-        typeID: childTypeID,
+        typeID: classIDValue,
         sema: sema,
         arena: arena,
         interner: interner,

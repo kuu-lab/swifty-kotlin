@@ -556,6 +556,16 @@ extension CallTypeChecker {
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
+        if calleeName == knownNames.toCollection,
+           retainedToCollectionDestinationType(
+               callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
+               preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
+               ctx: ctx, locals: &locals
+           ) == nil
+        {
+            return nil
+        }
+
         if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
            !isSuperReceiver,
            let options = driver.compilationContext?.options,
@@ -597,7 +607,7 @@ extension CallTypeChecker {
         // the runtime bridge and crash on vtable dispatch.
         if calleeName == knownNames.shuffled,
            !collectionFallbackShuffledArgumentIsAdmissible(
-               args: args,
+               callID: id, args: args,
                ctx: ctx,
                locals: &locals
            ) {
@@ -668,13 +678,13 @@ extension CallTypeChecker {
             interner: interner
         ) {
             let declaredBulkMapping: [Int: Int]?
-            // The value-collection mutation overloads share the declared
+            // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
             // existing contextual resolution path.
             let isValueRemoval = (calleeName == knownNames.removeAll || calleeName == knownNames.retainAll)
                 && args.count == 1
                 && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true
-            if calleeName == knownNames.addAll || isValueRemoval {
+            if calleeName == knownNames.addAll || calleeName == knownNames.containsAll || isValueRemoval {
                 guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
                       let range = ctx.ast.arena.exprRange(id),
                       let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
@@ -707,6 +717,13 @@ extension CallTypeChecker {
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(fallbackCallee))
+        } else if isListReceiver,
+                  calleeName == knownNames.indexOf || calleeName == knownNames.lastIndexOf
+        {
+            // List search has ordinary member/extension declarations, not
+            // an unbound bootstrap ABI. Iterable and Sequence still have
+            // their distinct compatibility helpers.
+            return nil
         }
 
         var resultType = collectionFallbackResultType(

@@ -5,9 +5,24 @@ struct JVMKotlinClassMetadata {
     let companion: String?
     let typeParameters: [JVMTypeParameter]
     let functions: [JVMKotlinFunctionInfo]
+    /// Physical names point to the original ordered metadata records.
+    let functionIndicesByJVMName: [String: [Int]]
     let properties: [JVMKotlinPropertyInfo]
     let typeAliases: [JVMKotlinTypeAliasInfo]
     let isPackage: Bool
+
+    init(classFlags: Int, companion: String?, typeParameters: [JVMTypeParameter],
+         functions: [JVMKotlinFunctionInfo], properties: [JVMKotlinPropertyInfo],
+         typeAliases: [JVMKotlinTypeAliasInfo], isPackage: Bool) {
+        self.classFlags = classFlags
+        self.companion = companion
+        self.typeParameters = typeParameters
+        self.functions = functions
+        self.functionIndicesByJVMName = Dictionary(grouping: functions.indices) { functions[$0].jvmName }
+        self.properties = properties
+        self.typeAliases = typeAliases
+        self.isPackage = isPackage
+    }
 
     private var classKind: Int { (classFlags >> 6) & 7 }
     var isCompanion: Bool { classKind == 6 }

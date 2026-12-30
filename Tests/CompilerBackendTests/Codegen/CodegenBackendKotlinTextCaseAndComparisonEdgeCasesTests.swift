@@ -9,7 +9,7 @@ struct CodegenBackendKotlinTextCaseAndComparisonEdgeCasesTests {
 
     @Test func testKotlinTextIfBlankEdgeCases() throws {
         let source = """
-        fun choose(value: CharSequence): String {
+        fun choose(value: CharSequence): CharSequence {
             return value.ifBlank { "fallback" }
         }
 
@@ -39,7 +39,7 @@ struct CodegenBackendKotlinTextCaseAndComparisonEdgeCasesTests {
 
     @Test func testKotlinTextIfEmptyEdgeCases() throws {
         let source = """
-        fun choose(value: CharSequence): String {
+        fun choose(value: CharSequence): CharSequence {
             return value.ifEmpty { "fallback" }
         }
 

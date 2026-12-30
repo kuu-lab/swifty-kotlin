@@ -143,6 +143,66 @@ struct ConsolePrintRewriteTests {
         #expect(lowered.instructionLocations == expectedLocations)
     }
 
+    @Test
+    func multipleNullablePrintsAllocateAfterAllOriginalLabels() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ownerName = ["demo", "Renderer"].map(interner.intern)
+        let owner = symbols.define(
+            kind: .object, name: ownerName[1], fqName: ownerName, declSite: nil, visibility: .public
+        )
+        let receiverType = types.make(.classType(ClassType(classSymbol: owner, nullability: .nullable)))
+        let toStringName = interner.intern("toString")
+        let toString = symbols.define(
+            kind: .function, name: toStringName, fqName: ownerName + [toStringName],
+            declSite: nil, visibility: .public
+        )
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: types.makeNonNullable(receiverType), parameterTypes: [], returnType: types.stringType
+        ), for: toString)
+        let arena = KIRArena()
+        let argument = arena.appendTemporary(type: receiverType)
+        let firstRange = makeRange(start: 1, end: 5)
+        let middleRange = makeRange(start: 6, end: 7)
+        let secondRange = makeRange(start: 8, end: 12)
+        let returnRange = makeRange(start: 13, end: 14)
+        let function = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 101), name: interner.intern("probe"), params: [],
+            returnType: types.unitType, body: [
+                .call(callee: interner.intern("println"), arguments: [argument], result: nil, canThrow: false),
+                .jump(200), .label(200),
+                .call(callee: interner.intern("print"), arguments: [argument], result: nil, canThrow: false),
+                .returnUnit,
+            ], isSuspend: false, isInline: false,
+            instructionLocations: [firstRange, middleRange, middleRange, secondRange, returnRange]
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        try ConsolePrintLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let lowered = try #require(arena.decl(function)?.function)
+        let labels = lowered.body.compactMap { instruction -> Int32? in
+            if case let .label(label) = instruction { return label }
+            return nil
+        }
+        #expect(labels == [201, 202, 200, 203, 204])
+        let nonNullTargets = lowered.body.compactMap { instruction -> Int32? in
+            if case let .jumpIfNotNull(value, target) = instruction, value == argument { return target }
+            return nil
+        }
+        #expect(nonNullTargets == [201, 203])
+        let jumps = lowered.body.compactMap { instruction -> Int32? in
+            if case let .jump(target) = instruction { return target }
+            return nil
+        }
+        #expect(jumps == [202, 200, 204])
+        #expect(kirCalls(to: toString, in: lowered.body).count == 2)
+        let originalLabel = try #require(lowered.body.firstIndex(of: .label(200)))
+        #expect(lowered.instructionLocations[originalLabel] == middleRange)
+        for (label, expectedRange) in [(201, firstRange), (202, firstRange), (203, secondRange), (204, secondRange)] {
+            let index = try #require(lowered.body.firstIndex(of: .label(Int32(label))))
+            #expect(lowered.instructionLocations[index] == expectedRange)
+        }
+        #expect(lowered.instructionLocations.last == returnRange)
+    }
+
     @Test(arguments: calls)
     func followsRewritePlanInLowering(_ call: Call) throws {
         let (sema, symbols, types, interner) = makeSemaModule()

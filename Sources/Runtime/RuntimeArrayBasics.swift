@@ -42,18 +42,7 @@ private let runtimeArrayTypeInfoByToken: [Int: RuntimeArrayTypeInfo] = Dictionar
 )
 
 private func runtimeArrayTypeInfo(forTypeIDs typeIDs: Set<Int64>) -> RuntimeArrayTypeInfo? {
-    var best: RuntimeArrayTypeInfo?
-    for typeID in typeIDs {
-        guard let candidate = runtimeArrayTypeInfoByID[typeID] else { continue }
-        if let current = best {
-            if candidate.priority < current.priority {
-                best = candidate
-            }
-        } else {
-            best = candidate
-        }
-    }
-    return best
+    typeIDs.lazy.compactMap { runtimeArrayTypeInfoByID[$0] }.min { $0.priority < $1.priority }
 }
 
 let runtimeCloneableNominalTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.Cloneable")
@@ -226,34 +215,29 @@ public func kk_triple_new(_ first: Int, _ second: Int, _ third: Int) -> Int {
     return raw
 }
 
-@_cdecl("__kk_triple_first")
-public func kk_triple_first(_ tripleRaw: Int) -> Int {
+@inline(__always)
+private func runtimeRequireTripleBox(_ tripleRaw: Int, functionName: String) -> RuntimeTripleBox {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
           let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
     else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_first")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in \(functionName)")
     }
-    return tripleBox.first
+    return tripleBox
+}
+
+@_cdecl("__kk_triple_first")
+public func kk_triple_first(_ tripleRaw: Int) -> Int {
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_first").first
 }
 
 @_cdecl("__kk_triple_second")
 public func kk_triple_second(_ tripleRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
-          let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_second")
-    }
-    return tripleBox.second
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_second").second
 }
 
 @_cdecl("__kk_triple_third")
 public func kk_triple_third(_ tripleRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
-          let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_third")
-    }
-    return tripleBox.third
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_third").third
 }
 
 
@@ -284,17 +268,23 @@ public func kk_array_toMutableList(_ arrayRaw: Int) -> Int {
 }
 
 
+@inline(__always)
+private func runtimeBoxedPrimitiveArrayToList(
+    _ arrayRaw: Int, functionName: String, box: (Int) -> Int
+) -> Int {
+    guard let array = runtimeArrayBox(from: arrayRaw) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
+    }
+    return registerRuntimeObject(RuntimeListBox(elements: array.elements.map(box)))
+}
+
 /// Boxes elements eagerly for the same reason as __kk_longArray_toList below:
 /// generic List<Int> consumers (Comparable-driven sorting, Any-dispatch
 /// toString/equals/`is`) require a boxed element handle, not the raw machine
 /// word the IntArray stores.
 @_cdecl("__kk_intArray_toList")
 public func kk_intArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_intArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_int($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_intArray_toList", box: kk_box_int)
 }
 
 /// Boxes elements eagerly for the same reason as __kk_uLongArray_toList below:
@@ -304,29 +294,17 @@ public func kk_intArray_toList(_ arrayRaw: Int) -> Int {
 /// LongArray elements are never null.
 @_cdecl("__kk_longArray_toList")
 public func kk_longArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_longArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_long_nonnull($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_longArray_toList", box: kk_box_long_nonnull)
 }
 
 @_cdecl("__kk_byteArray_toList")
 public func kk_byteArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_byteArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_byte($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_byteArray_toList", box: kk_box_byte)
 }
 
 @_cdecl("__kk_shortArray_toList")
 public func kk_shortArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_shortArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_short($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_shortArray_toList", box: kk_box_short)
 }
 
 /// Boxes elements eagerly like __kk_intArray_toList above, on top of the
@@ -335,11 +313,9 @@ public func kk_shortArray_toList(_ arrayRaw: Int) -> Int {
 /// payload must carry the logical unsigned value.
 @_cdecl("__kk_uIntArray_toList")
 public func kk_uIntArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_uIntArray_toList")
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_uIntArray_toList") {
+        kk_box_uint(Int(UInt32(truncatingIfNeeded: $0)))
     }
-    let boxed = array.elements.map { kk_box_uint(Int(UInt32(truncatingIfNeeded: $0))) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
 }
 
 /// Unlike the other `*Array.toList()` conversions above, elements must be
@@ -350,11 +326,7 @@ public func kk_uIntArray_toList(_ arrayRaw: Int) -> Int {
 /// because ULongArray elements are never null.
 @_cdecl("__kk_uLongArray_toList")
 public func kk_uLongArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_uLongArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_ulong_nonnull($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_uLongArray_toList", box: kk_box_ulong_nonnull)
 }
 
 /// Boxes elements eagerly for the same reason as __kk_longArray_toList above:
@@ -364,56 +336,36 @@ public func kk_uLongArray_toList(_ arrayRaw: Int) -> Int {
 /// never null.
 @_cdecl("__kk_doubleArray_toList")
 public func kk_doubleArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_doubleArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_double_nonnull($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_doubleArray_toList", box: kk_box_double_nonnull)
 }
 
 @_cdecl("__kk_floatArray_toList")
 public func kk_floatArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_floatArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_float($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_floatArray_toList", box: kk_box_float)
 }
 
 @_cdecl("__kk_booleanArray_toList")
 public func kk_booleanArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_booleanArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_bool($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_booleanArray_toList", box: kk_box_bool)
 }
 
 @_cdecl("__kk_charArray_toList")
 public func kk_charArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_charArray_toList")
-    }
-    let boxed = array.elements.map { kk_box_char($0) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_charArray_toList", box: kk_box_char)
 }
 
 @_cdecl("__kk_uByteArray_toList")
 public func kk_uByteArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_uByteArray_toList")
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_uByteArray_toList") {
+        kk_box_ubyte(Int(UInt8(truncatingIfNeeded: $0)))
     }
-    let boxed = array.elements.map { kk_box_ubyte(Int(UInt8(truncatingIfNeeded: $0))) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
 }
 
 @_cdecl("__kk_uShortArray_toList")
 public func kk_uShortArray_toList(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in __kk_uShortArray_toList")
+    runtimeBoxedPrimitiveArrayToList(arrayRaw, functionName: "__kk_uShortArray_toList") {
+        kk_box_ushort(Int(UInt16(truncatingIfNeeded: $0)))
     }
-    let boxed = array.elements.map { kk_box_ushort(Int(UInt16(truncatingIfNeeded: $0))) }
-    return registerRuntimeObject(RuntimeListBox(elements: boxed))
 }
 
 private func runtimePrimitiveArrayView(

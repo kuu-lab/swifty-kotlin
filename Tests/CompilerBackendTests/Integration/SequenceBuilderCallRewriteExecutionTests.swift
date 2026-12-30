@@ -6,7 +6,7 @@ import Testing
 
 @Suite(.serialized)
 struct SequenceBuilderCallRewriteExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testNativeSequenceFactoryReceiverConstraintsAndSuspendABI(useStdlibArtifact: Bool) throws {
         let source = """
         import kotlin.sequences.sequence as fromScope

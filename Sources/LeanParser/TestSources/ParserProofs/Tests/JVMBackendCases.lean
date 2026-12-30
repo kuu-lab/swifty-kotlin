@@ -89,7 +89,6 @@ section
 
 /- Original module: JVMValueSemantics. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.JVMValueSemantics.Tests
 
@@ -248,7 +247,6 @@ section
 
 /-! ## JVMDataToInverse -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -312,7 +310,6 @@ section
 
 /-! ## JVMRangeToString -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

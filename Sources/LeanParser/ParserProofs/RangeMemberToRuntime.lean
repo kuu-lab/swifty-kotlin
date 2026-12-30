@@ -160,7 +160,6 @@ def linkName (kind : Receiver) (member : String) (arity : Int) : Option String :
       if kind.isULong then none else runtimeName kind (member ++ "_predicate")
     else runtimeName kind member .long
   | "start" => runtimeName kind "first" .long
-  | "end" => runtimeName kind "last" .long
   | "firstOrNull" | "lastOrNull" =>
     if arity = 0 then runtimeName kind member .long
     else if kind.isULong then none else runtimeName kind (member ++ "_predicate")
@@ -197,7 +196,7 @@ private def hasRuntimeRoute (receiver : Receiver) (member : String) (arity : Nat
 
 private def allowsResultFallback (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
   match member with
-  | "start" | "end" | "endInclusive" | "endExclusive" => arity == 0
+  | "start" | "endInclusive" | "endExclusive" => arity == 0
   | "count" | "reversed" | "sum" | "sorted" | "toList" =>
     arity == 0 && hasRuntimeRoute receiver member arity
   | "firstOrNull" | "lastOrNull" =>

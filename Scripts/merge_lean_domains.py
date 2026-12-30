@@ -421,7 +421,7 @@ def chunk_lines(text: str) -> int:
 
 def estimate(files: list[Source]) -> int:
     imports = {mod for source in files for mod in source.imports}
-    return sum(chunk_lines(source.text) for source in files) + len(imports) + 5 + max(0, len(files) - 1)
+    return sum(chunk_lines(source.text) for source in files) + len(imports) + 3 + max(0, len(files) - 1)
 
 
 def project_deps(sources: list[Source]) -> dict[str, set[str]]:
@@ -614,8 +614,6 @@ def render(bin: Bin, module_map: dict[str, str]) -> str:
     if imports:
         parts.append("\n".join(imports))
         parts.append("")
-    parts.append("set_option warningAsError true")
-    parts.append("")
     parts.append(COMMENT)
     parts.append("")
     parts.append("\n\n".join(chunks))

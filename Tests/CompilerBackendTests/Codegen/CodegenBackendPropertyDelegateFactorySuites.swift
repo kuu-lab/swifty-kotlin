@@ -22,8 +22,7 @@ struct CodegenBackendPropertyDelegateEdgeCasesTests {
             expected:
                 """
                 42
-                """ + "\n",
-            allowDefaultStdlibLibrary: false
+                """ + "\n"
         )
     }
 }

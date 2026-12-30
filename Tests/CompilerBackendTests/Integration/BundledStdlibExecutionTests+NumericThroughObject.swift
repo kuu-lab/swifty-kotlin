@@ -18,7 +18,6 @@ extension BundledStdlibExecutionTests {
             source,
             expectedOutput: "OK\nOK\nOK\n",
             moduleName: "KUU2268NumericArrayIncrement",
-            allowDefaultStdlibLibrary: false,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }
