@@ -218,6 +218,153 @@ struct ImportedMethodDispatchTests {
     }
 
     @Test
+    func boundImportedVarargReferencesKeepOrdinaryVirtualDispatch() throws {
+        try verifyBoundVarargReferences(level: .O0, execute: false)
+    }
+
+    @Test(arguments: [0, 2])
+    func boundImportedVarargReferencesExecuteOverrides(level: Int) throws {
+        try verifyBoundVarargReferences(level: try #require(OptimizationLevel(rawValue: level)), execute: true)
+    }
+
+    private func verifyBoundVarargReferences(level: OptimizationLevel, execute: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let producer = """
+        package importedwords
+        open class BaseWords {
+            open fun take(vararg values: String): String = "base:" + values.size
+            open fun fail(vararg values: String): String = "base"
+        }
+        class DerivedWords : BaseWords() {
+            override fun take(vararg values: String): String = "derived:" + values.size
+            override fun fail(vararg values: String): String { val value: String? = null; return value!! }
+        }
+        interface WordSink { fun insert(vararg values: String): String }
+        class DerivedSink : WordSink {
+            override fun insert(vararg values: String): String = "interface:" + values.size
+        }
+        class FinalWords { fun take(vararg values: String): String = "final:" + values.size }
+        fun BaseWords.extensionTake(vararg values: String): String = "extension:" + values.size
+        fun top(vararg values: String): String = "top:" + values.size
+        """
+        let consumer = """
+        import importedwords.*
+        var receiverCount = 0
+        var argumentCount = 0
+        fun receiver(): BaseWords { receiverCount += 1; return DerivedWords() }
+        fun argument(): String { argumentCount += 1; return "a" }
+        fun classScalar(): String { val f: (String) -> String = receiver()::take; return f(argument()) }
+        fun classPacked(a: Array<out String>): String { val f: (Array<out String>) -> String = receiver()::take; return f(a) }
+        fun interfaceScalar(r: WordSink): String { val f: (String) -> String = r::insert; return f("a") }
+        fun interfacePacked(r: WordSink, a: Array<out String>): String { val f: (Array<out String>) -> String = r::insert; return f(a) }
+        fun throwing(r: BaseWords): String {
+            val f: (String) -> String = r::fail
+            try { f("a"); return "missed" } catch (failure: Throwable) { return "caught" }
+        }
+        fun finalScalar(r: FinalWords): String { val f: (String) -> String = r::take; return f("a") }
+        fun finalUnbound(r: FinalWords, a: Array<out String>): String { val f: (FinalWords, Array<out String>) -> String = FinalWords::take; return f(r, a) }
+        fun extensionScalar(r: BaseWords): String { val f: (String) -> String = r::extensionTake; return f("a") }
+        fun topScalar(): String { val f: (String) -> String = ::top; return f("a") }
+        fun verify(actual: String, expected: String) {
+            val match = if (actual == expected) actual else null
+            match!!
+        }
+        fun main() {
+            verify(classScalar(), "derived:1")
+            verify(classPacked(Array<String>(2) { "a" }), "derived:2")
+            verify(receiverCount.toString(), "2")
+            verify(argumentCount.toString(), "1")
+            verify(interfaceScalar(DerivedSink()), "interface:1")
+            verify(interfacePacked(DerivedSink(), Array<String>(2) { "a" }), "interface:2")
+            verify(throwing(DerivedWords()), "caught")
+            verify(finalScalar(FinalWords()), "final:1")
+            verify(finalUnbound(FinalWords(), Array<String>(2) { "a" }), "final:2")
+            verify(extensionScalar(DerivedWords()), "extension:1")
+            verify(topScalar(), "top:1")
+        }
+        """
+        let monolithic = producer + "\n" + consumer.replacingOccurrences(of: "import importedwords.*\n", with: "")
+        func options(_ source: String, module: String, emit: EmitMode, imports: [String] = []) throws -> CompilerOptions {
+            let input = directory.appendingPathComponent(module + ".kt")
+            try source.write(to: input, atomically: true, encoding: .utf8)
+            return CompilerOptions(
+                moduleName: module, inputs: [input.path], outputPath: directory.appendingPathComponent(module).path,
+                emit: emit, searchPaths: imports, target: .hostDefault(), optLevel: level,
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+        }
+        let producerOptions = try options(producer, module: "VarargWords", emit: .library)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: producerOptions), context: "VarargWords")
+        let library = producerOptions.outputPath + ".kklib"
+        if execute {
+            for (name, source, imports) in [("Monolithic", monolithic, [String]()), ("Consumer", consumer, [library])] {
+                let executable = try options(source, module: name, emit: .executable, imports: imports)
+                try assertCompilationSucceeded(makeTestDriver().runForTesting(options: executable), context: name)
+                let result = try CommandRunner.run(executable: executable.outputPath, arguments: [])
+                #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
+            }
+            return
+        }
+
+        let expected = [
+            "importedwords.BaseWords.take": 2,
+            "importedwords.BaseWords.fail": 1,
+            "importedwords.WordSink.insert": 2,
+        ]
+        for (name, source, imports) in [("SourceKIR", monolithic, [String]()), ("ImportedKIR", consumer, [library])] {
+            let context = CompilationContext(
+                options: try options(source, module: name, emit: .kirDump, imports: imports),
+                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try CompilerTestSupport.runToLowering(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let kir = try #require(context.kir)
+            let sema = try #require(context.sema)
+            var virtualCalls: [String: Int] = [:]
+            for declaration in kir.arena.declarations {
+                guard case let .function(function) = declaration else { continue }
+                let functionName = context.interner.resolve(function.name)
+                let ownerName = sema.symbols.symbol(function.symbol)?.fqName.first.map(context.interner.resolve)
+                guard functionName.hasPrefix("kk_lambda_")
+                    || ownerName?.hasPrefix("kk_function_virtual_thunk_") == true
+                else { continue }
+                for instruction in function.body {
+                    switch instruction {
+                    case let .virtualCall(symbol?, _, receiver, arguments, _, canThrow, _, dispatch):
+                        let callee = try #require(sema.symbols.symbol(symbol))
+                        let fqName = callee.fqName.map(context.interner.resolve).joined(separator: ".")
+                        guard expected[fqName] != nil else { continue }
+                        let receiverType = try #require(kir.arena.exprType(receiver))
+                        let receiverOwner = try #require(sema.symbols.parentSymbol(for: symbol))
+                        guard case let .classType(nominal) = sema.types.kind(of: sema.types.makeNonNullable(receiverType))
+                        else { Issue.record("Expected a nominal callable-reference receiver"); continue }
+                        #expect(nominal.classSymbol == receiverOwner)
+                        #expect(arguments.count == 1)
+                        #expect(canThrow)
+                        if fqName.contains(".WordSink.") {
+                            guard case .itableDynamic = dispatch else { Issue.record("Expected the selected interface slot"); continue }
+                        } else {
+                            guard case .vtable = dispatch else { Issue.record("Expected the selected class slot"); continue }
+                        }
+                        if !imports.isEmpty {
+                            #expect(sema.symbols.importedProjectProvider(for: symbol) != nil)
+                        }
+                        virtualCalls[fqName, default: 0] += 1
+                    case let .call(symbol?, _, _, _, _, _, _, _):
+                        let fqName = sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve).joined(separator: ".")
+                        #expect(fqName.map { expected[$0] == nil } ?? true,
+                                "A typed adapter must not call the selected base implementation directly")
+                    default:
+                        continue
+                    }
+                }
+            }
+            #expect(virtualCalls == expected, "\(name): \(virtualCalls)")
+        }
+    }
+
+    @Test
     func dependencySlotReferencesRequireCurrentProjectMemberProvenance() {
         let symbols = SymbolTable(), interner = StringInterner(), types = TypeSystem()
         func method(_ package: String, imported: Bool, compact: Bool, stdlib: Bool = false) -> SymbolID {

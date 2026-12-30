@@ -898,9 +898,17 @@ extension CallLowerer {
             let isAbstractLinkedCallee = CallLowerer.isSourceBackedLinkName(chosenLinkName)
                 && !isUnlinkedSourceCallee
                 && sema.symbols.symbol(chosen)?.flags.contains(.abstractType) == true
+            // An adapted bound vararg reference owns an explicit captured
+            // receiver. Current project metadata preserves that receiver's
+            // ordinary vtable/itable slots even for a concrete imported body.
+            let isImportedBoundVarargAdapter = explicitReceiverOverride != nil
+                && callBinding?.isCallableReferenceAdapter == true
+                && sema.bindings.callableRefKind(for: exprID) == .functionRef
+                && !sema.bindings.isUnboundCallableRef(exprID)
+                && isImportedProjectVarargReferenceTarget(chosen, sema: sema, interner: interner)
             if let implicitReceiver,
                implicitReceiverRuntimeCallee == nil,
-               isUnlinkedSourceCallee || isAbstractLinkedCallee,
+               isUnlinkedSourceCallee || isAbstractLinkedCallee || isImportedBoundVarargAdapter,
                sequenceBuilderRuntimeCalleeName(
                    chosenCallee: chosen,
                    calleeName: sourceCalleeName,

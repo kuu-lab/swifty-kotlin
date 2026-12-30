@@ -4,6 +4,31 @@ private enum VirtualFunctionReferenceThunkCallee {
     case virtualDispatch(KIRDispatchKind)
 }
 
+/// A currently published project member has real Kotlin object dispatch
+/// metadata even though its imported symbol carries the synthetic flag.
+/// Limit the callable-reference exception to ordinary vararg targets; the
+/// caller still requires a bound receiver and ordinary virtual eligibility.
+func isImportedProjectVarargReferenceTarget(
+    _ symbol: SymbolID, sema: SemaModule, interner: StringInterner
+) -> Bool {
+    guard let target = sema.symbols.symbol(symbol), target.kind == .function,
+          let provider = sema.symbols.importedProjectProvider(for: symbol),
+          let owner = sema.symbols.parentSymbol(for: symbol),
+          sema.symbols.importedProjectProvider(for: owner) == provider,
+          let ownerInfo = sema.symbols.symbol(owner),
+          ownerInfo.kind == .class || ownerInfo.kind == .interface,
+          !sema.symbols.isSyntheticStubSymbol(symbol),
+          let link = sema.symbols.externalLinkName(for: symbol), !link.isEmpty,
+          CallLowerer.isSourceBackedLinkName(link),
+          let signature = sema.symbols.functionSignature(for: symbol),
+          signature.receiverType != nil, signature.valueParameterIsVararg.contains(true),
+          !signature.isSuspend, signature.contextReceiverTypes.isEmpty,
+          signature.contextParameterTypes.isEmpty, signature.reifiedTypeParameterIndices.isEmpty,
+          !TypeCheckHelpers().declaresExtensionReceiver(symbol, sema: sema, interner: interner)
+    else { return false }
+    return true
+}
+
 extension LambdaLowerer {
     func virtualFunctionReferenceThunk(
         targetSymbol: SymbolID,
