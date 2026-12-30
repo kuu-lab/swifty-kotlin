@@ -75,7 +75,7 @@ public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
     public let lambdaExpectation: StdlibSurfaceLambdaExpectation
 
     public static let collectionHOFMembers: [StdlibSurfaceSpec] =
-        listHOFMembers + setHOFMembers + mapHOFMembers + sequenceHOFMembers
+        listHOFMembers + sequenceHOFMembers
 
     public static func collectionHOFSpecs(
         ownerKind: StdlibSurfaceOwnerKind,
@@ -93,14 +93,5 @@ public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
     ) -> StdlibSurfaceSpec? {
         collectionHOFSpecs(ownerKind: ownerKind, memberName: memberName)
             .first { $0.arity.accepts(arity) }
-    }
-
-    public static func collectionHOFRuntimeLinkName(
-        ownerKind: StdlibSurfaceOwnerKind,
-        memberName: String,
-        arity: Int,
-        fallback: String
-    ) -> String {
-        collectionHOFMember(ownerKind: ownerKind, memberName: memberName, arity: arity)?.runtimeLinkName ?? fallback
     }
 }

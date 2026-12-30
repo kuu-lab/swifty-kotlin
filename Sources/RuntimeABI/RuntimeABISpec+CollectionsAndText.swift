@@ -407,18 +407,9 @@ public extension RuntimeABISpec {
     static let sequenceReduceIndexedSpec: RuntimeABIFunctionSpec = sequenceABI.th("kk_sequence_reduceIndexed", "seqRaw fnPtr closureRaw outThrown")
     static let sequenceReduceIndexedOrNullSpec: RuntimeABIFunctionSpec = sequenceABI.th("kk_sequence_reduceIndexedOrNull", "seqRaw fnPtr closureRaw outThrown")
 
-    private static func stdlibSequenceHOFName(_ memberName: String, arity: Int, fallback: String) -> String {
-        StdlibSurfaceSpec.collectionHOFRuntimeLinkName(
-            ownerKind: .sequence,
-            memberName: memberName,
-            arity: arity,
-            fallback: fallback
-        )
-    }
-
     static let sequenceFunctions: [RuntimeABIFunctionSpec] = [
-        sequenceABI.nt(stdlibSequenceHOFName("map", arity: 1, fallback: "kk_sequence_map"), "seqRaw fnPtr closureRaw"),
-        sequenceABI.nt(stdlibSequenceHOFName("filter", arity: 1, fallback: "kk_sequence_filter"), "seqRaw fnPtr closureRaw"),
+        sequenceABI.nt("kk_sequence_map", "seqRaw fnPtr closureRaw"),
+        sequenceABI.nt("kk_sequence_filter", "seqRaw fnPtr closureRaw"),
         sequenceABI.th("kk_sequence_take", "seqRaw count outThrown"),
         sequenceABI.th("kk_sequence_drop", "seqRaw count outThrown"),
         sequenceABI.nt("kk_sequence_takeWhile", "seqRaw fnPtr closureRaw"),
@@ -438,26 +429,26 @@ public extension RuntimeABISpec {
         sequenceABI.nt("kk_sequence_of_single", "element"),
         sequenceABI.nt("__kk_sequence_generate", "seed fnPtr closureRaw"),
         sequenceABI.nt("__kk_sequence_generate_noarg", "fnPtr closureRaw"),
-        sequenceABI.nt(stdlibSequenceHOFName("flatMap", arity: 1, fallback: "kk_sequence_flatMap"), "seqRaw fnPtr closureRaw"),
-        sequenceABI.nt(stdlibSequenceHOFName("flatMapIndexed", arity: 1, fallback: "kk_sequence_flatMapIndexed"), "seqRaw fnPtr closureRaw"),
+        sequenceABI.nt("kk_sequence_flatMap", "seqRaw fnPtr closureRaw"),
+        sequenceABI.nt("kk_sequence_flatMapIndexed", "seqRaw fnPtr closureRaw"),
         sequenceABI.nt("kk_sequence_sorted", "seqRaw"),
         sequenceABI.th("kk_sequence_sortedBy", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_sortedByDescending", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.nt("kk_sequence_sortedDescending", "seqRaw"),
         sequenceABI.nt("kk_sequence_shuffled", "seqRaw"),
         sequenceABI.nt("kk_sequence_shuffled_random", "seqRaw randomRaw"),
-        sequenceABI.th(stdlibSequenceHOFName("mapNotNull", arity: 1, fallback: "kk_sequence_mapNotNull"), "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.th(stdlibSequenceHOFName("mapIndexedNotNull", arity: 1, fallback: "kk_sequence_mapIndexedNotNull"), "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.th(stdlibSequenceHOFName("firstNotNullOf", arity: 1, fallback: "kk_sequence_firstNotNullOf"), "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.th(stdlibSequenceHOFName("firstNotNullOfOrNull", arity: 1, fallback: "kk_sequence_firstNotNullOfOrNull"), "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_mapNotNull", "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_mapIndexedNotNull", "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_firstNotNullOf", "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_firstNotNullOfOrNull", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.nt("kk_sequence_filterNotNull", "seqRaw"),
         sequenceABI.nt("kk_sequence_requireNoNulls", "seqRaw"),
-        sequenceABI.th(stdlibSequenceHOFName("mapIndexed", arity: 1, fallback: "kk_sequence_mapIndexed"), "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.th(stdlibSequenceHOFName("filterIndexed", arity: 1, fallback: "kk_sequence_filterIndexed"), "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.th(stdlibSequenceHOFName("onEachIndexed", arity: 1, fallback: "kk_sequence_onEachIndexed"), "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_mapIndexed", "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_filterIndexed", "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_onEachIndexed", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.nt("kk_sequence_withIndex", "seqRaw"),
         sequenceABI.nt("__kk_empty_sequence"),
-        sequenceABI.th(stdlibSequenceHOFName("onEach", arity: 1, fallback: "kk_sequence_onEach"), "seqRaw fnPtr closureRaw outThrown"),
+        sequenceABI.th("kk_sequence_onEach", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_ifEmpty", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_first", "seqRaw outThrown"),
         sequenceABI.th("kk_sequence_firstOrNull", "seqRaw outThrown"),

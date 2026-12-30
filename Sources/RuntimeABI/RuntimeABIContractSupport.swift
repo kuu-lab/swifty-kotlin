@@ -415,10 +415,6 @@ extension StdlibSurfaceSpec {
 }
 
 extension StdlibSurfaceSpec {
-    static let mapHOFMembers: [StdlibSurfaceSpec] = []
-}
-
-extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
         sequence("plus", 1, "kk_sequence_plus", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("plusElement", 1, "kk_sequence_plus_element", returnStrategy: .sequence, lambdaExpectation: .none),
@@ -445,8 +441,4 @@ extension StdlibSurfaceSpec {
         sequence("requireNoNulls", 0, "kk_sequence_requireNoNulls", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("minus", 1, "kk_sequence_minus", returnStrategy: .sequence, lambdaExpectation: .none),
     ]
-}
-
-extension StdlibSurfaceSpec {
-    static let setHOFMembers: [StdlibSurfaceSpec] = []
 }
