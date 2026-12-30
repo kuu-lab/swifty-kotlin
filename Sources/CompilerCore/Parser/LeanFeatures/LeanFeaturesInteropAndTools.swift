@@ -1269,16 +1269,11 @@ extension LeanParser {
         var lastProjection: (index: Int, arguments: [TypeArg])?
     }
 
-    private typealias JavaCheckedListArity = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias JavaCheckedListSearch = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, JavaCheckedListArity
-    ) -> UInt64
-
-    private static let javaCheckedListEntry = featureSymbol(
-        "kswiftk_lean_parser_java_checked_list", as: JavaCheckedListSearch.self
+    private static let javaCheckedListEntry = JavaCheckedListBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let javaCheckedListArity: JavaCheckedListArity = { pointer, index in
+    private static let javaCheckedListArity: JavaCheckedListBorrowedMultiQueryScan.Query1 = { pointer, index in
         let projection = pointer.assumingMemoryBound(to: JavaCheckedListProjection.self)
         guard let arguments = projection.pointee.liftArguments(index) else { return 0 }
         projection.pointee.lastProjection = (index, arguments)
@@ -1293,7 +1288,7 @@ extension LeanParser {
             var projection = JavaCheckedListProjection(liftArguments: liftArguments)
             let result = withUnsafeMutablePointer(to: &projection) { pointer in
                 input.withUnsafeBufferPointer { input in
-                    entry(input.baseAddress!, input.count, pointer, javaCheckedListArity)
+                    entry.call(input.baseAddress!, input.count, pointer, javaCheckedListArity)
                 }
             }
             if result == 0 { return nil }

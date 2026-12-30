@@ -31,6 +31,7 @@ private def decode (context : USize) (inputCount : Nat) : Option CoroutineReacha
   guard (offset == inputCount)
   return graph
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.JavaCheckedListFFI.compute ParserProofs.Runtime.JavaCheckedListFFI.readWord ParserProofs.Runtime.JavaCheckedListFFI.liftedArity
 @[export kswiftk_lean_java_checked_list_compute]
 def compute (context : USize) (inputCount : UInt64) : UInt64 := Id.run do
   let some graph := decode context inputCount.toNat | return 18446744073709551615

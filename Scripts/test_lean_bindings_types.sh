@@ -1029,6 +1029,36 @@ except ValueError as error:
 else:
     raise AssertionError("accepted pure instead of IO finish callback")
 
+checked_list_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.JavaCheckedListFFI.compute",
+                  "parameters": ["USize", "UInt64"], "result": "UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.JavaCheckedListFFI.readWord",
+                       "parameters": ["USize", "UInt64"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.JavaCheckedListFFI.liftedArity",
+                       "parameters": ["USize", "USize"], "result": "UInt64"}]},
+}
+Generate.generate([checked_list_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_java_checked_list(const uint64_t *words, size_t arg0, void *state, uint64_t (*query1)(void *, size_t))" in dispatch
+assert "if (index >= words->count) { words->valid = false; return 0; }" in dispatch
+assert "return callbacks.words.valid ? result : UINT64_MAX;" in dispatch
+assert "lean_io_result" not in dispatch and "lean_dec" not in dispatch
+assert "struct JavaCheckedListBorrowedMultiQueryScan: Sendable" in swift
+assert "UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, Query1" in swift
+assert "typealias Query0" not in swift
+bad = json.loads(json.dumps(checked_list_op))
+bad["signature"]["callbacks"][0]["parameters"][1] = "USize"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted changed borrowed word index type")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1703,6 +1733,22 @@ def expandFromSwift (context : USize) (root : UInt64) (tableSize firstNullable :
   finishNode context child (header == 1)
 end ParserProofs.Runtime.JVMMetadataIndexedTypesFFI
 
+namespace ParserProofs.Runtime.JavaCheckedListFFI
+@[extern "kswiftk_lean_java_checked_list_read"]
+opaque readWord (context : USize) (index : UInt64) : UInt64
+@[extern "kswiftk_lean_java_checked_list_arity"]
+opaque liftedArity (context index : USize) : UInt64
+@[export kswiftk_lean_java_checked_list_compute]
+def compute (context : USize) (count : UInt64) : UInt64 :=
+  if count == 0 then 0
+  else let index := readWord context 0
+       if index == 0xFFFFFFFFFFFFFFFF then
+         -- Deliberately malformed read; generated transport must reject.
+         readWord context count
+       else liftedArity context index.toUSize
+end ParserProofs.Runtime.JavaCheckedListFFI
+
+
 
 
 
@@ -1847,6 +1893,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument
 #describe borrowedMultiQueryScan ParserProofs.Runtime.AnnotationConstantFFI.compute ParserProofs.Runtime.AnnotationConstantFFI.readNode ParserProofs.Runtime.AnnotationConstantFFI.readArgument
 #describe borrowedMultiQueryScan ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode
+#describe borrowedMultiQueryScan ParserProofs.Runtime.JavaCheckedListFFI.compute ParserProofs.Runtime.JavaCheckedListFFI.readWord ParserProofs.Runtime.JavaCheckedListFFI.liftedArity
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1949,6 +1996,7 @@ extern lean_object *kswiftk_lean_type_variable_search(size_t, uint32_t);
 extern lean_object *kswiftk_lean_nested_call_expected_compute(size_t, uint8_t, uint32_t, uint32_t);
 extern lean_object *kswiftk_lean_annotation_constant_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_jvm_metadata_type_expand(size_t, uint64_t, size_t, size_t);
+extern uint64_t kswiftk_lean_java_checked_list_compute(size_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2993,6 +3041,29 @@ withUnsafeMutablePointer(to:&metadataState) { state in
     state.pointee = MetadataState(header:UInt64.max)
     precondition(metadataScan.call(UInt64.max,-1,-1,state,metadataLoad,metadataChild,metadataFinish) == 0)
     precondition(state.pointee.trace == [[0,UInt64.max]])
+}
+let checkedScan = JavaCheckedListBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+var checkedTrace = [UInt64]()
+let checkedQuery: JavaCheckedListBorrowedMultiQueryScan.Query1 = { pointer,index in
+    pointer.assumingMemoryBound(to:[UInt64].self).pointee.append(UInt64(bitPattern:Int64(index)))
+    return UInt64.max-1
+}
+withUnsafeMutablePointer(to:&checkedTrace) { state in
+    [UInt64.max-1].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(checkedScan.call(words.baseAddress!,words.count,state,checkedQuery) == UInt64.max)
+        precondition(state.pointee.isEmpty)
+        failPreparation(0)
+        precondition(checkedScan.call(words.baseAddress!,0,state,checkedQuery) == 0)
+        precondition(state.pointee.isEmpty)
+        precondition(checkedScan.call(words.baseAddress!,words.count,state,checkedQuery) == UInt64.max-1)
+        precondition(state.pointee == [UInt64.max-1])
+    }
+    [UInt64.max].withUnsafeBufferPointer { words in
+        state.pointee.removeAll()
+        precondition(checkedScan.call(words.baseAddress!,words.count,state,checkedQuery) == UInt64.max)
+        precondition(state.pointee.isEmpty)
+    }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF
