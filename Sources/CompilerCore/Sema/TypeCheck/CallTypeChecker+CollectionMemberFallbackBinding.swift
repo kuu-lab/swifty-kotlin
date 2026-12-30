@@ -121,6 +121,29 @@ extension CallTypeChecker {
                 let visible = visibleCallbacks { matchesCallbackShape($0, probe: request) }
                 if visible.contains(where: { candidate in
                     if isNamedJVMCallback { return true }
+                    // The Boolean requirement below describes the retained
+                    // collection predicate, not ordinary lexical extensions.
+                    // A real applicable user/project callback must retain its
+                    // own signature and result through the ordinary resolver.
+                    if request != nil,
+                       let symbol = ctx.cachedSymbol(candidate),
+                       sema.symbols.isSourceBackedSymbol(candidate),
+                       !sema.symbols.isSyntheticStubSymbol(candidate),
+                       !ctx.isCandidateBlockedByDslMarker(candidate),
+                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                    {
+                        if let site = symbol.declSite,
+                           driver.sourceManager?.origin(of: site.start.file) == .user
+                        {
+                            return true
+                        }
+                        if symbol.flags.contains(.importedLibrary),
+                           !sema.symbols.isImportedStdlibSymbol(candidate),
+                           sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
+                        {
+                            return true
+                        }
+                    }
                     guard let signature = sema.symbols.functionSignature(for: candidate),
                           signature.returnType == sema.types.booleanType,
                           let parameter = signature.parameterTypes.first,
