@@ -60,6 +60,7 @@ sema	^CompilerBackendTests\.NativeSymbolRefResolutionTests/
 sema	^CompilerBackendTests\.NativeVTableRootABIMigrationTests/
 sema	^CompilerBackendTests\.ParallelCodegenEmissionTests/objectPartitionPlan
 sema	^CompilerBackendTests\.RuntimeReflectionMetadataEmitterTests/
+sema	^CompilerBackendTests\.RuntimeVirtualStringABIBackendTests/
 sema	^CompilerBackendTests\.SignatureClassRefsPlannerTests/
 sema	^CompilerBackendTests\.SignatureVariancePlannerTests/
 sema	^CompilerBackendTests\.StdlibArtifactRegressionTests/testNonStableParameterNamesAcrossBundledSourceAndFreshKklib\(	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
