@@ -92,6 +92,7 @@ extension StdlibArtifactRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "CollectionForLoopIteratorArtifact",
@@ -173,6 +174,7 @@ extension StdlibArtifactRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "ImportedCollectionSizeGetter",

@@ -362,6 +362,38 @@ struct RuntimeUnsignedArrayAsListTests {
         (runtimeListBox(from: raw)?.elements ?? []).map(unbox)
     }
 
+    @Test func unsignedAsListPreservesElementKindAndRegistration() throws {
+        let rows: [(makeView: (Int) -> Int, maxText: String, minRaw: Int)] = [
+            (kk_uByteArray_asList, "255", -128),
+            (kk_uShortArray_asList, "65535", -32768),
+            (kk_uIntArray_asList, "4294967295", Int(Int32.min)),
+            (kk_uLongArray_asList, "18446744073709551615", Int.min),
+        ]
+        for row in rows {
+            let arrayRaw = makeRuntimeArray([-1, row.minRaw])
+            let array = try #require(runtimeArrayBox(from: arrayRaw))
+            let raw = row.makeView(arrayRaw)
+            let view = try #require(runtimeListBox(from: raw))
+            #expect(view.isEffectivelyFixedSize)
+            // Typed views do not receive the object-array view's explicit
+            // mutable/random-access registration.
+            #expect(runtimeObjectTypeID(rawValue: raw) == listRuntimeTypeID)
+            #expect(runtimeElementToString(view[0]) == row.maxText)
+            let iterator = kk_list_iterator(raw)
+            #expect(runtimeElementToString(kk_list_iterator_next(iterator, nil)) == row.maxText)
+            view[1] = view[0]
+            #expect(array.elements == [-1, -1])
+            array.elements[0] = 0
+            #expect(runtimeElementToString(raw) == "[0, \(row.maxText)]")
+            #expect(runtimeElementToString(row.makeView(makeRuntimeArray([]))) == "[]")
+        }
+
+        let objectView = kk_array_asList(makeRuntimeArray([]))
+        #expect(runtimeObjectTypeID(rawValue: objectView) == runtimeListViewTypeID(mutable: true, randomAccess: true))
+        let signedView = kk_intArray_asList(makeRuntimeArray([]))
+        #expect(runtimeObjectTypeID(rawValue: signedView) == listRuntimeTypeID)
+    }
+
     @Test func unsignedPrimitiveArraySignedViewsShareBackingStorage() {
         let ubyteRaw = makeRuntimeArray([1, 2])
         let byteRaw = kk_uByteArray_asByteArray(ubyteRaw)

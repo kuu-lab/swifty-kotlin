@@ -9,6 +9,7 @@ private func runWithStdin(_ source: String, moduleName: String, shellInvocation:
     var normalizedStdout = ""
     try withTemporaryFile(contents: source) { path in
         let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        defer { removeTestExecutable(atPath: outputBase) }
         let ctx = try runCodegenPipeline(
             inputPath: path,
             moduleName: moduleName,
@@ -47,7 +48,8 @@ struct CodegenBackendIOHelpersTests {
                 append(" ")
                 append(2.25)
                 append(" ")
-                append(null)
+                val nothing: String? = null
+                append(nothing)
             }
             println(text)
         }

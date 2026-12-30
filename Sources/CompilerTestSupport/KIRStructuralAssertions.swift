@@ -2,88 +2,78 @@
 @testable import CompilerCore
 import Testing
 
-enum KIRRuntimeFunction {
-    case arrayNewChecked, arrayGet, arrayGetInbounds, arraySet
-    case objectNew, objectTypeID, registerITableInterface, registerITableMethod, abortUnreachable
-    case lateinitGetOrThrow, lateinitIsInitialized
-    case functionInvoke(arity: Int), functionCreate(arity: Int), functionTagArity
-    case functionSetDescription, functionCopyDescription, callableName, tagKFunction, tagKProperty
-    case kcallableRegister, callableRefSetIdentity, callableAdapterSetIdentity
-    case kClassCreate, kClassCreateArray, kClassOf, kClassFindAssociatedObject, kClassMetadata, kClassRegisterSealedSubclass, kClassCast, kClassSafeCast
-    case arrayComponentType, arrayComponentElement
-    case observableCreate, opIs, opCast, opSafeCast
-    case rangeFirst, rangeLast, floatingRangeEndpoint
-    case doubleRangeStart, doubleRangeEndInclusive, floatRangeStart, floatRangeEndInclusive
-    case unboxInt, unboxDouble, unboxFloat, doubleToFloat, floatToDoubleBits
-    case intToByte, intToShort, intToUByte, intToUShort, intToChar
-    case regexCreateWithOption, regexCreateWithOptions
-    case mapGet, mapIsEmpty, mapKeys
-    case printRaw
+struct KIRRuntimeFunction: Sendable {
+    private let linkName: String
+
+    static let arrayNewChecked = Self(linkName: "kk_array_new_checked")
+    static let arrayGet = Self(linkName: "kk_array_get")
+    static let arrayGetInbounds = Self(linkName: "kk_array_get_inbounds")
+    static let arraySet = Self(linkName: "kk_array_set")
+    static let objectNew = Self(linkName: "kk_object_new")
+    static let objectTypeID = Self(linkName: "kk_object_type_id")
+    static let registerITableInterface = Self(linkName: "kk_object_register_itable_iface")
+    static let registerITableMethod = Self(linkName: "kk_object_register_itable_method")
+    static let abortUnreachable = Self(linkName: "kk_abort_unreachable")
+    static let lateinitGetOrThrow = Self(linkName: "kk_lateinit_get_or_throw")
+    static let lateinitIsInitialized = Self(linkName: "kk_lateinit_is_initialized")
+
+    static func functionInvoke(arity: Int) -> Self {
+        Self(linkName: arity == 1 ? "kk_function_invoke" : "kk_function_invoke_\(arity)")
+    }
+
+    static func functionCreate(arity: Int) -> Self {
+        Self(linkName: "kk_function_create_\(arity)")
+    }
+
+    static let functionTagArity = Self(linkName: "kk_function_value_tag_arity")
+    static let functionSetDescription = Self(linkName: "__kk_function_set_description")
+    static let functionCopyDescription = Self(linkName: "__kk_function_copy_description")
+    static let callableName = Self(linkName: "__kk_kcallable_get_name")
+    static let tagKFunction = Self(linkName: "kk_callable_ref_tag_kfunction")
+    static let tagKProperty = Self(linkName: "kk_callable_ref_tag_kproperty")
+    static let kcallableRegister = Self(linkName: "__kk_kcallable_register")
+    static let callableRefSetIdentity = Self(linkName: "__kk_callable_ref_set_identity")
+    static let callableAdapterSetIdentity = Self(linkName: "__kk_callable_adapter_set_identity")
+    static let kClassCreate = Self(linkName: "__kk_kclass_create")
+    static let kClassCreateArray = Self(linkName: "__kk_kclass_create_array")
+    static let arrayComponentType = Self(linkName: "__kk_array_component_type")
+    static let arrayComponentElement = Self(linkName: "__kk_array_component_element")
+    static let kClassOf = Self(linkName: "__kk_kclass_of")
+    static let kClassFindAssociatedObject = Self(linkName: "__kk_kclass_find_associated_object")
+    static let kClassMetadata = Self(linkName: "__kk_kclass_register_metadata")
+    static let kClassRegisterSealedSubclass = Self(linkName: "__kk_kclass_register_sealed_subclass")
+    static let kClassCast = Self(linkName: "__kk_kclass_cast")
+    static let kClassSafeCast = Self(linkName: "__kk_kclass_safeCast")
+    static let observableCreate = Self(linkName: "kk_observable_create")
+    static let opIs = Self(linkName: "kk_op_is")
+    static let opCast = Self(linkName: "kk_op_cast")
+    static let opSafeCast = Self(linkName: "kk_op_safe_cast")
+    static let rangeFirst = Self(linkName: "__kk_range_first")
+    static let rangeLast = Self(linkName: "__kk_range_last")
+    static let floatingRangeEndpoint = Self(linkName: "__kk_floating_range_endpoint_or_null")
+    static let doubleRangeStart = Self(linkName: "__kk_double_range_start")
+    static let doubleRangeEndInclusive = Self(linkName: "__kk_double_range_endInclusive")
+    static let floatRangeStart = Self(linkName: "__kk_float_range_start")
+    static let floatRangeEndInclusive = Self(linkName: "__kk_float_range_endInclusive")
+    static let unboxInt = Self(linkName: "kk_unbox_int")
+    static let unboxDouble = Self(linkName: "kk_unbox_double")
+    static let unboxFloat = Self(linkName: "kk_unbox_float")
+    static let doubleToFloat = Self(linkName: "kk_double_to_float")
+    static let floatToDoubleBits = Self(linkName: "__kk_float_to_double_bits")
+    static let intToByte = Self(linkName: "kk_int_to_byte")
+    static let intToShort = Self(linkName: "kk_int_to_short")
+    static let intToUByte = Self(linkName: "kk_int_to_ubyte")
+    static let intToUShort = Self(linkName: "kk_int_to_ushort")
+    static let intToChar = Self(linkName: "kk_int_to_char")
+    static let regexCreateWithOption = Self(linkName: "__kk_regex_create_with_option_flat")
+    static let regexCreateWithOptions = Self(linkName: "__kk_regex_create_with_options_flat")
+    static let mapGet = Self(linkName: "__kk_map_get")
+    static let mapIsEmpty = Self(linkName: "__kk_map_is_empty")
+    static let mapKeys = Self(linkName: "__kk_map_keys")
+    static let printRaw = Self(linkName: "__kk_print_raw")
 
     func name(in interner: StringInterner) -> InternedString {
-        let linkName: String
-        switch self {
-        case .arrayNewChecked: linkName = "kk_array_new_checked"
-        case .arrayGet: linkName = "kk_array_get"
-        case .arrayGetInbounds: linkName = "kk_array_get_inbounds"
-        case .arraySet: linkName = "kk_array_set"
-        case .objectNew: linkName = "kk_object_new"
-        case .objectTypeID: linkName = "kk_object_type_id"
-        case .registerITableInterface: linkName = "kk_object_register_itable_iface"
-        case .registerITableMethod: linkName = "kk_object_register_itable_method"
-        case .abortUnreachable: linkName = "kk_abort_unreachable"
-        case .lateinitGetOrThrow: linkName = "kk_lateinit_get_or_throw"
-        case .lateinitIsInitialized: linkName = "kk_lateinit_is_initialized"
-        case let .functionInvoke(arity): linkName = arity == 1 ? "kk_function_invoke" : "kk_function_invoke_\(arity)"
-        case let .functionCreate(arity): linkName = "kk_function_create_\(arity)"
-        case .functionTagArity: linkName = "kk_function_value_tag_arity"
-        case .functionSetDescription: linkName = "__kk_function_set_description"
-        case .functionCopyDescription: linkName = "__kk_function_copy_description"
-        case .callableName: linkName = "__kk_kcallable_get_name"
-        case .tagKFunction: linkName = "kk_callable_ref_tag_kfunction"
-        case .tagKProperty: linkName = "kk_callable_ref_tag_kproperty"
-        case .kcallableRegister: linkName = "__kk_kcallable_register"
-        case .callableRefSetIdentity: linkName = "__kk_callable_ref_set_identity"
-        case .callableAdapterSetIdentity: linkName = "__kk_callable_adapter_set_identity"
-        case .kClassCreate: linkName = "__kk_kclass_create"
-        case .kClassCreateArray: linkName = "__kk_kclass_create_array"
-        case .arrayComponentType: linkName = "__kk_array_component_type"
-        case .arrayComponentElement: linkName = "__kk_array_component_element"
-        case .kClassOf: linkName = "__kk_kclass_of"
-        case .kClassFindAssociatedObject: linkName = "__kk_kclass_find_associated_object"
-        case .kClassMetadata: linkName = "__kk_kclass_register_metadata"
-        case .kClassRegisterSealedSubclass: linkName = "__kk_kclass_register_sealed_subclass"
-        case .kClassCast: linkName = "__kk_kclass_cast"
-        case .kClassSafeCast: linkName = "__kk_kclass_safeCast"
-        case .observableCreate: linkName = "kk_observable_create"
-        case .opIs: linkName = "kk_op_is"
-        case .opCast: linkName = "kk_op_cast"
-        case .opSafeCast: linkName = "kk_op_safe_cast"
-        case .rangeFirst: linkName = "__kk_range_first"
-        case .rangeLast: linkName = "__kk_range_last"
-        case .floatingRangeEndpoint: linkName = "__kk_floating_range_endpoint_or_null"
-        case .doubleRangeStart: linkName = "__kk_double_range_start"
-        case .doubleRangeEndInclusive: linkName = "__kk_double_range_endInclusive"
-        case .floatRangeStart: linkName = "__kk_float_range_start"
-        case .floatRangeEndInclusive: linkName = "__kk_float_range_endInclusive"
-        case .unboxInt: linkName = "kk_unbox_int"
-        case .unboxDouble: linkName = "kk_unbox_double"
-        case .unboxFloat: linkName = "kk_unbox_float"
-        case .doubleToFloat: linkName = "kk_double_to_float"
-        case .floatToDoubleBits: linkName = "__kk_float_to_double_bits"
-        case .intToByte: linkName = "kk_int_to_byte"
-        case .intToShort: linkName = "kk_int_to_short"
-        case .intToUByte: linkName = "kk_int_to_ubyte"
-        case .intToUShort: linkName = "kk_int_to_ushort"
-        case .intToChar: linkName = "kk_int_to_char"
-        case .regexCreateWithOption: linkName = "__kk_regex_create_with_option_flat"
-        case .regexCreateWithOptions: linkName = "__kk_regex_create_with_options_flat"
-        case .mapGet: linkName = "__kk_map_get"
-        case .mapIsEmpty: linkName = "__kk_map_is_empty"
-        case .mapKeys: linkName = "__kk_map_keys"
-        case .printRaw: linkName = "__kk_print_raw"
-        }
-        return interner.intern(linkName)
+        interner.intern(linkName)
     }
 }
 

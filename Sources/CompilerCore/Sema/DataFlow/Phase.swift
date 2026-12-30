@@ -349,7 +349,17 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
+        if !ctx.options.emit.isJVM {
+            registerMissingStringByteInputStreamFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         registerMissingWriterBufferedFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingCInteropWideStringFallbacks(
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )

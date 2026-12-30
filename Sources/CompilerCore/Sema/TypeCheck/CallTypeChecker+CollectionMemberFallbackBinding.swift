@@ -487,20 +487,13 @@ extension CallTypeChecker {
             argumentCtx.callArgumentExprBeingInferred = addAllFirstArgumentExpr
             _ = driver.inferExpr(addAllFirstArgumentExpr, ctx: argumentCtx, locals: &locals)
         }
-        let addAllArgumentClassification = addAllFirstArgumentExpr.map {
-            receiverClassifier.classify(receiverID: $0)
-        }
-        let isAddAllArrayArgument = addAllArgumentClassification?.isArrayReceiver ?? false
-        let addAllFirstArgumentType = addAllFirstArgumentExpr.flatMap { sema.bindings.exprTypes[$0] }
-        let isAddAllSequenceArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            receiverClassifier.isSequenceLikeType(firstArgType)
-        } else {
-            false
-        }
-        let isAddAllIterableArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            addAllArgumentClassification?.isIterableReceiver == true
-                && !receiverClassifier.isCollectionLikeType(firstArgType)
-                && !receiverClassifier.isSequenceLikeType(firstArgType)
+        // Use the argument's static type, not a synthetic Sequence expression marker.
+        let isBridgeableAddAllArgument: Bool = if let argument = addAllFirstArgumentExpr,
+                                                  let firstArgType = sema.bindings.exprTypes[argument] {
+            receiverClassifier.isArrayLikeType(firstArgType)
+                || receiverClassifier.isSequenceLikeType(firstArgType)
+                || (receiverClassifier.isIterableLikeType(firstArgType)
+                    && !receiverClassifier.isCollectionLikeType(firstArgType))
         } else {
             false
         }
@@ -525,9 +518,7 @@ extension CallTypeChecker {
             isMutableListReceiver: isMutableListReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableMapReceiver: isMutableMapReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         ) && isValidCollectionFallbackArity(
             calleeName,
@@ -540,9 +531,7 @@ extension CallTypeChecker {
             isMutableMapReceiver: isMutableMapReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         )
         guard isSupportedLegacyCollectionFallback else {
@@ -567,6 +556,16 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
+
+        if calleeName == knownNames.toCollection,
+           retainedToCollectionDestinationType(
+               callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
+               preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
+               ctx: ctx, locals: &locals
+           ) == nil
+        {
+            return nil
+        }
 
         if let bootstrapWindowChunkShape, isListReceiver, !isSequenceReceiver,
            !isSuperReceiver,
@@ -622,7 +621,7 @@ extension CallTypeChecker {
         // the runtime bridge and crash on vtable dispatch.
         if calleeName == knownNames.shuffled,
            !collectionFallbackShuffledArgumentIsAdmissible(
-               args: args,
+               callID: id, args: args,
                ctx: ctx,
                locals: &locals
            ) {
@@ -693,13 +692,13 @@ extension CallTypeChecker {
             interner: interner
         ) {
             let declaredBulkMapping: [Int: Int]?
-            // The value-collection mutation overloads share the declared
+            // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
             // existing contextual resolution path.
             let isValueRemoval = (calleeName == knownNames.removeAll || calleeName == knownNames.retainAll)
                 && args.count == 1
                 && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true
-            if calleeName == knownNames.addAll || isValueRemoval {
+            if calleeName == knownNames.addAll || calleeName == knownNames.containsAll || isValueRemoval {
                 guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
                       let range = ctx.ast.arena.exprRange(id),
                       let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
@@ -732,6 +731,13 @@ extension CallTypeChecker {
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(fallbackCallee))
+        } else if isListReceiver,
+                  calleeName == knownNames.indexOf || calleeName == knownNames.lastIndexOf
+        {
+            // List search has ordinary member/extension declarations, not
+            // an unbound bootstrap ABI. Iterable and Sequence still have
+            // their distinct compatibility helpers.
+            return nil
         }
 
         var resultType = collectionFallbackResultType(
@@ -751,7 +757,6 @@ extension CallTypeChecker {
             args: args,
             ctx: ctx,
             sema: sema,
-            expectedType: expectedType,
             interner: interner
         )
         if isSequenceReceiver,

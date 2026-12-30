@@ -323,10 +323,6 @@ def suite_matcher(test_filter: str):
     return pattern.fullmatch if remainder.startswith("/") else pattern.match
 
 
-def matches_suite(test_filter: str, suite: str) -> bool:
-    return suite_matcher(test_filter)(suite) is not None
-
-
 class SourceScanCache:
     """Bounded, opt-in cache for an in-process series of snapshot checks.
 
@@ -361,14 +357,6 @@ def method_pattern(test_filter: str) -> re.Pattern[str] | None:
         return None
     compiled = re.compile(pattern)
     return compiled if SAFE_METHOD_PREFIX.fullmatch(pattern) else None
-
-
-def matches_method(test_filter: str, suite: str, method: str) -> bool:
-    """Match a discovered method name without narrowing uncertain signatures."""
-    if not matches_suite(test_filter, suite):
-        return False
-    pattern = method_pattern(test_filter)
-    return pattern is None or pattern.match(method) is not None
 
 
 FOCUSED_FILTER = re.compile(r"\^([A-Za-z_][A-Za-z0-9_]*)\\\.([A-Za-z_][A-Za-z0-9_]*)/(.*)")
@@ -562,6 +550,14 @@ def resolve(
                     # pull that file and its dependency closure back in.
                     for helper in src.extensions[name].helpers:
                         definitions[helper].add(path)
+            if focused:
+                # Required extensions in mixed test files can also provide
+                # implicitly resolved members (e.g. a constrained SuiteTrait
+                # factory). The use site may never name the extension owner.
+                for info in src.extensions.values():
+                    if info.required:
+                        for helper in info.helpers:
+                            definitions[helper].add(path)
 
         # Pull in the same-target dependency closure of package-scope types,
         # extensions, functions, and constants in otherwise unrelated test files.

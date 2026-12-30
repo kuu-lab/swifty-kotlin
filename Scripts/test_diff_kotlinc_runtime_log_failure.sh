@@ -11,7 +11,7 @@ printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
 source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 cp "$repo/mock.jar" "$repo/stdlib.jar"
 cat > "$repo/wasm.kklib/manifest.json" <<'JSON'
-{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","kotlinLanguageVersion":"2.4.20","compilerVersion":"0.1.0","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash","bundledMemberIndex":"bundled-members.bin","precomputedSyntheticStubs":true}
+{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"KSwiftKStdlib","libraryKind":"stdlib","kotlinLanguageVersion":"2.4.20","compilerVersion":"0.1.0","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash","bundledMemberIndex":"bundled-members.bin","precomputedSyntheticStubs":true}
 JSON
 # Current empty compact metadata index and declaration-owned KKMI fixture.
 printf 'kklib-metadata-v3\n\000\000\000\000\001\000\000\000\004\000\000\000\120\000\000\000\000\000\000\000' > "$repo/wasm.kklib/metadata.bin"

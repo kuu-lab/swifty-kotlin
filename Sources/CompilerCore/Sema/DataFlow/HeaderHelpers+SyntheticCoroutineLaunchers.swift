@@ -186,15 +186,18 @@ extension DataFlowSemaPhase {
                 for: functionSymbol
             )
         }
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "yield",
-            packageFQName: coroutinesPkg,
-            parameters: [],
-            returnType: types.unitType,
-            isSuspend: true,
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("yield"), arity: 0) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "yield",
+                packageFQName: coroutinesPkg,
+                parameters: [],
+                returnType: types.unitType,
+                externalLinkName: "kk_coroutine_yield",
+                isSuspend: true,
+                symbols: symbols,
+                interner: interner
+            )
+        }
         if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("awaitCancellation"), arity: 0) {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "awaitCancellation",

@@ -176,8 +176,7 @@ struct BoundedCollectionDeclarationTests {
         fun nominal(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
         fun safe(values: Sequence<Int?>?): Sequence<Int>? = values?.requireNoNulls()
         """, expecting: [
-            .error("KSWIFTK-SEMA-0024", containing: "requireNoNulls"),
-            .error("KSWIFTK-SEMA-0024", containing: "requireNoNulls"),
+            .error("KSWIFTK-SEMA-0024", containing: "requireNoNulls", count: 2),
         ], includeStdlib: false)
     }
 }

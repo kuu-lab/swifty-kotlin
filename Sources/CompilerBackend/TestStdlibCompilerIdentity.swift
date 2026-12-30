@@ -204,6 +204,9 @@ public enum TestStdlibCompilerIdentity {
         "KSWIFTK_STDLIB_CACHE_DIR",
         "KSWIFTK_STDLIB_JOBS",
         "KSWIFTK_STDLIB_SERIAL",
+        // Enables PhaseTimer only in test fixtures and the test Sema snapshot;
+        // fresh stdlib artifact builds do not use either timing entry point.
+        "KSWIFTK_TEST_SEMA_TIMING",
     ]
 
     private static let relevantLoaderEnvironmentKeys: Set<String> = [

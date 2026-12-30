@@ -42,8 +42,7 @@ struct CodegenBackendDurationHashCodeTests {
             0
             2
             2
-            """ + "\n",
-            allowDefaultStdlibLibrary: false
+            """ + "\n"
         )
     }
 }

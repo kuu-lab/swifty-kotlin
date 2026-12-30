@@ -39,7 +39,6 @@ section
 
 /- Original module: TypeAliasCycles. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.TypeAliasCycles
 
@@ -235,7 +234,6 @@ section
 
 /-! ## ReifiedCallToPatch -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

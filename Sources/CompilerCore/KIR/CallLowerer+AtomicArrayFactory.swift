@@ -92,17 +92,37 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        // An immutable Int value parameter cannot be rewritten by the
+        // initializer factory. Mutable sizes need the ordinary argument
+        // freeze policy, and remain outside this restricted eager route.
+        func hasStableEagerSize() -> Bool {
+            switch ast.arena.expr(args[0].expr) {
+            case let .intLiteral(size, _):
+                return size >= 0
+            case .nameRef:
+                guard let symbol = sema.bindings.identifierSymbol(for: args[0].expr),
+                      let info = sema.symbols.symbol(symbol),
+                      info.kind == .valueParameter,
+                      !info.flags.contains(.mutable),
+                      sema.bindings.exprTypes[args[0].expr] == intType,
+                      arena.exprType(sizeExpr) == intType
+                else { return false }
+                return !needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
+            default:
+                return false
+            }
+        }
+
         // The initializer factory is an argument expression, not the callback body.
         // Evaluate an ordinary source factory once before allocation, including size zero.
         var eagerActionExpr: KIRExprID? = nil
         if args.count == 2,
            args.allSatisfy({ $0.label == nil && !$0.isSpread }),
-           case let .intLiteral(size, _) = ast.arena.expr(args[0].expr),
-           size >= 0,
+           !sema.symbols.isRecordingOverloadReads,
+           hasStableEagerSize(),
            case let .call(_, _, factoryArgs, _) = ast.arena.expr(args[1].expr),
            factoryArgs.isEmpty,
            sema.bindings.stdlibSpecialCallKind(for: args[1].expr) == nil,
-           !sema.symbols.isRecordingOverloadReads,
            let factoryBinding = sema.bindings.callBinding(for: args[1].expr),
            factoryBinding.contextParameterArgumentMapping.isEmpty,
            factoryBinding.contextParameterReceiverSymbols.isEmpty,

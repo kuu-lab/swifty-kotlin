@@ -35,6 +35,8 @@ sources. Use `--apply` only from a clean worktree after reviewing the plan, then
 review the affected imports and Lean bridge changes, and run targeted Lake
 builds and Lean source-layout checks. The tool reorganizes source modules; it
 is not a build prerequisite or a CI self-test.
+Lean warning-as-error policy comes from `Sources/LeanParser/lakefile.toml`.
+For ad hoc direct Lean checks instead of Lake builds, pass `-DwarningAsError=true`.
 
 ## Lean regression checks
 
@@ -198,6 +200,13 @@ reuse the existing build products:
 ```bash
 bash Scripts/swift_test.sh --skip-build
 ```
+
+Normal test builds verify any existing Lean parser resource against the
+current source fingerprint before invoking SwiftPM. If a branch switch
+leaves a stale parser, run `bash Scripts/build_lean.sh` first. This check
+does not require a Lean build for resource-less Runtime-only testing.
+With `--skip-build`, use products built after verifying the Lean resources;
+CI performs that preflight before building the shared test products.
 
 ### macOS toolchain requirement (XCTest)
 

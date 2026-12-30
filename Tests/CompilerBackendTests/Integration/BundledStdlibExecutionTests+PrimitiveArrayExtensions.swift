@@ -411,8 +411,7 @@ extension BundledStdlibExecutionTests {
             [a, b]
 
             """,
-            moduleName: "KUU1105PrimitiveArrayExtensions",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1105PrimitiveArrayExtensions"
         )
     }
 
@@ -743,8 +742,7 @@ extension BundledStdlibExecutionTests {
             NSEE-p:Array contains no element matching the predicate.
 
             """,
-            moduleName: "KUU1383PrimitiveArrayMissingExtensions",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1383PrimitiveArrayMissingExtensions"
         )
     }
 }

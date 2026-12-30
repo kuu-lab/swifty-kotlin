@@ -121,3 +121,113 @@ struct CoroutineExceptionHandlerSourceOwnershipTests {
         #expect(sema.symbols.externalLinkName(for: symbol) == "kk_handle_coroutine_exception")
     }
 }
+
+@Suite
+struct CoroutineExceptionHandlerFactorySourceTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func combinedCallbackFactoryUsesOneRuntimeArgument(profile: StdlibProfile) throws {
+        let source = """
+        import kotlin.coroutines.CoroutineContext
+        import kotlinx.coroutines.CoroutineExceptionHandler
+
+        private var captures: Int = 0
+
+        fun noncapturing(): CoroutineExceptionHandler =
+            CoroutineExceptionHandler { _, _ -> }
+
+        fun capturing(expected: Throwable): CoroutineExceptionHandler =
+            CoroutineExceptionHandler(handler = { _, actual ->
+                if (actual === expected) captures += 1
+            })
+
+        fun forwarding(handler: (CoroutineContext, Throwable) -> Unit): CoroutineExceptionHandler =
+            CoroutineExceptionHandler(handler)
+        """
+        let catalog = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+        let library = catalog.first {
+            $0.path == "__bundled_native/CoroutineExceptionHandlerFactory.kt"
+        }
+        #expect((library != nil) == (profile == .full))
+        #expect(try !BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true).contains {
+            $0.path.hasSuffix("/CoroutineExceptionHandlerFactory.kt")
+        })
+        var routes: [(TargetTriple, Bool)] = [(.hostDefault(), false), (.wasmWASI, false)]
+        if library != nil { routes.append((.hostDefault(), true)) }
+        for (target, bundled) in routes {
+            let path = "exception-handler-factory-user.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: path, contents: Data(source.utf8))
+            if bundled, let library {
+                _ = manager.addFile(path: library.path, contents: library.contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "ExceptionHandlerFactoryTests", inputs: [path], outputPath: "unused.kir",
+                    emit: .kirDump, target: target, includeStdlib: false,
+                    allowDefaultStdlibLibrary: false, stdlibProfile: profile
+                ),
+                sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            if profile == .minimal {
+                try runSema(ctx)
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                #expect(errors.filter { $0.code == "KSWIFTK-LIB-0036" }.count == 1)
+                #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0023" }.count == 3)
+                #expect(errors.count == 4)
+                continue
+            }
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let sema = try #require(ctx.sema)
+            let kir = try #require(ctx.kir)
+            let fqName = ["kotlinx", "coroutines", "CoroutineExceptionHandler"].map(ctx.interner.intern)
+            let nominals = sema.symbols.lookupAll(fqName: fqName).filter { sema.symbols.symbol($0)?.kind == .interface }
+            let factories = sema.symbols.lookupAll(fqName: fqName).filter { sema.symbols.symbol($0)?.kind == .function }
+            #expect(nominals.count == 1)
+            #expect(factories.count == 1)
+            let nominal = try #require(nominals.first)
+            let factory = try #require(factories.first)
+            #expect(sema.symbols.isSourceBackedSymbol(factory) == bundled)
+            #expect(sema.symbols.externalLinkName(for: factory) == "kk_exception_handler_create")
+            let signature = try #require(sema.symbols.functionSignature(for: factory))
+            #expect(signature.returnType == sema.symbols.propertyType(for: nominal))
+            #expect(signature.parameterTypes.count == 1)
+            let callback = try #require(signature.parameterTypes.first)
+            guard case let .functionType(callbackType) = sema.types.kind(of: callback) else {
+                Issue.record("Expected the actual typed two-argument callback")
+                continue
+            }
+            #expect(callbackType.params.count == 2)
+            #expect(callbackType.returnType == sema.types.unitType)
+            var count = 0
+            var capturedBoxPassed = false
+            for decl in kir.arena.declarations {
+                guard case let .function(function) = decl else { continue }
+                var combinedValues: Set<KIRExprID> = []
+                for instruction in function.body {
+                    if case let .call(_, callee, _, result?, _, _, _, _) = instruction,
+                       ctx.interner.resolve(callee) == "kk_function_create_2"
+                    {
+                        combinedValues.insert(result)
+                    }
+                    if case let .copy(from, to) = instruction, combinedValues.contains(from) {
+                        combinedValues.insert(to)
+                    }
+                    guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = instruction,
+                          ctx.interner.resolve(callee) == "kk_exception_handler_create"
+                    else { continue }
+                    #expect(symbol == factory)
+                    #expect(arguments.count == 1)
+                    #expect(!canThrow)
+                    if let argument = arguments.first, combinedValues.contains(argument) {
+                        capturedBoxPassed = true
+                    }
+                    count += 1
+                }
+            }
+            #expect(count == 3)
+            #expect(capturedBoxPassed, "The capturing callback must cross the one-word bridge as its combined callable value")
+        }
+    }
+}

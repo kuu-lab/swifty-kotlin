@@ -1,9 +1,60 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import Foundation
 @testable import CompilerTestSupport
 
 extension ASTModelsTests {
+
+    @Test
+    func pathScopedExpressionSearchPreservesSelectionOrder() {
+        let context = makeCompilationContext(inputs: [], includeStdlib: false)
+        let sourceManager = context.sourceManager
+        let firstPath = "first/café.kt"
+        let equivalentPath = "first/cafe\u{301}.kt"
+        let firstFile = sourceManager.addFile(path: firstPath, contents: Data("1".utf8))
+        let secondFile = sourceManager.addFile(path: "second/café.kt", contents: Data("2".utf8))
+        let emptyFile = sourceManager.addFile(path: "", contents: Data())
+        // Updating contents under a canonically equivalent path retains
+        // the same FileID; both spellings still select that file.
+        #expect(sourceManager.addFile(path: equivalentPath, contents: Data("changed".utf8)) == firstFile)
+
+        let arena = ASTArena()
+        let fileOrder: [FileID] = [secondFile, firstFile, .invalid, firstFile, emptyFile, secondFile,
+                                   FileID(rawValue: 999), firstFile]
+        let ids = fileOrder.enumerated().map { index, file in
+            let range = SourceRange(
+                start: SourceLocation(file: file, offset: index),
+                end: SourceLocation(file: file, offset: index + 1)
+            )
+            return arena.appendExpr(.intLiteral(Int64(index), range))
+        }
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        for path in [firstPath, equivalentPath, "second/café.kt", "absent.kt", ""] {
+            let eligible = zip(ids, fileOrder).compactMap { id, file in
+                sourceManager.path(of: file) == path ? id : nil
+            }
+            // Reject the first eligible expression, then accept the rest.
+            let expected = Array(eligible.dropFirst())
+            var allVisited: [ExprID] = []
+            let all = allExprIDs(in: ast, path: path, ctx: context) { id, expression in
+                allVisited.append(id)
+                #expect(expression == arena.expr(id))
+                return id != eligible.first
+            }
+            #expect(all == expected)
+            #expect(allVisited == eligible)
+            var firstVisited: [ExprID] = []
+            let first = firstExprID(in: ast, path: path, ctx: context) { id, expression in
+                firstVisited.append(id)
+                #expect(expression == arena.expr(id))
+                return id != eligible.first
+            }
+            #expect(first == expected.first)
+            #expect(firstVisited == Array(eligible.prefix(2)))
+        }
+    }
+
     @Test
     func testConstructorDeclAndDelegationCallInitializers() {
         let interner = StringInterner()

@@ -277,26 +277,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            let destinationExpectedType = mutableCollectionDestinationExpectedType(
-                argumentExpr: args[0].expr,
-                elementType: resolvedCollectionElementType(
-                    receiverID: receiverID,
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner,
-                    ctx: ctx
-                ),
-                expectedType: expectedType,
-                sema: sema,
-                interner: interner,
-                ast: ast
-            )
-            let destinationType = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: destinationExpectedType
-            )
+            guard let destinationType = checker.retainedToCollectionDestinationType(
+                callID: id, args: args, elementType: resolvedCollectionElementType(
+                    receiverID: receiverID, receiverType: receiverType,
+                    sema: sema, interner: interner, ctx: ctx
+                ), expectedType: expectedType, ctx: ctx, locals: &locals
+            ) else {
+                didReturnNil = true
+                return nil
+            }
             sema.bindings.markCollectionExpr(id)
             let finalType = safeCall ? sema.types.makeNullable(destinationType) : destinationType
             sema.bindings.bindExprType(id, type: finalType)
