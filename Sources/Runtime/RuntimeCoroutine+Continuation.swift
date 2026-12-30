@@ -871,6 +871,57 @@ func runtimeStartLaunchedBody(
     )
 }
 
+/// Queue a fully registered eager launch. Creation probes are captured by the
+/// caller when installing the continuation, before this shared scheduling path.
+func runtimeEnqueueEagerLaunch(
+    entryPointRaw: Int,
+    continuation: Int,
+    job: RuntimeJobHandle,
+    callerScope: RuntimeCoroutineScope?,
+    callerJob: RuntimeJobHandle?,
+    exceptionHandler: RuntimeExceptionHandlerBox? = nil
+) {
+    let workItem = DispatchWorkItem {
+        // Mark the body as started on the dispatch thread, then re-check
+        // cancellation. A cancel() that wins before the work item executes
+        // completes the scheduled job immediately; if cancellation happens
+        // between markStarted() and the guard below, the body is skipped here.
+        job.markStarted()
+        if job.cancellationSnapshot() {
+            _ = job.complete(with: 0)
+            return
+        }
+        runtimeStartLaunchedBody(
+            entryPointRaw: entryPointRaw,
+            continuation: continuation,
+            scope: callerScope,
+            job: callerJob
+        ) { result, thrown in
+            // Report the thrown exception so one escaping the launched body
+            // (including CancellationException from cooperative cancellation)
+            // completes the job exceptionally instead of being silently
+            // discarded as a normal `0` result.
+            if thrown != 0 {
+                if let exceptionHandler {
+                    // The legacy fire-and-forget handler path has no context
+                    // object to pass; keep its existing zero context.
+                    exceptionHandler.handler(0, thrown)
+                    _ = job.complete(with: 0)
+                } else {
+                    runtimeCompleteLaunchJobExceptionally(
+                        job, with: thrown, parentJob: callerJob, parentScope: callerScope
+                    )
+                }
+            } else {
+                _ = job.complete(with: result)
+            }
+        }
+    }
+    job.dispatchWorkItem = workItem
+    job.markScheduled()
+    RuntimePendingLaunchQueue.enqueue(job: job, workItem: workItem)
+}
+
 @_cdecl("kk_kxmini_launch")
 public func kk_kxmini_launch(_ entryPointRaw: Int, _ functionID: Int) -> Int {
     let job = RuntimeJobHandle()
@@ -897,37 +948,9 @@ public func kk_kxmini_launch(_ entryPointRaw: Int, _ functionID: Int) -> Int {
         contState.scope = callerScope
     }
 
-    let workItem = DispatchWorkItem {
-        // Mark the body as started on the dispatch thread, then re-check
-        // cancellation. A cancel() that wins before the work item executes
-        // completes the scheduled job immediately; if cancellation happens
-        // between markStarted() and the guard below, the body is skipped here.
-        job.markStarted()
-        if job.cancellationSnapshot() {
-            _ = job.complete(with: 0)
-            return
-        }
-        runtimeStartLaunchedBody(
-            entryPointRaw: entryPointRaw,
-            continuation: continuation,
-            scope: callerScope,
-            job: callerJob
-        ) { result, thrown in
-            // Report the thrown exception so one escaping the launched body
-            // (including CancellationException from cooperative cancellation)
-            // completes the job exceptionally instead of being silently
-            // discarded as a normal `0` result.
-            if thrown != 0 {
-                runtimeCompleteLaunchJobExceptionally(
-                    job, with: thrown, parentJob: callerJob, parentScope: callerScope
-                )
-            } else {
-                _ = job.complete(with: result)
-            }
-        }
-    }
-    job.dispatchWorkItem = workItem
-    job.markScheduled()
-    RuntimePendingLaunchQueue.enqueue(job: job, workItem: workItem)
+    runtimeEnqueueEagerLaunch(
+        entryPointRaw: entryPointRaw, continuation: continuation,
+        job: job, callerScope: callerScope, callerJob: callerJob
+    )
     return Int(bitPattern: jobPtr)
 }
