@@ -562,6 +562,14 @@ def resolve(
                     # pull that file and its dependency closure back in.
                     for helper in src.extensions[name].helpers:
                         definitions[helper].add(path)
+            if focused:
+                # Required extensions in mixed test files can also provide
+                # implicitly resolved members (e.g. a constrained SuiteTrait
+                # factory). The use site may never name the extension owner.
+                for info in src.extensions.values():
+                    if info.required:
+                        for helper in info.helpers:
+                            definitions[helper].add(path)
 
         # Pull in the same-target dependency closure of package-scope types,
         # extensions, functions, and constants in otherwise unrelated test files.
