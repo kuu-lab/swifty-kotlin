@@ -290,7 +290,7 @@ extension CallTypeChecker {
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
-           [knownNames.start, knownNames.end, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
+           [knownNames.start, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
         {
             return nil
         }
@@ -327,7 +327,7 @@ extension CallTypeChecker {
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
 
         if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
-           [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+           [knownNames.step, knownNames.start, knownNames.endInclusive,
             knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
         {
             if let propertyResult = driver.helpers.lookupMemberProperty(
@@ -1042,7 +1042,7 @@ extension CallTypeChecker {
     ) -> TypeID {
         let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
         switch calleeName {
-        case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
+        case knownNames.first, knownNames.last, knownNames.start,
              knownNames.endInclusive, knownNames.endExclusive, knownNames.sum,
              knownNames.reduce, knownNames.reduceIndexed:
             return elementType

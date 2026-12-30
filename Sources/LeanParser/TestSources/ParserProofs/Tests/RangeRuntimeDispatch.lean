@@ -31,6 +31,22 @@ example : linkName .uintRange "first" 1 = none := by decide
 example : linkName .uintProgression "first" 1 = some "__kk_uint_range_first_predicate" := by decide
 
 open ParserProofs.RangeMemberFallback in
+theorem endAliasRequiresOrdinaryDeclaration :
+    linkName .intRange "end" 0 = none ∧
+    linkName .longRange "end" 0 = none ∧
+    linkName .charProgression "end" 0 = none ∧
+    linkName .uintRange "end" 0 = none ∧
+    linkName .ulongRange "end" 0 = none ∧
+    (eligibility .intRange "end" 0).resultFallback = false ∧
+    (eligibility .longRange "end" 0).resultFallback = false ∧
+    (eligibility .charRange "end" 0).resultFallback = false ∧
+    (eligibility .uintRange "end" 0).resultFallback = false ∧
+    (eligibility .ulongProgression "end" 0).resultFallback = false ∧
+    (eligibility .intRange "start" 0).resultFallback = true ∧
+    (eligibility .longRange "endInclusive" 0).resultFallback = true ∧
+    (eligibility .charRange "endExclusive" 0).resultFallback = true := by decide
+
+open ParserProofs.RangeMemberFallback in
 theorem rangeRandomRequiresDeclarations :
     (eligibility .intRange "random" 0).resultFallback = false ∧
     (eligibility .longRange "randomOrNull" 1).resultFallback = false ∧

@@ -1684,7 +1684,7 @@ extension CallLowerer {
     ) -> (callee: InternedString, canThrow: Bool)? {
         let member = interner.resolve(name)
         switch member {
-        case "start", "end", "endInclusive", "endExclusive", "first", "last", "step": break
+        case "start", "endInclusive", "endExclusive", "first", "last", "step": break
         default: return nil
         }
         guard !ast.arena.isExplicitCall(exprID) else { return nil }
@@ -1718,7 +1718,7 @@ extension CallLowerer {
         switch member {
         case "start", "first":
             link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: false)
-        case "end", "endInclusive", "last":
+        case "endInclusive", "last":
             link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: true)
         case "endExclusive":
             return (interner.intern("__kk_range_endExclusive"), true)
