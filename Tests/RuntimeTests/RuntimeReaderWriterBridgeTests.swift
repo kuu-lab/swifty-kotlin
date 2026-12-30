@@ -41,6 +41,25 @@ private let readerTextCloseProbe: @convention(c) (Int, UnsafeMutablePointer<Int>
 
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeReaderVirtualBridgeTests {
+    @Test func nativeRangeReadPreservesZeroPartialEOFAndBounds() throws {
+        let stream = registerRuntimeObject(RuntimeInputStreamBox(data: Data("AB".utf8)))
+        let reader = __kk_input_stream_reader_new(stream)
+        let destination = runtimeMakeArrayRaw([122, 122, 122, 122])
+        let buffer = try #require(runtimeArrayBox(from: destination))
+        var thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 4, 0, &thrown) == 0)
+        #expect(thrown == 0 && buffer.elements == [122, 122, 122, 122])
+        #expect(__kk_reader_read_range(reader, destination, 1, 3, &thrown) == 2)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 0, 1, &thrown) == -1)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        #expect(__kk_reader_read_range(reader, destination, 3, 2, &thrown) == -1)
+        let failure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIndexOutOfBoundsExceptionBox.self))
+        #expect(buffer.elements == [122, 65, 66, 122])
+    }
+
     @Test func wholeReadDispatchesEvenEmptyBuffersAndPreservesOriginalThrowable() throws {
         let failure = runtimeAllocateIllegalArgumentException(message: "source failure")
         let raw = runtimeMakeArrayRaw([0, failure, 0])
