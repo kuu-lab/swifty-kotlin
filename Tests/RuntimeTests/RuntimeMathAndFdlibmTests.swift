@@ -235,6 +235,30 @@ struct RuntimeMathTests {
         #expect(__kk_double_roundToLong(doubleToBits(-1e19), nil) == Int(Int64.min))
     }
 
+    @Test(arguments: Array(0..<4))
+    func testCheckedRoundingExceptionAndRecovery(operation: Int) throws {
+        let operations: [(Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            __kk_float_roundToInt, __kk_double_roundToInt, __kk_float_roundToLong, __kk_double_roundToLong,
+        ]
+        let apply = operations[operation]
+        func bits(_ value: Double) -> Int {
+            operation.isMultiple(of: 2) ? kk_float_to_bits(Float(value)) : kk_double_to_bits(value)
+        }
+        var thrown = 999
+        #expect(apply(bits(.nan), &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(exception is RuntimeIllegalArgumentExceptionBox)
+        #expect(exception.message == "Cannot round NaN value.")
+        #expect(apply(bits(-0.0), &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(apply(bits(0.5), &thrown) == 1)
+        #expect(apply(bits(-1.5), &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(apply(bits(.infinity), nil) == (operation < 2 ? Int(Int32.max) : Int.max))
+        #expect(apply(bits(-.infinity), nil) == (operation < 2 ? Int(Int32.min) : Int.min))
+        #expect(apply(bits(.nan), nil) == 0)
+    }
+
     @Test func testLogRejectsInvalidDomain() {
         #expect(doubleFromBits(__kk_math_log(doubleToBits(-1.0), doubleToBits(2.0))).isNaN)
         #expect(doubleFromBits(__kk_math_log(doubleToBits(4.0), doubleToBits(-2.0))).isNaN)

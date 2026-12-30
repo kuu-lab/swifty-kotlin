@@ -1182,64 +1182,38 @@ private func roundDoubleJava7(_ raw: Double) -> Int64 {
 // throw IllegalArgumentException when the receiver is NaN. Infinity / out-of-range
 // still saturate to MIN/MAX (no exception). These are therefore throwing callees
 // (outThrown appended by ABILoweringPass — they must NOT be in nonThrowingCallees).
-@_cdecl("__kk_float_roundToInt")
-public func __kk_float_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_float(value)
+@inline(__always)
+private func runtimeRoundChecked<T: BinaryFloatingPoint>(
+    _ value: @autoclosure () -> T, _ outThrown: UnsafeMutablePointer<Int>?, _ round: (T) -> Int64
+) -> Int64 {
+    runtimeThrowingBridge(outThrown) {
+        let raw = value()
         if raw.isNaN {
             outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
             return 0
         }
-        let r = roundFloatJava7(raw)
-        if r >= Int64(Int32.max) { return Int(Int32.max) }
-        if r <= Int64(Int32.min) { return Int(Int32.min) }
-        return Int(Int32(r))
+        return round(raw)
     }
+}
+
+@_cdecl("__kk_float_roundToInt")
+public func __kk_float_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    Int(Int32(clamping: runtimeRoundChecked(kk_bits_to_float(value), outThrown, roundFloatJava7)))
 }
 
 @_cdecl("__kk_double_roundToInt")
 public func __kk_double_roundToInt(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_double(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundDoubleJava7(raw)
-        if r >= Int64(Int32.max) { return Int(Int32.max) }
-        if r <= Int64(Int32.min) { return Int(Int32.min) }
-        return Int(Int32(r))
-    }
+    Int(Int32(clamping: runtimeRoundChecked(kk_bits_to_double(value), outThrown, roundDoubleJava7)))
 }
 
 @_cdecl("__kk_float_roundToLong")
 public func __kk_float_roundToLong(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_float(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundFloatJava7(raw)
-        if r >= Int64.max { return Int(Int64.max) }
-        if r <= Int64.min { return Int(Int64.min) }
-        return Int(r)
-    }
+    Int(runtimeRoundChecked(kk_bits_to_float(value), outThrown, roundFloatJava7))
 }
 
 @_cdecl("__kk_double_roundToLong")
 public func __kk_double_roundToLong(_ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let raw = kk_bits_to_double(value)
-        if raw.isNaN {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Cannot round NaN value.")
-            return 0
-        }
-        let r = roundDoubleJava7(raw)
-        if r >= Int64.max { return Int(Int64.max) }
-        if r <= Int64.min { return Int(Int64.min) }
-        return Int(r)
-    }
+    Int(runtimeRoundChecked(kk_bits_to_double(value), outThrown, roundDoubleJava7))
 }
 
 
