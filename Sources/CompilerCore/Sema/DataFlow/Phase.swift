@@ -103,6 +103,15 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         sema.resolveDemandedImportedInlineBodies =
             importDeferredWork.lazyLoaderState?.resolveDemandedInlineBodies
+        if !capturesImportedStdlibSnapshot {
+            sema.finishImportedSourceVTableCompatibility = { [weak symbols, weak types, diagnostics = ctx.diagnostics, interner = ctx.interner] in
+                guard let symbols, let types else { return }
+                self.finishImportedSourceVTableCompatibility(
+                    importDeferredWork, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
+                )
+            }
+        }
         if capturesImportedStdlibSnapshot {
             symbols.materializeAllIndexedLibraryState()
             // The snapshot serialises descriptors only; pending bindings are
@@ -377,6 +386,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("runValidationPasses", timer: ctx.phaseTimer) {
             runValidationPasses(ast: ast, symbols: symbols, bindings: bindings, types: types, ctx: ctx, sema: sema)
         }
+        sema.finishImportedSourceVTableCompatibility?()
+        sema.finishImportedSourceVTableCompatibility = nil
         if ctx.options.emit.isJVM {
             registerJvmSerializableSupertypes(
                 symbols: symbols,
