@@ -103,11 +103,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         didReturnNil = true
                         return nil
                     }
-                    resultType = (isSequenceReceiver
+                    guard let selectedOrKnownType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
-                        ?? sema.types.intType
+                    else {
+                        // An erased or nonnumeric element is not evidence of an Int sum.
+                        didReturnNil = true
+                        return nil
+                    }
+                    resultType = selectedOrKnownType
                 case knownNames.average:
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
                         didReturnNil = true
@@ -116,18 +121,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = sema.types.doubleType
                 default: resultType = sema.types.anyType
                 }
-                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
-                    if receiverClassifier.isConcreteListLikeType(receiverType) {
-                        let bound = bindBundledListSourceFunction(
-                            typeArguments: [],
-                            receiverElementType: collectionElementType
-                        )
-                        if !bound {
-                            _ = bindBundledIterableSumSource()
-                        }
-                    } else {
-                        _ = bindBundledIterableSumSource()
-                    }
+                if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver,
+                   receiverClassifier.isConcreteListLikeType(receiverType)
+                {
+                    // The Iterable binding has already been attempted while
+                    // deriving resultType. A successful List-specific binding
+                    // can override it; a failed probe leaves the binding alone.
+                    _ = bindBundledListSourceFunction(
+                        typeArguments: [],
+                        receiverElementType: collectionElementType
+                    )
                 }
                 if calleeName == knownNames.average, !isSequenceReceiver {
                     let didBindAverageSource = if bindBundledListSourceFunction(
@@ -158,16 +161,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             } else {
-                // Source-backed numeric aggregates take no value arguments.
-                // Use ordinary resolution for nonempty calls (including
-                // lambda arguments) so lexical overloads are not swallowed.
+                // Numeric List aggregates take no value arguments. Ordinary
+                // applicability owns nonempty calls even without bundled
+                // declarations; lexical overloads may still accept them.
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
-                   receiverClassifier.isConcreteListLikeType(receiverType),
-                   sema.symbols.lookupAll(fqName: [
-                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
-                   ]).contains(where: {
-                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
-                   })
+                   receiverClassifier.isConcreteListLikeType(receiverType)
                 {
                     didReturnNil = true
                     return nil
@@ -195,6 +193,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         args[0].expr,
                         parameterTypes: lambdaParameterTypes,
                         expectedCallResultType: expectedType,
+                        knownNames: knownNames,
                         ctx: ctx,
                         locals: &locals
                     )
@@ -232,6 +231,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             args[0].expr,
                             parameterTypes: [sema.types.intType, collectionElementType],
                             expectedCallResultType: expectedType,
+                            knownNames: knownNames,
                             ctx: ctx,
                             locals: &locals
                         )
@@ -253,7 +253,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
                     )
-                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+                    if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName) {
                         resultType = sema.types.make(.classType(ClassType(
                             classSymbol: listSymbol,
                             args: [.invariant(innerElementType)],

@@ -188,8 +188,18 @@ struct JavaIOCloseableConformanceTests {
             let parent = try #require(fresh.lookup(fqName: Array(fqName.dropLast())))
             #expect(fresh.parentSymbol(for: anchor) == parent)
         }
+        let freshOrder = fresh.allSymbols().map(\.id)
+        for path in [["java"], ["java", "io"], ["java", "lang"]] {
+            let pkg = try #require(fresh.lookup(fqName: path.map(interner.intern)))
+            let info = try #require(fresh.symbol(pkg))
+            #expect(info.kind == .package)
+            #expect(info.flags == [.synthetic])
+            #expect(info.visibility == .public)
+            #expect(info.declSite == nil)
+        }
         #expect(phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: fresh, interner: interner) == closeable)
         #expect(phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: fresh, interner: interner) == autoCloseable)
+        #expect(fresh.allSymbols().map(\.id) == freshOrder)
 
         let existing = SymbolTable()
         let site = SourceRange(
@@ -202,12 +212,24 @@ struct JavaIOCloseableConformanceTests {
         let sourceLang = existing.define(
             kind: .interface, name: lang[2], fqName: lang, declSite: site, visibility: .public
         )
+        // A preexisting package (even with a source site) must be reused as-is.
+        let sourcePackage = existing.define(
+            kind: .package, name: io[0], fqName: [io[0]], declSite: site, visibility: .public
+        )
         let ioParent = existing.parentSymbol(for: sourceIO)
         let langParent = existing.parentSymbol(for: sourceLang)
         #expect(phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceIO)
         #expect(phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceLang)
         #expect(existing.parentSymbol(for: sourceIO) == ioParent)
         #expect(existing.parentSymbol(for: sourceLang) == langParent)
+        #expect(existing.lookupAll(fqName: [io[0]]) == [sourcePackage])
+        let packageInfo = try #require(existing.symbol(sourcePackage))
+        #expect(packageInfo.declSite == site)
+        #expect(packageInfo.flags == [])
+        let existingOrder = existing.allSymbols().map(\.id)
+        #expect(phase.ensureJavaIOCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceIO)
+        #expect(phase.ensureJavaLangAutoCloseableCompatibilityAnchor(symbols: existing, interner: interner) == sourceLang)
+        #expect(existing.allSymbols().map(\.id) == existingOrder)
         for anchor in [sourceIO, sourceLang] {
             let info = try #require(existing.symbol(anchor))
             #expect(info.declSite == site)

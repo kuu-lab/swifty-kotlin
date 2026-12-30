@@ -25,7 +25,7 @@ struct CollectionFallbackElementTypeTests {
             let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
                 memberName: memberName, argCount: args.count,
                 receiverElementType: elementType, isMapReceiver: false, isSetReceiver: false,
-                isMutableMapReceiver: false, args: args, ctx: ctx,
+                args: args, ctx: ctx,
                 interner: fixture.interner, sema: fixture.sema
             ))
             let functionType = types.make(.functionType(FunctionType(
@@ -141,6 +141,22 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
+    func collectionReturningClassificationKeepsExistingMarks() {
+        let fixture = makeTypeCheckFixture()
+        let checker = fixture.driver.callChecker
+        for name in ["asSequence", "requireNoNulls", "toList", "sorted", "chunked", "windowed",
+                     "shuffled", "sortedDescending", "sortedByDescending", "sortedWith",
+                     "toCollection", "toMutableList"] {
+            let id = fixture.interner.intern(name)
+            #expect(checker.isCollectionReturningMember(id, interner: fixture.interner))
+        }
+        for name in ["forEach", "contains", "count", "indexOf", "get", "none", "unrelatedMember", "plus", "minus"] {
+            let id = fixture.interner.intern(name)
+            #expect(!checker.isCollectionReturningMember(id, interner: fixture.interner))
+        }
+    }
+
+    @Test
     func nullableAliasAndDeclaredUpperBoundPreserveTheElementType() throws {
         let context = try semaContext(from: """
         package fallback
@@ -212,7 +228,6 @@ struct CollectionFallbackElementTypeTests {
                 isSetReceiver: false,
                 isMutableCollectionReceiver: mutable,
                 isMutableListReceiver: mutable && list,
-                isMutableMapReceiver: mutable && map,
                 interner: fixture.interner
             )
         }

@@ -34,6 +34,24 @@ enum SequenceStepKind {
     case delegatedSource(raw: Int)
     case concatSource(lhsRaw: Int, rhsRaw: Int)
     case minusSource(sourceRaw: Int, element: Int)
+
+    var isPlainSource: Bool {
+        switch self {
+        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+            true
+        default:
+            false
+        }
+    }
+
+    var isSource: Bool {
+        switch self {
+        case .delegatedSource, .concatSource, .minusSource:
+            true
+        default:
+            isPlainSource
+        }
+    }
 }
 
 final class RuntimeSequenceConstrainOnceState {
@@ -50,7 +68,7 @@ final class RuntimeSequenceConstrainOnceState {
 }
 
 final class RuntimeSequenceBox {
-    var steps: [SequenceStepKind]
+    let steps: [SequenceStepKind]
     let constrainOnceState: RuntimeSequenceConstrainOnceState?
 
     var delegatedSourceReferences: [Int] {

@@ -39,9 +39,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.sortedBy, knownNames.sortedByDescending, knownNames.sortBy, knownNames.sortByDescending:
             let isInPlaceMutation = calleeName == knownNames.sortBy || calleeName == knownNames.sortByDescending
             guard args.count == 1 else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                didReturnNil = true
+                return nil
             }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
@@ -115,9 +114,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
         case knownNames.sorted:
             guard args.isEmpty else {
-                let failedType = sema.types.anyType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                didReturnNil = true
+                return nil
             }
             if let comparableSymbol = sema.types.comparableInterfaceSymbol {
                 let comparableElementType = sema.types.make(.classType(ClassType(
@@ -145,17 +143,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = listResultType
             }
 
-        case knownNames.sortedWith where isSequenceReceiver, knownNames.sortedArrayWith:
+        case knownNames.sortedWith where isSequenceReceiver:
             guard args.count == 1 else {
                 let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
-            let usesRuntimeFunctionPointerComparator = calleeName == knownNames.sortedArrayWith
-            let functionExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType, collectionElementType],
-                returnType: sema.types.intType
-            )))
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
                 sema.types.make(.classType(ClassType(
@@ -166,25 +159,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 nil
             }
-            if usesRuntimeFunctionPointerComparator {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: functionExpectedType)
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                }
-            } else if isSequenceReceiver {
-                let argExpr = ast.arena.expr(args[0].expr)
-                if argExpr?.isLambdaOrCallableRef == true {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                }
-            }
+            let argExpr = ast.arena.expr(args[0].expr)
+            _ = driver.inferExpr(
+                args[0].expr, ctx: ctx, locals: &locals,
+                expectedType: argExpr?.isLambdaOrCallableRef == true ? comparatorExpectedType : nil
+            )
             resultType = receiverType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
+            sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
 
         case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
             // A non-lambda comparator or unusual arity needs actual overload

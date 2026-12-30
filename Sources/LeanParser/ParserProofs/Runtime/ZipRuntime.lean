@@ -32,6 +32,7 @@ opaque emitEntry (context : USize) (nameStart nameStop dataStart dataStop : UInt
 @[extern "kswiftk_lean_zip_set_error_name"]
 opaque setErrorName (context : USize) (start stop : UInt64) : IO Unit
 
+-- @describe borrowedByteEventScan ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory ParserProofs.Runtime.ZipDirectoryFFI.readByte ParserProofs.Runtime.ZipDirectoryFFI.emitEntry ParserProofs.Runtime.ZipDirectoryFFI.setErrorName
 @[export kswiftk_lean_zip_decode]
 def decodeDirectory (context : USize) (size entryLimit totalLimit : UInt64) : IO UInt64 := do
   let input : Input := ⟨size.toNat, fun offset => readByte context (UInt64.ofNat offset)⟩

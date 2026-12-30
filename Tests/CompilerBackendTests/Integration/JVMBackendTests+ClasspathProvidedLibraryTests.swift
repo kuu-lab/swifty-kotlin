@@ -4,31 +4,36 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    private func readOnlyListProvider(_ root: URL) throws -> URL {
+        let provider = """
+        package fixture
+        interface ImmutableList<E> : List<E> {
+            override fun subList(fromIndex: Int, toIndex: Int): ImmutableList<E>
+        }
+        interface PersistentList<E> : ImmutableList<E> {
+            fun add(item: E): PersistentList<E>
+            fun clear(): PersistentList<E>
+        }
+        private class Persistent<E>(private val elements: List<E>) : PersistentList<E>, List<E> by elements {
+            override fun subList(fromIndex: Int, toIndex: Int): ImmutableList<E> =
+                Persistent(elements.subList(fromIndex, toIndex))
+            override fun add(item: E): PersistentList<E> = Persistent(elements + item)
+            override fun clear(): PersistentList<E> = Persistent(emptyList())
+        }
+        fun items(): PersistentList<String> = Persistent(listOf("DroidKaigi", "next"))
+        """
+        try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+        let library = root.appendingPathComponent("provider.jar")
+        let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
+        try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+        return library
+    }
+
     @Test
     func importedReadOnlyListKeepsCovariantSubListAndPersistentMethods() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
-            let provider = """
-            package fixture
-            interface ImmutableList<E> : List<E> {
-                override fun subList(fromIndex: Int, toIndex: Int): ImmutableList<E>
-            }
-            interface PersistentList<E> : ImmutableList<E> {
-                fun add(item: E): PersistentList<E>
-                fun clear(): PersistentList<E>
-            }
-            private class Persistent<E>(private val elements: List<E>) : PersistentList<E>, List<E> by elements {
-                override fun subList(fromIndex: Int, toIndex: Int): ImmutableList<E> =
-                    Persistent(elements.subList(fromIndex, toIndex))
-                override fun add(item: E): PersistentList<E> = Persistent(elements + item)
-                override fun clear(): PersistentList<E> = Persistent(emptyList())
-            }
-            fun items(): PersistentList<String> = Persistent(listOf("DroidKaigi", "next"))
-            """
-            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
-            let library = root.appendingPathComponent("provider.jar")
-            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let library = try readOnlyListProvider(root)
             let classpath = [library.path, own.path]
             let source = """
             import fixture.items
@@ -43,6 +48,45 @@ extension JVMBackendTests {
             }
             """
             try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "DroidKaigi\n3\n0\n")
+        }
+    }
+
+    @Test
+    func importedCovariantSelfResultKeepsOwnerTypeArguments() throws {
+        try withWorkspace { root in
+            let library = try readOnlyListProvider(root)
+            let index = try JVMClasspathIndex.load([library.path])
+            let owner = try #require(index.classes["fixture/ImmutableList"])
+            let physical = try #require(owner.methods.first { $0.name == "subList" })
+            #expect(physical.descriptor == "(II)Lfixture/ImmutableList;")
+            #expect(physical.genericSignature == "(II)Lfixture/ImmutableList<TE;>;")
+            #expect(owner.bridgeMethods.contains { $0.name == physical.name && $0.descriptor == "(II)Ljava/util/List;" })
+            let classpath = [library.path] + (try m11Runtime()).components(separatedBy: ":")
+            let source = """
+            import fixture.ImmutableList
+            import fixture.items
+            fun main() {
+                val items = items()
+                val exact: ImmutableList<String> = items.subList(0, 1)
+                val list: List<String> = exact
+                println(list.first())
+                val appended = items.add("third") as List<*>
+                val cleared = items.clear() as List<*>
+                println(appended.size)
+                println(cleared.size)
+            }
+            """
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                                       classpath: classpath, expected: "DroidKaigi\n3\n0\n")
+            }
+            let (_, failure, diagnostics) = try m22Build(root: root, sources: [("Invalid.kt", """
+                import fixture.ImmutableList
+                import fixture.items
+                fun invalid(): ImmutableList<Int> = items().subList(0, 1)
+                """)], name: "invalid.jar", classpath: classpath)
+            #expect(failure != 0)
+            #expect(diagnostics.contains { $0.severity == .error })
         }
     }
 }

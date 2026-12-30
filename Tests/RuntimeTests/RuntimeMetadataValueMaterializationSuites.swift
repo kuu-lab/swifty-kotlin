@@ -97,6 +97,45 @@ struct RuntimeTypedAnnotationFactoryTests {
         return (token, __kk_kclass_create(token, 0))
     }
 
+    @Test func javaFieldLegacyRegistrationSharesFactoryRecordAndMaterialization() throws {
+        let (token, _) = klass("sample.FieldAnnotations")
+        let classRaw = runtimeJavaClassHandle(typeToken: token, nameHint: runtimeMakeStringRaw("sample.FieldAnnotations"))
+        let fieldName = runtimeMakeStringRaw("entry")
+        let named = runtimeMakeStringRaw("sample.Named")
+        let empty = runtimeMakeStringRaw("sample.Empty")
+        let encoded = runtimeMakeStringRaw("first|second")
+        #expect(__kk_java_class_register_declared_field(token, fieldName) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, named, encoded, 1) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, empty, encoded, 0) == 0)
+        let initial = try #require(runtimeJavaFieldRegistry.field(for: token, name: "entry"))
+        #expect(initial.annotations.map(\.arguments) == [["first", "second"], []])
+        #expect(initial.annotations.map(\.factory) == [0, 0])
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+        #expect(__kk_java_field_register_annotation_factory(token, fieldName, named, encoded, 1, factory) == 0)
+        #expect(__kk_java_field_register_single_annotation(token, fieldName, named, encoded, 1) == 0)
+        let field = __kk_java_class_get_declared_field(classRaw, fieldName)
+        let metadata = try #require(runtimeReflectionObject(from: field, as: RuntimeJavaFieldBox.self))
+        #expect(metadata.metadata.annotations.map(\.annotationFQName) == ["sample.Empty", "sample.Named"])
+        #expect(metadata.metadata.annotations.map(\.arguments) == [[], ["first", "second"]])
+        #expect(metadata.metadata.annotations.map(\.factory) == [0, factory])
+        var thrown = -1
+        let array = try #require(runtimeArrayBox(from: __kk_java_field_get_annotations_typed(field, &thrown)))
+        #expect(thrown == 0 && array.elements.count == 2)
+        #expect(runtimeReflectionObject(from: array.elements[0], as: RuntimeAnnotationBox.self) != nil)
+        #expect(runtimeObjectTypeID(rawValue: array.elements[1]) == 73101)
+        // Missing names stay rejected and nonzero factory failures still pass
+        // through the unchanged typed annotation retrieval.
+        #expect(__kk_java_field_register_single_annotation(token, 0, named, encoded, 1) == 0)
+        #expect(runtimeJavaFieldRegistry.field(for: token, name: "") == nil)
+        let bad: KKThunkEntryPoint = throwingAnnotationFactory
+        _ = __kk_java_field_register_annotation_factory(token, fieldName, runtimeMakeStringRaw("sample.Throwing"), 0, 0,
+                                                         unsafeBitCast(bad, to: Int.self))
+        let refreshed = __kk_java_class_get_declared_field(classRaw, fieldName)
+        #expect(__kk_java_field_get_annotations_typed(refreshed, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "annotation factory")
+    }
+
     @Test func materializesActualObjectsAndPreservesRecordsAcrossRegistration() throws {
         let (token, value) = klass("sample.TaggedFactory")
         let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
@@ -284,5 +323,81 @@ struct RuntimeTypedAnnotationFactoryTests {
                                                        unsafeBitCast(throwing, to: Int.self))
         #expect(__kk_kcallable_get_annotations_typed(raw, &thrown) == runtimeNullSentinelInt)
         #expect(thrown != 0)
+    }
+}
+
+@Suite(.runtimeIsolation(.metadataOnly))
+struct RuntimeJavaReflectionArrayTests {
+    @Test
+    func methodsParametersAndInterfacesPreserveTypedArrayOrderAndIdentity() throws {
+        func registerClass(_ name: String, supertypes: String = "", flags: Int = 0) -> Int {
+            let token = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: name))
+            _ = __kk_kclass_register_metadata(
+                token, runtimeMakeStringRaw(name), runtimeMakeStringRaw(String(name.split(separator: ".").last!)),
+                supertypes.isEmpty ? 0 : runtimeMakeStringRaw(supertypes), flags, 0, 0, 0
+            )
+            return token
+        }
+        func klass(_ token: Int) -> Int {
+            runtimeJavaClassHandle(typeToken: token, nameHint: 0)
+        }
+        func typedArray(_ raw: Int, componentName: String) throws -> [Int] {
+            let box = try #require(runtimeArrayBox(from: raw))
+            #expect(runtimeArrayHasType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+            let componentToken = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: componentName))
+            #expect(box.componentType == __kk_array_component_type(componentToken, 0))
+            return box.elements
+        }
+        func registerMethod(_ token: Int, name: String, parameters: [Int], publicFlag: Int) {
+            let signature = parameters.map(String.init).joined(separator: ",")
+                + "|\(RuntimeTypeTokenEncoding.intBase)|int"
+            _ = __kk_java_class_register_declared_method(
+                token, runtimeMakeStringRaw(name), runtimeMakeStringRaw(signature), publicFlag
+            )
+        }
+
+        let parent = registerClass("sample.ReflectionParent")
+        let ifaceA = registerClass("sample.ReflectionFirst", flags: 1 << 3)
+        let ifaceB = registerClass("sample.ReflectionSecond", flags: 1 << 3)
+        let child = registerClass("sample.ReflectionChild",
+            supertypes: "sample.ReflectionParent|sample.ReflectionSecond|sample.ReflectionFirst|sample.ReflectionSecond")
+        let intToken = Int(RuntimeTypeTokenEncoding.intBase)
+        let stringToken = Int(RuntimeTypeTokenEncoding.stringBase)
+        registerMethod(child, name: "zPublic", parameters: [intToken, stringToken, intToken], publicFlag: 2)
+        registerMethod(child, name: "aPrivate", parameters: [], publicFlag: 0)
+        registerMethod(parent, name: "inherited", parameters: [], publicFlag: 2)
+        let methodClass = "java.lang.reflect.Method"
+        let classClass = "java.lang.Class"
+        let declared = try typedArray(__kk_java_class_get_declared_methods(klass(child)), componentName: methodClass)
+        let publicMethods = try typedArray(__kk_java_class_get_methods(klass(child)), componentName: methodClass)
+        let methodID = runtimeStableNominalTypeID(fqName: methodClass)
+        for method in declared + publicMethods {
+            #expect(runtimeObjectTypeID(rawValue: method) == methodID)
+        }
+        #expect(declared.map { resolveRuntimeHandle($0, as: RuntimeJavaMethodBox.self)?.metadata.name }
+            == ["zPublic", "aPrivate"])
+        #expect(publicMethods.map { resolveRuntimeHandle($0, as: RuntimeJavaMethodBox.self)?.metadata.name }
+            == ["zPublic", "inherited"])
+
+        let first = try #require(declared.first)
+        let last = try #require(declared.last)
+        let params = try typedArray(__kk_java_method_get_parameter_types(first), componentName: classClass)
+        #expect(params == [klass(intToken), klass(stringToken), klass(intToken)])
+        let emptyParams = try typedArray(__kk_java_method_get_parameter_types(last), componentName: classClass)
+        #expect(emptyParams.isEmpty)
+        let emptyMethods = try typedArray(
+            __kk_java_class_get_declared_methods(klass(ifaceA)), componentName: methodClass)
+        #expect(emptyMethods.isEmpty)
+
+        let interfaces = try typedArray(__kk_class_interfaces(klass(child)), componentName: classClass)
+        #expect(interfaces == [klass(ifaceB), klass(ifaceA)])
+        let primitiveInterfaces = try typedArray(
+            __kk_class_interfaces(__kk_kclass_java_class(__kk_kclass_create(intToken, 0))), componentName: classClass)
+        #expect(primitiveInterfaces.isEmpty)
+        let intArray = runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: "kotlin.IntArray"))
+        let arrayInterfaces = try typedArray(__kk_class_interfaces(klass(intArray)), componentName: classClass)
+        let cloneable = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: "kotlin.Cloneable"))
+        let serializable = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: "java.io.Serializable"))
+        #expect(arrayInterfaces == [klass(cloneable), klass(serializable)])
     }
 }

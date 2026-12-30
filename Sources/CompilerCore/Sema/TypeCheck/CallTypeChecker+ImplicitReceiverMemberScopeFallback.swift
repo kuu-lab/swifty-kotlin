@@ -7,7 +7,9 @@ extension CallTypeChecker {
         candidates: inout [SymbolID],
         receiverType: inout TypeID?,
         ctx: TypeInferenceContext,
-        locals: LocalBindings
+        locals: LocalBindings,
+        pretypedArgumentTypes: [Int: TypeID]? = nil,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:]
     ) {
         guard let calleeName,
               locals[calleeName] == nil,
@@ -32,12 +34,14 @@ extension CallTypeChecker {
 
         let checkpoint = ctx.sema.diagnostics.checkpoint()
         defer { ctx.sema.diagnostics.rollback(to: checkpoint) }
-        let acquisitionMethods = LeanParser.implicitMemberProbeAcquisitionMethods(
-            shapes: args.map { implicitMemberProbeArgumentShape(exprID: $0.expr, arena: ctx.ast.arena) }
-        )
+        let acquisitionMethods = pretypedArgumentTypes == nil
+            ? LeanParser.implicitMemberProbeAcquisitionMethods(
+                shapes: args.map { implicitMemberProbeArgumentShape(exprID: $0.expr, arena: ctx.ast.arena) }
+            )
+            : []
         var probeLocals = locals
-        var nonLambdaArgumentTypes: [Int: TypeID] = [:]
-        for (index, argument) in args.enumerated() {
+        var nonLambdaArgumentTypes = pretypedArgumentTypes ?? [:]
+        for (index, argument) in args.enumerated() where pretypedArgumentTypes == nil {
             switch acquisitionMethods[index] {
             case .inferLiteral, .inferSignedIntegerUnary:
                 nonLambdaArgumentTypes[index] = driver.inferExpr(argument.expr, ctx: ctx, locals: &probeLocals)
@@ -57,7 +61,8 @@ extension CallTypeChecker {
         guard narrowedCallCandidates(
             candidates: candidates, args: args, callRange: callRange,
             inferredNonLambdaArgTypes: nonLambdaArgumentTypes,
-            receiverType: receiverType, forImplicitMemberApplicability: true, ctx: ctx
+            receiverType: receiverType, forImplicitMemberApplicability: true,
+            projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
         ).isEmpty else { return }
 
         candidates = fallbackCandidates

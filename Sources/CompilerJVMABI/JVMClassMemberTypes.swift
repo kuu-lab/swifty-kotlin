@@ -68,7 +68,7 @@ public struct JVMMethodParameter {
 }
 
 public struct JVMForeignMethod: Sendable {
-    public let owner: String
+    public private(set) var owner: String
     public let name: String
     public let descriptor: String
     public let parameters: [JVMValueType]
@@ -85,6 +85,9 @@ public struct JVMForeignMethod: Sendable {
     public var isProtected = false
     package var isPackagePrivate = false
     package var isSynthetic = false
+    /// An explicitly authored Kotlin declaration in the JDK source profile
+    /// retains its logical signature when the physical Java method is bound.
+    package var preservesAuthoredSignature = false
     /// Physical classfile authority for subclass constructor delegation; never inferred from source projection.
     package var isSubclassAccessibleConstructor = false
     public var annotations: [JVMAnnotation] = []
@@ -102,6 +105,12 @@ public struct JVMForeignMethod: Sendable {
     /// directly and needs a per-call-site clone with the markers resolved.
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
+
+    package func withOwner(_ owner: String) -> JVMForeignMethod {
+        var method = self
+        method.owner = owner
+        return method
+    }
 
     package init(
         owner: String, name: String, descriptor: String, parameters: [JVMValueType], result: JVMValueType,

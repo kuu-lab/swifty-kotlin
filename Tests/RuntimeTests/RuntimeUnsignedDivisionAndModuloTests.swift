@@ -88,5 +88,37 @@ struct RuntimeUnsignedDivisionAndModuloTests {
         #expect(quotient == 0)
         #expect(UInt(bitPattern: remainder) == UInt(bitPattern: Int.min))
     }
+
+    @Test(arguments: Array(0..<8))
+    func testIntegerDivisionBridgeGuardAndArithmetic(operation: Int) throws {
+        let operations: [(Int, Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            kk_op_div, kk_op_mod, kk_op_udiv, kk_op_urem,
+            kk_op_floor_div, kk_op_lfloor_div, kk_op_floor_mod, kk_op_lfloor_mod,
+        ]
+        let apply = operations[operation]
+        let positive = [3, 2, 3, 2, 3, 3, 2, 2]
+        let negative = [-2, -1, 6148914691236517203, 0, -3, -3, 2, 2]
+        let overflow = [Int.min, 0, 0, Int.min, Int.min, Int.min, 0, 0]
+        var thrown = 123
+        #expect(apply(17, 5, &thrown) == positive[operation])
+        #expect(thrown == 0)
+        #expect(apply(-7, 3, &thrown) == negative[operation])
+        #expect(thrown == 0)
+        #expect(apply(Int.min, -1, &thrown) == overflow[operation])
+        #expect(thrown == 0)
+
+        thrown = 123
+        #expect(apply(Int.min, 0, &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(exception is RuntimeArithmeticExceptionBox)
+        #expect(exception.exceptionFQName == "kotlin.ArithmeticException")
+        #expect(exception.message == "/ by zero")
+        #expect(apply(17, 5, &thrown) == positive[operation])
+        #expect(thrown == 0)
+        let objects = runtimeStorage.withGCLock { $0.objectPointers.count }
+        #expect(apply(17, 0, nil) == 0)
+        #expect(runtimeStorage.withGCLock { $0.objectPointers.count } == objects)
+        #expect(apply(17, 5, nil) == positive[operation])
+    }
 }
 #endif

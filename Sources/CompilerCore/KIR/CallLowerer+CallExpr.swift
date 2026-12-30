@@ -78,6 +78,7 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
+        var lastMutatingArgumentIndex: Int?
         return args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -111,7 +112,10 @@ extension CallLowerer {
             // argument could actually mutate something (expressionMayMutateState).
             return freezesMutableOperands
                 && needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(args[(argumentIndex + 1)...].map(\.expr), ast: ast)
+                && laterArgumentMayMutateState(
+                    after: argumentIndex, args: args, ast: ast,
+                    lastMutatingArgumentIndex: &lastMutatingArgumentIndex
+                )
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }
@@ -129,6 +133,14 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        if sema.bindings.callableValueCallBinding(for: exprID)?.isImplicitSafeChainInvoke == true {
+            return lowerSafeMemberCallExpr(
+                exprID, receiverExpr: calleeExpr, calleeName: interner.intern("invoke"),
+                args: args, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
         // `contract { ... }` is a compiler-only DSL. Sema has already recorded
         // its effects, so lowering the builder lambda would create dead KIR
         // (including enum references such as InvocationKind.EXACTLY_ONCE)

@@ -108,12 +108,7 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        switch argument {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return nil
-        }
+        return argument.projectionComponents.type
     }
 
     func wellKindedDeferredReturnType(

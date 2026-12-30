@@ -1,4 +1,6 @@
+import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -57,6 +59,151 @@ struct IndexedGetExtensionApplicabilityTests {
             } else {
                 #expect(result.exitCode != 0, "Unimported operator must not be visible")
                 #expect(result.diagnostics.contains { $0.severity == .error })
+            }
+        }
+    }
+}
+
+@Suite
+struct ToStringExtensionScopeOwnershipTests {
+    private static let owner = """
+        package owner
+        class Holder {
+            override fun toString(): String = "owner"
+            fun toString(value: Boolean): Boolean = value
+        }
+        """
+    private static let hidden = """
+        package hidden
+        import owner.Holder
+        fun Holder.toString(value: Int): Int = value
+        """
+    private static let valid = """
+        package caller
+        import owner.Holder
+        import hidden.toString as hiddenFormat
+        fun Holder.toString(value: Int): String = "visible"
+        fun Holder.toString(value: Boolean): Int = 99
+        fun direct(h: Holder): String = h.toString(1)
+        fun named(h: Holder): String = h.toString(value=1)
+        fun safe(h: Holder?): String? = h?.toString(1)
+        fun member(h: Holder): String = h.toString()
+        fun trueMember(h: Holder): Boolean = h.toString(true)
+        fun alias(h: Holder): Int = h.hiddenFormat(1)
+        """
+    private static let invalid = """
+        package caller
+        import owner.Holder
+        fun missing(h: Holder): Int = h.toString(1)
+        fun missingSafe(h: Holder?): Int? = h?.toString(1)
+        """
+
+    @Test
+    func sourceUsesOrdinaryVisibleToStringScope() throws {
+        let ctx = try semaContext(from: [Self.owner, Self.hidden, Self.valid], includeStdlib: false)
+        try checkValid(ctx, imported: false)
+        let invalid = try semaContext(from: [Self.owner, Self.hidden, Self.invalid],
+            expecting: [.error(atLeast: true)], includeStdlib: false)
+        try checkInvalid(invalid)
+    }
+
+    @Test
+    func importedProjectUsesOrdinaryVisibleToStringScope() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("ToStringScopeProvider.kklib")
+        try withTemporaryFile(contents: Self.owner) { owner in
+            try withTemporaryFile(contents: Self.hidden) { hidden in
+                let options = CompilerOptions(moduleName: "ToStringScopeProvider", inputs: [owner, hidden],
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+            }
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.valid) { path in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try checkValid(ctx, imported: true)
+        }
+        try withTemporaryFile(contents: Self.invalid) { path in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            try checkInvalid(ctx)
+        }
+    }
+
+    @Test
+    func actualBundledToStringOverloadsRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+            import kotlin.time.Duration
+            import kotlin.time.DurationUnit
+            fun duration(d: Duration): String = d.toString(DurationUnit.SECONDS)
+            fun formatted(d: Duration): String = d.toString(unit=DurationUnit.SECONDS, decimals=2)
+            fun radix(value: Int): String = value.toString(radix=16)
+            fun charset(value: ByteArray): String = value.toString(Charsets.UTF_8)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userCalls = try calls(ctx).filter { id in
+            ast.arena.exprRange(id).map { ctx.sourceManager.origin(of: $0.start.file) == .user } == true
+        }
+        #expect(userCalls.count == 4)
+        for (index, id) in userCalls.enumerated() {
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(target.fqName.map(ctx.interner.resolve) == (index < 2
+                ? ["kotlin", "time", "toString"] : ["kotlin", "text", "toString"]))
+        }
+    }
+
+    private func calls(_ ctx: CompilationContext) throws -> [ExprID] {
+        let ast = try #require(ctx.ast)
+        let names = Set(["toString", "hiddenFormat"].map(ctx.interner.intern))
+        return ast.arena.exprs.enumerated().compactMap { index, expr in
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return names.contains(name) ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+    }
+
+    private func checkValid(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let calls = try calls(ctx)
+        #expect(calls.count == 6)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.stringType, sema.types.stringType, sema.types.makeNullable(sema.types.stringType),
+            sema.types.stringType, sema.types.booleanType, sema.types.intType,
+        ])
+        for (index, id) in calls.enumerated() {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == (index == 3 ? [:] : [0: 0]))
+            #expect(target.fqName.map(ctx.interner.resolve) == (index < 3
+                ? ["caller", "toString"] : index < 5 ? ["owner", "Holder", "toString"] : ["hidden", "toString"]))
+            #expect(target.flags.contains(.importedLibrary) == (imported && index >= 3))
+        }
+    }
+
+    private func checkInvalid(_ ctx: CompilationContext) throws {
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = try calls(ctx)
+        #expect(calls.count == 2)
+        for id in calls {
+            let range = try #require(ast.arena.exprRange(id))
+            #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+            if let binding = sema.bindings.callBinding(for: id),
+               let symbol = sema.symbols.symbol(binding.chosenCallee) {
+                #expect(symbol.fqName.map(ctx.interner.resolve) != ["hidden", "toString"])
             }
         }
     }

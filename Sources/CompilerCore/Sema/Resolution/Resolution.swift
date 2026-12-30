@@ -3104,7 +3104,14 @@ extension OverloadResolver {
         }
         switch decision {
         case .noCandidates:
-            if let diagnostic = evaluation.failures.first {
+            if let first = evaluation.failures.first {
+                // A mapped candidate with a mismatched supplied argument
+                // gives a more relevant error than another overload missing a
+                // required parameter. Keep the existing failure order and
+                // operator filtering for every other case.
+                let diagnostic = first.code == "KSWIFTK-SEMA-0480"
+                    ? evaluation.failures.first(where: { $0.code == "KSWIFTK-SEMA-0473" }) ?? first
+                    : first
                 return ResolvedCall(
                     chosenCallee: nil,
                     substitutedTypeArguments: [:],
@@ -3591,10 +3598,10 @@ extension OverloadResolver {
         return typesToCheck.contains { typeSystem.typeContainsAnyTypeParamIncludingCaptured($0) }
     }
 
-    private func isMoreSpecific(
+    func isMoreSpecific(
         _ lhs: [TypeID],
         than rhs: [TypeID],
-        call: CallExpr,
+        call: CallExpr? = nil,
         typeSystem: TypeSystem
     ) -> Bool {
         if lhs.count != rhs.count {
@@ -3609,12 +3616,13 @@ extension OverloadResolver {
                 // Int beats Byte/Short/Long, and Short beats Byte; UInt beats
                 // UByte/UShort/ULong, and UShort beats UByte. Both use the same
                 // ordering for literal or bottom-typed arguments once applicable.
-                let arg = call.args.indices.contains(index) ? call.args[index] : nil
+                // Double similarly beats Float for a bottom-typed argument.
+                let arg = call.flatMap { $0.args.indices.contains(index) ? $0.args[index] : nil }
                 let signedLiteral = arg?.isSpread == false && arg?.signedIntegerLiteral != nil
                 let unsignedLiteral = arg?.isSpread == false && arg?.unsignedIntegerLiteral != nil
                 // For one supplied argument and one parameter, no candidate-specific
                 // named/default/vararg remapping is needed to relate the operand.
-                let isUnmappedBottom: Bool = if lhs.count == 1, call.args.count == 1,
+                let isUnmappedBottom: Bool = if lhs.count == 1, call?.args.count == 1,
                                                 let arg, !arg.isSpread,
                                                 case .nothing = typeSystem.kind(of: arg.type) { true } else { false }
                 guard case let .primitive(lhsPrimitive, _) = typeSystem.kind(of: typeSystem.makeNonNullable(lhsParam)),
@@ -3625,6 +3633,7 @@ extension OverloadResolver {
                           || ((unsignedLiteral || isUnmappedBottom)
                               && ((lhsPrimitive == .uint && [.ubyte, .ushort, .ulong].contains(rhsPrimitive))
                                   || (lhsPrimitive == .ushort && rhsPrimitive == .ubyte)))
+                          || (isUnmappedBottom && lhsPrimitive == .double && rhsPrimitive == .float)
                 else { return false }
                 sawStrict = true
                 continue

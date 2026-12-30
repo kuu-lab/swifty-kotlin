@@ -124,6 +124,7 @@ extension CallTypeChecker {
         preferredInheritedNestedConstructors: Set<SymbolID>,
         outerNestedConstructorFallbacks: Set<SymbolID>,
         expectedTypeOverrides: [Int: TypeID],
+        projectedNestedExpectedTypes: [Int: TypeID],
         preparedArgs: PreparedCallArguments,
         argTypes: [TypeID]
     ) -> TypeID? {
@@ -195,7 +196,7 @@ extension CallTypeChecker {
             // Object-literal outer receivers carry a capture symbol; leave
             // those to the later implicit-receiver tower so KIR can load
             // `this@Outer` from the captured field (kuu_544).
-            let callImplicitReceiverType = ctx.outerReceiverTypes.reversed().first { outerReceiver in
+            var callImplicitReceiverType = ctx.outerReceiverTypes.reversed().first { outerReceiver in
                 guard outerReceiver.symbol == nil,
                       let outerClass = resolveClassType(outerReceiver.type, sema: sema)?.classSymbol
                 else {
@@ -274,11 +275,54 @@ extension CallTypeChecker {
                     break
                 }
             }
+            // The earlier scope probe has no type for a nested call.
+            // Retry ordinary scope preference with already prepared fixed
+            // results or an actual lower-context witness. Other contextual
+            // inputs retain candidate-specific reinference below.
+            var candidateExpectedTypeOverrides = expectedTypeOverrides
+            if let receiver = callImplicitReceiverType,
+               implicitReceiverMayForbidProjectedWrite(receiver, sema: sema),
+               ctx.builderInference == nil, args.count == argTypes.count,
+               (!projectedNestedExpectedTypes.isEmpty || args.indices.contains(where: {
+                   isBoundFixedReturnWriteInput(args[$0].expr, type: argTypes[$0], ctx: ctx)
+               })) {
+                let applicable = resolvedCandidates.filter { candidate in
+                    guard let signature = sema.symbols.functionSignature(for: candidate),
+                          let mapping = parameterMappingForCallArguments(
+                              args, in: signature, callRange: range, ctx: ctx
+                          )
+                    else { return true }
+                    return implicitProjectedMemberWriteDiagnostic(
+                        candidate: candidate, receiverType: receiver,
+                        args: args, argumentTypes: argTypes, parameterMapping: mapping,
+                        range: range, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
+                    ) == nil
+                }
+                if applicable.isEmpty {
+                    let memberCandidates = resolvedCandidates
+                    preferScopeCandidatesForInapplicableImplicitMembers(
+                        args: args, callRange: range, calleeName: calleeName,
+                        scopeCandidates: [], candidates: &resolvedCandidates,
+                        receiverType: &callImplicitReceiverType, ctx: ctx, locals: locals,
+                        pretypedArgumentTypes: Dictionary(
+                            uniqueKeysWithValues: argTypes.enumerated().map { ($0.offset, $0.element) }
+                        ),
+                        projectedNestedExpectedTypes: projectedNestedExpectedTypes
+                    )
+                    if resolvedCandidates != memberCandidates {
+                        for index in projectedNestedExpectedTypes.keys {
+                            candidateExpectedTypeOverrides[index] = nil
+                        }
+                    }
+                } else {
+                    resolvedCandidates = applicable
+                }
+            }
             let candidateSpecificNestedCallTypes = candidateSpecificNestedCallArgumentTypes(
                 candidates: resolvedCandidates,
                 args: args,
                 originalArgumentTypes: argTypes,
-                originalExpectedTypeOverrides: expectedTypeOverrides,
+                originalExpectedTypeOverrides: candidateExpectedTypeOverrides,
                 explicitTypeArgs: explicitTypeArgs,
                 implicitReceiverType: callImplicitReceiverType,
                 callRange: range,
@@ -806,15 +850,23 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
             }
-            if let receiver = resolvedImplicitReceiverType,
-               let violation = implicitProjectedMemberWriteDiagnostic(
-                   candidate: chosen, receiverType: receiver, args: args,
-                   argumentTypes: argTypes, parameterMapping: resolved.parameterMapping,
-                   range: range, ctx: ctx
-               ) {
-                sema.diagnostics.emit(violation)
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+            if let receiver = resolvedImplicitReceiverType {
+                // The selected candidate's existing nested recheck may have
+                // rebound these expressions. Only lower-context witness
+                // slots consume the actual committed expression types here.
+                var projectionArgTypes = argTypes
+                for index in projectedNestedExpectedTypes.keys where projectionArgTypes.indices.contains(index) {
+                    projectionArgTypes[index] = sema.bindings.exprType(for: args[index].expr) ?? sema.types.errorType
+                }
+                if let violation = implicitProjectedMemberWriteDiagnostic(
+                    candidate: chosen, receiverType: receiver, args: args,
+                    argumentTypes: projectionArgTypes, parameterMapping: resolved.parameterMapping,
+                    range: range, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
+                ) {
+                    sema.diagnostics.emit(violation)
+                    sema.bindings.bindExprType(id, type: sema.types.errorType)
+                    return sema.types.errorType
+                }
             }
             if let calleeName,
                implicitNominalCallUsesHiddenDslReceiver(

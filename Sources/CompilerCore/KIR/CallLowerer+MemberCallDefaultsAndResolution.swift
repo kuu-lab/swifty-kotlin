@@ -180,6 +180,26 @@ extension CallLowerer {
         )
     }
 
+    /// Range expression marks alone do not establish an opaque carrier when
+    /// the selected nominal receiver and member are actual user declarations.
+    func suppressesVirtualDispatchForRuntimeRange(
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverExpr, receiverType: receiverType,
+            sema: sema, interner: interner
+        ) != nil else { return false }
+
+        return !isUserOwnedNominalVirtualMember(
+            callee: chosenCallee, receiverType: receiverType,
+            sema: sema, sourceManager: driver.ctx.sourceManager
+        )
+    }
+
     func tryEmitVirtualDispatch(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -197,12 +217,13 @@ extension CallLowerer {
             ?? arena.exprType(loweredReceiverID)
         let isRuntimeRangeReceiver: Bool = {
             guard let receiverExpr, let receiverTypeForDispatch else { return false }
-            return MemberRuntimeDispatch.rangeReceiverKind(
+            return suppressesVirtualDispatchForRuntimeRange(
                 receiverExpr: receiverExpr,
                 receiverType: receiverTypeForDispatch,
+                chosenCallee: chosenCallee,
                 sema: sema,
                 interner: interner
-            ) != nil
+            )
         }()
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
             selectedCallee: chosenCallee,

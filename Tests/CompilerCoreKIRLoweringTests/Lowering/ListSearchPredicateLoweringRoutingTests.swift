@@ -168,11 +168,21 @@ struct ListSearchPredicateLoweringRoutingTests {
 
             let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
             let isListMember = call.name == "indexOf" || call.name == "lastIndexOf"
-            let expectedPath = isListMember
-                ? "__bundled_kotlin/collections/List/List.kt"
-                : call.name == "contains" || call.name == "containsAll"
-                    ? "__bundled_kotlin/collections/Collection.kt"
-                    : "__bundled_kotlin/collections/ListSearchHOF.kt"
+            let expectedPath: String
+            if isListMember {
+                expectedPath = "__bundled_kotlin/collections/List/List.kt"
+            } else if call.name == "contains" || call.name == "containsAll" {
+                expectedPath = "__bundled_kotlin/collections/Collection.kt"
+            } else {
+                switch label {
+                case "first/1", "last/1":
+                    expectedPath = "__bundled_kotlin/collections/CollectionRequiredEnds.kt"
+                case "firstOrNull/1", "lastOrNull/1":
+                    expectedPath = "__bundled_kotlin/collections/CollectionNullableEnds.kt"
+                default:
+                    expectedPath = "__bundled_kotlin/collections/ListSearchHOF.kt"
+                }
+            }
             #expect(
                 ctx.sourceManager.path(of: fileID) == expectedPath,
                 "\(label) must resolve to \(expectedPath); got \(String(describing: ctx.sourceManager.path(of: fileID)))"

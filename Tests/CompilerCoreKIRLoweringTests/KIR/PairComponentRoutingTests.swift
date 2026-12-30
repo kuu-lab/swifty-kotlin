@@ -4,6 +4,48 @@ import Testing
 
 @Suite
 struct PairComponentRoutingTests {
+    @Test(arguments: [false, true])
+    func memberDestructuringRetainsComponentsWithOrWithoutSelectedBinding(removeBinding: Bool) throws {
+        let ctx = try semaContext(from: """
+            class Entry(val a: Int, val b: Int) {
+                operator fun component1(): Int = a
+                operator fun component2(): Int = b
+            }
+            fun probe(entry: Entry): Int {
+                val (a, b) = entry
+                return a + b
+            }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let records = sema.bindings.destructuringComponentCallees
+        try #require(records.count == 1)
+        let (expr, selections) = try #require(records.first)
+        try #require(selections.count == 2)
+        if removeBinding {
+            let originalType = sema.bindings.exprType(for: expr)
+            sema.bindings.removeExprBindings(expr)
+            if let originalType {
+                sema.bindings.bindExprType(expr, type: originalType)
+            }
+            #expect(sema.bindings.destructuringComponentCallees[expr] == nil)
+        }
+        try BuildKIRPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let body = try findKIRFunctionBody(named: "probe", in: try #require(ctx.kir), interner: ctx.interner)
+        let targets = body.compactMap { instruction -> SymbolID? in
+            switch instruction {
+            case let .call(symbol, _, _, _, _, _, _, _),
+                 let .virtualCall(symbol, _, _, _, _, _, _, _):
+                return symbol
+            default:
+                return nil
+            }
+        }
+        for selected in selections.values {
+            #expect(targets.filter { $0 == selected }.count == 1)
+        }
+    }
+
     @Test
     func pairAndUserDestructuringRetainResolvedComponents() throws {
         let ctx = try loweringContext(from: """

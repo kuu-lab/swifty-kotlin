@@ -62,9 +62,16 @@ enum JVMMetadata {
     static func annotation(_ program: JVMProgram, type declaration: JVMClass? = nil, pool: JVMConstantPool) throws -> Data {
         func metadataName(_ name: String) -> String { name.replacingOccurrences(of: "$", with: ".") }
         var strings: [String] = []
+        // Swift String equality merges canonically equivalent spellings. Metadata
+        // indices must retain the exact UTF-16 units and first insertion order.
+        var stringIndices: [[UInt16]: Int] = [:]
         func index(_ string: String) -> Int {
-            if let i = strings.firstIndex(where: { $0.utf16.elementsEqual(string.utf16) }) { return i }
-            strings.append(string); return strings.count - 1
+            let units = Array(string.utf16)
+            if let i = stringIndices[units] { return i }
+            let i = strings.count
+            strings.append(string)
+            stringIndices[units] = i
+            return i
         }
         func type(_ type: JVMValueType) -> Data {
             let name: String
@@ -94,7 +101,7 @@ enum JVMMetadata {
         func sourceType(_ t: JVMKotlinType) -> Data {
             var p = Proto()
             switch t {
-            case let .function(parameters, result, receiver, nullable, suspend, context, _):
+            case let .function(parameters, result, receiver, nullable, suspend, context, composable):
                 let layout = JVMMetadataFunctionLayout.plan(
                     contextCount: context.count, valueCount: parameters.count,
                     hasReceiver: receiver != nil, isSuspend: suspend
@@ -128,6 +135,11 @@ enum JVMMetadata {
                     var value = Proto(); value.int(1, 3); value.int(2, context.count << 1)
                     var argument = Proto(); argument.int(1, index("count")); argument.data(2, value.bytes)
                     var annotation = Proto(); annotation.int(1, index("kotlin/ContextFunctionTypeParams")); annotation.data(2, argument.bytes)
+                    p.data(100, annotation.bytes)
+                }
+                if composable {
+                    var annotation = Proto()
+                    annotation.int(1, index(JVMKotlinType.composableMetadataAnnotationName))
                     p.data(100, annotation.bytes)
                 }
             case let .flexible(lower, upper):
@@ -244,9 +256,9 @@ enum JVMMetadata {
             if let effects = contract(function) { proto.data(32, effects) }
             proto.data(100, signature(ref.name, ref.descriptor)); return proto.bytes
         }
-        func propertyMetadata(_ property: JVMProperty, functions: [JVMFunction]) throws -> Data {
-            let getter = functions.first { $0.reference.name == property.getter.name && $0.reference.descriptor == property.getter.descriptor }
-            let setter = property.setter.flatMap { method in functions.first { $0.reference.name == method.name && $0.reference.descriptor == method.descriptor } }
+        func propertyMetadata(_ property: JVMProperty, findAccessor: (JVMForeignMethod) -> JVMFunction?) throws -> Data {
+            let getter = findAccessor(property.getter)
+            let setter = property.setter.flatMap(findAccessor)
             var proto = Proto()
             let hasSetter = setter != nil
             let flags = try requireFlags(LeanJVMMetadataFlags.property(
@@ -370,6 +382,25 @@ enum JVMMetadata {
         }
         let properties = declaration?.properties ?? program.properties
         let accessorNames = Set(properties.flatMap { [$0.getter.name + $0.getter.descriptor] + ($0.setter.map { [$0.name + $0.descriptor] } ?? []) })
+        let functions = declaration?.functions ?? program.functions
+        // Keep small owners on the direct lookup path: indexing a handful
+        // of physical methods costs more than scanning them. For larger
+        // owners with multiple properties, index only demanded names.
+        let accessorFunctions: [String: [JVMFunction]]?
+        if properties.count > 1 && functions.count >= 10 {
+            let names = Set(properties.flatMap { [$0.getter.name] + ($0.setter.map { [$0.name] } ?? []) })
+            var byName: [String: [JVMFunction]] = [:]
+            for function in functions where names.contains(function.reference.name) {
+                byName[function.reference.name, default: []].append(function)
+            }
+            accessorFunctions = byName
+        } else {
+            accessorFunctions = nil
+        }
+        func findAccessor(_ method: JVMForeignMethod) -> JVMFunction? {
+            let candidates = accessorFunctions.map { $0[method.name] ?? [] } ?? functions
+            return candidates.first { $0.reference.name == method.name && $0.reference.descriptor == method.descriptor }
+        }
         var package = Proto()
         if let declaration {
             let flags = try requireFlags(LeanJVMMetadataFlags.classDeclaration(
@@ -416,13 +447,13 @@ enum JVMMetadata {
                     proto.data(100, signature(member.isValueConstructor ? "constructor-impl" : "<init>", member.metadataDescriptor ?? member.reference.descriptor)); package.data(8, proto.bytes)
                 } else if !accessorNames.contains(member.reference.name + member.reference.descriptor) { package.data(9, try function(member)) }
             }
-            for property in declaration.properties { package.data(10, try propertyMetadata(property, functions: declaration.functions)) }
+            for property in declaration.properties { package.data(10, try propertyMetadata(property, findAccessor: findAccessor)) }
             package.int(101, index(program.moduleName))
             if flags.jvmFlags != 0 { package.int(104, flags.jvmFlags) }
         } else {
             for alias in program.typeAliases { package.data(5, try typeAlias(alias)) }
             for member in program.functions where !member.isMetadataHidden && !member.isSynthetic && member.reference.name != "<clinit>" && !accessorNames.contains(member.reference.name + member.reference.descriptor) { package.data(3, try function(member)) }
-            for property in program.properties { package.data(4, try propertyMetadata(property, functions: program.functions)) }
+            for property in program.properties { package.data(4, try propertyMetadata(property, findAccessor: findAccessor)) }
             package.int(101, index(program.moduleName))
         }
         var record = Proto(); record.int(1, strings.count)

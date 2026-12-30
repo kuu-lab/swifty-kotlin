@@ -81,5 +81,36 @@ extension JVMBackendTests {
             }
         }
     }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func reifiedReferenceBlockCaptureUnionIncludesDefaults(mode: EmitMode) throws {
+        let source = """
+        class Packed<A, B>(val first: A, val second: B)
+        class Owner {
+            inline fun <reified A, reified B> inspect(
+                first: Any?, second: Any?, klass: kotlin.reflect.KClass<*> = A::class
+            ): Packed<A?, B?> {
+                println(klass.simpleName)
+                println(B::class.simpleName)
+                println(A::class.simpleName)
+                return Packed(first as? A, second as? B)
+            }
+        }
+        inline fun <reified U, reified V> capture(owner: Owner): (Any?, Any?) -> Packed<U?, V?> = owner::inspect
+        fun main() {
+            val first = capture<String, Int>(Owner())("yes", 7)
+            println(first.first)
+            println(first.second)
+            val second = capture<Int, String>(Owner())("wrong", "ok")
+            println(second.first)
+            println(second.second)
+        }
+        """
+        let expected = "String\nInt\nString\nyes\n7\nInt\nString\nInt\nnull\nok\n"
+        try withWorkspace { root in
+            try runM11(source, expected: expected, mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
 }
 #endif

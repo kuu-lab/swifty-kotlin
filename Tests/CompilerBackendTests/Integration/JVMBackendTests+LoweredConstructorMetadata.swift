@@ -88,6 +88,52 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func directSupertypeQueriesStayIndependentOnMalformedNestedArguments(legacy: Bool) throws {
+        let strings = ["kotlin/collections/List", "kotlin/String", "fixture/Parent", "kotlin/Comparable"]
+        let stringTable = message(1, field(1, UInt64(strings.count)))
+        let string = field(6, 1)
+        let nullableString = string + field(3, 1)
+        func generic(_ name: UInt64, _ type: [UInt8]) -> [UInt8] {
+            field(6, name) + message(2, message(2, type))
+        }
+        func payload(malformed: Bool) -> (JVMKotlinMetadataPayload, Int) {
+            // Inline List<String>, then indexed List<String?> (last match
+            // wins); Comparable retains its first-match rule.
+            var declaration = message(6, generic(0, string))
+            declaration += message(6, generic(3, string))
+            declaration += message(6, generic(3, nullableString))
+            declaration += message(6, field(6, 2) + message(2, malformed ? [0] : message(2, string)))
+            declaration += message(30, message(1, generic(0, nullableString)))
+            declaration += field(2, 0)
+            let bytes = varint(UInt64(stringTable.count)) + stringTable + declaration
+            let units = legacy ? legacyUnits(bytes) : [0] + bytes.map(UInt16.init)
+            var payload = JVMKotlinMetadataPayload()
+            payload.version = legacy ? [1, 9, 0] : [2, 4, 0]
+            payload.data1 = [String(decoding: units, as: UTF16.self)]
+            payload.data2 = strings
+            return (payload, units.count)
+        }
+        for malformed in [false, true] {
+            var (metadata, limit) = payload(malformed: malformed)
+            try metadata.cacheDecodedPayload(limit: limit)
+            let direct = try #require(try metadata.directSupertypes(byteLimit: limit))
+            let collections = ["java/util/List": "kotlin.collections.List<kotlin.String?>"]
+            #expect(try direct.readOnlyCollectionSupertypes() == collections)
+            if malformed {
+                #expect(throws: (any Error).self) { try direct.parameterizedSupertypes() }
+                #expect(throws: (any Error).self) { try direct.kotlinSupertypes() }
+            } else {
+                #expect(try direct.parameterizedSupertypes() == ["fixture/Parent": ["kotlin.String"]])
+                #expect(try direct.kotlinSupertypes()["fixture/Parent"] == "fixture.Parent<kotlin.String>")
+            }
+            // A failed generic query must not hide an unrelated valid query.
+            #expect(try direct.comparableSupertype() == "kotlin.Comparable<kotlin.String>")
+            #expect(try direct.readOnlyCollectionSupertypes() == collections)
+            #expect(try metadata.readOnlyCollectionSupertypes(byteLimit: limit) == collections)
+        }
+    }
+
     private func parameter(name: UInt64, type: UInt64, flags: UInt64 = 0) -> [UInt8] {
         message(2, field(1, flags) + field(2, name) + message(3, field(6, type)))
     }

@@ -90,7 +90,9 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.JVMClassSignatureScan
 
-namespace JVMMetadataIndexedTypes
+namespace ParserProofs.Runtime.JVMMetadataIndexedTypesFFI
+
+open JVMMetadataIndexedTypes
 
 @[extern "kswiftk_lean_jvm_metadata_type_load"]
 opaque loadNode (context : USize) (reference : UInt64) : IO UInt64
@@ -122,6 +124,7 @@ def loadShape (context : USize) (reference : Reference) : OptionT IO (Shape UInt
       decodeReference <$> readChild context index.toUSize
     pure ⟨raw, header.toNat % 2 == 1, children⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode
 @[export kswiftk_lean_jvm_metadata_type_expand]
 def expandFromSwift (context : USize) (root : UInt64) (tableSize firstNullable : USize) : IO Bool := do
   let result ← (expand (loadShape context)
@@ -130,7 +133,7 @@ def expandFromSwift (context : USize) (root : UInt64) (tableSize firstNullable :
     tableSize.toNat firstNullable.toNat maxDepth [] (decodeReference root)).run
   pure result.isSome
 
-end JVMMetadataIndexedTypes
+end ParserProofs.Runtime.JVMMetadataIndexedTypesFFI
 
 namespace ParserProofs.Runtime.JVMMetadataMemberSignature
 

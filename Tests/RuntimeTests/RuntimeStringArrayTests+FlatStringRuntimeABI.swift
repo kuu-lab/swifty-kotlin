@@ -18,6 +18,47 @@ extension RuntimeStringArrayTests {
     // source; their direct tests were removed. Coverage now lives in
     // Tests/SharedFixtures/Kotlin via diff_kotlinc.sh.
 
+    @Test(arguments: [false, true])
+    func testFormatValidatedFlatTagsAndNullRenderers(locale: Bool) {
+        var thrown = 123
+        func format(_ template: String, value: RuntimeValue) -> String {
+            let args = registerRuntimeObject(RuntimeListBox(values: [value]))
+            if locale {
+                return flatStringReturnValue(template, leadingIntArg: runtimeNullSentinelInt,
+                                             trailingIntArg: args, using: __kk_string_format_locale_flat,
+                                             outThrown: &thrown)
+            }
+            return flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+        }
+        let null = RuntimeValue(raw: runtimeNullSentinelInt)
+        #expect(format("%1$8.2H|%1$8.2f|%1$8TQ", value: null) == "      NU|      nu|    NULL")
+        #expect(thrown == 0)
+
+        withRuntimeTestRegisteredFlatString("z") { data, length, byteCount, hash in
+            let value = RuntimeValue(stringData: Int(bitPattern: data), length: length, byteCount: byteCount, hash: hash)
+            #expect(format("%1$4h|%1$-4H", value: value) == "  7a|7A  ")
+            #expect(thrown == 0)
+        }
+        withRuntimeTestRegisteredFlatString("17") { data, length, byteCount, hash in
+            let value = RuntimeValue(stringData: Int(bitPattern: data), length: length, byteCount: byteCount, hash: hash)
+            for template in ["%d", "%o", "%x", "%f", "%e", "%g", "%a", "%c", "%tQ"] {
+                #expect(format(template, value: value).isEmpty)
+                let box = throwableBox(from: thrown)
+                #expect(box?.exceptionFQName == "java.util.IllegalFormatConversionException")
+                #expect(box?.message == "\(template.last!) != java.lang.String")
+            }
+        }
+        let char = RuntimeValue(charScalar: 65)
+        #expect(format("%1$c|%1$h", value: char) == "A|41")
+        #expect(thrown == 0)
+        for template in ["%d", "%f", "%tQ"] {
+            #expect(format(template, value: char).isEmpty)
+            let box = throwableBox(from: thrown)
+            #expect(box?.exceptionFQName == "java.util.IllegalFormatConversionException")
+            #expect(box?.message == "\(template.last!) != java.lang.Character")
+        }
+    }
+
     @Test
     func testFlatStringCaseConversionReturnsFlattenedStringFields() {
         #expect(flatStringReturnValue("KSwiftK", using: kk_string_lowercase_flat) == "kswiftk")
