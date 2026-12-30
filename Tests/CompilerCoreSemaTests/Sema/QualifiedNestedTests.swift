@@ -10,19 +10,8 @@ import Testing
 /// requiring the unqualified inherited-classifier lookup (KUU-3662).
 @Suite
 struct QualifiedNestedClassifierCallTests {
-    private func context(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     private func expectResolves(_ source: String) throws {
-        let ctx = try context(source)
+        let ctx = makeContextFromSource(source)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
     }
@@ -134,7 +123,7 @@ struct QualifiedNestedClassifierCallTests {
 
     @Test
     func qualifiedNestedClassConstructorResolves() throws {
-        let ctx = try context("""
+        let ctx = makeContextFromSource("""
         interface Contract {
             class Entry { fun get(): String = "x" }
             class WithValue(val value: Int)

@@ -5,20 +5,6 @@ import Testing
 
 @Suite
 struct ParserVarargInferenceTests {
-    private func context(sources: [String]) -> CompilationContext {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
-        let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-        for (path, source) in zip(paths, sources) {
-            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        }
-        return ctx
-    }
-
-    private func context(source: String) -> CompilationContext {
-        context(sources: [source])
-    }
-
     @Test(arguments: [false, true])
     func inferredExtensionReturnTypeBeforeVarargCall(extensionFirst: Bool) throws {
         let declarations = """
@@ -59,23 +45,23 @@ struct ParserVarargInferenceTests {
 
     @Test
     func inferredReturnDependenciesUseOnlyApplicableOverloads() throws {
-        let ctx = context(source: """
+        let ctx = makeContextFromSources(["""
         fun result(): Int = first("input")
         fun first(value: String) = second(value)
         fun second(value: String) = first(7)
         fun first(value: Int) = value
-        """)
+        """])
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func inProgressGenericCandidateDoesNotCauseSpuriousCycle() throws {
-        let ctx = context(source: """
+        let ctx = makeContextFromSources(["""
         fun result(): Int = select("input")
         fun <T> select(value: T) = select(7)
         fun select(value: Int) = value
-        """)
+        """])
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -94,29 +80,29 @@ struct ParserVarargInferenceTests {
         private fun label(): String = "provider"
         fun Box<Char>.string() = map { label() }
         """
-        let ctx = context(sources: providerFirst ? [provider, consumer] : [consumer, provider])
+        let ctx = makeContextFromSources(providerFirst ? [provider, consumer] : [consumer, provider])
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func inferredExtensionReturnTypeStillRejectsIncompatibleParser() throws {
-        let ctx = context(source: """
+        let ctx = makeContextFromSources(["""
         class Parser<out T>(val value: T)
         fun <T> any(vararg parsers: Parser<T>): T = parsers[0].value
         fun result(): String = any(Parser('x').string(), Parser(7))
         fun Parser<Char>.string() = Parser(value.toString())
-        """)
+        """])
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
     }
 
     @Test(arguments: ["\"valid\"", "7"])
     func inferredReturnPreservesGenericUpperBounds(argument: String) throws {
-        let ctx = context(source: """
+        let ctx = makeContextFromSources(["""
         fun result() = identity(\(argument))
         fun <T : CharSequence> identity(value: T) = value
-        """)
+        """])
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError == (argument == "7"), "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -128,18 +114,18 @@ struct ParserVarargInferenceTests {
 
     @Test(arguments: ["fun value() = value()", "fun value() = other()\nfun other() = value()"])
     func recursiveInferredReturnTypesRequireAnnotation(source: String) throws {
-        let ctx = context(source: source)
+        let ctx = makeContextFromSources([source])
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
     @Test(arguments: [false, true])
     func forwardInferredNullableReturnPreservesNullability(nullable: Bool) throws {
-        let ctx = context(source: """
+        let ctx = makeContextFromSources(["""
         fun result(): String\(nullable ? "?" : "") = later()
         fun later() = value()
         fun value(): String? = null
-        """)
+        """])
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError == !nullable, "\(ctx.diagnostics.diagnostics)")
     }
@@ -226,17 +212,6 @@ struct ParserStarConsumeInferenceTests {
 ///   again O(2^depth).
 @Suite
 struct DeeplyNestedCallAndLambdaRegressionTests {
-    private func context(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     /// N-deep `{ pN: Int -> ... }` nesting: every lambda body is a single
     /// expression, which used to trigger the block-probe parse plus a full
     /// expression reparse at each level. Depth 20 is ~1M subtree parses
@@ -252,7 +227,7 @@ struct DeeplyNestedCallAndLambdaRegressionTests {
         let source = """
         fun nested(): Any = \(body)
         """
-        let ctx = try context(source)
+        let ctx = makeContextFromSource(source)
         let start = Date()
         try runFrontend(ctx)
         let elapsed = Date().timeIntervalSince(start)
@@ -279,7 +254,7 @@ struct DeeplyNestedCallAndLambdaRegressionTests {
         fun <\(params), R> (\(nestedType)).uncurriedForTest(): (\(params)) -> R =
             { \(valueParams) -> this\(callChain) }
         """
-        let ctx = try context(source)
+        let ctx = makeContextFromSource(source)
         let start = Date()
         try runSema(ctx)
         let elapsed = Date().timeIntervalSince(start)

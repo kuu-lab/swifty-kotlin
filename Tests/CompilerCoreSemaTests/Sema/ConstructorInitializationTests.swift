@@ -184,24 +184,13 @@ struct InheritedInterfaceDefaultArgumentTests {
 /// closures are memoized keyed on context + symbol-table size.
 @Suite
 struct HeaderSupertypeClosureRegressionTests {
-    private func context(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     /// Three unresolved supertypes made the old code descend ~3^levels into
     /// the same closure enumeration; this input needed minutes before the
     /// fix and milliseconds after. The loose bound only distinguishes
     /// "completed" from "exploded" so a loaded runner cannot flake it.
     @Test
     func unresolvedSupertypeClauseDoesNotRecurseExponentially() throws {
-        let ctx = try context("""
+        let ctx = makeContextFromSource("""
         package repro
 
         private class Obs<T>(
@@ -227,7 +216,7 @@ struct HeaderSupertypeClosureRegressionTests {
     /// cycle guard is what terminates the descent here.
     @Test
     func sameNamedClassifierCycleDoesNotRecurseExponentially() throws {
-        let ctx = try context("""
+        let ctx = makeContextFromSource("""
         package repro
 
         class Outer {
@@ -260,7 +249,7 @@ struct HeaderSupertypeClosureRegressionTests {
     /// through the superclass chain across several member signatures.
     @Test
     func inheritedNestedClassifierStillResolvesAcrossMembers() throws {
-        let ctx = try context("""
+        let ctx = makeContextFromSource("""
         open class Base { class Entry { fun get(): String = "x" } }
         class Child : Base() {
             fun first(): Entry? = null
@@ -378,18 +367,8 @@ struct MarkerSmartCastConstructorTests {
 
 @Suite
 struct InitBlockReturnTests {
-    private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func rejectsReturnInInitBlock() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         class C { init { return } }
         """)
 
@@ -399,7 +378,7 @@ struct InitBlockReturnTests {
     }
 
     @Test func initBlockReturnCannotTargetEnclosingFunction() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun outer() {
             class Local { init { return } }
         }
@@ -413,7 +392,7 @@ struct InitBlockReturnTests {
     }
 
     @Test func nestedLocalFunctionCanReturnFromItsOwnBody() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         class C {
             init {
                 fun helper() { return }
@@ -427,7 +406,7 @@ struct InitBlockReturnTests {
     }
 
     @Test func initBlockCanReturnToNestedLambdaLabel() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         inline fun run2(block: () -> Unit) = block()
 
         class C { init { run2 { return@run2 } } }
