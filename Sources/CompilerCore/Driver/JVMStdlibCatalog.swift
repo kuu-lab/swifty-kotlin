@@ -52,6 +52,8 @@ package enum JVMStdlibCatalog {
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
+        /// Exact JDK classfiles needed by the selected declaration's source body.
+        let requiredJDKClasses: Set<String>?
         /// Optional library availability is declared by the catalog, never
         /// inferred from the declaration's physical or virtual filename.
         let consumerCapability: ConsumerCapability?
@@ -197,21 +199,27 @@ package enum JVMStdlibCatalog {
         }
         return names
     }
-    static func injectDeclarations(into ctx: CompilationContext) throws {
+    static func selectedDeclarations(in ctx: CompilationContext) throws -> [Declaration] {
         let declarations = try manifest().declarations
         let optionalIdentifiers = Set(declarations.flatMap { $0.consumerIdentifiers ?? [] })
         let referencedIdentifiers = ctx.options.stdlibOnly ? [] : sourceReferences(to: optionalIdentifiers, in: ctx)
         let usesKotlinPath = !ctx.options.stdlibOnly
             && declarations.contains { $0.consumerCapability == .kotlinPath }
             && userSourcesUseKotlinPath(in: ctx)
-        for declaration in declarations {
-            if ctx.options.stdlibOnly && declaration.excludeFromStdlibBuild { continue }
-            if !ctx.options.stdlibOnly && declaration.onlyForStdlibBuild == true { continue }
+        return declarations.filter { declaration in
+            if ctx.options.stdlibOnly && declaration.excludeFromStdlibBuild { return false }
+            if !ctx.options.stdlibOnly && declaration.onlyForStdlibBuild == true { return false }
             if !ctx.options.stdlibOnly, !declaration.isAvailableToConsumer(usesKotlinPath: usesKotlinPath) {
-                continue
+                return false
             }
             if let identifiers = declaration.consumerIdentifiers,
-               !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { continue }
+               !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { return false }
+            return true
+        }
+    }
+
+    static func injectDeclarations(into ctx: CompilationContext, selected: [Declaration]? = nil) throws {
+        for declaration in try selected ?? selectedDeclarations(in: ctx) {
             var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)
