@@ -345,28 +345,42 @@ public extension TypeSystem {
         argumentTypes: [TypeID],
         suppliedIndices: [Int]
     ) -> Bool {
-        guard case .classType = kind(of: parameterType),
-              !suppliedIndices.isEmpty,
-              forbiddenOccurrences.allSatisfy({
-                  canApproximateCapturedUpperBound(in: parameterType, parameter: $0)
-              })
+        guard !suppliedIndices.isEmpty,
+              let lowerParameter = projectedCovariantWriteLowerBound(
+                  parameterType: parameterType, forbiddenOccurrences: forbiddenOccurrences,
+                  nullableWriteSymbols: nullableWriteSymbols
+              )
         else { return false }
-
-        let variables = makeTypeVarBySymbol(forbiddenOccurrences.sorted { $0.rawValue < $1.rawValue })
-        var lowerBounds: [TypeVarID: TypeID] = [:]
-        for (symbol, variable) in variables {
-            lowerBounds[variable] = nullableWriteSymbols.contains(symbol) ? nullableNothingType : nothingType
-        }
-        let lowerParameter = substituteTypeParameters(
-            in: parameterType, substitution: lowerBounds, typeVarBySymbol: variables
-        )
-        guard isConcreteProjectedWriteType(lowerParameter) else { return false }
         return suppliedIndices.allSatisfy { index in
             guard argumentTypes.indices.contains(index),
                   isConcreteProjectedWriteType(argumentTypes[index])
             else { return false }
             return isSubtype(argumentTypes[index], lowerParameter)
         }
+    }
+
+    /// The same concrete lower type used to check a covariant projected
+    /// write is its contextual argument constraint. Never approximate a
+    /// non-monotone carrier or an unresolved type parameter here.
+    func projectedCovariantWriteLowerBound(
+        parameterType: TypeID,
+        forbiddenOccurrences: Set<SymbolID>,
+        nullableWriteSymbols: Set<SymbolID>
+    ) -> TypeID? {
+        guard case .classType = kind(of: parameterType),
+              !forbiddenOccurrences.isEmpty,
+              forbiddenOccurrences.allSatisfy({
+                  canApproximateCapturedUpperBound(in: parameterType, parameter: $0)
+              })
+        else { return nil }
+        let variables = makeTypeVarBySymbol(forbiddenOccurrences.sorted { $0.rawValue < $1.rawValue })
+        let lowerBounds = variables.reduce(into: [TypeVarID: TypeID]()) { result, entry in
+            result[entry.value] = nullableWriteSymbols.contains(entry.key) ? nullableNothingType : nothingType
+        }
+        let lowerParameter = substituteTypeParameters(
+            in: parameterType, substitution: lowerBounds, typeVarBySymbol: variables
+        )
+        return isConcreteProjectedWriteType(lowerParameter) ? lowerParameter : nil
     }
 
     private func isConcreteProjectedWriteType(_ type: TypeID) -> Bool {
