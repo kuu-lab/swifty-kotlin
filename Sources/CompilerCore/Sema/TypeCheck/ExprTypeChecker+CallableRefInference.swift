@@ -1082,7 +1082,9 @@ extension ExprTypeChecker {
                     }
                 }
                 if candidates.isEmpty {
-                    let extensionPropertyCandidates = ctx.cachedScopeLookup(member).filter { symbolID in
+                    // Only an applicable receiver can stop the lexical
+                    // tier walk for an explicit property reference.
+                    let extensionPropertyCandidates = ctx.cachedScopeLookup(member, matching: { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
                               let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: symbolID),
@@ -1095,7 +1097,7 @@ extension ExprTypeChecker {
                             declaredReceiver: declaredReceiver,
                             sema: sema
                         )
-                    }
+                    })
                     let companionExtensionProperty = unboundClassType == nil ? nil : ctx.cachedScopeLookup(member).first { symbolID in
                         guard let symbol = ctx.cachedSymbol(symbolID),
                               symbol.kind == .property,
