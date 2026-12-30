@@ -351,24 +351,25 @@ struct IndexedMetadataFileTests {
     }
 
     @Test(arguments: [
-        "function _ fq=demo.call arity=2 suspend=true inline=1 operator=true infix=true override=true memberExtension=true receiverFq=demo.Owner",
-        "class _ fq=demo.C openClass=true modality=open companionFq=demo.C.Companion typeParamsSig=Ldemo.C<T1>;",
-        "property _ fq=demo.p visibility=internal recv=Ldemo.C; getterLink=get mutable=true link=external",
+        "function _ fq=demo.call schema=v1 arity=2 suspend=true inline=1 operator=true infix=true override=true memberExtension=true receiverFq=demo.Owner",
+        "class _ fq=demo.C schema=v1 openClass=true modality=open companionFq=demo.C.Companion typeParamsSig=Ldemo.C<T1>;",
+        "property _ fq=demo.p schema=v1 visibility=internal recv=Ldemo.C; getterLink=get mutable=true link=external",
         "function _ fq=old fq=demo.call arity=bad arity=7 visibility=unknown visibility=private schema=bad schema=v1 inline=1 inline=0",
-        "function _ fq=demo.call arity=9223372036854775808 receiverFq= link= defaultLink= unknown=future",
-        "function _ fq=demo.overflow arity=3 unsafeVarianceParams=0:3;\(Int.max):7;\(Int.min):9;bad:8;2:4;0:5",
-        "class _ fq=demo.C fields=3 sig=I annotations=demo.Mark(a) valueUnderlying=I sealedSubs=demo.D",
-        "class fq=demo.C",
-        " \tclass _ fq=demo.C\t ",
-        " \t\u{3000}class _ fq=demo.C\u{3000}\t ",
-        "function _first fq=demo.first arity=1\nfunction _second fq=demo.second arity=2",
-        "function _first fq=demo.first arity=1\r\nfunction _second fq=demo.second arity=2",
-        "function _first fq=demo.first arity=1\u{0085}function _second fq=demo.second arity=2",
-        "function _first fq=demo.first arity=1\u{2028}function _second fq=demo.second arity=2",
-        "function _first fq=demo.first arity=1\u{2029}function _second fq=demo.second arity=2",
-        "function _first fq=demo.first arity=1\r\n\t ",
-        "function _first fq=demo.caf\u{00E9} arity=1", // UTF-8 A9 is not a newline here
+        "function _ fq=demo.call schema=v1 arity=9223372036854775808 receiverFq= link= defaultLink= unknown=future",
+        "function _ fq=demo.overflow schema=v1 arity=3 unsafeVarianceParams=0:3;\(Int.max):7;\(Int.min):9;bad:8;2:4;0:5",
+        "class _ fq=demo.C schema=v1 fields=3 sig=I annotations=demo.Mark(a) valueUnderlying=I sealedSubs=demo.D",
+        "class fq=demo.C schema=v1",
+        " \tclass _ fq=demo.C schema=v1\t ",
+        " \t\u{3000}class _ fq=demo.C schema=v1\u{3000}\t ",
+        "function _first fq=demo.first schema=v1 arity=1\nfunction _second fq=demo.second schema=v1 arity=2",
+        "function _first fq=demo.first schema=v1 arity=1\r\nfunction _second fq=demo.second schema=v1 arity=2",
+        "function _first fq=demo.first schema=v1 arity=1\u{0085}function _second fq=demo.second schema=v1 arity=2",
+        "function _first fq=demo.first schema=v1 arity=1\u{2028}function _second fq=demo.second schema=v1 arity=2",
+        "function _first fq=demo.first schema=v1 arity=1\u{2029}function _second fq=demo.second schema=v1 arity=2",
+        "function _first fq=demo.first schema=v1 arity=1\r\n\t ",
+        "function _first fq=demo.caf\u{00E9} schema=v1 arity=1", // UTF-8 A9 is not a newline here
         "class _ fq=demo.C schema=v2",
+        "class _ fq=demo.MissingSchema",
         "unknown _ fq=demo.C",
         "class _ fq=",
     ])
@@ -391,8 +392,8 @@ struct IndexedMetadataFileTests {
 
     @Test(arguments: ["\n", "\r\n", "\u{2028}"])
     func overlongIndexedBodyKeepsFirstOrdinaryRecord(newline: String) throws {
-        let first = "function _first fq=demo.first arity=1"
-        let second = "function _second fq=demo.second arity=2"
+        let first = "function _first fq=demo.first schema=v1 arity=1"
+        let second = "function _second fq=demo.second schema=v1 arity=2"
         let body = first + newline + second + "\n"
         let shell = MetadataRecord(kind: .function, mangledName: "_first", fqName: "demo.first", arity: 1)
         let data = MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(body.utf8)])
@@ -415,7 +416,7 @@ struct IndexedMetadataFileTests {
     }
 
     @Test func readsCRLFAndUnicodeWithByteOffsetsAndSlicedData() throws {
-        let body = "\u{3000}property _ fq=demo.日本語 sig=I\u{3000}\r\n"
+        let body = "\u{3000}property _ fq=demo.日本語 schema=v1 sig=I\u{3000}\r\n"
         let shell = MetadataRecord(kind: .property, mangledName: "_", fqName: "demo.日本語", typeSignature: "I")
         var data = Data("padding".utf8)
         data.append(MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(body.utf8)]))
@@ -431,7 +432,7 @@ struct IndexedMetadataFileTests {
     }
 
     @Test func unusedInvalidUTF8BodyRemainsLazy() throws {
-        let first = "property _ fq=demo.日本語 sig=I\n"
+        let first = "property _ fq=demo.日本語 schema=v1 sig=I\n"
         let shells = [
             MetadataRecord(kind: .property, mangledName: "_", fqName: "demo.日本語", typeSignature: "I"),
             MetadataRecord(kind: .class, mangledName: "_", fqName: "demo.Unused"),

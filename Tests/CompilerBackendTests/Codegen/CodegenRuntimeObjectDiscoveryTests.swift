@@ -576,6 +576,77 @@ struct CodegenRuntimeObjectDiscoveryTests {
     }
 
     @Test
+    func testRuntimeBuildJobsDefaultKeepsOriginalArguments() throws {
+        let scratch = URL(fileURLWithPath: "/tmp/runtime-jobs-test")
+        let expected = [
+            "build", "-c", "release", "--target", "Runtime",
+            "--disable-code-coverage", "--scratch-path", scratch.path,
+        ]
+        for environment in [
+            [:],
+            ["SWIFT_BUILD_SYSTEM": "native", "SWIFT_TEST_BUILD_JOBS": "1",
+             "SWIFT_BUILD_JOBS": "1", "SWIFT_FRONTEND_THREADS": "1"],
+        ] {
+            let arguments = try CodegenRuntimeSupport.swiftBuildArguments(
+                target: .hostDefault(), configuration: .release,
+                scratchDirectory: scratch, environment: environment
+            )
+            #expect(arguments == expected)
+        }
+    }
+
+    @Test(arguments: ["1", "2", "16", "2147483647"])
+    func testRuntimeBuildJobsCapsDriverAndFrontend(count: String) throws {
+        let scratch = URL(fileURLWithPath: "/tmp/runtime-jobs-test")
+        let environment = [
+            "SWIFT_BUILD_SYSTEM": "native", "SWIFT_TEST_BUILD_JOBS": "8",
+            "SWIFT_BUILD_JOBS": "8", "SWIFT_FRONTEND_THREADS": "8",
+            "KSWIFTK_RUNTIME_BUILD_JOBS": count,
+        ]
+        let host = TargetTriple.hostDefault()
+        let target = host.os == "macosx"
+            ? TargetTriple(arch: "x86_64", vendor: "unknown", os: "linux-gnu", osVersion: nil)
+            : TargetTriple(arch: "arm64", vendor: "apple", os: "macosx", osVersion: nil)
+        for configuration in [RuntimeBuildConfiguration.debug, .release] {
+            let arguments = try CodegenRuntimeSupport.swiftBuildArguments(
+                target: target, configuration: configuration,
+                scratchDirectory: scratch, environment: environment
+            )
+            #expect(arguments == [
+                "build", "-c", configuration.rawValue, "--target", "Runtime",
+                "--disable-code-coverage", "--scratch-path", scratch.path,
+                "--triple", CodegenRuntimeSupport.targetTripleString(target),
+                "--build-system", "native", "-j", count,
+                "-Xswiftc", "-num-threads", "-Xswiftc", count,
+            ])
+        }
+    }
+
+    @Test(arguments: ["", "0", "-1", "+2", "01", " 2", "2 ", "2.0", "１２", "2147483648", "1e3"])
+    func testRuntimeBuildJobsRejectsInvalidOverride(rawValue: String) {
+        #expect(throws: CodegenRuntimeSupportError.self) {
+            try CodegenRuntimeSupport.swiftBuildArguments(
+                target: .hostDefault(), configuration: .release,
+                scratchDirectory: URL(fileURLWithPath: "/tmp/runtime-jobs-test"),
+                environment: ["SWIFT_BUILD_SYSTEM": "native", "KSWIFTK_RUNTIME_BUILD_JOBS": rawValue]
+            )
+        }
+    }
+
+    @Test(arguments: [nil, "", "swiftbuild", "unknown"] as [String?])
+    func testRuntimeBuildJobsRequiresExplicitNative(engine: String?) {
+        var environment = ["KSWIFTK_RUNTIME_BUILD_JOBS": "2"]
+        environment["SWIFT_BUILD_SYSTEM"] = engine
+        #expect(throws: CodegenRuntimeSupportError.self) {
+            try CodegenRuntimeSupport.swiftBuildArguments(
+                target: .hostDefault(), configuration: .release,
+                scratchDirectory: URL(fileURLWithPath: "/tmp/runtime-jobs-test"),
+                environment: environment
+            )
+        }
+    }
+
+    @Test
     func testRuntimeBuildDoesNotDisableSandbox() throws {
         let arguments = try CodegenRuntimeSupport.swiftBuildArguments(
             target: .hostDefault(),

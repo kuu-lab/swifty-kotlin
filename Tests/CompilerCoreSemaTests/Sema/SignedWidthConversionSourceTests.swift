@@ -174,6 +174,93 @@ struct SignedWidthConversionSourceTests {
             }
         }
     }
+    @Test(arguments: [false, true])
+    func explicitWideningUsesOrdinaryPrimitiveDeclarations(bundled: Bool) throws {
+        let usage = """
+        fun Byte.toInt(): String = "shadow"
+        fun Byte?.toInt(): String = "nullable"
+        fun direct(b: Byte, s: Short, nb: Byte?, ns: Short?) {
+            val a: Short = b.toShort()
+            val c: Int = b.toInt()
+            val d: Long = b.toLong()
+            val e: Int = s.toInt()
+            val f: Long = s.toLong()
+            val g: Short? = nb?.toShort()
+            val h: Int? = nb?.toInt()
+            val i: Long? = nb?.toLong()
+            val j: Int? = ns?.toInt()
+            val k: Long? = ns?.toLong()
+            val lexical: String = nb.toInt()
+            val arity: () -> Short = b::toShort
+            val brity: () -> Long = b::toLong
+            val crity: () -> Int = b::toInt
+            val drity: () -> Int = s::toInt
+            val erity: () -> Long = s::toLong
+        }
+        """
+        try withTemporaryFile(contents: usage) { path in
+            let context = makeCompilationContext(inputs: [path])
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", "__bundled_native/SmallSignedConversions.kt"] {
+                    let source = try #require(sources.first { $0.path == name })
+                    _ = context.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                }
+            }
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            var calls = 0
+            var safeCalls = 0
+            var references = 0
+            var nullableExtensionCalls = 0
+            for (index, expr) in ast.arena.exprs.enumerated() {
+                let id = ExprID(rawValue: Int32(index))
+                guard let range = ast.arena.exprRange(id), context.sourceManager.path(of: range.start.file) == path else { continue }
+                let symbol: SymbolID
+                let safe: Bool
+                switch expr {
+                case .memberCall, .safeMemberCall:
+                    symbol = try #require(sema.bindings.callBindings[id]).chosenCallee
+                    safe = if case .safeMemberCall = expr { true } else { false }
+                    if sema.symbols.symbol(symbol)?.declSite?.start.file == range.start.file {
+                        #expect(sema.symbols.functionSignature(for: symbol)?.returnType == sema.types.stringType)
+                        #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                        nullableExtensionCalls += 1
+                        continue
+                    }
+                    calls += 1
+                    if safe { safeCalls += 1 }
+                case .callableRef:
+                    symbol = try #require(sema.bindings.callableReferenceBinding(for: id)?.chosenCallee ?? sema.bindings.identifierSymbol(for: id))
+                    safe = false
+                    references += 1
+                default:
+                    continue
+                }
+                let declaration = try #require(sema.symbols.symbol(symbol))
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                let name = context.interner.resolve(declaration.name)
+                let receiver = try #require(signature.receiverType)
+                #expect(receiver == sema.types.byteType || receiver == sema.types.shortType)
+                #expect(declaration.flags.contains(.compilerDefinedMember))
+                #expect(sema.symbols.externalLinkName(for: symbol) == "kk_primitive_identity")
+                #expect(signature.parameterTypes.isEmpty)
+                let expected = try #require([
+                    "toShort": sema.types.shortType, "toInt": sema.types.intType, "toLong": sema.types.longType,
+                ][name])
+                #expect(signature.returnType == expected)
+                if case .callableRef = expr { continue }
+                #expect(sema.bindings.exprType(for: id) == (safe ? sema.types.makeNullable(expected) : expected))
+            }
+            #expect(calls == 10)
+            #expect(safeCalls == 5)
+            #expect(references == 5)
+            #expect(nullableExtensionCalls == 1)
+        }
+    }
+
 
     @Test(arguments: [false, true], [false, true])
     func unsignedNarrowConversionsPreserveLexicalPriority(bundled: Bool, sameResult: Bool) throws {
