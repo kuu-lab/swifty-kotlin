@@ -404,6 +404,31 @@ struct RuntimeBufferedWriterTests {
         #expect(thrown == 0)
     }
 
+    @Test func bufferedWriterFactoryReturnsExistingWrapperBeforeValidatingUnusedSize() throws {
+        let source = __kk_string_writer_new_default()
+        var thrown = 0
+        let buffered = __kk_writer_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && buffered != source && thrown == 0)
+        for size in [0, -1, Int.min, 4] {
+            thrown = runtimeAllocateIOException(message: "previous failure")
+            let result = __kk_writer_buffered(buffered, size, &thrown)
+            #expect(result == buffered)
+            #expect(thrown == 0)
+        }
+        #expect(__kk_writer_buffered_default(buffered, &thrown) == buffered)
+        #expect(thrown == 0)
+        for invalid in [0, -1, Int.min] {
+            #expect(__kk_writer_buffered(source, invalid, &thrown) == 0)
+            let pointer = try #require(UnsafeMutableRawPointer(bitPattern: thrown))
+            #expect(tryCast(pointer, to: RuntimeIllegalArgumentExceptionBox.self) != nil)
+        }
+        _ = __kk_buffered_writer_write(buffered, makeStringRaw("abc"), &thrown)
+        #expect(thrown == 0)
+        _ = __kk_buffered_writer_flush(buffered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeTestStringValue(__kk_string_writer_to_string(source)) == "abc")
+    }
+
     @Test func stringWriterRejectsNegativeCapacityWithJDKMessage() throws {
         for capacity in [-1, Int(Int32.min)] {
             var thrown = 0
