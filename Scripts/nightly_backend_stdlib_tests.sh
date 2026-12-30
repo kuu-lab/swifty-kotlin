@@ -49,7 +49,20 @@ case "$mode" in
         shift
         summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
         log="$(mktemp)"
-        trap 'rm -f "$log"' EXIT
+        suite_tmp=""
+        cleanup_log() {
+            if [[ -n "$suite_tmp" ]]; then
+                echo "nightly_backend_stdlib_tests.sh: retained artifact suite temporary directory: $suite_tmp" >&2
+            fi
+            rm -f -- "$log"
+        }
+        trap cleanup_log EXIT
+        if [[ "$group" == artifact ]]; then
+            # Do not remove a directory while an interrupted suite may still
+            # have children using it. Preserve the path for diagnosis.
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+        fi
         failed=0
         {
             echo "## Backend tests that build a stdlib: $group"
@@ -62,8 +75,15 @@ case "$mode" in
             [[ -n "$names" ]] && filter="$filter($names)\\("
             echo "nightly_backend_stdlib_tests.sh: running $suite"
             status=0
-            bash "${SWIFT_TEST_SCRIPT:-$script_dir/swift_test.sh}" --skip-build --no-parallel \
-                --filter "$filter" "$@" < /dev/null 2>&1 | tee "$log" || status=$?
+            test_command=(bash "${SWIFT_TEST_SCRIPT:-$script_dir/swift_test.sh}" --skip-build --no-parallel
+                --filter "$filter" "$@")
+            if [[ "$group" == artifact ]]; then
+                # The shared fresh stdlib is process-local. Keep all of this
+                # suite's temporary files under an owned, private directory.
+                suite_tmp="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-backend-artifact.XXXXXX")"
+                test_command=(env "TMPDIR=$suite_tmp" "KSWIFTK_TEST_ARTIFACT_TMPDIR=$suite_tmp" "${test_command[@]}")
+            fi
+            "${test_command[@]}" < /dev/null 2>&1 | tee "$log" || status=$?
             result=passed
             if [[ $status -ne 0 ]]; then
                 result="failed (exit $status)"
@@ -71,6 +91,24 @@ case "$mode" in
             elif grep -q 'Test run with 0 tests' "$log"; then
                 result="matched no test"
                 failed=1
+            elif [[ -n "$suite_tmp" ]] &&
+                 ! grep -Eq 'Test run with [1-9][0-9]* tests? in [1-9][0-9]* suites? passed' "$log"; then
+                result="unconfirmed test selection"
+                failed=1
+            fi
+            if [[ -n "$suite_tmp" ]]; then
+                if [[ "$result" == passed ]]; then
+                    if rm -rf -- "$suite_tmp"; then
+                        suite_tmp=""
+                    else
+                        result="failed (temporary cleanup)"
+                        failed=1
+                    fi
+                fi
+                if [[ -n "$suite_tmp" ]]; then
+                    echo "nightly_backend_stdlib_tests.sh: retained artifact suite temporary directory: $suite_tmp" >&2
+                    suite_tmp=""
+                fi
             fi
             echo "| $suite | $result |" >> "$summary"
         done < <(suites | awk -F '\t' "$select")

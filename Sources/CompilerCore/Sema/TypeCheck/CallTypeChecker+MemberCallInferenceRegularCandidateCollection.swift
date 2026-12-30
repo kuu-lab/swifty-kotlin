@@ -615,7 +615,29 @@ extension CallTypeChecker {
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
             } else if !bundledStdlibCandidates.isEmpty {
-                standardMemberCandidates = bundledStdlibCandidates
+                // Published nominal declarations have the ordinary member
+                // tier. The old importless migration collector prefers the
+                // current package and can otherwise hide a real member behind
+                // its compatibility extension (including the extension's own
+                // forwarding body). Keep that legacy collector for receivers
+                // with no real member; ordinary failed applicability still
+                // reaches the existing extension recovery.
+                let members = driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName,
+                    receiverType: memberLookupType,
+                    sema: request.sema,
+                    allowedOwnerSymbols: allowedOwnerSymbols,
+                    interner: request.interner
+                )
+                let hasRealMember = members.contains { candidate in
+                    request.sema.symbols.isSourceBackedSymbol(candidate)
+                        && !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                        && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                        && !driver.helpers.declaresExtensionReceiver(
+                            candidate, sema: request.sema, interner: request.interner
+                        )
+                }
+                standardMemberCandidates = hasRealMember ? members : bundledStdlibCandidates
             } else {
                 standardMemberCandidates = driver.helpers.collectMemberFunctionCandidates(
                     named: request.calleeName,
@@ -729,25 +751,48 @@ extension CallTypeChecker {
             // package-parented pseudo-member, resolve through the ordinary
             // extension path instead; it yields the same candidates when
             // nothing nearer applies.
+            let hasLexicalAggregateCallback = hasLexicalAggregateCallbackCandidate(
+                named: request.calleeName, knownNames: request.knownNames,
+                receiverType: memberLookupType, args: request.args,
+                range: request.range, ctx: request.ctx, locals: locals
+            )
             let effectiveMemberCandidates: [SymbolID] = {
                 let primitiveProbePackages: [[InternedString]] = [
                     [request.knownNames.kotlin],
                     request.knownNames.kotlinRangesPackage,
                     request.knownNames.kotlinTextPackage,
                 ]
-                func isPrimitiveProbePseudoMember(_ candidate: SymbolID) -> Bool {
+                func isExtensionProbePseudoMember(_ candidate: SymbolID, includeRuntimeAliases: Bool) -> Bool {
                     guard let declaration = request.sema.symbols.symbol(candidate),
+                          !declaration.flags.contains(.compilerDefinedMember),
                           request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
                           request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
                     else {
                         return false
                     }
                     // Extension lookup follows the declaration's package, not
-                    // the receiver used as its semantic parent after import.
+                    // the receiver used as its semantic parent after import. A
+                    // real compiler-defined member retains member priority even
+                    // when its authored source keeps the package FQName.
                     // Primitive-array registry entries are also actual
                     // extension declarations, not receiver members.
-                    return primitiveArraySourceCandidates.contains(candidate)
+                    // Header collection's runtime-link aliases represent a
+                    // lexical extension, not a receiver-declared member.
+                    // Keep their bootstrap fallback when no scoped extension
+                    // applies, but never give the alias a nominal-tier advantage.
+                    // These aggregate compatibility entries do not declare
+                    // real receiver members. A visible user extension must
+                    // be considered by ordinary scoped applicability.
+                    let isAggregateCompatibilityEntry = hasLexicalAggregateCallback
+                        && (isScopeExtensionCandidate(candidate, ctx: request.ctx)
+                            || request.sema.symbols.isSyntheticStubSymbol(candidate))
+                    return (includeRuntimeAliases && declaration.flags.contains(.extensionMemberAlias))
+                        || primitiveArraySourceCandidates.contains(candidate)
                         || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                        || isAggregateCompatibilityEntry
+                }
+                func isExtensionProbePseudoMember(_ candidate: SymbolID) -> Bool {
+                    isExtensionProbePseudoMember(candidate, includeRuntimeAliases: true)
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
                 // Keep it when no extension applies so a standalone use still
@@ -757,11 +802,27 @@ extension CallTypeChecker {
                 }
                 guard !memberCandidates.isEmpty,
                       !isSuperCall,
-                      allMembersHidden || memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
+                      allMembersHidden || memberCandidates.allSatisfy(isExtensionProbePseudoMember)
                 else {
                     return memberCandidates
                 }
+                // Only the newly recognized runtime-link aliases require a
+                // genuinely lexical replacement. The existing primitive and
+                // hidden-member recovery paths retain their old behavior.
+                // collectExtensionCallCandidates also has importless recovery;
+                // using that here can rediscover an alias alongside its own
+                // source declaration and produce a false ambiguity.
+                let usesLegacyRecovery = allMembersHidden || memberCandidates.allSatisfy {
+                    isExtensionProbePseudoMember($0, includeRuntimeAliases: false)
+                }
+                let lexicalCandidates = usesLegacyRecovery ? nil : Set(request.ctx.scope.lookupMergingChain(request.calleeName))
+                if lexicalCandidates?.isEmpty == true { return memberCandidates }
                 func isPotentialExtensionReplacement(_ candidate: SymbolID) -> Bool {
+                    if let lexicalCandidates {
+                        guard lexicalCandidates.contains(candidate),
+                              request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
+                        else { return false }
+                    }
                     if allMembersHidden {
                         let sema = request.sema
                         guard let declaration = sema.symbols.symbol(candidate),

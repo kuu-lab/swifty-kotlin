@@ -476,6 +476,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
         }
         _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+        if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
         let selectorReturnType = inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
         guard let returnType = bindIterableSumOfSourceForSelectorType(
             collectionElementType: collectionElementType,

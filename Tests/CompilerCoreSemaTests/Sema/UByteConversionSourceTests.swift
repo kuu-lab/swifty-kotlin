@@ -55,7 +55,8 @@ struct UByteConversionSourceTests {
                 ("toUShort", sema.types.ushortType, "kk_ubyte_to_ushort"),
             ]
             for (name, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let nominal = !bundled
+                let fqName = (nominal ? ["kotlin", "UByte", name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == sema.types.ubyteType && signature.parameterTypes.isEmpty
@@ -68,6 +69,12 @@ struct UByteConversionSourceTests {
                 #expect(targets.count == 1, "UByte.\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", "UByte", name]).map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                    guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                    return signature.receiverType == sema.types.ubyteType && signature.parameterTypes.isEmpty
+                })
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (bundled ? bridgePath : nil))
