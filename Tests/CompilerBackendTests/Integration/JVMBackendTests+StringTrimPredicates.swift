@@ -55,7 +55,7 @@ extension JVMBackendTests {
             try consumer.write(to: root.appendingPathComponent("TrimPredicateConsumer.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-cp", official, "TrimPredicateConsumer.java"], root: root)
             for (i, runtime) in [official, own].enumerated() {
-                let app = try m22Build(root: root, sources: [("trim.kt", source)], name: "trim-\(i).jar", classpath: [runtime])
+                let app = try m22Build(root: root, sources: [("trim.kt", source)], name: "trim-\(i).jar", classpath: runtime.components(separatedBy: ":"))
                 try #require(app.1 == 0, "\(app.2.map(\.message))")
                 let run = try java(["-Xverify:all", "-cp", app.0.path + ":" + runtime, "TrimKt"])
                 #expect(run.exitCode == 0)
