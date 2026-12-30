@@ -69,6 +69,35 @@ struct OrdinaryAnyMemberScopeTests {
     }
 
     @Test
+    func nullableGenericUsesLexicalExtensionWithoutLosingNonNullMember() throws {
+        let ctx = try semaContext(from: """
+        fun Any?.hashCode(): String = "lexical"
+        fun Any?.equals(other: Any?): String = "equal"
+        fun Any?.toString(): String = "string"
+        fun <T> nullable(value: T) {
+            val a: String = value.hashCode()
+            val b: String = value.equals(null)
+            val c: String = value.toString()
+            val d: Int? = value?.hashCode()
+        }
+        fun <T : Any> nonNull(value: T) {
+            val a: Int = value.hashCode()
+            val b: Boolean = value.equals(null)
+            val c: String = value.toString()
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let local = Set(["hashCode", "equals", "toString"].flatMap {
+            sema.symbols.lookupAll(fqName: [ctx.interner.intern($0)])
+        })
+        #expect(local.count == 3)
+        let selected = sema.bindings.callBindings.values.map(\.chosenCallee)
+        #expect(selected.filter { local.contains($0) }.count == 3)
+        let any = try #require(sema.types.anyClassSymbol)
+        #expect(selected.filter { sema.symbols.parentSymbol(for: $0) == any }.count == 4)
+    }
+
+    @Test
     func unconstrainedTypeParameterDoesNotGainNonNullEquals() throws {
         let ctx = try semaContext(from: """
         fun <T> probe(value: T): Boolean = value.equals(null)

@@ -223,7 +223,7 @@ public enum StdlibArtifactCache {
         let artifactURL = cacheArtifactURL(
             for: target,
             cacheDirectory: cacheDirectory,
-            stdlibManifestHash: BundledStdlib.manifestHash(profile: profile),
+            stdlibManifestHash: BundledStdlib.manifestHash(profile: profile, forWasmTarget: target.isWasm),
             compilerFingerprint: cacheFingerprint,
             profile: profile
         )
@@ -465,7 +465,7 @@ public enum StdlibArtifactCache {
             profile: manifest["stdlibProfile"] as? String,
             requestedProfile: profile.rawValue,
             stdlibManifestHash: manifest["stdlibManifestHash"] as? String,
-            expectedManifestHash: BundledStdlib.manifestHash(profile: profile)
+            expectedManifestHash: BundledStdlib.manifestHash(profile: profile, forWasmTarget: target.isWasm)
         )
         guard compatibility.formatVersion != nil else {
             return .invalid(compatibility.reason ?? "unknown compatibility failure")
@@ -607,6 +607,9 @@ public enum StdlibArtifactCache {
             }
         }
 
+        guard manifest["sourceVarargStorageABI"] as? String == "array-v1" else {
+            return .invalid("obsolete source storage ABI; rebuild with a compatible compiler")
+        }
         return .valid
     }
 

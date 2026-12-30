@@ -85,16 +85,23 @@ let allTestTargets: [Target] = [
 
 let activeTestTargets: [Target] = {
     let targets: [Target]
-    if let raw = ProcessInfo.processInfo.environment["KSWIFTK_CI_TEST_SOURCES_JSON"] {
+    let environment = ProcessInfo.processInfo.environment
+    // Local focused selection must not enter TestStdlibCompilerIdentity's
+    // KSWIFTK_ environment fingerprint. CI uses its unchanged existing key.
+    let sourceKeys = ["KSWIFTK_CI_TEST_SOURCES_JSON", "SWIFT_TEST_FOCUSED_SOURCES_JSON"].filter { environment[$0] != nil }
+    if sourceKeys.count > 1 {
+        fatalError("PR CI and focused test sources cannot be combined")
+    }
+    if let sourceKey = sourceKeys.first, let raw = environment[sourceKey] {
         let selected: [String: [String]]
         do {
             selected = try JSONDecoder().decode([String: [String]].self, from: Data(raw.utf8))
         } catch {
-            fatalError("Invalid KSWIFTK_CI_TEST_SOURCES_JSON: \(error)")
+            fatalError("Invalid \(sourceKey): \(error)")
         }
         let unknown = Set(selected.keys).subtracting(allTestTargets.map(\.name)).sorted()
         if !unknown.isEmpty {
-            fatalError("Unknown KSWIFTK_CI_TEST_SOURCES_JSON targets: \(unknown.joined(separator: ", "))")
+            fatalError("Unknown \(sourceKey) targets: \(unknown.joined(separator: ", "))")
         }
         targets = allTestTargets.filter { target in
             guard let sources = selected[target.name], !sources.isEmpty else { return false }

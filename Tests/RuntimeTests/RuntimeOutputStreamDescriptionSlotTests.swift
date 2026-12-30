@@ -37,6 +37,7 @@ struct RuntimeOutputStreamDescriptionSlotTests {
         #expect(runtimeStringFromRaw(describeBuffered(buffered, &thrown))
             == runtimeStringFromRaw(__kk_io_stream_to_string(buffered, &thrown)))
         #expect(thrown == 0)
+        #expect(runtimeAnyToStringOverrideRaw(buffered) == nil)
         _ = __kk_bytearray_output_stream_reset(stream)
         #expect(runtimeStringFromRaw(describe(stream, &thrown)) == "" && thrown == 0)
     }
@@ -54,9 +55,36 @@ struct RuntimeOutputStreamDescriptionSlotTests {
         state[0] = 7
         #expect(runtimeStringFromRaw(describe(stream, &thrown)) == "callback-7" && thrown == 0)
         #expect(runtimeStringFromRaw(__kk_io_stream_to_string(stream, &thrown)) == "callback-7")
+        #expect(extractString(from: kk_any_member_to_string(stream)) == "callback-7")
         let failure = runtimeAllocateIOException(message: "original description failure")
         state[1] = failure
         _ = describe(stream, &thrown)
         #expect(thrown == failure)
+        _ = __kk_any_member_to_string_throwing(stream, &thrown)
+        #expect(thrown == failure)
+    }
+
+    @Test func erasedByteArrayOutputDescriptionUsesLiveBytes() throws {
+        var thrown = 0
+        let stream = __kk_bytearray_output_stream_new(0, &thrown)
+        #expect(thrown == 0)
+        func check(_ expected: String) {
+            #expect(extractString(from: kk_any_member_to_string(stream)) == expected)
+            #expect(extractString(from: kk_any_to_string(stream, 1)) == expected)
+            #expect(extractString(from: __kk_any_member_to_string_throwing(stream, &thrown)) == expected)
+            #expect(thrown == 0)
+            #expect(extractString(from: __kk_any_to_string_throwing(stream, 1, &thrown)) == expected)
+            #expect(thrown == 0)
+        }
+        check("")
+        for value in [65, 195, 169, 0, 240, 159, 152, 128, 226, 130, 65, 255] {
+            _ = __kk_output_stream_write_byte(stream, value, &thrown)
+            #expect(thrown == 0)
+        }
+        check("Aé\0😀�A�")
+        _ = __kk_bytearray_output_stream_reset(stream)
+        check("")
+        _ = __kk_output_stream_write_byte(stream, 90, &thrown)
+        check("Z")
     }
 }

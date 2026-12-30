@@ -9,6 +9,7 @@ extension CallTypeChecker {
         // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
         if requiresDeclaredCollectionCallbackShape(
+            request.id,
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
@@ -92,7 +93,8 @@ extension CallTypeChecker {
         }
         let (visible, invisible) = request.ctx.filterByVisibility(
             resolvedCandidates,
-            protectedAccessReceiverType: memberLookupType
+            protectedAccessReceiverType: memberLookupType,
+            usageRange: request.range
         )
         let nullableAnyMember: LeanBindings.NullableAnyExtensionFallback.MemberName = switch request.calleeName {
         case request.knownNames.toString: .toString

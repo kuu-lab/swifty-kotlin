@@ -947,6 +947,25 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
+private fun deferredLocalCallable(choose: Boolean, offset: Int): Int {
+    val f: (Int) -> Int
+    if (choose) f = { it + offset } else f = { it + offset + 1 }
+    return f(7)
+}
+
+private fun deferredLocalCallableSwapped(choose: Boolean): Int {
+    val f: (Int) -> Int
+    if (choose) f = { it + 4 } else f = { it + 3 }
+    return f(7)
+}
+
+private fun caseDeferredLocalCallableJoin() {
+    println(deferredLocalCallable(true, 3))
+    println(deferredLocalCallable(false, 3))
+    println(deferredLocalCallableSwapped(true))
+    println(deferredLocalCallableSwapped(false))
+}
+
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -1019,6 +1038,29 @@ private fun casePrimitiveCallbackAfterCast() {
     val wrong = listOf<Any>("wrong") as List<Boolean>
     try { println(wrong.joinToString { if (it) "T" else "F" }) }
     catch (e: ClassCastException) { println("wrong type") }
+}
+
+private fun invokeErasedPrimitiveArgument(callback: (Any?) -> String, value: Any?): String = callback(value)
+
+private fun caseErasedDynamicPrimitiveArgument() {
+    val narrow: (Byte) -> Int = { it.toInt() + 1 }
+    @Suppress("UNCHECKED_CAST")
+    val erased = narrow as (Any) -> Int
+    println(erased(7.toByte()))
+    try { println(erased(7)) } catch (e: ClassCastException) { println("int is not byte") }
+    try { println(erased(7u)) } catch (e: ClassCastException) { println("uint is not byte") }
+
+    val identify: (Any?) -> String = { when (it) {
+        is Int -> "int"
+        is Byte -> "byte"
+        is UInt -> "uint"
+        null -> "null"
+        else -> "other"
+    } }
+    fun viaArgument(callback: (Any?) -> String): String =
+        callback(7) + "," + callback(7.toByte()) + "," + callback(7u) + "," + callback(null)
+    println(viaArgument(identify))
+    println(invokeErasedPrimitiveArgument(identify, 7.toByte()))
 }
 
 private fun caseNullablePrimitiveLambdaArgument() {
@@ -2656,6 +2698,8 @@ fun main() {
     caseStringBuilderAppendReceiverLambda()
     println("[mutable_capture_conditional_initialization]")
     case_codegen_mutable_capture_conditional_initialization()
+    println("[deferred_local_callable_join]")
+    caseDeferredLocalCallableJoin()
     println("[kuu3574_inner_constructor_outer_type_arguments]")
     caseKUU3574InnerConstructorOuterTypeArguments()
     println("[kuu3608_generic_unqualified_inner_class]")
@@ -2731,6 +2775,8 @@ fun main() {
     caseStoredPrimitiveLambdaCheckcast()
     println("[primitive_callback_after_cast]")
     casePrimitiveCallbackAfterCast()
+    println("[erased_dynamic_primitive_argument]")
+    caseErasedDynamicPrimitiveArgument()
     println("[SuspendReceiverAssignsInterfaceProperty]")
     caseSuspendReceiverAssignsInterfaceProperty()
     println("[portable_object_literal_captured_extension_function_parameter]")

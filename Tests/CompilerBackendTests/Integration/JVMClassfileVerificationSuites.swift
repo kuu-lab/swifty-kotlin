@@ -153,13 +153,21 @@ struct JVMClassFileReadbackTests {
     }
 
     let fixtureSource = """
+    class Holder(val value: String)
     fun branchy(x: Int): Int {
         return if (x > 0) x else 0 - x
     }
-    fun catching(): String {
-        return try { branchy(1).toString() } catch (e: Exception) { "caught" }
+    fun make(x: Int): Holder {
+        if (x < 0) throw RuntimeException("negative")
+        return Holder("1")
+    }
+    fun catching(x: Int): String {
+        val retained = Holder("7")
+        return try { Holder(make(x).value).value }
+        catch (e: Exception) { "caught:" + retained.value }
+    }
+    fun main() { println(catching(branchy(1))); println(catching(-1)) }
     """
-    + "}\nfun main() { println(catching()) }\n"
 
     @Test
     func readbackMatchesPlannedShape() throws {
@@ -167,7 +175,7 @@ struct JVMClassFileReadbackTests {
             try compile(fixtureSource, root: root)
             let run = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "1\n")
+            #expect(run.stdout == "1\ncaught:7\n")
             let verbose = try javap(["-v", "-cp", root.appendingPathComponent("classes").path, "HelloKt"])
             #expect(verbose.exitCode == 0, "\(verbose.stderr)")
             let readback = parseReadback(verbose.stdout)
@@ -177,7 +185,7 @@ struct JVMClassFileReadbackTests {
             }
             // Descriptors read back exactly.
             #expect(branchy.descriptor == "(I)I")
-            #expect(catching.descriptor == "()Ljava/lang/String;")
+            #expect(catching.descriptor == "(I)Ljava/lang/String;")
             #expect(main.descriptor == "([Ljava/lang/String;)V")
             // Verifier-visible limits are meaningful positive values.
             #expect(branchy.maxStack > 0)

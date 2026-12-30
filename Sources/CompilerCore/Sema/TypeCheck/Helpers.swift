@@ -848,7 +848,8 @@ struct TypeCheckHelpers {
             }
             let nullability: Nullability = nullable ? .nullable : .nonNull
             let builtinNameApplies = if path.count == 1 {
-                scope.map { hasUserDeclaredClassifier(shortName, scope: $0, sema: sema, interner: interner) } != true
+                !imports.contains { !$0.isWildcard && $0.alias == shortName }
+                    && scope.map { hasUserDeclaredClassifier(shortName, scope: $0, sema: sema, interner: interner) } != true
             } else {
                 path.count == 2 && path[0] == interner.intern("kotlin")
             }
@@ -1033,6 +1034,16 @@ struct TypeCheckHelpers {
                             range: usageRange,
                             diagnostics: diagnostics
                         )
+                    }
+                    if namedType.args.isEmpty,
+                       let declaration = sema.symbols.symbol(symbolID),
+                       let builtin = BuiltinTypeNames(interner: interner).resolveBuiltinType(
+                           for: declaration, symbols: sema.symbols,
+                           sourceManager: inferenceContext?.visibilityChecker.sourceManager,
+                           interner: interner, nullability: nullability, types: sema.types
+                       )
+                    {
+                        return builtin
                     }
                     let validArgumentSegmentIndices = NamedTypeArgumentSegments.validIndices(
                         in: namedType,

@@ -45,6 +45,15 @@ struct JvmStaticLoweringTests {
         let twice = try #require(wrappers.first { $0.name == originalTwice.name })
         let tick = try #require(wrappers.first { $0.name == originalTick.name })
         #expect(!wrappers.contains { $0.name == ordinary.name })
+        for original in [originalTwice, originalTick, ordinary] {
+            let retained = try #require(module.arena.function(for: original.symbol))
+            #expect(retained.body == original.body)
+            #expect(retained.instructionLocations == original.instructionLocations)
+            let sharedBody = original.body.withUnsafeBufferPointer { before in
+                retained.body.withUnsafeBufferPointer { before.baseAddress == $0.baseAddress }
+            }
+            #expect(sharedBody)
+        }
         #expect(twice.params.map(\.symbol) == originalTwice.params.dropFirst().map(\.symbol))
         #expect(twice.params.count == 1)
         #expect(tick.params.isEmpty)

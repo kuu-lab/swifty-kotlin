@@ -11,6 +11,7 @@ struct SyntheticDelegateStubRegistryContext {
     let nativeSourceIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
     let isJVMTarget: Bool
+    let isWasmTarget: Bool
 }
 
 private struct SyntheticDelegateStubRegistryEntry {
@@ -51,9 +52,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
-            phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
         },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
@@ -76,7 +74,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
-                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive
+                projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive,
+                isWasmTarget: context.isWasmTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Exception") { phase, symbols, types, interner, context in
@@ -121,7 +120,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,
-                isJVMTarget: context.isJVMTarget, bundledIndex: context.bundledIndex
+                isJVMTarget: context.isJVMTarget, isWasmTarget: context.isWasmTarget,
+                bundledIndex: context.bundledIndex
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in

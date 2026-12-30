@@ -69,7 +69,7 @@ extension DataFlowSemaPhase {
         jobMember("join", "kk_job_join", arity: 0, parameters: [], ret: types.unitType)
         jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
         let jobFQName = coroutinesPkg + [interner.intern("Job")]
-        // The bundled Job interface exposes no value completion: CompletableJob
+        // The bundled Job interface exposes no completion methods: CompletableJob
         // and CompletableDeferred own their respective completion signatures.
         // Keep the old undeclared bootstrap only without a nominal declaration.
         if !bundledIndex.containsNominal(fqName: jobFQName),
@@ -77,8 +77,8 @@ extension DataFlowSemaPhase {
            !symbols.hasPendingImportedNominalMetadata(for: jobSymbol)
         {
             jobMember("complete", "kk_job_complete", arity: 1, parameters: [(name: "value", type: types.anyType)], ret: types.booleanType)
+            jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
         }
-        jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
 
         // Job.kt supplies these runtime-linked property declarations when
         // bundled; synthesize only the stdlib-free surface.
@@ -178,17 +178,22 @@ extension DataFlowSemaPhase {
                 typeParameterSymbols: deferredParameters, classTypeParameterCount: 1, isSuspend: true
             )
         }
-        let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
-        let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
-            types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
-        } ?? types.anyType
-        channelMembers.fn(
-            "receive",
-            "kk_channel_receive",
-            ret: channelElementType,
-            typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
-            classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
-            isSuspend: true
-        )
+        let channelFQName = channelsPkg + [interner.intern("Channel")]
+        if !(bundledIndex.containsNominal(fqName: channelFQName)
+             && bundledIndex.contains(owner: channelFQName, name: interner.intern("receive"), arity: 0))
+        {
+            let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
+            let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            } ?? types.anyType
+            channelMembers.fn(
+                "receive",
+                "kk_channel_receive",
+                ret: channelElementType,
+                typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
+                classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
+                isSuspend: true
+            )
+        }
     }
 }

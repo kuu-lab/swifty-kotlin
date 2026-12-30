@@ -22,6 +22,20 @@ import java.nio.CharBuffer
 import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseBufferedWriterIdempotentFactory() {
+    val source: java.io.Writer = java.io.StringWriter()
+    val buffered = source.buffered(2)
+    println(buffered === source)
+    println(buffered.buffered(0) === buffered)
+    println(buffered.buffered(-1) === buffered)
+    println(buffered.buffered() === buffered)
+    try { source.buffered(0); println("accepted") }
+    catch (_: IllegalArgumentException) { println("invalid") }
+    buffered.write("abc")
+    buffered.flush()
+    println(source.toString())
+}
+
 private fun caseUuidParseDiagnostics() {
     val validHex = "550E8400E29B41D4A716446655440000"
     val validDash = "550E8400-E29B-41D4-A716-446655440000"
@@ -125,6 +139,18 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(buf.get(15))
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+private fun caseInputStreamCopyToDefaults() {
+    val input = "abc".byteInputStream()
+    val output = java.io.ByteArrayOutputStream()
+    println(input.copyTo(output))
+    println(output.toByteArray().decodeToString())
+    println(input.read())
+    val sizedOutput = java.io.ByteArrayOutputStream()
+    println("xyz".byteInputStream().copyTo(out = sizedOutput, bufferSize = 2))
+    println(sizedOutput.toByteArray().decodeToString())
+    println("".byteInputStream().copyTo(java.io.ByteArrayOutputStream()))
 }
 
 private fun caseScannerLineAndTokenEof() {
@@ -1249,6 +1275,8 @@ private fun caseJavaTimeCheckedArithmetic() {
 }
 
 fun main() {
+    println("[buffered_writer_idempotent_factory]")
+    caseBufferedWriterIdempotentFactory()
     println("[char_buffer_live_subsequence]")
     caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
@@ -1263,6 +1291,8 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[scanner_line_token_eof]")
     caseScannerLineAndTokenEof()
+    println("[input_stream_copy_to_defaults]")
+    caseInputStreamCopyToDefaults()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
     println("[JavaDurationUnitFactoryOverflow]")

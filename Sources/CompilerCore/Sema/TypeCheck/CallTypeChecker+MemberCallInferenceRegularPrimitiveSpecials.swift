@@ -54,10 +54,10 @@ extension CallTypeChecker {
         }
     }
 
-    /// Both retained flooring operators have one required, non-vararg
-    /// parameter named other. Use the ordinary argument-shape mapper when
+    /// Retained Char.plus(String) and flooring operators each have one
+    /// required, non-vararg parameter named other. Use the ordinary mapper when
     /// labels/spread syntax need checking, without creating a fake symbol.
-    private func retainedFlooringArgumentMaps(
+    private func retainedOtherArgumentMaps(
         _ request: MemberCallInferenceRequest, argumentType: TypeID
     ) -> Bool {
         guard request.args.count == 1, let argument = request.args.first else { return false }
@@ -101,11 +101,16 @@ extension CallTypeChecker {
             let receiverForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
+            // Only the applicable non-generic builtin invocation can have
+            // the signed Nothing ambiguity. Other type lists or labels must
+            // proceed to ordinary scope and overload resolution.
             if request.calleeName == request.knownNames.compareTo,
                case .nothing(.nonNull) = request.sema.types.kind(of: argTypes[0]),
                receiverForCheck == byteType || receiverForCheck == shortType
                    || receiverForCheck == intType || receiverForCheck == longType
-                   || receiverForCheck == floatType || receiverForCheck == doubleType
+                   || receiverForCheck == floatType || receiverForCheck == doubleType,
+               request.explicitTypeArgs.isEmpty,
+               retainedOtherArgumentMaps(request, argumentType: argTypes[0])
             {
                 request.ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0003",
@@ -154,6 +159,7 @@ extension CallTypeChecker {
                        names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                    ).isEmpty
                 {
+                    guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                     let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
@@ -177,7 +183,11 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
-                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                // This retained bootstrap signature has no type parameters.
+                // Leave explicit generic arguments to actual declarations.
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -202,7 +212,9 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
-                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
@@ -257,53 +269,10 @@ extension CallTypeChecker {
             case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toChar: {
-                // Bare primitive declarations now own their deprecation and ABI.
-                // Keep the authored source-extension route until its ordinary
-                // member priority is represented without a synthetic duplicate.
-                let narrow = receiverForCheck == byteType || receiverForCheck == shortType
-                let ownsDeclaration = narrow && driver.helpers.collectMemberFunctionCandidates(
-                    named: request.calleeName, receiverType: receiverForCheck,
-                    sema: request.sema, interner: request.interner
-                ).contains { candidate in
-                    guard request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true,
-                          request.sema.symbols.externalLinkName(for: candidate) == "kk_int_to_char",
-                          let signature = request.sema.symbols.functionSignature(for: candidate),
-                          signature.receiverType == receiverForCheck,
-                          signature.parameterTypes.isEmpty,
-                          signature.returnType == request.sema.types.charType
-                    else { return false }
-                    let annotations = request.sema.symbols.annotations(for: candidate)
-                    return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
-                        && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
-                }
-                return (request.sema.types.charType, narrow && !ownsDeclaration)
-            }()
             default: (request.sema.types.errorType, false)
             }
             if matches {
                 let finalType = request.safeCall ? request.sema.types.makeNullable(targetType) : targetType
-                let deprecatedCallee = driver.helpers.checkBuiltinDeprecation(
-                    calleeName: request.calleeName,
-                    receiverType: receiverForCheck,
-                    sema: request.sema,
-                    interner: request.interner,
-                    range: request.range,
-                    diagnostics: request.ctx.sema.diagnostics
-                )
-                // KUU-3763: Byte/Short.toChar() has no entry in the KIR
-                // conversion tables, so an unbound call fell back to a
-                // same-named inline candidate and died in the inliner
-                // (KSWIFTK-INL-0001). Binding the bundled deprecated decl
-                // emits a real call, which a @Suppress('DEPRECATION_ERROR')
-                // site can still execute.
-                if let deprecatedCallee {
-                    request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                        chosenCallee: deprecatedCallee,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [:]
-                    ))
-                }
                 request.sema.bindings.bindExprType(request.id, type: finalType)
                 return finalType
             }

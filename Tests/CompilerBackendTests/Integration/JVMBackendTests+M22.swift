@@ -67,10 +67,12 @@ extension JVMBackendTests {
             #expect(try Data(contentsOf: library.0) == Data(contentsOf: again.0))
             let sources = [("app/Main.kt", #"""
             import support.greeting
+            import kotlin.copy as copyExtension
             fun main() {
                 println(greeting())
                 val pair = Pair(1, "one")
                 println(pair); println(pair.copy(second = "uno")); println(pair.component1()); println(pair == Pair(1, "one"))
+                println(pair.copyExtension(3, "three")); println(pair.copyExtension(second = "new")); println(pair.copyExtension())
                 println(Pair(null, null).hashCode())
                 println(listOf(1, 2, 3)); println(listOf<Int>()); println(setOf(3, 1, 3)); println(setOf<Int>())
                 println(mapOf("a" to 1, "b" to 2, "a" to 3)); println(mapOf<String, Int>())
@@ -82,7 +84,7 @@ extension JVMBackendTests {
                 var total = 0; for (n in listOf(1, 2, 3)) total += n; println(total)
             }
             """#), ("support/Greeting.kt", "package support\nfun greeting(): String = \"Hello World\"\n")]
-            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.0.path], expected: "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.0.path], expected: "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n(3, three)\n(1, new)\n(1, one)\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n", expectEmptyStderr: true)
             let archive = try ZipArchive(data: Data(contentsOf: library.0))
             let names = Set(archive.entries.map(\.name))
             #expect(names.contains("kotlin/Pair.class"))
@@ -92,6 +94,50 @@ extension JVMBackendTests {
             #expect(names.contains("kotlin/sequences/SequencesKt.class"))
             let provenance = try #require(archive.entries.first { $0.name == "META-INF/kswiftk-stdlib-sources.list" })
             #expect(String(decoding: try archive.contents(of: provenance), as: UTF8.self).contains("kotlin/Pair/Pair.kt\n"))
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func m22PairCopyExtensionUsesTheAuthoredFacade(mode: EmitMode) throws {
+        try withWorkspace { root in
+            // Compile the existing common source as a tiny independent producer.
+            let source = try JVMStdlibCatalog.read("kotlin/Pair/Pair.kt", commonSource: true)
+            try source.write(to: root.appendingPathComponent("Pair.kt"))
+            let runtime = try m11Runtime()
+            let provider = root.appendingPathComponent("pair-provider.jar")
+            _ = try jvmTool("kotlinc", [
+                "-Xallow-kotlin-package", "Pair.kt", "-cp", runtime, "-d", provider.path,
+            ], root: root)
+            let sources = [("Main.kt", """
+                import kotlin.copy as copyExtension
+                import support.Pair as UserPair
+                import support.copy as userCopy
+                fun main() {
+                    val p = Pair(1, "one")
+                    println(p.copy(2, "two"))
+                    println(p.copyExtension(3, "three"))
+                    println(p.copyExtension(second = "new"))
+                    println(p.copyExtension())
+                    val user = UserPair(4)
+                    println(user.copy())
+                    println(user.userCopy())
+                }
+                """), ("UserPair.kt", """
+                package support
+                class Pair(val n: Int) { fun copy(): Int = n }
+                fun Pair.copy(): Int = n + 1
+                """)]
+            let expected = "(2, two)\n(3, three)\n(1, new)\n(1, one)\n4\n5\n"
+            let classpath = [provider.path] + runtime.components(separatedBy: ":")
+            try assertJVMAppOutput(root: root, sources: sources, mode: mode,
+                                   classpath: classpath, expected: expected, expectEmptyStderr: true)
+            _ = try jvmTool("kotlinc", [
+                "-no-stdlib", "-no-reflect", "-cp", classpath.joined(separator: ":"),
+                "Main.kt", "UserPair.kt", "-d", "official.jar",
+            ], root: root)
+            let official = try java(["-cp", ([root.appendingPathComponent("official.jar").path] + classpath).joined(separator: ":"), "MainKt"])
+            #expect(official.stdout == expected)
+            #expect(official.stderr.isEmpty)
         }
     }
 
