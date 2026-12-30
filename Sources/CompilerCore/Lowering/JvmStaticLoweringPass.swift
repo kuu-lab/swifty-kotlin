@@ -212,7 +212,10 @@ final class JvmStaticLoweringPass: LoweringPass {
         in body: [KIRInstruction],
         wrappersByOriginal: [SymbolID: WrapperInfo]
     ) -> [KIRInstruction] {
-        body.map { instruction in
+        // Rewriting a selected wrapper call is a one-for-one replacement.
+        // Leave the original buffer shared for functions without one.
+        var rewritten = body
+        for (index, instruction) in body.enumerated() {
             let call: (
                 symbol: SymbolID?, arguments: [KIRExprID], result: KIRExprID?, canThrow: Bool,
                 thrownResult: KIRExprID?, isSuperCall: Bool, qualifiedSuperType: SymbolID?, isVirtual: Bool
@@ -223,10 +226,10 @@ final class JvmStaticLoweringPass: LoweringPass {
             case let .virtualCall(symbol, _, _, arguments, result, canThrow, thrownResult, _):
                 call = (symbol, arguments, result, canThrow, thrownResult, false, nil, true)
             default:
-                return instruction
+                continue
             }
             guard let symbol = call.symbol, let wrapper = wrappersByOriginal[symbol] else {
-                return instruction
+                continue
             }
             let plan = LeanParser.jvmStaticCallPlan(
                 isVirtual: call.isVirtual,
@@ -237,7 +240,7 @@ final class JvmStaticLoweringPass: LoweringPass {
                 isSuperCall: call.isSuperCall,
                 hasQualifiedSuperType: call.qualifiedSuperType != nil
             )
-            return .call(
+            rewritten[index] = .call(
                 symbol: wrapper.symbol,
                 callee: wrapper.name,
                 arguments: Array(call.arguments.dropFirst(Int(plan.argumentOffset))),
@@ -248,5 +251,6 @@ final class JvmStaticLoweringPass: LoweringPass {
                 qualifiedSuperType: plan.hasQualifiedSuperType ? call.qualifiedSuperType : nil
             )
         }
+        return rewritten
     }
 }
