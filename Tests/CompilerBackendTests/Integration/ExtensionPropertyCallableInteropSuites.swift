@@ -497,3 +497,110 @@ struct ImplicitExtensionPropertyReceiverTierTests {
         #expect(!sema.bindings.identifierSymbols.values.contains(outer))
     }
 }
+
+#if canImport(Testing)
+import CompilerBackend
+@Suite
+struct ImplicitExtensionSetterReceiverTests {
+    private static let declarations = """
+        package adapters
+        class Inner(var storage: Int)
+        var Inner.alias: Int
+            get() = storage
+            set(value) { storage = value }
+        class Other
+        """
+    private static let calls = """
+        fun <T,R> use(receiver: T, block: T.() -> R): R = receiver.block()
+        fun setActive(x: Inner): Int { use(x) { alias = 17 }; return x.storage }
+        fun Inner.setSelf(): Int { alias = 23; return storage }
+        fun Inner.setOuter(x: Other): Int { use(x) { alias = 31 }; return storage }
+        fun explicit(x: Inner): Int { x.alias = 41; return x.storage }
+        fun local(): Int { var alias = 0; alias = 51; return alias }
+        var global = 0
+        fun setGlobal(): Int { global = 61; return global }
+        fun Inner.setNominal(): Int { storage = 71; return storage }
+        """
+
+    @Test(arguments: [
+        "fun Inner.bad() { alias = \"bad\" }",
+        "val Inner.readOnly: Int get() = storage; fun Inner.bad() { readOnly = 1 }",
+        "fun Inner.bad() { val alias = 0; alias = 2 }",
+    ])
+    func invalidAssignmentsRemainRejected(code: String) throws {
+        try withTemporaryFile(contents: Self.declarations + "\n" + code) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], includeStdlib: false)
+            try runSema(context)
+            #expect(context.diagnostics.hasError)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func ordinarySetterRetainsReceiverAndValue(imported: Bool) throws {
+        func check(_ context: CompilationContext) throws {
+            try runToKIR(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let ast = try #require(context.ast)
+            let property = try #require(sema.symbols.lookup(fqName: ["adapters", "alias"].map(context.interner.intern)))
+            let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: property))
+            let receiverType = try #require(sema.symbols.extensionPropertyReceiverType(for: property))
+            let bindings = sema.bindings.callBindings.filter { $0.value.chosenCallee == setter }
+            #expect(bindings.count == 4)
+            var implicitValues: Set<Int64> = []
+            for (id, binding) in bindings {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.identifierSymbol(for: id) == property)
+                guard case let .localAssign(_, value, _) = ast.arena.expr(id),
+                      case let .intLiteral(literal, _) = ast.arena.expr(value)
+                else { continue }
+                implicitValues.insert(literal)
+                #expect(sema.bindings.implicitReceiverMemberReceiverType(for: id) == receiverType)
+                if literal == 31 {
+                    #expect(sema.bindings.implicitReceiverOuterReceiver(for: id) != nil)
+                }
+            }
+            #expect(implicitValues == [17, 23, 31])
+            let kir = try #require(context.kir)
+            var emittedValues: Set<Int64> = []
+            for function in findAllKIRFunctions(in: kir) {
+                for instruction in function.body {
+                    guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
+                          symbol == setter else { continue }
+                    try #require(args.count == 2)
+                    #expect(kir.arena.exprType(args[0]) == receiverType)
+                    #expect(args[0] != args[1])
+                    guard case let .intLiteral(value) = kir.arena.expr(args[1]) else {
+                        Issue.record("Setter value must be the actual RHS literal")
+                        continue
+                    }
+                    emittedValues.insert(value)
+                }
+            }
+            #expect(emittedValues == [17, 23, 31, 41])
+        }
+        let consumer = "package client\nimport adapters.*\n" + Self.calls
+        if !imported {
+            try withTemporaryFiles(contents: [Self.declarations, consumer]) { paths in
+                try check(CompilerTestSupport.makeCompilationContext(inputs: paths, includeStdlib: false))
+            }
+            return
+        }
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("ImplicitSetter.kklib")
+        try withTemporaryFile(contents: Self.declarations) { input in
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                moduleName: "ImplicitSetter", inputs: [input], outputPath: library.path, emit: .library,
+                target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: consumer) { input in
+            try check(CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false))
+        }
+    }
+}
+#endif

@@ -1,7 +1,7 @@
 import Foundation
-import CompilerBackend
-@testable import CompilerTestSupport
+@testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -137,6 +137,98 @@ struct ScopeCallablePropertyPriorityTests {
         #expect(result.stdout == "1\n")
     }
 
+
+
+    @Test(arguments: [false, true], ["alias", "chain", "renamed", "concrete", "shadow", "label", "primitiveSpelling", "builtin"])
+    func ordinaryZeroArgumentAliasReferences(imported: Bool, mode: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("AliasModel.kklib")
+        let declarations = """
+            package model
+            open class V
+            class B<T> : V()
+            typealias BV = B<Int>
+            typealias Chain = BV
+            class P<T : V>(val x: T)
+            val <T : V> T.item: P<T> get() = P(this)
+            val V.label: Int get() = 42
+            class Other(val item: Int)
+            """
+        func addDeclarations(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_model/Model.kt", contents: Data(declarations.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let ctx = makeCompilationContext(inputs: [], moduleName: "AliasModel", emit: .library, outputPath: artifact.path,
+                includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addDeclarations(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/alias-reference.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addDeclarations(ctx) }
+        let declaration = switch mode {
+        case "alias": "fun ref(): (BV) -> P<BV> = BV::item"
+        case "chain": "fun ref(): (Chain) -> P<Chain> = Chain::item"
+        case "renamed": "fun ref(): (Imported) -> P<Imported> = Imported::item"
+        case "concrete": "fun ref(): (B<Int>) -> P<B<Int>> = B<Int>::item"
+        case "shadow": "fun ref(BV: Other): () -> Int = BV::item"
+        case "primitiveSpelling": """
+            typealias Int = B<kotlin.Int>
+            val <T : V> T.plus: P<T> get() = P(this)
+            fun ref(): (Int) -> P<Int> = Int::plus
+            """
+        case "builtin": "fun ref(): (Int, Int) -> Int = Int::plus"
+        default: "fun ref(): (BV) -> Int = BV::label"
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            package app
+            import model.*
+            import model.BV
+            import model.BV as Imported
+            \(declaration)
+            """.utf8))
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let expression = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        if mode == "builtin" {
+            #expect(sema.bindings.primitiveOperatorCallableRef(for: expression) == .add)
+            return
+        }
+        let fqName = switch mode {
+        case "shadow": "model.Other.item"
+        case "label": "model.label"
+        case "primitiveSpelling": "app.plus"
+        default: "model.item"
+        }
+        let property = try #require(ctx.symbol(fqName))
+        #expect(sema.bindings.identifierSymbol(for: expression) == property)
+        if mode != "shadow" && mode != "label" {
+            let binding = try #require(sema.bindings.callableReferenceBinding(for: expression))
+            #expect(binding.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
+            guard case let .callableRef(receiver?, _, _) = ast.arena.expr(expression) else {
+                Issue.record("Expected an explicit classifier receiver")
+                return
+            }
+            let resolved = try #require(sema.bindings.exprType(for: receiver))
+            #expect(binding.substitutedTypeArguments == [resolved])
+            guard case let .classType(type) = sema.types.kind(of: resolved) else {
+                Issue.record("Expected specialized B<Int>")
+                return
+            }
+            #expect(type.classSymbol == ctx.symbol("model.B"))
+            #expect(type.args == [.invariant(sema.types.intType)])
+        }
+    }
 
 }
 

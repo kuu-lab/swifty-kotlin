@@ -494,9 +494,10 @@ final class JVMProgramBuilder {
         guard facades.filter(\.hasMain).count <= 1 else { throw JVMFrontendError(message: "Multiple JVM entry points in one module.") }
         if context.options.stdlibOnly || !multifileFacadeNames.isEmpty {
             var merged: [JVMProgram] = []
+            var firstIndexByName: [String: Int] = [:]
             for facade in facades {
                 let shouldMerge = context.options.stdlibOnly || multifileFacadeNames.contains(facade.internalClassName)
-                if shouldMerge, let index = merged.firstIndex(where: { $0.internalClassName == facade.internalClassName }) {
+                if shouldMerge, let index = firstIndexByName[facade.internalClassName] {
                     let existing = merged[index]
                     var combined = JVMProgram(
                         internalClassName: existing.internalClassName,
@@ -512,7 +513,13 @@ final class JVMProgramBuilder {
                     combined.annotations = existing.annotations + facade.annotations
                     combined.typeAliases = existing.typeAliases + facade.typeAliases
                     merged[index] = combined
-                } else { merged.append(facade) }
+                } else {
+                    // Keep the first occurrence even if this facade was not merge-eligible.
+                    if firstIndexByName[facade.internalClassName] == nil {
+                        firstIndexByName[facade.internalClassName] = merged.count
+                    }
+                    merged.append(facade)
+                }
             }
             facades = merged
         }
