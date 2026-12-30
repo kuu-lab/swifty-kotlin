@@ -425,6 +425,21 @@ extension CallTypeChecker {
                       operation.inputCount == expected.inputCount
                 else { return nil }
             }
+            // A retained Unit callback accepts contextual lambda/reference
+            // coercion, but an already-typed value needs an ordinary function
+            // witness. Keep JVM's separate platform callback contract and
+            // defer nullable/error/bottom values to their existing routes.
+            if case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
+               expected.returnType == sema.types.unitType,
+               driver.compilationContext?.options.emit.isJVM != true,
+               ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef != true,
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType,
+               sema.types.nullability(of: inferredTransformType) != .nullable,
+               sema.types.functionTypeWitness(from: inferredTransformType, compatibleWith: expectation.expectedType) == nil
+            {
+                return nil
+            }
             if calleeName == knownNames.mapMember {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
