@@ -219,6 +219,7 @@ public extension RuntimeABISpec {
         fileIOABI.th("__kk_buffered_reader_forEachLine", "readerRaw fnPtr closureRaw outThrown"),
         fileIOABI.th("__kk_reader_readText", "readerRaw outThrown"),
         fileIOABI.th("__kk_buffered_writer_write", "writerRaw textRaw outThrown"),
+        fileIOABI.th("__kk_buffered_writer_write_range", "writerRaw bufferRaw offsetRaw lengthRaw outThrown"),
         fileIOABI.th("__kk_buffered_writer_new_line", "writerRaw outThrown"),
         fileIOABI.th("__kk_buffered_writer_flush", "writerRaw outThrown"),
         fileIOABI.th("__kk_buffered_writer_close_throwing", "writerRaw outThrown"),

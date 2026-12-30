@@ -868,15 +868,27 @@ public func __kk_string_writer_to_string(_ writerRaw: Int) -> Int {
     return runtimeMakeStringRaw(writer.stringValue())
 }
 
+private func runtimeJavaWriterBox(from raw: Int) -> (any RuntimeJavaWriter)? {
+    if let buffered = runtimeBufferedWriterBox(from: raw) { return buffered }
+    return runtimeStringWriterBox(from: raw)
+}
+
+private func runtimeJavaWriterOperation(_ operation: () throws -> Void) throws {
+    do {
+        try operation()
+    } catch let failure as RuntimeKotlinThrownError {
+        throw RuntimeThrownHandle(failure.thrownRaw)
+    } catch let failure as RuntimeThrownHandle {
+        throw failure
+    } catch {
+        throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
+    }
+}
+
 @_cdecl("__kk_buffered_writer_write")
 public func __kk_buffered_writer_write(_ writerRaw: Int, _ textRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        let writer: any RuntimeJavaWriter
-        if let bufferedWriter = runtimeBufferedWriterBox(from: writerRaw) {
-            writer = bufferedWriter
-        } else if let stringWriter = runtimeStringWriterBox(from: writerRaw) {
-            writer = stringWriter
-        } else {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_write received invalid Writer handle")
         }
         guard let ptr = UnsafeMutableRawPointer(bitPattern: textRaw),
@@ -884,12 +896,42 @@ public func __kk_buffered_writer_write(_ writerRaw: Int, _ textRaw: Int, _ outTh
         else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_write received invalid text")
         }
-        do {
+        try runtimeJavaWriterOperation { try writer.write(text) }
+        return 0
+    }
+}
+
+/// Checked raw Writer range bridge for runtime-owned writer boxes. The
+/// declaration/virtual slot migration installs the actual slot separately.
+@_cdecl("__kk_buffered_writer_write_range")
+public func __kk_buffered_writer_write_range(
+    _ writerRaw: Int,
+    _ bufferRaw: Int,
+    _ offsetRaw: Int,
+    _ lengthRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_write_range received invalid Writer handle")
+        }
+        try runtimeJavaWriterOperation {
+            // Java BufferedWriter checks open before range bounds. An empty
+            // write cannot be used as the check: it may retry pending I/O.
+            if let buffered = writer as? RuntimeBufferedWriterBox {
+                try buffered.ensureOpenForWrite()
+            }
+            guard let array = runtimeArrayBox(from: bufferRaw) else {
+                throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "expected CharArray buffer"))
+            }
+            guard offsetRaw >= 0, lengthRaw >= 0, offsetRaw <= array.count - lengthRaw else {
+                throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(
+                    message: "offset=\(offsetRaw) length=\(lengthRaw) size=\(array.count)"
+                ))
+            }
+            guard lengthRaw > 0 else { return }
+            let text = runtimeCharArrayRangeText(array, range: offsetRaw ..< offsetRaw + lengthRaw)
             try writer.write(text)
-        } catch let failure as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(failure.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
         }
         return 0
     }

@@ -744,8 +744,12 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         self.closed = false
     }
 
-    func write(_ text: String) throws {
+    func ensureOpenForWrite() throws {
         guard !closed else { throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIOException(message: "Stream closed")) }
+    }
+
+    func write(_ text: String) throws {
+        try ensureOpenForWrite()
         if upstreamWriter != nil {
             pendingText.append(text)
             if pendingText.utf16.count >= bufferSize {
