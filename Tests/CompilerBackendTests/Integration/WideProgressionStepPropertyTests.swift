@@ -242,4 +242,92 @@ struct CanonicalProgressionResultOwnershipTests {
             #expect(wrong.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0469"])
         }
     }
+
+    @Test(arguments: ["bare", "factorySource", "factoryArtifact", "classSource", "classArtifact"])
+    func factoryOnlyRangeNameDoesNotPreventOrdinaryBootstrapLookup(mode: String) throws {
+        let imported = mode.hasSuffix("Artifact")
+        let factory = mode.hasPrefix("factory")
+        let bare = mode == "bare"
+        let usesBootstrap = factory || bare
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("RangeLookupOwners.kklib")
+        let providerPath = "/virtual/range-lookup-owner.kt"
+        let provider: String? = bare ? nil : factory ? """
+            package kotlin.ranges
+            fun IntRange(): String = "factory"
+            """ : "package kotlin.ranges; class IntRange"
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "RangeLookupOwners", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(try #require(provider).utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        let path = "/virtual/range-lookup-consumer.kt"
+        let source = """
+            package client
+            fun dotted() = (1..3).step(2)
+            fun infix() = (1..3) step 2
+            fun list() = (1..3).toList()
+            """ + (factory ? "\nfun ordinary(): String = kotlin.ranges.IntRange()" : "")
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: provider == nil || imported ? [path] : [providerPath, path],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        if let provider, !imported {
+            _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let range = sema.symbols.lookupNominal(fqName: names.kotlinRangesPackage + [names.intRange])
+        if bare {
+            #expect(range == nil)
+        } else {
+            let owner = try #require(range)
+            #expect(sema.symbols.symbol(owner)?.kind == (factory ? .function : .class))
+        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == (usesBootstrap ? [] : ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024"]))
+        if factory {
+            let owner = try #require(range)
+            #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == owner }.count == 1)
+        }
+        let listSymbol = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("kotlin"),
+            ctx.interner.intern("collections"), names.list]))
+        var calls = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let isList: Bool
+            switch expression {
+            case let .memberCall(_, name, _, _, _) where name == names.toList:
+                isList = true
+            case let .memberCall(_, name, _, _, _) where name == names.step:
+                isList = false
+            case .binary(op: .step, lhs: _, rhs: _, range: _):
+                isList = false
+            default:
+                continue
+            }
+            let id = ExprID(rawValue: Int32(index))
+            let type = try #require(sema.bindings.exprType(for: id))
+            if usesBootstrap, isList {
+                guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                    Issue.record("Expected retained List<Int> result")
+                    continue
+                }
+                #expect(nominal.classSymbol == listSymbol)
+                // The existing declarationless List result carries its element covariantly.
+                #expect(nominal.args == [.out(sema.types.intType)])
+            } else {
+                #expect(type == (usesBootstrap ? sema.types.intType : sema.types.errorType))
+            }
+            #expect(sema.bindings.callBinding(for: id) == nil)
+            calls += 1
+        }
+        #expect(calls == 3)
+    }
+
 }

@@ -124,16 +124,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard let symbol = sema.symbols.lookup(
-            fqName: knownNames.kotlinRangesPackage + [typeID]
-        ) else {
-            return nil
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: symbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return canonicalRangeClassType(named: typeID, knownNames: knownNames, sema: sema)
     }
 
     private func leanRangeSourceMemberResolution(
