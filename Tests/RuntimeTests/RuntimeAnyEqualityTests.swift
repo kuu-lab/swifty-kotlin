@@ -621,6 +621,21 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func tripleAccessorsPreserveRawFieldsAndNominalIdentity() {
+        let object = registerRuntimeObject(RuntimeStringBox("triple"))
+        let boxed = kk_box_long_nonnull(Int.min)
+        let fields = [object, boxed, runtimeNullSentinelInt, 0]
+        for index in fields.indices {
+            let expected = (0..<3).map { fields[(index + $0) % fields.count] }
+            let triple = kk_triple_new(expected[0], expected[1], expected[2])
+            #expect(kk_triple_first(triple) == expected[0])
+            #expect(kk_triple_second(triple) == expected[1])
+            #expect(kk_triple_third(triple) == expected[2])
+            #expect(runtimeObjectTypeID(rawValue: triple) == runtimeTripleNominalTypeID)
+        }
+    }
+
+    @Test
     func testMapEntryCompareAndHashStructurallyAcrossEntryKinds() {
         let readOnly = runtimeMapEntryNew(key: 7, value: 8)
         let sameReadOnly = runtimeMapEntryNew(key: 7, value: 8)
