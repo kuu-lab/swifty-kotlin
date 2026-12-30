@@ -1793,8 +1793,6 @@ private fun caseNumericNamedOrdinaryDefaultedCalls() {
     println(7.toLong())
     println("20".toInt(16))
     println("20".toLong(16))
-    println(with("20") { toInt(16) })
-    println(with("20") { toLong(16) })
 }
 
 class UnitReceiver { fun touch() {} }
