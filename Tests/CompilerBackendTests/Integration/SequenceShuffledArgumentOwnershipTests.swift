@@ -114,3 +114,99 @@ struct SequenceShuffledArgumentOwnershipTests {
         }
     }
 }
+
+
+@Suite
+struct SequenceScalarExtremaBoundTests {
+    @Test(arguments: [
+        "fun bad(xs: Sequence<Any>): Any = xs.max()",
+        "class Token; fun bad(xs: Sequence<Token>): Token? = xs.minOrNull()",
+        "fun bad(xs: Sequence<Int?>): Int? = xs.maxOrNull()",
+        "fun bad(xs: Sequence<Any>): Any = xs.min()",
+        "fun bad(xs: Sequence<Any>?): Any? = xs?.maxOrNull()",
+    ])
+    func bootstrapExtremaRequireComparableElements(source: String) throws {
+        let ctx = makeContextFromSource(source)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError, "\(source): \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func validConcreteAndBoundedElementsRemainApplicable() throws {
+        let ctx = try semaContext(from: """
+            open class Parent(val n: Int): Comparable<Parent> {
+                override fun compareTo(other: Parent): Int = n - other.n
+            }
+            class Child(n: Int): Parent(n)
+            enum class Choice { A, B }
+            fun intMax(xs: Sequence<Int>): Int = xs.max()
+            fun stringMin(xs: Sequence<String>): String = xs.min()
+            fun floatMax(xs: Sequence<Float>): Float? = xs.maxOrNull()
+            fun doubleMin(xs: Sequence<Double>): Double? = xs.minOrNull()
+            fun self(xs: Sequence<Parent>): Parent = xs.max()
+            fun inherited(xs: Sequence<Child>): Child = xs.min()
+            fun enumMax(xs: Sequence<Choice>): Choice = xs.max()
+            fun <T: Comparable<T>> generic(xs: Sequence<T>): T? = xs.maxOrNull()
+            fun projected(xs: Sequence<out Int>): Int = xs.min()
+            fun safe(xs: Sequence<Int>?): Int? = xs?.max()
+            """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func ordinaryNonComparableReceiverOverloadRetainsOwnership() throws {
+        let declaration = """
+            package sample
+            class Token
+            fun Sequence<Token>.max(): String = "ordinary"
+            """
+        let calls = """
+            fun direct(xs: Sequence<Token>): String = xs.max()
+            fun safe(xs: Sequence<Token>?): String? = xs?.max()
+            """
+        func check(_ ctx: CompilationContext) throws {
+            let sema = try #require(ctx.sema)
+            let ast = try #require(ctx.ast)
+            let name = ctx.interner.intern("max")
+            let selected = ast.arena.exprs.indices.compactMap { index -> SymbolID? in
+                switch ast.arena.exprs[index] {
+                case let .memberCall(_, member, _, _, _), let .safeMemberCall(_, member, _, _, _):
+                    guard member == name else { return nil }
+                    return sema.bindings.callBinding(for: ExprID(rawValue: Int32(index)))?.chosenCallee
+                default: return nil
+                }
+            }
+            #expect(selected.count == 2)
+            for symbol in selected {
+                #expect(sema.symbols.symbol(symbol)?.fqName == ["sample", "max"].map(ctx.interner.intern))
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            }
+        }
+        try check(kirContext(from: declaration + "\n" + calls, includeStdlib: false))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("ExtremaProject.kklib")
+        try withTemporaryFile(contents: declaration) { input in
+            let options = CompilerOptions(
+                moduleName: "ExtremaProject", inputs: [input], outputPath: library.path,
+                emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: """
+            package client
+            import sample.Token
+            import sample.max
+            """ + "\n" + calls) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try check(ctx)
+        }
+    }
+}
