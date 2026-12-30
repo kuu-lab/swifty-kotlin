@@ -13,10 +13,7 @@ struct CallableReferenceParsingTests {
     func nullableTypeReceiverPreservesQuestionMark(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let expr = try #require(parser.parse())
         let ref = try #require(arena.callableRefReceiverTypeRef(for: expr))
         guard case let .named(_, _, nullable) = arena.typeRef(ref) else {
@@ -113,10 +110,7 @@ struct CallableReferenceParsingTests {
         let source = "this@Outer::greet"
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case let .callableRef(receiver?, member, _) = arena.expr(exprID) else {
             Issue.record("Expected a labeled-this callable reference.")
@@ -287,10 +281,7 @@ struct CallableReferenceParsingTests {
     func memberTypeArgsAfterCallableReferenceDoNotRewind(_ source: String, expectsCallableReference: Bool) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         #expect(parser.current() == nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -326,10 +317,7 @@ struct CallableReferenceParsingTests {
     func infixLessThanAfterCallableReferenceDoesNotRewind() throws {
         let lexed = lex("A::class < B::class")
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case let .binary(op, lhs, rhs, _) = arena.expr(exprID) else {
             Issue.record("Expected a binary comparison")

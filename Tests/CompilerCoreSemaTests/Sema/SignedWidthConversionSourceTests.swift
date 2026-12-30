@@ -46,11 +46,17 @@ struct SignedWidthConversionSourceTests {
             ]
             for (owner, name, receiver, result, linkName) in cases {
                 let identity = receiver == result
-                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
+                let nominal = identity || !bundled
+                let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
                 }
+                let oppositeFQName = (nominal ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: oppositeFQName).contains { candidate in
+                    guard let other = sema.symbols.functionSignature(for: candidate) else { return false }
+                    return other.receiverType == receiver && other.returnType == result && other.parameterTypes.isEmpty
+                }, "\(owner).\(name) must not have a second owner")
                 #expect(overloads.count == 1, "\(owner).\(name)")
                 let id = try #require(overloads.first)
                 let symbol = try #require(sema.symbols.symbol(id))
@@ -59,7 +65,7 @@ struct SignedWidthConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(!signature.canThrow)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
                 let sourceExpected = bundled && receiver != result
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)

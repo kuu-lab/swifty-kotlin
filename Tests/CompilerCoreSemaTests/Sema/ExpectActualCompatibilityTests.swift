@@ -299,7 +299,8 @@ struct ExpectActualCompatibilityTests {
         let ctx = try semaContext(from: """
             package common
             expect fun platformName(): String
-            """, frontendFlags: ["common-module"], includeStdlib: true)
+            """, frontendFlags: ["common-module"], includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Common modules may retain expect declarations: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -408,7 +409,8 @@ struct ExpectActualCompatibilityTests {
                 actual object Formats { actual val ISO: Int = 1 }
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -779,7 +781,8 @@ struct ExpectActualCompatibilityTests {
             class IntPool : Pool<Int>(1) {
                 override fun produce(): Int = 42
             }
-            """, includeStdlib: true)
+            """, includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -810,6 +813,7 @@ struct ExpectActualCompatibilityTests {
 
     private struct TestCase {
         let sources: [String]
+        var expectedDiagnostics: [ExpectedDiagnostic] = []
         let assertion: (CompilationContext) throws -> Void
     }
 
@@ -853,6 +857,7 @@ struct ExpectActualCompatibilityTests {
                     actual var counter: Int = 0
                     """,
                 ],
+                expectedDiagnostics: [.error("KSWIFTK-MPP-UNRESOLVED", containing: "sample.kmp.counter")],
                 assertion: { ctx in
                     let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
                         guard diagnostic.severity == .error else { return nil }
@@ -922,11 +927,10 @@ struct ExpectActualCompatibilityTests {
                     """,
                     """
                     package sample.kmp
-                    interface MarkerA
-                    interface MarkerB
                     actual class PlatformBox : MarkerB
                     """,
                 ],
+                expectedDiagnostics: [.error("KSWIFTK-MPP-UNRESOLVED", containing: "sample.kmp.PlatformBox")],
                 assertion: { ctx in
                     let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
                         guard diagnostic.severity == .error else { return nil }
@@ -941,7 +945,12 @@ struct ExpectActualCompatibilityTests {
         ]
 
         for testCase in cases {
-            let ctx = try semaContext(from: testCase.sources, includeStdlib: true)
+            let ctx = try semaContext(
+                from: testCase.sources,
+                expecting: testCase.expectedDiagnostics,
+                includeStdlib: false
+            )
+            assertBareLinkedActualContext(ctx)
             try testCase.assertion(ctx)
         }
     }

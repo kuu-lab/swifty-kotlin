@@ -172,82 +172,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the JVM compatibility declarations. Neither Wasm stdlib target
-        // exposes these Java file APIs or implements their runtime bridges.
-        if isJVMTarget {
-            let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
-                fqName: [interner.intern("kotlin"), interner.intern("io")],
-                symbols: symbols
-            )
-            let deprecatedCreateTempDirAnnotations = [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: [
-                        "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
-                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                        "level = DeprecationLevel.ERROR",
-                    ]
-                ),
-            ]
-            let deprecatedCreateTempFileAnnotations = [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: [
-                        "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
-                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
-                        "level = DeprecationLevel.ERROR",
-                    ]
-                ),
-            ]
-            func registerTempOverloads(
-                named name: String, annotations: [MetadataAnnotationRecord], links: [String]
-            ) {
-                for (arity, link) in links.enumerated() {
-                    var parameters: [(name: String, type: TypeID)] = []
-                    if arity >= 1 {
-                        parameters.append((name: "prefix", type: types.stringType))
-                    }
-                    if arity >= 2 {
-                        parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
-                    }
-                    if arity >= 3 {
-                        parameters.append((name: "directory", type: types.makeNullable(fileType)))
-                    }
-                    registerSyntheticTopLevelFunction(
-                        named: name,
-                        packageFQName: createTempKotlinIOPkg,
-                        parameters: parameters,
-                        returnType: fileType,
-                        externalLinkName: link,
-                        annotations: annotations,
-                        symbols: symbols,
-                        interner: interner
-                    )
-                }
-            }
-            registerTempOverloads(
-                named: "createTempDir",
-                annotations: deprecatedCreateTempDirAnnotations,
-                links: [
-                    "__kk_io_createTempDir_default",
-                    "__kk_io_createTempDir_prefix",
-                    "__kk_io_createTempDir_prefix_suffix",
-                    "__kk_io_createTempDir",
-                ]
-            )
-            registerTempOverloads(
-                named: "createTempFile",
-                annotations: deprecatedCreateTempFileAnnotations,
-                links: [
-                    "__kk_io_createTempFile_default",
-                    "__kk_io_createTempFile_prefix",
-                    "__kk_io_createTempFile_prefix_suffix",
-                    "__kk_io_createTempFile",
-                ]
-            )
-        }
-
         let nullableStringType = types.makeNullable(types.stringType)
         let intType = types.intType
 
@@ -623,32 +547,109 @@ extension DataFlowSemaPhase {
             )
         }
 
-        for (ownerSymbol, ownerType) in [(inputStreamSymbol, inputStreamType), (outputStreamSymbol, outputStreamType)] {
-            registerFileMemberFunction(named: "toString", externalLinkName: "__kk_io_stream_to_string",
-                ownerSymbol: ownerSymbol, ownerType: ownerType, parameters: [], returnType: types.stringType,
-                symbols: symbols, interner: interner)
+        let inputStreamOwner = javaIOPkg + [interner.intern("InputStream")]
+        enum InputMemberType {
+            case int, unit, boolean, string, bytes, list, buffered
         }
-
-        let inputStreamMembers = fileMemberRows(of: inputStreamSymbol, type: inputStreamType, symbols: symbols, interner: interner)
-        inputStreamMembers.fn("read", "__kk_input_stream_read", ret: intType)
-        inputStreamMembers.fn("available", "__kk_input_stream_available_throwing", ret: intType)
-
-        inputStreamMembers.fn("skip", "__kk_input_stream_skip", [("count", intType)], ret: intType)
-        inputStreamMembers.fn("read", "__kk_input_stream_read_bytes", [("buffer", listOfIntType)], ret: intType)
+        typealias InputMember = (name: String, link: String, parameters: [(String, InputMemberType)],
+                                 result: InputMemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+        func inputMember(_ name: String, _ link: String, _ parameters: [(String, InputMemberType)] = [],
+                         result: InputMemberType, open: Bool = true, override: Bool = false,
+                         final: Bool = false) -> InputMember {
+            (name, link, parameters, result, open, override, final)
+        }
+        // One ordered inventory for source authority and the legacy registration.
+        // Keep its phases around ByteArrayInputStream's constructor and the
+        // BufferedInputStream shell; symbol IDs and inherited slots are ordered.
+        let description = inputMember("toString", "__kk_io_stream_to_string", result: .string, open: false, override: true, final: true)
+        let initialRows = [
+            inputMember("read", "__kk_input_stream_read", result: .int),
+            inputMember("available", "__kk_input_stream_available_throwing", result: .int),
+            inputMember("skip", "__kk_input_stream_skip", [("count", .int)], result: .int),
+            inputMember("read", "__kk_input_stream_read_bytes", [("buffer", .list)], result: .int),
+        ]
+        let arrayRows = [
+            inputMember("read", "__kk_input_stream_read_bytes", [("buffer", .bytes)], result: .int),
+            inputMember("read", "__kk_input_stream_read_range", [("buffer", .bytes), ("offset", .int), ("length", .int)], result: .int),
+        ]
+        let readBytes = inputMember("readBytes", "__kk_input_stream_readAllBytes", result: .bytes)
+        let lifecycleRows = [
+            inputMember("mark", "__kk_input_stream_mark", [("readLimit", .int)], result: .unit),
+            inputMember("reset", "__kk_input_stream_reset", result: .unit),
+            inputMember("markSupported", "__kk_input_stream_mark_supported", result: .boolean),
+            inputMember("close", "__kk_input_stream_close_throwing", result: .unit, override: true),
+        ]
+        let bufferedRows = [
+            inputMember("buffered", "__kk_input_stream_buffered_default", result: .buffered, open: false, final: true),
+            inputMember("buffered", "__kk_input_stream_buffered", [("bufferSize", .int)], result: .buffered, open: false, final: true),
+        ]
+        let inputContract = [description] + initialRows + arrayRows + [readBytes] + lifecycleRows + bufferedRows
+        let inputIndex = BundledSyntheticStubRegistration.bundledIndex
+        let sourceOwnsInputStream: Bool = {
+            guard inputIndex.containsNominal(fqName: inputStreamOwner) else { return false }
+            func shape(_ path: [String]) -> BundledLinkedNominalType {
+                BundledLinkedNominalType(path.map(interner.intern))
+            }
+            let int = shape(["kotlin", "Int"])
+            let unit = shape(["kotlin", "Unit"])
+            let boolean = shape(["kotlin", "Boolean"])
+            let string = shape(["kotlin", "String"])
+            let bytes = shape(["kotlin", "ByteArray"])
+            let list = BundledLinkedNominalType(["kotlin", "collections", "List"].map(interner.intern),
+                arguments: [int], argumentProjections: [.out])
+            let buffered = shape(["java", "io", "BufferedInputStream"])
+            func sourceType(_ type: InputMemberType) -> BundledLinkedNominalType {
+                switch type {
+                case .int: int
+                case .unit: unit
+                case .boolean: boolean
+                case .string: string
+                case .bytes: bytes
+                case .list: list
+                case .buffered: buffered
+                }
+            }
+            let signatures = inputContract.map { row in
+                BundledLinkedConcreteMemberSignature(ownerFQName: inputStreamOwner, name: interner.intern(row.name),
+                    parameters: row.parameters.map { .init(name: interner.intern($0.0), type: sourceType($0.1)) },
+                    isOpen: row.isOpen, isOverride: row.isOverride, isFinal: row.isFinal,
+                    result: sourceType(row.result), link: row.link)
+            }
+            return signatures.allSatisfy(inputIndex.containsSourceLinkedConcreteMember)
+        }()
+        func registerInputFallback(_ rows: [InputMember], byteArrayParameterType: TypeID? = nil,
+                                   bufferedType: TypeID? = nil) {
+            guard !sourceOwnsInputStream else { return }
+            func semanticType(_ type: InputMemberType) -> TypeID {
+                switch type {
+                case .int: return intType
+                case .unit: return types.unitType
+                case .boolean: return types.booleanType
+                case .string: return types.stringType
+                case .bytes: return byteArrayParameterType ?? byteArrayReturnType
+                case .list: return listOfIntType
+                case .buffered:
+                    guard let bufferedType else { preconditionFailure("BufferedInputStream shell is not yet declared") }
+                    return bufferedType
+                }
+            }
+            for row in rows {
+                registerFileMemberFunction(named: row.name, externalLinkName: row.link,
+                    ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
+                    parameters: row.parameters.map { ($0.0, semanticType($0.1)) },
+                    returnType: semanticType(row.result), symbols: symbols, interner: interner)
+            }
+        }
+        registerInputFallback([description])
+        registerFileMemberFunction(named: "toString", externalLinkName: "__kk_io_stream_to_string",
+            ownerSymbol: outputStreamSymbol, ownerType: outputStreamType, parameters: [], returnType: types.stringType,
+            symbols: symbols, interner: interner)
+        registerInputFallback(initialRows)
 
         if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
             let byteArrayType = types.make(.classType(ClassType(
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull)))
-            registerFileMemberFunction(
-                named: "read", externalLinkName: "__kk_input_stream_read_bytes",
-                ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
-                parameters: [("buffer", byteArrayType)], returnType: intType,
-                symbols: symbols, interner: interner)
-            registerFileMemberFunction(
-                named: "read", externalLinkName: "__kk_input_stream_read_range",
-                ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
-                parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
-                returnType: intType, symbols: symbols, interner: interner)
+            registerInputFallback(arrayRows, byteArrayParameterType: byteArrayType)
             // Native owns this constructor in its library. Wasm still needs its
             // implemented ABI until source callable metadata is supported.
             if isWasmTarget {
@@ -659,41 +660,18 @@ extension DataFlowSemaPhase {
             }
         }
 
-        if !isJVMTarget {
-            inputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
-        }
-        inputStreamMembers.fn("mark", "__kk_input_stream_mark", [("readLimit", intType)], ret: types.unitType)
-
-        inputStreamMembers.fn("reset", "__kk_input_stream_reset", ret: types.unitType)
-        inputStreamMembers.fn("markSupported", "__kk_input_stream_mark_supported", ret: types.booleanType)
-
-        inputStreamMembers.fn("close", "__kk_input_stream_close_throwing", ret: types.unitType)
-
-        // These bridge-backed declarations represent overridable Java class
-        // members. Keep their vtable slots available so calls through an
-        // InputStream reference reach source-backed subclasses such as
-        // DataInputStream instead of passing the subclass object to a native
-        // RuntimeInputStreamBox bridge.
-        let inputStreamVirtualBridgeNames: Set<String> = [
-            "__kk_input_stream_read",
-            "__kk_input_stream_available_throwing",
-            "__kk_input_stream_skip",
-            "__kk_input_stream_read_bytes",
-            "__kk_input_stream_read_range",
-            "__kk_input_stream_readAllBytes",
-            "__kk_input_stream_mark",
-            "__kk_input_stream_reset",
-            "__kk_input_stream_mark_supported",
-            "__kk_input_stream_close_throwing",
-        ]
-        for member in symbols.children(of: inputStreamSymbol) {
-            guard symbols.symbol(member)?.kind == .function,
-                  let linkName = symbols.externalLinkName(for: member),
-                  inputStreamVirtualBridgeNames.contains(linkName)
-            else {
-                continue
+        if !isJVMTarget { registerInputFallback([readBytes]) }
+        registerInputFallback(lifecycleRows)
+        let virtualInputRows = inputContract.filter { $0.isOpen }
+        if !sourceOwnsInputStream {
+            let inputStreamVirtualBridgeNames = Set(virtualInputRows.map { $0.link })
+            for member in symbols.children(of: inputStreamSymbol) {
+                guard symbols.symbol(member)?.kind == .function,
+                      let linkName = symbols.externalLinkName(for: member),
+                      inputStreamVirtualBridgeNames.contains(linkName)
+                else { continue }
+                symbols.insertFlags(.openType, for: member)
             }
-            symbols.insertFlags(.openType, for: member)
         }
 
         let (bufferedInputStreamSymbol, bufferedInputStreamType) = declareClass(
@@ -708,9 +686,7 @@ extension DataFlowSemaPhase {
             bufferedInputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
         }
 
-        inputStreamMembers.fn("buffered", "__kk_input_stream_buffered_default", ret: bufferedInputStreamType)
-
-        inputStreamMembers.fn("buffered", "__kk_input_stream_buffered", [("bufferSize", intType)], ret: bufferedInputStreamType)
+        registerInputFallback(bufferedRows, bufferedType: bufferedInputStreamType)
 
         registerKotlinIOExtensionFunction(
             named: "copyTo",
@@ -786,38 +762,45 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let kotlinTextPkgFQName = ensurePackage(
-            path: ["kotlin", "text"],
-            symbols: symbols,
-            interner: interner
-        )
-        let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let (_, outputStreamCharsetType) = declareClass(
-            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
-        )
+        // The legacy Charset shell is only needed to type the legacy
+        // bufferedWriter extension. Do not create it when the existing
+        // source/artifact ownership gate already suppresses that extension.
+        let skipLegacyBufferedWriter = BundledSyntheticStubRegistration.types.map {
+            BundledSyntheticStubRegistration.shouldSkipRegistration(
+                declaredOwnerFQName: kotlinIOPkg, receiverType: outputStreamType,
+                name: interner.intern("bufferedWriter"), arity: 1,
+                symbols: symbols, types: $0, interner: interner
+            )
+        } ?? false
+        if !skipLegacyBufferedWriter {
+            let kotlinTextPkgFQName = ensurePackage(
+                path: ["kotlin", "text"],
+                symbols: symbols,
+                interner: interner
+            )
+            let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
+            let (_, outputStreamCharsetType) = declareClass(
+                named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "bufferedWriter",
-            packageFQName: kotlinIOPkg,
-            receiverType: outputStreamType,
-            parameters: [("charset", outputStreamCharsetType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_output_stream_bufferedWriter",
-            valueParameterHasDefaultValues: [true],
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "bufferedWriter",
+                packageFQName: kotlinIOPkg,
+                receiverType: outputStreamType,
+                parameters: [("charset", outputStreamCharsetType)],
+                returnType: bufferedWriterType,
+                externalLinkName: "__kk_output_stream_bufferedWriter",
+                valueParameterHasDefaultValues: [true],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
-        registerKotlinIOExtensionFunction(
-            named: "readText",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [],
-            returnType: types.stringType,
-            externalLinkName: "__kk_reader_readText",
-            symbols: symbols,
-            interner: interner
-        )
+        if isJVMTarget {
+            registerReaderReadTextFallback(
+                symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+            )
+        }
 
         registerKotlinIOExtensionFunction(
             named: "copyTo",
@@ -845,22 +828,13 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
+        if isJVMTarget, let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
             let byteArrayType = types.make(.classType(ClassType(
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull
             )))
-
-            registerSyntheticStringExtensionFunction(
-                named: "inputStream",
-                externalLinkName: "__kk_bytearray_inputStream",
-                receiverType: byteArrayType,
-                parameters: [],
-                returnType: byteArrayInputStreamType,
-                packageFQName: kotlinIOPkg,
-                symbols: symbols,
-                interner: interner
+            registerByteArrayInputStreamFallbacks(
+                symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
             )
-
             registerSyntheticStringExtensionFunction(
                 named: "inputStream",
                 externalLinkName: "__kk_bytearray_inputStream_range",
@@ -879,7 +853,7 @@ extension DataFlowSemaPhase {
 
         for (owner, names) in [
             (writerSymbol, Set(["write", "flush", "close"])),
-            (inputStreamSymbol, Set(["read", "available", "skip", "readBytes", "mark", "reset", "markSupported", "close"])),
+            (inputStreamSymbol, Set(virtualInputRows.map { $0.name })),
             (outputStreamSymbol, Set(["write", "flush", "close"])),
         ] {
             for member in symbols.children(of: owner) {
@@ -959,6 +933,40 @@ extension DataFlowSemaPhase {
         return symbols.lookupNominal(fqName: listFQName)
     }
 
+    func registerReaderReadTextFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
+    ) {
+        let readerName = ["java", "io", "Reader"].map(interner.intern)
+        guard let reader = symbols.lookupAll(fqName: readerName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: reader, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let link = "__kk_reader_readText"
+        guard let sourceManager else {
+            // JVM has an ordinary JVM implementation, not this Native ABI.
+            // Keep its existing early bootstrap admission unchanged.
+            registerKotlinIOExtensionFunction(
+                named: "readText", packageFQName: package, receiverType: receiver,
+                parameters: [], returnType: types.stringType, externalLinkName: link,
+                symbols: symbols, interner: interner
+            )
+            return
+        }
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: package, name: interner.intern("readText"),
+                receiver: BundledLinkedNominalType(readerName),
+                result: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
+                link: link
+            ),
+            receiverType: receiver, resultType: types.stringType,
+            bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+            sourceManager: sourceManager
+        )
+    }
+
     func resolveSequenceSymbol(
         symbols: SymbolTable,
         interner: StringInterner
@@ -993,6 +1001,52 @@ extension DataFlowSemaPhase {
             ownerSymbol: owner, ownerType: fileType, parameters: [], returnType: types.booleanType,
             symbols: symbols, interner: interner
         )
+    }
+
+    func registerByteArrayInputStreamFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
+    ) {
+        let arrayName = ["kotlin", "ByteArray"].map(interner.intern)
+        let streamName = ["java", "io", "ByteArrayInputStream"].map(interner.intern)
+        guard let array = symbols.lookupAll(fqName: arrayName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }), let stream = symbols.lookupAll(fqName: streamName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: array, args: [], nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(classSymbol: stream, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let defaultLink = "__kk_bytearray_inputStream"
+        guard let sourceManager else {
+            // Keep JVM's existing early registrations unchanged.
+            registerSyntheticStringExtensionFunction(
+                named: "inputStream", externalLinkName: defaultLink, receiverType: receiver,
+                parameters: [], returnType: result, packageFQName: package,
+                symbols: symbols, interner: interner
+            )
+            return
+        }
+        func register(
+            _ parameters: [BundledLinkedExtensionParameter], _ parameterTypes: [TypeID], _ link: String
+        ) {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(
+                    packageFQName: package, name: interner.intern("inputStream"),
+                    receiver: BundledLinkedNominalType(arrayName), parameters: parameters,
+                    result: BundledLinkedNominalType(streamName), link: link
+                ),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
+            )
+        }
+        register([], [], defaultLink)
+        let int = BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern))
+        register([
+            BundledLinkedExtensionParameter(name: interner.intern("offset"), type: int),
+            BundledLinkedExtensionParameter(name: interner.intern("length"), type: int),
+        ], [types.intType, types.intType], "__kk_bytearray_inputStream_range")
     }
 
     private func registerKotlinIOExtensionFunction(

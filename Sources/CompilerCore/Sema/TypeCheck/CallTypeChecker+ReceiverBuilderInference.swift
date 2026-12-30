@@ -520,6 +520,7 @@ extension CallTypeChecker {
             args[lambdaIndex].expr, ctx: provisionalContext,
             locals: &provisionalLocals, expectedType: provisionalLambdaType
         )
+        let provisionalHadErrors = sema.diagnostics.diagnostics.dropFirst(checkpoint).contains { $0.severity == .error }
         ctx.sema.diagnostics.rollback(to: checkpoint)
 
         let solution = solveUsedBuilderVariables(session.constraints, ctx: ctx)
@@ -531,7 +532,11 @@ extension CallTypeChecker {
             signature: signature, substitution: solution.substitution,
             typeVarBySymbol: variables, range: range, typeSystem: sema.types
         ) {
-            if hasGenericCollectionReceiverLambda(signature: signature, sema: sema, interner: ctx.interner) {
+            // A successful provisional lambda has already resolved its receiver
+            // calls. Do not fabricate type evidence from unrelated mutation spellings.
+            if provisionalHadErrors,
+               hasGenericCollectionReceiverLambda(signature: signature, sema: sema, interner: ctx.interner)
+            {
                 return nil
             }
             ctx.sema.diagnostics.emit(diagnostic)

@@ -11,7 +11,13 @@ extension InlineLoweringPass {
         let order = requireLeanResult(LeanParser.inlineSnapshotSchedule(roots: roots) { [self] symbol in
             guard let original = index.originalBodies[symbol] else { return [] }
             var dependencies: [SymbolID: Bool] = [:]
-            let bodyIndex = InlineCallerBodyIndex(body: original.body, stats: stats)
+            var bodyIndex: InlineCallerBodyIndex?
+            func getBodyIndex() -> InlineCallerBodyIndex {
+                if let bodyIndex { return bodyIndex }
+                let index = InlineCallerBodyIndex(body: original.body, stats: stats)
+                bodyIndex = index
+                return index
+            }
             for instruction in original.body {
                 guard case let .call(callSymbol, callee, arguments, _, _, _, _, _) = instruction else {
                     continue
@@ -26,7 +32,7 @@ extension InlineLoweringPass {
                     if let lambda = resolveLambdaFunction(
                         argExpr: argument, arena: module.arena,
                         allFunctionsBySymbol: index.allFunctionsBySymbol,
-                        callerBodyIndex: bodyIndex
+                        callerBodyIndex: getBodyIndex()
                     ), dependencies[lambda.symbol] == nil {
                         dependencies[lambda.symbol] = false
                     }

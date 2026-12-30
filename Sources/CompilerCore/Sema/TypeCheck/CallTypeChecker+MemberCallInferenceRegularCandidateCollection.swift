@@ -692,6 +692,17 @@ extension CallTypeChecker {
                     ) else {
                         return false
                     }
+                    if memberName == "toString" {
+                        // This compatibility lane is only for bundled member
+                        // authority represented as an extension (e.g. Duration).
+                        // Ordinary user/project extensions must pass lexical
+                        // scope lookup after genuine member applicability.
+                        let hasBundledSource = symbol.declSite.map {
+                            driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                        } == true
+                        return !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                            && (hasBundledSource || request.sema.symbols.isImportedStdlibSymbol(candidate))
+                    }
                     if memberName != "replace" {
                         return true
                     }
@@ -747,10 +758,9 @@ extension CallTypeChecker {
             // kotlin/kotlin.ranges/kotlin.text package extensions as
             // pseudo-members. Those are really default-import-tier extensions,
             // so a scope-visible extension (same package, explicit or wildcard
-            // import) must outrank them. When every member candidate is such a
-            // package-parented pseudo-member, resolve through the ordinary
-            // extension path instead; it yields the same candidates when
-            // nothing nearer applies.
+            // import) must outrank them. Resolve through the ordinary
+            // extension path when only pseudo-members remain applicable;
+            // a genuinely applicable nominal member still owns its tier.
             let hasLexicalAggregateCallback = hasLexicalAggregateCallbackCandidate(
                 named: request.calleeName, knownNames: request.knownNames,
                 receiverType: memberLookupType, args: request.args,
@@ -800,10 +810,56 @@ extension CallTypeChecker {
                 let allMembersHidden = memberCandidates.allSatisfy {
                     isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
                 }
-                guard !memberCandidates.isEmpty,
-                      !isSuperCall,
-                      allMembersHidden || memberCandidates.allSatisfy(isExtensionProbePseudoMember)
-                else {
+                guard !memberCandidates.isEmpty, !isSuperCall else {
+                    return memberCandidates
+                }
+                let allMembersPseudo = memberCandidates.allSatisfy(isExtensionProbePseudoMember)
+                let mixedPrimitiveNominalMembers: [SymbolID]? = {
+                    guard !allMembersHidden, !allMembersPseudo,
+                          case .primitive = request.sema.types.kind(of: request.sema.types.makeNonNullable(memberLookupType)),
+                          request.ast.arena.isExplicitCall(request.id),
+                          !request.ast.arena.isInfixCall(request.id),
+                          request.explicitTypeArgs.isEmpty,
+                          request.args.count == argTypes.count,
+                          !request.args.contains(where: { argument in
+                              argument.isSpread || argument.isTrailingLambda
+                                  || request.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true
+                                  || request.ast.arena.isAnonymousFunction(argument.expr)
+                                  || isInferableNestedCallExpr(argument.expr, ast: request.ast)
+                          }),
+                          !argTypes.contains(where: {
+                              typeContainsErrorType($0, sema: request.sema)
+                                  || request.sema.types.typeContainsAnyTypeParam($0)
+                          })
+                    else { return nil }
+                    let nominalMembers = memberCandidates.filter { candidate in
+                        !isExtensionProbePseudoMember(candidate)
+                            || request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true
+                    }
+                    guard !nominalMembers.isEmpty, nominalMembers.count < memberCandidates.count else {
+                        return nil
+                    }
+                    return nominalMembers
+                }()
+                if let nominalMembers = mixedPrimitiveNominalMembers {
+                    let call = preparedResolverCall(
+                        candidates: nominalMembers,
+                        args: request.args, argTypes: argTypes, range: request.range,
+                        calleeName: request.calleeName, explicitTypeArgs: request.explicitTypeArgs,
+                        ctx: request.ctx
+                    )
+                    // Probe without an expected return type. An applicable
+                    // nominal overload (even an ambiguity or a mismatching
+                    // result) must never fall through to an extension.
+                    if !request.ctx.resolver.probeCall(
+                        candidates: nominalMembers, call: call, expectedType: nil,
+                        implicitReceiverType: memberLookupType, ctx: request.sema
+                    ).viableCandidates.isEmpty {
+                        return nominalMembers
+                    }
+                }
+                let mixedPrimitiveMembersInapplicable = mixedPrimitiveNominalMembers != nil
+                guard allMembersHidden || allMembersPseudo || mixedPrimitiveMembersInapplicable else {
                     return memberCandidates
                 }
                 // Only the newly recognized runtime-link aliases require a
@@ -812,7 +868,14 @@ extension CallTypeChecker {
                 // collectExtensionCallCandidates also has importless recovery;
                 // using that here can rediscover an alias alongside its own
                 // source declaration and produce a false ambiguity.
-                let usesLegacyRecovery = allMembersHidden || memberCandidates.allSatisfy {
+                // In the mixed primitive case the genuine members have
+                // already proved inapplicable; classify only its pseudo tier.
+                let recoveryMembers = if let nominalMembers = mixedPrimitiveNominalMembers {
+                    memberCandidates.filter { !nominalMembers.contains($0) }
+                } else {
+                    memberCandidates
+                }
+                let usesLegacyRecovery = allMembersHidden || recoveryMembers.allSatisfy {
                     isExtensionProbePseudoMember($0, includeRuntimeAliases: false)
                 }
                 let lexicalCandidates = usesLegacyRecovery ? nil : Set(request.ctx.scope.lookupMergingChain(request.calleeName))
@@ -823,7 +886,7 @@ extension CallTypeChecker {
                               request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
                         else { return false }
                     }
-                    if allMembersHidden {
+                    if allMembersHidden || mixedPrimitiveMembersInapplicable {
                         let sema = request.sema
                         guard let declaration = sema.symbols.symbol(candidate),
                               !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
@@ -876,7 +939,7 @@ extension CallTypeChecker {
                         allCandidates = collectShapedExtensionCandidates(on: callableReferenceFunctionType) {
                             self.extensionCandidateMatchesCallShape(
                                 $0, request: request, argumentTypes: argTypes,
-                                receiverType: callableReferenceFunctionType
+                                receiverType: callableReferenceFunctionType, referenceLocals: locals
                             )
                         }
                     } else {
@@ -885,7 +948,7 @@ extension CallTypeChecker {
                     if allCandidates.isEmpty {
                         allCandidates = collectShapedExtensionCandidates(on: memberLookupType) {
                             self.extensionCandidateMatchesCallShape(
-                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType, referenceLocals: locals
                             )
                         }
                     }

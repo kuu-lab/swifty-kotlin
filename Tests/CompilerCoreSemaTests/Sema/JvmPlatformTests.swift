@@ -342,6 +342,8 @@ struct JVMFileTemporaryLifecyclePlatformTests {
         fun parent(file: File): File? = file.getParentFile()
         fun canonicalPath(file: File): String = file.getCanonicalPath()
         fun isRegular(file: File): Boolean = file.isFile()
+        fun isDirectory(file: File): Boolean = file.isDirectory()
+        fun makeDirectory(file: File): Boolean = file.mkdir()
         fun remove(file: File): Boolean = file.delete()
         """, emit: .jvmJar, includeStdlib: false)
         try JVMPreparationPhase().run(ctx)
@@ -357,6 +359,8 @@ struct JVMFileTemporaryLifecyclePlatformTests {
             "getParentFile": "()Ljava/io/File;",
             "getCanonicalPath": "()Ljava/lang/String;",
             "isFile": "()Z",
+            "isDirectory": "()Z",
+            "mkdir": "()Z",
             "delete": "()Z",
         ]
         let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
@@ -380,5 +384,34 @@ struct JVMFileTemporaryLifecyclePlatformTests {
             names.insert(name)
         }
         #expect(names == Set(expected.keys))
+    }
+
+    @Test
+    func directoryProducerWithoutJdkClassfilesKeepsExactIOExceptionConstructor() throws {
+        let options = CompilerOptions(moduleName: "DirectoryProducerContract", inputs: [],
+            outputPath: "unused.jar", emit: .jvmJar, target: .hostDefault(),
+            includeStdlib: false, stdlibOnly: true)
+        let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        try JVMPreparationPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let index = try #require(ctx.jvmImports as? JVMClasspathIndex)
+        let info = try #require(index.classes["java/io/IOException"])
+        #expect(info.superclass == "java/lang/Exception")
+        #expect(info.flags == 0x0001)
+        let constructor = try #require(info.methods.first { $0.name == "<init>" })
+        #expect(constructor.descriptor == "(Ljava/lang/String;)V")
+        #expect(constructor.parameters == [.reference("java/lang/String", nullable: true)])
+        #expect(!constructor.isStatic)
+        let path = "<kswiftk-jvm>/platform/java/io/IOException.kt"
+        let file = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.path(of: $0) == path })
+        #expect(index.sourceClasses[file]?.name == "java/io/IOException")
+        #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
+
+        let consumer = makeContextFromSource("fun noop() {}", emit: .jvmJar, includeStdlib: false)
+        let consumerIndex = JVMClasspathIndex()
+        try consumerIndex.injectJDKPlatformDeclarations(into: consumer)
+        #expect(consumerIndex.classes["java/io/IOException"] == nil)
+        #expect(!consumer.sourceManager.containsFile(path: path))
     }
 }

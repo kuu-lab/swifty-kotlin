@@ -188,19 +188,9 @@ import Testing
         """,
     ]
 
-    private func diagnose(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            diagnostics = ctx.diagnostics.diagnostics
-        }
-        return diagnostics
-    }
-
     @Test(arguments: weakenCases)
     func testWeakenedOverrideAccessorVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.weakenCode
                 && $0.message.hasPrefix("cannot weaken access privilege")
@@ -209,7 +199,7 @@ import Testing
 
     @Test(arguments: changeCases)
     func testChangedOverrideAccessorVisibilityIsRejected(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == Self.changeCode
                 && $0.message.hasPrefix("cannot change access privilege")
@@ -220,7 +210,7 @@ import Testing
     /// visibility: an accessor node when one exists, otherwise the property's
     /// own modifier. Both positions are covered here.
     @Test func testOverrideAccessorDiagnosticsMatchKotlincPositionsAndMessages() throws {
-        let diagnostics = try diagnose("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         open class B { open var w: Int = 0 }
         class C : B() {
             override var w: Int = 1
@@ -234,7 +224,7 @@ import Testing
 
         // `protected override var`: the property modifier flows to both
         // implicit accessors; kotlinc deduplicates the identical reports.
-        let deduped = try diagnose("""
+        let deduped = try semaDiagnosticsFromTemporarySource("""
         open class B { open var w: Int = 0 }
         class C : B() {
             protected override var w: Int = 1
@@ -248,7 +238,7 @@ import Testing
 
         // An explicit `get` node reports at the accessor while the implicit
         // setter reports at the property modifier: two distinct positions.
-        let twoRanges = try diagnose("""
+        let twoRanges = try semaDiagnosticsFromTemporarySource("""
         open class B { open var w: Int = 0 }
         class C : B() {
             protected override var w: Int = 1
@@ -261,7 +251,7 @@ import Testing
         // `internal override var` on a public-property/`protected`-setter
         // base weakens the getter (internal < public) and changes the setter
         // (internal vs protected, unordered) — different codes, both kept.
-        let both = try diagnose("""
+        let both = try semaDiagnosticsFromTemporarySource("""
         open class B { open var w: Int = 0
             protected set }
         class C : B() {
@@ -280,7 +270,7 @@ import Testing
 
     @Test(arguments: acceptCases)
     func testLegalOverrideAccessorVisibilityIsAccepted(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(!diagnostics.contains {
             $0.code == Self.weakenCode || $0.code == Self.changeCode
         }, "unexpected override accessor visibility diagnostic in \(diagnostics)")
@@ -318,7 +308,7 @@ import Testing
         """,
     ])
     func testImplicitOverrideSetterInheritsBaseVisibilityAtUseSite(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         // 0041 is `protected`/`internal`; a `private` setter reports 0040.
         #expect(diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0041" || $0.code == "KSWIFTK-SEMA-0040"
@@ -348,7 +338,7 @@ import Testing
         """,
     ])
     func testBodyNestedImplicitOverrideSetterInheritsBaseVisibility(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0041" || $0.code == "KSWIFTK-SEMA-0040"
         }, "expected a use-site access diagnostic in \(diagnostics)")
@@ -383,7 +373,7 @@ import Testing
         """,
     ])
     func testImplicitOverrideSetterUseSiteAcceptCases(source: String) throws {
-        let diagnostics = try diagnose(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(!diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0041"
         }, "unexpected use-site access diagnostic in \(diagnostics)")

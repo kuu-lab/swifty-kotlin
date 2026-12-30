@@ -88,6 +88,24 @@ struct RuntimeMutexTests {
         }
     }
 
+    @Test func plainAndExplicitZeroOwnerLockAndUnlockHaveSameStateTransitions() {
+        let plain = RuntimeMutexHandle()
+        let explicit = RuntimeMutexHandle()
+        #expect(plain.lockSync(continuation: 0) == 0)
+        #expect(explicit.lockSync(continuation: 0, owner: 0, outThrown: nil) == 0)
+        #expect(plain.isLocked && explicit.isLocked)
+        #expect(!plain.holdsLock(owner: 0) && !explicit.holdsLock(owner: 0))
+        #expect(plain.unlock() == 0)
+        #expect(explicit.unlock(expectedOwner: 0) == 0)
+        #expect(!plain.isLocked && !explicit.isLocked)
+        #expect(plain.tryLock(owner: 9) == .acquired)
+        #expect(explicit.tryLock(owner: 9) == .acquired)
+        #expect(plain.holdsLock(owner: 9) && explicit.holdsLock(owner: 9))
+        #expect(plain.unlock() == 0)
+        #expect(explicit.unlock(expectedOwner: 0) == 0)
+        #expect(!plain.isLocked && !explicit.isLocked)
+    }
+
     @Test func legacyWithLockKeepsLockAndThrownScope() {
         let handle = __kk_mutex_create()
         let success: KKClosureThunkEntryPoint = { raw, _ in

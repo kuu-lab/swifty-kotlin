@@ -1353,6 +1353,10 @@ struct RuntimeSortedCollectionTests {
         #expect(thrown == 0)
         #expect(mapKeys(copied) == [1, 2, 3])
         #expect(runtimeMapBox(from: copied)?.values == [10, runtimeNullSentinelInt, 30])
+        let legacyCopy = kk_tree_map_new_map(normal, nil)
+        #expect(mapKeys(legacyCopy) == [1, 2, 3])
+        #expect(runtimeMapBox(from: legacyCopy)?.values == [10, runtimeNullSentinelInt, 30])
+
 
         // A matching direct sorted source is copied without comparing again.
         _ = kk_array_set(comparable, 0, 0, nil)

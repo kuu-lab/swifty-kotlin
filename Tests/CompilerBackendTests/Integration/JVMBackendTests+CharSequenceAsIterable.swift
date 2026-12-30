@@ -6,7 +6,7 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func collectionContainsDoesNotLoadRangeOnlyDeclarations() throws {
+    func collectionContainsSkipsOptionalProgressionDeclarations() throws {
         let source = "fun main() { println(\"ab\".contains(\"a\")) }"
         let path = "Probe.kt"
         let options = CompilerOptions(moduleName: "Probe", inputs: [path], outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault())
@@ -15,7 +15,9 @@ extension JVMBackendTests {
         let context = CompilationContext(options: options, sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
         try JVMStdlibCatalog.injectDeclarations(into: context)
 
-        #expect(!sources.containsFile(path: "<kswiftk-jvm>/rangeFunctions.kt"))
+        // Mandatory range interfaces support the always-loaded nominal declarations.
+        // Only the optional progression function groups should be skipped.
+        #expect(sources.containsFile(path: "<kswiftk-jvm>/rangeFunctions.kt"))
         #expect(!sources.containsFile(path: "<kswiftk-jvm>/int-progression-functions.kt"))
         #expect(!sources.containsFile(path: "<kswiftk-jvm>/char-progression-functions.kt"))
 
