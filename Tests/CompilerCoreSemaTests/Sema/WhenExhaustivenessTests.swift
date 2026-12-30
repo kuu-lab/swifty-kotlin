@@ -369,7 +369,7 @@ extension WhenDataFlowExhaustivenessTests {
             val y = when (c) { true -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -383,7 +383,7 @@ extension WhenDataFlowExhaustivenessTests {
             val y = when (n) { null -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -408,7 +408,7 @@ extension WhenDataFlowExhaustivenessTests {
         ]
         let packagedSources = sources.enumerated().map { "package value\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
             for path in paths {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
