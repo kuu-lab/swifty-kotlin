@@ -590,11 +590,14 @@ func runtimeCoroutineContextElementMethod(_ receiver: Int, _ interfaceTypeID: In
         }
         return unsafeBitCast(get, to: Int.self)
     case 1:
-        let fold: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-            receiver, initial, operation, closure, outThrown in
-            runtimeThrowingBridge(outThrown) {
-                return kk_context_fold(receiver, initial, operation, closure, outThrown)
-            }
+        // Element.fold's virtual signature carries one Kotlin function value,
+        // unlike the separate, split-callback kk_context_fold export.
+        let fold: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+            receiver, initial, operation, outThrown in
+            let element = isDispatcherTag(receiver)
+                ? runtimeDispatcherObjectHandle(forTag: receiver)
+                : receiver
+            return kk_function_invoke_2(operation, initial, element, outThrown)
         }
         return unsafeBitCast(fold, to: Int.self)
     case 2:
