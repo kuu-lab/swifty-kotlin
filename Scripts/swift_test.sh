@@ -6,6 +6,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/common.sh"
 kswiftk_verification_worker_cap verification_cap || exit $?
 
+focused=false
+if [[ "${1:-}" == --focused ]]; then
+    focused=true
+    shift
+fi
+
 workers_override="${SWIFT_TEST_WORKERS:-}"
 build_jobs_override="${SWIFT_TEST_BUILD_JOBS:-}"
 
@@ -46,10 +52,25 @@ has_swift_testing_width_flag=false
 supports_parallel_flags=true
 has_skip_build=false
 has_test_product=false
+has_package_path=false
 test_system="${SWIFT_BUILD_SYSTEM:-}"
 declare -a filters=()
 previous_arg=""
 for arg in "$@"; do
+    if [[ "$focused" == true ]]; then
+        # A forwarded compiler/linker argument is not a SwiftPM filter, and
+        # arguments after -- cannot establish the exact focused test selection.
+        case "$previous_arg" in
+            -Xswiftc|-Xcc|-Xcxx|-Xlinker)
+                previous_arg=""
+                continue
+                ;;
+        esac
+        if [[ "$arg" == -- ]]; then
+            echo "swift_test.sh: --focused does not accept a trailing argument separator." >&2
+            exit 2
+        fi
+    fi
     case "$previous_arg" in
         --filter)
             filters+=("$arg")
@@ -79,6 +100,7 @@ for arg in "$@"; do
         --filter=*) filters+=("${arg#--filter=}") ;;
         --skip-build) has_skip_build=true ;;
         --test-product|--test-product=*) has_test_product=true ;;
+        --package-path|--package-path=*) has_package_path=true ;;
         --build-system=*) test_system="${arg#--build-system=}" ;;
         --experimental-maximum-parallelization-width|--experimental-maximum-parallelization-width=*)
             has_swift_testing_width_flag=true
@@ -89,6 +111,21 @@ for arg in "$@"; do
     esac
     previous_arg="$arg"
 done
+
+if [[ "$focused" == true ]]; then
+    if [[ ${#filters[@]} != 1 || "$has_skip_build" == true || "$has_test_product" == true \
+        || "$has_package_path" == true || "$supports_parallel_flags" == false \
+        || -n "${SWIFT_TEST_PRODUCT:-}" || "$tests_use_xctest" == true \
+        || -n "${KSWIFTK_CI_TEST_SOURCES_JSON+x}" || -n "${SWIFT_TEST_FOCUSED_SOURCES_JSON+x}" \
+        || "$(pwd -P)" != "$(cd "$SCRIPT_DIR/.." && pwd -P)" ]]; then
+        echo "swift_test.sh: --focused requires one filter, a Swift Testing build from the repository root, and no test product or source-selection overrides." >&2
+        exit 2
+    fi
+    if ! focused_sources="$(python3 "$SCRIPT_DIR/resolve_ci_test_sources.py" --focused-filter "${filters[0]}")"; then
+        exit 1
+    fi
+    export SWIFT_TEST_FOCUSED_SOURCES_JSON="$focused_sources"
+fi
 
 if [[ -n "$verification_cap" ]]; then
     has_jobs_flag=false
@@ -118,6 +155,17 @@ kswiftk_append_testing_plugin_path command
 # per-test-target products), tell `swift test` which product to load. Without
 # this `swift test --skip-build` looks for the all-in-one PackageTests bundle.
 test_product="${SWIFT_TEST_PRODUCT:-}"
+if [[ "$focused" == true ]]; then
+    # The resolver has proven this literal module prefix, including any safe
+    # grouped method alternatives. Swiftbuild needs its explicit test product.
+    if [[ -z "$test_system" ]]; then
+        default_build_system="$(swift test --help-hidden 2>/dev/null | grep -A1 -- '--build-system <build-system>' | tr '\n' ' ' || true)"
+        [[ "$default_build_system" == *'(default: swiftbuild)'* ]] && test_system=swiftbuild
+    fi
+    if [[ "$test_system" == swiftbuild && "${filters[0]}" =~ ^\^([A-Za-z_][A-Za-z_0-9]*)\\\. ]]; then
+        test_product="${BASH_REMATCH[1]}"
+    fi
+fi
 if [[ -z "$test_product" && "$has_test_product" == false && "$has_skip_build" == false \
     && "$supports_parallel_flags" == true && ${#filters[@]} == 1 ]]; then
     # An anchored, literal module prefix guarantees product ownership unless
@@ -357,6 +405,15 @@ if [[ "$supports_parallel_flags" == true && ${#filters[@]} -gt 0 ]] && (( test_e
     elif (( zero_status > 1 )); then
         echo "swift_test.sh: unable to scan filtered test output." >&2
         test_exit=2
+    fi
+fi
+
+# A successful focused invocation must report actual selected Swift Testing
+# results; silence from a runner is not sufficient evidence of coverage.
+if [[ "$focused" == true ]] && (( test_exit == 0 )); then
+    if ! grep -qE 'Test run with [1-9][0-9]* tests?' "$tmpout"; then
+        echo "swift_test.sh: focused test execution did not report any tests." >&2
+        test_exit=1
     fi
 fi
 
