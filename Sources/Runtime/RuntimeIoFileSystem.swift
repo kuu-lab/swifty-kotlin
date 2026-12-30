@@ -52,41 +52,37 @@ private func ioFileSystemByteArrayLength(_ raw: Int) -> Int? {
 }
 
 private func ioFileSystemByteSlice(_ raw: Int, offset: Int, count: Int) -> [UInt8]? {
-    if let array = runtimeArrayBox(from: raw) {
-        guard offset >= 0, count >= 0, offset <= array.count - count else { return nil }
+    func slice(length: @autoclosure () -> Int, valueAt: (Int) -> Int) -> [UInt8]? {
+        guard offset >= 0, count >= 0, offset <= length() - count else { return nil }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(count)
         for index in 0 ..< count {
-            bytes.append(UInt8(truncatingIfNeeded: array[offset + index]))
+            bytes.append(UInt8(truncatingIfNeeded: valueAt(offset + index)))
         }
         return bytes
     }
+    if let array = runtimeArrayBox(from: raw) {
+        return slice(length: array.count) { array[$0] }
+    }
     if let list = runtimeListBox(from: raw) {
-        guard offset >= 0, count >= 0, offset <= list.count - count else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(count)
-        for index in 0 ..< count {
-            bytes.append(UInt8(truncatingIfNeeded: kk_unbox_int(list[offset + index])))
-        }
-        return bytes
+        return slice(length: list.count) { kk_unbox_int(list[$0]) }
     }
     return nil
 }
 
 private func ioFileSystemStoreBytes(_ raw: Int, offset: Int, bytes: [UInt8]) -> Bool {
-    if let array = runtimeArrayBox(from: raw) {
-        guard offset >= 0, offset <= array.count - bytes.count else { return false }
+    func store(length: @autoclosure () -> Int, setValue: (Int, Int) -> Void) -> Bool {
+        guard offset >= 0, offset <= length() - bytes.count else { return false }
         for (index, byte) in bytes.enumerated() {
-            array[offset + index] = Int(Int8(bitPattern: byte))
+            setValue(offset + index, Int(Int8(bitPattern: byte)))
         }
         return true
     }
+    if let array = runtimeArrayBox(from: raw) {
+        return store(length: array.count) { array[$0] = $1 }
+    }
     if let list = runtimeListBox(from: raw) {
-        guard offset >= 0, offset <= list.count - bytes.count else { return false }
-        for (index, byte) in bytes.enumerated() {
-            list[offset + index] = Int(Int8(bitPattern: byte))
-        }
-        return true
+        return store(length: list.count) { list[$0] = $1 }
     }
     return false
 }
