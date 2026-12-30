@@ -194,6 +194,20 @@ private func runtimeNominalTypeImplementsFunction(
     )
 }
 
+@inline(__always)
+private func runtimePrimitiveIs<Box: AnyObject>(
+    _ value: Int, _ type: Box.Type, whenUnboxed: Bool = true,
+    accepts: (Box) -> Bool = { _ in true }
+) -> Int {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: value), runtimeIsObjectPointer(pointer) else {
+        return whenUnboxed ? 1 : 0
+    }
+    guard runtimeObjectTypeID(rawValue: value) == nil, let box = tryCast(pointer, to: type) else {
+        return 0
+    }
+    return accepts(box) ? 1 : 0
+}
+
 @_cdecl("kk_op_is")
 public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
     let token = Int64(truncatingIfNeeded: typeToken)
@@ -234,22 +248,9 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         // are fixed to always box their operand before reaching here (see
         // ABILoweringPass's typeCheckValueCallees); see also the follow-up
         // tracking sequenceOf's missing element boxing.
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
+        return runtimePrimitiveIs(value, RuntimeIntBox.self) {
+            $0.enumClassID == nil && $0.primitiveTypeBase == base
         }
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjectPointer {
-            return 1
-        }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        guard let box = tryCast(ptr, to: RuntimeIntBox.self), box.enumClassID == nil else {
-            return 0
-        }
-        return box.primitiveTypeBase == base ? 1 : 0
 
     case RuntimeTypeTokenEncoding.functionBase:
         let (arity, isSuspend) = RuntimeTypeTokenEncoding.functionPayloadParts(payload)
@@ -315,84 +316,22 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         return 0
 
     case RuntimeTypeTokenEncoding.longBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeLongBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeLongBox.self)
 
     case RuntimeTypeTokenEncoding.ulongBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeULongBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeULongBox.self)
 
     case RuntimeTypeTokenEncoding.doubleBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeDoubleBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeDoubleBox.self)
 
     case RuntimeTypeTokenEncoding.floatBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeFloatBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeFloatBox.self)
 
     case RuntimeTypeTokenEncoding.charBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return 1
-        }
-        let isObjPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjPtr { return 1 }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeCharBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeCharBox.self)
 
     case RuntimeTypeTokenEncoding.booleanBase:
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
-            return (value == 0 || value == 1) ? 1 : 0
-        }
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if !isObjectPointer {
-            return (value == 0 || value == 1) ? 1 : 0
-        }
-        if runtimeObjectTypeID(rawValue: value) != nil {
-            return 0
-        }
-        return tryCast(ptr, to: RuntimeBoolBox.self) == nil ? 0 : 1
+        return runtimePrimitiveIs(value, RuntimeBoolBox.self, whenUnboxed: value == 0 || value == 1)
 
     case RuntimeTypeTokenEncoding.nullBase:
         return 0
