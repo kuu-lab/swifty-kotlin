@@ -13,7 +13,10 @@ struct FlowSemaTests {
     private static let cleanSources: [String] = [
         """
         package sample0
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.map
         fun main() {
             runBlocking {
                 flow {
@@ -34,7 +37,10 @@ struct FlowSemaTests {
         """,
         """
         package sample2
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.map
         fun twice(x: Int): Int = x * 2
 
         fun main() {
@@ -49,7 +55,10 @@ struct FlowSemaTests {
         """,
         """
         package sample3
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.map
         fun main() {
             runBlocking {
                 val stream = flow {
@@ -72,7 +81,9 @@ struct FlowSemaTests {
         """,
         """
         package sample5
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
         fun main() {
             runBlocking {
                 val f = flow { emit(1) }
@@ -82,7 +93,10 @@ struct FlowSemaTests {
         """,
         """
         package sample6
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.map
         fun main() {
             runBlocking {
                 val mapped = flow { emit(1) }.map { it * 2 }
@@ -92,7 +106,10 @@ struct FlowSemaTests {
         """,
         """
         package sample7
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.filter
         fun main() {
             runBlocking {
                 val f = flow { emit(1); emit(2) }.filter { it > 1 }
@@ -102,6 +119,7 @@ struct FlowSemaTests {
         """,
         """
         package sample8
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
         import kotlinx.coroutines.flow.collect
         import kotlinx.coroutines.flow.take
@@ -127,7 +145,9 @@ struct FlowSemaTests {
         """,
         """
         package sample10
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.map
         import kotlinx.coroutines.flow.catch
         import kotlinx.coroutines.flow.collect
         import kotlinx.coroutines.flow.retry
@@ -168,7 +188,9 @@ struct FlowSemaTests {
         """,
         """
         package sample11
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.collect
         fun main() {
             runBlocking {
                 flow {
@@ -181,7 +203,11 @@ struct FlowSemaTests {
         """,
         """
         package sample12
+        import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.flow
+        import kotlinx.coroutines.flow.filter
+        import kotlinx.coroutines.flow.first
+        import kotlinx.coroutines.flow.map
         import kotlinx.coroutines.flow.fold
         import kotlinx.coroutines.flow.reduce
         import kotlinx.coroutines.flow.take
