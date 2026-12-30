@@ -1,6 +1,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
+import Foundation
 
 @Suite
 struct OutputStreamDescriptionOverrideProbeTests {
@@ -26,9 +27,22 @@ struct OutputStreamDescriptionOverrideProbeTests {
         """
 
     @Test func authoredRootUsesReservedSlotAndSuperStaysDirect() throws {
-        let context = try kirContext(from: Self.source, bundledStdlibFiles: [
-            "native/OutputStream.kt", "native/ByteArrayOutputStream.kt",
-        ])
+        let input = "output-description-consumer.kt"
+        let sources = try BundledStdlib.collectBundledStdlibSources(profile: .minimal).filter {
+            $0.path == "__bundled_native/OutputStream.kt" || $0.path == "__bundled_native/ByteArrayOutputStream.kt"
+        }.sorted { $0.path < $1.path }
+        try #require(sources.count == 2)
+        let manager = SourceManager()
+        for source in sources {
+            _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        _ = manager.addFile(path: input, contents: Data(Self.source.utf8))
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "OutputDescriptionOverride", inputs: [input], outputPath: "unused.kir",
+            emit: .kirDump, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+        try runToKIR(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
         let interner = context.interner
