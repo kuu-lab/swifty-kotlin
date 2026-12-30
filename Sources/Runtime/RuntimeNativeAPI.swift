@@ -84,8 +84,7 @@ public func kk_cpointer_toLong(_ handle: Int) -> Int {
 
 @_cdecl("kk_cpointer_toKStringFromUtf32")
 public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
-    guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
+    guard let box = resolveCPointerBox(from: handle) else { return 0 }
     guard box.address != 0, let utf32 = UnsafePointer<Int32>(bitPattern: box.address) else { return 0 }
     guard let result = withLiveCInteropAllocation(box.allocation, {
         var result = ""
@@ -104,8 +103,7 @@ public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
 
 @_cdecl("kk_cpointer_toKStringFromUtf16")
 public func kk_cpointer_toKStringFromUtf16(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
-    guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
+    guard let box = resolveCPointerBox(from: handle) else { return 0 }
     guard box.address != 0, let utf16 = UnsafePointer<UInt16>(bitPattern: box.address) else { return 0 }
     guard let units = withLiveCInteropAllocation(box.allocation, {
         var units: [UInt16] = []
@@ -568,8 +566,22 @@ public func kk_native_byteArray_setDoubleAt(_ arrayRaw: Int, _ index: Int, _ val
 
 final class RuntimeCValuesBox: @unchecked Sendable {
     let storage: UnsafeMutableBufferPointer<Int8>
+    let pointeeTypeID: Int64
 
-    init(bytes: [Int]) {
+    private static let ubyteVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.UByteVar")
+    private static let uintVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.UIntVar")
+    private static let ulongVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ULongVar")
+
+    convenience init(bytes: [Int]) {
+        self.init(bytes: bytes, pointeeTypeID: cinteropByteVarTypeID)
+    }
+
+    convenience init(ubytes: [Int]) {
+        self.init(bytes: ubytes, pointeeTypeID: Self.ubyteVarTypeID)
+    }
+
+    private init(bytes: [Int], pointeeTypeID: Int64) {
+        self.pointeeTypeID = pointeeTypeID
         let count = bytes.count
         storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count))
         for (i, b) in bytes.enumerated() {
@@ -578,14 +590,15 @@ final class RuntimeCValuesBox: @unchecked Sendable {
     }
 
     convenience init(ulongs: [Int]) {
-        self.init(ulongs, as: UInt64.self)
+        self.init(ulongs, as: UInt64.self, pointeeTypeID: Self.ulongVarTypeID)
     }
 
     convenience init(uints: [Int]) {
-        self.init(uints, as: UInt32.self)
+        self.init(uints, as: UInt32.self, pointeeTypeID: Self.uintVarTypeID)
     }
 
-    private init<T: FixedWidthInteger>(_ elements: [Int], as _: T.Type) {
+    private init<T: FixedWidthInteger>(_ elements: [Int], as _: T.Type, pointeeTypeID: Int64) {
+        self.pointeeTypeID = pointeeTypeID
         let width = MemoryLayout<T>.size
         storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, elements.count * width))
         for (i, element) in elements.enumerated() {
@@ -631,7 +644,7 @@ public func kk_uByteArray_toCValues(_ arrayRaw: Int) -> Int {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in kk_uByteArray_toCValues")
     }
-    return registerRuntimeObject(RuntimeCValuesBox(bytes: array.elements))
+    return registerRuntimeObject(RuntimeCValuesBox(ubytes: array.elements))
 }
 
 

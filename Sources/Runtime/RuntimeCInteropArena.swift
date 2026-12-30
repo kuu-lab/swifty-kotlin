@@ -314,7 +314,7 @@ private let cinteropCVariableTypeID = runtimeStableNominalTypeID(fqName: "kotlin
 private let cinteropCPrimitiveVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPrimitiveVar")
 private let cinteropCPointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointed")
 private let cinteropNativePointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativePointed")
-private let cinteropByteVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar")
+let cinteropByteVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar")
 private let cinteropByteVarOfTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVarOf")
 
 private func cinteropVariableClassID(for pointeeTypeID: Int64) -> Int64 {
@@ -1108,7 +1108,7 @@ public func kk_cvalues_get_pointer(_ cvaluesHandle: Int, _ scope: Int) -> Int {
         return true
     }) == true else { return runtimeNullSentinelInt }
     return registerRuntimeObject(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation),
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation),
         typeID: cinteropCPointerTypeID
     )
 }

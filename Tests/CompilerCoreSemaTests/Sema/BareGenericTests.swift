@@ -399,7 +399,7 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Int) {} }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -450,7 +450,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { var alias = X; alias += 1 }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0302" })
@@ -465,7 +465,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { X += 1 }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })
