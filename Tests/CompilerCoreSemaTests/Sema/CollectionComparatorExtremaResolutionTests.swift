@@ -4,20 +4,45 @@ import Testing
 
 @Suite
 struct CollectionComparatorExtremaResolutionTests {
-    @Test(arguments: [
-        "listOf(1,2).maxWith(1)",
-        "listOf(1,2).minWith(1)",
-        "listOf(1,2).maxWithOrNull(1)",
-        "listOf(1,2).minWithOrNull(1)",
-        "listOf(1,2).maxWith()",
-        "listOf(1,2).minWith(1,2)",
-        "setOf(1,2).maxWith(1)", "setOf(1,2).minWith(1)",
-        "setOf(1,2).maxWithOrNull(1)", "setOf(1,2).minWithOrNull(1)",
-        "setOf(1,2).maxWith()", "setOf(1,2).minWith(1,2)",
-    ])
-    func requiresApplicableComparatorOverload(call: String) throws {
-        _ = try semaContext(from: "fun invalid() = \(call)",
+    @Test
+    func requiresApplicableComparatorOverload() throws {
+        let cases: [(call: String, code: String)] = [
+            ("listOf(1,2).maxWith(1)", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).minWith(1)", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).maxWithOrNull(1)", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).minWithOrNull(1)", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).maxWith()", "KSWIFTK-SEMA-0480"),
+            ("listOf(1,2).minWith(1,2)", "KSWIFTK-SEMA-0002"),
+            ("setOf(1,2).maxWith(1)", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).minWith(1)", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).maxWithOrNull(1)", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).minWithOrNull(1)", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).maxWith()", "KSWIFTK-SEMA-0480"),
+            ("setOf(1,2).minWith(1,2)", "KSWIFTK-SEMA-0002"),
+        ]
+        let source = cases.enumerated().map { index, row in
+            "fun invalid\(index)() = \(row.call)"
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source,
             expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, SourceRange)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .memberCall = ast.arena.expr(id),
+                  let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user else { return nil }
+            return (id, range)
+        }.sorted { $0.1.start.offset < $1.1.start.offset }
+        try #require(calls.count == cases.count)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == cases.count)
+        for (row, call) in zip(cases, calls) {
+            let (id, range) = call
+            #expect(range.end.offset - range.start.offset == row.call.utf8.count)
+            #expect(errors.filter { $0.primaryRange == range }.map(\.code) == [row.code])
+            #expect(sema.bindings.callBinding(for: id) == nil)
+        }
     }
 
     @Test(arguments: ["List", "Set"])
