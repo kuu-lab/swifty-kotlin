@@ -327,6 +327,47 @@ struct RuntimeFileCreationPermissionsTests {
     }
 
     @Test
+    func processRedirectReadsFileAndRejectsMalformedDirections() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("input")
+        let output = root.appendingPathComponent("output")
+        let bytes = Data([0x00, 0x41, 0xFF, 0x0A])
+        try bytes.write(to: input)
+        let command = runtimeMakeStringRaw("/bin/cat")
+        func start(_ specs: [String]) -> Int {
+            let redirects = kk_array_new(specs.count)
+            for (index, spec) in specs.enumerated() {
+                _ = kk_array_set(redirects, index, runtimeMakeStringRaw(spec), nil)
+            }
+            return __kk_process_start_full(command, runtimeNullSentinelInt, runtimeNullSentinelInt, redirects, 0)
+        }
+
+        let handle = start(["R" + input.path, "W" + output.path, "D"])
+        try #require(handle != 0)
+        let finished = __kk_process_wait_for_timeout(handle, 5_000_000_000)
+        if finished != 1 { __kk_process_destroy_forcibly(handle) }
+        try #require(finished == 1)
+        #expect(__kk_process_wait_for(handle) == 0)
+        #expect(try Data(contentsOf: output) == bytes)
+
+        for specs in [
+            ["R", "W" + output.path, "D"],
+            ["D", "W", "D"],
+            ["D", "A", "D"],
+            ["W" + input.path, "D", "D"],
+            ["A" + input.path, "D", "D"],
+            ["D", "R" + input.path, "D"],
+        ] {
+            let unexpected = start(specs)
+            if unexpected != 0 { __kk_process_destroy_forcibly(unexpected) }
+            #expect(unexpected == 0)
+        }
+        #expect(try Data(contentsOf: input) == bytes)
+        #expect(try Data(contentsOf: output) == bytes)
+    }
+
+    @Test
     func processRedirectCreatesPrivateFilesAndRetainsExistingMode() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
