@@ -617,6 +617,30 @@ for field,value in (("parameters",["USize","UInt32","UInt32","Bool"]), ("result"
     else:
         raise AssertionError("accepted wrong pure identity ABI")
 
+classifier_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.ClassifierLookupFFI.compute",
+                  "parameters": ["USize"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.ClassifierLookupFFI.query",
+                               "parameters": ["USize", "UInt8"], "result": "BaseIO UInt8"}},
+}
+Generate.generate([classifier_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint8_t kswiftk_lean_classifier_lookup_query(size_t context, uint8_t input0)" in dispatch
+assert "return callbacks->query(callbacks->state, input0);" in dispatch
+assert "return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_classifier_lookup_compute" in dispatch
+assert "struct ClassifierLookupBorrowedQueryScan: Sendable" in swift
+bad = json.loads(json.dumps(classifier_query_op))
+bad["signature"]["callback"]["result"] = "IO UInt8"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedQueryScan callback" in str(error)
+else:
+    raise AssertionError("accepted boxed IO instead of unboxed BaseIO")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1061,6 +1085,17 @@ def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   else if wildcards then readField context 6 rhs lhs 17 == 0xffffffffffffffff
   else readField context 1 lhs rhs 0 == 1
 end ParserProofs.Runtime.MethodIdentity
+
+namespace ParserProofs.Runtime.ClassifierLookupFFI
+@[extern "kswiftk_lean_classifier_lookup_query"]
+opaque query (context : USize) (operation : UInt8) : BaseIO UInt8
+@[export kswiftk_lean_classifier_lookup_compute]
+def compute (context : USize) : IO UInt64 := do
+  let first ← query context 0
+  if first == 255 then throw (IO.userError "fixture failure")
+  if first != 0 then return first.toUInt64
+  return (← query context 3).toUInt64
+end ParserProofs.Runtime.ClassifierLookupFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1170,6 +1205,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.run ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.query
 #describe borrowedQueryScan ParserProofs.Runtime.JVMContextResolutionFFI.compute ParserProofs.Runtime.JVMContextResolutionFFI.probe
 #describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
+#describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1255,6 +1291,7 @@ extern lean_object *kswiftk_lean_lateinit_is_initialized_compute(size_t, uint8_t
 extern lean_object *kswiftk_lean_match_expect_actual_function_signature(size_t, size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_jvm_context_resolution_compute(size_t, uint8_t, size_t, size_t);
 extern uint8_t kswiftk_lean_method_identity_compute(size_t, uint8_t, uint32_t, uint32_t);
+extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1873,6 +1910,33 @@ withUnsafeMutablePointer(to: &identityState) { state in
     state.pointee.visited.removeAll()
     precondition(identityQueryScan.call(pointer, identityCallback, UInt32.max, 17, 1) == 1)
     precondition(state.pointee.visited == [[6, 17, UInt64(UInt32.max), 17]])
+}
+let classifierQueryScan = ClassifierLookupBorrowedQueryScan(resolve: LeanParser.resolve)!
+struct ClassifierQueryState {
+    var first: UInt8
+    var visited: [UInt8] = []
+}
+var classifierState = ClassifierQueryState(first: 0)
+let classifierCallback: ClassifierLookupBorrowedQueryScan.Query = { pointer, operation in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: ClassifierQueryState.self)
+    state.pointee.visited.append(operation)
+    return operation == 0 ? state.pointee.first : 254
+}
+withUnsafeMutablePointer(to: &classifierState) { state in
+    failPreparation(1)
+    precondition(classifierQueryScan.call(state, classifierCallback) == UInt64.max)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(classifierQueryScan.call(state, classifierCallback) == 254)
+    precondition(state.pointee.visited == [0, 3])
+    state.pointee = ClassifierQueryState(first: 128)
+    precondition(classifierQueryScan.call(state, classifierCallback) == 128)
+    precondition(state.pointee.visited == [0])
+    for _ in 0..<128 {
+        state.pointee = ClassifierQueryState(first: 255)
+        precondition(classifierQueryScan.call(state, classifierCallback) == UInt64.max)
+        precondition(state.pointee.visited == [0])
+    }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

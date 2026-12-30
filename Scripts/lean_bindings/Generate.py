@@ -1445,6 +1445,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
         "kswiftk_lean_method_identity_read", "identity",
     ),
+    "ParserProofs.Runtime.ClassifierLookupFFI.compute": (
+        "ClassifierLookupBorrowedQueryScan", "kswiftk_lean_parser_classifier_lookup",
+        "kswiftk_lean_classifier_lookup_compute", "ParserProofs.Runtime.ClassifierLookupFFI.query",
+        "kswiftk_lean_classifier_lookup_query", "classifier",
+    ),
 }
 
 
@@ -1462,6 +1467,7 @@ def borrowed_query_scan(op):
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
+        "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
     }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
@@ -1479,6 +1485,7 @@ def borrowed_query_scan(op):
         "IO USize": ("size_t", "UInt", "lean_box_usize"),
         "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
         "UInt64": ("uint64_t", "UInt64", None),
+        "BaseIO UInt8": ("uint8_t", "UInt8", None),
     }[query_result]
     c_result, swift_result, failure = {
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1487,6 +1494,7 @@ def borrowed_query_scan(op):
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
+        "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
     }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     # The shipped pure identity entry places wildcards after lhs/rhs; Lean
