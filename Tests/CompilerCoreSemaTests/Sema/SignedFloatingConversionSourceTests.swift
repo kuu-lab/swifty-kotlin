@@ -50,7 +50,8 @@ struct SignedFloatingConversionSourceTests {
             ]
             for (owner, name, receiver, result, linkName) in cases {
                 let identity = receiver == result
-                let fqName = (identity ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
+                let nominal = identity || (!bundled && owner == "Double" && name == "toFloat")
+                let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -63,7 +64,7 @@ struct SignedFloatingConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(!signature.canThrow)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == identity)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
                 let sourceExpected = bundled && receiver != result
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
@@ -71,5 +72,28 @@ struct SignedFloatingConversionSourceTests {
                 #expect(sourcePath == (sourceExpected ? bridgePath : nil))
             }
         }
+    }
+}
+
+extension SignedFloatingConversionSourceTests {
+    @Test
+    func bareDoubleNarrowingHasOrdinaryOwnerInNestedReceiverScope() throws {
+        let ctx = try semaContext(from: """
+            class Empty
+            class Other
+            fun Other.toFloat(): Float = 9.0f
+            fun Double.probe(): Empty.() -> Float = { toFloat() }
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "toFloat", in: ast, interner: ctx.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Double", "toFloat"])
+        #expect(symbol.flags.contains(.compilerDefinedMember))
+        #expect(sema.symbols.functionSignature(for: callee)?.receiverType == sema.types.doubleType)
+        #expect(sema.symbols.functionSignature(for: callee)?.returnType == sema.types.floatType)
+        let packageAdapters = sema.symbols.lookupAll(fqName: ["kotlin", "toFloat"].map(ctx.interner.intern))
+        #expect(!packageAdapters.contains { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.doubleType })
     }
 }

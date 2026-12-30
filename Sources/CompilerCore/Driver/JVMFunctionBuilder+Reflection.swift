@@ -149,7 +149,7 @@ extension JVMFunctionBuilder {
         }
         let token = try program.classTokenType(program.specialized(semantic))
         guard program.isReifiedParameter(semantic) else { return try javaClass(token) }
-        return try javaClass(token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token))
+        return try javaClass(token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier)
     }
 
     private func throwableJDKReferenceMethod(for symbol: SymbolID) -> JVMForeignMethod? {

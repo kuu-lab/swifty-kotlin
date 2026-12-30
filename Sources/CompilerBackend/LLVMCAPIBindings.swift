@@ -8,6 +8,7 @@ import CompilerCore
 final class LLVMCAPIBindings {
     typealias LLVMContextRef = OpaquePointer
     typealias LLVMModuleRef = OpaquePointer
+    typealias LLVMMemoryBufferRef = OpaquePointer
     typealias LLVMTypeRef = OpaquePointer
     typealias LLVMValueRef = OpaquePointer
     typealias LLVMBasicBlockRef = OpaquePointer
@@ -37,6 +38,9 @@ final class LLVMCAPIBindings {
     typealias LLVMLinkModules2Fn = @convention(c) (LLVMModuleRef?, LLVMModuleRef?) -> LLVMBool
     // LLVMWriteBitcodeToFile(M, Path) -> int (0 on success).
     typealias LLVMWriteBitcodeToFileFn = @convention(c) (LLVMModuleRef?, UnsafePointer<CChar>?) -> Int32
+    typealias LLVMWriteBitcodeToMemoryBufferFn = @convention(c) (LLVMModuleRef?) -> LLVMMemoryBufferRef?
+    typealias LLVMParseBitcodeInContext2Fn = @convention(c) (LLVMContextRef?, LLVMMemoryBufferRef?, UnsafeMutablePointer<LLVMModuleRef?>?) -> LLVMBool
+    typealias LLVMDisposeMemoryBufferFn = @convention(c) (LLVMMemoryBufferRef?) -> Void
     typealias LLVMPrintModuleToStringFn = @convention(c) (LLVMModuleRef?) -> UnsafeMutablePointer<CChar>?
     typealias LLVMDisposeMessageFn = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
     typealias LLVMSetTargetFn = @convention(c) (LLVMModuleRef?, UnsafePointer<CChar>?) -> Void
@@ -277,6 +281,9 @@ final class LLVMCAPIBindings {
     let disposeModuleFn: LLVMDisposeModuleFn
     let linkModules2Fn: LLVMLinkModules2Fn?
     let writeBitcodeToFileFn: LLVMWriteBitcodeToFileFn?
+    let writeBitcodeToMemoryBufferFn: LLVMWriteBitcodeToMemoryBufferFn?
+    let parseBitcodeInContext2Fn: LLVMParseBitcodeInContext2Fn?
+    let disposeMemoryBufferFn: LLVMDisposeMemoryBufferFn?
     let printModuleToStringFn: LLVMPrintModuleToStringFn
     let disposeMessageFn: LLVMDisposeMessageFn
     let setTargetFn: LLVMSetTargetFn
@@ -395,6 +402,9 @@ final class LLVMCAPIBindings {
         disposeModuleFn: @escaping LLVMDisposeModuleFn,
         linkModules2Fn: LLVMLinkModules2Fn? = nil,
         writeBitcodeToFileFn: LLVMWriteBitcodeToFileFn? = nil,
+        writeBitcodeToMemoryBufferFn: LLVMWriteBitcodeToMemoryBufferFn? = nil,
+        parseBitcodeInContext2Fn: LLVMParseBitcodeInContext2Fn? = nil,
+        disposeMemoryBufferFn: LLVMDisposeMemoryBufferFn? = nil,
         printModuleToStringFn: @escaping LLVMPrintModuleToStringFn,
         disposeMessageFn: @escaping LLVMDisposeMessageFn,
         setTargetFn: @escaping LLVMSetTargetFn,
@@ -513,6 +523,9 @@ final class LLVMCAPIBindings {
         self.disposeModuleFn = disposeModuleFn
         self.linkModules2Fn = linkModules2Fn
         self.writeBitcodeToFileFn = writeBitcodeToFileFn
+        self.writeBitcodeToMemoryBufferFn = writeBitcodeToMemoryBufferFn
+        self.parseBitcodeInContext2Fn = parseBitcodeInContext2Fn
+        self.disposeMemoryBufferFn = disposeMemoryBufferFn
         self.printModuleToStringFn = printModuleToStringFn
         self.disposeMessageFn = disposeMessageFn
         self.setTargetFn = setTargetFn

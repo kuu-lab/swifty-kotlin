@@ -446,17 +446,19 @@ struct NarrowPrimitiveCompareToTests {
     @Test
     func nonNumericArgumentsAreRejected() throws {
         let ctx = try semaContext(from: """
-        fun invalid(b: Byte, s: Short, nullable: Int?) {
+        fun invalid(b: Byte, s: Short, u: UByte, us: UShort, nullable: Int?) {
             b.compareTo("1")
             s.compareTo(true)
             b.compareTo('a')
             s.compareTo(nullable)
             b.compareTo(1u)
             s.compareTo(null)
+            u.compareTo(1)
+            us.compareTo(1)
         }
-        """, expecting: [.error(count: 6)], includeStdlib: true)
+        """, expecting: [.error(count: 8)], includeStdlib: true)
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == 6, "\(errors)")
+        #expect(errors.count == 8, "\(errors)")
     }
 
     @Test
@@ -470,6 +472,29 @@ struct NarrowPrimitiveCompareToTests {
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func narrowUnsignedCompareToSelectsLexicalSignedExtensions() throws {
+        let ctx = makeContextFromSource("""
+        fun UByte.compareTo(other: Int): Int = 123
+        fun UShort.compareTo(other: Int): Int = 124
+        fun mixed(b: UByte, s: UShort, nullable: UByte?): Int {
+            val first = b.compareTo(1)
+            val second = s.compareTo(2)
+            val third = nullable?.compareTo(3)
+            return first + second
+        }
+        """, includeStdlib: false)
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let comparable = try #require(sources.first { $0.path == "__bundled_kotlin/Comparable.kt" })
+        _ = ctx.sourceManager.addFile(path: comparable.path, contents: comparable.contents, origin: .bundledStdlib)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let local = sema.symbols.lookupAll(fqName: [ctx.interner.intern("compareTo")])
+        #expect(local.count == 2)
+        #expect(sema.bindings.callBindings.values.filter { local.contains($0.chosenCallee) }.count == 3)
     }
 
     /// KUU-3143: `kotlin.UInt`/`ULong`/`UByte`/`UShort` FQ names collide with
