@@ -91,6 +91,11 @@ enum JVMClassFile {
                     return (type.name, outer, inner, (type.access & 0x7610) | visibility | (type.isInner ? 0 : 8))
                 }
                 guard type.enclosingMethod != nil else { return nil }
+                // Synthetic local states retain their actual class visibility
+                // and modality in the anonymous InnerClasses row.
+                if type.access & 0x1000 != 0 {
+                    return (type.name, nil, type.innerName, (type.access & 0x0017) | 8)
+                }
                 return (type.name, nil, type.innerName, 0x0019)
             }
             planner = LeanJVMInnerClasses(
