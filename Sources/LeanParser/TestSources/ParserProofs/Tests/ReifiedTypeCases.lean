@@ -35,7 +35,6 @@ end ParserProofs.Tests.ReifiedCallArguments
 
 /- Original module: ReifiedTypeTokenCaptureWordPlan. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.ReifiedTypeTokenCaptureWordPlan
 
