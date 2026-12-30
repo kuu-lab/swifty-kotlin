@@ -10,11 +10,19 @@ struct KClassNominalSubtypeTests {
         import kotlin.reflect.KClass
         open class Delegated<T : Any>(base: KClass<T>) : KClass<T> by base
         class StringImpl : Delegated<String>(String::class)
+        class Box<T>
+        class NestedProjected(base: KClass<Box<out Any>>) : Delegated<Box<out Any>>(base)
+        class NestedImpl(base: KClass<List<String>>) : Delegated<List<String>>(base)
         fun direct(x: Delegated<String>): KClass<String> = x
         fun transitive(x: StringImpl): KClass<String> = x
         fun nullable(x: StringImpl?): KClass<String>? = x
         fun projected(x: StringImpl): KClass<out Any> = x
         fun starred(x: StringImpl): KClass<*> = x
+        fun projectedSource(x: Delegated<out String>): KClass<out Any> = x
+        fun starSource(x: Delegated<*>): KClass<*> = x
+        fun nested(x: NestedImpl): KClass<List<String>> = x
+        fun nestedProjected(x: NestedProjected): KClass<Box<out Any>> = x
+        fun genericNestedProjected(x: Delegated<Box<out Any>>): KClass<Box<out Any>> = x
         fun consume(x: KClass<String>): KClass<String> = x
         fun call(x: StringImpl): KClass<String> = consume(x)
         fun literal(): KClass<String> = String::class
@@ -47,13 +55,19 @@ struct KClassNominalSubtypeTests {
         import kotlin.reflect.KClass
         open class Delegated<T : Any>(base: KClass<T>) : KClass<T> by base
         class StringImpl : Delegated<String>(String::class)
+        class Box<T>
+        class NestedProjected(base: KClass<Box<out Any>>) : Delegated<Box<out Any>>(base)
         fun wrong(x: StringImpl): KClass<Int> = x
         fun invariant(x: StringImpl): KClass<Any> = x
         fun wrongNullable(x: StringImpl?): KClass<String> = x
         fun wrongReverse(x: KClass<String>): StringImpl = x
         fun unrelated(x: Any): KClass<String> = x
         fun projectedWrong(x: Delegated<*>): KClass<String> = x
-        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch", count: 6)], includeStdlib: false)
-        #expect(context.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0469", count: 6))
+        fun projectedOutWrong(x: Delegated<out Any>): KClass<Any> = x
+        fun projectedInWrong(x: Delegated<in String>): KClass<String> = x
+        fun nestedWrong(x: NestedProjected): KClass<Box<Any>> = x
+        fun genericNestedWrong(x: Delegated<Box<out Any>>): KClass<Box<Any>> = x
+        """, expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch", count: 10)], includeStdlib: false)
+        #expect(context.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0469", count: 10))
     }
 }
