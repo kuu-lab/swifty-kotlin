@@ -62,6 +62,7 @@ extension CallTypeChecker {
                 continue
             }
 
+            let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
             let substitution = inferExperimentalBuilderSubstitution(
                 signature: signature,
                 lambdaExprID: args[lambdaIndex].expr,
@@ -69,12 +70,13 @@ extension CallTypeChecker {
                 explicitTypeArgs: explicitTypeArgs,
                 ctx: ctx,
                 locals: locals,
-                parameterMapping: parameterMapping
+                parameterMapping: parameterMapping,
+                typeVarBySymbol: typeVarBySymbol
             )
             let substitutedParameterType = ctx.sema.types.substituteTypeParameters(
                 in: signature.parameterTypes[parameterMapping[lambdaIndex] ?? 0],
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                typeVarBySymbol: typeVarBySymbol
             )
             guard case let .functionType(functionType) = ctx.sema.types.kind(of: substitutedParameterType),
                   let receiverType = functionType.receiver
@@ -92,10 +94,10 @@ extension CallTypeChecker {
             let substitutedReturnType = ctx.sema.types.substituteTypeParameters(
                 in: signature.returnType,
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                typeVarBySymbol: typeVarBySymbol
             )
             let substitutedTypeArguments = signature.typeParameterSymbols.compactMap { symbol -> TypeID? in
-                guard let typeVar = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[symbol] else {
+                guard let typeVar = typeVarBySymbol[symbol] else {
                     return nil
                 }
                 return substitution[typeVar]
@@ -103,7 +105,7 @@ extension CallTypeChecker {
             let boundDiagnostic = ctx.resolver.checkTypeParameterBounds(
                 signature: signature,
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols),
+                typeVarBySymbol: typeVarBySymbol,
                 range: range,
                 ctx: ctx.sema
             )
@@ -356,10 +358,10 @@ extension CallTypeChecker {
         explicitTypeArgs: [TypeID],
         ctx: TypeInferenceContext,
         locals: LocalBindings,
-        parameterMapping: [Int: Int]
+        parameterMapping: [Int: Int],
+        typeVarBySymbol: [SymbolID: TypeVarID]
     ) -> [TypeVarID: TypeID] {
         let sema = ctx.sema
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var substitution: [TypeVarID: TypeID] = [:]
         var constraints: [VariableConstraint] = []
 
