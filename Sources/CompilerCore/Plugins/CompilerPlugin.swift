@@ -227,7 +227,24 @@ final class DynamicJvmPluginCache: @unchecked Sendable {
         guard options.requestsDynamicJVMPlugins, options.allowDynamicJVMPlugins else { return builtins }
         let flags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
         let descriptors = cachedDescriptors(flags: flags, inspect: inspect)
-        return builtins + descriptors.map { descriptor -> any CompilerPlugin in
+        let noArgID = NoArgPlugin().id
+        var activeBuiltins = builtins
+        var activeDescriptors = descriptors
+        // Only an admitted, inspected canonical no-arg descriptor can replace
+        // the builtin. Identical artifact requests have one synthesis owner;
+        // retain legacy behavior for ambiguous distinct no-arg artifacts.
+        if let first = descriptors.firstIndex(where: { $0.inspection.pluginId == noArgID }),
+           descriptors.allSatisfy({
+               $0.inspection.pluginId != noArgID ||
+                   ($0.jar.resolvedPath == descriptors[first].jar.resolvedPath &&
+                    $0.jar.sha256 == descriptors[first].jar.sha256)
+           }) {
+            activeBuiltins.removeAll { $0 is NoArgPlugin }
+            activeDescriptors = descriptors.enumerated().compactMap { index, descriptor in
+                index == first || descriptor.inspection.pluginId != noArgID ? descriptor : nil
+            }
+        }
+        return activeBuiltins + activeDescriptors.map { descriptor -> any CompilerPlugin in
             let jar = descriptor.jar
             let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
             return makePlugin(jar.resolvedPath, descriptor.inspection, originalPath)
