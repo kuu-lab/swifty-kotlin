@@ -1088,7 +1088,7 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
         if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.skipChecked(countRaw) }
-        if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
+        if runtimeIsDelegatingInputStream(streamRaw) {
             var skipped = 0
             while skipped < max(0, countRaw) {
                 let value = __kk_input_stream_read(streamRaw, outThrown)
@@ -1161,9 +1161,7 @@ public func __kk_input_stream_readAllBytes(_ streamRaw: Int, _ outThrown: Unsafe
             runtimePropagateInputStreamError(stream, outThrown)
             return runtimeMakeIoReadByteArray(bytes)
         }
-        if let ptr = UnsafeMutableRawPointer(bitPattern: streamRaw),
-           let sequenceStream = tryCast(ptr, to: RuntimeSequenceInputStreamBox.self)
-        {
+        if let sequenceStream = runtimeSequenceInputStreamBox(from: streamRaw) {
             let bytes = sequenceStream.readAllBytes(outThrown)
             return runtimeMakeIoReadByteArray(bytes)
         }
@@ -1177,7 +1175,7 @@ public func __kk_input_stream_mark(_ streamRaw: Int, _ readLimitRaw: Int) -> Int
         buffered.mark(readLimit: readLimitRaw)
         return 0
     }
-    if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil { return 0 }
+    if runtimeIsDelegatingInputStream(streamRaw) { return 0 }
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_mark received invalid InputStream handle")
     }
@@ -1192,7 +1190,7 @@ public func __kk_input_stream_reset(_ streamRaw: Int, _ outThrown: UnsafeMutable
             try buffered.resetChecked()
             return 0
         }
-        if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
+        if runtimeIsDelegatingInputStream(streamRaw) {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "mark/reset not supported"))
         }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
@@ -1207,7 +1205,7 @@ public func __kk_input_stream_reset(_ streamRaw: Int, _ outThrown: UnsafeMutable
 
 @_cdecl("__kk_input_stream_mark_supported")
 public func __kk_input_stream_mark_supported(_ streamRaw: Int) -> Int {
-    if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil { return kk_box_bool(0) }
+    if runtimeIsDelegatingInputStream(streamRaw) { return kk_box_bool(0) }
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_mark_supported received invalid InputStream handle")
     }
@@ -1231,7 +1229,7 @@ public func __kk_input_stream_copyTo(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: kk_box_long(0)) {
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil else {
+        guard runtimeIsUnbufferedInputStream(streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_copyTo received invalid InputStream handle")
         }
         guard let outputStream = runtimeOutputStreamBox(from: outStreamRaw) else {
@@ -1276,8 +1274,7 @@ public func __kk_input_stream_buffered_default(_ streamRaw: Int, _ outThrown: Un
 public func __kk_input_stream_buffered(_ streamRaw: Int, _ bufferSizeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         if runtimeBufferedInputStreamBox(from: streamRaw) != nil { return streamRaw }
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil
-            || runtimeSequenceInputStreamBox(from: streamRaw) != nil else {
+        guard runtimeIsUnbufferedInputStream(streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_buffered received invalid InputStream handle")
         }
         guard bufferSizeRaw > 0 else {
@@ -1301,12 +1298,22 @@ private func runtimeSequenceInputStreamBox(from raw: Int) -> RuntimeSequenceInpu
     return tryCast(ptr, to: RuntimeSequenceInputStreamBox.self)
 }
 
+private func runtimeIsDelegatingInputStream(_ raw: Int) -> Bool {
+    runtimeKotlinInputStream(from: raw) != nil || runtimeSequenceInputStreamBox(from: raw) != nil
+}
+
+// Unlike BufferedInputStream's idempotent wrapping check, these callers
+// accept only the three original raw stream box kinds.
+private func runtimeIsUnbufferedInputStream(_ raw: Int) -> Bool {
+    runtimeInputStreamBox(from: raw) != nil || runtimeIsDelegatingInputStream(raw)
+}
+
 @_cdecl("__kk_sequence_input_stream_new")
 public func __kk_sequence_input_stream_new(_ firstRaw: Int, _ secondRaw: Int) -> Int {
-    guard runtimeInputStreamBox(from: firstRaw) != nil || runtimeKotlinInputStream(from: firstRaw) != nil || runtimeSequenceInputStreamBox(from: firstRaw) != nil else {
+    guard runtimeIsUnbufferedInputStream(firstRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_input_stream_new: invalid first InputStream handle")
     }
-    guard runtimeInputStreamBox(from: secondRaw) != nil || runtimeKotlinInputStream(from: secondRaw) != nil || runtimeSequenceInputStreamBox(from: secondRaw) != nil else {
+    guard runtimeIsUnbufferedInputStream(secondRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_input_stream_new: invalid second InputStream handle")
     }
     return runtimeRegisterIoStream(RuntimeSequenceInputStreamBox(first: firstRaw, second: secondRaw), fqName: "java.io.SequenceInputStream", input: true)
