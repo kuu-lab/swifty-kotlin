@@ -844,6 +844,37 @@ final class JVMClasspathIndex {
     }
     func hasClassFile(_ name: String) -> Bool { hierarchyClasses[name] != nil }
 
+    /// The source projection and classfile must both own the direct
+    /// inheritance edge and the parent's ordinary suspend declaration.
+    /// Synthetic bootstrap can then defer to the normal inherited scope.
+    func projectedDirectInterfaceSuspendMemberOwners(owner: String, name: String, arity: Int) -> [String] {
+        func projectedInterface(_ name: String) -> JVMClassInfo? {
+            sourceClasses.first { file, info in
+                declarationFiles.contains(file) && info.name == name && info.isInterface
+            }?.value
+        }
+        guard let child = projectedInterface(owner),
+              let rawChild = hierarchyClasses[owner], rawChild.isInterface else { return [] }
+        return child.interfaces.filter { parent in
+            guard rawChild.interfaces.contains(parent), projectedInterface(parent) != nil,
+                  supertypeReference(parent, child: child) != nil,
+                  let rawParent = hierarchyClasses[parent], rawParent.isInterface else { return false }
+            let ordinary = rawParent.methods.filter { method in
+                guard method.owner == parent, !method.isStatic, !method.isSynthetic,
+                      !method.isHiddenByDeprecation, !method.isPackagePrivate, !method.isProtected,
+                      let suspend = method.kotlinSuspendFunction, suspend.receiverIsNullable == nil,
+                      method.kotlinFunction?.contextParameters.isEmpty != false,
+                      suspend.name == name, suspend.parameters.count == arity,
+                      method.parameters.count == arity + 1,
+                      method.parameters.last?.referenceName == "kotlin/coroutines/Continuation",
+                      method.result.referenceName == "java/lang/Object"
+                else { return false }
+                return isExposed(method)
+            }
+            return ordinary.count == 1
+        }
+    }
+
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
     /// Query the indexed hierarchy without materializing transient stubs.
