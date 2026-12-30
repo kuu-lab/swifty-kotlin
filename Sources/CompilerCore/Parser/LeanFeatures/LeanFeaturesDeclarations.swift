@@ -783,16 +783,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadOverrideMembers = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int
-    private typealias ReadOverrideMember = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias EmitOverrideCandidate = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias CollectOverrideCandidates = @convention(c) (
-        UInt32, UnsafeMutableRawPointer, LoadOverrideMembers, ReadOverrideMember, EmitOverrideCandidate
-    ) -> Int32
-
-    private static let nearestOverrideCandidatesEntry = featureSymbol(
-        "kswiftk_lean_parser_nearest_override_candidates", as: CollectOverrideCandidates.self
-    )
+    private static let nearestOverrideCandidatesEntry =
+        NearestOverrideCandidatesBorrowedArrayQuery(resolve: resolveFeatureSymbol)
 
     private final class OverrideCandidateLookup {
         let parents: (SymbolID) -> [SymbolID]
@@ -814,7 +806,7 @@ extension LeanParser {
         guard let collect = nearestOverrideCandidatesEntry else { return nil }
         let lookup = OverrideCandidateLookup(parents: parents, matches: matches)
         let success = withExtendedLifetime(lookup) {
-            collect(
+            collect.call(
                 UInt32(bitPattern: owner.rawValue), Unmanaged.passUnretained(lookup).toOpaque(),
                 { context, rawOwner, wantMatches in
                     let lookup = Unmanaged<OverrideCandidateLookup>.fromOpaque(context).takeUnretainedValue()
