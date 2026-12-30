@@ -1,3 +1,4 @@
+import RuntimeABI
 
 final class ABILoweringPass: LoweringPass {
     static let name = "ABILowering"

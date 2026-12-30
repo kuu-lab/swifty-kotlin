@@ -10,6 +10,7 @@ struct SyntheticDelegateStubRegistryContext {
     let bundledIndex: BundledDeclarationIndex
     let nativeSourceIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
+    var jvmImports: (any JVMSemaClasspathAttachment)? = nil
     let isJVMTarget: Bool
     let isWasmTarget: Bool
 }
@@ -75,6 +76,7 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 interner: interner,
                 bundledIndex: context.bundledIndex,
                 projectsCoroutineContextIsActive: context.projectsCoroutineContextIsActive,
+                jvmImports: context.jvmImports,
                 isWasmTarget: context.isWasmTarget
             )
         },
