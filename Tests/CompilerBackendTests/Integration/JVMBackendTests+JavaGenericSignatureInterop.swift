@@ -322,4 +322,91 @@ extension JVMBackendTests {
         }
     }
 }
+extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func boxedResultGenericSignaturePreservesNominalTopology(mode: EmitMode) throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let source = """
+            package fixture
+            import kotlin.reflect.KClass
+            fun input(f: (Result<Int>) -> Int): Int = 7
+            fun output(f: (Int) -> Result<String?>): Int = 8
+            fun nested(f: (Result<Result<Int>>) -> Result<String?>): Int = 9
+            fun list(values: List<Result<Int>>): Int = values.size
+            fun klass(value: KClass<Result<Int>>): Int = 12
+            fun direct(value: Result<Int>): Result<Int> = value
+            fun array(values: Array<Result<Int>>): Int = values.size
+            fun nullable(value: Result<Int>?): Result<Int>? = value
+            fun ordinary(f: (Int) -> String): Int = 11
+            """
+            try source.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let pinned = try jvmTool("kotlinc", ["Provider.kt", "-d", "pinned.jar"], root: root)
+            try #require(pinned.exitCode == 0, "\(pinned.stderr)")
+            let (generated, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Provider.kt", source)], name: mode == .jvmJar ? "generated.jar" : "generated-classes",
+                mode: mode, classpath: runtime.components(separatedBy: ":"))
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+
+            let inspector = """
+            import java.lang.reflect.*;
+            public class SignatureInspector {
+                static String nominal(Type t) {
+                    if (t instanceof WildcardType) {
+                        WildcardType w = (WildcardType) t;
+                        return nominal(w.getLowerBounds().length != 0 ? w.getLowerBounds()[0] : w.getUpperBounds()[0]);
+                    }
+                    if (t instanceof ParameterizedType) {
+                        ParameterizedType p = (ParameterizedType) t;
+                        StringJoiner args = new StringJoiner(",", "<", ">");
+                        for (Type a : p.getActualTypeArguments()) args.add(nominal(a));
+                        return nominal(p.getRawType()) + args.toString();
+                    }
+                    return t.getTypeName();
+                }
+                public static void main(String[] args) throws Exception {
+                    Class<?> provider = Class.forName("fixture.ProviderKt");
+                    for (String name : new String[]{"input", "output", "nested", "list", "klass", "ordinary"}) {
+                        Method method = Arrays.stream(provider.getDeclaredMethods())
+                            .filter(m -> m.getName().equals(name)).findFirst().orElseThrow(AssertionError::new);
+                        System.out.println(name + "=" + nominal(method.getGenericParameterTypes()[0]));
+                    }
+                }
+            }
+            """
+            try ("import java.util.*;\n" + inspector).write(to: root.appendingPathComponent("SignatureInspector.java"), atomically: true, encoding: .utf8)
+            let javac = try jvmTool("javac", ["--release", "8", "-d", "inspect", "SignatureInspector.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            func reflected(_ provider: String) throws -> String {
+                let run = try java(["-Xverify:all", "-cp", [root.appendingPathComponent("inspect").path, provider, runtime].joined(separator: ":"), "SignatureInspector"])
+                try #require(run.exitCode == 0, "\(run.stderr)")
+                return run.stdout
+            }
+            // Existing wildcard policy is independent of the nominal type
+            // topology. Compare the latter without changing variance here.
+            let oracle = try reflected(root.appendingPathComponent("pinned.jar").path)
+            #expect(oracle.contains("kotlin.Result<kotlin.Result<java.lang.Integer>>"))
+            #expect(try reflected(generated.path) == oracle)
+
+            let classBytes: [UInt8]
+            if mode == .jvmJar {
+                let archive = try ZipArchive(data: Data(contentsOf: generated))
+                let entry = try #require(archive.entries.first { $0.name == "fixture/ProviderKt.class" })
+                classBytes = try archive.contents(of: entry)
+            } else {
+                classBytes = Array(try Data(contentsOf: generated.appendingPathComponent("fixture/ProviderKt.class")))
+            }
+            var reader = JVMClassReader(bytes: classBytes)
+            let info = try reader.read()
+            let descriptors = Dictionary(uniqueKeysWithValues: info.methods.map { ($0.name, $0.descriptor) })
+            #expect(descriptors["input"] == "(Lkotlin/jvm/functions/Function1;)I")
+            #expect(descriptors["output"] == "(Lkotlin/jvm/functions/Function1;)I")
+            #expect(descriptors["nested"] == "(Lkotlin/jvm/functions/Function1;)I")
+            #expect(descriptors["list"] == "(Ljava/util/List;)I")
+            #expect(descriptors["direct"] == "(Ljava/lang/Object;)Ljava/lang/Object;")
+            #expect(descriptors["array"] == "([Ljava/lang/Object;)I")
+            #expect(descriptors["nullable"] == "(Ljava/lang/Object;)Ljava/lang/Object;")
+        }
+    }
+}
 #endif

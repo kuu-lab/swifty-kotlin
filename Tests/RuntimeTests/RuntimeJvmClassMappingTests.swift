@@ -65,6 +65,65 @@ struct RuntimeJvmClassMappingTests {
         }
     }
 
+    @Test func signedPrimitiveClassEntryPointsPreserveNamesAndCacheDomains() {
+        let rows: [(Int64, String, String)] = [
+            (RuntimeTypeTokenEncoding.booleanBase, "boolean", "java.lang.Boolean"),
+            (RuntimeTypeTokenEncoding.byteBase, "byte", "java.lang.Byte"),
+            (RuntimeTypeTokenEncoding.shortBase, "short", "java.lang.Short"),
+            (RuntimeTypeTokenEncoding.intBase, "int", "java.lang.Integer"),
+            (RuntimeTypeTokenEncoding.longBase, "long", "java.lang.Long"),
+            (RuntimeTypeTokenEncoding.charBase, "char", "java.lang.Character"),
+            (RuntimeTypeTokenEncoding.floatBase, "float", "java.lang.Float"),
+            (RuntimeTypeTokenEncoding.doubleBase, "double", "java.lang.Double"),
+        ]
+        func canonicalName(_ handle: Int) -> String? {
+            let raw = __kk_class_canonical_name(handle)
+            return raw == runtimeNullSentinelInt
+                ? nil : extractString(from: UnsafeMutableRawPointer(bitPattern: raw))
+        }
+        for (base, name, wrapper) in rows {
+            let klass = __kk_kclass_create(Int(base), 0)
+            let primitive = __kk_kclass_java_class(klass)
+            let object = __kk_kclass_java_object_type(klass)
+            #expect(primitive == __kk_kclass_java_primitive_type(klass))
+            #expect(object != primitive)
+            #expect(__kk_kclass_java_object_type(klass) == object)
+            #expect(canonicalName(primitive) == name)
+            #expect(canonicalName(object) == wrapper)
+            #expect(__kk_class_kotlin(primitive) == klass)
+            #expect(__kk_class_kotlin(object) == klass)
+            let override = registerRuntimeObject(RuntimeJavaClassBox(
+                typeToken: Int(base), canonicalNameOverride: "sample.Override"
+            ))
+            #expect(canonicalName(override) == "sample.Override")
+        }
+
+        for (base, name) in [
+            (RuntimeTypeTokenEncoding.uintBase, "kotlin.UInt"),
+            (RuntimeTypeTokenEncoding.ulongBase, "kotlin.ULong"),
+            (RuntimeTypeTokenEncoding.ubyteBase, "kotlin.UByte"),
+            (RuntimeTypeTokenEncoding.ushortBase, "kotlin.UShort"),
+            (RuntimeTypeTokenEncoding.anyBase, "java.lang.Object"),
+            (RuntimeTypeTokenEncoding.stringBase, "java.lang.String"),
+            (RuntimeTypeTokenEncoding.unitBase, "kotlin.Unit"),
+        ] {
+            let klass = __kk_kclass_create(Int(base), 0)
+            let javaClass = __kk_kclass_java_class(klass)
+            #expect(__kk_kclass_java_object_type(klass) == javaClass)
+            #expect(__kk_kclass_java_primitive_type(klass) == runtimeNullSentinelInt)
+            #expect(canonicalName(javaClass) == name)
+        }
+        let unknown = __kk_kclass_create(0x123406, 0)
+        #expect(canonicalName(__kk_kclass_java_class(unknown)) == nil)
+        #expect(__kk_kclass_java_primitive_type(unknown) == runtimeNullSentinelInt)
+        let nothing = __kk_kclass_create(Int(RuntimeTypeTokenEncoding.nullBase), 0)
+        let void = __kk_kclass_java_primitive_type(nothing)
+        let boxedVoid = __kk_kclass_java_object_type(nothing)
+        #expect(void != boxedVoid)
+        #expect(canonicalName(void) == "void")
+        #expect(canonicalName(boxedVoid) == "java.lang.Void")
+    }
+
     @Test func nonPrimitiveTypesReturnNull() {
         for token in [1, 2, 7, 8, 9, 10, 15, 18, 0x123406] {
             #expect(__kk_kclass_java_primitive_type(__kk_kclass_create(token, 0)) == runtimeNullSentinelInt)

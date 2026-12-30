@@ -403,7 +403,12 @@ extension TypeCheckHelpers {
         var relaxedType: TypeID?
         var expectedFunction: FunctionType?
 
-        return LeanParser.chooseCallableReferenceTarget(
+        // The existing exact probe visits every candidate. Preserve its top
+        // rank (direct concrete) witnesses so ordinary parameter specificity
+        // can resolve a proven tie without rerunning contextual inference.
+        var exactConcrete: Set<SymbolID> = []
+        var comparableParameters: [SymbolID: [TypeID]] = [:]
+        let selected = LeanParser.chooseCallableReferenceTarget(
             candidates: candidates,
             expectedContext: {
                 guard let expectedType else { return .unconstrained }
@@ -457,7 +462,30 @@ extension TypeCheckHelpers {
                     sema: sema
                 ) else { return .none }
                 switch (binding.requiresAdapter, signature.typeParameterSymbols.isEmpty) {
-                case (false, true): return .directConcrete
+                case (false, true):
+                    if probe == .exactFunction {
+                        exactConcrete.insert(symbolID)
+                        if !binding.isSignatureAdapted,
+                           let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
+                           !symbol.flags.contains(.localFunction),
+                           sema.symbols.isSourceBackedSymbol(symbolID),
+                           !sema.symbols.isSyntheticStubSymbol(symbolID),
+                           sema.symbols.parentSymbol(for: symbolID).map({
+                               sema.symbols.symbol($0)?.kind == .package
+                           }) != false,
+                           signature.receiverType == nil,
+                           signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                           !signature.isSuspend, !signature.valueParameterHasDefaultValues.contains(true),
+                           !signature.valueParameterIsVararg.contains(true),
+                           signature.parameterTypes.allSatisfy({
+                               !sema.types.typeContainsAnyTypeParamIncludingCaptured($0)
+                                   && !LeanParser.nestedCallTypeContains(.error, in: $0, types: sema.types, depth: 0)
+                           })
+                        {
+                            comparableParameters[symbolID] = signature.parameterTypes
+                        }
+                    }
+                    return .directConcrete
                 case (false, false): return .directGeneric
                 case (true, true): return .adapterConcrete
                 case (true, false): return .adapterGeneric
@@ -480,6 +508,23 @@ extension TypeCheckHelpers {
                     } == true
             }
         )
+        guard let selected, exactConcrete.contains(selected), exactConcrete.count > 1,
+              exactConcrete.count == comparableParameters.count,
+              let expectedType, case let .functionType(expected) = sema.types.kind(of: expectedType),
+              expected.receiver == nil, expected.contextReceivers.isEmpty, !expected.isSuspend,
+              !sema.types.typeContainsAnyTypeParamIncludingCaptured(expectedType),
+              !LeanParser.nestedCallTypeContains(.error, in: expectedType, types: sema.types, depth: 0)
+        else { return selected }
+        let resolver = OverloadResolver()
+        // All candidates here have the same highest exact priority. A unique
+        // strict dominator wins; incomparable parameters are ambiguous.
+        // Return nil directly rather than retrying relaxed return matching.
+        let strongest = comparableParameters.filter { lhs, lhsParameters in
+            comparableParameters.allSatisfy { rhs, rhsParameters in
+                lhs == rhs || resolver.isMoreSpecific(lhsParameters, than: rhsParameters, typeSystem: sema.types)
+            }
+        }
+        return strongest.count == 1 ? strongest.first?.key : nil
     }
 
     func contextualCallableFunctionType(

@@ -114,6 +114,13 @@ extension JVMProgramBuilder {
             guard case let .unsignedArray(_, nullable) = type else { return nil }
             return JVMSuspendValueResult(boxed: .reference(type.unsignedName!, nullable: nullable), underlying: .reference(type.descriptor, nullable: nullable), adapterOwner: nullable ? facadeName + "$" + String(type.unsignedName!.split(separator: "/").last!) + "Adapters" : nil)
         }
+        func suspendRepresentation(_ type: JVMValueType) -> JVMSuspendValueResult? {
+            // Unsigned arrays have array descriptors, not nominal value-class owners.
+            if let unsigned = unsignedResult(type) { return unsigned }
+            let underlying = physical(type)
+            guard underlying != type, underlying.referenceName != nil else { return nil }
+            return JVMSuspendValueResult(boxed: type, underlying: underlying)
+        }
         func element(_ type: JVMValueType) -> String {
             if type.referenceName == "kotlin/Result" { return "_" }
             if let name = type.unsignedName { return "L" + name.replacingOccurrences(of: "/", with: ".") + (type.isNullable ? "?" : "") + ";" }
@@ -247,10 +254,7 @@ extension JVMProgramBuilder {
                         return [exported, adapter]
                     }
                 }
-                if original.isSuspend { exported.suspendValueResult = unsignedResult(ref.result) }
-                if original.isSuspend, physical(ref.result) != ref.result, physical(ref.result).referenceName != nil {
-                    exported.suspendValueResult = JVMSuspendValueResult(boxed: ref.result, underlying: physical(ref.result))
-                }
+                if original.isSuspend { exported.suspendValueResult = suspendRepresentation(ref.result) }
                 return [exported]
             }
             let b = try builder(owner, name, physicalParameters, result, staticBody: staticBridge)
@@ -287,11 +291,9 @@ extension JVMProgramBuilder {
                 b.instructions.append(.returnValue(try returned.map { try convert($0, to: result, b: b) }))
             }
             var adapter = try finish(b, original: original, reference: physicalRef, offset: ownValue != nil && !isStatic ? 1 : 0)
-            if original.isSuspend, ref.result.referenceName != nil,
-               physical(ref.result) != ref.result, physical(ref.result).referenceName != nil {
-                adapter.suspendValueResult = JVMSuspendValueResult(boxed: ref.result, underlying: physical(ref.result))
+            if original.isSuspend, let representation = suspendRepresentation(ref.result) {
+                adapter.suspendValueResult = representation
             }
-            if original.isSuspend, let representation = unsignedResult(ref.result) { adapter.suspendValueResult = representation }
             adapter.inlineContinuation = inlineContinuation
             adapter.sourceName = visibleName
             adapter.isConstructor = original.isConstructor
@@ -384,13 +386,7 @@ extension JVMProgramBuilder {
                     return f.reference.parameters.dropFirst(start).prefix(parameters.count).elementsEqual(parameters)
                 }
                 var bridged = try bridge(f, owner: owner, properties: properties, baseName: target.flatMap { defaultNames[$0.reference.name + $0.reference.descriptor] })
-                if let target, target.isSuspend, physical(target.reference.result) != target.reference.result,
-                   physical(target.reference.result).referenceName != nil {
-                    let representation = JVMSuspendValueResult(boxed: target.reference.result, underlying: physical(target.reference.result))
-                    if bridged.count > 1 || f.inlineContinuation != nil { bridged[bridged.count - 1].suspendValueResult = representation }
-                    else { bridged[0].forwardedSuspendValueResult = representation }
-                }
-                if let target, target.isSuspend, let representation = unsignedResult(target.reference.result) {
+                if let target, target.isSuspend, let representation = suspendRepresentation(target.reference.result) {
                     if bridged.count > 1 || f.inlineContinuation != nil { bridged[bridged.count - 1].suspendValueResult = representation }
                     else { bridged[0].forwardedSuspendValueResult = representation }
                 }

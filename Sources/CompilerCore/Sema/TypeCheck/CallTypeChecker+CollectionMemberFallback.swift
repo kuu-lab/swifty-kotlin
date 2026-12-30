@@ -76,6 +76,13 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> TypeID {
         let knownNames = KnownCompilerNames(interner: interner)
+        func resultNominal(_ fqName: [InternedString]) -> SymbolID? {
+            guard let candidate = sema.symbols.lookupNominal(fqName: fqName),
+                  let kind = sema.symbols.symbol(candidate)?.kind,
+                  kind == .class || kind == .interface
+            else { return nil }
+            return candidate
+        }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: true,
             isListReceiver: isListReceiver,
@@ -90,7 +97,7 @@ extension CallTypeChecker {
                 interner: interner,
                 elementType: receiverElementType
             )
-            if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
+            if let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(chunkType)],
@@ -113,7 +120,7 @@ extension CallTypeChecker {
             let owner = isListReceiver
                 ? knownNames.kotlinCollectionsListFQName
                 : knownNames.kotlinCollectionsIterableFQName
-            if let ownerSymbol = sema.symbols.lookupNominal(fqName: owner) {
+            if let ownerSymbol = resultNominal(owner) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: ownerSymbol,
                     args: [isListReceiver ? .invariant(elementType) : .out(elementType)],
@@ -161,7 +168,7 @@ extension CallTypeChecker {
             )
 
 
-            if let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first {
+            if let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(lambdaReturnType)],
@@ -179,7 +186,7 @@ extension CallTypeChecker {
                 false
             }
             if !lastArgIsFunctionLike,
-               let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
+               let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
             {
                 let windowType = sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -231,7 +238,7 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.toList,
-           let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
@@ -241,7 +248,7 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.toMutableList,
-           let mutableListSymbol = sema.symbols.lookupByShortName(knownNames.mutableList).first
+           let mutableListSymbol = resultNominal(knownNames.kotlinCollectionsMutableListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: mutableListSymbol,
@@ -276,7 +283,7 @@ extension CallTypeChecker {
             )
         }
         if listPreservingMembers.contains(memberName),
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
@@ -286,8 +293,8 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.unzip,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first,
-           let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first
+           let listSymbol = resultNominal(knownNames.kotlinCollectionsListFQName),
+           let pairSymbol = resultNominal([interner.intern("kotlin"), knownNames.pair])
         {
             let aType: TypeID
             let bType: TypeID
@@ -319,7 +326,9 @@ extension CallTypeChecker {
 
         if memberName == knownNames.iterator {
             if isMutableReceiver,
-               let mutableIteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMutableIteratorFQName)
+               let mutableIteratorSymbol = lookupCollectionIteratorInterface(
+                    fqName: knownNames.kotlinCollectionsMutableIteratorFQName, symbols: sema.symbols
+               )
             {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: mutableIteratorSymbol,
@@ -327,7 +336,9 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-            if let iteratorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIteratorFQName) {
+            if let iteratorSymbol = lookupCollectionIteratorInterface(
+                fqName: knownNames.kotlinCollectionsIteratorFQName, symbols: sema.symbols
+            ) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: iteratorSymbol,
                     args: [.out(receiverElementType)],

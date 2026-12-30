@@ -47,3 +47,13 @@ public fun File.resolve(relative: File): File {
 }
 
 public fun File.resolve(relative: String): File = resolve(File(relative))
+
+// Keep the JVM facade and ordinary default-argument contract for the
+// deprecated Kotlin API. The platform owns the file creation itself.
+@Deprecated(
+    message = "Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.",
+    replaceWith = ReplaceWith("kotlin.io.path.createTempFile(prefix, suffix)"),
+    level = DeprecationLevel.ERROR
+)
+public fun createTempFile(prefix: String = "tmp", suffix: String? = null, directory: File? = null): File =
+    File.createTempFile(prefix, suffix, directory)!!

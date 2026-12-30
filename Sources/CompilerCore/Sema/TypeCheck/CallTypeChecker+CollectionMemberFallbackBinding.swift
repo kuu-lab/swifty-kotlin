@@ -322,7 +322,14 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredReductionValue(id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        // Once a Sequence callback has entered ordinary overload resolution
+        // (for example because of a visible same-name user extension), it
+        // needs the declaration's S/T context before this late recovery can
+        // synthesize an erased accumulator.
+        if requiresDeclaredReductionValue(
+            id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx,
+            allowsImplicitSequenceCallback: true
+        ) {
             return nil
         }
         // List.reduce must keep normal overload applicability and the distinct
@@ -637,6 +644,13 @@ extension CallTypeChecker {
                callID: id, args: args,
                ctx: ctx,
                locals: &locals
+           ) {
+            return nil
+        }
+
+        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
+               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
            ) {
             return nil
         }

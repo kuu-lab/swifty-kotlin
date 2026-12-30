@@ -115,6 +115,108 @@ struct SequenceShuffledArgumentOwnershipTests {
     }
 }
 
+@Suite
+struct SequenceElementAtOrElseArgumentOwnershipTests {
+    @Test(arguments: [
+        "fun bad(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(\"wrong\", f)",
+        "fun bad(xs: Sequence<Int>, f: (String)->Int): Int = xs.elementAtOrElse(0, f)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->String): Int = xs.elementAtOrElse(0, f)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(wrong=0, defaultValue=f)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(0, wrong=f)",
+        "fun bad(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(0L, f)",
+    ])
+    func declarationlessInvalidArgumentsReject(source: String) throws {
+        try withTemporaryFile(contents: source) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError, "Expected an ordinary invalid-call diagnostic: \(source)")
+        }
+    }
+
+    @Test
+    func retainedValidOperandsKeepTheirCallShape() throws {
+        let ctx = try semaContext(from: """
+            fun cb(x: Int): Int = x
+            fun direct(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(0, f)
+            fun named(xs: Sequence<Int>, f: (Int)->Int): Int = xs.elementAtOrElse(index=0, defaultValue=f)
+            fun safe(xs: Sequence<Int>?, f: (Int)->Int): Int? = xs?.elementAtOrElse(0, f)
+            fun wide(xs: Sequence<Int>, f: (Any)->Int): Int = xs.elementAtOrElse(0, f)
+            fun literal(xs: Sequence<Int>): Int = xs.elementAtOrElse(0) { it }
+            fun reference(xs: Sequence<Int>): Int = xs.elementAtOrElse(0, ::cb)
+            fun bottom(xs: Sequence<Int>, f: (Int)->Nothing): Int = xs.elementAtOrElse(0, f)
+            fun widened(xs: Sequence<Int>, f: (Int)->String): Any = xs.elementAtOrElse(0, f)
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("elementAtOrElse")
+        let ids = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            switch expr {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                return callee == name ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+        #expect(ids.count == 8)
+        #expect(ids.allSatisfy { sema.bindings.exprType(for: $0) != sema.types.errorType })
+    }
+
+    private static let producer = """
+        package provider
+        fun Sequence<Int>.elementAtOrElse(position: String, fallback: (String)->Int): Int = fallback(position)
+        """
+    private static let consumer = """
+        package consumer
+        import provider.elementAtOrElse
+        fun direct(xs: Sequence<Int>, f: (String)->Int): Int = xs.elementAtOrElse("x", f)
+        fun named(xs: Sequence<Int>, f: (String)->Int): Int = xs.elementAtOrElse(position="x", fallback=f)
+        fun safe(xs: Sequence<Int>?, f: (String)->Int): Int? = xs?.elementAtOrElse("x", f)
+        """
+
+    @Test
+    func ordinaryAlternateSourceOwnsItsArguments() throws {
+        let ctx = try semaContext(from: [Self.producer, Self.consumer], includeStdlib: false)
+        try checkDeclared(ctx, imported: false)
+    }
+
+    @Test
+    func ordinaryAlternateFreshArtifactOwnsItsArguments() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("ElementAtOrElseProvider.kklib")
+        try withTemporaryFile(contents: Self.producer) { input in
+            let options = CompilerOptions(moduleName: "ElementAtOrElseProvider", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.consumer) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try checkDeclared(ctx, imported: true)
+        }
+    }
+
+    private func checkDeclared(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("elementAtOrElse")
+        }
+        #expect(calls.count == 3)
+        for call in calls {
+            let symbol = try #require(sema.symbols.symbol(call.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["provider", "elementAtOrElse"])
+            #expect(symbol.flags.contains(.importedLibrary) == imported)
+            #expect(call.parameterMapping == [0: 0, 1: 1])
+        }
+    }
+}
+
 
 @Suite
 struct SequenceScalarExtremaBoundTests {

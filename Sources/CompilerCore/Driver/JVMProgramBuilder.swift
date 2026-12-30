@@ -608,6 +608,7 @@ final class JVMFunctionBuilder {
     var backingProperty: JVMProperty?
     var beforeDelegation = false
     var initializingObject = false
+    var staticInitializerOwner: String?
     var context: CompilationContext { program.context }
     var arena: ASTArena { program.ast.arena }
     var locals: [JVMValue] = []
