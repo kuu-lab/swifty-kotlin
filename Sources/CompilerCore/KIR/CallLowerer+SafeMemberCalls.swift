@@ -301,52 +301,6 @@ extension CallLowerer {
             return result
         }
 
-        // A selected user extension owns its safe call as well as its
-        // ordinary call. The general safe-call route preserves null short
-        // circuiting, result type and the declaration's argument signature.
-        let hasSelectedContextCancelDeclaration = calleeStr == "cancel" && (
-            sema.bindings.callBindings[exprID].map { binding in
-                let selected = binding.chosenCallee
-                return sema.symbols.isSourceBackedSymbol(selected)
-                    && !sema.symbols.isSyntheticStubSymbol(selected)
-                    && sema.symbols.functionSignature(for: selected)?.receiverType != nil
-            } ?? false
-        )
-        if calleeStr == "cancel", !hasSelectedContextCancelDeclaration,
-           isCoroutineContextReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
-        {
-            let nonNullLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-            let nullableUnitType = sema.types.makeNullable(sema.types.unitType)
-            let nullValue = arena.appendExpr(.unit, type: nullableUnitType)
-            instructions.append(.constValue(result: nullValue, value: .null))
-            let nullableResult = arena.appendTemporary(type: nullableUnitType)
-            instructions.append(.copy(from: nullValue, to: nullableResult))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
-            let nonNullResult = arena.appendTemporary(type: sema.types.unitType)
-            let loweredArgIDs: [KIRExprID]
-            switch args.count {
-            case 0:
-                loweredArgIDs = []
-            case 1:
-                loweredArgIDs = [
-                    driver.lowerExpr(
-                        args[0].expr,
-                        shared: shared, emit: &instructions
-                    ),
-                ]
-            default:
-                loweredArgIDs = []
-            }
-            let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
-            instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID] + loweredArgIDs, result: nonNullResult, canThrow: false))
-            instructions.append(.copy(from: nonNullResult, to: nullableResult))
-            instructions.append(.label(endLabel))
-            return nullableResult
-        }
-
         let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
         let selectsUserNumericExtension = selectsUserNumericExtension(
             calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner

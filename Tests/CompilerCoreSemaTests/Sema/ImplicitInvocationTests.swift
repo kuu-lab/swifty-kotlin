@@ -6,15 +6,8 @@ import Testing
 
 @Suite
 struct ImplicitReceiverCallablePropertyInvocationTests {
-    private func makeIsolatedContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func memberFunctionPropertyCallsThroughImplicitReceiver() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         class Holder(val f: (Int) -> String) {
             fun method(value: Int): String = "member:$value"
         }
@@ -43,7 +36,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
     }
 
     @Test func receiverFunctionPropertyAcceptsItsReceiverArgument() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         class Holder(val f: Int.() -> Int)
         fun Holder.read(): Int = f(4)
         """)
@@ -59,7 +52,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
     }
 
     @Test func capturedReceiverFunctionParameterWinsOverMemberExtension() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         interface Ctx { val y: String }
         interface Codec<T> { fun Ctx.decode(): T? }
         fun <T> codec(decode: Ctx.() -> T?): Codec<T> = object : Codec<T> {
@@ -104,7 +97,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
     // `apply()` binds the property — not `kotlin.apply`-style extensions —
     // even when the scope candidate resolves.
     @Test func implicitReceiverCallablePropertyBeatsScopeFunction() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         class Outer {
             val apply: () -> Int = { 7 }
             fun test(): Int = apply()
@@ -123,7 +116,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
     }
 
     @Test func implicitReceiverCallablePropertyBeatsScopeFunctionInLambda() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         class Outer { val apply: () -> Int = { 7 } }
         fun <T> T.apply(block: T.() -> Unit): T = this
         fun <T, R> with(receiver: T, block: T.() -> R): R = receiver.block()
@@ -155,7 +148,7 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
     }
 
     @Test func nearerLocalFunctionStillBeatsImplicitReceiverCallableProperty() throws {
-        let ctx = makeIsolatedContext("""
+        let ctx = makeContextFromSource("""
         class Outer { val apply: () -> Int = { 7 } }
         fun <T> T.apply(block: T.() -> Unit): T = this
         fun <T, R> with(receiver: T, block: T.() -> R): R = receiver.block()

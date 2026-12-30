@@ -147,20 +147,13 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let allocTName = interner.intern("T")
+        // Keep T interned before the owner/name, as in the original binder setup.
+        _ = interner.intern("T")
         let allocFunctionFQName = cinteropPkg + [interner.intern("NativePlacement"), interner.intern("alloc")]
-        let placementAllocT: SymbolID = if let existing = symbols.lookup(fqName: allocFunctionFQName + [allocTName]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: allocTName,
-                fqName: allocFunctionFQName + [allocTName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
+        let placementAllocT = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: allocFunctionFQName, flags: [.synthetic, .reifiedTypeParameter],
+            symbols: symbols, interner: interner
+        )
         symbols.setTypeParameterUpperBounds([cVariableType], for: placementAllocT)
         let placementAllocTType = types.make(.typeParam(TypeParamType(
             symbol: placementAllocT,
@@ -181,21 +174,13 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         for lengthType in [types.longType, types.intType] {
-            let allocArrayTName = interner.intern("T")
+            _ = interner.intern("T")
             let allocArrayFunctionFQName = cinteropPkg + [interner.intern("NativePlacement"), interner.intern("allocArray")]
                 + (lengthType == types.intType ? [interner.intern("$intLength")] : [])
-            let placementAllocArrayT: SymbolID = if let existing = symbols.lookup(fqName: allocArrayFunctionFQName + [allocArrayTName]) {
-                existing
-            } else {
-                symbols.define(
-                    kind: .typeParameter,
-                    name: allocArrayTName,
-                    fqName: allocArrayFunctionFQName + [allocArrayTName],
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic, .reifiedTypeParameter]
-                )
-            }
+            let placementAllocArrayT = ensureSyntheticTypeParameterSymbol(
+                named: "T", in: allocArrayFunctionFQName, flags: [.synthetic, .reifiedTypeParameter],
+                symbols: symbols, interner: interner
+            )
             symbols.setTypeParameterUpperBounds([cVariableType], for: placementAllocArrayT)
             let placementAllocArrayTType = types.make(.typeParam(TypeParamType(
                 symbol: placementAllocArrayT,

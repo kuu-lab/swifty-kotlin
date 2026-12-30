@@ -1,5 +1,7 @@
 import Foundation
 @testable import CompilerCore
+@testable import CompilerBackend
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -123,5 +125,103 @@ struct ProducerFlowBuilderExecutionTests {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try body(directory)
+    }
+}
+
+
+@Suite
+struct ProduceChannelConstructionTests {
+    @Test(arguments: [false, true])
+    func constructedChannelAlreadyProvidesInvariantReceiver(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("Channel.kklib")
+        let providerPath = "/virtual/channel-provider.kt"
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(
+                inputs: [providerPath], moduleName: "ChannelProvider", emit: .library,
+                outputPath: library.path, includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data("""
+                package probe
+                import kotlinx.coroutines.channels.Channel
+                fun echo(value:Channel<Int>):Channel<Int> = value
+                """.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        let consumerPath = "/virtual/channel-consumer.kt"
+        let source = """
+            package probe
+            fun send(value:Any?) {}
+            fun bottom():Nothing = null as Nothing
+            fun empty() { val callback = {} }
+            fun integer() { val callback = { send(1) } }
+            fun nullable() { val callback = { send(null) } }
+            fun bottomLambda() { val callback = { send(bottom()) } }
+            fun mixed() { val callback = { send(1); send("x") } }
+            """
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [consumerPath],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+        let types = sema.types
+        let interner = ctx.interner
+        let channel = try #require(symbols.lookup(fqName: ["kotlinx", "coroutines", "channels", "Channel"].map(interner.intern)))
+        let driver = TypeCheckDriver(ast: ast, sema: sema, compilationContext: ctx,
+            sourceManager: ctx.sourceManager, solver: ConstraintSolver(), resolver: OverloadResolver(),
+            dataFlow: DataFlowAnalyzer(), interner: interner, diagnostics: ctx.diagnostics)
+        let scopes = TypeCheckScopeBuilder().buildFileScopes(ast: ast, sema: sema, interner: interner, sourceManager: ctx.sourceManager)
+        func channelType(_ arg: TypeArg, _ nullability: Nullability = .nonNull) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: channel, args: [arg], nullability: nullability)))
+        }
+        let rows: [(TypeID, TypeID)] = [
+            (channelType(.invariant(types.intType)), types.intType),
+            (channelType(.out(types.stringType), .nullable), types.stringType),
+            (channelType(.in(types.nullableAnyType)), types.nullableAnyType),
+            (channelType(.star), types.anyType),
+            (channelType(.invariant(types.nothingType)), types.nothingType),
+            (channelType(.invariant(types.errorType)), types.errorType),
+        ]
+        var scanned = 0
+        for (i, expression) in ast.arena.exprs.enumerated() {
+            guard case .lambdaLiteral = expression else { continue }
+            let id = ExprID(rawValue: Int32(i))
+            let range = try #require(ast.arena.exprRange(id))
+            guard ctx.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let scope = try #require(scopes[range.start.file.rawValue])
+            let inference = TypeInferenceContext(
+                ast: ast, sema: sema, resolver: OverloadResolver(), dataFlow: DataFlowAnalyzer(),
+                interner: interner, scope: scope, implicitReceiverType: nil, loopDepth: 0,
+                loopLabelStack: [], lambdaLabelStack: [], exportBlockLocalsForExpr: nil,
+                flowState: DataFlowState(), currentFileID: range.start.file, enclosingClassSymbol: nil,
+                visibilityChecker: VisibilityChecker(symbols: symbols, sourceManager: ctx.sourceManager, interner: interner),
+                outerReceiverTypes: [], semaCacheContext: nil, useNewInference: false, useUnrestrictedBuilderInference: false,
+                useProperTypeInferenceConstraintsProcessing: false, globalOptInMarkerNames: []
+            )
+            let inferred = driver.callChecker.produceBuilderChannelType(lambdaExprID: id, expectedType: nil,
+                ctx: inference, locals: LocalBindings(), sema: sema, interner: interner)
+            guard case let .classType(nominal) = types.kind(of: inferred) else {
+                Issue.record("Expected constructed channel receiver")
+                continue
+            }
+            #expect(nominal.classSymbol == channel)
+            #expect(nominal.nullability == .nonNull)
+            #expect(nominal.args.count == 1)
+            if case .invariant = nominal.args.first { } else { Issue.record("Expected invariant channel") }
+            for (expected, element) in rows {
+                let actual = driver.callChecker.produceBuilderChannelType(lambdaExprID: id, expectedType: expected,
+                    ctx: inference, locals: LocalBindings(), sema: sema, interner: interner)
+                #expect(actual == channelType(.invariant(element)))
+            }
+            scanned += 1
+        }
+        #expect(scanned == 5)
     }
 }
