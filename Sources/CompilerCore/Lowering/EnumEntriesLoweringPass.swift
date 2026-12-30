@@ -13,22 +13,27 @@ final class EnumEntriesLoweringPass: LoweringPass {
         let entriesGetName = ctx.interner.intern("entries$get")
 
         module.arena.transformFunctions { function in
-            var newBody = KIRLoweringEmitContext()
+            // Each rewrite replaces exactly one instruction. Keep the original
+            // body and aligned locations shared unless their contents change.
+            var body = function.body
             for (index, instruction) in function.body.enumerated() {
-                newBody.currentSourceRange = index < function.instructionLocations.count
-                    ? function.instructionLocations[index]
-                    : nil
-                let rewritten = self.rewriteEntriesAccess(
+                if let rewritten = self.rewriteEntriesAccess(
                     instruction: instruction,
                     sema: sema,
                     arena: module.arena,
                     entriesName: entriesName,
                     entriesGetName: entriesGetName
-                )
-                newBody.append(rewritten ?? instruction)
+                ) {
+                    body[index] = rewritten
+                }
+            }
+            var locations = function.instructionLocations
+            if locations.count != body.count {
+                locations = Array(locations.prefix(body.count))
+                locations.append(contentsOf: repeatElement(nil, count: body.count - locations.count))
             }
             var updated = function
-            updated.replaceBody(newBody)
+            updated.replaceBody(body, locations: locations)
             return updated
         }
         module.recordLowering(Self.name)

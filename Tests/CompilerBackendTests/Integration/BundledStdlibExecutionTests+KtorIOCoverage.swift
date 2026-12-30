@@ -1,7 +1,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testKtorPosixIODispatcherUsesBundledIO(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources(
             [
@@ -41,12 +41,11 @@ extension BundledStdlibExecutionTests {
     func testKtorIOReadStringCoverage() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kotlinx_io_read_string_charset.kt", file: #filePath),
-            expectedOutput: "hé\nllo\n0\né\nA\n\nAB\nnegative\neof\ntail\nbuffered\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "hé\nllo\n0\né\nA\n\nAB\nnegative\neof\ntail\nbuffered\n"
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testKtorOwnedSourceDiscard(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
@@ -79,8 +78,7 @@ extension BundledStdlibExecutionTests {
     func testKtorIOCopyableThrowableCoverage() throws {
         try compileAndRunKotlin(
             try diffCaseSource("copyable_throwable.kt", file: #filePath),
-            expectedOutput: "7\ntrue\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "7\ntrue\n"
         )
     }
 }

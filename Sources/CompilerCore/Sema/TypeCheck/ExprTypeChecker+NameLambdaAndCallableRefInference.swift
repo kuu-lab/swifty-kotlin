@@ -326,7 +326,7 @@ extension ExprTypeChecker {
                 guard let result = driver.helpers.lookupMemberProperty(
                     named: name,
                     receiverType: sema.types.makeNonNullable(receiver.type),
-                    sema: sema
+                    sema: sema, lexicalContext: ctx
                 ), let resultSymbol = sema.symbols.symbol(result.symbol),
                   ctx.visibilityChecker.isAccessible(
                       resultSymbol,
@@ -607,7 +607,7 @@ extension ExprTypeChecker {
             implicitMemberType = sema.types.intType
         }
         if implicitMemberType == nil,
-           var result = driver.helpers.lookupMemberProperty(named: name, receiverType: nonNullReceiver, sema: sema),
+           var result = driver.helpers.lookupMemberProperty(named: name, receiverType: nonNullReceiver, sema: sema, lexicalContext: ctx),
            sema.symbols.symbol(result.symbol).map({
                ctx.visibilityChecker.isAccessible(
                    $0, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
@@ -622,7 +622,7 @@ extension ExprTypeChecker {
                 driver.resolveInferredPropertyType(for: result.symbol)
                 if !driver.pendingPropertyTypes.contains(result.symbol),
                    let refreshed = driver.helpers.lookupMemberProperty(
-                       named: name, receiverType: nonNullReceiver, sema: sema
+                       named: name, receiverType: nonNullReceiver, sema: sema, lexicalContext: ctx
                    )
                 {
                     result = refreshed

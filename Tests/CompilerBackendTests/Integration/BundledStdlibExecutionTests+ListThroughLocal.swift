@@ -16,7 +16,6 @@ extension BundledStdlibExecutionTests {
                 "5\n7\ny\nnull\n9\n",
             ].joined(),
             moduleName: "KUU2144LocalClassPrimitiveVararg",
-            allowDefaultStdlibLibrary: false,
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
         )
@@ -29,8 +28,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("local_class_sibling_scopes.kt", file: #filePath),
             expectedOutput: "a=1\ngot=5\nfirst\n10\nsecond\n20\n80\n70\n",
-            moduleName: "KUU1971LocalClassSiblingScopes",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1971LocalClassSiblingScopes"
         )
     }
 

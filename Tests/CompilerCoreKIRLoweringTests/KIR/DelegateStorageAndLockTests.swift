@@ -114,6 +114,63 @@ struct DelegateHandleStorageContractTests {
     }
 
     @Test
+    func declaredDelegateStorageAndAccessorOrderIsUniqueAcrossOwners() throws {
+        let context = try kirContext(from: """
+        class Delegate {
+            var current: Int = 0
+            operator fun getValue(thisRef: Any?, property: Any?): Int = current
+            operator fun setValue(thisRef: Any?, property: Any?, value: Int) { current = value }
+        }
+        var top: Int by Delegate()
+        val readOnly: Int by Delegate()
+        var String.repeated: Int by Delegate()
+        var Int.repeated: Int by Delegate()
+        class Holder {
+            var member: Int by Delegate()
+            val fixed: Int by Delegate()
+            var String.repeated: Int by Delegate()
+            var Int.repeated: Int by Delegate()
+        }
+        object Singleton { var member: Int by Delegate() }
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let declarations = try #require(context.kir).arena.declarations
+        let propertyNames = Set(["top", "readOnly", "repeated", "member", "fixed"].map(context.interner.intern))
+        let properties = sema.symbols.allSymbols().filter {
+            $0.kind == .property && propertyNames.contains($0.name)
+                && sema.symbols.delegateStorageSymbol(for: $0.id) != nil
+        }
+        try #require(properties.count == 9)
+        var storageSymbols: Set<SymbolID> = []
+        for property in properties {
+            let storage = try #require(sema.symbols.delegateStorageSymbol(for: property.id))
+            #expect(storageSymbols.insert(storage).inserted)
+            let globalIndices = declarations.indices.filter { index in
+                guard case let .global(global) = declarations[index] else { return false }
+                return global.symbol == storage && global.type == sema.types.anyType
+            }
+            let getter = sema.symbols.extensionPropertyGetterAccessor(for: property.id)
+                ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property.id)
+            let setter = sema.symbols.extensionPropertySetterAccessor(for: property.id)
+                ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property.id)
+            func functionIndices(_ symbol: SymbolID) -> [Int] {
+                declarations.indices.filter { declarations[$0].function?.symbol == symbol }
+            }
+            let getters = functionIndices(getter)
+            let setters = functionIndices(setter)
+            try #require(globalIndices.count == 1 && getters.count == 1,
+                         "\(property.id) \(context.interner.resolve(property.name))")
+            #expect(globalIndices[0] < getters[0])
+            if property.flags.contains(.mutable) {
+                try #require(setters.count == 1)
+                #expect(getters[0] < setters[0])
+            } else {
+                #expect(setters.isEmpty)
+            }
+        }
+    }
+
+    @Test
     func memberAndGlobalAccessorsUseTheSelectedKIRStorageRoute() throws {
         let context = try kirContext(from: """
         class Delegate {
@@ -354,14 +411,34 @@ struct LazyDelegateLockTests {
                       interner.resolve(callee) == producer else { return nil }
                 return result
             }.first)
-            let lockArguments = body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(symbol?, _, arguments, _, _, _, _, _) = instruction,
+            let constructorCalls = body.compactMap { instruction -> (arguments: [KIRExprID], result: KIRExprID)? in
+                guard case let .call(symbol?, _, arguments, result?, false, nil, false, nil) = instruction,
                       lazyConstructors.contains(symbol), arguments.count == 6 else { return nil }
-                return arguments[3]
+                return (arguments, result)
             }
-            try #require(lockArguments.count == 2)
-            #expect(lockArguments[0] == lock)
-            #expect(module.arena.expr(lockArguments[1]) == .null)
+            try #require(constructorCalls.count == 2)
+            #expect(constructorCalls[0].arguments[3] == lock)
+            #expect(module.arena.expr(constructorCalls[1].arguments[3]) == .null)
+            for call in constructorCalls {
+                // Preserve the legacy placeholder's arena representation and
+                // the actual emitted null/false constructor arguments.
+                #expect(module.arena.expr(call.arguments[4]) == .unit)
+                #expect(module.arena.exprType(call.arguments[4]) == sema.types.anyType)
+                #expect(module.arena.expr(call.arguments[5]) == .boolLiteral(false))
+                #expect(body.contains(.constValue(result: call.arguments[4], value: .null)))
+                #expect(body.contains(.constValue(result: call.arguments[5], value: .boolLiteral(false))))
+                if producer == "topLock" {
+                    #expect(body.contains { instruction in
+                        guard case let .storeGlobal(value, _) = instruction else { return false }
+                        return value == call.result
+                    })
+                } else {
+                    #expect(body.contains { instruction in
+                        guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return false }
+                        return interner.resolve(callee) == "kk_array_set" && arguments.last == call.result
+                    })
+                }
+            }
         }
     }
 }

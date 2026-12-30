@@ -358,14 +358,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerCInteropWideStringStubs(
-            cinteropPkg: cinteropPkg,
-            cPointerSymbol: cPointerSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
         let cPointerStarType = registerCInteropCPointerMembers(
             cinteropPkg: cinteropPkg,
             cPointerSymbol: cPointerSymbol,

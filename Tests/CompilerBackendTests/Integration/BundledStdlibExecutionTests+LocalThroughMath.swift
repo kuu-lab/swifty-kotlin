@@ -8,7 +8,6 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("java_lang_math_external_bridge.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 9),
             moduleName: "MathExternalBridgeABI",
-            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )

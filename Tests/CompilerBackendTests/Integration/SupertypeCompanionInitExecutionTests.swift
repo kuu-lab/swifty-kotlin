@@ -59,10 +59,7 @@ struct SupertypeCompanionInitExecutionTests {
             """,
             moduleName: "SupertypeCompanionInitOrder",
             expected: "6\n123456\n6\n123456\n",
-            optLevel: optLevel,
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false,
-            prepareTestStdlibCache: false
+            optLevel: optLevel
         )
     }
 }

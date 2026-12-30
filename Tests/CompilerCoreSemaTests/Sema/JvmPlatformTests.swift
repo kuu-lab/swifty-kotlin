@@ -329,3 +329,56 @@ struct JvmStaticAccessorAnnotationTests {
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
     }
 }
+
+
+@Suite
+struct JVMFileTemporaryLifecyclePlatformTests {
+    @Test
+    func temporaryFileFactoryAndLifecycleUseExactJdkMemberDescriptors() throws {
+        let ctx = makeContextFromSource("""
+        import java.io.File
+        fun create(directory: File?): File = File.createTempFile("scope", null, directory)
+        fun name(file: File): String = file.getName()
+        fun parent(file: File): File? = file.getParentFile()
+        fun canonicalPath(file: File): String = file.getCanonicalPath()
+        fun isRegular(file: File): Boolean = file.isFile()
+        fun remove(file: File): Boolean = file.delete()
+        """, emit: .jvmJar, includeStdlib: false)
+        try JVMPreparationPhase().run(ctx)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let imports = try #require(ctx.jvmImports as? JVMClasspathIndex)
+        let ast = try #require(ctx.ast)
+        let path = try #require(ctx.options.inputs.first)
+        let expected: [String: String] = [
+            "createTempFile": "(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;",
+            "getName": "()Ljava/lang/String;",
+            "getParentFile": "()Ljava/io/File;",
+            "getCanonicalPath": "()Ljava/lang/String;",
+            "isFile": "()Z",
+            "delete": "()Z",
+        ]
+        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return expected[ctx.interner.resolve(name)] != nil
+        }
+        try #require(calls.count == expected.count)
+        var names: Set<String> = []
+        for expression in calls {
+            let binding = try #require(sema.bindings.callBinding(for: expression))
+            let callee = binding.chosenCallee
+            _ = try #require(sema.symbols.functionSignature(for: callee))
+            let info = try #require(sema.symbols.symbol(callee))
+            let name = ctx.interner.resolve(info.name)
+            let method = try #require(imports.methods[callee])
+            #expect(method.owner == "java/io/File")
+            #expect(method.descriptor == expected[name])
+            #expect(method.isStatic == (name == "createTempFile"))
+            #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) }
+                == "<kswiftk-jvm>/platform/java/io/File.kt")
+            names.insert(name)
+        }
+        #expect(names == Set(expected.keys))
+    }
+}

@@ -90,6 +90,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath], moduleName: "NominalSuspendFunctionTypes",
                 emit: .executable, outputPath: outputBase,
@@ -151,6 +152,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "ContinuationInterceptorArtifact",
@@ -253,6 +255,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath], moduleName: "DispatcherNames",
                 emit: .executable, outputPath: outputBase,

@@ -70,6 +70,7 @@ extension CoroutineLoweringPass {
             interner.intern("kk_suspend_function_invoke_4"),
             interner.intern("kk_suspend_function_invoke_5"),
             interner.intern("kk_suspend_function_invoke_6"),
+            runtimeYieldCallee,
             interner.intern("kk_kxmini_delay"),
             interner.intern("kk_kxmini_async_await"),
             interner.intern("kk_job_join"),

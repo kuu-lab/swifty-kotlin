@@ -495,6 +495,13 @@ extension JVMProgramBuilder {
             let field = hasField && p.delegateExpression == nil ? JVMField(owner: staticObjectFieldOwner, name: name, type: backingFieldType, access: (p.modifiers.contains(.lateinit) || exposedField ? self.access(fieldModifiers) : 2) | (plan.isFacade || staticObjectField ? 8 : 0) | (immutableField ? 16 : 0) | fieldFlagAccess) : nil
             var property = JVMProperty(name: name, type: type, getter: getter, setter: setter, field: field, modifiers: p.modifiers)
             property.isDirectField = interfaceCompanionFieldOwner != nil
+            // Authored @JvmField uses its physical field, but retain the existing
+            // accessor ABI until property metadata can represent accessorless vars.
+            // Do not bypass non-default accessors accepted by older source paths.
+            property.usesAuthoredFieldAccess = exposedField && field?.type == type
+                && p.getter == nil && p.setter == nil && p.explicitBackingField == nil
+                && p.modifiers.intersection([.lateinit, .open, .override]).isEmpty
+                && !propertyAnnotationRecords.contains { ["get", "set", "setparam"].contains($0.useSiteTarget ?? "") }
             property.isGetterInline = p.modifiers.contains(.inline) || p.getter?.isInline == true
             property.isSetterInline = p.modifiers.contains(.inline) || p.setter?.isInline == true
             property.usesPrivateBackingField = usesPrivateBackingField

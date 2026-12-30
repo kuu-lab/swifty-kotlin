@@ -513,7 +513,7 @@ extension JVMFunctionBuilder {
             let result = try value(property.type)
             instructions.append(.getStatic(field, result)); return result
         }
-        if property.isImportedField || property.accessesForeignField || property.usesPrivateBackingField,
+        if property.isImportedField || property.accessesForeignField || property.usesPrivateBackingField || property.usesAuthoredFieldAccess,
            let field = property.field {
             let result = try value(field.type)
             instructions.append(field.access & 8 != 0 ? .getStatic(field, result) : .getField(field, receiver, result))
@@ -567,8 +567,9 @@ extension JVMFunctionBuilder {
         if property.isDirectField, let field = property.field, field.access & 16 == 0 {
             instructions.append(.putStatic(field, converted)); return
         }
-        if property.accessesForeignField || property.usesPrivateBackingField,
-           let field = property.field, initializing || field.access & 0x0010 == 0 {
+        if property.accessesForeignField || property.usesPrivateBackingField || property.usesAuthoredFieldAccess,
+           let field = property.field,
+           field.access & 0x0010 == 0 || (initializing && !property.usesAuthoredFieldAccess) {
             instructions.append(field.access & 8 != 0 ? .putStatic(field, converted) : .putField(field, receiver, converted))
             return
         }

@@ -97,10 +97,8 @@ enum CodegenSymbolSupport {
             }
         }
 
-        let sourceFileID = function.sourceRange?.start.file.rawValue
-        let filePath = sourceFileID.flatMap { rawValue in
-            sourceManager?.path(of: FileID(rawValue: rawValue))
-        }
+        let sourceFileID = function.sourceRange?.start.file
+        let filePath = sourceFileID.flatMap { sourceManager?.path(of: $0) }
         let fileName = filePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unknown Source"
 
         let className: String
@@ -108,7 +106,7 @@ enum CodegenSymbolSupport {
             className = ownerName
         } else {
             let facadeName: String
-            if let sourceFileID, let explicitFacade = fileFacadeNamesByFileID[sourceFileID], !explicitFacade.isEmpty {
+            if let sourceFileID, let explicitFacade = fileFacadeNamesByFileID[sourceFileID.rawValue], !explicitFacade.isEmpty {
                 facadeName = explicitFacade
             } else if fileName != "Unknown Source" {
                 facadeName = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent + "Kt"
@@ -125,7 +123,7 @@ enum CodegenSymbolSupport {
             sourceManager?.lineColumn(of: range.start)
         }
         return CodegenStackTraceFunctionMetadata(
-            className: className.isEmpty ? "main.UnknownKt" : className,
+            className: className,
             methodName: methodName,
             initialFileName: fileName,
             initialLine: initialLocation?.line ?? 0

@@ -6,8 +6,7 @@ extension BundledStdlibExecutionTests {
     func testScopeFactoryAsyncAndParentJobIntegration() throws {
         try compileAndRunKotlin(
             diffCaseSource("kotlinx_coroutines_scope_factory_async.kt"),
-            expectedOutput: "false\ntrue\n1\ntrue\ntrue\n42\n43\ncancelled\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n44\nfalse\nruntime cancelled\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "false\ntrue\n1\ntrue\ntrue\n42\n43\ncancelled\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n44\nfalse\nruntime cancelled\n"
         )
     }
 }
@@ -17,8 +16,7 @@ extension BundledStdlibExecutionTests {
     func testSelectReadyClausesPreserveRegistrationOrder() throws {
         try compileAndRunKotlin(
             diffCaseSource("kotlinx_coroutines_select_ready.kt"),
-            expectedOutput: "first:10\n20\ntimeout\nsent\n30\nclosed\ndone\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "first:10\n20\ntimeout\nsent\n30\nclosed\ndone\n"
         )
     }
 
@@ -26,8 +24,7 @@ extension BundledStdlibExecutionTests {
     func testSelectWaitsAndAdaptsSuspendCallbacks() throws {
         try compileAndRunKotlin(
             diffCaseSource("kotlinx_coroutines_select_wait.kt"),
-            expectedOutput: "received:7\njoined\nawaited:42\nlocked\ntrue\ntimeout\nvalue!\nlazy:9\nproperty:clause\ncaught\nsuspended\ninfer:infer\nexp:exp\nnint:11\ndone\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "received:7\njoined\nawaited:42\nlocked\ntrue\ntimeout\nvalue!\nlazy:9\nproperty:clause\ncaught\nsuspended\ninfer:infer\nexp:exp\nnint:11\ndone\n"
         )
     }
 }
@@ -82,8 +79,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("stdlib_is_sorted.kt", file: #filePath),
             expectedOutput: "OK\n",
-            moduleName: "StdlibSortedOrder",
-            allowDefaultStdlibLibrary: false
+            moduleName: "StdlibSortedOrder"
         )
     }
 }
