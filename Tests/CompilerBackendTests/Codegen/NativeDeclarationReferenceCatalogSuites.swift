@@ -70,8 +70,16 @@ struct NativeFunctionDemandDeclarationTests {
         #expect(demandCount == count + jobs - 1)
     }
 
-    @Test
-    func externalLinkIndexUsesOnlyFunctionSnapshotsAndKeepsAmbiguity() throws {
+    enum AddressPlacement: CaseIterable {
+        case none, arena, instruction, both
+    }
+
+    @Test(arguments: AddressPlacement.allCases, [false, true])
+    func externalLinkIndexUsesOnlyFunctionSnapshotsAndKeepsAmbiguity(
+        placement: AddressPlacement, unresolved: Bool
+    ) throws {
+        let arenaAddress = placement == .arena || placement == .both
+        let instructionAddress = placement == .instruction || placement == .both
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -97,12 +105,27 @@ struct NativeFunctionDemandDeclarationTests {
         #expect(symbols.allSymbols().count == 134)
         var lazyLoads: [SymbolID] = []
         symbols.setLazyImportedMetadataLoader { lazyLoads.append($0) }
+        let arena = KIRArena()
+        let name = unresolved ? InternedString.invalid : interner.intern("unique")
+        if arenaAddress {
+            _ = arena.appendExpr(.externSymbolAddress(name))
+        }
+        if instructionAddress {
+            let types = TypeSystem()
+            let result = arena.appendTemporary(type: types.longType)
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 900), name: interner.intern("addressUser"),
+                params: [], returnType: types.unitType,
+                body: [.constValue(result: result, value: .externSymbolAddress(name)), .returnUnit],
+                isSuspend: false, isInline: false
+            )))
+        }
         let emitter = NativeEmitter(
             target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
-            module: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            module: KIRModule(files: [], arena: arena), interner: interner,
             moduleName: "ExternalLinkIndex", symbols: symbols
         )
-        #expect(emitter.externalFunctionSymbolsByLinkName == ["unique": unique])
+        #expect(emitter.externalFunctionSymbolsByLinkName == (arenaAddress || instructionAddress ? ["unique": unique] : [:]))
         #expect(lazyLoads.isEmpty)
     }
 
@@ -406,7 +429,9 @@ struct ImportedGlobalReferenceCatalogTests {
     @Test
     func discoveryIncludesEachOriginalReferenceFormAndDeduplicatesIDs() {
         let (module, expected) = makeModule(base: 100, interner: StringInterner(), types: TypeSystem())
-        #expect(NativeEmitter.collectImportedGlobalReferenceCandidates(module: module) == expected)
+        let references = NativeEmitter.collectReferenceInventory(module: module)
+        #expect(references.importedGlobals == expected)
+        #expect(references.hasExternalAddress)
     }
 
     @Test

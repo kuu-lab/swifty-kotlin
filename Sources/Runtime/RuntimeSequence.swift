@@ -1137,7 +1137,9 @@ private func runtimeSequenceTransformElement(
             state.stop = true
             return
         }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
+              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
+        else {
             state.stop = true
             return
         }
@@ -1156,7 +1158,9 @@ private func runtimeSequenceTransformElement(
             state.stop = true
             return
         }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
+              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
+        else {
             state.stop = true
             return
         }

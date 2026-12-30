@@ -11,12 +11,11 @@ extension CallTypeChecker {
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: interner)
         let rangeFQName = sema.bindings.isOpenFloatingPointRangeExpr(exprID)
-            ? knownNames.kotlinRangesPackage + [interner.intern("OpenEndRange")]
+            ? knownNames.kotlinRangesOpenEndRangeFQName
             : knownNames.kotlinRangesClosedFloatingPointRangeFQName
         guard sema.bindings.isFloatingPointRangeExpr(exprID),
-              let rangeSymbol = sema.symbols.lookup(
-                  fqName: rangeFQName
-              )
+              let rangeSymbol = sema.symbols.lookupNominal(fqName: rangeFQName),
+              sema.symbols.symbol(rangeSymbol)?.kind == .interface
         else {
             return nil
         }

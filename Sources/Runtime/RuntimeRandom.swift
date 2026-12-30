@@ -40,12 +40,14 @@ private typealias RandomNextIntRangeFn = @convention(c) (Int, Int, Int, UnsafeMu
 private typealias RandomNextLongFn = @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
 private typealias RandomNextLongRangeFn = @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
 
+private func runtimeRandomMethod(_ receiver: Int, interfaceTypeID: Int64) -> Int? {
+    guard receiver != 0 else { return nil }
+    let fnPtr = kk_itable_lookup_dynamic(receiver, Int(interfaceTypeID), 0)
+    return fnPtr == 0 ? nil : fnPtr
+}
+
 func runtimeRandomNextIntBelow(_ receiver: Int, _ until: Int) -> Int {
-    guard receiver != 0 else {
-        return Int.random(in: 0 ..< until)
-    }
-    let fnPtr = kk_itable_lookup_dynamic(receiver, Int(randomSourceInterfaceTypeID), 0)
-    guard fnPtr != 0 else {
+    guard let fnPtr = runtimeRandomMethod(receiver, interfaceTypeID: randomSourceInterfaceTypeID) else {
         return Int.random(in: 0 ..< until)
     }
     let fn = unsafeBitCast(fnPtr, to: RandomNextIntFn.self)
@@ -53,15 +55,7 @@ func runtimeRandomNextIntBelow(_ receiver: Int, _ until: Int) -> Int {
 }
 
 func runtimeRandomNextIntBits(_ receiver: Int) -> Int {
-    guard receiver != 0 else {
-        return Int(Int32.random(in: Int32.min ... Int32.max))
-    }
-    let fnPtr = kk_itable_lookup_dynamic(
-        receiver,
-        Int(randomIntBitsSourceInterfaceTypeID),
-        0
-    )
-    guard fnPtr != 0 else {
+    guard let fnPtr = runtimeRandomMethod(receiver, interfaceTypeID: randomIntBitsSourceInterfaceTypeID) else {
         return Int(Int32.random(in: Int32.min ... Int32.max))
     }
     let fn = unsafeBitCast(fnPtr, to: RandomNextIntBitsFn.self)
@@ -75,22 +69,12 @@ func runtimeRandomNextIntRange(
     outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        if receiver == 0 {
-            guard until > from else {
-                outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "bound must be greater than origin")
-                return 0
-            }
-            return Int.random(in: from ..< until)
-        }
-        let fnPtr = kk_itable_lookup_dynamic(
-            receiver,
-            Int(randomIntRangeSourceInterfaceTypeID),
-            0
-        )
-        guard fnPtr != 0 else {
+        guard let fnPtr = runtimeRandomMethod(receiver, interfaceTypeID: randomIntRangeSourceInterfaceTypeID) else {
             guard until > from else {
                 outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                    message: "Random range is empty: [\(from), \(until))."
+                    message: receiver == 0
+                        ? "bound must be greater than origin"
+                        : "Random range is empty: [\(from), \(until))."
                 )
                 return 0
             }
@@ -102,12 +86,7 @@ func runtimeRandomNextIntRange(
 }
 
 func runtimeRandomNextBits64(_ receiver: Int) -> UInt64 {
-    guard receiver != 0 else {
-        var rng = SystemRandomNumberGenerator()
-        return rng.next()
-    }
-    let fnPtr = kk_itable_lookup_dynamic(receiver, Int(randomLongSourceInterfaceTypeID), 0)
-    guard fnPtr != 0 else {
+    guard let fnPtr = runtimeRandomMethod(receiver, interfaceTypeID: randomLongSourceInterfaceTypeID) else {
         var rng = SystemRandomNumberGenerator()
         return rng.next()
     }
@@ -121,15 +100,7 @@ func runtimeRandomNextLongRange(_ receiver: Int, from: Int, until: Int) -> Int {
     guard until > from else {
         return from
     }
-    if receiver == 0 {
-        return Int.random(in: from ..< until)
-    }
-    let fnPtr = kk_itable_lookup_dynamic(
-        receiver,
-        Int(randomLongRangeSourceInterfaceTypeID),
-        0
-    )
-    guard fnPtr != 0 else {
+    guard let fnPtr = runtimeRandomMethod(receiver, interfaceTypeID: randomLongRangeSourceInterfaceTypeID) else {
         return Int.random(in: from ..< until)
     }
     let fn = unsafeBitCast(fnPtr, to: RandomNextLongRangeFn.self)
