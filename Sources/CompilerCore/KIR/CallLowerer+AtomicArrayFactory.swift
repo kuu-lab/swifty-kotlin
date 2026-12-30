@@ -81,7 +81,7 @@ extension CallLowerer {
         let addCallee = interner.intern("kk_op_add")
         let unboxIntCallee = ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner)
 
-        let sizeExpr = driver.lowerExpr(
+        var sizeExpr = driver.lowerExpr(
             args[0].expr,
             ast: ast,
             sema: sema,
@@ -91,22 +91,24 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        // An immutable Int value parameter cannot be rewritten by the
-        // initializer factory. Mutable sizes need the ordinary argument
-        // freeze policy, and remain outside this restricted eager route.
-        func hasStableEagerSize() -> Bool {
+        // Only the existing literal/immutable parameter route and an actual
+        // mutable Int local qualify here. Freeze a mutable local under the
+        // same ordinary argument evaluation policy before the factory call.
+        func hasAdmittedEagerSize() -> Bool {
             switch ast.arena.expr(args[0].expr) {
             case let .intLiteral(size, _):
                 return size >= 0
             case .nameRef:
                 guard let symbol = sema.bindings.identifierSymbol(for: args[0].expr),
                       let info = sema.symbols.symbol(symbol),
-                      info.kind == .valueParameter,
-                      !info.flags.contains(.mutable),
                       sema.bindings.exprTypes[args[0].expr] == intType,
                       arena.exprType(sizeExpr) == intType
                 else { return false }
-                return !needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
+                let needsFreeze = needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
+                if info.kind == .valueParameter, !info.flags.contains(.mutable) {
+                    return !needsFreeze
+                }
+                return info.kind == .local && info.flags.contains(.mutable) && needsFreeze
             default:
                 return false
             }
@@ -118,7 +120,7 @@ extension CallLowerer {
         if args.count == 2,
            args.allSatisfy({ $0.label == nil && !$0.isSpread }),
            !sema.symbols.isRecordingOverloadReads,
-           hasStableEagerSize(),
+           hasAdmittedEagerSize(),
            case let .call(_, _, factoryArgs, _) = ast.arena.expr(args[1].expr),
            factoryArgs.isEmpty,
            sema.bindings.stdlibSpecialCallKind(for: args[1].expr) == nil,
@@ -144,6 +146,11 @@ extension CallLowerer {
            !function.isSuspend,
            function.nullability == .nonNull
         {
+            if needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema),
+               expressionMayMutateState(args[1].expr, ast: ast)
+            {
+                sizeExpr = freezeEvaluationOrderOperand(sizeExpr, arena: arena, instructions: &instructions)
+            }
             eagerActionExpr = driver.lowerExpr(
                 args[1].expr,
                 ast: ast,
