@@ -172,30 +172,24 @@ private final class RuntimeNullOutputStreamSink: RuntimeOutputStreamSink {
     func closeThrowing() throws {}
 }
 
-private enum RuntimeProcessRedirectKind {
+private enum RuntimeProcessRedirectSpec {
     case pipe
     case inherit
     case discard
-    case fileRead
-    case fileWrite
-    case fileAppend
-}
-
-private struct RuntimeProcessRedirectSpec {
-    var kind: RuntimeProcessRedirectKind
-    var path: String?
+    case fileRead(String)
+    case fileWrite(String, append: Bool)
 }
 
 private func runtimeParseRedirectSpec(_ spec: String) -> RuntimeProcessRedirectSpec? {
     guard let kindChar = spec.first else { return nil }
     let path = spec.count > 1 ? String(spec.dropFirst()) : nil
     switch kindChar {
-    case "P": return RuntimeProcessRedirectSpec(kind: .pipe, path: nil)
-    case "I": return RuntimeProcessRedirectSpec(kind: .inherit, path: nil)
-    case "D": return RuntimeProcessRedirectSpec(kind: .discard, path: nil)
-    case "R": return path.map { RuntimeProcessRedirectSpec(kind: .fileRead, path: $0) }
-    case "W": return path.map { RuntimeProcessRedirectSpec(kind: .fileWrite, path: $0) }
-    case "A": return path.map { RuntimeProcessRedirectSpec(kind: .fileAppend, path: $0) }
+    case "P": return .pipe
+    case "I": return .inherit
+    case "D": return .discard
+    case "R": return path.map { .fileRead($0) }
+    case "W": return path.map { .fileWrite($0, append: false) }
+    case "A": return path.map { .fileWrite($0, append: true) }
     default: return nil
     }
 }
@@ -472,9 +466,9 @@ private func runtimeProcessSpawn(
           let executablePath = runtimeProcessExecutablePath(executable)
     else { return 0 }
 
-    let stdinSpec = redirects?[0] ?? RuntimeProcessRedirectSpec(kind: .pipe, path: nil)
-    let stdoutSpec = redirects?[1] ?? RuntimeProcessRedirectSpec(kind: .pipe, path: nil)
-    let stderrSpec = redirects?[2] ?? RuntimeProcessRedirectSpec(kind: .pipe, path: nil)
+    let stdinSpec = redirects?[0] ?? .pipe
+    let stdoutSpec = redirects?[1] ?? .pipe
+    let stderrSpec = redirects?[2] ?? .pipe
 
     let process = Foundation.Process()
     process.executableURL = URL(fileURLWithPath: executablePath)
@@ -491,7 +485,7 @@ private func runtimeProcessSpawn(
     var stderrPipe: Pipe?
     var ownedHandles: [FileHandle] = []
 
-    switch stdinSpec.kind {
+    switch stdinSpec {
     case .pipe:
         let pipe = Pipe()
         stdinPipe = pipe
@@ -502,13 +496,12 @@ private func runtimeProcessSpawn(
         guard let handle = runtimeOpenDevNull(writing: false) else { return 0 }
         ownedHandles.append(handle)
         process.standardInput = handle
-    case .fileRead:
-        guard let path = stdinSpec.path,
-              let handle = runtimeOpenProcessRedirectFile(path: path, writing: false, append: false)
+    case let .fileRead(path):
+        guard let handle = runtimeOpenProcessRedirectFile(path: path, writing: false, append: false)
         else { return 0 }
         ownedHandles.append(handle)
         process.standardInput = handle
-    case .fileWrite, .fileAppend:
+    case .fileWrite:
         return 0
     }
 
@@ -518,7 +511,7 @@ private func runtimeProcessSpawn(
         pipe: inout Pipe?,
         assign: (FileHandle) -> Void
     ) -> Bool {
-        switch spec.kind {
+        switch spec {
         case .pipe:
             let newPipe = Pipe()
             pipe = newPipe
@@ -529,9 +522,8 @@ private func runtimeProcessSpawn(
             guard let handle = runtimeOpenDevNull(writing: true) else { return false }
             ownedHandles.append(handle)
             assign(handle)
-        case .fileWrite, .fileAppend:
-            guard let path = spec.path,
-                  let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: spec.kind == .fileAppend)
+        case let .fileWrite(path, append):
+            guard let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: append)
             else { return false }
             ownedHandles.append(handle)
             assign(handle)
