@@ -39,7 +39,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         let sources = consumerFirst
             ? [Self.useGrammar, Self.libGrammar]
             : [Self.libGrammar, Self.useGrammar]
-        let ctx = try semaContext(from: sources, includeStdlib: true)
+        let ctx = try semaContext(from: sources, includeStdlib: false)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier-file reader to see the inferred Grammar type, got: \(ctx.diagnostics.diagnostics)"
@@ -67,7 +67,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the same-file forward reference to see Grammar, got: \(ctx.diagnostics.diagnostics)"
@@ -261,7 +261,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0307" })
     }
@@ -277,7 +277,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.missing(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 }

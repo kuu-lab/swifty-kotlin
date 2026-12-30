@@ -262,23 +262,23 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func dataInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class Outer { data inner class D(val x: Int) }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0402", in: ctx)
     }
 
     @Test func topLevelInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             inner class D(val x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
     @Test func abstractFinalClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract final class A
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'abstract' is incompatible with 'final'." })
@@ -286,9 +286,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func sealedFinalClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             sealed final class S
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         #expect(conflicts.contains { $0.message == "modifier 'sealed' is incompatible with 'final'." })
@@ -296,9 +296,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateProtectedClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             private protected class C
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `protected` suppresses the top-level applicability error.
@@ -306,18 +306,18 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func privateInternalProtectedClassReportsEachModifierOnce() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             private internal protected class D
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 3)
         #expect(conflicts.contains { $0.message == "modifier 'protected' is incompatible with 'private'." })
     }
 
     @Test func abstractFinalTopLevelFunctionReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             abstract final fun f() {}
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc reports 'abstract' not applicable and 'final' incompatible
         // with 'abstract'; the conflict wins over 'final's applicability error.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
@@ -329,9 +329,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func finalOpenTopLevelFunctionReportsApplicabilityAndConflict() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             final open fun g() {}
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.count == 1)
         #expect(notApplicable.contains { $0.message.contains("'final'") })
@@ -341,9 +341,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func dataInnerClassReportsBothDirections() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             data inner class D(val x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         let conflicts = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0402")
         #expect(conflicts.count == 2)
         // A conflicted `inner` suppresses the inside-file diagnostic.
