@@ -119,3 +119,95 @@ struct CollectionContainsAllArgumentShapeTests {
         }
     }
 }
+
+@Suite
+struct CollectionContainsElementArgumentShapeTests {
+    @Test(arguments: [
+        "fun direct(xs:List<Int>):Boolean=xs.contains(wrong=1)",
+        "fun safe(xs:List<Int>?):Boolean?=xs?.contains(wrong=1)",
+        "fun List<Int>.implicit():Boolean=contains(wrong=1)",
+    ])
+    func wrongLabelsStillReject(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+
+    @Test
+    func canonicalNamedAndLexicalCallsUseOrdinaryParameters() throws {
+        let context = try semaContext(from: """
+            fun direct(xs:List<Int>):Boolean=xs.contains(element=1)
+            fun safe(xs:List<Int>?):Boolean?=xs?.contains(element=1)
+            fun List<Int>.implicit():Boolean=contains(element=1)
+            fun List<Int>.positional():Boolean=contains(1)
+            fun lexical(xs:List<Int>):String {
+                fun List<Int>.contains(marker:String):String=marker
+                return xs.contains(marker="own")
+            }
+            fun List<Int>.lexicalImplicit():String {
+                fun List<Int>.contains(marker:String):String=marker
+                return contains(marker="own")
+            }
+            """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let declared = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection", "contains"].map(interner.intern)))
+        let signature = try #require(sema.symbols.functionSignature(for: declared))
+        let parameter = try #require(signature.valueParameterSymbols.first)
+        #expect(sema.symbols.symbol(parameter)?.name == interner.intern("element"))
+        #expect(sema.symbols.parentSymbol(for: parameter) == declared)
+        #expect(signature.valueParameterHasDefaultValues == [false])
+        #expect(signature.valueParameterIsVararg == [false])
+        let bindings = sema.bindings.callBindings.values
+        #expect(bindings.filter { $0.chosenCallee == declared && $0.parameterMapping == [0: 0] }.count == 4)
+        let lexical = bindings.filter { binding in
+            guard let target = sema.symbols.symbol(binding.chosenCallee),
+                  target.name == interner.intern("contains"),
+                  let sig = sema.symbols.functionSignature(for: target.id) else { return false }
+            return sema.symbols.isSourceBackedSymbol(target.id)
+                && sig.parameterTypes == [sema.types.stringType]
+                && sig.returnType == sema.types.stringType
+                && binding.parameterMapping == [0: 0]
+        }
+        #expect(lexical.count == 2)
+    }
+
+    @Test
+    func ordinaryProjectAlternateRetainsItsOwnLabel() throws {
+        let declaration = """
+        package adapters
+        fun List<Int>.contains(marker:String):String=marker
+        """
+        let calls = """
+        fun direct(xs:List<Int>):String=xs.contains(marker="own")
+        fun safe(xs:List<Int>?):String?=xs?.contains(marker="own")
+        fun List<Int>.implicit():String=contains(marker="own")
+        """
+        func check(_ context: CompilationContext) throws {
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let target = try #require(sema.symbols.lookup(fqName: ["adapters", "contains"].map(context.interner.intern)))
+            #expect(sema.symbols.isSourceBackedSymbol(target))
+            #expect(sema.bindings.callBindings.values.filter {
+                $0.chosenCallee == target && $0.parameterMapping == [0: 0]
+            }.count == 3)
+        }
+        try check(semaContext(from: declaration + "\n" + calls, includeStdlib: false))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("ContainsProject.kklib")
+        try withTemporaryFile(contents: declaration) { input in
+            let options = CompilerOptions(moduleName: "ContainsProject", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: "package client\nimport adapters.contains\n" + calls) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try check(context)
+        }
+    }
+}

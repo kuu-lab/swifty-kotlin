@@ -456,6 +456,8 @@ struct TypeCheckScopeBuilder {
                 // the default-import synthetic operator policy unchanged.
                 (!shouldSkipDefaultImport(symbolID, sema: sema)
                     || hasOnlyDistinctLinkedGenericExtensionOverloads(symbolID, symbols: sema.symbols, types: sema.types,
+                        sourceManager: sourceManager)
+                    || hasOnlyDistinctLinkedConcreteOperatorOverloads(symbolID, symbols: sema.symbols, types: sema.types,
                         sourceManager: sourceManager))
                     && isAccessibleWildcardSymbol(symbolID)
             }

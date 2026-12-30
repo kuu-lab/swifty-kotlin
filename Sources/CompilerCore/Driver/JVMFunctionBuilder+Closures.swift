@@ -16,14 +16,8 @@ extension JVMProgramBuilder {
     /// Recover the nominal box only when the semantic type and its imported
     /// box/unbox pair prove that this physical carrier is the underlying value.
     fileprivate func erasedFunctionBoundaryBox(_ semantic: TypeID, carrier: JVMValueType) -> JVMValueType? {
-        guard !context.options.stdlibOnly, carrier.referenceName == "java/lang/Object",
-              case let .classType(nominal) = sema.types.kind(of: specialized(semantic)),
-              nominal.nullability == .nonNull,
-              let name = try? className(nominal.classSymbol) else { return nil }
-        let boxed: JVMValueType = .reference(name, nullable: false)
-        guard boxed.descriptor != carrier.descriptor,
-              context.jvmImports?.importedValueCarrier(for: boxed)?.descriptor == carrier.descriptor else { return nil }
-        return boxed
+        JVMClasspathIndex.nominalBoxForErasedObject(
+            specialized(semantic), carrier: carrier, sema: sema, ctx: context)
     }
 
     func addingSyntheticMethods(_ type: JVMClass) -> JVMClass {

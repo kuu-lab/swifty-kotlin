@@ -1403,7 +1403,7 @@ extension ExprTypeChecker {
             }
             if lhs == longType || rhs == longType {
                 type = op == .downTo
-                    ? nominalRangeType(named: "LongProgression", sema: sema, interner: interner) ?? longType
+                    ? canonicalRangeClassType(named: knownNames.longProgression, knownNames: knownNames, sema: sema) ?? longType
                     : longType
             } else if lhs == ulongType || rhs == ulongType {
                 type = ulongType
@@ -1415,10 +1415,8 @@ extension ExprTypeChecker {
                 type = uintType
                 sema.bindings.markUIntRangeExpr(id)
             } else if op == .downTo,
-                      let intProgressionType = nominalRangeType(
-                          named: "IntProgression",
-                          sema: sema,
-                          interner: interner
+                      let intProgressionType = canonicalRangeClassType(
+                          named: knownNames.intProgression, knownNames: knownNames, sema: sema
                       )
             {
                 // `downTo` materializes an IntProgression, not an IntRange —
@@ -1506,10 +1504,8 @@ extension ExprTypeChecker {
                 sema.bindings.markUIntRangeExpr(id)
             } else if sema.bindings.isRangeExpr(lhsID),
                       !sema.bindings.isCharRangeExpr(lhsID),
-                      let intProgressionType = nominalRangeType(
-                          named: "IntProgression",
-                          sema: sema,
-                          interner: interner
+                      let intProgressionType = canonicalRangeClassType(
+                          named: knownNames.intProgression, knownNames: knownNames, sema: sema
                       )
             {
                 type = intProgressionType
@@ -1601,25 +1597,6 @@ extension ExprTypeChecker {
             return false
         }
         return symbol.fqName.isEmpty || knownNames.isRangeLikeSymbol(symbol)
-    }
-
-    private func nominalRangeType(
-        named name: String,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        guard let symbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            interner.intern(name),
-        ]) else {
-            return nil
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: symbol,
-            args: [],
-            nullability: .nonNull
-        )))
     }
 
     private func bindComparableUpperBoundOperatorFallback(
