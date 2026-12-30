@@ -233,7 +233,7 @@ extension CallTypeChecker {
         return nil
     }
 
-    private func isRegularNominalScopeMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
+    func isRegularNominalScopeMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
         let symbols = ctx.sema.symbols
         guard let symbol = symbols.symbol(candidate), symbol.kind == .function,
               symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
@@ -243,6 +243,69 @@ extension CallTypeChecker {
               symbols.functionSignature(for: candidate)?.receiverType != nil
         else { return false }
         return true
+    }
+
+    func implicitReceiverMayForbidProjectedWrite(_ receiver: TypeID, sema: SemaModule) -> Bool {
+        switch sema.types.kind(of: receiver) {
+        case let .classType(nominal):
+            return sema.types.allTypeArguments(for: nominal).contains { argument in
+                switch argument {
+                case .out, .star: return true
+                case .in: return false
+                case let .invariant(type):
+                    if case let .typeParam(parameter) = sema.types.kind(of: type) {
+                        return parameter.capture?.writeForbidden == true
+                    }
+                    return false
+                }
+            }
+        case let .intersection(parts):
+            return parts.contains { implicitReceiverMayForbidProjectedWrite($0, sema: sema) }
+        default:
+            return false
+        }
+    }
+
+    /// Apply the same projected write authority as an explicitly qualified
+    /// member when all supplied parameter types are already known. The
+    /// contextual/omitted-argument paths retain their existing handling.
+    func implicitProjectedMemberWriteDiagnostic(
+        candidate: SymbolID,
+        receiverType: TypeID,
+        args: [CallArgument],
+        argumentTypes: [TypeID],
+        parameterMapping: [Int: Int],
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> Diagnostic? {
+        let sema = ctx.sema
+        guard !args.isEmpty, args.count == argumentTypes.count,
+              parameterMapping.count == args.count,
+              implicitReceiverMayForbidProjectedWrite(receiverType, sema: sema),
+              isRegularNominalScopeMember(candidate, ctx: ctx),
+              let signature = sema.symbols.functionSignature(for: candidate),
+              signature.classTypeParameterCount > 0,
+              Set(parameterMapping.values).count == signature.parameterTypes.count,
+              !argumentTypes.contains(sema.types.errorType),
+              args.allSatisfy({ argument in
+                  guard !argument.isSpread else { return false }
+                  switch ctx.ast.arena.expr(argument.expr) {
+                  case .nameRef, .intLiteral, .longLiteral, .uintLiteral,
+                       .ulongLiteral, .floatLiteral, .doubleLiteral,
+                       .charLiteral, .stringLiteral, .boolLiteral, .nullLiteral:
+                      return true
+                  default:
+                      return false
+                  }
+              }),
+              let symbol = sema.symbols.symbol(candidate)
+        else { return nil }
+        return makeProjectionViolationDiagnostic(
+            candidates: [candidate], receiverType: receiverType,
+            calleeName: symbol.name, range: range,
+            sema: sema, interner: ctx.interner,
+            argumentTypes: argumentTypes, parameterMapping: parameterMapping
+        )
     }
 
     private func closedMemberInputApplicability(

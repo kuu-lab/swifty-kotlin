@@ -67,14 +67,6 @@ def readTextListPrefixed (bytes : List UInt8) : Option (List Text × List UInt8)
   let (count, rest) ← readU32 bytes
   readTextList rest count
 
-def readBasenameNominal (bytes : List UInt8) : Option (BasenameNominal × List UInt8) := do
-  let (basename, rest) ← readText bytes
-  let (nominal, remaining) ← readText rest
-  some (⟨basename, nominal⟩, remaining)
-
-def readBasenameNominals (bytes : List UInt8) (count : Nat) : Option (List BasenameNominal × List UInt8) :=
-  DescriptionTransport.readMany readBasenameNominal count bytes
-
 def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) := do
   let (present, rest) ← readU8 bytes
   if present == 0 then
@@ -85,13 +77,22 @@ def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) :
   else
     none
 
+def readNominalSelector (bytes : List UInt8) : Option (NominalSelector × List UInt8) := do
+  let (packageFQName, rest) ← readTextListPrefixed bytes
+  let (kind, rest) ← readU8 rest
+  if kind > declKindTypeAlias then
+    none
+  else
+    let (names, rest) ← readTextListPrefixed rest
+    some (⟨packageFQName, kind, names⟩, rest)
+
 def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
   let (kind, rest) ← readU8 rest
   let (names, rest) ← readTextListPrefixed rest
-  let (paths, rest) ← readTextListPrefixed rest
-  let (basenameCount, rest) ← readU32 rest
-  let (basenameNominals, rest) ← readBasenameNominals rest basenameCount
+  let (selectorCount, rest) ← readU32 rest
+  let (authoredNominals, rest) ← DescriptionTransport.readMany readNominalSelector selectorCount rest
+  let (ownerNominals, rest) ← readTextListPrefixed rest
   let (bundled, rest) ← readU8 rest
   if bundled > 1 then
     none
@@ -104,8 +105,8 @@ def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
       packageFQName := packageFQName
       kind := kind
       names := names
-      paths := paths
-      basenameNominals := basenameNominals
+      authoredNominals := authoredNominals
+      ownerNominals := ownerNominals
       bundledStdlibOnly := bundled == 1
       skipFileIfDefined := skipFileIfDefined
       skipSweepIfDefined := skipSweepIfDefined
@@ -126,18 +127,18 @@ def readNominalDecls (bytes : List UInt8) (count : Nat) : Option (List NominalDe
 
 def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
-  let (path, rest) ← readText rest
   let (bundled, rest) ← readU8 rest
+  let (bundledSource, rest) ← readU8 rest
   let (hasFileScope, rest) ← readU8 rest
-  if bundled > 1 || hasFileScope > 1 then
+  if bundled > 1 || bundledSource > 1 || hasFileScope > 1 then
     none
   else
     let (declCount, rest) ← readU32 rest
     let (decls, rest) ← readNominalDecls rest declCount
     some (({
       packageFQName := packageFQName
-      path := path
       isBundledStdlib := bundled == 1
+      isBundledSource := bundledSource == 1
       hasFileScope := hasFileScope == 1
       decls := decls
     } : SourceFile), rest)
@@ -147,7 +148,7 @@ def readSourceFiles (bytes : List UInt8) (count : Nat) : Option (List SourceFile
 
 def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
   let (version, rest) ← readU32 bytes
-  if version != 1 then
+  if version != 3 then
     none
   else
     let (rowCount, rest) ← readU32 rest
@@ -604,7 +605,7 @@ private def profileCode : Profile → Nat
 private def decisionWords (decision : Decision) : UInt64 × UInt64 × UInt64 :=
   let (code, version, profile) := match decision with
     | .compatible formatVersion declaredProfile =>
-      (formatVersion - 1, formatVersion, declaredProfile)
+      (1, formatVersion, declaredProfile)
     | .rejected reason declaredProfile =>
       (rejectionCode reason, 0, declaredProfile)
   (code.toUInt64, version.toUInt64, (profileCode profile).toUInt64)

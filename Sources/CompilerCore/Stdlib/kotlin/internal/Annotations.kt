@@ -19,3 +19,8 @@ internal annotation class InlineOnly
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
 internal annotation class NonStableParameterNames
+
+// Reserved for Java flexible generic signatures in bundled declarations.
+@Target(AnnotationTarget.TYPE)
+@Retention(AnnotationRetention.BINARY)
+internal annotation class KsPlatformType

@@ -155,7 +155,7 @@ extension WasmCodegenTests {
         _ = context.wasmImportFDWrite()
 
         #expect((try LeanWasmControlFlowPlanner.plan(body) == nil) == useDispatcher)
-        let bytes = try WasmFunctionEmission(ctx: context, function: function).emitBody()
+        let bytes = try WasmFunctionEmission(ctx: context, function: function).emitBody().bytes
         #expect(bytes.contains(WasmOpcode.brTable) == useDispatcher)
 
         if nodePath() != nil {

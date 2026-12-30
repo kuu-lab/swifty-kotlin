@@ -2,6 +2,7 @@
 
 package kotlin.ranges
 
+import kotlin.collections.throwCountOverflow
 import kotlin.internal.KsSymbolName
 import kotlin.native.NoInline
 import kotlin.random.Random
@@ -186,16 +187,21 @@ public fun UIntProgression.toList(): List<UInt> {
     return result
 }
 
-@KsSymbolName("__kk_range_count")
 public fun UIntProgression.count(): Int {
-    val count: UInt = if (step > 0) {
-        if (first > last) 0u else (last - first) / step.toUInt() + 1u
+    if (step > 0) {
+        if (first > last) return 0
     } else if (step < 0) {
-        if (first < last) 0u else (first - last) / (-step).toUInt() + 1u
+        if (first < last) return 0
     } else {
-        0u
+        return 0
     }
-    return count.toInt()
+    val lastIndex = if (step > 0) {
+        (last - first) / step.toUInt()
+    } else {
+        (first - last) / (-step).toUInt()
+    }
+    if (lastIndex >= Int.MAX_VALUE.toUInt()) throwCountOverflow()
+    return lastIndex.toInt() + 1
 }
 
 @KsSymbolName("__kk_range_sum")

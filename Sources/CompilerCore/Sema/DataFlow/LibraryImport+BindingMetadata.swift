@@ -534,12 +534,12 @@ extension DataFlowSemaPhase {
         }
 
         if let signature = record.valueClassUnderlyingTypeSig {
-            let underlyingType = importedValueClassUnderlyingType(
-                signature: signature,
+            let underlyingType = decodeImportedTypeSignature(
+                token: signature,
                 symbols: symbols,
                 types: types,
-                diagnostics: diagnostics,
                 interner: interner,
+                diagnostics: diagnostics,
                 metadataPath: binding.metadataPath,
                 ownerFQName: record.fqName,
                 allowPlaceholders: isStdlibArtifact

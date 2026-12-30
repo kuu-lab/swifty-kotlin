@@ -15,6 +15,17 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // Every variable subtype has the same raw address type and ABI.
+        // Unlike ptr (whose CPointer type argument is concrete), rawPtr
+        // needs no leaf-specific redeclaration.
+        registerAtomicReadOnlyProperty(
+            ownerSymbol: cVariableSymbol,
+            propertyName: "rawPtr",
+            valueType: nativePtrType,
+            getterLinkName: "kk_cvar_raw_ptr",
+            symbols: symbols,
+            interner: interner
+        )
         // KUU-1375: primitive `*Var` classes subtype `CPrimitiveVar` (which is a
         // `CVariable`) so `alloc<IntVar>()` satisfies its `T : CVariable` bound.
         let primitiveVarKinds: [(name: String, valueType: TypeID, linkPrefix: String)] = [
@@ -46,7 +57,7 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(type, for: symbol)
             symbols.setDirectSupertypes([cPrimitiveVarSymbol], for: symbol)
             types.setNominalDirectSupertypes([cPrimitiveVarSymbol], for: symbol)
-            registerAtomicValueProperty(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: symbol,
                 valueType: primitiveValueType,
                 getterLinkName: "\(linkPrefix)_load",
@@ -63,14 +74,6 @@ extension DataFlowSemaPhase {
                 propertyName: "ptr",
                 valueType: primitivePtrType,
                 getterLinkName: "kk_cvar_ptr",
-                symbols: symbols,
-                interner: interner
-            )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: symbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
                 symbols: symbols,
                 interner: interner
             )
@@ -94,10 +97,11 @@ extension DataFlowSemaPhase {
                 symbol: cPointerVarOfT,
                 nullability: .nonNull
             )))
-            registerAtomicValueProperty(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: cPointerVarOfSymbol,
                 valueType: cPointerVarOfTType,
                 getterLinkName: "kk_cvar_cpointer_load",
+                setterLinkName: "kk_cvar_cpointer_store",
                 symbols: symbols,
                 interner: interner
             )
@@ -124,14 +128,6 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: genericVarSymbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
-                symbols: symbols,
-                interner: interner
-            )
         }
         for aggregateVarSymbol in [cStructVarSymbol, cEnumVarSymbol, cVariableSymbol] {
             guard symbols.symbol(aggregateVarSymbol) != nil else { continue }
@@ -150,14 +146,6 @@ extension DataFlowSemaPhase {
                 propertyName: "ptr",
                 valueType: aggregatePtrType,
                 getterLinkName: "kk_cvar_ptr",
-                symbols: symbols,
-                interner: interner
-            )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: aggregateVarSymbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
                 symbols: symbols,
                 interner: interner
             )

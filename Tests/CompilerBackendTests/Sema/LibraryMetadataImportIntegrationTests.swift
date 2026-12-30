@@ -1253,21 +1253,39 @@ struct LibraryMetadataImportIntegrationTests {
             }
         }
 
-        let forgedMetadata = """
-        symbols=2
-        function _ fq=ext.Forged schema=v1 typeParamsSig=C0
-        function _ fq=ext.Forged schema=v1 typeParamsSig=C1
-        """
-        // Intentional direct legacy parser contract; no outer KLIB manifest.
-        try withTemporaryFile(contents: forgedMetadata) { metadataPath in
-            let diagnostics = DiagnosticEngine()
-            let records = DataFlowSemaPhase().parseLibraryMetadata(
-                path: metadataPath,
-                diagnostics: diagnostics,
-                interner: StringInterner()
-            )
-            #expect(records == nil)
-            #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0024" })
+        // A non-nominal declaration can never supply typeParamsSig.
+        // Exercise each original forged record through the current import
+        // route: even a lone malformed body is rejected, without relying on
+        // an unrelated duplicate to trigger nominal metadata validation.
+        let forgedBodies = [
+            Data("function _ fq=ext.Forged schema=v1 typeParamsSig=C0".utf8),
+            Data("function _ fq=ext.Forged schema=v1 typeParamsSig=C1".utf8),
+        ]
+        let forgedRecord = MetadataRecord(kind: .function, mangledName: "_", fqName: "ext.Forged")
+        for body in forgedBodies {
+            try withKklibFixture(moduleName: "ForgedNominalMetadata", records: [forgedRecord], recordBodies: [body]) { libraryPath in
+                let ctx = makeCompilationContext(inputs: [], searchPaths: [libraryPath], includeStdlib: false)
+                let symbols = SymbolTable()
+                let types = TypeSystem()
+                let diagnostics = DiagnosticEngine()
+                let work = DataFlowSemaPhase().loadImportedLibrarySymbols(
+                    options: ctx.options, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: ctx.interner,
+                    importedInlineFunctions: ImportedInlineFunctionStore()
+                )
+                let symbol = try #require(symbols.lookup(fqName: ["ext", "Forged"].map(ctx.interner.intern)))
+                let binding = try #require(work.importedBindings.first { $0.symbol == symbol })
+                #expect(!binding.isMaterialized)
+                #expect(!diagnostics.hasError)
+                _ = symbols.functionSignature(for: symbol)
+                #expect(binding.isMaterialized)
+                #expect(binding.record.nominalTypeParametersSignature == nil)
+                #expect(diagnostics.diagnostics.count == 1)
+                let diagnostic = try #require(diagnostics.diagnostics.first)
+                #expect(diagnostic.code == "KSWIFTK-LIB-0024")
+                #expect(diagnostic.severity == .error)
+                #expect(diagnostic.message.contains("Non-nominal declaration 'ext.Forged'"))
+            }
         }
     }
 

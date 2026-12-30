@@ -75,7 +75,8 @@ extension DataFlowSemaPhase {
             guard !linksBuilt else { return }
             linksBuilt = true
             for (index, entry) in indexedFile.entries.enumerated() {
-                guard let record = entry.compactRecord, !rejectedIndices.contains(index) else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = entry.compactRecord
                 if let link = record.externalLinkName, !link.isEmpty {
                     pendingLinks[Substring(link)] = .symbol(index)
                 }
@@ -99,9 +100,8 @@ extension DataFlowSemaPhase {
         private func hasCompanionObject(fqName: String) -> Bool {
             for position in indexedFile.fQNameRange(matching: fqName) {
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !rejectedIndices.contains(index),
-                      let kind = indexedFile.entries[index].compactRecord?.kind
-                else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let kind = indexedFile.entries[index].compactRecord.kind
                 if kind == .object || kind == .class || kind == .interface { return true }
             }
             return false
@@ -135,10 +135,9 @@ extension DataFlowSemaPhase {
             var constructorParents: Set<String> = []
             for position in indexedFile.fQNamePrefixRange(searchPrefix) {
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !rejectedIndices.contains(index),
-                      let record = indexedFile.entries[index].compactRecord,
-                      Self.packageOwnerKinds.contains(record.kind)
-                else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = indexedFile.entries[index].compactRecord
+                guard Self.packageOwnerKinds.contains(record.kind) else { continue }
                 collectPackagePrefixes(
                     of: record, below: parentFQName,
                     packagePrefixes: &packagePrefixes, constructorParents: &constructorParents
@@ -155,7 +154,8 @@ extension DataFlowSemaPhase {
             var packagePrefixes: Set<String> = []
             var constructorParents: Set<String> = []
             for (index, entry) in indexedFile.entries.enumerated() {
-                guard let record = entry.compactRecord, !rejectedIndices.contains(index) else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = entry.compactRecord
                 entryFQNames.insert(record.fqName)
                 guard Self.packageOwnerKinds.contains(record.kind) else { continue }
                 collectPackagePrefixes(
@@ -188,18 +188,16 @@ extension DataFlowSemaPhase {
             var indexes: Set<Int> = []
             if parent.isEmpty {
                 for (index, entry) in indexedFile.entries.enumerated() {
-                    guard !claimed.contains(index),
-                          let record = entry.compactRecord,
-                          !record.fqName.contains(".")
+                    guard !claimed.contains(index), !entry.compactRecord.fqName.contains(".")
                     else { continue }
                     indexes.insert(index)
                 }
             } else {
                 for position in indexedFile.fQNamePrefixRange(parent + ".") {
                     let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                    guard !claimed.contains(index),
-                          let record = indexedFile.entries[index].compactRecord,
-                          record.fqName.lastIndex(of: ".").map({ String(record.fqName[..<$0]) }) == parent
+                    guard !claimed.contains(index) else { continue }
+                    let record = indexedFile.entries[index].compactRecord
+                    guard record.fqName.lastIndex(of: ".").map({ String(record.fqName[..<$0]) }) == parent
                     else { continue }
                     indexes.insert(index)
                 }
@@ -218,9 +216,7 @@ extension DataFlowSemaPhase {
             guard drainedShortNames.insert(name).inserted else { return }
             for position in indexedFile.shortNameRange(matching: name) {
                 let index = indexedFile.entryIndex(sortedByShortNameAt: position)
-                guard !claimed.contains(index),
-                      let record = indexedFile.entries[index].compactRecord,
-                      !Self.machineryKinds.contains(record.kind)
+                guard !claimed.contains(index), !Self.machineryKinds.contains(indexedFile.entries[index].compactRecord.kind)
                 else { continue }
                 claim(index: index)
             }
@@ -230,9 +226,7 @@ extension DataFlowSemaPhase {
             guard !expectEntriesDrained else { return }
             expectEntriesDrained = true
             for index in indexedFile.entries.indices {
-                guard let record = indexedFile.entries[index].compactRecord,
-                      record.isExpect
-                else { continue }
+                guard indexedFile.entries[index].compactRecord.isExpect else { continue }
                 claim(index: index)
             }
         }
@@ -242,9 +236,9 @@ extension DataFlowSemaPhase {
         ) -> IndexedLibraryInitializerLinks {
             var result = IndexedLibraryInitializerLinks()
             for (index, entry) in indexedFile.entries.enumerated() {
-                guard !rejectedIndices.contains(index),
-                      let record = entry.compactRecord,
-                      Self.initializerOwnerKinds.contains(record.kind),
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = entry.compactRecord
+                guard Self.initializerOwnerKinds.contains(record.kind),
                       seenOwners.insert(record.fqName).inserted
                 else { continue }
 
@@ -279,10 +273,9 @@ extension DataFlowSemaPhase {
             if let cached = nestedEntriesByFQName[path] { return cached }
             for position in indexedFile.fQNamePrefixRange(path + ".") {
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !rejectedIndices.contains(index),
-                      let record = indexedFile.entries[index].compactRecord,
-                      Self.packageOwnerKinds.contains(record.kind)
-                else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = indexedFile.entries[index].compactRecord
+                guard Self.packageOwnerKinds.contains(record.kind) else { continue }
                 let directParent = record.fqName.lastIndex(of: ".")
                     .map { String(record.fqName[..<$0]) }
                 if record.kind == .constructor, directParent == path {
@@ -355,10 +348,9 @@ extension DataFlowSemaPhase {
             let name = render(fqName)
             return indexedFile.fQNameRange(matching: name).reduce(0) { count, position in
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !claimed.contains(index),
-                      let kind = indexedFile.entries[index].compactRecord?.kind,
-                      kind == .function || kind == .constructor
-                else { return count }
+                guard !claimed.contains(index) else { return count }
+                let kind = indexedFile.entries[index].compactRecord.kind
+                guard kind == .function || kind == .constructor else { return count }
                 return count + 1
             }
         }
@@ -370,9 +362,9 @@ extension DataFlowSemaPhase {
             var indexes: [Int] = []
             for position in indexedFile.fQNamePrefixRange(prefix) {
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !claimed.contains(index),
-                      let record = indexedFile.entries[index].compactRecord,
-                      record.kind == .typeParameter,
+                guard !claimed.contains(index) else { continue }
+                let record = indexedFile.entries[index].compactRecord
+                guard record.kind == .typeParameter,
                       let lastDot = record.fqName.lastIndex(of: "."),
                       let ownerIDDot = record.fqName[..<lastDot].lastIndex(of: "."),
                       record.fqName[record.fqName.index(after: ownerIDDot) ..< lastDot].hasPrefix("$"),
@@ -393,9 +385,9 @@ extension DataFlowSemaPhase {
             let shortName = interner.resolve(name)
             return indexedFile.shortNameRange(matching: shortName).contains { position in
                 let index = indexedFile.entryIndex(sortedByShortNameAt: position)
-                guard !rejectedIndices.contains(index),
-                      let record = indexedFile.entries[index].compactRecord,
-                      record.kind == .function,
+                guard !rejectedIndices.contains(index) else { return false }
+                let record = indexedFile.entries[index].compactRecord
+                guard record.kind == .function,
                       !record.isMemberExtension,
                       record.arity == arity,
                       record.receiverOwnerFQName == receiver
@@ -408,7 +400,7 @@ extension DataFlowSemaPhase {
                 guard parent != receiver else { return false }
                 return !indexedFile.fQNameRange(matching: parent).contains { parentPosition in
                     let parentIndex = indexedFile.entryIndex(sortedByFQNameAt: parentPosition)
-                    guard let kind = indexedFile.entries[parentIndex].compactRecord?.kind else { return false }
+                    let kind = indexedFile.entries[parentIndex].compactRecord.kind
                     return Self.initializerOwnerKinds.contains(kind) || kind == .interface
                 }
             }
@@ -419,8 +411,8 @@ extension DataFlowSemaPhase {
             var keys: Set<BundledMemberKey> = []
             keys.reserveCapacity(indexedFile.entries.count)
             for (index, entry) in indexedFile.entries.enumerated() {
-                guard let record = entry.compactRecord, !rejectedIndices.contains(index)
-                else { continue }
+                guard !rejectedIndices.contains(index) else { continue }
+                let record = entry.compactRecord
                 let arity: Int
                 switch record.kind {
                 case .function, .constructor:

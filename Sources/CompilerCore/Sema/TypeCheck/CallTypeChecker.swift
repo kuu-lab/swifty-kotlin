@@ -214,17 +214,9 @@ extension CallTypeChecker {
         guard ctx.ast.arena.isInfixCall(id), result != ctx.sema.types.errorType else {
             return result
         }
-        let isLegacyUnsignedCompareTo = calleeName == KnownCompilerNames(interner: ctx.interner).compareTo
-            && isLegacyUnsignedCompareToInfixReceiver(ctx.sema.bindings.exprType(for: receiverID), types: ctx.sema.types)
-        let isInfix: Bool
-        if let binding = ctx.sema.bindings.callBindings[id] {
-            let isUnsignedComparableCompareTo = isLegacyUnsignedCompareTo
-                && ctx.sema.symbols.parentSymbol(for: binding.chosenCallee) == ctx.sema.types.comparableInterfaceSymbol
-            isInfix = ctx.sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.infixFunction) == true
-                || isUnsignedComparableCompareTo
-        } else {
-            isInfix = isLegacyUnsignedCompareTo
-        }
+        let isInfix = ctx.sema.bindings.callBindings[id].flatMap {
+            ctx.sema.symbols.symbol($0.chosenCallee)
+        }?.flags.contains(.infixFunction) == true
         guard isInfix else {
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0307",
@@ -235,17 +227,6 @@ extension CallTypeChecker {
             return ctx.sema.types.errorType
         }
         return result
-    }
-
-    // Unsigned compareTo still uses the Comparable compatibility route.
-    // Declared primitive operators carry their own infix flag.
-    func isLegacyUnsignedCompareToInfixReceiver(_ receiverType: TypeID?, types: TypeSystem) -> Bool {
-        switch receiverType.map({ types.kind(of: $0) }) {
-        case .primitive(.uint, .nonNull), .primitive(.ulong, .nonNull):
-            return true
-        default:
-            return false
-        }
     }
 
     func inferSafeMemberCallExpr(
@@ -366,7 +347,9 @@ extension CallTypeChecker {
         calleeName: InternedString,
         range: SourceRange,
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        argumentTypes: [TypeID] = [],
+        parameterMapping: [Int: Int] = [:]
     ) -> Diagnostic? {
         var firstViolatedParamType: TypeID?
         var hasProjectionCompatibleCandidate = false
@@ -388,7 +371,10 @@ extension CallTypeChecker {
 
             if let violatingParamIndex = sema.types.checkVarianceViolationInParameters(
                 signature: signature,
-                writeForbiddenSymbols: varianceResult.writeForbiddenSymbols
+                writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
+                nullableWriteSymbols: varianceResult.nullableWriteSymbols,
+                argumentTypes: argumentTypes,
+                parameterMapping: parameterMapping
             ) {
                 if firstViolatedParamType == nil {
                     firstViolatedParamType = signature.parameterTypes[violatingParamIndex]

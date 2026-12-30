@@ -248,6 +248,17 @@ extension CallTypeChecker {
 
         guard eligibility.resultFallback else { return nil }
 
+        // An actual nominal declaration must supply the collection operation
+        // through normal member/extension resolution. The range-box ABI is
+        // only available to declarationless bootstrap range types.
+        if (calleeName == knownNames.toList || calleeName == knownNames.mapMember
+            || calleeName == knownNames.fold),
+           let receiverType,
+           let owner = resolveClassTypeSymbol(receiverType, sema: sema),
+           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
+            return nil
+        }
+
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
@@ -289,14 +300,23 @@ extension CallTypeChecker {
 
         if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
            [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
-            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName),
-           let propertyResult = driver.helpers.lookupMemberProperty(
-               named: calleeName,
-               receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
-               sema: sema
-           )
+            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
         {
-            sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            if let propertyResult = driver.helpers.lookupMemberProperty(
+                named: calleeName,
+                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
+                sema: sema
+            ) {
+                sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            } else if let receiverType,
+                      let owner = resolveClassTypeSymbol(receiverType, sema: sema),
+                      sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+            {
+                // A nominal source/artifact receiver has declared members.
+                // Do not synthesize an endpoint that its declaration lacks.
+                // Untyped bootstrap range expressions still use the fallback.
+                return nil
+            }
         }
 
         var mappedElementType: TypeID?

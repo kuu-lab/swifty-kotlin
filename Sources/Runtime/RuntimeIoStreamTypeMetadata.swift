@@ -4,6 +4,11 @@ private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?)
     __kk_io_stream_to_string(raw, thrown)
 }
 
+private let ioByteOutputDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    thrown?.pointee = 0
+    return __kk_bytearray_output_stream_to_string(raw)
+}
+
 private let ioInputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_input_stream_close_throwing(raw, thrown)
 }
@@ -102,6 +107,7 @@ enum RuntimeIoStreamVTableSlot {
     static let inputMarkSupported = 10
     static let inputClose = 11
 
+    static let outputDescription = 0
     static let outputWriteByte = 1
     static let outputWriteList = 2
     static let outputWriteByteArray = 3
@@ -224,6 +230,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
         ]
     } else {
         [
+            (RuntimeIoStreamVTableSlot.outputDescription, unsafeBitCast(
+                (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
+                    ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
+            )),
             (RuntimeIoStreamVTableSlot.outputWriteByte, unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteList, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteByteArray, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
