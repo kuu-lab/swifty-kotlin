@@ -40,30 +40,13 @@ private func runtimeLaunchLazy(
     }
 
     job.installLazyStartBody { [entryPointRaw, continuation, callerScope, callerJob] in
-        let workItem = DispatchWorkItem {
-            job.markStarted()
-            if job.cancellationSnapshot() {
-                _ = job.complete(with: 0)
-                return
-            }
-            runtimeStartLaunchedBody(
-                entryPointRaw: entryPointRaw,
-                continuation: continuation,
-                scope: callerScope,
-                job: callerJob
-            ) { result, thrown in
-                if thrown != 0 {
-                    runtimeCompleteLaunchJobExceptionally(
-                        job, with: thrown, parentJob: callerJob, parentScope: callerScope
-                    )
-                } else {
-                    _ = job.complete(with: result)
-                }
-            }
-        }
-        job.dispatchWorkItem = workItem
-        job.markScheduled()
-        RuntimePendingLaunchQueue.enqueue(job: job, workItem: workItem)
+        runtimeEnqueueEagerLaunch(
+            entryPointRaw: entryPointRaw,
+            continuation: continuation,
+            job: job,
+            callerScope: callerScope,
+            callerJob: callerJob
+        )
     }
     return Int(bitPattern: jobPtr)
 }
