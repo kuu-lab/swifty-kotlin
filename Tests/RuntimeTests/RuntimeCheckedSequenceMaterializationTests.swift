@@ -163,6 +163,58 @@ struct RuntimeCheckedSequenceMaterializationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func toMapKeepsFirstKeyIdentityAndLastValue(sequence: Bool) throws {
+        let first = runtimeMakeStringRaw("key")
+        let equal = runtimeMakeStringRaw("key")
+        let other = runtimeMakeStringRaw("other")
+        #expect(first != equal)
+        let pairs = [kk_pair_new(first, 1), kk_pair_new(other, 2), kk_pair_new(equal, 3)]
+        let list = runtimeTestMakeList(pairs)
+        let input = sequence ? kk_sequence_from_list(list) : list
+        var thrown = 123
+        let result = kk_sequence_toMap(input, &thrown)
+        #expect(thrown == 0)
+        let box = try #require(resolveRuntimeHandle(result, as: RuntimeMapBox.self))
+        #expect(box.keys == [first, other])
+        #expect(box.values == [3, 2])
+        #expect(kk_map_get(result, equal) == 3)
+        let empty = runtimeTestMakeList([])
+        let emptyInput = sequence ? kk_sequence_from_list(empty) : empty
+        #expect(kk_map_size(kk_sequence_toMap(emptyInput, nil)) == 0)
+    }
+
+    @Test
+    func toMapKeepsSourceSequenceFailureAndNormalPairSemantics() {
+        let pair = kk_pair_new(7, 9)
+        let failure = kk_illegal_state_exception_new()
+        var thrown = 123
+        for phase in [0, 1, 2, 3] {
+            let (source, iterator) = sourceSequence(value: pair, failure: failure, phase: phase)
+            let result = kk_sequence_toMap(source, &thrown)
+            if phase == 0 {
+                #expect(thrown == 0)
+                #expect(kk_map_size(result) == 1)
+                #expect(kk_map_get(result, 7) == 9)
+            } else {
+                #expect(result == runtimeNullSentinelInt)
+                #expect(thrown == failure)
+            }
+            #expect(kk_array_get(iterator, 1, nil) == (phase == 0 ? 2 : phase == 3 ? 0 : 1))
+        }
+
+        let (source, _) = sourceSequence(value: pair, failure: 0, phase: 0)
+        #expect(kk_map_get(kk_sequence_toMap(source, nil), 7) == 9)
+        let throwingGenerator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { cause, thrown in
+            thrown?.pointee = cause
+            return 0
+        }
+        let native = __kk_sequence_generate_noarg(unsafeBitCast(throwingGenerator, to: Int.self), failure)
+        #expect(kk_sequence_toMap(native, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+
+    }
+
     @Test
     func compatibilityTerminalsPreserveNormalPairsAndCopiedValues() {
         let pair = kk_pair_new(7, 9)
