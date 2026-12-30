@@ -170,10 +170,7 @@ struct TypeQualifierMemberAccessParsingTests {
     func typeArgumentQualifierParsesAsMemberAccess(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         #expect(lexed.diagnostics.diagnostics.isEmpty)
         #expect(parser.current() == nil)
@@ -200,10 +197,7 @@ struct TypeQualifierMemberAccessParsingTests {
     func qualifiedConstructorCallKeepsExplicitCallMarker() throws {
         let lexed = lex("G<Int>.GI()")
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case .memberCall = arena.expr(exprID) else {
             Issue.record("Expected a member call.")
@@ -228,10 +222,7 @@ struct TypeQualifierMemberAccessParsingTests {
     func multiSegmentQualifierKeepsMemberTypeArguments(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         #expect(lexed.diagnostics.diagnostics.isEmpty)
         #expect(parser.current() == nil)
@@ -254,10 +245,7 @@ struct TypeQualifierMemberAccessParsingTests {
     func ordinaryExpressionsAcquireNoTypeQualifierCalls(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
-            astArena: arena, diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = try #require(parser.parse())
         #expect(lexed.diagnostics.diagnostics.isEmpty)
         #expect(parser.current() == nil)
