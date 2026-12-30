@@ -1,3 +1,5 @@
+//@ file AtomicFUCommon Boolean Int Long
+//@ header
 /*
  * Derived from kotlinx-atomicfu 0.33.0, commit fc175fc575419ca9eae0d3c14cefe9c5cd7ca351.
  * Copyright JetBrains s.r.o. Licensed under the Apache License, Version 2.0.
@@ -48,13 +50,14 @@ public inline fun <T> AtomicRef<T>.updateAndGet(function: (T) -> T): T {
     }
 }
 
-public inline fun AtomicBoolean.loop(action: (Boolean) -> Unit): Nothing {
+//@ body
+public inline fun Atomic{{T}}.loop(action: ({{T}}) -> Unit): Nothing {
     while (true) {
         action(value)
     }
 }
 
-public inline fun AtomicBoolean.update(function: (Boolean) -> Boolean) {
+public inline fun Atomic{{T}}.update(function: ({{T}}) -> {{T}}) {
     while (true) {
         val cur = value
         val upd = function(cur)
@@ -62,7 +65,7 @@ public inline fun AtomicBoolean.update(function: (Boolean) -> Boolean) {
     }
 }
 
-public inline fun AtomicBoolean.getAndUpdate(function: (Boolean) -> Boolean): Boolean {
+public inline fun Atomic{{T}}.getAndUpdate(function: ({{T}}) -> {{T}}): {{T}} {
     while (true) {
         val cur = value
         val upd = function(cur)
@@ -70,73 +73,14 @@ public inline fun AtomicBoolean.getAndUpdate(function: (Boolean) -> Boolean): Bo
     }
 }
 
-public inline fun AtomicBoolean.updateAndGet(function: (Boolean) -> Boolean): Boolean {
+public inline fun Atomic{{T}}.updateAndGet(function: ({{T}}) -> {{T}}): {{T}} {
     while (true) {
         val cur = value
         val upd = function(cur)
         if (compareAndSet(cur, upd)) return upd
     }
 }
-
-public inline fun AtomicInt.loop(action: (Int) -> Unit): Nothing {
-    while (true) {
-        action(value)
-    }
-}
-
-public inline fun AtomicInt.update(function: (Int) -> Int) {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return
-    }
-}
-
-public inline fun AtomicInt.getAndUpdate(function: (Int) -> Int): Int {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return cur
-    }
-}
-
-public inline fun AtomicInt.updateAndGet(function: (Int) -> Int): Int {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return upd
-    }
-}
-
-public inline fun AtomicLong.loop(action: (Long) -> Unit): Nothing {
-    while (true) {
-        action(value)
-    }
-}
-
-public inline fun AtomicLong.update(function: (Long) -> Long) {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return
-    }
-}
-
-public inline fun AtomicLong.getAndUpdate(function: (Long) -> Long): Long {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return cur
-    }
-}
-
-public inline fun AtomicLong.updateAndGet(function: (Long) -> Long): Long {
-    while (true) {
-        val cur = value
-        val upd = function(cur)
-        if (compareAndSet(cur, upd)) return upd
-    }
-}
+//@ only Long
 
 @Deprecated(
     message = "Atomic array types provided by the kotlinx-atomicfu are prone to various bugs and will be removed soon. " +
@@ -227,3 +171,4 @@ public class AtomicArray<T> internal constructor(size: Int) {
     @OptionalJsName(ARRAY_ELEMENT_GET)
     public operator fun get(index: Int): AtomicRef<T?> = array[index]
 }
+//@ end

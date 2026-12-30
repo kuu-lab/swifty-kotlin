@@ -75,6 +75,28 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testAtomicFUCommonTemplateRetainsPinnedSourcePathAndBytes() throws {
+        let sources = try Self.bundledNativeSources.get()
+        let path = "__bundled_kotlinx/atomicfu/AtomicFUCommon.kt"
+        let matches = sources.filter { $0.path == path }
+        try #require(matches.count == 1)
+        let bytes = try #require(matches.first?.contents)
+        // Exact pre-template bundled 0.33.0 source bytes, including license,
+        // file annotations, generic updates, declaration order and array APIs.
+        // Change this receipt only for an intentional update of that source.
+        #expect(bytes.count == 7372)
+        var hash = StableFNV1a64.Hasher()
+        hash.update(bytes: bytes)
+        #expect(hash.hexString() == "f3919ea443c3b83a")
+        let wasm = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true)
+        #expect(wasm.filter { $0.path == path }.map(\.contents) == [bytes])
+        for forWasmTarget in [false, true] {
+            let minimal = try BundledStdlib.collectBundledStdlibSources(profile: .minimal, forWasmTarget: forWasmTarget)
+            #expect(!minimal.contains { $0.path == path })
+        }
+    }
+
+    @Test
     func testExpandIsDeterministic() throws {
         let first = try expand(Self.layoutTemplate)
         let second = try expand(Self.layoutTemplate)
