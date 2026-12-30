@@ -252,6 +252,19 @@ extension CallTypeChecker {
             return nil
         }
         if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
+            // A nominal source-backed receiver owns step applicability and
+            // diagnostics, including the range literal's normalized view.
+            // The declarationless bridge exists only for bare range boxes.
+            if let receiverType,
+               let lookupType = sourceLevelRangeMemberLookupType(
+                   receiverExpr: receiverID, receiverType: receiverType,
+                   sema: sema, interner: interner, allowSyntacticRangeExpression: true
+               ),
+               let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+               sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+            {
+                return nil
+            }
             // Only signed/Char range boxes have a declarationless member-call
             // bridge. Other receivers must resolve an actual step declaration.
             return bindBootstrapRangeStep(
