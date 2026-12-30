@@ -126,7 +126,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
     }
 
     @Test
-    func testConcreteListForLoopStillUsesListIterator() throws {
+    func testConcreteListForLoopDispatchesIteratorAndKeepsListNext() throws {
         let source = """
         fun main() {
             val xs = listOf(1, 2)
@@ -139,8 +139,9 @@ struct CodegenBackendInterfaceIterableForLoopTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(!callees.contains(try runtimeABICallee("iterable_iterator")), "Concrete List must not use the generic Iterable bridge, got: \(callees)")
-        #expect(!callees.contains(try runtimeABICallee("iterator_hasNext")), "Concrete List must not use generic hasNext, got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("iterable_iterator")), "Concrete List must dispatch iterator(), got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("iterator_hasNext")), "Concrete List must dispatch hasNext(), got: \(callees)")
+        #expect(callees.contains(try runtimeABICallee("list_iterator_next")), "Concrete List must keep the list next(), got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("iterator_next")), "Concrete List must not use generic next, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_iterator")), "Concrete List must not use the range iterator, got: \(callees)")
         #expect(!callees.contains(try runtimeABICallee("range_hasNext")), "Concrete List must not use range hasNext, got: \(callees)")
