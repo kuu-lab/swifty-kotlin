@@ -265,7 +265,10 @@ extension TypeSystemTests {
         let expected = types.make(.classType(ClassType(classSymbol: numberSymbol)))
 
         #expect(result == expected)
-        #expect(!types.isSubtype(definitelyNonNullParameter, expected))
+        // Kotlin also permits ordinary Number returns/arguments from T & Any,
+        // not only the non-null LUB used by the Elvis expression.
+        #expect(types.isSubtype(definitelyNonNullParameter, expected))
+        #expect(!types.isSubtype(nullableParameter, expected))
     }
 
     @Test
@@ -288,10 +291,26 @@ extension TypeSystemTests {
         symbols.setTypeParameterUpperBounds([secondType], for: firstParameter)
         symbols.setTypeParameterUpperBounds([firstType, nullableNumber], for: secondParameter)
 
-        let result = types.lub([types.definitelyNonNullForm(of: firstType), types.intType])
+        let definitelyNonNullParameter = types.definitelyNonNullForm(of: firstType)
+        let result = types.lub([definitelyNonNullParameter, types.intType])
         let expected = types.make(.classType(ClassType(classSymbol: numberSymbol)))
 
         #expect(result == expected)
+        #expect(types.isSubtype(definitelyNonNullParameter, expected))
+        #expect(!types.isSubtype(definitelyNonNullParameter, types.stringType))
+    }
+
+    @Test
+    func definitelyNonNullCapturedUpperBoundRequiresProof() {
+        let types = TypeSystem()
+        let capture = types.makeCapturedType(
+            parameter: SymbolID(rawValue: 250), lower: types.nothingType, upper: types.makeNullable(types.stringType)
+        )
+        let nullable = types.makeNullable(capture)
+        let nonNull = types.definitelyNonNullForm(of: nullable)
+        #expect(!types.isSubtype(nullable, types.stringType))
+        #expect(types.isSubtype(nonNull, types.stringType))
+        #expect(!types.isSubtype(nonNull, types.intType))
     }
 
     @Test
