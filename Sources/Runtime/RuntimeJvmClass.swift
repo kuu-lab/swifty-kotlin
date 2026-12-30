@@ -422,7 +422,7 @@ func runtimeReflectedCollectionClass(rawValue: Int, typeID: Int64) -> RuntimeRef
         guard let list = runtimeListBox(from: rawValue),
               let mapRaw = list.mapValuesViewBackingRaw
         else { return nil }
-        return runtimeReflectedMapValuesViewClass(mapRaw: mapRaw)
+        return runtimeReflectedMapViewClass(mapRaw: mapRaw, kind: .values)
     case setRuntimeTypeID, mutableMapViewSetRuntimeTypeID:
         guard let set = runtimeSetBox(from: rawValue) else { return nil }
         return runtimeReflectedSetClass(rawValue: rawValue, set: set)
@@ -434,7 +434,7 @@ func runtimeReflectedCollectionClass(rawValue: Int, typeID: Int64) -> RuntimeRef
     case sortedSetRuntimeTypeID, navigableSetRuntimeTypeID:
         guard let set = runtimeSetBox(from: rawValue) else { return nil }
         if let (mapRaw, kind) = set.mapViewBacking {
-            return runtimeReflectedMapSetViewClass(mapRaw: mapRaw, kind: kind)
+            return runtimeReflectedMapViewClass(mapRaw: mapRaw, kind: kind == .keys ? .keys : .entries)
         }
         return .named(typeID: treeSetRuntimeTypeID, qualifiedName: "java.util.TreeSet")
     case mapRuntimeTypeID:
@@ -501,7 +501,7 @@ private func runtimeReflectedListViewClass(
         return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
     }
     if let mapRaw = list.mapValuesViewBackingRaw {
-        return runtimeReflectedMapValuesViewClass(mapRaw: mapRaw)
+        return runtimeReflectedMapViewClass(mapRaw: mapRaw, kind: .values)
     }
     if list.isArrayStorageView {
         if list.isPrimitiveArrayView {
@@ -517,7 +517,7 @@ private func runtimeReflectedListViewClass(
 
 private func runtimeReflectedSetClass(rawValue: Int, set: RuntimeSetBox) -> RuntimeReflectedClassIdentity {
     if let (mapRaw, kind) = set.mapViewBacking {
-        return runtimeReflectedMapSetViewClass(mapRaw: mapRaw, kind: kind)
+        return runtimeReflectedMapViewClass(mapRaw: mapRaw, kind: kind == .keys ? .keys : .entries)
     }
     if set.sorted {
         return .named(typeID: treeSetRuntimeTypeID, qualifiedName: "java.util.TreeSet")
@@ -544,70 +544,36 @@ private func runtimeReflectedSetClass(rawValue: Int, set: RuntimeSetBox) -> Runt
     }
 }
 
-private func runtimeReflectedMapSetViewClass(
+private func runtimeReflectedMapViewClass(
     mapRaw: Int,
-    kind: RuntimeSetBox.MapViewKind
+    kind: RuntimeMapViewKind
 ) -> RuntimeReflectedClassIdentity {
     let mapTag = runtimeObjectTypeID(rawValue: mapRaw)
     let map = runtimeMapBox(from: mapRaw)
+    let name: String
     switch map?.count ?? 0 {
     case 0 where mapRaw == emptyMapSingletonRaw:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("kotlin.collections.EmptySet"),
-            qualifiedName: "kotlin.collections.EmptySet"
-        )
+        name = kind == .values ? "kotlin.collections.EmptyList" : "kotlin.collections.EmptySet"
     case 1 where mapTag == mapRuntimeTypeID && map?.isEffectivelyReadOnly == true:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("java.util.Collections.SingletonSet"),
-            qualifiedName: "java.util.Collections.SingletonSet"
-        )
+        name = "java.util.Collections.SingletonSet"
     default:
-        break
-    }
-    let keys = kind == .keys
-    let name: String = switch mapTag {
-    case hashMapRuntimeTypeID:
-        keys ? "java.util.HashMap.KeySet" : "java.util.HashMap.EntrySet"
-    case treeMapRuntimeTypeID, sortedMapRuntimeTypeID, navigableMapRuntimeTypeID:
-        keys ? "java.util.TreeMap.KeySet" : "java.util.TreeMap.EntrySet"
-    case mutableMapRuntimeTypeID:
-        keys
-            ? "kotlin.collections.builders.MapBuilder.KeySet"
-            : "kotlin.collections.builders.MapBuilder.EntrySet"
-    default:
-        keys
-            ? "java.util.LinkedHashMap.LinkedKeySet"
-            : "java.util.LinkedHashMap.LinkedEntrySet"
-    }
-    return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
-}
-
-private func runtimeReflectedMapValuesViewClass(mapRaw: Int) -> RuntimeReflectedClassIdentity {
-    let mapTag = runtimeObjectTypeID(rawValue: mapRaw)
-    let map = runtimeMapBox(from: mapRaw)
-    switch map?.count ?? 0 {
-    case 0 where mapRaw == emptyMapSingletonRaw:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("kotlin.collections.EmptyList"),
-            qualifiedName: "kotlin.collections.EmptyList"
-        )
-    case 1 where mapTag == mapRuntimeTypeID && map?.isEffectivelyReadOnly == true:
-        return .named(
-            typeID: runtimeReflectedImplTypeID("java.util.Collections.SingletonSet"),
-            qualifiedName: "java.util.Collections.SingletonSet"
-        )
-    default:
-        break
-    }
-    let name: String = switch mapTag {
-    case hashMapRuntimeTypeID:
-        "java.util.HashMap.Values"
-    case treeMapRuntimeTypeID, sortedMapRuntimeTypeID, navigableMapRuntimeTypeID:
-        "java.util.TreeMap.Values"
-    case mutableMapRuntimeTypeID:
-        "kotlin.collections.builders.MapBuilder.Values"
-    default:
-        "java.util.LinkedHashMap.LinkedValues"
+        let names: (keys: String, values: String, entries: String) = switch mapTag {
+        case hashMapRuntimeTypeID:
+            ("java.util.HashMap.KeySet", "java.util.HashMap.Values", "java.util.HashMap.EntrySet")
+        case treeMapRuntimeTypeID, sortedMapRuntimeTypeID, navigableMapRuntimeTypeID:
+            ("java.util.TreeMap.KeySet", "java.util.TreeMap.Values", "java.util.TreeMap.EntrySet")
+        case mutableMapRuntimeTypeID:
+            ("kotlin.collections.builders.MapBuilder.KeySet", "kotlin.collections.builders.MapBuilder.Values",
+             "kotlin.collections.builders.MapBuilder.EntrySet")
+        default:
+            ("java.util.LinkedHashMap.LinkedKeySet", "java.util.LinkedHashMap.LinkedValues",
+             "java.util.LinkedHashMap.LinkedEntrySet")
+        }
+        name = switch kind {
+        case .keys: names.keys
+        case .values: names.values
+        case .entries: names.entries
+        }
     }
     return .named(typeID: runtimeReflectedImplTypeID(name), qualifiedName: name)
 }
@@ -649,10 +615,10 @@ private func runtimeReflectedIteratorClass(rawValue: Int) -> RuntimeReflectedCla
         return .anonymous(typeID: iterator.reflectedClassID)
     }
     if let iterator = runtimeMapIteratorBox(from: rawValue) {
-        return runtimeReflectedMapViewIteratorClass(mapRaw: iterator.mapRaw, kind: .entries)
+        return runtimeReflectedMapEntryIteratorClass(mapRaw: iterator.mapRaw)
     }
     if let iterator = runtimeMutableMapIteratorBox(from: rawValue) {
-        return runtimeReflectedMapViewIteratorClass(mapRaw: iterator.mapRaw, kind: .entries)
+        return runtimeReflectedMapEntryIteratorClass(mapRaw: iterator.mapRaw)
     }
     if resolveRuntimeHandle(rawValue, as: RuntimeSequenceIteratorBox.self) != nil {
         return .anonymous(typeID: runtimeAnonymousSequenceIteratorClassID)
@@ -666,11 +632,8 @@ private func runtimeReflectedIteratorClass(rawValue: Int) -> RuntimeReflectedCla
     return nil
 }
 
-private func runtimeReflectedMapViewIteratorClass(
-    mapRaw: Int,
-    kind: RuntimeMapViewKind
-) -> RuntimeReflectedClassIdentity {
-    let (typeID, name) = runtimeReflectedMapViewIteratorName(mapRaw: mapRaw, kind: kind)
+private func runtimeReflectedMapEntryIteratorClass(mapRaw: Int) -> RuntimeReflectedClassIdentity {
+    let (typeID, name) = runtimeReflectedMapViewIteratorName(mapRaw: mapRaw, kind: .entries)
     if let name {
         return .named(typeID: typeID, qualifiedName: name)
     }
