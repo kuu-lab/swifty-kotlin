@@ -342,7 +342,12 @@ struct ImplicitImportedExtensionBeforePackageFunctionTests {
         case .inapplicable:
             "fun String.check(): Long = pick(1.0)"
         case .localFunction:
-            "fun String.check(): Long { fun pick(marker: Int): Long = 104L; return pick(16) }"
+            """
+            fun String.check(): Long {
+                fun pick(marker: Int): Long = 104L
+                return pick(16)
+            }
+            """
         case .noReceiver:
             "fun check(): Long = pick(16)"
         }
