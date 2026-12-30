@@ -15,11 +15,9 @@ extension DataFlowSemaPhase {
         let coroutineScopeType = context.coroutineScopeType!
         let deferredSymbol = context.deferredSymbol!
 
-        // STDLIB-CORO-078: `ReceiveChannel<T>` is the read-only view of `Channel<T>`
-        // that `produce { }` returns in real kotlinx.coroutines. Registered as a
-        // type alias (rather than a separate interface) so send/receive/close/
-        // isClosedForReceive/for-loop iteration resolve through the same Channel
-        // member lookup instead of duplicating it for a second symbol.
+        // ReceiveChannel.kt owns the compatibility alias when source or
+        // imported metadata is available. Keep the old alias only for the
+        // declaration-free bootstrap.
         let receiveChannelName = interner.intern("ReceiveChannel")
         let receiveChannelFQName = channelsPkg + [receiveChannelName]
         if symbols.lookup(fqName: receiveChannelFQName) == nil {
