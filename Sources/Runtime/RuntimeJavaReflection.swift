@@ -271,16 +271,7 @@ public func __kk_java_field_register_single_annotation(
     _ argsEncodedRaw: Int,
     _ argCount: Int
 ) -> Int {
-    let fieldName = extractString(from: UnsafeMutableRawPointer(bitPattern: fieldNameRaw)) ?? ""
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let arguments = argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : []
-    runtimeJavaFieldRegistry.registerAnnotation(
-        typeToken: typeToken,
-        name: fieldName,
-        annotation: RuntimeAnnotationRecord(annotationFQName: fqName, arguments: arguments)
-    )
-    return 0
+    __kk_java_field_register_annotation_factory(typeToken, fieldNameRaw, fqNameRaw, argsEncodedRaw, argCount, 0)
 }
 
 @_cdecl("__kk_java_field_register_annotation_factory")
