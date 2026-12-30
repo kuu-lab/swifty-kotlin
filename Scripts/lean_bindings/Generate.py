@@ -1428,6 +1428,12 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.LateinitIsInitializedFFI.readFact",
         "kswiftk_lean_lateinit_is_initialized_query", "decision",
     ),
+    "ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.run": (
+        "ExpectActualSignatureBorrowedQueryScan", "kswiftk_lean_parser_match_expect_actual_function_signature",
+        "kswiftk_lean_match_expect_actual_function_signature",
+        "ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.query",
+        "kswiftk_lean_query_expect_actual_function_signature", "match",
+    ),
 }
 
 
@@ -1442,13 +1448,14 @@ def borrowed_query_scan(op):
         "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
         "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
+        "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
     }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = f"kswiftk_{name}_context"
-    mutable = shape == "status"
+    mutable = shape in ("status", "match")
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1463,6 +1470,7 @@ def borrowed_query_scan(op):
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
         "decision": ("int32_t", "Int32", "-1"),
+        "match": ("uint8_t", "UInt8", "UINT8_MAX"),
     }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     entry_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
@@ -1492,6 +1500,10 @@ def borrowed_query_scan(op):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    int32_t decision = lean_io_result_is_ok(result) ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1;",
                   "    lean_dec_ref(result);", "    return decision;"])
+    elif shape == "match":
+        c.extend([f"    lean_object *result = {compute_call};",
+                  "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
+                  "    lean_dec(result);", "    return matched;"])
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")

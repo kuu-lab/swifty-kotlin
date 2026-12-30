@@ -99,7 +99,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
       (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
-      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") do
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") ||
+      (parameters == ["USize", "USize", "USize", "UInt8"] && result == "IO UInt8" &&
+      queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") do
     throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"
   let query := Json.mkObj [("function", toJson callbackName.toString),
     ("parameters", toJson queryParameters), ("result", toJson queryResult)]
