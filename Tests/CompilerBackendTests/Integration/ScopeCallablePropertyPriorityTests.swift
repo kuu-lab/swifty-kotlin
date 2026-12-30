@@ -1,4 +1,6 @@
 import Foundation
+import CompilerBackend
+@testable import CompilerTestSupport
 @testable import CompilerCore
 import Testing
 
@@ -135,5 +137,118 @@ struct ScopeCallablePropertyPriorityTests {
         #expect(result.stdout == "1\n")
     }
 
+
+}
+
+@Suite
+struct HiddenDslNominalPropertyReadTests {
+    private let declarations = """
+        @DslMarker annotation class Marker
+        @DslMarker annotation class Different
+        @Marker class Outer(val secret:String)
+        @Marker class Inner
+        @Marker class Near(val secret:Int)
+        @Marker class ExtInner
+        @Different class Other
+        class Far(val secret:Boolean)
+        val ExtInner.secret:String get()="near"
+        val secret:String="global"
+        """
+    private let shared = """
+        fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+        """
+    private let invalid = """
+        fun Outer.hidden(x:Inner):String=use(x){secret}
+        fun Outer.hiddenLiteral():Inner.()->String={secret}
+        fun Far.hiddenFar(x:Outer,y:Inner):String=use(x){use(y){secret}}
+        """
+    private let valid = """
+        fun Outer.nearer(x:Near):Int=use(x){secret}
+        fun Outer.explicit(x:Inner):String=use(x){this@explicit.secret}
+        fun Outer.unrelated(x:Other):String=use(x){secret}
+        fun Outer.local(x:Inner):Boolean=use(x){val secret=true; secret}
+        fun Outer.nearerExtension(x:ExtInner):String=use(x){secret}
+        """
+
+    @Test(arguments: [false, true], [false, true])
+    func actualHiddenReceiverDoesNotFallThrough(imported: Bool, shouldReject: Bool) throws {
+        let consumer = shared + "\n" + (shouldReject ? invalid : valid)
+        func check(_ context: CompilationContext, prefix: [String]) throws {
+            let sema = try #require(context.sema)
+            let diagnostics = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let outer = try #require(sema.symbols.lookup(fqName: (prefix + ["Outer", "secret"]).map(context.interner.intern)))
+            let outerReads = sema.bindings.identifierSymbols.values.filter { $0 == outer }
+            if shouldReject {
+                #expect(diagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-DSLMARKER", count: 3),
+                    "\(diagnostics)")
+                #expect(outerReads.isEmpty)
+                let farther = try #require(sema.symbols.lookup(fqName: (prefix + ["Far", "secret"]).map(context.interner.intern)))
+                #expect(!sema.bindings.identifierSymbols.values.contains(farther))
+                let global = try #require(sema.symbols.lookupAll(fqName: (prefix + ["secret"]).map(context.interner.intern)).first {
+                    sema.symbols.extensionPropertyReceiverType(for: $0) == nil
+                        && sema.symbols.symbol($0)?.kind == .property
+                })
+                #expect(!sema.bindings.identifierSymbols.values.contains(global))
+            } else {
+                try #require(diagnostics.isEmpty, "\(diagnostics)")
+                #expect(outerReads.count == 2)
+                let nearer = try #require(sema.symbols.lookup(fqName: (prefix + ["Near", "secret"]).map(context.interner.intern)))
+                #expect(sema.bindings.identifierSymbols.values.filter { $0 == nearer }.count == 1)
+                let extensionProperty = try #require(sema.symbols.lookupAll(fqName: (prefix + ["secret"]).map(context.interner.intern)).first {
+                    sema.symbols.extensionPropertyReceiverType(for: $0) != nil
+                })
+                #expect(sema.bindings.identifierSymbols.values.filter { $0 == extensionProperty }.count == 1)
+            }
+        }
+        if !imported {
+            let context = CompilerTestSupport.makeContextFromSource(declarations + "\n" + consumer, includeStdlib: false)
+            try runSema(context)
+            try check(context, prefix: [])
+            return
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("DslProperty.kklib")
+        try withTemporaryFile(contents: "package adapters\n" + declarations) { input in
+            let options = CompilerOptions(moduleName: "DslProperty", inputs: [input],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: "package client\nimport adapters.*\n" + consumer) { input in
+            let context = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try check(context, prefix: ["adapters"])
+        }
+    }
+
+    @Test
+    func unrelatedShortNameAnnotationDoesNotHideNominalProperty() throws {
+        let context = try semaContext(from: """
+            annotation class DslMarker
+            @DslMarker annotation class Marker
+            @Marker class Outer(val secret:Int)
+            @Marker class Inner
+            fun Outer.probe():Inner.()->Int={secret}
+            """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let property = try #require(sema.symbols.lookup(fqName: ["Outer", "secret"].map(context.interner.intern)))
+        #expect(sema.bindings.identifierSymbols.values.filter { $0 == property }.count == 1)
+    }
+
+    @Test
+    func nullableHiddenReceiverStillReportsUnsafePropertyRead() throws {
+        _ = try semaContext(from: """
+            @DslMarker annotation class Marker
+            @Marker class Outer(val secret:Int)
+            @Marker class Inner
+            fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
+            fun Outer?.probe(x:Inner):Int=use(x){secret}
+            """, expecting: [.error("KSWIFTK-SEMA-0026")], includeStdlib: false)
+    }
 
 }

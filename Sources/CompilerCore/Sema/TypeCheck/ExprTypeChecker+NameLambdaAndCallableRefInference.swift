@@ -159,7 +159,10 @@ extension ExprTypeChecker {
             }
         }
 
-        var implicitReceiverLookupEntries = ctx.implicitReceiverMemberLookupEntries()
+        let implicitReceiverTower = ctx.implicitReceiverLookupTower()
+        var implicitReceiverLookupEntries = implicitReceiverTower.entries
+        let canonicalHiddenReceivers = implicitReceiverTower.hiddenReceiverTypes.isEmpty
+            ? [] : ctx.canonicalDslHiddenReceiverTypes(in: implicitReceiverTower)
         if let receiverType = ctx.implicitReceiverType,
            let declaration = ctx.currentDeclSymbol,
            let thisLocal = locals[knownNames.thisName],
@@ -212,6 +215,7 @@ extension ExprTypeChecker {
             var memberType: TypeID?
             var sawUnsafeReceiverMember = false
             for (index, receiver) in implicitReceiverLookupEntries.enumerated() {
+                let receiverIsHiddenByDslMarker = canonicalHiddenReceivers.contains(receiver.type)
                 memberType = resolveImplicitReceiverMember(
                     id: id,
                     name: name,
@@ -220,11 +224,15 @@ extension ExprTypeChecker {
                     sema: sema,
                     interner: interner,
                     nameRange: nameRange,
+                    receiverIsHiddenByDslMarker: receiverIsHiddenByDslMarker,
                     emitDiagnosticOnFailure: index == implicitReceiverLookupEntries.count - 1
                         && candidates.isEmpty && invisibleSyms.isEmpty && dslBlockedIDs.isEmpty,
                     sawUnsafeMember: &sawUnsafeReceiverMember
                 )
                 if memberType != nil {
+                    if receiverIsHiddenByDslMarker, memberType == sema.types.errorType {
+                        return sema.types.errorType
+                    }
                     if memberType != sema.types.errorType, let receiverSymbol = receiver.symbol {
                         sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
                     }
@@ -646,6 +654,7 @@ extension ExprTypeChecker {
         sema: SemaModule,
         interner: StringInterner,
         nameRange: SourceRange?,
+        receiverIsHiddenByDslMarker: Bool,
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
@@ -670,6 +679,12 @@ extension ExprTypeChecker {
             if receiverIsNullable {
                 sawUnsafeMember = true
                 return nil
+            }
+            if receiverIsHiddenByDslMarker,
+               !isHiddenByDeprecationOrVersionAnnotation(result.symbol, symbols: sema.symbols),
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                return driver.callChecker.reportHiddenImplicitDslCall(id, name: name, range: range, ctx: ctx)
             }
             if driver.pendingPropertyTypes.contains(result.symbol) {
                 driver.resolveInferredPropertyType(for: result.symbol)
