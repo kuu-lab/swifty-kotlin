@@ -1034,7 +1034,8 @@ final class WasmFunctionEmission {
         }
 
         let boxUnboxClassification = WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: name)
-        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification) {
+        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification),
+           ctx.selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: callee) == nil {
             for argument in arguments { resolveValue(argument) }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,
