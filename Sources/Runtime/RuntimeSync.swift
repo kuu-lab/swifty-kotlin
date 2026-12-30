@@ -414,8 +414,40 @@ public func __kk_semaphore_create(_ permits: Int) -> Int {
 
 @_cdecl("kk_semaphore_acquire")
 public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_acquire", "semaphore")
-    return semaphore.acquireSync(continuation: continuation)
+    if let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) {
+        return semaphore.acquireSync(continuation: continuation)
+    }
+    // The generated itable entry is the ordinary suspend wrapper, not the
+    // lowered entry point. The wrapper binds its child to the ambient caller,
+    // so an explicit continuation must match that caller exactly.
+    let caller = RuntimeContinuationState.current
+    if continuation == 0 {
+        guard caller == nil else {
+            invalidContainerPanic("kk_semaphore_acquire", "continuation")
+        }
+    } else {
+        guard let explicitCaller = runtimeContinuationState(from: continuation),
+              explicitCaller === caller
+        else {
+            invalidContainerPanic("kk_semaphore_acquire", "continuation")
+        }
+    }
+    guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+          let result = withExtendedLifetime(receiver, {
+              runtimeSourceInterfaceCall0(
+                  handle,
+                  interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"),
+                  methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.acquire,
+                  context: "Semaphore.acquire dispatch"
+              )
+          })
+    else {
+        invalidContainerPanic("kk_semaphore_acquire", "semaphore")
+    }
+    // Source wrappers return boxed Unit on immediate success. The existing
+    // runtime ABI returns zero on success and the exact suspension token on
+    // suspension/inline exceptional resumption.
+    return result == Int(bitPattern: kk_coroutine_suspended()) ? result : 0
 }
 
 @_cdecl("kk_semaphore_release")

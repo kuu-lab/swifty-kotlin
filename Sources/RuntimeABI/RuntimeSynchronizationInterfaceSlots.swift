@@ -2,6 +2,7 @@
 /// bridges. The bundled declaration layout tests check these ABI constants.
 public enum RuntimeSynchronizationInterfaceSlots {
     public enum Semaphore {
+        public static let acquire = 0
         public static let release = 1
     }
 }
