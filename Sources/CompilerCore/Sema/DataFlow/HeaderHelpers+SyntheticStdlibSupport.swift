@@ -94,6 +94,121 @@ extension DataFlowSemaPhase {
         }
     }
 
+    private struct BootstrapPrimitiveMemberContract {
+        let ownerName: String
+        let receiverType: TypeID
+        let name: String
+        let returnType: TypeID
+        let link: String
+    }
+
+    private func deprecatedNarrowCharConversionContracts(types: TypeSystem) -> [BootstrapPrimitiveMemberContract] {
+        [("Byte", types.byteType), ("Short", types.shortType)].map { owner, receiver in
+            BootstrapPrimitiveMemberContract(
+                ownerName: owner, receiverType: receiver, name: "toChar",
+                returnType: types.charType, link: "kk_int_to_char"
+            )
+        }
+    }
+
+    private func matchesAuthoredPrimitiveMember(
+        _ symbol: SymbolID, contract: BootstrapPrimitiveMemberContract,
+        symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        guard let info = symbols.symbol(symbol), info.kind == .function, info.visibility == .public,
+              info.fqName == [interner.intern("kotlin"), interner.intern(contract.name)],
+              !symbols.isSyntheticStubSymbol(symbol),
+              let signature = symbols.functionSignature(for: symbol),
+              signature.receiverType == contract.receiverType,
+              signature.parameterTypes.isEmpty, signature.returnType == contract.returnType,
+              signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend
+        else { return false }
+        // The authored deprecated member is a Kotlin language contract, not
+        // an arbitrary stdlib extension with the same spelling and shape.
+        // Keep the genuine declaration's metadata rather than substituting
+        // the bootstrap annotation payload or external link.
+        let annotations = symbols.annotations(for: symbol)
+        return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+            && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+    }
+
+    private func markAuthoredPrimitiveMemberAuthority(_ symbol: SymbolID, symbols: SymbolTable) {
+        // The compiler-owned signature supplies ordinary member lookup
+        // authority, not a new lexical owner. Preserve the actual package
+        // parent, FQName, body/ABI link and annotations for code generation.
+        symbols.insertFlags(.compilerDefinedMember, for: symbol)
+    }
+
+    // The source header already contains the genuine body and metadata. Match
+    // that exact declaration to the same primitive contract used for bootstrap,
+    // without creating a second member or claiming arbitrary primitive extensions.
+    func adoptBundledPrimitiveMemberIfOwned(
+        _ symbol: SymbolID, receiverType: TypeID,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let contract = deprecatedNarrowCharConversionContracts(types: types)
+            .first(where: { $0.receiverType == receiverType }),
+            matchesAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
+        else { return }
+        markAuthoredPrimitiveMemberAuthority(symbol, symbols: symbols)
+    }
+
+    // Numbers.kt owns these deprecated declarations whenever its source or
+    // compiled stdlib metadata is present. Bare compilation still has the
+    // Kotlin primitive members, including their source availability contract.
+    func registerBootstrapDeprecatedNarrowCharConversions(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString],
+        sourceIndex: BundledDeclarationIndex
+    ) {
+        let annotations = [
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.Deprecated",
+                arguments: [
+                    "\"Direct conversion to Char is deprecated. Use toInt().toChar() or Char constructor instead.\"",
+                    "ReplaceWith(\"this.toInt().toChar()\")",
+                ]
+            ),
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.DeprecatedSinceKotlin",
+                arguments: ["warningSince = \"1.5\"", "errorSince = \"2.3\""]
+            ),
+        ]
+        for contract in deprecatedNarrowCharConversionContracts(types: types) {
+            let ownerFQName = kotlinPkg + [interner.intern(contract.ownerName)]
+            let name = interner.intern(contract.name)
+            guard !sourceIndex.containsSourceTopLevelFunctionExtension(
+                ownerFQName: ownerFQName, name: name, arity: 0
+            ) else { continue }
+            if let imported = symbols.lookupAll(fqName: kotlinPkg + [name]).first(where: {
+                symbols.isImportedStdlibSymbol($0)
+                    && matchesAuthoredPrimitiveMember($0, contract: contract, symbols: symbols, interner: interner)
+            }) {
+                markAuthoredPrimitiveMemberAuthority(imported, symbols: symbols)
+                continue
+            }
+            let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
+            registerSyntheticFunctionStub(
+                named: contract.name,
+                ownerFQName: ownerFQName,
+                parentSymbol: owner,
+                receiverType: contract.receiverType,
+                parameters: [],
+                returnType: contract.returnType,
+                externalLinkName: contract.link,
+                annotations: annotations,
+                flags: [.synthetic, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func registerSyntheticArithmeticOperators(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -897,6 +1012,25 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    /// String's non-null plus is a language member on the compiler's
+    /// structural String type, not the nullable kotlin.text extension.
+    func registerSyntheticStringOperators(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let owner = types.stringClassSymbol,
+              let declaration = symbols.symbol(owner)
+        else { return }
+        registerSyntheticFunctionStub(
+            named: "plus", ownerFQName: declaration.fqName, parentSymbol: owner,
+            receiverType: types.stringType,
+            parameters: [("other", types.nullableAnyType, false, false)],
+            returnType: types.stringType, externalLinkName: "__kk_string_plus",
+            flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+            matchReturnType: true,
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     func registerBootstrapStringComparison(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
