@@ -247,12 +247,7 @@ private func runtimeSyncHandle<T: AnyObject>(
 
 @_cdecl("__kk_mutex_create")
 public func __kk_mutex_create() -> Int {
-    let mutex = RuntimeMutexHandle()
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(mutex).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    registerRuntimeObject(RuntimeMutexHandle())
 }
 
 @_cdecl("kk_mutex_lock")
@@ -434,12 +429,7 @@ private let runtimeSemaphoreAvailablePermitsEntry: @convention(c) (Int, UnsafeMu
 
 @_cdecl("__kk_semaphore_create")
 public func __kk_semaphore_create(_ permits: Int) -> Int {
-    let semaphore = RuntimeSemaphoreHandle(permits: permits)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(semaphore).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    let handle = Int(bitPattern: ptr)
+    let handle = registerRuntimeObject(RuntimeSemaphoreHandle(permits: permits))
     _ = kk_object_register_itable_iface(handle, Int(runtimeSemaphoreInterfaceTypeID), 0)
     _ = kk_object_register_itable_method(
         handle, 0, RuntimeSynchronizationInterfaceSlots.Semaphore.tryAcquire,
