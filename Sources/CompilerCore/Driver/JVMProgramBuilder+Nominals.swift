@@ -335,8 +335,9 @@ extension JVMProgramBuilder {
         }
     }
 
-    func objectInitializer(_ plan: JVMClassPlan, includeInitializers: Bool = true) throws -> JVMFunction {
+    func objectInitializer(_ plan: JVMClassPlan, includeInitializers: Bool = true, staticInitializerOwner: String? = nil) throws -> JVMFunction {
         let b = try nominalBuilder(plan, name: "<clinit>", staticBody: true)
+        b.staticInitializerOwner = staticInitializerOwner
         let field = interfaceCompanionStorage(plan) ?? singletonField(plan), object = try b.value(field.type)
         let ctor = JVMForeignMethod(owner: plan.name, name: "<init>", descriptor: "()V", parameters: [], result: field.type, isStatic: false, isInterface: false, isAbstract: false)
         b.instructions += [.allocate(plan.name, object), .foreignCall(ctor, receiver: object, arguments: [], result: nil), .putStatic(field, object)]
@@ -373,7 +374,9 @@ extension JVMProgramBuilder {
                 if !b.terminated { b.instructions.append(.returnValue(nil)) }
                 var function = b.finish(); function.access = 8; functions.append(function)
             } else {
-                functions.append(try objectInitializer(companion))
+                // This companion's initializer is emitted in the enclosing class.
+                // Preserve its logical receiver while recording the physical owner.
+                functions.append(try objectInitializer(companion, staticInitializerOwner: plan.name))
             }
         }
         if plan.modifiers.contains(.sealed) { functions += try sealedConstructors(plan, existing: existing) }

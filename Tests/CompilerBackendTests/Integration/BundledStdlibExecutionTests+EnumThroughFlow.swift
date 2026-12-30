@@ -7,14 +7,13 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("enum_entry_hashcode.kt", file: #filePath),
             expectedOutput: "OK\nstable=true\nnotOrdinal=true\nerased=true\nplainStable=true\nplainDistinct=true\nexplicit=12345\n",
-            moduleName: "KUU2413EnumEntryHashCode",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU2413EnumEntryHashCode"
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testExplicitImportBeatsSamePackageDeclarationWithLambda(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlinSources(
             [

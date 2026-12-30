@@ -8282,16 +8282,6 @@ private fun caseArrayGroupByTo() {
     }
 }
 
-private class SignedRangeCountingRandom: Random() {
-    var calls = 0
-    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
-}
-private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
-    override fun nextBits(bitCount: Int): Int {
-        if (invalid) throw IllegalArgumentException("invalid random")
-        throw IllegalStateException("random")
-    }
-}
 private fun caseSignedExplicitRangeRandom() {
     for(seed in listOf(0,42,-17)){
         for(range in listOf(1..100, -100..100, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MAX_VALUE..Int.MAX_VALUE)){

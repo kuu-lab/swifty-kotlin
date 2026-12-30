@@ -153,6 +153,7 @@ print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
     (wasm / "bundled-members.bin").write_bytes(b"KKMI" + struct.pack("<II", 2, 0))
     (wasm / "manifest.json").write_text(json.dumps({
         "formatVersion": 2, "target": "wasm32-unknown-wasi",
+        "sourceVarargStorageABI": "array-v1",
         "libraryKind": "stdlib", "moduleName": "stdlib",
         "stdlibManifestHash": "mock", "inlineKIRDir": "inline",
         "bundledMemberIndex": "bundled-members.bin",

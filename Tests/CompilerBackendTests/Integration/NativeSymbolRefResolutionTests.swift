@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -74,9 +75,10 @@ struct NativeSymbolRefResolutionTests {
 
     @Test
     func externalFunctionReferenceIsEmittedThroughProductionLLVMIR() throws {
-        let source = """
+        let declaration = """
             external fun importedSymbol(value: Int): Int
-
+            """
+        let source = """
             fun importedReference(): (Int) -> Int = ::importedSymbol
             """
         let outputPath = FileManager.default.temporaryDirectory
@@ -87,15 +89,31 @@ struct NativeSymbolRefResolutionTests {
         defer { try? FileManager.default.removeItem(atPath: outputPath) }
         defer { try? FileManager.default.removeItem(atPath: inputPath) }
 
-        _ = try runCodegenPipeline(
-            inputPath: inputPath,
-            moduleName: "NativeSymbolRefExternalReference",
-            emit: .llvmIR,
-            outputPath: outputPath,
-            allowDefaultStdlibLibrary: false,
-            includeStdlib: false,
-            prepareTestStdlibCache: false
+        let sources = SourceManager()
+        _ = sources.addFile(
+            path: "__bundled_kotlin/NativeSymbolRefExternalDeclaration.kt",
+            contents: Data(declaration.utf8),
+            origin: .bundledStdlib
         )
+        let ctx = CompilationContext(
+            options: CompilerOptions(
+                moduleName: "NativeSymbolRefExternalReference",
+                inputs: [inputPath],
+                outputPath: outputPath,
+                emit: .llvmIR,
+                target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            ),
+            sourceManager: sources,
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        try runToKIR(ctx)
+        try checkEarlyDiagnostics(ctx, expectsDiagnosticErrors: false)
+        try LoweringPhase().run(ctx)
+        try CodegenPhase().run(ctx)
+        try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: false)
 
         let ir = try String(contentsOfFile: outputPath, encoding: .utf8)
         #expect(ir.contains("importedSymbol"))

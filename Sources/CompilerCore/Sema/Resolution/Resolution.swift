@@ -2178,6 +2178,17 @@ extension OverloadResolver {
         )
     }
 
+    /// A fixed contravariant argument bound has the same write-only lift
+    /// as an inferred extension receiver, but no candidate type variables.
+    func captureProjectedArgumentForContravariantBound(
+        _ argument: TypeID, bound: TypeID, typeSystem: TypeSystem
+    ) -> TypeID {
+        captureInvariantExtensionReceiver(
+            argument, declaredReceiver: bound, typeVarBySymbol: [:],
+            typeSystem: typeSystem, allowConcreteContravariantTarget: true
+        )
+    }
+
     // Opening a projected receiver for an invariant extension gives its
     // argument an existential identity. Using only the readable upper bound
     // would let an invariant result such as Box<T> escape as Box<String>.
@@ -2185,7 +2196,8 @@ extension OverloadResolver {
         _ receiver: TypeID,
         declaredReceiver: TypeID,
         typeVarBySymbol: [SymbolID: TypeVarID],
-        typeSystem: TypeSystem
+        typeSystem: TypeSystem,
+        allowConcreteContravariantTarget: Bool = false
     ) -> TypeID {
         guard case let .classType(actual) = typeSystem.kind(of: receiver),
               case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
@@ -2222,8 +2234,10 @@ extension OverloadResolver {
                 guard declaredVariances.indices.contains(index),
                       case let .in(inner) = typeSystem.composedProjection(
                           declarationVariance: declaredVariances[index], useSite: declaredArgs[index]
-                      ),
-                      case let .typeParam(parameter) = typeSystem.kind(of: inner),
+                      )
+                else { return false }
+                if allowConcreteContravariantTarget { return true }
+                guard case let .typeParam(parameter) = typeSystem.kind(of: inner),
                       parameter.capture == nil
                 else { return false }
                 return typeVarBySymbol[parameter.symbol] != nil

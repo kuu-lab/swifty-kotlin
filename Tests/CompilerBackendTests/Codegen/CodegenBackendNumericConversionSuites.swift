@@ -44,7 +44,7 @@ struct CodegenBackendNumericBoundariesTests {
     @Test
     func testNumericBoundaryLongSourceBackedCharAndConversions() throws {
         let source = """
-        @Suppress("DEPRECATION")
+        @Suppress("DEPRECATION", "DEPRECATION_ERROR")
         fun main() {
             println(Long.MAX_VALUE.toDouble())
             println(Long.MAX_VALUE.toInt())

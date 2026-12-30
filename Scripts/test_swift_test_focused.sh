@@ -25,7 +25,10 @@ with tempfile.TemporaryDirectory() as tmp:
     target = root / "Tests/ExampleTests"
     target.mkdir(parents=True)
     fixtures = {
-        "Chosen.swift": "struct Chosen { @Test func root() { Unmatched.helper() } }",
+        "Chosen.swift": "@Suite(.isolated) struct Chosen { @Test func root() { Unmatched.helper() } }",
+        "TraitSupport.swift": "extension SuiteTrait where Self == Isolation { static var isolated: Self { makeIsolation() } } struct TraitTests { @Test func gate() {} }",
+        "TraitDependency.swift": "func makeIsolation() -> Isolation { Isolation() } struct Isolation {} struct DependencyTests { @Test func other() {} }",
+        "UnrelatedTrait.swift": "extension OtherTrait where Self == Isolation { static var unusedTrait: Self { Isolation() } } struct UnrelatedTraitTests { @Test func other() {} }",
         "Unmatched.swift": "struct Unmatched { @Test func slow() {} }",
         "UnmatchedTests.swift": "extension Unmatched { @Test func slowExtension() {} }",
         "UnmatchedHelper.swift": "extension Unmatched { @Test func anotherSlow() {} static func helper() { nestedHelper() } }",
@@ -72,9 +75,10 @@ print(os.environ.get('RESULT', 'Test run with 2 tests in 1 suite passed'))
 
     filter_ = r"^ExampleTests\.Chosen/(root|picked)"
     check, _, _ = focused_check(filter_)
-    expected = {"ExampleTests": sorted("Chosen.swift ChosenPicked.swift Unmatched.swift UnmatchedHelper.swift TransitiveHelper.swift Support.swift Conformance.swift".split())}
+    expected = {"ExampleTests": sorted("Chosen.swift ChosenPicked.swift Unmatched.swift UnmatchedHelper.swift TransitiveHelper.swift Support.swift Conformance.swift TraitSupport.swift TraitDependency.swift".split())}
     normal = resolve(root, targets, [check])
     assert "UnmatchedTests.swift" in normal["ExampleTests"], normal
+    assert {"TraitSupport.swift", "TraitDependency.swift", "UnrelatedTrait.swift"}.isdisjoint(normal["ExampleTests"]), normal
     selected = resolve(root, targets, [check], focused=True)
     assert selected == expected, selected
     # A default resolver invocation after the local mode must still be unchanged.

@@ -29,6 +29,31 @@ struct RuntimeJvmClassMappingTests {
         #expect(runtimeNominalTypeTokenBits(charSequenceID) == ((charSequenceID << 9) | 6))
     }
 
+    @Test func arrayAndAnnotationStringExportsKeepTheirRegisteredText() {
+        let array = kk_array_new(2)
+        let stringRaw = runtimeMakeStringRaw("a\u{0000}b")
+        let intClass = __kk_kclass_create(Int(RuntimeTypeTokenEncoding.intBase), 0)
+        let stringClass = __kk_kclass_create(Int(RuntimeTypeTokenEncoding.stringBase), 0)
+        var thrown = 0
+        _ = kk_array_set(array, 0, stringRaw, &thrown)
+        _ = kk_array_set(array, 1, intClass, &thrown)
+        #expect(thrown == 0)
+        let annotationText = __kk_annotation_proxy_array_to_string(array)
+        #expect(extractString(from: annotationText) == "{\"a\u{0000}b\", int.class}")
+        #expect(extractString(from: __kk_annotation_proxy_array_to_string(kk_array_new(0))) == "{}")
+        #expect(extractString(from: __kk_annotation_proxy_kclass_to_string(intClass)) == "int.class")
+        #expect(extractString(from: __kk_annotation_proxy_kclass_to_string(stringClass)) == "java.lang.String.class")
+        #expect(extractString(from: __kk_annotation_jvm_class_tostring(intClass)) == "int")
+        #expect(extractString(from: __kk_annotation_jvm_class_tostring(stringClass)) == "class java.lang.String")
+        #expect(extractString(from: __kk_array_contentDeepToString(kk_array_new(0))) == "[]")
+        for raw in [0, runtimeNullSentinelInt] {
+            #expect(extractString(from: __kk_annotation_proxy_array_to_string(raw)) == "null")
+            #expect(extractString(from: __kk_annotation_proxy_kclass_to_string(raw)) == "null")
+            #expect(extractString(from: __kk_annotation_jvm_class_tostring(raw)) == "null")
+            #expect(extractString(from: __kk_array_contentDeepToString(raw)) == "null")
+        }
+    }
+
     @Test func primitiveRoundTripAndIdentity() {
         for token in [3, 4, 11, 12, 13, 14, 16, 17] {
             let kclass = __kk_kclass_create(token, 0)

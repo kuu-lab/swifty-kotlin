@@ -384,9 +384,7 @@ struct StdlibSurfaceSpecTests {
                 false
             }
             let name = interner.intern(spec.memberName)
-            let collectionReturning = name == names.plus || name == names.minus
-                ? spec.ownerKind == .map
-                : names.collectionReturningMembers.contains(name)
+            let collectionReturning = names.collectionReturningMembers.contains(name)
             #expect(surfaceCollectionReturning == collectionReturning,
                     "Conflicting collection-returning classification for \(spec.ownerKind).\(spec.memberName)")
         }

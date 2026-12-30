@@ -1,4 +1,5 @@
 import kotlin.reflect.KCallable
+import kotlin.annotation.Retention
 import kotlin.annotation.Retention as Keep
 import kotlin.annotation.AnnotationRetention.SOURCE as SourceRetention
 import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase

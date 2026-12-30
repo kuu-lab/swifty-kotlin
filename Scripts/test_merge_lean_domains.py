@@ -321,6 +321,7 @@ end Beta
         mapping = module_map_for([merged])
         text = render(merged, mapping)
         assert text.splitlines().count("section") == 3
+        assert "set_option warningAsError true" not in text
         check_plan([wrapped, ordinary], [merged], mapping, {merged.rel: text})
         # Losing a real source section still must be rejected.
         try:
@@ -478,8 +479,8 @@ end Alpha
         def boundary(lines):
             body = "namespace Alpha\n" + "-- filler\n" * (lines - 3) + "def value := 1\nend Alpha\n"
             return Source("ParserProofs/BudgetAlpha.lean", "import Init\n" + body, False)
-        fits = boundary(BUDGET - 12)
-        over = boundary(BUDGET - 11)
+        fits = boundary(BUDGET - 10)
+        over = boundary(BUDGET - 9)
         for item, count in [(fits, BUDGET), (over, BUDGET + 1)]:
             merged = Bin([item, empty], "BudgetBoth")
             mapping = module_map_for([merged])

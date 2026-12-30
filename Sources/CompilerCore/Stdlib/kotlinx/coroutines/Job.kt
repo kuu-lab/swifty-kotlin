@@ -49,6 +49,8 @@ public interface Job : CoroutineContext.Element {
     @KsSymbolName("kk_job_join")
     public suspend fun join()
 
+    // Preserve the historical binary slot. Kotlin source uses join().
+    @Deprecated("Binary compatibility bridge; use join()", level = DeprecationLevel.HIDDEN)
     @KsSymbolName("kk_job_await_completion")
     public suspend fun awaitCompletion()
 

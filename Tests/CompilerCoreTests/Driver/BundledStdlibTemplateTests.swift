@@ -75,6 +75,27 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testPrimitiveArrayInitializerTemplateRetainsEveryOriginalBody() throws {
+        let types = ["Boolean", "Byte", "Char", "Double", "Float", "Long", "Short"]
+        let path = "__bundled_kotlin/PrimitiveArrayInitConstructors.kt"
+        for forWasmTarget in [false, true] {
+            let sources = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: forWasmTarget)
+            let matches = sources.filter { $0.path == path }
+            try #require(matches.count == 1)
+            let bytes = try #require(matches.first?.contents)
+            #expect(bytes.count == 1656)
+            var hash = StableFNV1a64.Hasher()
+            hash.update(bytes: bytes)
+            // Original complete seven bodies, sorted by their old virtual paths,
+            // with one common package header; Long retains index += 1.
+            #expect(hash.hexString() == "5a407390c376d0eb")
+            for type in types {
+                #expect(!sources.contains { $0.path == "__bundled_kotlin/\(type)Array/Stdlib.kt" })
+            }
+        }
+    }
+
+    @Test
     func testExpandIsDeterministic() throws {
         let first = try expand(Self.layoutTemplate)
         let second = try expand(Self.layoutTemplate)

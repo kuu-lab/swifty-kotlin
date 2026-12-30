@@ -169,7 +169,7 @@ import Testing
             println(abs(-5))
             println(abs(-5.0))
             println(sqrt(4.0))
-            println(pow(2.0, 3.0))
+            println(2.0.pow(3.0))
             println(ceil(2.3))
             println(floor(-2.3))
             println(round(2.7))
@@ -195,7 +195,7 @@ import Testing
         let source = """
         fun main() {
             println(maxOf(1, 2, reverseOrder<Int>()) == 1)
-            println(maxOf(1, 4, 2, 3, reverseOrder<Int>()) == 1)
+            println(maxOf(1, 4, 2, 3, comparator = reverseOrder<Int>()) == 1)
         }
         """
 

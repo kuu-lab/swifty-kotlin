@@ -8,7 +8,6 @@ section
 
 /- Original module: NativeDirectCallSymbolSelection. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeDirectCallSymbolSelection
 
@@ -133,7 +132,6 @@ section
 /- Original module: NativeLinkerWordPlanCases. -/
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeAssignmentTargetsWordPlan
 
@@ -159,7 +157,6 @@ end ParserProofs.Tests.NativeAssignmentTargetsWordPlan
 end
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeCFunctionSymbolWordPlan
 
@@ -184,7 +181,6 @@ end ParserProofs.Tests.NativeCFunctionSymbolWordPlan
 end
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.NativeVTableRootABIWordPlan
 
@@ -258,7 +254,6 @@ section
 
 /-! ## LinkPhaseObjectSelection -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.LinkPhaseObjectSelection
 

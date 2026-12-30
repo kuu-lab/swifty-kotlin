@@ -60,6 +60,20 @@ struct RuntimeFloatingPointToStringTests {
     }
 
     @Test
+    func finiteScientificExponentsUseCanonicalSignedDecimalSpelling() throws {
+        for exponent in [-300, -100, -99, -10, -9, -8, 20, 100, 300] {
+            let value = try #require(Double("1e\(exponent)"))
+            #expect(runtimeFormatFloatingPoint(value) == "1.0E\(exponent)")
+            #expect(runtimeFormatFloatingPoint(-value) == "-1.0E\(exponent)")
+        }
+        for exponent in [-38, -30, -10, -9, -8, 20, 30, 38] {
+            let value = try #require(Float("1e\(exponent)"))
+            #expect(runtimeFormatFloatingPoint(value) == "1.0E\(exponent)")
+            #expect(runtimeFormatFloatingPoint(-value) == "-1.0E\(exponent)")
+        }
+    }
+
+    @Test
     func testScientificMantissaReusesSignAndFractionRules() {
         let doubles: [(Double, String)] = [
             (-12_300_000.0, "-1.23E7"), (-10_000_000.0, "-1.0E7"),

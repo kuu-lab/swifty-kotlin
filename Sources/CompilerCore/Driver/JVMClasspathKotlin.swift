@@ -13,13 +13,15 @@ extension JVMClasspathIndex {
 
     func kotlinFunction(_ method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
         guard let owner = declaringClass(for: method), let metadata = kotlinMetadata(owner) else { return nil }
-        let candidates = metadata.functions.filter { function in
+        let candidates = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
+            let function = metadata.functions[index]
+            guard function.isPublic || function.isProtected else { return nil }
             let parameterCount = kotlinFunctionParameterCount(function)
             let exactComposeDescriptor = method.kotlinComposeABI != nil && function.descriptor == method.descriptor
-            return function.jvmName == method.name && (function.isPublic || function.isProtected)
-                && (parameterCount == method.parameters.count
-                    || exactComposeDescriptor
-                    || isComposeMemberABI(method, function: function, parameterCount: parameterCount))
+            guard parameterCount == method.parameters.count
+                || exactComposeDescriptor
+                || isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return nil }
+            return function
         }
         if candidates.count == 1, let function = candidates.first,
            isComposeMemberABI(method, function: function, parameterCount: kotlinFunctionParameterCount(function)) {

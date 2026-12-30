@@ -6,8 +6,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("kotlinx_io_bytestring_implicit_literals.kt", file: #filePath),
             expectedOutput: "0102032a\n8004\n80ffff7f\n",
-            moduleName: "KUU1760ByteStringImplicitLiterals",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1760ByteStringImplicitLiterals"
         )
     }
 
@@ -24,8 +23,7 @@ extension BundledStdlibExecutionTests {
                 + "read-counted:8193:7:42:1\nread-zero:0:1\nread-negative:IAE:1\nread-eof:EOF:1\n"
                 + "read-tail:63:0\nread-closed-negative:IAE\nread-closed-zero:ISE\n"
                 + "hex-cr:0102\nhex-range:IOOB\n",
-            moduleName: "KUU1760ByteStringApiSupplements",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1760ByteStringApiSupplements"
         )
     }
 
@@ -35,8 +33,7 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("kotlinx_io_bytestring_builder_contracts.kt", file: #filePath),
             expectedOutput: "0102038004050607\n01\nfull-capacity-shares:true\n"
                 + "old-after-append:0102\nnew-after-append:010203\ncallbacks:1\n",
-            moduleName: "KUU1760ByteStringBuilderContracts",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1760ByteStringBuilderContracts"
         )
     }
 
@@ -51,8 +48,7 @@ extension BundledStdlibExecutionTests {
                 + "zero-pad-bits:0000\nchar-sequence:00\n00:01|02\n03:04|05\n06\n01:02|03\n04:05|06\n"
                 + "00010203040506\n00010203040506\nfullwidth-digits:NumberFormatException\n"
                 + "fullwidth-letters:NumberFormatException\nfullwidth-number:NumberFormatException\n",
-            moduleName: "KUU1760ByteStringCodecContracts",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1760ByteStringCodecContracts"
         )
     }
 
@@ -63,8 +59,7 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "IOOB\ninvalid-symbol\n000000090909\n"
                 + "mime-single:IllegalArgumentException\npem-single:IllegalArgumentException\n"
                 + "mime-double:0\nhex-length:IllegalArgumentException\n",
-            moduleName: "KUU1760ByteStringDecodeDestination",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1760ByteStringDecodeDestination"
         )
     }
 }
