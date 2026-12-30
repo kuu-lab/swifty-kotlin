@@ -160,7 +160,7 @@ struct StarArgumentDependentBoundTests {
 
         fun <T : Ext<*>> pick(factory: Factory<*, T>): Factory<*, T> = factory
         fun widen(factory: Factory<*, Ext<*>>): Factory<*, Ext<*>> = factory
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 
@@ -174,7 +174,7 @@ struct StarArgumentDependentBoundTests {
             fun mismatch(factory: Factory<String, Ext<Int>>) {}
             """,
             expecting: [.error("KSWIFTK-SEMA-BOUND")],
-            includeStdlib: true
+            includeStdlib: false
         )
     }
 }
