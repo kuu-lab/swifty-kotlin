@@ -226,34 +226,29 @@ public func kk_triple_new(_ first: Int, _ second: Int, _ third: Int) -> Int {
     return raw
 }
 
-@_cdecl("__kk_triple_first")
-public func kk_triple_first(_ tripleRaw: Int) -> Int {
+@inline(__always)
+private func runtimeRequireTripleBox(_ tripleRaw: Int, functionName: String) -> RuntimeTripleBox {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
           let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
     else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_first")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in \(functionName)")
     }
-    return tripleBox.first
+    return tripleBox
+}
+
+@_cdecl("__kk_triple_first")
+public func kk_triple_first(_ tripleRaw: Int) -> Int {
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_first").first
 }
 
 @_cdecl("__kk_triple_second")
 public func kk_triple_second(_ tripleRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
-          let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_second")
-    }
-    return tripleBox.second
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_second").second
 }
 
 @_cdecl("__kk_triple_third")
 public func kk_triple_third(_ tripleRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: tripleRaw),
-          let tripleBox = tryCast(pointer, to: RuntimeTripleBox.self)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Triple handle in __kk_triple_third")
-    }
-    return tripleBox.third
+    runtimeRequireTripleBox(tripleRaw, functionName: "__kk_triple_third").third
 }
 
 
