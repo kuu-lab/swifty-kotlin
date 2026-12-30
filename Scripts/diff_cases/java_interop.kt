@@ -1012,6 +1012,27 @@ private fun caseReaderReadTextChunks() {
     println(failing.closed)
 }
 
+private fun caseStringWriterRange() {
+    val writer = java.io.StringWriter()
+    val chars = charArrayOf('x', 0xD800.toChar(), 'a', 0xDC00.toChar(),
+        0xD83D.toChar(), 0xDE00.toChar(), 0.toChar(), 0xE000.toChar(), 'y')
+    writer.write(chars, 1, 7)
+    writer.write(chars, chars.size, 0)
+    for (offset in listOf(-1, 1, Int.MAX_VALUE)) {
+        try {
+            writer.write(chars, offset, if (offset == 1) Int.MAX_VALUE else 1)
+            println("accepted")
+        } catch (e: IndexOutOfBoundsException) {
+            println("IndexOutOfBoundsException")
+        }
+    }
+    writer.close()
+    writer.write(chars, 2, 1)
+    val text = writer.toString()
+    println(text.length)
+    for (unit in text) println(unit.code)
+}
+
 private fun caseFilePathComponentHelpers() {
     val target = java.io.File("/alpha//beta/")
     println(target.absolutePath)
@@ -1367,6 +1388,8 @@ fun main() {
     caseZonedDateTimeIsoInstant()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[string_writer_range]")
+    caseStringWriterRange()
     println("[file_path_component_helpers]")
     caseFilePathComponentHelpers()
     println("[reader_read_text_chunks]")
