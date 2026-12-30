@@ -67,6 +67,77 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func companionFinalJvmFieldInitUsesPhysicalClassInitializer(mode: EmitMode) throws {
+        let source = """
+        class FinalHolder {
+            @JvmField val x: Int
+            init { x = 3 }
+        }
+        object FinalObject {
+            @JvmField val x: Int
+            init { x = 5 }
+        }
+        class FinalCompanion {
+            companion object {
+                @JvmField val x: Int
+                val ordinary: Int = 11
+                init { x = ordinary - 4 }
+            }
+        }
+        interface FinalInterface {
+            companion object {
+                @JvmField val x: Int
+                init { x = 9 }
+            }
+        }
+        fun main() {
+            println(FinalHolder().x)
+            println(FinalObject.x)
+            println(FinalCompanion.x)
+            println(FinalCompanion.ordinary)
+            println(FinalInterface.x)
+        }
+        """
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let result = try compile(source, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
+            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            let actual = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(actual.stdout == "3\n5\n7\n11\n9\n")
+            #expect(actual.stdout == reference.stdout)
+            #expect(actual.stderr.isEmpty)
+            let physical = try javap(["-c", "-p", "-classpath", artifact, "FinalCompanion"])
+            let logical = try javap(["-c", "-p", "-classpath", artifact, "FinalCompanion$Companion"])
+            #expect(physical.stdout.contains("public static final int x;"))
+            #expect(physical.stdout.contains("static {};"))
+            #expect(physical.stdout.split(separator: "\n").contains { $0.contains("putstatic") && $0.contains("Field x:I") })
+            #expect(!logical.stdout.split(separator: "\n").contains { $0.contains("putstatic") && $0.contains("Field FinalCompanion.x:I") })
+        }
+    }
+
+    @Test
+    func companionFinalJvmFieldRejectsWritesOutsideInitializer() throws {
+        let source = """
+        class Host {
+            companion object {
+                @JvmField val x: Int = 7
+                fun overwrite() { x = 9 }
+            }
+        }
+        fun main() {}
+        """
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: .jvmJar)
+            #expect(result.0 == 1)
+            #expect(result.1.contains { $0.severity == .error })
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+        }
+    }
+
     @Test
     func invalidExplicitBackingFieldTypesAreRejected() throws {
         let invalidSources = [
