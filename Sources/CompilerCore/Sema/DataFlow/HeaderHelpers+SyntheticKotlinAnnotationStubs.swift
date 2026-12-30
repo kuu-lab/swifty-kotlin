@@ -41,6 +41,27 @@ extension DataFlowSemaPhase {
             )
         }
 
+        // Declaration-free Sema needs the same canonical annotation identity as
+        // authored Kotlin sources. Ordinary annotation resolution then handles
+        // default imports, explicit imports, aliases and lexical shadowing.
+        let dslMarkerFQName = kotlinPkg + [interner.intern("DslMarker")]
+        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: dslMarkerFQName),
+           symbols.lookup(fqName: dslMarkerFQName) == nil
+        {
+            registerSyntheticAnnotationClass(
+                named: "DslMarker", packageFQName: kotlinPkg, packageSymbol: kotlinPkgSymbol,
+                symbols: symbols, interner: interner
+            )
+            for annotation in [
+                MetadataAnnotationRecord(annotationFQName: "kotlin.annotation.Target", arguments: ["AnnotationTarget.ANNOTATION_CLASS"]),
+                MetadataAnnotationRecord(annotationFQName: "kotlin.annotation.Retention", arguments: ["AnnotationRetention.BINARY"]),
+                MetadataAnnotationRecord(annotationFQName: "kotlin.annotation.MustBeDocumented", arguments: []),
+                MetadataAnnotationRecord(annotationFQName: KnownCompilerAnnotation.sinceKotlin.qualifiedName, arguments: ["\"1.1\""]),
+            ] {
+                attachAnnotationIfNeeded(annotation, to: dslMarkerFQName, symbols: symbols)
+            }
+        }
+
         let kotlinAnnotationPkg = ensurePackage(
             path: ["kotlin", "annotation"],
             symbols: symbols,

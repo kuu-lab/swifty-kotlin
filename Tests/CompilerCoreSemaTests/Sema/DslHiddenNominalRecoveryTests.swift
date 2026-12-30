@@ -107,12 +107,9 @@ struct DslHiddenNominalRecoveryTests {
         try verifyScenario(bundled: bundled, scenarioIndex: scenarioIndex)
     }
 
-    // Closed-input precedence requires the resolved canonical marker declaration.
-    // Bare Sema currently retains only short-name marker compatibility, not the
-    // canonical kotlin.DslMarker declaration or its import aliases.
-    @Test(arguments: [7, 8, 10])
-    func authoredMarkerPrecedenceRespectsResolvedIdentity(scenarioIndex: Int) throws {
-        try verifyScenario(bundled: true, scenarioIndex: scenarioIndex)
+    @Test(arguments: [false, true], [7, 8, 10])
+    func canonicalMarkerPrecedenceRespectsResolvedIdentity(bundled: Bool, scenarioIndex: Int) throws {
+        try verifyScenario(bundled: bundled, scenarioIndex: scenarioIndex)
     }
 
     private func verifyScenario(bundled: Bool, scenarioIndex: Int) throws {
@@ -129,6 +126,14 @@ struct DslHiddenNominalRecoveryTests {
         try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let sema = try #require(ctx.sema)
+        let marker = try #require(sema.symbols.lookup(fqName: ["kotlin", "DslMarker"].map(ctx.interner.intern)))
+        let markerInfo = try #require(sema.symbols.symbol(marker))
+        #expect(markerInfo.kind == .annotationClass)
+        #expect(markerInfo.flags.contains(.synthetic) == !bundled)
+        let userMarker = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Marker")]))
+        #expect(sema.symbols.annotations(for: userMarker).contains {
+            $0.annotationFQName == KnownCompilerAnnotation.dslMarker.qualifiedName
+        })
         let calls = sema.bindings.callBindings.values.compactMap { binding -> [String]? in
             guard let callee = sema.symbols.symbol(binding.chosenCallee),
                   ctx.interner.resolve(callee.name) == "route" else { return nil }
