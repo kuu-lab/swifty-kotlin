@@ -182,33 +182,6 @@ private func runtimeStaticBox<T: AnyObject>(
 }
 
 @inline(__always)
-private func runtimeStaticUnbox<T: AnyObject>(
-    _ value: Int,
-    fallback: () -> Int,
-    as type: T.Type,
-    extract: (T) -> Int
-) -> Int {
-    guard let pointer = runtimePrimitiveBoxBasePointer(from: value) else {
-        return fallback()
-    }
-    // `runtimePrimitiveBoxBasePointer` only checks the tag bit pattern, which
-    // an unrelated Int (a hash code, uninitialized memory, ...) can
-    // coincidentally match. Unlike `tryCast`'s other callers, this entry
-    // point receives a raw handle straight from the ABI boundary with no
-    // prior verification, so it must confirm registry membership itself
-    // before treating `pointer` as a live object — otherwise a collision
-    // reinterprets unrelated bits as an `Unmanaged<AnyObject>` and crashes.
-    let isRegisteredHandle = runtimeIsRegisteredObjectPointer(UInt(bitPattern: value))
-    guard isRegisteredHandle else {
-        return fallback()
-    }
-    guard let box = tryCast(pointer, to: type) else {
-        return fallback()
-    }
-    return extract(box)
-}
-
-@inline(__always)
 func runtimeIsRegisteredObjectPointer(_ key: UInt) -> Bool {
     guard runtimePointerSetMayContain(key) else { return false }
     return runtimeStorage.withGCLock { state in
@@ -686,53 +659,42 @@ public func kk_box_char_static(_ value: Int) -> Int {
 
 @_cdecl("kk_unbox_int_static")
 public func kk_unbox_int_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(value, fallback: { kk_unbox_int(value) }, as: RuntimeIntBox.self, extract: \.value)
+    kk_unbox_int(value)
 }
 
 @_cdecl("kk_unbox_bool_static")
 public func kk_unbox_bool_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(value, fallback: { kk_unbox_bool(value) }, as: RuntimeBoolBox.self) { $0.value ? 1 : 0 }
+    kk_unbox_bool(value)
 }
 
 @_cdecl("kk_unbox_long_static")
 public func kk_unbox_long_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(value, fallback: { kk_unbox_long(value) }, as: RuntimeLongBox.self, extract: \.value)
+    kk_unbox_long(value)
 }
 
 @_cdecl("kk_unbox_ulong_static")
 public func kk_unbox_ulong_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(value, fallback: { kk_unbox_ulong(value) }, as: RuntimeULongBox.self, extract: \.value)
+    kk_unbox_ulong(value)
 }
 
 @_cdecl("kk_unbox_float_static")
 public func kk_unbox_float_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(
-        value,
-        fallback: { kk_unbox_float(value) },
-        as: RuntimeFloatBox.self,
-        extract: { Int($0.value.bitPattern) }
-    )
+    kk_unbox_float(value)
 }
 
 @_cdecl("kk_unbox_double_static")
 public func kk_unbox_double_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(
-        value,
-        fallback: { kk_unbox_double(value) },
-        as: RuntimeDoubleBox.self,
-        extract: { Int(bitPattern: UInt(truncatingIfNeeded: $0.value.bitPattern)) }
-    )
+    kk_unbox_double(value)
 }
 
 @_cdecl("kk_unbox_double_nonnull_static")
 public func kk_unbox_double_nonnull_static(_ value: Int) -> Int {
-    if value == runtimeNullSentinelInt { return value }
-    return kk_unbox_double_static(value)
+    kk_unbox_double_nonnull(value)
 }
 
 @_cdecl("kk_unbox_char_static")
 public func kk_unbox_char_static(_ value: Int) -> Int {
-    runtimeStaticUnbox(value, fallback: { kk_unbox_char(value) }, as: RuntimeCharBox.self, extract: \.value)
+    kk_unbox_char(value)
 }
 
 /// Tags a primitive box (produced by kk_box_int/kk_box_long/kk_box_bool/
@@ -861,8 +823,8 @@ public func kk_value_class_unbox(_ rawValue: Int, _ classID: Int) -> Int {
     // that arrived through an erased `T`/`Any` boundary). Unwrap its payload
     // so underlying-property reads observe the payload, not the tagged
     // handle (KUU-3771). The registry membership check mirrors
-    // `runtimeStaticUnbox`: the tag bit pattern alone can coincide with an
-    // unrelated Int.
+    // the ordinary primitive unboxers: the tag bit pattern alone can
+    // coincide with an unrelated Int.
     if let base = runtimePrimitiveBoxBasePointer(from: rawValue),
        runtimeStorage.withGCLock({ state in
            state.objectPointers.contains(UInt(bitPattern: rawValue))
