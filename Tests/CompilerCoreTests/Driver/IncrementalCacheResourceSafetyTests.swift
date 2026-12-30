@@ -137,7 +137,7 @@ struct IncrementalCacheSecurityTests {
 
         let options = makeOptions(input: tempDir + "/in.kt", output: tempDir + "/ws/out")
         let path = try #require(IncrementalCompilationCache.defaultCachePath(for: options))
-        #expect(path.hasPrefix(override + "/incremental/"))
+        #expect(path.hasPrefix(override + "/incremental-v2/"))
         #expect(!path.contains(".kswiftk-cache"))
         #expect(!path.hasPrefix(tempDir + "/ws"))
     }
@@ -226,7 +226,7 @@ struct IncrementalCacheSecurityTests {
         let key = root + "/fixture.key"
         let alias = root + "/alias.key"
         let short = root + "/short.key"
-        let bytes = Data((0..<48).map { UInt8($0) })
+        let bytes = Data((0..<32).map { UInt8($0) })
         try bytes.write(to: URL(fileURLWithPath: key))
         try fm.setAttributes([.posixPermissions: NSNumber(value: 0o644)], ofItemAtPath: key)
         try fm.createSymbolicLink(atPath: alias, withDestinationPath: key)
@@ -243,14 +243,47 @@ struct IncrementalCacheSecurityTests {
         let normal = Data(repeating: 0x42, count: 32)
         try normal.write(to: URL(fileURLWithPath: key))
         #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == normal)
-        let limit = IncrementalCacheTrust.maximumIntegrityKeyBytes
+        let limit = IncrementalCacheTrust.integrityKeyBytes
         #expect(truncate(key, off_t(limit)) == 0)
         #expect(IncrementalCacheTrust.readIntegrityKey(at: key)?.count == limit)
         #expect(truncate(key, off_t(limit + 1)) == 0)
         #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
+        #expect(truncate(key, 48) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
+        #expect(truncate(key, 64 * 1024) == 0)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
         #expect(truncate(key, off_t(1 << 30)) == 0)
         #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == nil)
         #expect((try fm.attributesOfItem(atPath: key)[.size] as? NSNumber)?.int64Value == 1 << 30)
+    }
+
+    @Test
+    func versionedIntegrityKeyCreationPreservesLegacyKeyAndSharesWinner() async throws {
+        let fm = FileManager.default
+        let root = tempDir + "/versioned-key-fixture"
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root) }
+        let oldPath = root + "/incremental-cache.key"
+        let oldKey = Data(repeating: 0x7a, count: 48)
+        try oldKey.write(to: URL(fileURLWithPath: oldPath))
+        let path = root + "/" + IncrementalCacheTrust.integrityKeyName
+        #expect(path != oldPath)
+        #expect(IncrementalCacheTrust.integrityKey(at: path, createIfMissing: false) == nil)
+        let keys = await withTaskGroup(of: Data?.self, returning: [Data?].self) { group in
+            for _ in 0..<8 {
+                group.addTask { IncrementalCacheTrust.integrityKey(at: path, createIfMissing: true) }
+            }
+            var values: [Data?] = []
+            for await value in group { values.append(value) }
+            return values
+        }
+        let winner = try #require(IncrementalCacheTrust.integrityKey(at: path, createIfMissing: false))
+        #expect(winner.count == 32)
+        #expect(keys.count == 8)
+        #expect(keys.allSatisfy { $0 == winner })
+        #expect(try Data(contentsOf: URL(fileURLWithPath: oldPath)) == oldKey)
+        #expect(try permissions(at: path) == 0o600)
+        #expect(Set(try fm.contentsOfDirectory(atPath: root)) == ["incremental-cache.key", IncrementalCacheTrust.integrityKeyName])
     }
 
     private func permissions(at path: String) throws -> Int {
@@ -267,15 +300,22 @@ struct IncrementalCacheSecurityTests {
         try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: root)
 
         // Fixed disposable test key and independently modeled HMAC of sorted
-        // JSON payload {entries:[{path,sha256}],version:1}.
+        // JSON payload {entries:[{path,sha256}],version:2}.
         let key = Data((0..<32).map { UInt8($0) })
         let digest = "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d"
-        let mac = "02d591ff81c5bd6bfd9cf05027a32c63a7cb75b422a503be9dc1100dff3405d2"
+        let mac = "afbf4c60bcc5a0e9f88e574fa64b4c9581cc6923c84877e4448537b1d18d570d"
         let bytes = Data("fixture".utf8)
         let indexPath = root + "/" + IncrementalCacheTrust.integrityIndexName
         let index = """
-        {"entries":[{"path":"artifact.bin","sha256":"\(digest)"}],"version":1,"mac":"\(mac)"}
+        {"entries":[{"path":"artifact.bin","sha256":"\(digest)"}],"version":2,"mac":"\(mac)"}
         """
+        // The known authentic v1 payload is obsolete in the new namespace.
+        let oldIndex = index.replacingOccurrences(of: "\"version\":2", with: "\"version\":1")
+            .replacingOccurrences(of: mac, with: "02d591ff81c5bd6bfd9cf05027a32c63a7cb75b422a503be9dc1100dff3405d2")
+        try Data(oldIndex.utf8).write(to: URL(fileURLWithPath: indexPath))
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: indexPath)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root, key: key) == nil)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: indexPath)) == Data(oldIndex.utf8))
         try Data(index.utf8).write(to: URL(fileURLWithPath: indexPath))
         try bytes.write(to: URL(fileURLWithPath: root + "/artifact.bin"))
         let expected = ["artifact.bin": digest]

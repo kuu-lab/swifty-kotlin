@@ -59,6 +59,7 @@ struct CodegenBackendIterableSortedTests {
                 let outputBase = FileManager.default.temporaryDirectory
                     .appendingPathComponent("iterable-sorted-\(index)-\(UUID().uuidString)")
                     .path
+                defer { removeTestExecutable(atPath: outputBase) }
                 let ctx = try runCodegenPipeline(
                     inputPath: path,
                     moduleName: "IterableSorted\(index)",

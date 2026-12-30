@@ -6,6 +6,55 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func classEmissionKeepsAnonymousPlansEligibleAfterEnclosingBodies() throws {
+        try withWorkspace { root in
+            let first = """
+            package fixture
+            interface Value { fun value(): Int = 7 }
+            class Outer { class Nested : Value }
+            fun make(): Value = object : Value { override fun value(): Int = 9 }
+            interface Factory { fun create(): Value }
+            fun factory(seed: Int): Factory = object : Factory {
+                override fun create(): Value = object : Value {
+                    override fun value(): Int = seed + 10
+                }
+            }
+            class Creator {
+                fun create(seed: Int): Value = object : Value {
+                    override fun value(): Int = seed + 20
+                }
+            }
+            """
+            let source = """
+            package fixture
+            fun main() {
+                println(Outer.Nested().value())
+                println(make().value())
+                println(factory(5).create().value())
+                println(Creator().create(6).value())
+            }
+            """
+            let runtime = try m11Runtime()
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                let compiled = try compile(
+                    source, root: root, mode: mode, inputName: "Hello.kt",
+                    additionalSources: [("First.kt", first)]
+                )
+                try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+                let execution = try java(["-cp", artifact + ":" + runtime, "fixture.HelloKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "7\n9\n15\n26\n")
+                for name in ["Outer$Nested", "Value$DefaultImpls", "Creator$create$1",
+                             "FirstKt$factory$1", "FirstKt$factory$1$create$1", "FirstKt$make$1"] {
+                    let info = try jvmTool("javap", ["-p", "-classpath", artifact, "fixture." + name], root: root)
+                    #expect(info.exitCode == 0, "\(info.stderr)")
+                }
+            }
+        }
+    }
+
+    @Test
     func genericInnerSignaturePreservesOwnerArguments() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in

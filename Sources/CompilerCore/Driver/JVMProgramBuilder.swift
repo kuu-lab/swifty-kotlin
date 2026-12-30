@@ -4,6 +4,7 @@ final class JVMProgramBuilder {
     let context: CompilationContext
     let ast: ASTModule
     let sema: SemaModule
+    lazy var generatedDeclarations = JVMGeneratedDeclarations(program: self)
     var classes: [SymbolID: JVMClassPlan] = [:]
     var methodTablesVersion = 0
     var methods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
@@ -493,9 +494,10 @@ final class JVMProgramBuilder {
         guard facades.filter(\.hasMain).count <= 1 else { throw JVMFrontendError(message: "Multiple JVM entry points in one module.") }
         if context.options.stdlibOnly || !multifileFacadeNames.isEmpty {
             var merged: [JVMProgram] = []
+            var firstIndexByName: [String: Int] = [:]
             for facade in facades {
                 let shouldMerge = context.options.stdlibOnly || multifileFacadeNames.contains(facade.internalClassName)
-                if shouldMerge, let index = merged.firstIndex(where: { $0.internalClassName == facade.internalClassName }) {
+                if shouldMerge, let index = firstIndexByName[facade.internalClassName] {
                     let existing = merged[index]
                     var combined = JVMProgram(
                         internalClassName: existing.internalClassName,
@@ -511,16 +513,28 @@ final class JVMProgramBuilder {
                     combined.annotations = existing.annotations + facade.annotations
                     combined.typeAliases = existing.typeAliases + facade.typeAliases
                     merged[index] = combined
-                } else { merged.append(facade) }
+                } else {
+                    // Keep the first occurrence even if this facade was not merge-eligible.
+                    if firstIndexByName[facade.internalClassName] == nil {
+                        firstIndexByName[facade.internalClassName] = merged.count
+                    }
+                    merged.append(facade)
+                }
             }
             facades = merged
         }
         if let main = facades.firstIndex(where: \.hasMain), main != 0 { facades.swapAt(0, main) }
         facadeName = facades[0].internalClassName
         var emittedClasses = try emitClasses()
+        // Preserve the first matching plan even for names that will later
+        // fail the generated-class collision check.
+        let sourceSymbolsByClassName = Dictionary(
+            classes.values.lazy.map { ($0.name, $0.symbol) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for i in emittedClasses.indices {
             emittedClasses[i] = addingSyntheticMethods(emittedClasses[i])
-            if let plan = classes.values.first(where: { $0.name == emittedClasses[i].name }), let site = sema.symbols.symbol(plan.symbol)?.declSite {
+            if let symbol = sourceSymbolsByClassName[emittedClasses[i].name], let site = sema.symbols.symbol(symbol)?.declSite {
                 emittedClasses[i].sourceFileName = URL(fileURLWithPath: context.sourceManager.path(of: site.start.file)).lastPathComponent
             }
         }
@@ -607,6 +621,7 @@ final class JVMFunctionBuilder {
     var backingProperty: JVMProperty?
     var beforeDelegation = false
     var initializingObject = false
+    var staticInitializerOwner: String?
     var context: CompilationContext { program.context }
     var arena: ASTArena { program.ast.arena }
     var locals: [JVMValue] = []
@@ -672,8 +687,8 @@ final class JVMFunctionBuilder {
     func jump(_ label: Int) { instructions.append(.jump(label)); terminated = true }
     func lookup(_ name: InternedString) throws -> Local {
         for scope in scopes.reversed() { if let local = scope[name] { return local } }
-        if program.hasUnsupportedSerializableClass(named: name) {
-            throw fail("The JVM backend does not generate a serializer for @Serializable class \(context.interner.resolve(name)); it supports non-generic classes whose serializable properties are all primary constructor properties of Boolean, Byte, Short, Char, Int, Long, Float, Double or String (nullable allowed) with literal defaults.")
+        if let message = program.generatedDeclarations.unsupportedLocalDiagnostic(named: name) {
+            throw fail(message)
         }
         throw fail("JVM local variable is not in scope: \(context.interner.resolve(name)).")
     }
@@ -1125,6 +1140,14 @@ final class JVMFunctionBuilder {
             // function. Its qualifier is a namespace, not a runtime value.
             let runtimeCallee: ExprID?
             if case .call = expr { runtimeCallee = callee } else { runtimeCallee = nil }
+            if let runtimeCallee,
+               program.sema.bindings.callableValueCallBinding(for: id)?.isImplicitSafeChainInvoke == true
+            {
+                return try safeMemberExpression(
+                    id, receiver: runtimeCallee, name: context.interner.intern("invoke"),
+                    typeArgs: [], args: args, discarded: discarded
+                )
+            }
             if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
                isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
                 guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }

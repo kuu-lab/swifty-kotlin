@@ -56,8 +56,152 @@ private func makeCustomBulkCollection(
     return (raw, box)
 }
 
+private let matchingEntrySourceKey: KKFunctionEntryPoint1 = { raw, thrown in
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return runtimeNullSentinelInt }
+    box.elements[2] = box.elements[2] * 10 + 1
+    thrown?.pointee = 0
+    return box.elements[0]
+}
+
+private let matchingEntrySourceValue: KKFunctionEntryPoint1 = { raw, thrown in
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return runtimeNullSentinelInt }
+    box.elements[2] = box.elements[2] * 10 + 2
+    thrown?.pointee = 0
+    return box.elements[1]
+}
+
+private func recordSourceCall(
+    _ receiver: Int, _ argument: Int, _ thrown: UnsafeMutablePointer<Int>?, resultOffset: Int
+) -> Int {
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+    box.elements[1] += 1
+    box.elements[2] = argument
+    box.elements[3] = thrown?.pointee ?? -1
+    thrown?.pointee = box.elements[0]
+    return argument + resultOffset
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCustomCollectionMutationTests {
+    @Test(arguments: [false, true])
+    func entrySetMatchingPreservesStructuralAndIdentityGetterOrder(identity: Bool) throws {
+        let key = registerRuntimeObject(RuntimeStringBox("key"))
+        let keyRoot = RuntimeGCRootedValue(key)
+        let equalKey = registerRuntimeObject(RuntimeStringBox("key"))
+        let equalKeyRoot = RuntimeGCRootedValue(equalKey)
+        let value = registerRuntimeObject(RuntimeStringBox("value"))
+        let valueRoot = RuntimeGCRootedValue(value)
+        let equalValue = registerRuntimeObject(RuntimeStringBox("value"))
+        let equalValueRoot = RuntimeGCRootedValue(equalValue)
+        let mapRaw: Int
+        if identity {
+            mapRaw = kk_object_new(0, Int(runtimeStableNominalTypeID(fqName: "java.util.IdentityHashMap")))
+            _ = kk_identity_hash_map_init(mapRaw)
+        } else {
+            mapRaw = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
+        }
+        let mapRoot = RuntimeGCRootedValue(mapRaw)
+        let map = try #require(runtimeMapBox(from: mapRaw))
+        let entriesRaw = kk_map_entries(mapRaw)
+        let entriesRoot = RuntimeGCRootedValue(entriesRaw)
+        let entries = try #require(runtimeSetBox(from: entriesRaw))
+        let typeID = runtimeStableNominalTypeID(fqName: "test.MatchingSourceEntry")
+        let interfaceID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
+        let source = kk_object_new(3, Int(typeID))
+        let sourceRoot = RuntimeGCRootedValue(source)
+        defer { withExtendedLifetime([keyRoot, equalKeyRoot, valueRoot, equalValueRoot, mapRoot, entriesRoot, sourceRoot]) {} }
+        let box = try #require(resolveRuntimeHandle(source, as: RuntimeObjectBox.self))
+        _ = kk_type_register_iface(Int(typeID), Int(interfaceID))
+        _ = kk_object_register_itable_iface(source, Int(interfaceID), 0)
+        _ = kk_object_register_itable_method(source, 0, 0, unsafeBitCast(matchingEntrySourceKey, to: Int.self))
+        _ = kk_object_register_itable_method(source, 0, 1, unsafeBitCast(matchingEntrySourceValue, to: Int.self))
+
+        for (candidateKey, candidateValue, expected) in [
+            (key, 42, false), (equalKey, equalValue, !identity), (key, value, true),
+        ] {
+            _ = map.put(key: key, value: value)
+            _ = kk_array_set(source, 0, candidateKey, nil)
+            _ = kk_array_set(source, 1, candidateValue, nil)
+            box.elements[2] = 0
+            #expect(entries.contains(rawValue: source) == expected)
+            #expect(box.elements[2] == 12)
+            box.elements[2] = 0
+            #expect(entries.remove(rawValue: source) == expected)
+            #expect(box.elements[2] == 12)
+            #expect(map.count == (expected ? 0 : 1))
+        }
+
+        _ = map.put(key: key, value: value)
+        let detached = runtimeMapEntryNew(key: equalKey, value: equalValue)
+        #expect(entries.contains(rawValue: detached) == !identity)
+        #expect(entries.remove(rawValue: detached) == !identity)
+        #expect(map.count == (identity ? 1 : 0))
+        _ = map.remove(key: key)
+        _ = map.put(key: runtimeNullSentinelInt, value: runtimeNullSentinelInt)
+        let nullEntry = runtimeMapEntryNew(key: runtimeNullSentinelInt, value: runtimeNullSentinelInt)
+        #expect(entries.contains(rawValue: nullEntry))
+        #expect(entries.remove(rawValue: nullEntry))
+        #expect(map.isEmpty)
+
+        _ = map.put(key: key, value: value)
+        map.freeze()
+        box.elements[2] = 0
+        #expect(entries.contains(rawValue: source))
+        #expect(box.elements[2] == 12)
+        box.elements[2] = 0
+        #expect(!entries.remove(rawValue: source))
+        #expect(box.elements[2] == 0)
+        #expect(map.count == 1)
+    }
+
+    @Test
+    func sourceListGetAndAddWrappersPreserveSelectedSlotAndThrownResult() throws {
+        typealias Entry = @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias Call = (Int, Int, UnsafeMutablePointer<Int>?) -> Int?
+        let listGet: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 10)
+        }
+        let collectionAdd: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 20)
+        }
+        let setAdd: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 30)
+        }
+        let calls: [(String, Int, Entry, Call, Int)] = [
+            ("kotlin.collections.List", RuntimeCollectionInterfaceSlots.List.get, listGet, runtimeSourceListGet, 10),
+            ("kotlin.collections.MutableCollection", RuntimeCollectionInterfaceSlots.MutableCollection.add,
+             collectionAdd, runtimeSourceMutableCollectionAdd, 20),
+            ("kotlin.collections.MutableSet", RuntimeCollectionInterfaceSlots.MutableSet.add,
+             setAdd, runtimeSourceMutableSetAdd, 30),
+        ]
+        let raw = kk_object_new(4, 0)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: raw)!, to: RuntimeObjectBox.self))
+        let missing = kk_object_new(0, 0)
+        for (tableSlot, entry) in calls.enumerated() {
+            let (name, methodSlot, callback, _, _) = entry
+            let typeID = runtimeStableNominalTypeID(fqName: name)
+            _ = kk_object_register_itable_iface(raw, Int(typeID), tableSlot)
+            _ = kk_object_register_itable_method(raw, tableSlot, methodSlot, unsafeBitCast(callback, to: Int.self))
+        }
+        let failure = runtimeAllocateIllegalStateException(message: "source collection call")
+        for (_, _, _, call, resultOffset) in calls {
+            var thrown = -99
+            let count = box.elements[1]
+            box.elements[0] = 0
+            #expect(call(missing, 41, &thrown) == nil)
+            #expect(thrown == -99)
+            #expect(call(raw, 42, &thrown) == 42 + resultOffset)
+            #expect(thrown == -99)
+            #expect(Array(box.elements[1...3]) == [count + 1, 42, 0])
+            #expect(call(raw, 43, nil) == 43 + resultOffset)
+            #expect(Array(box.elements[1...3]) == [count + 2, 43, 0])
+            box.elements[0] = failure
+            #expect(call(raw, 44, &thrown) == 44 + resultOffset)
+            #expect(thrown == failure)
+            #expect(Array(box.elements[1...3]) == [count + 3, 44, 0])
+        }
+    }
+
     @Test
     func listsReadSourceIteratorForInsertionAndContainsForFiltering() throws {
         let list = registerRuntimeObject(RuntimeListBox(elements: [1, 3]))
@@ -149,6 +293,40 @@ struct RuntimeCustomCollectionMutationTests {
         #expect(runtimeThrowableBoxHasExactType(exception, RuntimeConcurrentModificationExceptionBox.self))
         #expect(box.elements == [2, 3])
         #expect(Array(source.elements[1...3]) == [1, 1, 0])
+    }
+
+    @Test
+    func sortedSetFilterDetectsSameCountMutationOfBackingRoot() throws {
+        // A mutation wholly outside the range leaves both visible and root
+        // counts unchanged. The backing structural version must still detect it.
+        let contains: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, _, thrown in
+            let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+            box.elements[1] += 1
+            _ = kk_mutable_set_remove(box.elements[0], 5, thrown)
+            _ = kk_mutable_collection_add(box.elements[0], 6)
+            return 1
+        }
+        for operation in [kk_mutable_set_removeAll, kk_mutable_set_retainAll] {
+            let root = kk_tree_set_new(0)
+            for value in [1, 2, 3, 4, 5] { _ = kk_mutable_collection_add(root, value) }
+            var thrown = 0
+            let view = kk_sorted_set_head_set(root, 4, &thrown)
+            #expect(thrown == 0)
+            let input = kk_object_new(2, 0)
+            let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: input)!, to: RuntimeObjectBox.self))
+            box.elements[0] = root
+            let collection = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
+            _ = kk_object_register_itable_iface(input, Int(collection), 0)
+            _ = kk_object_register_itable_method(input, 0, RuntimeCollectionInterfaceSlots.Collection.contains,
+                                                   unsafeBitCast(contains, to: Int.self))
+
+            #expect(operation(view, input, &thrown) == 0)
+            let failure = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(failure, RuntimeConcurrentModificationExceptionBox.self))
+            #expect(box.elements[1] == 1)
+            #expect(runtimeSetBox(from: root)?.elements == [1, 2, 3, 4, 6])
+            #expect(runtimeSetBox(from: view)?.elements == [1, 2, 3])
+        }
     }
 
     @Test

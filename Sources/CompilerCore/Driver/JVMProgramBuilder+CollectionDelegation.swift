@@ -84,9 +84,53 @@ extension JVMProgramBuilder {
             } == true
         }
         if name == "size", !subtype("AbstractSet"), !subtype("AbstractList"),
-           subtype("Collection") || (!context.options.stdlibOnly && subtype("Map")) { return "size" }
+           subtype("Collection") || (!context.options.stdlibOnly && subtype("Map")) {
+            // The ordinary Kotlin getter is the override point when a real
+            // inherited final Java size bridge already delegates to it.
+            // Do not shadow that bridge with a second mapped getter.
+            if inheritsFinalCollectionSizeBridge(plan.symbol) { return nil }
+            return "size"
+        }
         if !context.options.stdlibOnly, subtype("Map") { return ["keys": "keySet", "values": "values", "entries": "entrySet"][name] }
         return nil
+    }
+
+    private func inheritsFinalCollectionSizeBridge(_ owner: SymbolID) -> Bool {
+        guard !context.options.stdlibOnly, let imports = context.jvmImports else { return false }
+        let symbols = sema.symbols
+        var visited: Set<SymbolID> = [owner]
+        var visitedClassfiles: Set<String> = []
+        var semantic = symbols.directSupertypes(for: owner)
+        var physical: [String] = []
+        func declaresFinalBridge(_ info: JVMClassInfo) -> Bool {
+            func isFinalSize(_ method: JVMForeignMethod) -> Bool {
+                method.owner == info.name && method.name == "size" && method.descriptor == "()I"
+                    && !method.isStatic && method.isFinal && !method.isPackagePrivate
+                    && !method.isHiddenByDeprecation
+            }
+            // Official Kotlin marks the bridge ACC_BRIDGE; an owned producer
+            // may emit the same final dispatch contract as an ordinary method.
+            let bridge = info.bridgeMethods.contains(where: isFinalSize)
+                || info.methods.contains(where: isFinalSize)
+            let getter = info.methods.contains {
+                $0.owner == info.name && $0.name == "getSize" && $0.descriptor == "()I"
+                    && !$0.isStatic && !$0.isFinal && !$0.isPackagePrivate
+            }
+            return bridge && getter
+        }
+        while let parent = semantic.popLast() {
+            guard visited.insert(parent).inserted, let nominal = symbols.symbol(parent),
+                  nominal.kind == .class else { continue }
+            if let name = try? className(parent) { physical.append(name) }
+            semantic.append(contentsOf: symbols.directSupertypes(for: parent))
+        }
+        while let name = physical.popLast() {
+            guard visitedClassfiles.insert(name).inserted,
+                  let info = imports.hierarchyClassInfo(name), !info.isInterface else { continue }
+            if declaresFinalBridge(info) { return true }
+            if let superclass = info.superclass { physical.append(superclass) }
+        }
+        return false
     }
 
     func prepareCollectionInterfaces() throws {
@@ -111,6 +155,58 @@ extension JVMProgramBuilder {
                 }
             }
         }
+    }
+
+    /// A source-free override can model a concrete implementation inherited
+    /// from the Java collection base while its erased JVM declaration lives on
+    /// the mapped interface. Resolve that actual semantic override contract,
+    /// not the receiver's binary class spelling.
+    func inheritedCollectionInterfaceMethod(_ symbolID: SymbolID) -> JVMForeignMethod? {
+        let symbols = sema.symbols
+        guard !context.options.stdlibOnly,
+              let symbol = symbols.symbol(symbolID), symbol.kind == .function,
+              symbol.declSite == nil,
+              symbol.flags.contains([.synthetic, .overrideMember]),
+              !symbol.flags.contains(.memberExtension),
+              let owner = symbols.parentSymbol(for: symbolID),
+              methods[symbolID] == nil,
+              context.jvmImports?.method(for: symbolID) == nil,
+              textLibraryMethods[symbolID] == nil
+        else { return nil }
+
+        var visited: Set<SymbolID> = [owner]
+        var level = symbols.directSupertypes(for: owner)
+        while !level.isEmpty {
+            var next: [SymbolID] = []
+            var matches: [JVMForeignMethod] = []
+            for ancestor in level where visited.insert(ancestor).inserted {
+                guard let nominal = symbols.symbol(ancestor) else { continue }
+                if nominal.kind == .interface {
+                    for candidate in symbols.lookupAll(fqName: nominal.fqName + [symbol.name]) {
+                        guard symbols.parentSymbol(for: candidate) == ancestor,
+                              let method = collectionInterfaceMethods[candidate],
+                              method.isInterface, !method.isStatic,
+                              DataFlowSemaPhase.overrideFunctionSignatureMatches(
+                                  childMember: symbolID, parentMember: candidate, childOwner: owner,
+                                  symbols: symbols, types: sema.types
+                              )
+                        else { continue }
+                        matches.append(method)
+                    }
+                }
+                next.append(contentsOf: symbols.directSupertypes(for: ancestor))
+            }
+            // Equally near declarations are usable only when their physical
+            // owner and full descriptor agree; never choose an overload by
+            // name or arity alone.
+            if let first = matches.first {
+                return matches.allSatisfy {
+                    $0.owner == first.owner && $0.name == first.name && $0.descriptor == first.descriptor
+                } ? first : nil
+            }
+            level = next
+        }
+        return nil
     }
 
     func prepareCollectionDelegationMarkers() throws {

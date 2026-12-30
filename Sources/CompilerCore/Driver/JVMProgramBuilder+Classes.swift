@@ -239,7 +239,7 @@ extension JVMProgramBuilder {
             }
         }
         try prepareLocalNominalCaptures()
-        try prepareSerialization()
+        try generatedDeclarations.prepare()
         for plan in classes.values.sorted(by: { $0.name < $1.name }) {
             let numberSubclass = isKotlinNumberSubclass(plan.symbol)
             guard plan.name.split(whereSeparator: { $0 == "/" || $0 == "$" }).allSatisfy({ component in
@@ -495,6 +495,13 @@ extension JVMProgramBuilder {
             let field = hasField && p.delegateExpression == nil ? JVMField(owner: staticObjectFieldOwner, name: name, type: backingFieldType, access: (p.modifiers.contains(.lateinit) || exposedField ? self.access(fieldModifiers) : 2) | (plan.isFacade || staticObjectField ? 8 : 0) | (immutableField ? 16 : 0) | fieldFlagAccess) : nil
             var property = JVMProperty(name: name, type: type, getter: getter, setter: setter, field: field, modifiers: p.modifiers)
             property.isDirectField = interfaceCompanionFieldOwner != nil
+            // Authored @JvmField uses its physical field, but retain the existing
+            // accessor ABI until property metadata can represent accessorless vars.
+            // Do not bypass non-default accessors accepted by older source paths.
+            property.usesAuthoredFieldAccess = exposedField && field?.type == type
+                && p.getter == nil && p.setter == nil && p.explicitBackingField == nil
+                && p.modifiers.intersection([.lateinit, .open, .override]).isEmpty
+                && !propertyAnnotationRecords.contains { ["get", "set", "setparam"].contains($0.useSiteTarget ?? "") }
             property.isGetterInline = p.modifiers.contains(.inline) || p.getter?.isInline == true
             property.isSetterInline = p.modifiers.contains(.inline) || p.setter?.isInline == true
             property.usesPrivateBackingField = usesPrivateBackingField
@@ -542,8 +549,23 @@ extension JVMProgramBuilder {
         // eligibility against this pre-sorted order on every pass instead of
         // re-sorting all plans each time.
         let orderedPlans = classes.values.sorted { ($0.isAnonymous ? 1 : 0, $0.name) < ($1.isAnonymous ? 1 : 0, $1.name) }
-        while let plan = orderedPlans.first(where: { !emitted.contains($0.symbol) && (!$0.isAnonymous || $0.anonymousSuper != nil) }) {
+        // Nominal ownership is fixed after preparation (including plugin
+        // companion synthesis). Index direct children once; anonymous body
+        // emission can change eligibility, but cannot change their owner.
+        var nestedPlansByOwner: [SymbolID: [JVMClassPlan]] = [:]
+        for child in classes.values where child.enumParent == nil {
+            if let outer = child.outer {
+                nestedPlansByOwner[outer, default: []].append(child)
+            }
+        }
+        var firstUnemitted = orderedPlans.startIndex
+        while let plan = orderedPlans[firstUnemitted...].first(where: { !emitted.contains($0.symbol) && (!$0.isAnonymous || $0.anonymousSuper != nil) }) {
             emitted.insert(plan.symbol)
+            // A blocked anonymous plan must remain in the search range until
+            // one of the emitted bodies makes it eligible.
+            while firstUnemitted < orderedPlans.endIndex, emitted.contains(orderedPlans[firstUnemitted].symbol) {
+                firstUnemitted += 1
+            }
             var functions: [JVMFunction] = []
             for (declaration, method) in plan.methods {
                 let builder = JVMFunctionBuilder(program: self, declaration: declaration, reference: JVMFunctionReference(name: method.name, parameters: method.parameters, result: method.result), owner: plan)
@@ -598,7 +620,8 @@ extension JVMProgramBuilder {
             let modality: UInt16 = abstract ? 0x0400 : (plan.modifiers.contains(.open) || hasEnumSubclasses || plan.escapesInline ? 0 : 16)
             let access: UInt16 = plan.isInterface ? ((plan.isAnnotation ? 0x2600 : 0x0600) | visibility) : (0x0020 | visibility | modality)
             var result = JVMClass(name: plan.name, superclass: plan.superclass, interfaces: plan.isAnnotation ? ["java/lang/annotation/Annotation"] : plan.interfaces, access: access | (plan.isEnum || plan.enumParent != nil ? 0x4000 : 0), functions: functions, properties: plan.properties.map { $0.2 } + plan.delegatedProperties.map { $0.0 }, modifiers: plan.modifiers)
-            try decorateNominal(plan, result: &result)
+            result.escapesInline = plan.escapesInline
+            try decorateNominal(plan, nestedPlans: nestedPlansByOwner[plan.symbol] ?? [], result: &result)
             result.isAnnotation = plan.isAnnotation; result.isValue = plan.isValue
             result.annotations = try annotations(for: plan.symbol, target: nil)
             result.typeAliases = try aliases(plan.declaration?.nestedTypeAliases ?? plan.interface?.nestedTypeAliases ?? [], owner: plan.symbol)
@@ -625,7 +648,7 @@ extension JVMProgramBuilder {
             let parents = ([plan.superclass] + plan.interfaces).map { parentSignatures[$0] ?? "L" + $0 + ";" }
             result.genericSignature = (result.typeParameters.isEmpty ? "" : "<" + result.typeParameters.map(\.signature).joined() + ">") + parents.joined()
             results.append(result)
-            if let serializer = try serializerClass(for: plan) { results.append(serializer) }
+            results += try generatedDeclarations.additionalClasses(for: plan)
             if let defaultImpls { results.append(defaultImpls) }
         }
         return results

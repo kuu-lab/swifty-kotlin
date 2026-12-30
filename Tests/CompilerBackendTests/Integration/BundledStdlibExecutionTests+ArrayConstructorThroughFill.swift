@@ -108,8 +108,7 @@ extension BundledStdlibExecutionTests {
             true
 
             """,
-            moduleName: "KUU2044ArrayFillRange",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU2044ArrayFillRange"
         )
     }
 }

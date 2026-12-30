@@ -151,17 +151,9 @@ struct LocalClassSuperConstructorOuterCaptureTests {
 
 @Suite
 struct LocalNestedInnerClassConstructorTests {
-    private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test
     func localOwnerInstanceResolvesInnerConstructor() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun localInner(): Int {
             class Owner {
                 inner class Child { fun value() = 1 }
@@ -186,7 +178,7 @@ struct LocalNestedInnerClassConstructorTests {
 
     @Test
     func localInnerClassInheritsMembersFromLocalSuperclass() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun String.bar(): String {
             open class Local { fun result() = this@bar }
             class Owner { inner class Child : Local() }
@@ -213,7 +205,7 @@ struct LocalNestedInnerClassConstructorTests {
 
     @Test
     func localInnerClassCapturesEnclosingMemberReceiver() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         class Host {
             val a = 1
             fun calculate(): Int {
@@ -239,12 +231,33 @@ struct LocalNestedInnerClassConstructorTests {
         let owner = try #require(sema.symbols.allSymbols().first {
             $0.kind == .class && $0.name == ctx.interner.intern("Owner")
         })
-        #expect(sema.bindings.objectLiteralCaptureSymbols(for: owner.id).contains(host.id))
+        let ast = try #require(ctx.ast)
+        let calculate = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .function && $0.name == ctx.interner.intern("calculate")
+                && sema.symbols.parentSymbol(for: $0.id) == host.id
+        })
+        let hostThis = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .thisRef(label, _) = expr else { return false }
+            return label == host.name
+        })
+        let receiver = try #require(sema.bindings.identifierSymbol(for: hostThis))
+        #expect(receiver == SyntheticSymbolScheme.receiverParameterSymbol(for: calculate.id))
+        #expect(SyntheticSymbolScheme.receiverParameterOwner(for: receiver) == calculate.id)
+        #expect(sema.bindings.objectLiteralCaptureSymbols(for: owner.id).contains(receiver))
+        let capturedType = try #require(sema.bindings.capturedLocalType(for: receiver))
+        #expect(sema.bindings.exprType(for: hostThis) == capturedType)
+        guard case let .classType(capturedClass) = sema.types.kind(of: capturedType) else {
+            Issue.record("Expected the captured enclosing receiver to have a class type")
+            return
+        }
+        #expect(capturedClass.classSymbol == host.id)
+        #expect(capturedClass.nullability == .nonNull)
+        #expect(sema.symbols.nominalLayout(for: owner.id)?.fieldOffsets[receiver] != nil)
     }
 
     @Test
     func localSubclassPropagatesSuperclassCaptures() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun String.bar(): String {
             open class Local { fun result() = this@bar }
             class Owner { inner class Inner : Local() }

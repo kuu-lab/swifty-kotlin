@@ -35,23 +35,15 @@ extension DataFlowSemaPhase {
         )
         let testSchedulerType = nominalType(testSchedulerSymbol, types: types)
         symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
-        // The source constructor returns the same opaque RuntimeTestScheduler
-        // handle. TestScope's synthetic property still needs this nominal
-        // before headers are collected; bare mode also needs the old ctor.
-        let schedulerFQName = testPkg + [interner.intern("TestCoroutineScheduler")]
-        if !(context.bundledIndex.containsNominal(fqName: schedulerFQName) &&
-            context.bundledIndex.contains(owner: schedulerFQName, name: interner.intern("<init>"), arity: 0)) {
-            registerSyntheticCoroutineConstructor(
-                ownerSymbol: testSchedulerSymbol,
-                ownerType: testSchedulerType,
-                externalLinkName: "kk_test_scheduler_new",
-                parameters: [],
-                symbols: symbols,
-                interner: interner
-            )
+        let testScopeFQName = testPkg + [interner.intern("TestScope")]
+        let existingTestScope = symbols.lookupAll(fqName: testScopeFQName).first {
+            guard let nominal = symbols.symbol($0) else { return false }
+            if nominal.kind == .class { return true }
+            return nominal.kind == .interface
+                && (context.bundledIndex.containsNominal(fqName: testScopeFQName)
+                    || symbols.isImportedStdlibSymbol($0))
         }
-
-        let testScopeSymbol = ensureClassSymbol(
+        let testScopeSymbol = existingTestScope ?? ensureClassSymbol(
             named: "TestScope",
             in: testPkg,
             symbols: symbols,
@@ -61,28 +53,15 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
         symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
         types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
-        registerSyntheticObjectProperty(
-            ownerSymbol: testScopeSymbol,
-            ownerType: testScopeType,
-            name: "testScheduler",
-            propertyType: testSchedulerType,
-            externalLinkName: "kk_test_scope_scheduler",
-            symbols: symbols,
-            interner: interner
-        )
-        // The actual bundled TestScope extension (including its metadata
-        // receiver key) owns currentTime. Bare compilation keeps the bridge.
-        if !context.bundledIndex.contains(
-            ownerFQName: testPkg + [interner.intern("TestScope")],
-            name: interner.intern("currentTime"),
-            arity: 0
+        if !context.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: testScopeFQName, name: interner.intern("testScheduler"), link: "kk_test_scope_scheduler"
         ) {
             registerSyntheticObjectProperty(
                 ownerSymbol: testScopeSymbol,
                 ownerType: testScopeType,
-                name: "currentTime",
-                propertyType: types.longType,
-                externalLinkName: "kk_test_scope_current_time",
+                name: "testScheduler",
+                propertyType: testSchedulerType,
+                externalLinkName: "kk_test_scope_scheduler",
                 symbols: symbols,
                 interner: interner
             )

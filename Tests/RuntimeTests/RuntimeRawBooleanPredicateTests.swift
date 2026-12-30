@@ -148,10 +148,20 @@ struct RuntimeRawBooleanPredicateTests {
         thrown = -1
         #expect(kk_mutable_set_retainAll(source, input, &thrown) == 7 && thrown == exception)
 
+        // Source receivers own their dispatch even with a missing argument;
+        // the missing-collection no-op is confined to the runtime set path.
+        thrown = -1
+        #expect(kk_mutable_set_removeAll(source, 0, &thrown) == 0 && thrown == 0)
+        thrown = -1
+        #expect(kk_mutable_set_retainAll(source, 0, &thrown) == 7 && thrown == exception)
+
         let frozen = kk_set_of(runtimeTestMakeArray([1]), 1)
         for operation in [kk_mutable_set_removeAll, kk_mutable_set_retainAll] {
             thrown = -1
             #expect(operation(frozen, input, &thrown) == 0 && thrown != 0)
+            #expect(kk_set_size(frozen) == 1)
+            thrown = -1
+            #expect(operation(frozen, 0, &thrown) == 0 && thrown != 0)
             #expect(kk_set_size(frozen) == 1)
             thrown = -1
             #expect(operation(0, input, &thrown) == 0 && thrown == 0)

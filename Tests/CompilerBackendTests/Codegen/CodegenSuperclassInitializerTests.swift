@@ -118,8 +118,7 @@ struct CodegenSuperclassInitializerTests {
         try assertKotlinOutput(
             source,
             moduleName: "GenericNullableFieldRuntime",
-            expected: "42\n42\n7\n9000000000\n6\ntrue\ntrue\n14\nmember\n",
-            allowDefaultStdlibLibrary: false
+            expected: "42\n42\n7\n9000000000\n6\ntrue\ntrue\n14\nmember\n"
         )
     }
 }

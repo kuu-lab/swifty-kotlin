@@ -56,7 +56,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     return nil
                 }
             }
-            listResultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+            listResultType = if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(collectionElementType)],
@@ -67,10 +67,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
             if knownNames.destinationCollectionHOFs.contains(calleeName) {
-                if let inferredType = inferDestinationCollectionHOFSpecial(locals: &locals) {
-                    return inferredType
-                }
-                if didReturnNil { return nil }
+                return inferDestinationCollectionHOFSpecial(locals: &locals)
             }
 
             if let inferredType = inferCollectionHOFTransformCases(locals: &locals) {

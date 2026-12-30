@@ -1121,6 +1121,14 @@ extension CallLowerer {
         // enum-typed operand to the canonical entry box, which preserves
         // both the boxed-handle and raw-ordinal representations and keeps
         // `E.A == 0` false (KUU-2957).
+        if OperatorLoweringPass.emitCheckedEqualityBeforeExceptionRouting(
+            op: kirOp, lhs: lhsID, rhs: rhsID, result: result,
+            arena: arena, interner: interner, types: sema.types, symbols: sema.symbols,
+            listEqualitySymbol: driver.ctx.listEqualityNominalSymbol(symbols: sema.symbols, interner: interner),
+            instructions: &instructions
+        ) {
+            return result
+        }
         instructions.append(.binary(op: kirOp, lhs: lhsID, rhs: rhsID, result: result))
         return result
     }

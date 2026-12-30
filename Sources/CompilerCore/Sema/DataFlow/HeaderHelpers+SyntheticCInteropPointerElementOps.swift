@@ -60,7 +60,8 @@ extension DataFlowSemaPhase {
         if let cPointerVarOfSymbol = symbols.lookup(
             fqName: cinteropPkg + [interner.intern("CPointerVarOf")]
         ) {
-            for opName in ["plus", "set"] {
+            for isPlus in [true, false] {
+                let opName = isPlus ? "plus" : "set"
                 for indexTypeName in ["int", "long"] {
                     let typeParameterName = interner.intern("P")
                     let typeParameterFQName = cinteropPkg
@@ -91,55 +92,33 @@ extension DataFlowSemaPhase {
                         nullability: .nonNull
                     )))
                     let indexType: TypeID = indexTypeName == "int" ? types.intType : types.longType
-                    switch opName {
-                    case "plus":
-                        let receiverType = types.make(.classType(ClassType(
-                            classSymbol: cPointerSymbol,
-                            args: [.invariant(pVarType)],
-                            nullability: .nullable
-                        )))
-                        registerSyntheticNativeTopLevelFunction(
-                            named: "plus",
-                            packageFQName: cinteropPkg,
-                            receiverType: receiverType,
-                            parameters: [(name: "index", type: indexType)],
-                            returnType: receiverType,
-                            typeParameterSymbols: [typeParameterSymbol],
-                            typeParameterUpperBoundsList: [[cPointerStarType]],
-                            externalLinkName: "kk_cpointer_plus",
-                            flags: [.synthetic, .operatorFunction],
-                            symbols: symbols,
-                            interner: interner
-                        )
-                    case "set":
+                    var parameters = [(name: "index", type: indexType)]
+                    if !isPlus {
+                        // Preserve the set overload's nullable P allocation before its receiver.
                         let nullablePType = types.make(.typeParam(TypeParamType(
                             symbol: typeParameterSymbol,
                             nullability: .nullable
                         )))
-                        let receiverType = types.make(.classType(ClassType(
-                            classSymbol: cPointerSymbol,
-                            args: [.invariant(pVarType)],
-                            nullability: .nonNull
-                        )))
-                        registerSyntheticNativeTopLevelFunction(
-                            named: "set",
-                            packageFQName: cinteropPkg,
-                            receiverType: receiverType,
-                            parameters: [
-                                (name: "index", type: indexType),
-                                (name: "value", type: nullablePType),
-                            ],
-                            returnType: types.unitType,
-                            typeParameterSymbols: [typeParameterSymbol],
-                            typeParameterUpperBoundsList: [[cPointerStarType]],
-                            externalLinkName: "kk_cpointer_set_cpointer",
-                            flags: [.synthetic, .operatorFunction],
-                            symbols: symbols,
-                            interner: interner
-                        )
-                    default:
-                        break
+                        parameters.append((name: "value", type: nullablePType))
                     }
+                    let receiverType = types.make(.classType(ClassType(
+                        classSymbol: cPointerSymbol,
+                        args: [.invariant(pVarType)],
+                        nullability: isPlus ? .nullable : .nonNull
+                    )))
+                    registerSyntheticNativeTopLevelFunction(
+                        named: opName,
+                        packageFQName: cinteropPkg,
+                        receiverType: receiverType,
+                        parameters: parameters,
+                        returnType: isPlus ? receiverType : types.unitType,
+                        typeParameterSymbols: [typeParameterSymbol],
+                        typeParameterUpperBoundsList: [[cPointerStarType]],
+                        externalLinkName: isPlus ? "kk_cpointer_plus" : "kk_cpointer_set_cpointer",
+                        flags: [.synthetic, .operatorFunction],
+                        symbols: symbols,
+                        interner: interner
+                    )
                 }
             }
         }

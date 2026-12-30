@@ -7,9 +7,10 @@ extension JVMClasspathIndex {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let comparator: JVMValueType = .reference("java/util/Comparator", nullable: false)
         let extractor: JVMValueType = .reference("java/util/function/ToIntFunction", nullable: false)
-        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType, staticMember: Bool = false, interface: Bool = false, varargs: Bool = false) -> JVMForeignMethod {
+        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType, staticMember: Bool = false, interface: Bool = false, varargs: Bool = false, preservesAuthoredSignature: Bool = false) -> JVMForeignMethod {
             var foreign = JVMForeignMethod(owner: owner, name: name, descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + (name == "<init>" ? "V" : result.descriptor), parameters: parameters, result: result, isStatic: staticMember, isInterface: interface, isAbstract: interface && !staticMember)
             foreign.isVarargs = varargs
+            foreign.preservesAuthoredSignature = preservesAuthoredSignature
             return foreign
         }
         let objectArray = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
@@ -86,7 +87,7 @@ extension JVMClasspathIndex {
             }
         }
         arraysSource += "\n                }\n            }\n"
-        let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+        var declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
             ("java/lang/Object", """
             package java.lang
             open class Object {
@@ -197,10 +198,6 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
-            ("java/lang/ClassLoader", """
-            package java.lang
-            abstract class ClassLoader protected constructor()
-            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -215,6 +212,16 @@ extension JVMClasspathIndex {
                 constructor(path: kotlin.String)
                 constructor(parent: kotlin.String, child: kotlin.String)
                 external fun getPath(): kotlin.String
+                external fun getName(): kotlin.String
+                external fun getParentFile(): File?
+                external fun getCanonicalPath(): kotlin.String
+                external fun isFile(): Boolean
+                external fun isDirectory(): Boolean
+                external fun mkdir(): Boolean
+                external fun delete(): Boolean
+                companion object {
+                    external fun createTempFile(prefix: kotlin.String, suffix: kotlin.String?, directory: File?): File
+                }
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/io/File", "<init>", [.string], .reference("java/io/File", nullable: false)),
@@ -223,6 +230,16 @@ extension JVMClasspathIndex {
                 method("java/io/File", "getPath", [], .string),
                 method("java/io/File", "getAbsolutePath", [], .string),
                 method("java/io/File", "mkdirs", [], .boolean),
+                method("java/io/File", "getName", [], .string),
+                method("java/io/File", "getParentFile", [], .reference("java/io/File", nullable: true)),
+                method("java/io/File", "getCanonicalPath", [], .string),
+                method("java/io/File", "isFile", [], .boolean),
+                method("java/io/File", "isDirectory", [], .boolean),
+                method("java/io/File", "mkdir", [], .boolean),
+                method("java/io/File", "delete", [], .boolean),
+                method("java/io/File", "createTempFile", [.string, .reference("java/lang/String", nullable: true),
+                                                           .reference("java/io/File", nullable: true)],
+                       .reference("java/io/File", nullable: false), staticMember: true),
             ]),
             ("java/lang/IllegalAccessError", """
             package java.lang
@@ -328,7 +345,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -340,6 +357,7 @@ extension JVMClasspathIndex {
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/util/HashMap", "<init>", [], .reference("java/util/HashMap", nullable: false)),
+                method("java/util/HashMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/HashMap", "put", [object, object], object),
                 method("java/util/HashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
@@ -351,7 +369,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -363,6 +381,7 @@ extension JVMClasspathIndex {
             }
             """, 0x0001, "java/util/HashMap", [
                 method("java/util/LinkedHashMap", "<init>", [], .reference("java/util/LinkedHashMap", nullable: false)),
+                method("java/util/LinkedHashMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/LinkedHashMap", "put", [object, object], object),
                 method("java/util/LinkedHashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
@@ -465,6 +484,8 @@ extension JVMClasspathIndex {
                 external fun getName(): kotlin.String
                 external fun getModifiers(): Int
                 external fun get(receiver: Any?): Any?
+                external fun getType(): java.lang.Class<*>
+                external fun set(receiver: Any?, value: Any?)
                 external fun setBoolean(receiver: Any?, value: Boolean)
                 external fun setInt(receiver: Any?, value: Int)
             }
@@ -474,6 +495,8 @@ extension JVMClasspathIndex {
                 method("java/lang/reflect/Field", "getName", [], .string),
                 method("java/lang/reflect/Field", "getModifiers", [], .int),
                 method("java/lang/reflect/Field", "get", [object], object),
+                method("java/lang/reflect/Field", "getType", [], .reference("java/lang/Class", nullable: false)),
+                method("java/lang/reflect/Field", "set", [object, object], .unit),
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),
@@ -565,7 +588,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -578,6 +601,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/util/AbstractMap", [
                 method("java/util/TreeMap", "<init>", [], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeMap", nullable: false)),
+                method("java/util/TreeMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/TreeMap", "put", [object, object], object),
                 method("java/util/TreeMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
                 method("java/util/TreeMap", "subMap", [object, object], .reference("java/util/SortedMap", nullable: false)),
@@ -714,6 +738,29 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        // The empty shell is needed only when no JDK classfile is available
+        // (e.g. stdlib-only). Otherwise its real members and URLs belong to the
+        // classpath index, not this source projection.
+        if !hasClassFile("java/lang/ClassLoader") {
+            declarations.append(("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []))
+        }
+        // The stdlib producer has no JDK classpath. Its directory helper
+        // needs the real checked exception constructor; consumer builds
+        // continue to use the actual JDK classfile and all of its overloads.
+        if ctx.options.stdlibOnly && !hasClassFile("java/io/IOException") {
+            declarations.append(("java/io/IOException", """
+            package java.io
+            open class IOException : kotlin.Exception {
+                constructor(message: kotlin.String?) : super(message)
+            }
+            """, 0x0001, "java/lang/Exception", [
+                method("java/io/IOException", "<init>", [.reference("java/lang/String", nullable: true)],
+                       .reference("java/io/IOException", nullable: false)),
+            ]))
+        }
         let reflectionMethodName = "java/lang/reflect/Method"
         let methodMembers = [
             method(reflectionMethodName, "getName", [], .string),
@@ -787,6 +834,7 @@ extension JVMClasspathIndex {
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
             method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
+            method(className, "getDeclaringClass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
             method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),

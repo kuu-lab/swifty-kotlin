@@ -163,6 +163,14 @@ func runtime_test_outer_with_context_delay(_ continuation: Int, _ outThrown: Uns
     return kk_coroutine_state_exit(continuation, completedValue)
 }
 
+// A user symbol sharing the helper name prefix must remain visible.
+@inline(never)
+private func runtimeLaunchLazyUserBody(_ entryRaw: Int, _ functionID: Int, withContinuation: Bool) -> Int {
+    withContinuation
+        ? kk_kxmini_launch_lazy_with_cont(entryRaw, kk_coroutine_continuation_new(functionID))
+        : kk_kxmini_launch_lazy(entryRaw, functionID)
+}
+
 private func resetRuntimeCoroutineStateTestState() {
     runtimeCoroutineTestState.reset()
 }
@@ -223,6 +231,125 @@ struct RuntimeCoroutineStateTests {
             "Expected launched coroutine to record a launch event."
         )
         #expect(kk_job_join(jobHandle, 0) == 7)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func lazyLaunchEntriesPreserveDeferredStartAndParentAttachment(
+        withContinuation: Bool, cancelBeforeStart: Bool
+    ) throws {
+        let savedState = RuntimeContinuationState.current
+        let savedScope = RuntimeCoroutineScope.current
+        let savedJob = RuntimeJobHandle.current
+        RuntimeContinuationState.current = nil
+        RuntimeCoroutineScope.current = nil
+        RuntimeJobHandle.current = nil
+        let scope = RuntimeCoroutineScope()
+        let parent = scope.installJob()
+        RuntimeCoroutineScope.current = scope
+        RuntimeJobHandle.current = parent
+        defer {
+            RuntimeContinuationState.current = savedState
+            RuntimeCoroutineScope.current = savedScope
+            RuntimeJobHandle.current = savedJob
+        }
+
+        let baseline = runtimeCoroutineTestState.launchEventCountSnapshot()
+        let entry: RuntimeTestSuspendEntry = { continuation, outThrown in
+            let captured = kk_coroutine_launcher_arg_get(continuation, 0)
+            runtimeCoroutineTestState.recordLaunchEvent()
+            outThrown?.pointee = 0
+            return kk_coroutine_state_exit(continuation, Int(captured) + 7)
+        }
+        let entryRaw = unsafeBitCast(entry, to: Int.self)
+        let functionID = 9130
+        let providedContinuation = withContinuation ? kk_coroutine_continuation_new(functionID) : 0
+        let providedState = runtimeContinuationState(from: providedContinuation)
+        if withContinuation {
+            _ = kk_coroutine_launcher_arg_set(providedContinuation, 0, 63)
+        }
+        let handle = withContinuation
+            ? kk_kxmini_launch_lazy_with_cont(entryRaw, providedContinuation)
+            : kk_kxmini_launch_lazy(entryRaw, functionID)
+        let job = try #require(runtimeJobHandle(from: handle))
+        defer {
+            if !job.completedSnapshot() { _ = kk_job_cancel(handle) }
+            if job.completedSnapshot() { _ = scope.waitForChildren(releaseOriginalHandles: false) }
+        }
+        let state = try #require(job.continuationState)
+        #expect(state.functionID == Int64(functionID))
+        if withContinuation { #expect(state === providedState) }
+        #expect(state.scope === scope)
+        #expect(state.jobHandle === job)
+        #expect(job.parentSnapshot() === parent)
+        #expect(parent.registeredChildrenSnapshot() == [handle])
+        #expect(kk_job_is_active(handle) == 0)
+        #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
+
+        let completed = DispatchSemaphore(value: 0)
+        job.addJoinResumer { _ in completed.signal() }
+        if cancelBeforeStart {
+            _ = kk_job_cancel(handle)
+            #expect(kk_job_start(handle) == 0)
+            try #require(completed.wait(timeout: .now() + 2) == .success)
+            #expect(kk_job_is_cancelled(handle) == 1)
+            #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
+            _ = kk_job_join(handle, 0)
+        } else {
+            #expect(kk_job_start(handle) == 1)
+            #expect(kk_job_start(handle) == 0)
+            try #require(completed.wait(timeout: .now() + 2) == .success)
+            #expect(kk_job_join(handle, 0) == (withContinuation ? 70 : 7))
+            #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline + 1)
+        }
+        #expect(kk_job_is_completed(handle) == 1)
+        #expect(scope.childFailureSnapshot() == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func lazyLaunchCreationTraceHidesInternalHelper(withContinuation: Bool) throws {
+        let previousCreation = kk_debug_probes_get_creation_stack_traces()
+        let previousSanitize = kk_debug_probes_get_sanitize_stack_traces()
+        _ = kk_debug_probes_install()
+        defer {
+            _ = kk_debug_probes_uninstall()
+            _ = kk_debug_probes_set_creation_stack_traces(previousCreation)
+            _ = kk_debug_probes_set_sanitize_stack_traces(previousSanitize)
+        }
+        _ = kk_debug_probes_set_creation_stack_traces(1)
+        let entry: RuntimeTestSuspendEntry = { continuation, outThrown in
+            outThrown?.pointee = 0
+            return kk_coroutine_state_exit(continuation, 7)
+        }
+        let entryRaw = unsafeBitCast(entry, to: Int.self)
+        let functionID = 9131
+        let handle = runtimeLaunchLazyUserBody(entryRaw, functionID, withContinuation: withContinuation)
+        defer { _ = kk_job_cancel(handle) }
+
+        func frames(sanitize: Int) throws -> [String] {
+            _ = kk_debug_probes_set_sanitize_stack_traces(sanitize)
+            let snapshot = kk_debug_probes_snapshot_create()
+            defer { _ = kk_debug_probes_snapshot_release(snapshot) }
+            try #require(kk_debug_probes_snapshot_count(snapshot) == 1)
+            return try (0..<kk_debug_probes_snapshot_creation_trace_count(snapshot, 0)).map {
+                try #require(runtimeStringFromRaw(kk_debug_probes_snapshot_creation_trace_at(snapshot, 0, $0)))
+            }
+        }
+        let raw = try frames(sanitize: 0)
+        let sanitized = try frames(sanitize: 1)
+        #expect(!raw.isEmpty)
+        #expect(!sanitized.isEmpty)
+        let helperFrames = raw.filter {
+            $0.contains("runtimeLaunchLazy") && !$0.contains("runtimeLaunchLazyUserBody")
+        }
+        let userFrames = raw.filter { $0.contains("runtimeLaunchLazyUserBody") }
+        #if os(macOS)
+        // The debug test executable resolves local Swift symbols on Darwin.
+        #expect(!helperFrames.isEmpty)
+        #expect(!userFrames.isEmpty)
+        #endif
+        #expect(helperFrames.allSatisfy { !sanitized.contains($0) })
+        #expect(userFrames.allSatisfy { sanitized.contains($0) })
+        #expect(sanitized.allSatisfy { raw.contains($0) })
     }
 
     @Test func testKxMiniAsyncReturnsAwaitableHandle() {

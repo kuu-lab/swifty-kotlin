@@ -39,8 +39,7 @@ extension BundledStdlibExecutionTests {
             true
             [1, null]
 
-            """,
-            allowDefaultStdlibLibrary: false
+            """
         )
     }
 }

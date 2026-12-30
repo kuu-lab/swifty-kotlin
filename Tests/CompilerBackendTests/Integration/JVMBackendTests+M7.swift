@@ -18,18 +18,25 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-    @Test
-    func unsupportedCharSequenceSourceImplementationRemainsRejected() throws {
-        try assertJVMDiagnostics(
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func sourceCharSequenceImplementationUsesOrdinaryInterfaceDispatch(mode: EmitMode) throws {
+        try assertJVMOutput(
             """
-        class CustomSequence : CharSequence {
-            override val length: Int get() = 0
-            override fun get(index: Int): Char = 'x'
-            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
-        }
-        """,
-            code: "KSWIFTK-JVM-0001",
-            messageContains: "source implementations"
+            class CustomSequence : CharSequence {
+                override val length: Int get() = 0
+                override fun get(index: Int): Char = 'x'
+                override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+            }
+            fun main() {
+                val value: CharSequence = CustomSequence()
+                println(value.length)
+                println(value[0])
+                println(value.subSequence(0, 0) === value)
+            }
+            """,
+            expected: "0\nx\ntrue\n",
+            mode: mode,
+            javaOptions: ["-Xverify:all"]
         )
     }
 

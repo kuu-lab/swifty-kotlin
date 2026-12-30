@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 
 // swiftlint:disable file_length
 
@@ -14,29 +15,6 @@ private struct RuntimeFlowCollectStackEntry {
     // that pushed this thread-local entry may treat it as the active context.
     let taskKey: RuntimeTaskKey
     let context: RuntimeFlowCollectContext
-}
-
-/// Runtime flow op tags must be aligned with the lowering/codegen enums in
-/// `CoroutineLoweringPass+Flow.swift` and `FlowLoweringPass.swift`.
-private enum RuntimeFlowTag: Int {
-    case emit = 0
-    case map = 1
-    case filter = 2
-    case take = 3
-    case onEach = 4
-    case distinctUntilChanged = 5
-    case catchHandler = 6
-    case retry = 7
-    case retryWhen = 8
-    case transform = 11
-    case takeWhile = 12
-    case dropWhile = 13
-    case buffer = 14
-    case conflate = 15
-    case flowOn = 16
-    case debounce = 17
-    case sample = 18
-    case onCompletion = 20
 }
 
 struct RuntimeFlowEvent {
@@ -2106,7 +2084,7 @@ private func runtimeFlowRecordEmission(_ context: RuntimeFlowCollectContext, val
 @_cdecl("kk_flow_emit")
 public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        if tag == RuntimeFlowTag.emit.rawValue {
+        if Int64(tag) == RuntimeFlowTag.emit.rawValue {
             let context = runtimeFlowCurrentEmitContext()
             if context?.cancelled == true {
                 outThrown?.pointee = context?.rootedFailure() ?? 0
@@ -2121,7 +2099,7 @@ public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrow
             }
             return value
         }
-        guard let opKind = RuntimeFlowTag(rawValue: tag) else {
+        guard let opKind = RuntimeFlowTag(rawValue: Int64(tag)) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_flow_emit received unknown op tag \(tag)")
         }
         guard let flow = runtimeFlowHandle(from: flowHandle) else {
@@ -2138,7 +2116,7 @@ public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrow
 
 // (a) RF-DEAD-002: Internal compatibility helpers for the bundled Flow source.
 public func __kk_flow_emit_with_timestamp(_ flowHandle: Int, _ value: Int, _ tag: Int, _ timestamp: UInt64) -> Int {
-    if tag == RuntimeFlowTag.emit.rawValue {
+    if Int64(tag) == RuntimeFlowTag.emit.rawValue {
         let context = runtimeFlowCurrentEmitContext()
         if let context, !context.cancelled {
             return runtimeFlowRecordEmission(context, value: value, timestamp: timestamp) ?? value

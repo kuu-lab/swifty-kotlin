@@ -9,6 +9,9 @@ import Glibc
 protocol CompilerPlugin: Sendable {
     var id: String { get }
 
+    /// Optional runtime linkage probe; registered built-ins determine lazy classpath prefixes.
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { get }
+
     /// Declarative JVM classpath capability probes; existing plugins opt out by default.
     var jvmClasspathCapabilities: [JVMClasspathCapability] { get }
 
@@ -45,8 +48,11 @@ protocol CompilerPlugin: Sendable {
     /// A plugin may replace a nominal source contract or constrain its property exposures.
     /// Default implementations leave ordinary classfile rendering unchanged.
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection?
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection?
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool
+
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection?
 
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
@@ -61,10 +67,13 @@ protocol CompilerPlugin: Sendable {
     /// this hook instead of `applySemaTransform`.
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext)
 
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)?
+
     var loweringPasses: [any LoweringPass] { get }
 }
 
 extension CompilerPlugin {
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { nil }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
@@ -76,10 +85,13 @@ extension CompilerPlugin {
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { [] }
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? { nil }
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)? { nil }
     var loweringPasses: [any LoweringPass] { [] }
 }
 
@@ -93,6 +105,21 @@ struct CompilerPluginSemaContext {
     let pluginConfig: CompilerPluginConfig
     var lombokConfigSnapshot: LombokConfigSnapshot? = nil
     let sema: SemaModule
+}
+
+extension SymbolTable {
+    /// Define a generated plugin declaration and immediately attach its owner.
+    func defineSynthetic(
+        _ kind: SymbolKind, _ name: InternedString, fqName: [InternedString], parent: SymbolID,
+        visibility: Visibility = .public, additionalFlags: SymbolFlags = []
+    ) -> SymbolID {
+        let symbol = define(
+            kind: kind, name: name, fqName: fqName, declSite: nil,
+            visibility: visibility, flags: additionalFlags.union(.synthetic)
+        )
+        setParentSymbol(parent, for: symbol)
+        return symbol
+    }
 }
 
 struct CompilerPluginConfig {
@@ -215,7 +242,24 @@ final class DynamicJvmPluginCache: @unchecked Sendable {
         guard options.requestsDynamicJVMPlugins, options.allowDynamicJVMPlugins else { return builtins }
         let flags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
         let descriptors = cachedDescriptors(flags: flags, inspect: inspect)
-        return builtins + descriptors.map { descriptor -> any CompilerPlugin in
+        let noArgID = NoArgPlugin().id
+        var activeBuiltins = builtins
+        var activeDescriptors = descriptors
+        // Only an admitted, inspected canonical no-arg descriptor can replace
+        // the builtin. Identical artifact requests have one synthesis owner;
+        // retain legacy behavior for ambiguous distinct no-arg artifacts.
+        if let first = descriptors.firstIndex(where: { $0.inspection.pluginId == noArgID }),
+           descriptors.allSatisfy({
+               $0.inspection.pluginId != noArgID ||
+                   ($0.jar.resolvedPath == descriptors[first].jar.resolvedPath &&
+                    $0.jar.sha256 == descriptors[first].jar.sha256)
+           }) {
+            activeBuiltins.removeAll { $0 is NoArgPlugin }
+            activeDescriptors = descriptors.enumerated().compactMap { index, descriptor in
+                index == first || descriptor.inspection.pluginId != noArgID ? descriptor : nil
+            }
+        }
+        return activeBuiltins + activeDescriptors.map { descriptor -> any CompilerPlugin in
             let jar = descriptor.jar
             let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
             return makePlugin(jar.resolvedPath, descriptor.inspection, originalPath)

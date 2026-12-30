@@ -49,7 +49,10 @@ import Testing
         try withTemporaryFile(contents: source) { path in
             let tempDir = FileManager.default.temporaryDirectory
             let libBase = tempDir.appendingPathComponent(UUID().uuidString).path
-            _ = try runCodegenPipeline(inputPath: path, moduleName: "LibMod", emit: .library, outputPath: libBase, stdlibLibraryPath: try testStdlibArtifactPath())
+            let ctx = try runCodegenPipeline(
+                inputPath: path, moduleName: "LibMod", emit: .library, outputPath: libBase,
+                allowDefaultStdlibLibrary: false, includeStdlib: false
+            )
 
             let libDir = libBase + ".kklib"
             let manifestPath = libDir + "/manifest.json"
@@ -65,7 +68,27 @@ import Testing
 
             let metadata = try Data(contentsOf: URL(fileURLWithPath: metadataPath))
             let indexedMetadata = try #require(IndexedMetadataFile(data: metadata))
-            #expect(indexedMetadata.entries.count == 2)
+            let sema = try #require(ctx.sema)
+            let helperSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("helper")]))
+            let helperSignature = try #require(sema.symbols.functionSignature(for: helperSymbol))
+            #expect(helperSignature.valueParameterSymbols.count == 1)
+            let parameter = try #require(helperSignature.valueParameterSymbols.first)
+            let parameterSymbol = try #require(sema.symbols.symbol(parameter))
+            let parameterName = parameterSymbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            #expect(ctx.interner.resolve(parameterSymbol.name) == "x")
+
+            // Inline artifacts retain referenced non-public symbols as well as exports.
+            #expect(indexedMetadata.entries.map(\.fqName).sorted() == ["helper", "main", parameterName].sorted())
+            let records = MetadataDecoder().decode(metadata)
+            let helper = try #require(records.first { $0.fqName == "helper" })
+            let main = try #require(records.first { $0.fqName == "main" })
+            let inlineParameter = try #require(records.first { $0.fqName == parameterName })
+            #expect(helper.kind == .function && helper.visibility == .public && helper.isInline)
+            #expect(main.kind == .function && main.visibility == .public && !main.isInline)
+            #expect(helper.typeSignature == "F1<I,I>")
+            #expect(main.typeSignature == "F0<I>")
+            #expect(inlineParameter.kind == .valueParameter && inlineParameter.visibility == .private)
+            #expect(inlineParameter.externalLinkName == nil)
 
             let inlineDir = libDir + "/inline-kir"
             let inlineFiles = try FileManager.default.contentsOfDirectory(atPath: inlineDir)
@@ -169,7 +192,7 @@ import Testing
             println(abs(-5))
             println(abs(-5.0))
             println(sqrt(4.0))
-            println(pow(2.0, 3.0))
+            println(2.0.pow(3.0))
             println(ceil(2.3))
             println(floor(-2.3))
             println(round(2.7))
@@ -195,7 +218,7 @@ import Testing
         let source = """
         fun main() {
             println(maxOf(1, 2, reverseOrder<Int>()) == 1)
-            println(maxOf(1, 4, 2, 3, reverseOrder<Int>()) == 1)
+            println(maxOf(1, 4, 2, 3, comparator = reverseOrder<Int>()) == 1)
         }
         """
 

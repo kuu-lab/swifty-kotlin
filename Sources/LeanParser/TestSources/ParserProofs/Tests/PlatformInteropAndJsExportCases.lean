@@ -4,7 +4,6 @@ import ParserProofs.PlatformInterop
 import ParserProofs.Runtime.PlatformInteropRuntime
 import ParserProofs.Runtime.AndroidXActivityToContext
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

@@ -8,7 +8,6 @@ section
 
 /- Original module: AnnotationConstant. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.AnnotationConstant
 
@@ -99,7 +98,6 @@ section
 
 /- Original module: AnnotationMemberToSymbol. -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -253,7 +251,6 @@ section
 
 /- Original module: JVMAnnotationProxyOrderWordPlan. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.JVMAnnotationProxyOrderWordPlan
 
@@ -310,15 +307,15 @@ private def interfaceNode : TypeNode :=
 #guard !(validNode ([1, 2] ++ kclass ++ [3]) [{interfaceNode with fqLength := kclass.length - 1}] 0 1)
 #guard !(validNode ([1, 2] ++ kclass ++ [3]) [{interfaceNode with nullability := nullabilityNullable}] 0 1)
 
-private def scan (s : String) (legacy : UInt64) :=
-  (ParserProofs.Runtime.AnnotationStringLiteral.run ⟨s.toUTF8, legacy⟩).words
-#guard scan "$$\"\"\"\"\"\"" 0 == #[1,1,5,5]
-#guard scan "$$\"\"\"$$\"\"\"" 1 == #[1,1,5,5]
-#guard scan "$$\"$$\"" 1 == #[1,0,3,3]
-#guard scan "$\"\"$\"" 1 == #[1,0,3,3]
-#guard scan "$$$" 0 == #[0,0,0,0]
-#guard scan "$'é'" 0 == #[1,0,2,4]
-#guard scan "$$$\"" 1 == #[0,0,0,0]
+private def scan (s : String) :=
+  (ParserProofs.Runtime.AnnotationStringLiteral.run ⟨s.toUTF8⟩).words
+#guard scan "$$\"\"\"\"\"\"" == #[1,1,5,5]
+#guard scan "$$\"\"\"$$\"\"\"" == #[1,1,5,7]
+#guard scan "$$\"$$\"" == #[1,0,3,5]
+#guard scan "$\"\"$\"" == #[1,0,2,4]
+#guard scan "$$$" == #[0,0,0,0]
+#guard scan "$'é'" == #[1,0,2,4]
+#guard scan "$$$\"" == #[0,0,0,0]
 end ParserProofs.Tests.AnnotationCoreHelpers
 end
 

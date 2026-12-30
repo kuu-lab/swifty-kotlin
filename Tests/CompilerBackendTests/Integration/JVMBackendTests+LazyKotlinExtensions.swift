@@ -6,6 +6,77 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func lazyPackageLookupIncludesSameAndStarImportsWithoutNamesakePackages() throws {
+        try withWorkspace { root in
+            let providers = [
+                "Same.kt": """
+                package dep.same
+                class LocalBox(val value: Int)
+                typealias AliasBox = LocalBox
+                fun sameLabel(): String = "same"
+                """,
+                "Other.kt": """
+                package dep.other
+                class StarBox(val value: Int)
+                fun starLabel(): String = "star"
+                """,
+                "Unused.kt": """
+                package dep.unused
+                class LocalBox(val value: Int)
+                class StarBox(val value: Int)
+                fun sameLabel(): String = "wrong"
+                fun starLabel(): String = "wrong"
+                """,
+            ]
+            for (file, source) in providers {
+                try source.write(to: root.appendingPathComponent(file), atomically: true, encoding: .utf8)
+            }
+            let provider = root.appendingPathComponent("provider.jar")
+            let compiled = try jvmTool("kotlinc", providers.keys.sorted() + ["-d", provider.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let consumerPath = root.appendingPathComponent("consumer.kt").path
+            var previous: [String: String]?
+            for samePackageStar in [false, true] {
+                let source = """
+                package dep.same
+                \(samePackageStar ? "import dep.same.*" : "")
+                import dep.other.*
+                fun main() {
+                    println(AliasBox(7).value)
+                    println(StarBox(9).value)
+                    println(sameLabel())
+                    println(starLabel())
+                }
+                """
+                let index = try JVMClasspathIndex.load([provider.path], automaticLazyClasspathMemberLimit: 1)
+                #expect(index.lazyClassNames.contains("dep/unused/UnusedKt"))
+                let ctx = CompilationContext(
+                    options: CompilerOptions(
+                        moduleName: "LazyPackageTest", inputs: [consumerPath],
+                        outputPath: root.appendingPathComponent("out").path,
+                        emit: .jvmJar, target: .hostDefault(), includeStdlib: false,
+                        allowDefaultStdlibLibrary: false
+                    ),
+                    sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+                )
+                _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
+                try index.inject(into: ctx)
+                let prefix = "<kswiftk-jvm-import>/"
+                let declarations = Dictionary(uniqueKeysWithValues: ctx.sourceManager.fileIDs().compactMap { id -> (String, String)? in
+                    let path = ctx.sourceManager.path(of: id)
+                    guard path.hasPrefix(prefix) else { return nil }
+                    return (String(path.dropFirst(prefix.count)), String(decoding: ctx.sourceManager.contents(of: id), as: UTF8.self))
+                })
+                #expect(Set(declarations.keys) == ["dep/same/SameKt.kt", "dep/same/LocalBox.kt", "dep/other/OtherKt.kt", "dep/other/StarBox.kt"])
+                #expect(declarations["dep/same/SameKt.kt"]?.contains("typealias `AliasBox`") == true)
+                #expect(declarations["dep/other/OtherKt.kt"]?.contains("external fun `starLabel`") == true)
+                if let previous { #expect(previous == declarations) }
+                previous = declarations
+            }
+        }
+    }
+
+    @Test
     func lazyKotlinFileFacadeCallablesResolveBySourceName() throws {
         try withWorkspace { root in
             try """

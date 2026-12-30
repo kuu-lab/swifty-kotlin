@@ -63,7 +63,25 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> TypeID? {
         let sema = ctx.sema
-        let expectation = callableReferenceExpectedType(
+        // The generated trailing callable reference is not the source of
+        // an annotated anonymous function's input types. Contextualizing it
+        // from a sibling literal first can erase a rigid caller type parameter.
+        let annotatedAnonymousExpectation: TypeID? =
+            annotatedAnonymousFunctionParameterTypeRefs(args[index].expr, ctx: ctx) == nil ? nil :
+            lambdaLiteralExpectedType(
+                at: index,
+                args: args,
+                callRange: callRange,
+                candidates: expectedCandidates,
+                explicitTypeArgs: explicitTypeArgs,
+                receiverType: receiverType,
+                contextualCallResultType: callResultType,
+                inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                resolver: resolver,
+                sema: sema,
+                ctx: ctx
+            ).type
+        let expectation = annotatedAnonymousExpectation ?? callableReferenceExpectedType(
             at: index,
             argumentLabel: argumentLabel,
             args: args,
@@ -681,6 +699,25 @@ extension CallTypeChecker {
                                   ),
                                   !candidateExpectedTypes.contains(specialized)
                             else {
+                                continue
+                            }
+                            // Result context can specialize a generic callback, but
+                            // must not replace the concrete receiverless lambda shape
+                            // already selected by ordinary contextual inference.
+                            if explicitTypeArgs.isEmpty, lambdaParams.isEmpty,
+                               !expectation.isInputOnly, !expectation.blocksRefinement,
+                               let ordinaryType = expectation.type,
+                               case let .functionType(ordinary) = sema.types.kind(of: ordinaryType),
+                               ordinary.receiver == nil, ordinary.params.isEmpty,
+                               ordinary.contextReceivers.isEmpty,
+                               ordinary.returnType == sema.types.unitType,
+                               !ordinary.isSuspend, ordinary.nullability == .nonNull,
+                               case let .functionType(specializedFunction) = sema.types.kind(of: specialized),
+                               specializedFunction.receiver != nil,
+                               !expectedTypeCandidates.contains(where: {
+                                   hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: sema)
+                               })
+                            {
                                 continue
                             }
                             candidateExpectedTypes.append(specialized)
@@ -1324,6 +1361,18 @@ extension CallTypeChecker {
                   let parameterMapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx)
             else {
                 return false
+            }
+            if forImplicitMemberApplicability,
+               let effectiveReceiverType,
+               inferredNonLambdaArgTypes.count == args.count {
+                let actualTypes = args.indices.compactMap { inferredNonLambdaArgTypes[$0] }
+                if implicitProjectedMemberWriteDiagnostic(
+                    candidate: candidate, receiverType: effectiveReceiverType,
+                    args: args, argumentTypes: actualTypes, parameterMapping: parameterMapping,
+                    range: callRange, ctx: ctx
+                ) != nil {
+                    return false
+                }
             }
             for (otherIndex, inferredType) in inferredNonLambdaArgTypes {
                 guard args.indices.contains(otherIndex),

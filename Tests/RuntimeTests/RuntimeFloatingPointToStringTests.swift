@@ -59,6 +59,47 @@ struct RuntimeFloatingPointToStringTests {
         #expect(runtimeFormatFloatingPoint(Double.greatestFiniteMagnitude) == "1.7976931348623157E308")
     }
 
+    // Actual pinned Kotlin/JVM 2.4.20 java.util.Formatter(Locale.ROOT) oracle.
+    @Test(arguments: [
+        (1234.5, "%.0e", "1e+03"), (1234.5, "%#.0e", "1.e+03"), (1234.5, "%.2E", "1.23E+03"),
+        (-0.00001234, "%.1g", "-1e-05"), (0.00001234, "%+.1G", "+1E-05"),
+        (999999.5, "%.6g", "1.00000e+06"), (0.0001, "%.6g", "0.000100000"), (0.00001, "%.6g", "1.00000e-05"),
+        (9.995, "%.2e", "1.00e+01"), (-1234.5, "%.3g", "-1.23e+03"), (-0.0, "%.0e", "-0e+00"),
+        (0.0, "%#.0E", "0.E+00"), (0.0, "%.1g", "0"), (9.9, "%.1g", "1e+01"),
+        (1e-100, "%.1e", "1.0e-100"), (-1e100, "%.1G", "-1E+100"),
+    ])
+    func scientificFormatterPreservesMantissaAndMarker(value: Double, template: String, expected: String) {
+        let raw = kk_box_double_nonnull(kk_double_to_bits(value))
+        let valueRoot = RuntimeGCRootedValue(raw)
+        let args = runtimeMakeArrayRaw([raw])
+        let argsRoot = RuntimeGCRootedValue(args)
+        let locale = RuntimeTests.makeLocale(language: "en", country: "US")
+        let localeRoot = RuntimeGCRootedValue(locale)
+        defer { withExtendedLifetime([valueRoot, argsRoot, localeRoot]) {} }
+        withRuntimeTestRegisteredFlatString(template) { data, length, byteCount, hash in
+            var outLength = 0, outByteCount = 0, outHash = 0, thrown = 999
+            let result = __kk_string_format_locale_flat(locale, data, length, byteCount, hash, args,
+                &outLength, &outByteCount, &outHash, &thrown)
+            #expect(thrown == 0 && result != nil)
+            #expect(runtimeStringFromFlatFields(data: result.map { UnsafePointer($0) },
+                length: outLength, byteCount: outByteCount, hash: outHash) == expected)
+        }
+    }
+
+    @Test
+    func finiteScientificExponentsUseCanonicalSignedDecimalSpelling() throws {
+        for exponent in [-300, -100, -99, -10, -9, -8, 20, 100, 300] {
+            let value = try #require(Double("1e\(exponent)"))
+            #expect(runtimeFormatFloatingPoint(value) == "1.0E\(exponent)")
+            #expect(runtimeFormatFloatingPoint(-value) == "-1.0E\(exponent)")
+        }
+        for exponent in [-38, -30, -10, -9, -8, 20, 30, 38] {
+            let value = try #require(Float("1e\(exponent)"))
+            #expect(runtimeFormatFloatingPoint(value) == "1.0E\(exponent)")
+            #expect(runtimeFormatFloatingPoint(-value) == "-1.0E\(exponent)")
+        }
+    }
+
     @Test
     func testScientificMantissaReusesSignAndFractionRules() {
         let doubles: [(Double, String)] = [

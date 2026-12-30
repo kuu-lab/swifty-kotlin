@@ -168,21 +168,9 @@ import Testing
 
 @Suite(.serialized)
 struct RuntimeListBoundsTests {
-    private func makeList(_ elements: [Int]) -> Int {
-        let arrayRaw = kk_array_new(elements.count)
-        var thrown = 0
-        for (index, element) in elements.enumerated() {
-            _ = kk_array_set(arrayRaw, index, element, &thrown)
-            #expect(thrown == 0)
-        }
-        // `kk_list_of` freezes its box; mutation tests need the non-freezing
-        // ArrayList bridge.
-        return kk_array_list_of(arrayRaw, elements.count)
-    }
-
     @Test
     func listGetOutOfBoundsSetsIndexException() throws {
-        let list = makeList([1])
+        let list = runtimeTestMakeList([1])
         var thrown = 0
 
         #expect(kk_list_get(list, 5, &thrown) == 0)
@@ -192,7 +180,7 @@ struct RuntimeListBoundsTests {
 
     @Test
     func mutableListRemoveAtOutOfBoundsSetsIndexException() throws {
-        let list = makeList([1, 2])
+        let list = runtimeTestMakeList([1, 2])
         var thrown = 0
 
         #expect(kk_mutable_list_removeAt(list, 9, &thrown) == 0)
@@ -202,7 +190,7 @@ struct RuntimeListBoundsTests {
 
     @Test
     func listIteratorNextPastEndSetsNoSuchElementException() throws {
-        let iterator = kk_list_iterator(makeList([1]))
+        let iterator = kk_list_iterator(runtimeTestMakeList([1]))
         #expect(kk_list_iterator_next(iterator) == 1)
 
         var thrown = 0
@@ -213,7 +201,7 @@ struct RuntimeListBoundsTests {
 
     @Test
     func genericIteratorNextPastEndSetsNoSuchElementException() throws {
-        let iterator = kk_list_iterator(makeList([1]))
+        let iterator = kk_list_iterator(runtimeTestMakeList([1]))
         var thrown = 0
         #expect(kk_iterator_next(iterator, &thrown) == 1)
         #expect(thrown == 0)

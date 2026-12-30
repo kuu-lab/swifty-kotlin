@@ -1,91 +1,15 @@
+import CompilerJVMABI
 import Foundation
 
-struct JVMKotlinSuspendFunction {
-    struct Parameter {
-        let name: String?
-        let isNullable: Bool
-        let sourceType: String?
-    }
-
-    let name: String
-    let result: JVMValueType
-    let sourceResult: String?
-    let parameters: [Parameter]
-    let receiverIsNullable: Bool?
-    let typeParameters: [JVMKotlinFunction.TypeParameter]
-}
-
-struct JVMKotlinFunction {
+// Metadata classification is frontend policy, not part of the shared
+// classfile carrier. Keep the existing decisions and source rendering here.
+extension JVMKotlinFunction {
     static let valueOperators: Set<String> = ["plus", "minus", "times", "div", "rem", "compareTo"]
 
-    struct TypeParameter {
-        let name: String
-        let bounds: [String]
-    }
-
-    struct Parameter {
-        /// Root function-type facts from actual Kotlin metadata. Ordinary
-        /// class/type-parameter source text never supplies callback authority.
-        struct CallbackShape: Equatable {
-            let isNullable: Bool
-            let isComposable: Bool
-            let contextParameterCount: Int
-
-            var usesComposableABI: Bool { !isNullable && isComposable }
-            var usesInlineContextABI: Bool { !isNullable && !isComposable && contextParameterCount > 0 }
-        }
-
-        let name: String?
-        let sourceType: String
-        let isVararg: Bool
-        let hasDefaultValue: Bool
-        var isCrossinline = false
-        var isNoinline = false
-        let callbackShape: CallbackShape?
-        let containsFunctionType: Bool
-
-        init(name: String?, sourceType: String, isVararg: Bool, hasDefaultValue: Bool,
-             isCrossinline: Bool = false, isNoinline: Bool = false, callbackShape: CallbackShape? = nil,
-             containsFunctionType: Bool = false) {
-            self.name = name
-            self.sourceType = sourceType
-            self.isVararg = isVararg
-            self.hasDefaultValue = hasDefaultValue
-            self.isCrossinline = isCrossinline
-            self.isNoinline = isNoinline
-            self.callbackShape = callbackShape
-            self.containsFunctionType = containsFunctionType || callbackShape != nil
-        }
-    }
-
-    let name: String
-    let jvmName: String?
-    let descriptor: String?
-    let result: String
-    let parameters: [Parameter]
-    let typeParameters: [TypeParameter]
-    let contextParameters: [Parameter]
-    let receiver: String?
-    let isSuspend: Bool
-    var isInline = false
-    var isOperator = false
-    var isInfix = false
-    var valueOperatorParameterDescriptors: [String]?
-    var valueMemberParameterDescriptors: [String]?
-    var mangledMemberParameterDescriptors: [String]?
-    var mangledExtensionReceiverDescriptor: String?
-    var isGenericFinalGetter = false
-    var hasStableFinalParameters = false
-    var resultContainsFunctionType = false
-    var receiverContainsFunctionType = false
-
-    var containsFunctionTypes: Bool {
-        resultContainsFunctionType || receiverContainsFunctionType || parameters.contains(where: \.containsFunctionType)
-    }
-    var leadingParameterCount: Int { contextParameters.count + (receiver == nil ? 0 : 1) }
     var composableParameters: Set<Int> {
         Set(parameters.indices.filter { parameters[$0].callbackShape?.usesComposableABI == true })
     }
+
     var hasInlineContextCallback: Bool {
         isInline && parameters.contains {
             $0.callbackShape?.usesInlineContextABI == true && !$0.isCrossinline && !$0.isNoinline
@@ -93,19 +17,9 @@ struct JVMKotlinFunction {
     }
 }
 
-struct JVMKotlinTopLevelProperty {
-    let name: String
-    var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-    let receiver: String?
-    let result: String
-    let getterName: String
-    let getterDescriptor: String
-}
-
-struct JVMKotlinValueConstructor {
-    let descriptor: String
-    let parameters: [JVMKotlinFunction.Parameter]
-    let visibility: String
+extension JVMKotlinFunction.Parameter.CallbackShape {
+    var usesComposableABI: Bool { !isNullable && isComposable }
+    var usesInlineContextABI: Bool { !isNullable && !isComposable && contextParameterCount > 0 }
 }
 
 struct JVMKotlinMetadataPayload {
@@ -114,8 +28,11 @@ struct JVMKotlinMetadataPayload {
     var data1: [String] = [] {
         didSet { decodedPayload = nil }
     }
-    var data2: [String] = []
-    private var decodedPayload: (limit: Int, bytes: [UInt8]?)?
+    var data2: [String] = [] {
+        didSet { decodedPayload = nil }
+    }
+    private typealias DeclarationData = (ProtoFields, JVMMetadataNames)
+    private var decodedPayload: (limit: Int, declaration: Result<DeclarationData, any Error>)?
 
     var isFileFacade: Bool? {
         switch kind {
@@ -138,11 +55,7 @@ struct JVMKotlinMetadataPayload {
 
     func functionTable(byteLimit: Int) throws -> FunctionTable? {
         guard kind != 4, let isFileFacade, let major = version.first, (1...2).contains(major) else { return nil }
-        let bytes = try decodedData(limit: byteLimit)
-        var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
-        let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
-        let declaration = try ProtoFields(bytes[cursor.position...])
+        let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let classTypes = try TypeTable(declaration.message(30))
         var ownerTypeParameters: [Int32: String] = [:]
         if !isFileFacade {
@@ -341,11 +254,7 @@ struct JVMKotlinMetadataPayload {
 
     func annotationVarargElements(byteLimit: Int) throws -> Set<String> {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
-        let bytes = try decodedData(limit: byteLimit)
-        var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
-        let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
-        let declaration = try ProtoFields(bytes[cursor.position...])
+        let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var result = Set<String>()
         for constructor in try declaration.messages(8) {
             for parameter in try constructor.messages(2) where parameter.has(4) || parameter.has(6) {
@@ -438,8 +347,15 @@ struct JVMKotlinMetadataPayload {
         }
     }
 
-    private func declarationData(byteLimit: Int) throws -> (ProtoFields, JVMMetadataNames) {
-        let bytes = try decodedData(limit: byteLimit)
+    private func declarationData(byteLimit: Int) throws -> DeclarationData {
+        if let decodedPayload, decodedPayload.limit == byteLimit {
+            return try decodedPayload.declaration.get()
+        }
+        return try parseDeclarationData(LeanParser.decodeKotlinMetadata(data1, limit: byteLimit))
+    }
+
+    private func parseDeclarationData(_ decodedBytes: [UInt8]?) throws -> DeclarationData {
+        guard let bytes = decodedBytes else { throw JVMClassfileFormatError() }
         var cursor = ProtoCursor(bytes[...])
         guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
@@ -709,7 +625,7 @@ struct JVMKotlinMetadataPayload {
             if let argument = try type.message(2), argument.int32(1) != 0,
                let component = try types.resolve(argument, inline: 2, indexed: 3) {
                 guard let carrier = try resultType(component, types: types, names: names, depth: depth + 1) else { return nil }
-                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(carrier)
+                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : carrier.boxedCarrier
             } else {
                 element = object
             }
@@ -1067,17 +983,10 @@ struct JVMKotlinMetadataPayload {
 
     mutating func cacheDecodedPayload(limit: Int) throws {
         guard kind != 4, isFileFacade != nil, let major = version.first, (1...2).contains(major) else { return }
-        decodedPayload = (limit, try LeanParser.decodeKotlinMetadata(data1, limit: limit))
-    }
-
-    private func decodedData(limit: Int) throws -> [UInt8] {
-        let bytes = if let decodedPayload, decodedPayload.limit == limit {
-            decodedPayload.bytes
-        } else {
-            try LeanParser.decodeKotlinMetadata(data1, limit: limit)
-        }
-        guard let bytes else { throw JVMClassfileFormatError() }
-        return bytes
+        let bytes = try LeanParser.decodeKotlinMetadata(data1, limit: limit)
+        // Preserve the caller's decode error policy, but leave malformed root
+        // messages to the same best-effort metadata queries as before.
+        decodedPayload = (limit, Result { try parseDeclarationData(bytes) })
     }
 }
 
