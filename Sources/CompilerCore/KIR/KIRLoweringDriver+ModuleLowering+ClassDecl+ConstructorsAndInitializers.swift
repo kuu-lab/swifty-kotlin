@@ -135,14 +135,9 @@ extension KIRLoweringDriver {
         else {
             return parameterType
         }
-        if let arrayType = primitiveVarargArrayType(
+        return kirVarargParameterType(
             elementType: parameterType, sema: sema, interner: interner
-        ) {
-            return arrayType
-        }
-        return referenceVarargArrayType(
-            elementType: parameterType, sema: sema, interner: interner
-        ) ?? parameterType
+        )
     }
 
     private func buildConstructorBody(
