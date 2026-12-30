@@ -51,6 +51,88 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
+        // Pointer-element arrays: `CPointer<CPointerVarOf<P>>` where
+        // `P : CPointer<*>`. Upstream declares `plus` and `set` (taking `P?`)
+        // for this shape. Reads intentionally keep the generic
+        // `CPointer<T>.get`, which yields the `CPointerVarOf<P>` var whose
+        // `.value` is the stored `P?` — a dedicated `get` returning `P?`
+        // would be ambiguous with the generic operator during resolution.
+        if let cPointerVarOfSymbol = symbols.lookup(
+            fqName: cinteropPkg + [interner.intern("CPointerVarOf")]
+        ) {
+            for isPlus in [true, false] {
+                let opName = isPlus ? "plus" : "set"
+                for indexTypeName in ["int", "long"] {
+                    let typeParameterName = interner.intern("P")
+                    let typeParameterFQName = cinteropPkg
+                        + [interner.intern(opName), interner.intern("CPointerVarOf"), interner.intern(indexTypeName)]
+                        + [typeParameterName]
+                    let typeParameterSymbol: SymbolID = if let existing = symbols.lookup(
+                        fqName: typeParameterFQName
+                    ) {
+                        existing
+                    } else {
+                        symbols.define(
+                            kind: .typeParameter,
+                            name: typeParameterName,
+                            fqName: typeParameterFQName,
+                            declSite: nil,
+                            visibility: .private,
+                            flags: [.synthetic]
+                        )
+                    }
+                    symbols.setTypeParameterUpperBounds([cPointerStarType], for: typeParameterSymbol)
+                    let pType = types.make(.typeParam(TypeParamType(
+                        symbol: typeParameterSymbol,
+                        nullability: .nonNull
+                    )))
+                    let pVarType = types.make(.classType(ClassType(
+                        classSymbol: cPointerVarOfSymbol,
+                        args: [.invariant(pType)],
+                        nullability: .nonNull
+                    )))
+                    let indexType: TypeID = indexTypeName == "int" ? types.intType : types.longType
+                    var parameters = [(name: "index", type: indexType)]
+                    if !isPlus {
+                        // Preserve the set overload's nullable P allocation before its receiver.
+                        let nullablePType = types.make(.typeParam(TypeParamType(
+                            symbol: typeParameterSymbol,
+                            nullability: .nullable
+                        )))
+                        parameters.append((name: "value", type: nullablePType))
+                    }
+                    let receiverType = types.make(.classType(ClassType(
+                        classSymbol: cPointerSymbol,
+                        args: [.invariant(pVarType)],
+                        nullability: isPlus ? .nullable : .nonNull
+                    )))
+                    registerSyntheticNativeTopLevelFunction(
+                        named: opName,
+                        packageFQName: cinteropPkg,
+                        receiverType: receiverType,
+                        parameters: parameters,
+                        returnType: isPlus ? receiverType : types.unitType,
+                        typeParameterSymbols: [typeParameterSymbol],
+                        typeParameterUpperBoundsList: [[cPointerStarType]],
+                        externalLinkName: isPlus ? "kk_cpointer_plus" : "kk_cpointer_set_cpointer",
+                        flags: [.synthetic, .operatorFunction],
+                        symbols: symbols,
+                        interner: interner
+                    )
+                }
+            }
+        }
+    }
+
+    /// Resolve the concrete pointee/index/value signatures only after authored
+    /// aliases and ordinary headers are available. Preserve generic bootstrap
+    /// pointer operators in the original early registry.
+    func registerMissingConcreteCInteropPointerElementOperators(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let cPointerSymbol = symbols.lookupNominal(fqName: cinteropPkg + [interner.intern("CPointer")]) else { return }
         var elementKinds: [(pointee: TypeID, value: TypeID, nominal: BundledLinkedNominalType, valueNominal: BundledLinkedNominalType, setLinkName: String)] = []
         func appendElementKind(
             className: String,
@@ -87,7 +169,6 @@ extension DataFlowSemaPhase {
         appendElementKind(className: "FloatVar", genericArgument: nil, valueName: "Float", valueType: types.floatType, setLinkName: "kk_cpointer_set_float")
         appendElementKind(className: "DoubleVar", genericArgument: nil, valueName: "Double", valueType: types.doubleType, setLinkName: "kk_cpointer_set_double")
 
-        let index = BundledSyntheticStubRegistration.bundledIndex
         let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
         let kotlinPkg = [interner.intern("kotlin")]
         for kind in elementKinds {
@@ -117,7 +198,8 @@ extension DataFlowSemaPhase {
                 registerLinkedConcreteExtensionFallback(
                     arithmeticSignature, receiverType: nullableReceiverType,
                     parameterTypes: [indexType], resultType: nullableReceiverType,
-                    bundledIndex: index, symbols: symbols, interner: interner
+                    bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                    sourceManager: sourceManager
                 )
                 let signature = BundledLinkedConcreteExtensionSignature(
                     packageFQName: cinteropPkg, name: interner.intern("set"),
@@ -134,102 +216,11 @@ extension DataFlowSemaPhase {
                 registerLinkedConcreteExtensionFallback(
                     signature, receiverType: nonNullReceiverType,
                     parameterTypes: [indexType, kind.value], resultType: types.unitType,
-                    bundledIndex: index, symbols: symbols, interner: interner
+                    bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                    sourceManager: sourceManager
                 )
             }
         }
 
-        // Pointer-element arrays: `CPointer<CPointerVarOf<P>>` where
-        // `P : CPointer<*>`. Upstream declares `plus` and `set` (taking `P?`)
-        // for this shape. Reads intentionally keep the generic
-        // `CPointer<T>.get`, which yields the `CPointerVarOf<P>` var whose
-        // `.value` is the stored `P?` — a dedicated `get` returning `P?`
-        // would be ambiguous with the generic operator during resolution.
-        if let cPointerVarOfSymbol = symbols.lookup(
-            fqName: cinteropPkg + [interner.intern("CPointerVarOf")]
-        ) {
-            for opName in ["plus", "set"] {
-                for indexTypeName in ["int", "long"] {
-                    let typeParameterName = interner.intern("P")
-                    let typeParameterFQName = cinteropPkg
-                        + [interner.intern(opName), interner.intern("CPointerVarOf"), interner.intern(indexTypeName)]
-                        + [typeParameterName]
-                    let typeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-                        fqName: typeParameterFQName
-                    ) {
-                        existing
-                    } else {
-                        symbols.define(
-                            kind: .typeParameter,
-                            name: typeParameterName,
-                            fqName: typeParameterFQName,
-                            declSite: nil,
-                            visibility: .private,
-                            flags: [.synthetic]
-                        )
-                    }
-                    symbols.setTypeParameterUpperBounds([cPointerStarType], for: typeParameterSymbol)
-                    let pType = types.make(.typeParam(TypeParamType(
-                        symbol: typeParameterSymbol,
-                        nullability: .nonNull
-                    )))
-                    let pVarType = types.make(.classType(ClassType(
-                        classSymbol: cPointerVarOfSymbol,
-                        args: [.invariant(pType)],
-                        nullability: .nonNull
-                    )))
-                    let indexType: TypeID = indexTypeName == "int" ? types.intType : types.longType
-                    switch opName {
-                    case "plus":
-                        let receiverType = types.make(.classType(ClassType(
-                            classSymbol: cPointerSymbol,
-                            args: [.invariant(pVarType)],
-                            nullability: .nullable
-                        )))
-                        registerSyntheticNativeTopLevelFunction(
-                            named: "plus",
-                            packageFQName: cinteropPkg,
-                            receiverType: receiverType,
-                            parameters: [(name: "index", type: indexType)],
-                            returnType: receiverType,
-                            typeParameterSymbols: [typeParameterSymbol],
-                            typeParameterUpperBoundsList: [[cPointerStarType]],
-                            externalLinkName: "kk_cpointer_plus",
-                            flags: [.synthetic, .operatorFunction],
-                            symbols: symbols,
-                            interner: interner
-                        )
-                    case "set":
-                        let nullablePType = types.make(.typeParam(TypeParamType(
-                            symbol: typeParameterSymbol,
-                            nullability: .nullable
-                        )))
-                        let receiverType = types.make(.classType(ClassType(
-                            classSymbol: cPointerSymbol,
-                            args: [.invariant(pVarType)],
-                            nullability: .nonNull
-                        )))
-                        registerSyntheticNativeTopLevelFunction(
-                            named: "set",
-                            packageFQName: cinteropPkg,
-                            receiverType: receiverType,
-                            parameters: [
-                                (name: "index", type: indexType),
-                                (name: "value", type: nullablePType),
-                            ],
-                            returnType: types.unitType,
-                            typeParameterSymbols: [typeParameterSymbol],
-                            typeParameterUpperBoundsList: [[cPointerStarType]],
-                            externalLinkName: "kk_cpointer_set_cpointer",
-                            flags: [.synthetic, .operatorFunction],
-                            symbols: symbols,
-                            interner: interner
-                        )
-                    default:
-                        break
-                    }
-                }
-            }
-        }
     }
 }

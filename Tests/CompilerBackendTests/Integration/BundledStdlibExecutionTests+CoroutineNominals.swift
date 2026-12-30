@@ -1,4 +1,8 @@
 import Testing
+import Foundation
+@testable import CompilerCore
+@testable import CompilerBackend
+@testable import CompilerTestSupport
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [true])
@@ -93,10 +97,49 @@ extension BundledStdlibExecutionTests {
                     val testScope = this
                     launch { delay(10000); println("auto t=${testScope.currentTime}") }
                 }
+                runTest {
+                    launch {
+                        println("boundary start")
+                        delay(10)
+                        println("boundary endpoint")
+                        delay(5)
+                        println("boundary later")
+                    }
+                    runCurrent()
+                    println("boundary before $currentTime")
+                    advanceTimeBy(10)
+                    println("boundary at $currentTime")
+                    advanceTimeBy(0)
+                    println("boundary zero $currentTime")
+                    runCurrent()
+                    println("boundary after runCurrent $currentTime")
+                    advanceTimeBy(5)
+                    println("boundary later wait $currentTime")
+                    advanceUntilIdle()
+                    println("boundary idle $currentTime")
+                }
                 println("done")
             }
             """,
-            expectedOutput: "in-test\n0\nt=5000\ndelayed\nidle t=10000\nauto t=10000\ndone\n",
+            expectedOutput: """
+            in-test
+            0
+            t=5000
+            delayed
+            idle t=10000
+            auto t=10000
+            boundary start
+            boundary before 0
+            boundary at 10
+            boundary zero 10
+            boundary endpoint
+            boundary after runCurrent 10
+            boundary later wait 15
+            boundary later
+            boundary idle 15
+            done
+
+            """,
             allowDefaultStdlibLibrary: true
         )
     }
@@ -278,5 +321,86 @@ extension BundledStdlibExecutionTests {
             expectedOutput: "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n42\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n",
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
+    }
+}
+
+
+@Suite
+struct DeferredContextualProjectionTests {
+    @Test(arguments: [false, true])
+    func expectedElementPreservesProjectionAndAbsentCases(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("DeferredProvider.kklib")
+        let providerPath = "/virtual/deferred-provider.kt"
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "DeferredProvider", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data("""
+                package probe
+                import kotlinx.coroutines.Deferred
+                fun echo(value:Deferred<Int>):Deferred<Int> = value
+                """.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        let source = """
+            package probe
+            import kotlinx.coroutines.Deferred
+            import kotlinx.coroutines.async
+            fun direct() = async { 1 }
+            fun contextual():Deferred<String> = async { "x" }
+            fun projected():Deferred<out String> = async { "x" }
+            fun nullable():Deferred<String?> = async { null }
+            """
+        let path = "/virtual/deferred-consumer.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let types = sema.types
+        let interner = ctx.interner
+        let deferred = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "Deferred"].map(interner.intern)))
+        let channel = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "channels", "Channel"].map(interner.intern)))
+        let driver = TypeCheckDriver(ast: ast, sema: sema, compilationContext: ctx,
+            sourceManager: ctx.sourceManager, solver: ConstraintSolver(), resolver: OverloadResolver(),
+            dataFlow: DataFlowAnalyzer(), interner: interner, diagnostics: ctx.diagnostics)
+        let rows: [(TypeArg, TypeID?)] = [
+            (.invariant(types.intType), types.intType),
+            (.out(types.stringType), types.stringType),
+            (.in(types.nullableAnyType), types.nullableAnyType),
+            (.star, nil), (.invariant(types.nothingType), types.nothingType),
+            (.invariant(types.errorType), types.errorType),
+        ]
+        for (argument, element) in rows {
+            for nullability: Nullability in [.nonNull, .nullable] {
+                let expected = types.make(.classType(ClassType(classSymbol: deferred, args: [argument], nullability: nullability)))
+                #expect(driver.callChecker.deferredExpectedElementType(expected, sema: sema, interner: interner) == element)
+            }
+        }
+        for absent: TypeID? in [nil, types.stringType, types.errorType,
+                types.make(.classType(ClassType(classSymbol: channel, args: [.invariant(types.intType)], nullability: .nonNull))),
+                types.make(.classType(ClassType(classSymbol: deferred, args: [], nullability: .nonNull)))] {
+            #expect(driver.callChecker.deferredExpectedElementType(absent, sema: sema, interner: interner) == nil)
+        }
+        let calls = sema.bindings.callBindings.filter { _, binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName == ["kotlinx", "coroutines", "async"].map(interner.intern)
+        }
+        #expect(calls.count == 4)
+        let arguments = calls.compactMap { expr, _ -> TypeArg? in
+            guard let result = sema.bindings.exprType(for: expr),
+                  case let .classType(nominal) = types.kind(of: result), nominal.classSymbol == deferred
+            else { return nil }
+            return nominal.args.first
+        }
+        #expect(arguments.filter { $0 == .out(types.intType) }.count == 1)
+        #expect(arguments.filter { $0 == .out(types.stringType) }.count == 2)
+        #expect(arguments.filter { $0 == .out(types.nullableNothingType) }.count == 1)
     }
 }

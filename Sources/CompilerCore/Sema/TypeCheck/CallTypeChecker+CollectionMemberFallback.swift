@@ -77,11 +77,7 @@ extension CallTypeChecker {
     ) -> TypeID {
         let knownNames = KnownCompilerNames(interner: interner)
         func resultNominal(_ fqName: [InternedString]) -> SymbolID? {
-            guard let candidate = sema.symbols.lookupNominal(fqName: fqName),
-                  let kind = sema.symbols.symbol(candidate)?.kind,
-                  kind == .class || kind == .interface
-            else { return nil }
-            return candidate
+            lookupStdlibSymbol(fqName, symbols: sema.symbols)
         }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: true,
@@ -418,7 +414,6 @@ extension CallTypeChecker {
         receiverElementType: TypeID,
         isMapReceiver: Bool,
         isSetReceiver: Bool,
-        isMutableMapReceiver: Bool,
         args: [CallArgument],
         ctx: TypeInferenceContext,
         interner: StringInterner,

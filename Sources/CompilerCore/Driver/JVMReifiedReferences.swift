@@ -33,7 +33,7 @@ extension JVMFunctionBuilder {
         var tokenTypes: [TypeID]
         switch declaration.body {
         case let .expr(body, _): tokenTypes = reifiedCaptureTypes(body)
-        case let .block(body, _): tokenTypes = Array(Set(body.flatMap { reifiedCaptureTypes($0) })).sorted { $0.rawValue < $1.rawValue }
+        case let .block(body, _): tokenTypes = body.flatMap { reifiedCaptureTypes($0) }
         case .unit: throw fail("Inline reference requires a body.", id)
         }
         tokenTypes = Array(Set(tokenTypes + declaration.valueParams.compactMap(\.defaultValue).flatMap { reifiedCaptureTypes($0) })).sorted { $0.rawValue < $1.rawValue }

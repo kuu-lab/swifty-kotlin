@@ -25,13 +25,8 @@ extension LeanParser {
         case returnType = 11
     }
 
-    private typealias SignatureQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int) -> UInt8
-    private typealias MatchFunctionSignature = @convention(c) (
-        UnsafeMutableRawPointer, SignatureQuery, Int, Int, UInt8
-    ) -> UInt8
-
-    private static let matchFunctionSignatureEntry = featureSymbol(
-        "kswiftk_lean_parser_match_expect_actual_function_signature", as: MatchFunctionSignature.self
+    private static let matchFunctionSignatureEntry = ExpectActualSignatureBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class FunctionSignatureQueryState {
@@ -42,7 +37,7 @@ extension LeanParser {
         }
     }
 
-    private static let functionSignatureQuery: SignatureQuery = { state, rawCheck, index in
+    private static let functionSignatureQuery: ExpectActualSignatureBorrowedQueryScan.Query = { state, rawCheck, index in
         guard let check = ExpectActualFunctionSignatureCheck(rawValue: rawCheck) else {
             preconditionFailure("Lean requested an invalid expect/actual function signature check")
         }
@@ -62,7 +57,7 @@ extension LeanParser {
         return withoutActuallyEscaping(query) { query in
             let state = FunctionSignatureQueryState(query)
             let result = withExtendedLifetime(state) {
-                match(
+                match.call(
                     Unmanaged.passUnretained(state).toOpaque(), functionSignatureQuery,
                     expectTypeParameterCount, actualTypeParameterCount, deferReturnType ? 1 : 0
                 )
@@ -94,21 +89,13 @@ extension LeanParser {
         case lambdaArity(actual: Int, expected: Int)
     }
 
-    private typealias FunctionCallableDispatchMatch = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias FunctionCallableArgumentProbe = @convention(c) (
-        UnsafeRawPointer, UInt64, UInt8, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-    private typealias FunctionCallableShapeEntry = @convention(c) (
-        UnsafeRawPointer, FunctionCallableDispatchMatch, FunctionCallableArgumentProbe,
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt64, UInt64, UInt64
-    ) -> UInt64
     private typealias FunctionCallableShapeQueries = (
         dispatchMatches: () -> Bool,
         argument: (Int, Bool) -> FunctionCallableArgumentEvidence
     )
 
-    private static let functionCallableShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_function_callable_shape_accepts", as: FunctionCallableShapeEntry.self
+    private static let functionCallableShapeEntry = FunctionCallableShapeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func functionCallableAcceptsArgumentShape(
@@ -123,7 +110,7 @@ extension LeanParser {
             withoutActuallyEscaping(argument) { argument in
                 let queries: FunctionCallableShapeQueries = (dispatchMatches, argument)
                 return withUnsafePointer(to: queries) { context in
-                    entry(context, { context in
+                    entry.call(context, { context in
                         let queries = context.assumingMemoryBound(to: FunctionCallableShapeQueries.self).pointee
                         return queries.dispatchMatches() ? 1 : 0
                     }, { context, index, receiverIsExplicit, first, second in
@@ -429,15 +416,8 @@ extension LeanParser {
 
     typealias FunctionValueSamFacts = (FunctionValueSamQuery) -> FunctionValueSamAnswer
 
-    private typealias SamQueryCallback = @convention(c) (UnsafeRawPointer, UInt8, UInt64, UInt64) -> UInt64
-    private typealias SamPlan = @convention(c) (
-        UInt8, UInt64, UnsafeRawPointer, SamQueryCallback, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt64
-
-    private static let functionValueSamPlan = featureSymbol(
-        "kswiftk_lean_parser_function_value_sam_plan_v1",
-        as: SamPlan.self
-    )
+    private static let functionValueSamPlan =
+        FunctionValueSAMBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func functionValueSamExpectedType(_ parameter: TypeID, query: FunctionValueSamFacts) -> TypeID {
         let result = runFunctionValueSamPlan(operation: 0, input: encodeSamType(parameter), query: query)
@@ -470,7 +450,7 @@ extension LeanParser {
         var interface: UInt64 = 0
         let tag = withoutActuallyEscaping(query) { scopedQuery in
             withUnsafePointer(to: scopedQuery) { pointer in
-                plan(operation, input, pointer, { context, code, first, second in
+                plan.call(operation, input, pointer, { context, code, first, second in
                     let facts = context.assumingMemoryBound(to: FunctionValueSamFacts.self).pointee
                     return facts(FunctionValueSamQuery(code: code, first: first, second: second)).word
                 }, &function, &interface)

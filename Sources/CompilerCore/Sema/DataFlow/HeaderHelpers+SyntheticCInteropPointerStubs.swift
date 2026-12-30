@@ -6,7 +6,12 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner, sourceManager: SourceManager
     ) {
         let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
-        registerMissingCInteropSizeOfFallback(
+        registerMissingCInteropLayoutFallback(
+            named: "sizeOf", link: "kk_cinterop_sizeof", resultType: types.longType,
+            cinteropPkg: cinteropPkg, symbols: symbols, types: types, interner: interner
+        )
+        registerMissingCInteropLayoutFallback(
+            named: "alignOf", link: "kk_cinterop_alignof", resultType: types.intType,
             cinteropPkg: cinteropPkg, symbols: symbols, types: types, interner: interner
         )
         registerMissingCInteropNativePtrToLongFallback(
@@ -92,45 +97,45 @@ extension DataFlowSemaPhase {
     /// The bundled ordinary declaration supplies the reified argument. Only
     /// preserve the synthetic entry point when that exact declaration is
     /// missing, including when lazy imported signatures are materialized.
-    private func registerMissingCInteropSizeOfFallback(
+    private func registerMissingCInteropLayoutFallback(
+        named name: String, link: String, resultType: TypeID,
         cinteropPkg: [InternedString], symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
         guard let variable = symbols.lookupNominal(fqName: cinteropPkg + [interner.intern("CVariable")]) else {
             return
         }
         let cVariableType = types.make(.classType(ClassType(classSymbol: variable, args: [], nullability: .nonNull)))
-        let sizeOfName = interner.intern("sizeOf")
-        let sizeOfFQName = cinteropPkg + [sizeOfName]
-        let link = "kk_cinterop_sizeof"
-        guard !symbols.lookupAll(fqName: sizeOfFQName).contains(where: { id in
+        let functionName = interner.intern(name)
+        let functionFQName = cinteropPkg + [functionName]
+        guard !symbols.lookupAll(fqName: functionFQName).contains(where: { id in
             guard let symbol = symbols.symbol(id), symbol.kind == .function,
                   symbol.visibility == .public,
                   symbols.externalLinkName(for: id) == link,
                   let signature = symbols.functionSignature(for: id)
             else { return false }
             return signature.receiverType == nil && signature.parameterTypes.isEmpty
-                && signature.returnType == types.longType
+                && signature.returnType == resultType
                 && signature.typeParameterSymbols.count == 1
                 && signature.typeParameterUpperBoundsList == [[cVariableType]]
                 && signature.reifiedTypeParameterIndices == [0]
                 && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
                 && !signature.isSuspend && !signature.canThrow
         }) else { return }
-        let parameter = symbols.lookup(fqName: sizeOfFQName + [interner.intern("T")]) ?? symbols.define(
+        let parameter = symbols.lookup(fqName: functionFQName + [interner.intern("T")]) ?? symbols.define(
             kind: .typeParameter,
             name: interner.intern("T"),
-            fqName: sizeOfFQName + [interner.intern("T")],
+            fqName: functionFQName + [interner.intern("T")],
             declSite: nil,
             visibility: .private,
             flags: [.synthetic, .reifiedTypeParameter]
         )
         symbols.setTypeParameterUpperBounds([cVariableType], for: parameter)
         registerSyntheticNativeTopLevelFunction(
-            named: "sizeOf",
+            named: name,
             packageFQName: cinteropPkg,
             receiverType: nil,
             parameters: [],
-            returnType: types.longType,
+            returnType: resultType,
             typeParameterSymbols: [parameter],
             typeParameterUpperBoundsList: [[cVariableType]],
             reifiedTypeParameterIndices: [0],
@@ -489,7 +494,6 @@ extension DataFlowSemaPhase {
     func registerCInteropPointerUtilityFunctions(
         cinteropPkg: [InternedString],
         nativePtrType: TypeID,
-        cVariableType: TypeID,
         cPointedType: TypeID,
         cPointerSymbol: SymbolID,
         byteVarOfSymbol: SymbolID,
@@ -500,34 +504,6 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let alignOfName = interner.intern("alignOf")
-        let alignOfFQName = cinteropPkg + [alignOfName]
-        let alignOfT: SymbolID = if let existing = symbols.lookup(fqName: alignOfFQName + [interner.intern("T")]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: interner.intern("T"),
-                fqName: alignOfFQName + [interner.intern("T")],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.setTypeParameterUpperBounds([cVariableType], for: alignOfT)
-        registerSyntheticNativeTopLevelFunction(
-            named: "alignOf",
-            packageFQName: cinteropPkg,
-            receiverType: nil,
-            parameters: [],
-            returnType: types.longType,
-            typeParameterSymbols: [alignOfT],
-            typeParameterUpperBoundsList: [[cVariableType]],
-            reifiedTypeParameterIndices: [0],
-            externalLinkName: "kk_cinterop_alignof",
-            symbols: symbols,
-            interner: interner
-        )
         // Member extension on MemScope so `s.cstr` inside memScoped picks the
         // arena-allocated UTF-8 buffer.
         // ByteVar is a typealias for ByteVarOf<Byte>; build the arg on the

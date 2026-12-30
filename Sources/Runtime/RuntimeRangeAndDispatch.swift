@@ -1158,15 +1158,9 @@ public func kk_range_count(_ rangeRaw: Int) -> Int {
 
 @_cdecl("__kk_range_isEmpty")
 public func kk_range_isEmpty(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_isEmpty")
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_isEmpty") {
+        runtimeSignedRangeIsEmpty($0) ? 1 : 0
     }
-    if range.step > 0 {
-        return range.first > range.last ? 1 : 0
-    } else if range.step < 0 {
-        return range.first < range.last ? 1 : 0
-    }
-    return 1
 }
 
 @_cdecl("__kk_range_sum")
@@ -1235,52 +1229,37 @@ public func kk_range_endExclusive(_ rangeRaw: Int, _ outThrown: UnsafeMutablePoi
 }
 
 
+// Int range take/drop historically validate the handle before checking n.
 @_cdecl("__kk_range_take")
 public func kk_range_take(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_take")
+        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_take") { range in
+            runtimeRangeCheckedCount(n, outThrown) {
+                RuntimeSignedRangeHOFKind.take(range, n)
+            }
         }
-        if n < 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Requested element count \(n) is less than zero."
-            )
-            return registerRuntimeObject(RuntimeListBox(elements: []))
-        }
-        return RuntimeSignedRangeHOFKind.take(range, n)
-        }
+    }
 }
 
 @_cdecl("__kk_range_drop")
 public func kk_range_drop(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_drop")
+        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_drop") { range in
+            runtimeRangeCheckedCount(n, outThrown) {
+                RuntimeSignedRangeHOFKind.drop(range, n)
+            }
         }
-        if n < 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Requested element count \(n) is less than zero."
-            )
-            return registerRuntimeObject(RuntimeListBox(elements: []))
-        }
-        return RuntimeSignedRangeHOFKind.drop(range, n)
-        }
+    }
 }
 
 @_cdecl("__kk_range_average")
 public func kk_range_average(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_average")
-    }
-    return RuntimeSignedRangeHOFKind.average(range)
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_average", RuntimeSignedRangeHOFKind.average)
 }
 
 @_cdecl("__kk_range_sorted")
 public func kk_range_sorted(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_sorted")
-    }
-    return RuntimeSignedRangeHOFKind.sorted(range)
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_sorted", RuntimeSignedRangeHOFKind.sorted)
 }
 
 
@@ -1325,20 +1304,20 @@ public func __kk_char_range_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown:
 
 // Keep the Char-specific wrapping traversal and box each element at its
 // original visit, rather than materializing an intermediate raw-value list.
-private func runtimeTraverseCharRange(_ range: RuntimeRangeBox, _ visit: (Int) -> Void) {
+private func runtimeTraverseCharRange(_ range: RuntimeRangeBox, _ visit: (Int) throws -> Bool) rethrows {
     let first = kk_unbox_char(range.first)
     let last = kk_unbox_char(range.last)
     if range.step > 0 {
         var current = first
         while current <= last {
-            visit(current)
+            if try !visit(current) { break }
             if current == last { break }
             current &+= range.step
         }
     } else if range.step < 0 {
         var current = first
         while current >= last {
-            visit(current)
+            if try !visit(current) { break }
             if current == last { break }
             current &+= range.step
         }
@@ -1353,6 +1332,7 @@ public func kk_char_range_toList(_ rangeRaw: Int) -> Int {
     var elements: [Int] = []
     runtimeTraverseCharRange(range) { current in
         elements.append(kk_box_char(current))
+        return true
     }
     return registerRuntimeObject(RuntimeListBox(elements: elements))
 }
@@ -1364,26 +1344,11 @@ public func kk_char_range_forEach(_ rangeRaw: Int, _ fnPtr: Int, _ closureRaw: I
     runtimeThrowingBridge(outThrown) {
         guard let range = runtimeRangeBox(from: rangeRaw) else { return 0 }
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
-        if range.step > 0 {
-            var current = first
-            while current <= last {
-                var thrown = 0
-                _ = lambda(closureRaw, current, &thrown)
-                if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-                if current == last { break }
-                current &+= range.step
-            }
-        } else if range.step < 0 {
-            var current = first
-            while current >= last {
-                var thrown = 0
-                _ = lambda(closureRaw, current, &thrown)
-                if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-                if current == last { break }
-                current &+= range.step
-            }
+        try runtimeTraverseCharRange(range) { current in
+            var thrown = 0
+            _ = lambda(closureRaw, current, &thrown)
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            return true
         }
         return 0
     }
@@ -1402,26 +1367,10 @@ public func kk_char_range_take(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMut
             return registerRuntimeObject(RuntimeListBox(elements: []))
         }
         guard n > 0 else { return registerRuntimeObject(RuntimeListBox(elements: [])) }
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
         var elements: [Int] = []
-        var taken = 0
-        if range.step > 0 {
-            var current = first
-            while current <= last && taken < n {
-                elements.append(kk_box_char(current))
-                if current == last { break }
-                current &+= range.step
-                taken += 1
-            }
-        } else if range.step < 0 {
-            var current = first
-            while current >= last && taken < n {
-                elements.append(kk_box_char(current))
-                if current == last { break }
-                current &+= range.step
-                taken += 1
-            }
+        runtimeTraverseCharRange(range) { current in
+            elements.append(kk_box_char(current))
+            return elements.count < n
         }
         return registerRuntimeObject(RuntimeListBox(elements: elements))
         }
@@ -1443,6 +1392,7 @@ public func kk_char_range_drop(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMut
         var skipped = 0
         runtimeTraverseCharRange(range) { current in
             if skipped >= n { elements.append(kk_box_char(current)) } else { skipped += 1 }
+            return true
         }
         return registerRuntimeObject(RuntimeListBox(elements: elements))
         }
@@ -1456,6 +1406,7 @@ public func kk_char_range_sorted(_ rangeRaw: Int) -> Int {
     var elements: [Int] = []
     runtimeTraverseCharRange(range) { current in
         elements.append(kk_box_char(current))
+        return true
     }
     elements.sort { kk_unbox_char($0) < kk_unbox_char($1) }
     return registerRuntimeObject(RuntimeListBox(elements: elements))

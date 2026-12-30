@@ -7,9 +7,10 @@ extension JVMClasspathIndex {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let comparator: JVMValueType = .reference("java/util/Comparator", nullable: false)
         let extractor: JVMValueType = .reference("java/util/function/ToIntFunction", nullable: false)
-        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType, staticMember: Bool = false, interface: Bool = false, varargs: Bool = false) -> JVMForeignMethod {
+        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType, staticMember: Bool = false, interface: Bool = false, varargs: Bool = false, preservesAuthoredSignature: Bool = false) -> JVMForeignMethod {
             var foreign = JVMForeignMethod(owner: owner, name: name, descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + (name == "<init>" ? "V" : result.descriptor), parameters: parameters, result: result, isStatic: staticMember, isInterface: interface, isAbstract: interface && !staticMember)
             foreign.isVarargs = varargs
+            foreign.preservesAuthoredSignature = preservesAuthoredSignature
             return foreign
         }
         let objectArray = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
@@ -344,7 +345,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -356,6 +357,7 @@ extension JVMClasspathIndex {
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/util/HashMap", "<init>", [], .reference("java/util/HashMap", nullable: false)),
+                method("java/util/HashMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/HashMap", "put", [object, object], object),
                 method("java/util/HashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
@@ -367,7 +369,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -379,6 +381,7 @@ extension JVMClasspathIndex {
             }
             """, 0x0001, "java/util/HashMap", [
                 method("java/util/LinkedHashMap", "<init>", [], .reference("java/util/LinkedHashMap", nullable: false)),
+                method("java/util/LinkedHashMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/LinkedHashMap", "put", [object, object], object),
                 method("java/util/LinkedHashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
@@ -585,7 +588,7 @@ extension JVMClasspathIndex {
                 override val keys: kotlin.collections.Set<K> get() = null!!
                 override val values: kotlin.collections.Collection<V> get() = null!!
                 override val entries: kotlin.collections.MutableSet<kotlin.collections.MutableMap.MutableEntry<K, V>> get() = null!!
-                override fun get(key: K): V? = null
+                override operator fun get(key: K): V? = null
                 override fun containsKey(key: K): Boolean = false
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
@@ -598,6 +601,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/util/AbstractMap", [
                 method("java/util/TreeMap", "<init>", [], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeMap", nullable: false)),
+                method("java/util/TreeMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/TreeMap", "put", [object, object], object),
                 method("java/util/TreeMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
                 method("java/util/TreeMap", "subMap", [object, object], .reference("java/util/SortedMap", nullable: false)),

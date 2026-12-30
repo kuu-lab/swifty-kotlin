@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 @testable import Runtime
 import Testing
+import RuntimeABI
 
 private final class RuntimeMutexTestState: @unchecked Sendable {
     private let lock = NSLock()
@@ -63,6 +64,55 @@ struct RuntimeMutexTests {
         #expect(__kk_mutex_tryLock(handle) == 1)
         #expect(__kk_mutex_isLocked(handle) == 1)
         #expect(kk_mutex_unlock(handle) == 0)
+    }
+
+    @Test func sourceUnlockOwnerDispatchPreservesReceiverOwnerAndThrownIdentity() throws {
+        let receiver = kk_object_new(3, 0)
+        let box = try #require(resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self))
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, owner, outThrown in
+            guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return -1 }
+            box.elements[0] += 1
+            box.elements[1] = owner
+            if box.elements[2] != 0 {
+                runtimeSetThrown(outThrown, box.elements[2])
+            }
+            return 91
+        }
+        let interfaceID = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Mutex"))
+        _ = kk_object_register_itable_iface(receiver, interfaceID, 3)
+        _ = kk_object_register_itable_method(
+            receiver, 3, RuntimeSynchronizationInterfaceSlots.Mutex.unlockOwner,
+            unsafeBitCast(callback, to: Int.self)
+        )
+
+        let owner = kk_object_new(0, 0)
+        var thrown = 123
+        #expect(__kk_mutex_unlock_owner(receiver, owner, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(box.elements[0] == 1)
+        #expect(box.elements[1] == owner)
+
+        for nullOwner in [0, runtimeNullSentinelInt] {
+            #expect(__kk_mutex_unlock_owner(receiver, nullOwner, &thrown) == 0)
+            #expect(thrown == 0)
+            #expect(box.elements[1] == runtimeNullSentinelInt)
+        }
+        #expect(box.elements[0] == 3)
+
+        let exception = runtimeAllocateIllegalStateException(message: "custom unlock")
+        box.elements[2] = exception
+        #expect(__kk_mutex_unlock_owner(receiver, owner, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[0] == 4)
+        #expect(box.elements[1] == owner)
+        // A raw legacy caller may omit its optional thrown channel.
+        #expect(__kk_mutex_unlock_owner(receiver, owner, nil) == 0)
+        #expect(box.elements[0] == 5)
+
+        box.elements[2] = 0
+        #expect(__kk_mutex_unlock_owner(receiver, owner, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(box.elements[0] == 6)
     }
 
     @Test func plainAndExplicitZeroOwnerTryLockHaveSameStateTransitions() {

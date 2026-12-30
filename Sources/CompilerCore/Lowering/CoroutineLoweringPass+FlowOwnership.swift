@@ -1,3 +1,5 @@
+import RuntimeABI
+
 private let runtimeFlowFactoryNames: Set<String> = [
     "kk_flow_create", "kk_channel_flow_create", "kk_callback_flow_create",
     "__kk_flow_zip", "__kk_flow_combine", "__kk_flow_merge",
@@ -38,7 +40,9 @@ extension CoroutineLoweringPass {
             } else {
                 constantValue(tagExpr)
             }
-            guard let tag, tag != RuntimeFlowTag.emit.rawValue, RuntimeFlowTag(rawValue: tag) != nil else {
+            // onCompletion is a runtime-only tag, not an owned compiler Flow factory.
+            guard let tag, let operation = RuntimeFlowTag(rawValue: tag),
+                  operation != .emit, operation != .onCompletion else {
                 return .borrowed
             }
             return .fresh
@@ -240,7 +244,7 @@ extension CoroutineLoweringPass {
             successors[target].insert(source)
         }
         var families: [KIRExprID: Set<KIRExprID>] = [:]
-        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) where families[root] == nil {
             guard let rootIndex = expressionIndex[root] else { return nil }
             let rootedOrder = [rootIndex] + expressions.indices.filter { $0 != rootIndex }
             var rootedIndexByExpression = Array(repeating: 0, count: expressions.count)
@@ -251,7 +255,12 @@ extension CoroutineLoweringPass {
                 successors[expression].map { rootedIndexByExpression[$0] }.sorted()
             }
             let reachable = requireLeanResult(LeanParser.reachableGraphNodeOrder(graph))
-            families[root] = Set(reachable.map { expressions[rootedOrder[$0]] })
+            let family = Set(reachable.map { expressions[rootedOrder[$0]] })
+            // Copy edges are symmetric. Every root in this reachable set has
+            // exactly the same family, regardless of the rooted permutation.
+            for aliasRoot in family where roots.contains(aliasRoot) {
+                families[aliasRoot] = family
+            }
         }
         return families
     }

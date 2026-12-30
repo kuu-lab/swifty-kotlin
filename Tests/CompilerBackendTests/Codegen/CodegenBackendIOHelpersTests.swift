@@ -137,6 +137,29 @@ struct CodegenBackendIOHelpersTests {
     }
 
     @Test
+    func testCodegenReadLinePreservesEmbeddedNULAndUTF16Units() throws {
+        let source = """
+        fun main() {
+            repeat(4) {
+                val line = readLine()
+                if (line == null) {
+                    println("EOF")
+                } else {
+                    println(line.length)
+                    for (c in line) println(c.code)
+                }
+            }
+        }
+        """
+        let normalizedStdout = try runWithStdin(
+            source,
+            moduleName: "ReadLineUTF8AndNUL",
+            shellInvocation: "printf 'A\\000B\\n\\n\\303\\251\\360\\237\\230\\200' | \"$1\""
+        )
+        #expect(normalizedStdout == "3\n65\n0\n66\n0\n3\n233\n55357\n56832\nEOF\n")
+    }
+
+    @Test
     func testCodegenReadlnEOFThrows() throws {
         let source = try diffCaseSource("readln_basic.kt")
 

@@ -709,6 +709,7 @@ private def emitIssue (context : USize) (kind : NominalLayoutOrder.IssueKind) (n
     | .count => 3
   emit context code (UInt32.ofNat node)
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.NominalLayoutOrderFFI.compute ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents ParserProofs.Runtime.NominalLayoutOrderFFI.readParent ParserProofs.Runtime.NominalLayoutOrderFFI.emit
 @[export kswiftk_lean_nominal_layout_compute]
 def compute (context rootCount : USize) (maxDepth maxTypes : UInt64) : IO Unit := do
   let mut roots := []

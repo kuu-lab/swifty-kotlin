@@ -409,7 +409,6 @@ extension CallTypeChecker {
         let isMutableCollectionReceiverFlag = receiverClassification.isMutableCollectionReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
-        let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
         // A zero-argument catalog entry describes the bootstrap lowering, not an
         // unconstrained overload. Leave declared overloads (including reports
@@ -524,7 +523,6 @@ extension CallTypeChecker {
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
             isMutableListReceiver: isMutableListReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
-            isMutableMapReceiver: isMutableMapReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         ) && isValidCollectionFallbackArity(
@@ -535,7 +533,6 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             isListReceiver: isListReceiver,
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
-            isMutableMapReceiver: isMutableMapReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
@@ -562,13 +559,40 @@ extension CallTypeChecker {
             return nil
         }
 
+        // The retained zero-argument Sequence extrema require T : Comparable<T>.
+        // Use the actual nominal element argument, not the fallback's erased
+        // element reconstruction. Applicable ordinary extensions have already
+        // been given priority above.
+        if args.isEmpty, isSequenceReceiver,
+           memberName == "max" || calleeName == knownNames.min
+               || calleeName == knownNames.maxOrNull || calleeName == knownNames.minOrNull,
+           let (sequence, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+           owner.fqName == knownNames.kotlinSequenceFQName,
+           sequence.args.count == 1,
+           let comparable = sema.types.comparableInterfaceSymbol
+        {
+            switch sequence.args[0] {
+            case let .invariant(element), let .out(element):
+                let bound = sema.types.make(.classType(ClassType(
+                    classSymbol: comparable, args: [.invariant(element)], nullability: .nonNull
+                )))
+                if !typeContainsErrorType(element, sema: sema),
+                   !sema.types.isSubtype(element, bound)
+                {
+                    return nil
+                }
+            case .in, .star:
+                break
+            }
+        }
+
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
         if calleeName == knownNames.toCollection,
            retainedToCollectionDestinationType(
                callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
                preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
-               ctx: ctx, locals: &locals
+               knownNames: knownNames, ctx: ctx, locals: &locals
            ) == nil
         {
             return nil
@@ -614,13 +638,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        // The Map key/value fallback validator's three member names are declined
-        // by the supported-member guard above. Preserve its prior known-name
-        // initialization at this point for any surviving Map-like receiver.
-        if isMapReceiver {
-            _ = KnownCompilerNames(interner: ctx.interner)
-        }
-
         // KUU-4435: shuffled(random:) binds synthetically below without
         // consulting its real `Random` parameter signature; decline arguments
         // that provably cannot conform so regular overload resolution
@@ -648,7 +665,6 @@ extension CallTypeChecker {
             receiverElementType: receiverElementType,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
-            isMutableMapReceiver: isMutableMapReceiver,
             args: args,
             ctx: ctx,
             interner: interner,

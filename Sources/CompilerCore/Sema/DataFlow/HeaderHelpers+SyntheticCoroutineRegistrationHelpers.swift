@@ -2,37 +2,12 @@ extension DataFlowSemaPhase {
     func registerSyntheticCoroutineTopLevelFunction(
         named name: String,
         packageFQName: [InternedString],
-        parameterName: String,
-        parameterType: TypeID,
-        returnType: TypeID,
-        flags: SymbolFlags = [.synthetic],
-        isSuspend: Bool = false,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        registerSyntheticCoroutineTopLevelFunction(
-            named: name,
-            packageFQName: packageFQName,
-            parameters: [(name: parameterName, type: parameterType)],
-            returnType: returnType,
-            isSuspend: isSuspend,
-            flags: flags,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-    func registerSyntheticCoroutineTopLevelFunction(
-        named name: String,
-        packageFQName: [InternedString],
         parameters: [(name: String, type: TypeID)],
         returnType: TypeID,
         externalLinkName: String? = nil,
         isSuspend: Bool = false,
         syntheticTypeParameterNames: [String] = [],
-        flags: SymbolFlags = [.synthetic],
         explicitTypeParameterSymbols: [SymbolID]? = nil,
-        syntheticVarargParameterIndices: Set<Int> = [],
         valueParameterFQNameSuffixes: [String]? = nil,
         symbols: SymbolTable,
         interner: StringInterner
@@ -51,9 +26,7 @@ extension DataFlowSemaPhase {
                 externalLinkName: externalLinkName,
                 isSuspend: isSuspend,
                 syntheticTypeParameterNames: syntheticTypeParameterNames,
-                flags: flags,
                 explicitTypeParameterSymbols: explicitTypeParameterSymbols,
-                syntheticVarargParameterIndices: syntheticVarargParameterIndices,
                 valueParameterFQNameSuffixes: valueParameterFQNameSuffixes,
                 symbols: symbols,
                 interner: interner
@@ -82,7 +55,7 @@ extension DataFlowSemaPhase {
             fqName: functionFQName,
             declSite: nil,
             visibility: .public,
-            flags: flags
+            flags: [.synthetic]
         )
         if let packageSymbol = symbols.lookup(fqName: packageFQName) {
             symbols.setParentSymbol(packageSymbol, for: functionSymbol)
@@ -139,7 +112,7 @@ extension DataFlowSemaPhase {
                 isSuspend: isSuspend,
                 valueParameterSymbols: valueParameterSymbols,
                 valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
-                valueParameterIsVararg: parameters.indices.map { syntheticVarargParameterIndices.contains($0) },
+                valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count),
                 typeParameterSymbols: typeParameterSymbols
             ),
             for: functionSymbol
@@ -287,7 +260,6 @@ extension DataFlowSemaPhase {
         externalLinkName: String,
         returnType: TypeID,
         parameters: [(name: String, type: TypeID)] = [],
-        flags: SymbolFlags = [.synthetic],
         typeParameterSymbols: [SymbolID] = [],
         symbols: SymbolTable,
         interner: StringInterner
@@ -302,7 +274,6 @@ extension DataFlowSemaPhase {
                 externalLinkName: externalLinkName,
                 returnType: returnType,
                 parameters: parameters,
-                flags: flags,
                 typeParameterSymbols: typeParameterSymbols,
                 symbols: symbols,
                 interner: interner
@@ -331,7 +302,7 @@ extension DataFlowSemaPhase {
             fqName: functionFQName,
             declSite: nil,
             visibility: .public,
-            flags: flags
+            flags: [.synthetic]
         )
         if let packageSymbol = symbols.lookup(fqName: packageFQName) {
             symbols.setParentSymbol(packageSymbol, for: functionSymbol)

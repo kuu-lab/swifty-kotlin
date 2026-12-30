@@ -66,6 +66,42 @@ struct RuntimeStringLocaleTests {
         #expect(kk_op_is(runtimeMakeStringRaw("en_US"), localeToken) == 0)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func defaultAndNullLocaleFormatShareFlatABI(useList: Bool, fails: Bool) {
+        let value = kk_box_int(7)
+        let args = useList ? registerRuntimeObject(RuntimeListBox(elements: [value])) : runtimeMakeArrayRaw([value])
+        let root = RuntimeGCRootedValue(args)
+        defer { withExtendedLifetime(root) {} }
+        let template = fails ? "%q" : "é\u{0}%05d"
+        withRuntimeTestRegisteredFlatString(template) { data, length, byteCount, hash in
+            for explicitNull in [false, true] {
+                var outLength = 99, outByteCount = 99, outHash = 99, thrown = 99
+                let result: UnsafeMutablePointer<UInt8>?
+                if explicitNull {
+                    result = __kk_string_format_locale_flat(runtimeNullSentinelInt, data, length, byteCount, hash, args,
+                        &outLength, &outByteCount, &outHash, &thrown)
+                } else {
+                    result = __kk_string_format_flat(data, length, byteCount, hash, args,
+                        &outLength, &outByteCount, &outHash, &thrown)
+                }
+                if fails {
+                    #expect(result == nil && outLength == 0 && outByteCount == 0 && outHash == 0)
+                    #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "java.util.UnknownFormatConversionException")
+                    #expect(runtimeThrowableBox(from: thrown)?.message == "Conversion = 'q'")
+                } else {
+                    let expected = "é\u{0}00007"
+                    #expect(thrown == 0 && result != nil)
+                    #expect(runtimeStringFromFlatFields(data: result.map { UnsafePointer($0) },
+                        length: outLength, byteCount: outByteCount, hash: outHash) == expected)
+                    #expect(outLength == expected.utf16.count && outByteCount == expected.utf8.count && outHash == 0)
+                }
+                let withoutThrown = explicitNull ? __kk_string_format_locale_flat(runtimeNullSentinelInt, data, length, byteCount, hash, args, nil, nil, nil, nil)
+                    : __kk_string_format_flat(data, length, byteCount, hash, args, nil, nil, nil, nil)
+                #expect((withoutThrown == nil) == fails)
+            }
+        }
+    }
+
     @Test
     func testLocaleLowercaseUsesTurkishRules() {
         let result = flatLocaleStringValue(

@@ -368,6 +368,7 @@ private def rangeWords : Option ByteRange → List Nat
   | none => [0, 0]
   | some range => [range.start, range.stop]
 
+-- @describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.methodScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
 @[export kswiftk_lean_jvm_raw_method_scan]
 def methodScan (context start limit : USize) : IO UInt64 := do
   let some result := scanMethod (byteView context limit) start.toNat
@@ -378,6 +379,7 @@ def methodScan (context start limit : USize) : IO UInt64 := do
     emitRow context attr.name.toUSize attr.payload.start.toUSize attr.payload.stop.toUSize 0
   return 1
 
+-- @describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.codeScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
 @[export kswiftk_lean_jvm_raw_code_scan]
 def codeScan (context start limit : USize) : IO UInt64 := do
   let bytes := byteView context limit

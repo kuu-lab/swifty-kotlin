@@ -459,14 +459,8 @@ struct TestSuiteHook {
 }
 
 extension LeanParser {
-    private typealias CompareHookNames = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt8
-    private typealias TestSuiteHookPlan = @convention(c) (
-        UnsafePointer<UInt8>, Int, UInt8, UnsafeRawPointer, CompareHookNames,
-        UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let testSuiteHookEntry = featureSymbol(
-        "kswiftk_lean_parser_test_suite_hooks", as: TestSuiteHookPlan.self
+    private static let testSuiteHookEntry = TestSuiteHooksBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func testSuiteHooks(_ hooks: [TestSuiteHook], hasSuite: Bool) -> (before: [Int], after: [Int])? {
@@ -478,14 +472,14 @@ extension LeanParser {
         }
         let count = hooks.count
         var output = Array(repeating: UInt64.max, count: 1 + 2 * count)
-        let nameLT: CompareHookNames = { context, lhs, rhs in
+        let nameLT: TestSuiteHooksBorrowedMultiQueryScan.Query1 = { context, lhs, rhs in
             let hooks = context.assumingMemoryBound(to: TestSuiteHook.self)
             return hooks[lhs].name < hooks[rhs].name ? 1 : 0
         }
         let written = hooks.withUnsafeBufferPointer { candidates in
             flags.withUnsafeBufferPointer { input in
                 output.withUnsafeMutableBufferPointer { result in
-                    entry(input.baseAddress!, count, hasSuite ? 1 : 0, candidates.baseAddress!, nameLT,
+                    entry.call(input.baseAddress!, count, hasSuite ? 1 : 0, candidates.baseAddress!, nameLT,
                           result.baseAddress!, result.count)
                 }
             }
