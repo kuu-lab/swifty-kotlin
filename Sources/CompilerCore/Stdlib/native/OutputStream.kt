@@ -1,10 +1,8 @@
 package java.io
 
 public abstract class OutputStream protected constructor() : Closeable {
-    // Preserve the existing nominal layout and final description contract.
-    // Ordinary virtual toString support requires the runtime box slot as well.
     @kotlin.internal.KsSymbolName("__kk_io_stream_to_string")
-    public final external override fun toString(): kotlin.String
+    public open external override fun toString(): kotlin.String
 
     @kotlin.internal.KsSymbolName("__kk_output_stream_write_byte")
     public open external fun write(value: kotlin.Int): kotlin.Unit
