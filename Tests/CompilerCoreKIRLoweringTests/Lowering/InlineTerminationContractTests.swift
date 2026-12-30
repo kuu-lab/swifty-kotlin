@@ -11,41 +11,6 @@ import Testing
 /// diagnostic on recursion or an exhausted expansion budget, while calls to
 /// regular `inline` functions may legally remain as calls.
 struct InlineTerminationContractTests {
-    private func makeFunction(
-        _ name: String,
-        symbol: Int32,
-        interner: StringInterner,
-        types: TypeSystem,
-        body: [KIRInstruction] = [.returnUnit],
-        isInline: Bool = false,
-        isInlineOnly: Bool = false,
-        params: [KIRParameter] = []
-    ) -> KIRFunction {
-        KIRFunction(
-            symbol: SymbolID(rawValue: symbol), name: interner.intern(name),
-            params: params, returnType: types.unitType,
-            body: body, isSuspend: false, isInline: isInline,
-            isInlineOnly: isInlineOnly
-        )
-    }
-
-    private func makeModule(_ functions: [KIRFunction]) -> KIRModule {
-        let arena = KIRArena()
-        for function in functions {
-            _ = arena.appendDecl(.function(function))
-        }
-        return KIRModule(files: [], arena: arena)
-    }
-
-    private func call(
-        to symbol: SymbolID?,
-        callee: String,
-        interner: StringInterner,
-        arguments: [KIRExprID] = []
-    ) -> KIRInstruction {
-        .call(symbol: symbol, callee: interner.intern(callee), arguments: arguments, result: nil, canThrow: false)
-    }
-
     private func makeContext(
         diagnostics: DiagnosticEngine,
         interner: StringInterner
@@ -75,28 +40,28 @@ struct InlineTerminationContractTests {
     func testBodylessChainConverges(depth: Int, imported: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let leaf = makeFunction("leaf", symbol: 100, interner: interner, types: types)
+        let leaf = makeInlineFixtureFunction("leaf", symbol: 100, interner: interner, types: types)
         var chain: [KIRFunction] = []
         for i in 1 ... depth {
             let next = i == depth
                 ? (leaf.symbol, "leaf")
                 : (SymbolID(rawValue: Int32(i + 1)), String(format: "f%03d", i + 1))
-            chain.append(makeFunction(
+            chain.append(makeInlineFixtureFunction(
                 String(format: "f%03d", i), symbol: Int32(i), interner: interner,
                 types: types,
                 body: [
-                    call(to: nil, callee: "effect\(i)", interner: interner),
-                    call(to: next.0, callee: next.1, interner: interner),
+                    makeInlineFixtureCall(to: nil, callee: "effect\(i)", interner: interner),
+                    makeInlineFixtureCall(to: next.0, callee: next.1, interner: interner),
                     .returnUnit,
                 ],
                 isInline: true, isInlineOnly: true
             ))
         }
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 1000, interner: interner, types: types,
-            body: [call(to: chain[0].symbol, callee: "f001", interner: interner)]
+            body: [makeInlineFixtureCall(to: chain[0].symbol, callee: "f001", interner: interner)]
         )
-        let module = makeModule((imported ? [] : chain) + [leaf, main])
+        let module = makeInlineFixtureModule((imported ? [] : chain) + [leaf, main])
         let index = InlineExpansionIndex(
             module: module, importedInlineFunctions: ImportedInlineFunctionStore(
                 functions: imported ? Dictionary(uniqueKeysWithValues: chain.map { ($0.symbol, $0) }) : [:]
@@ -121,23 +86,23 @@ struct InlineTerminationContractTests {
     func testDiamondExpansionIsDeterministicAndDoesNotRepeatOriginals(reverse: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let marker = module.arena.appendExpr(.intLiteral(7), type: types.intType)
-        let shared = makeFunction(
+        let shared = makeInlineFixtureFunction(
             "zShared", symbol: 4, interner: interner, types: types,
             body: [.constValue(result: marker, value: .intLiteral(7)), .returnUnit],
             isInline: true, isInlineOnly: true
         )
         let branches = ["bLeft", "cRight"].enumerated().map { offset, name in
-            makeFunction(
+            makeInlineFixtureFunction(
                 name, symbol: Int32(offset + 2), interner: interner, types: types,
-                body: [call(to: shared.symbol, callee: "zShared", interner: interner), .returnUnit],
+                body: [makeInlineFixtureCall(to: shared.symbol, callee: "zShared", interner: interner), .returnUnit],
                 isInline: true, isInlineOnly: true
             )
         }
-        let root = makeFunction(
+        let root = makeInlineFixtureFunction(
             "aRoot", symbol: 1, interner: interner, types: types,
-            body: branches.reversed().map { call(to: $0.symbol, callee: interner.resolve($0.name), interner: interner) },
+            body: branches.reversed().map { makeInlineFixtureCall(to: $0.symbol, callee: interner.resolve($0.name), interner: interner) },
             isInline: true, isInlineOnly: true
         )
         let functions = [root] + branches + [shared]
@@ -172,7 +137,7 @@ struct InlineTerminationContractTests {
     func testDeepDependenciesInsideLambdasArePreparedFirst(useTemporary: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let depth = 48
         var functions: [KIRFunction] = []
         for i in 1 ... depth {
@@ -182,19 +147,19 @@ struct InlineTerminationContractTests {
                 : module.arena.appendExpr(.symbolRef(lambdaSymbol), type: types.anyType)
             let prefix: [KIRInstruction] = useTemporary
                 ? [.constValue(result: lambdaRef, value: .symbolRef(lambdaSymbol))] : []
-            functions.append(makeFunction(
+            functions.append(makeInlineFixtureFunction(
                 String(format: "f%03d", i), symbol: Int32(i), interner: interner, types: types,
                 body: prefix + [
-                    call(to: nil, callee: LoweringTestRuntime.name("function_invoke"), interner: interner, arguments: [lambdaRef]),
+                    makeInlineFixtureCall(to: nil, callee: LoweringTestRuntime.name("function_invoke"), interner: interner, arguments: [lambdaRef]),
                     .returnUnit,
                 ], isInline: true, isInlineOnly: true
             ))
             let next = i == depth ? "leaf" : String(format: "f%03d", i + 1)
-            functions.append(makeFunction(
+            functions.append(makeInlineFixtureFunction(
                 "zLambda\(i)", symbol: lambdaSymbol.rawValue, interner: interner, types: types,
                 body: [
-                    call(to: nil, callee: "effect\(i)", interner: interner),
-                    call(to: i == depth ? nil : SymbolID(rawValue: Int32(i + 1)), callee: next, interner: interner),
+                    makeInlineFixtureCall(to: nil, callee: "effect\(i)", interner: interner),
+                    makeInlineFixtureCall(to: i == depth ? nil : SymbolID(rawValue: Int32(i + 1)), callee: next, interner: interner),
                     .returnUnit,
                 ]
             ))
@@ -217,38 +182,38 @@ struct InlineTerminationContractTests {
     func testSnapshotPreparationPreservesNestedNonLocalReturn(returnsValue: Bool) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let blockSymbol = SymbolID(rawValue: 10)
         let blockRef = module.arena.appendExpr(.symbolRef(blockSymbol), type: types.anyType)
         let innerRef = module.arena.appendExpr(.symbolRef(SymbolID(rawValue: 3)), type: types.anyType)
         let outerRef = module.arena.appendExpr(.symbolRef(SymbolID(rawValue: 4)), type: types.anyType)
         let value = module.arena.appendExpr(.intLiteral(42), type: types.intType)
-        let invoke = makeFunction(
+        let invoke = makeInlineFixtureFunction(
             "invoke", symbol: 1, interner: interner, types: types,
             body: [.constValue(result: blockRef, value: .symbolRef(blockSymbol)),
-                   call(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [blockRef]), .returnUnit],
+                   makeInlineFixtureCall(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [blockRef]), .returnUnit],
             isInline: true, params: [KIRParameter(symbol: blockSymbol, type: types.anyType)]
         )
-        let mandatory = makeFunction(
+        let mandatory = makeInlineFixtureFunction(
             "mandatory", symbol: 2, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
-        let inner = makeFunction(
+        let inner = makeInlineFixtureFunction(
             "inner", symbol: 3, interner: interner, types: types,
             body: [
                 .constValue(result: value, value: .intLiteral(42)),
-                call(to: mandatory.symbol, callee: "mandatory", interner: interner),
+                makeInlineFixtureCall(to: mandatory.symbol, callee: "mandatory", interner: interner),
                 .nonLocalReturn(returnsValue ? value : nil),
             ]
         )
-        let outer = makeFunction(
+        let outer = makeInlineFixtureFunction(
             "outer", symbol: 4, interner: interner, types: types,
-            body: [call(to: invoke.symbol, callee: "invoke", interner: interner, arguments: [innerRef]), .returnUnit]
+            body: [makeInlineFixtureCall(to: invoke.symbol, callee: "invoke", interner: interner, arguments: [innerRef]), .returnUnit]
         )
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 5, interner: interner, types: types,
-            body: [call(to: invoke.symbol, callee: "invoke", interner: interner, arguments: [outerRef]),
-                   call(to: nil, callee: "after", interner: interner), .returnUnit]
+            body: [makeInlineFixtureCall(to: invoke.symbol, callee: "invoke", interner: interner, arguments: [outerRef]),
+                   makeInlineFixtureCall(to: nil, callee: "after", interner: interner), .returnUnit]
         )
         for function in [invoke, mandatory, inner, outer, main] {
             _ = module.arena.appendDecl(.function(function))
@@ -316,12 +281,12 @@ struct InlineTerminationContractTests {
             .init(path: directory.appendingPathComponent("unused.kirbin").path, signature: nil, name: interner.intern("unused")),
             for: unused
         )
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 1000, interner: interner, types: types,
             // Exercise the unique-name fallback as well as resolved imported edges.
-            body: [call(to: nil, callee: "f1", interner: interner)]
+            body: [makeInlineFixtureCall(to: nil, callee: "f1", interner: interner)]
         )
-        let module = makeModule([main])
+        let module = makeInlineFixtureModule([main])
         let index = InlineExpansionIndex(module: module, importedInlineFunctions: store)
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
@@ -344,17 +309,17 @@ struct InlineTerminationContractTests {
         let types = TypeSystem()
         let even = SymbolID(rawValue: 1)
         let odd = SymbolID(rawValue: 2)
-        let evenDecl = makeFunction(
+        let evenDecl = makeInlineFixtureFunction(
             "even", symbol: even.rawValue, interner: interner, types: types,
-            body: [call(to: odd, callee: "odd", interner: interner)],
+            body: [makeInlineFixtureCall(to: odd, callee: "odd", interner: interner)],
             isInline: true, isInlineOnly: true
         )
-        let oddDecl = makeFunction(
+        let oddDecl = makeInlineFixtureFunction(
             "odd", symbol: odd.rawValue, interner: interner, types: types,
-            body: [call(to: even, callee: "even", interner: interner)],
+            body: [makeInlineFixtureCall(to: even, callee: "even", interner: interner)],
             isInline: true, isInlineOnly: true
         )
-        let module = makeModule([evenDecl, oddDecl])
+        let module = makeInlineFixtureModule([evenDecl, oddDecl])
         let index = InlineExpansionIndex(
             module: module, importedInlineFunctions: ImportedInlineFunctionStore()
         )
@@ -387,21 +352,21 @@ struct InlineTerminationContractTests {
         let types = TypeSystem()
         let even = SymbolID(rawValue: 1)
         let odd = SymbolID(rawValue: 2)
-        let evenDecl = makeFunction(
+        let evenDecl = makeInlineFixtureFunction(
             "even", symbol: even.rawValue, interner: interner, types: types,
-            body: [call(to: odd, callee: "odd", interner: interner)],
+            body: [makeInlineFixtureCall(to: odd, callee: "odd", interner: interner)],
             isInline: true, isInlineOnly: true
         )
-        let oddDecl = makeFunction(
+        let oddDecl = makeInlineFixtureFunction(
             "odd", symbol: odd.rawValue, interner: interner, types: types,
-            body: [call(to: even, callee: "even", interner: interner)],
+            body: [makeInlineFixtureCall(to: even, callee: "even", interner: interner)],
             isInline: true, isInlineOnly: true
         )
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 3, interner: interner, types: types,
-            body: [call(to: even, callee: "even", interner: interner)]
+            body: [makeInlineFixtureCall(to: even, callee: "even", interner: interner)]
         )
-        let module = makeModule([evenDecl, oddDecl, main])
+        let module = makeInlineFixtureModule([evenDecl, oddDecl, main])
         let diagnostics = DiagnosticEngine()
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
@@ -423,16 +388,16 @@ struct InlineTerminationContractTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let selfCall = SymbolID(rawValue: 1)
-        let selfCallDecl = makeFunction(
+        let selfCallDecl = makeInlineFixtureFunction(
             "selfCall", symbol: selfCall.rawValue, interner: interner, types: types,
-            body: [call(to: selfCall, callee: "selfCall", interner: interner)],
+            body: [makeInlineFixtureCall(to: selfCall, callee: "selfCall", interner: interner)],
             isInline: true, isInlineOnly: true
         )
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 2, interner: interner, types: types,
-            body: [call(to: selfCall, callee: "selfCall", interner: interner)]
+            body: [makeInlineFixtureCall(to: selfCall, callee: "selfCall", interner: interner)]
         )
-        let module = makeModule([selfCallDecl, main])
+        let module = makeInlineFixtureModule([selfCallDecl, main])
         let diagnostics = DiagnosticEngine()
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
@@ -455,18 +420,18 @@ struct InlineTerminationContractTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let gone = SymbolID(rawValue: 1)
-        let goneDecl = makeFunction(
+        let goneDecl = makeInlineFixtureFunction(
             "gone", symbol: gone.rawValue, interner: interner, types: types,
             isInline: true, isInlineOnly: true,
             params: [KIRParameter(symbol: SymbolID(rawValue: 10), type: types.intType)]
         )
         // Zero-argument call to a one-parameter callee: expansion fails and
         // the call is kept verbatim -- residue for the residue scan.
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 2, interner: interner, types: types,
-            body: [call(to: gone, callee: "gone", interner: interner)]
+            body: [makeInlineFixtureCall(to: gone, callee: "gone", interner: interner)]
         )
-        let module = makeModule([goneDecl, main])
+        let module = makeInlineFixtureModule([goneDecl, main])
         let diagnostics = DiagnosticEngine()
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
@@ -486,29 +451,29 @@ struct InlineTerminationContractTests {
     func testRegularInlineChainBeyondFormerRescanLimit(depth: Int) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let leaf = makeFunction("leaf", symbol: 500, interner: interner, types: types)
+        let leaf = makeInlineFixtureFunction("leaf", symbol: 500, interner: interner, types: types)
         var decls: [KIRFunction] = []
         for i in 1 ... depth {
             let next = i == depth
                 ? (leaf.symbol, "leaf")
                 : (SymbolID(rawValue: Int32(i + 1)), "g\(i + 1)")
-            decls.append(makeFunction(
+            decls.append(makeInlineFixtureFunction(
                 "g\(i)", symbol: Int32(i), interner: interner, types: types,
-                body: [call(to: next.0, callee: next.1, interner: interner)],
+                body: [makeInlineFixtureCall(to: next.0, callee: next.1, interner: interner)],
                 isInline: true
             ))
         }
-        let main = makeFunction(
+        let main = makeInlineFixtureFunction(
             "main", symbol: 1000, interner: interner, types: types,
-            body: [call(to: SymbolID(rawValue: 1), callee: "g1", interner: interner)]
+            body: [makeInlineFixtureCall(to: SymbolID(rawValue: 1), callee: "g1", interner: interner)]
         )
         decls.append(main)
         decls.append(leaf)
-        decls.append(makeFunction(
+        decls.append(makeInlineFixtureFunction(
             "unusedBodyless", symbol: 600, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         ))
-        let module = makeModule(decls)
+        let module = makeInlineFixtureModule(decls)
         let diagnostics = DiagnosticEngine()
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
@@ -530,7 +495,7 @@ struct InlineTerminationContractTests {
         }
         #expect(targets == ["leaf"])
         let firstBody = try #require(mainDecl).body
-        let repeatedModule = makeModule(decls)
+        let repeatedModule = makeInlineFixtureModule(decls)
         let repeatedDiagnostics = DiagnosticEngine()
         try InlineLoweringPass().run(
             module: repeatedModule,
@@ -550,28 +515,28 @@ struct InlineTerminationContractTests {
     func testCallerExpandsAlternatingInlineAndLambdaStages() throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let depth = 24
         for stage in 1 ... depth {
             let lambdaSymbol = SymbolID(rawValue: Int32(100 + stage))
             let callable = module.arena.appendExpr(.symbolRef(lambdaSymbol))
-            let wrapper = makeFunction(
+            let wrapper = makeInlineFixtureFunction(
                 "stage\(stage)", symbol: Int32(stage), interner: interner, types: types,
-                body: [call(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [callable])],
+                body: [makeInlineFixtureCall(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [callable])],
                 isInline: true
             )
-            let lambda = makeFunction(
+            let lambda = makeInlineFixtureFunction(
                 "lambda\(stage)", symbol: lambdaSymbol.rawValue, interner: interner, types: types,
                 body: stage == depth ? [.nop, .returnUnit] : [
-                    call(to: SymbolID(rawValue: Int32(stage + 1)), callee: "stage\(stage + 1)", interner: interner),
+                    makeInlineFixtureCall(to: SymbolID(rawValue: Int32(stage + 1)), callee: "stage\(stage + 1)", interner: interner),
                 ]
             )
             _ = module.arena.appendDecl(.function(wrapper))
             _ = module.arena.appendDecl(.function(lambda))
         }
-        let caller = makeFunction(
+        let caller = makeInlineFixtureFunction(
             "caller", symbol: 1000, interner: interner, types: types,
-            body: [call(to: SymbolID(rawValue: 1), callee: "stage1", interner: interner)]
+            body: [makeInlineFixtureCall(to: SymbolID(rawValue: 1), callee: "stage1", interner: interner)]
         )
         let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
         let diagnostics = DiagnosticEngine()
@@ -588,17 +553,17 @@ struct InlineTerminationContractTests {
     func testCallerCycleGuardIsPerExpansionPath() throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let a = makeFunction("a", symbol: 1, interner: interner, types: types, body: [
-            .nop, call(to: SymbolID(rawValue: 2), callee: "b", interner: interner),
+        let a = makeInlineFixtureFunction("a", symbol: 1, interner: interner, types: types, body: [
+            .nop, makeInlineFixtureCall(to: SymbolID(rawValue: 2), callee: "b", interner: interner),
         ], isInline: true)
-        let b = makeFunction("b", symbol: 2, interner: interner, types: types, body: [
-            call(to: a.symbol, callee: "a", interner: interner),
+        let b = makeInlineFixtureFunction("b", symbol: 2, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: a.symbol, callee: "a", interner: interner),
         ], isInline: true)
-        let caller = makeFunction("caller", symbol: 3, interner: interner, types: types, body: [
-            call(to: a.symbol, callee: "a", interner: interner),
-            call(to: a.symbol, callee: "a", interner: interner),
+        let caller = makeInlineFixtureFunction("caller", symbol: 3, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: a.symbol, callee: "a", interner: interner),
+            makeInlineFixtureCall(to: a.symbol, callee: "a", interner: interner),
         ])
-        let module = makeModule([a, b, caller])
+        let module = makeInlineFixtureModule([a, b, caller])
         let diagnostics = DiagnosticEngine()
         try InlineLoweringPass().run(module: module, ctx: makeContext(diagnostics: diagnostics, interner: interner))
         let expanded = try #require(module.arena.declarations.compactMap { decl -> KIRFunction? in
@@ -614,28 +579,28 @@ struct InlineTerminationContractTests {
     func testCallerSuppliedLambdaCanNestTheSameInlineFunction() throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let parameter = SymbolID(rawValue: 10)
         let parameterExpr = module.arena.appendExpr(.symbolRef(parameter), type: nil)
         let innerExpr = module.arena.appendExpr(.symbolRef(SymbolID(rawValue: 3)), type: nil)
         let outerExpr = module.arena.appendExpr(.symbolRef(SymbolID(rawValue: 2)), type: nil)
         let value = module.arena.appendExpr(.intLiteral(42), type: types.intType)
-        let once = makeFunction("once", symbol: 1, interner: interner, types: types, body: [
+        let once = makeInlineFixtureFunction("once", symbol: 1, interner: interner, types: types, body: [
             .constValue(result: parameterExpr, value: .symbolRef(parameter)),
-            call(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [parameterExpr]),
+            makeInlineFixtureCall(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [parameterExpr]),
             .returnUnit,
         ], isInline: true, params: [KIRParameter(symbol: parameter, type: types.unitType)])
-        let outer = makeFunction("outer", symbol: 2, interner: interner, types: types, body: [
-            call(to: once.symbol, callee: "once", interner: interner, arguments: [innerExpr]), .returnUnit,
+        let outer = makeInlineFixtureFunction("outer", symbol: 2, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: once.symbol, callee: "once", interner: interner, arguments: [innerExpr]), .returnUnit,
         ])
-        let inner = makeFunction("inner", symbol: 3, interner: interner, types: types, body: [
+        let inner = makeInlineFixtureFunction("inner", symbol: 3, interner: interner, types: types, body: [
             .constValue(result: value, value: .intLiteral(42)), .nonLocalReturn(value),
         ])
         for function in ([outer, inner]) {
             _ = module.arena.appendDecl(.function(function))
         }
-        let caller = makeFunction("caller", symbol: 4, interner: interner, types: types, body: [
-            call(to: once.symbol, callee: "once", interner: interner, arguments: [outerExpr]), .returnUnit,
+        let caller = makeInlineFixtureFunction("caller", symbol: 4, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: once.symbol, callee: "once", interner: interner, arguments: [outerExpr]), .returnUnit,
         ])
         let index = InlineExpansionIndex(
             module: module,
@@ -654,14 +619,14 @@ struct InlineTerminationContractTests {
     func testRecursiveLambdaInvocationStopsWithoutGrowingArena() throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let symbol = SymbolID(rawValue: 1)
         let callable = module.arena.appendExpr(.symbolRef(symbol))
-        let lambda = makeFunction("recursiveLambda", symbol: 1, interner: interner, types: types, body: [
-            call(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [callable]),
+        let lambda = makeInlineFixtureFunction("recursiveLambda", symbol: 1, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: nil, callee: LoweringTestRuntime.name("function_invoke_0"), interner: interner, arguments: [callable]),
         ])
         _ = module.arena.appendDecl(.function(lambda))
-        let caller = makeFunction("caller", symbol: 2, interner: interner, types: types, body: lambda.body)
+        let caller = makeInlineFixtureFunction("caller", symbol: 2, interner: interner, types: types, body: lambda.body)
         let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
         let diagnostics = DiagnosticEngine()
         let expanded = InlineLoweringPass().inlineTransform(
@@ -680,7 +645,7 @@ struct InlineTerminationContractTests {
         limits.work = 16
         let budget = InlineExpansionBudget(arena: arena, limits: limits)
         budget.ancestry = (0 ..< 17).map { SymbolID(rawValue: Int32($0)) }
-        let function = makeFunction(
+        let function = makeInlineFixtureFunction(
             "empty", symbol: 100, interner: StringInterner(), types: TypeSystem(), body: []
         )
         #expect(!budget.enter(function, arena: arena))
@@ -698,7 +663,7 @@ struct InlineTerminationContractTests {
             declSite: nil, visibility: .public, flags: [.inlineFunction, .importedLibrary]
         )
         let callbackType = types.make(.functionType(FunctionType(params: [], returnType: types.unitType)))
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let arguments = (0 ..< 64).map { module.arena.appendExpr(.intLiteral(Int64($0)), type: types.intType) }
             + [module.arena.appendTemporary(type: callbackType)]
         let params = (0 ..< 64).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: types.anyType) }
@@ -708,8 +673,8 @@ struct InlineTerminationContractTests {
             returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: true
         )
         _ = module.arena.appendDecl(.function(target))
-        let caller = makeFunction("caller", symbol: 300, interner: interner, types: types, body: [
-            call(to: importedSymbol, callee: "importedHOF", interner: interner, arguments: arguments), .returnUnit,
+        let caller = makeInlineFixtureFunction("caller", symbol: 300, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: importedSymbol, callee: "importedHOF", interner: interner, arguments: arguments), .returnUnit,
         ])
         let sema = makeSemaModule(symbols: symbols, types: types, diagnostics: diagnostics).ctx
         let ctx = makeKIRContext(moduleName: "budget", interner: interner, sema: sema, diagnostics: diagnostics)
@@ -729,16 +694,16 @@ struct InlineTerminationContractTests {
     func testCallerBudgetsLeaveDiagnosableMandatoryResidue(resource: String) throws {
         let interner = StringInterner()
         let types = TypeSystem()
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let value = module.arena.appendTemporary(type: types.intType)
-        let target = makeFunction("mandatory", symbol: 1, interner: interner, types: types, body: [
+        let target = makeInlineFixtureFunction("mandatory", symbol: 1, interner: interner, types: types, body: [
             .constValue(result: value, value: .intLiteral(42)),
             .constValue(result: value, value: .intLiteral(43)),
             .returnUnit,
         ], isInline: true, isInlineOnly: true)
         _ = module.arena.appendDecl(.function(target))
-        let caller = makeFunction("caller", symbol: 2, interner: interner, types: types, body: [
-            call(to: target.symbol, callee: "mandatory", interner: interner),
+        let caller = makeInlineFixtureFunction("caller", symbol: 2, interner: interner, types: types, body: [
+            makeInlineFixtureCall(to: target.symbol, callee: "mandatory", interner: interner),
         ])
         let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
         var limits = InlineExpansionBudget.Limits()
@@ -765,11 +730,11 @@ struct InlineTerminationContractTests {
 
     @Test
     func testCallerWorkBudgetBoundsEmptyExpansionChain() {
-        let module = makeModule([])
+        let module = makeInlineFixtureModule([])
         let interner = StringInterner()
         let types = TypeSystem()
         let budget = InlineExpansionBudget(arena: module.arena, limits: .init(work: 2))
-        let empty = makeFunction("empty", symbol: 1, interner: interner, types: types, body: [])
+        let empty = makeInlineFixtureFunction("empty", symbol: 1, interner: interner, types: types, body: [])
         #expect(budget.enter(empty, arena: module.arena))
         budget.leave()
         #expect(budget.enter(empty, arena: module.arena))
@@ -788,20 +753,20 @@ struct InlineTerminationContractTests {
         let plain = SymbolID(rawValue: 2)
         // A regular inline function is an expansion target but its body is
         // emitted; a call that fails expansion is legal residue.
-        let regularDecl = makeFunction(
+        let regularDecl = makeInlineFixtureFunction(
             "regular", symbol: regular.rawValue, interner: interner, types: types,
             isInline: true,
             params: [KIRParameter(symbol: SymbolID(rawValue: 10), type: types.intType)]
         )
-        let plainDecl = makeFunction("plain", symbol: plain.rawValue, interner: interner, types: types)
-        let main = makeFunction(
+        let plainDecl = makeInlineFixtureFunction("plain", symbol: plain.rawValue, interner: interner, types: types)
+        let main = makeInlineFixtureFunction(
             "main", symbol: 3, interner: interner, types: types,
             body: [
-                call(to: regular, callee: "regular", interner: interner),
-                call(to: plain, callee: "plain", interner: interner),
+                makeInlineFixtureCall(to: regular, callee: "regular", interner: interner),
+                makeInlineFixtureCall(to: plain, callee: "plain", interner: interner),
             ]
         )
-        let module = makeModule([regularDecl, plainDecl, main])
+        let module = makeInlineFixtureModule([regularDecl, plainDecl, main])
         let diagnostics = DiagnosticEngine()
         let ctx = makeContext(diagnostics: diagnostics, interner: interner)
 
