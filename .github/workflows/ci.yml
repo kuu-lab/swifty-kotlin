@@ -29,6 +29,8 @@ on:
       - 'Tests/RuntimeTests/RuntimeStringHOFTests.swift'
       - 'Tests/RuntimeTests/RuntimeTestValueHelpers.swift'
       - 'Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift'
+      - 'Tests/RuntimeTests/RuntimeIoFileSystemTests.swift'
+      - 'Tests/RuntimeTests/RuntimeTestIsolationSupport.swift'
       - 'Scripts/lib/common.sh'
       - '.github/actions/setup-swift/**'
       - '.github/actions/setup-lean/**'
