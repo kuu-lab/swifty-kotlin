@@ -630,7 +630,7 @@ private func runtimeCoroutineElementKeyHandle(for receiver: Int) -> Int {
         {
             return tryCast(ptr, to: RuntimeDispatcher.self) != nil
                 ? kk_continuation_interceptor_key()
-                : runtimeExceptionHandlerKeyRaw
+                : kk_exception_handler_key()
         }
     }
     if isDispatcherTag(receiver) {
