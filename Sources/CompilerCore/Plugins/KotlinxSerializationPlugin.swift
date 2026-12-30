@@ -166,9 +166,13 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
 
         let genSerializerName = interner.intern("$serializer")
         let genSerializerFQName = classSymbol.fqName + [genSerializerName]
-        var generatedSerializerClassSymbol: SymbolID? = symbols.lookup(fqName: genSerializerFQName)
+        var info = SerializationClassInfo(
+            companionSerializerMethod: companionSerializerSymbol,
+            generatedSerializerClass: symbols.lookup(fqName: genSerializerFQName),
+            companionObjectSymbol: compID
+        )
 
-        if generatedSerializerClassSymbol == nil {
+        if info.generatedSerializerClass == nil {
             let genSym = symbols.defineSynthetic(
                 .class, genSerializerName, fqName: genSerializerFQName,
                 parent: classID
@@ -302,39 +306,19 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
                 for: deserializeSym
             )
 
-            generatedSerializerClassSymbol = genSym
-
-            let serializableProps = collectSerializableProperties(
-                for: classID,
-                symbols: symbols,
-                interner: interner
-            )
-
-            context.sema.serializationClasses[classID] = SerializationClassInfo(
-                companionSerializerMethod: companionSerializerSymbol,
-                generatedSerializerClass: generatedSerializerClassSymbol,
-                companionObjectSymbol: compID,
-                serializerConstructor: ctorSym,
-                descriptorGetter: descGetterSym,
-                serializeMethod: serializeSym,
-                deserializeMethod: deserializeSym,
-                serializableProperties: serializableProps
-            )
-            return
+            info.generatedSerializerClass = genSym
+            info.serializerConstructor = ctorSym
+            info.descriptorGetter = descGetterSym
+            info.serializeMethod = serializeSym
+            info.deserializeMethod = deserializeSym
         }
 
-        let serializableProps = collectSerializableProperties(
+        info.serializableProperties = collectSerializableProperties(
             for: classID,
             symbols: symbols,
             interner: interner
         )
-
-        context.sema.serializationClasses[classID] = SerializationClassInfo(
-            companionSerializerMethod: companionSerializerSymbol,
-            generatedSerializerClass: generatedSerializerClassSymbol,
-            companionObjectSymbol: compID,
-            serializableProperties: serializableProps
-        )
+        context.sema.serializationClasses[classID] = info
     }
 
     /// Lean-driven selection: eligibility flags and the first `@SerialName`
