@@ -456,7 +456,8 @@ struct RuntimeBufferedInputStreamContractTests {
         )
         let raw = registerRuntimeObject(state)
         let statePin = kk_pin_object(raw)
-        defer { _ = kk_unpin_object(statePin) }
+        var workersJoined = true
+        defer { if workersJoined { _ = kk_unpin_object(statePin) } }
         let upstream = __kk_kotlin_source_input_stream(
             unsafeBitCast(bufferedInputUnusedCallback, to: Int.self), raw,
             unsafeBitCast(bufferedInputBlockingRange, to: Int.self), raw,
@@ -470,8 +471,9 @@ struct RuntimeBufferedInputStreamContractTests {
         try #require(buffered != 0 && thrown == 0)
         let wrapper = try #require(runtimeBufferedInputStreamBox(from: buffered))
         let pin = kk_pin_object(buffered)
-        defer { _ = kk_unpin_object(pin) }
+        defer { if workersJoined { _ = kk_unpin_object(pin) } }
 
+        workersJoined = false
         DispatchQueue.global().async {
             __kk_gc_mutator_enter()
             var error = 0
@@ -492,9 +494,15 @@ struct RuntimeBufferedInputStreamContractTests {
         // Always allow the old implementation's bounded callback to return
         // before releasing the pins, so baseline failure cannot leak a worker.
         let closeReturned = promptlyClosed || bufferedInputWait(state.closeDone, seconds: 2)
-        // On a pathological failure, release the bounded callback before
-        // disposing any fixture pins.
-        if !readReturned { state.sourceClosed.signal() }
+        // Preserve the original timing observations, but always attempt to
+        // unblock and join both workers before disposing their fixture roots.
+        if !readReturned || !closeReturned { state.sourceClosed.signal() }
+        let readJoined = readReturned || bufferedInputWait(state.readDone, seconds: 2)
+        let closeJoined = closeReturned || bufferedInputWait(state.closeDone, seconds: 2)
+        workersJoined = readJoined && closeJoined
+        // If a worker is irrecoverably stuck, retain the roots rather than
+        // allowing collection while that worker can still access them.
+        try #require(workersJoined)
         try #require(readReturned && closeReturned)
         #expect(readEntered && promptlyClosed)
         state.verify()
