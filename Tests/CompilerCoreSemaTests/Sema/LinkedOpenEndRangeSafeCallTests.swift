@@ -97,4 +97,68 @@ struct LinkedOpenEndRangeSafeCallTests {
             }
         }
     }
+
+    @Test
+    func membershipUsesTheSameTypedRangeABIAsDirectCall() throws {
+        let ctx = try kirContext(from: """
+            fun doubleIn(r: OpenEndRange<Double>, x: Double): Boolean = x in r
+            fun doubleNotIn(r: OpenEndRange<Double>, x: Double): Boolean = x !in r
+            fun floatIn(r: OpenEndRange<Float>, x: Float): Boolean = x in r
+            fun floatNotIn(r: OpenEndRange<Float>, x: Float): Boolean = x !in r
+            fun integerIn(r: OpenEndRange<Int>, x: Int): Boolean = x in r
+            fun whenDouble(r: OpenEndRange<Double>, x: Double): Boolean =
+                when(x) { in r -> true; else -> false }
+            fun lexical(r: OpenEndRange<Double>): Boolean {
+                operator fun OpenEndRange<Double>.contains(v: String): Boolean = v == "own"
+                return "own" in r
+            }
+            """, bundledStdlibFiles: [
+                "kotlin/ranges/OpenEndRange/OpenEndRange.kt",
+                "kotlin/Comparable.kt",
+                "kotlin/internal/Annotations.kt",
+            ])
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let interner = ctx.interner
+        let prefix = ["kotlin", "ranges", "OpenEndRange"].map(interner.intern)
+        let member = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern("contains")]))
+        let file = try #require(sema.symbols.sourceFileID(for: member))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == member }.count == 6)
+        let functions = findAllKIRFunctions(in: kir)
+        for (name, link) in [
+            ("doubleIn", "__kk_double_range_contains"),
+            ("doubleNotIn", "__kk_double_range_contains"),
+            ("floatIn", "__kk_float_range_contains"),
+            ("floatNotIn", "__kk_float_range_contains"),
+            ("integerIn", "__kk_range_contains"),
+            ("whenDouble", "__kk_double_range_contains"),
+        ] {
+            let function = try #require(functions.first { interner.resolve($0.name) == name })
+            let calls = function.body.compactMap { instruction -> (String, SymbolID?)? in
+                guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _) = instruction,
+                      interner.resolve(callee).hasSuffix("_range_contains")
+                else { return nil }
+                #expect(arguments.count == 2, "\(name)")
+                #expect(result != nil && !canThrow && thrownResult == nil, "\(name)")
+                return (interner.resolve(callee), symbol)
+            }
+            #expect(calls.map { $0.0 } == [link], "\(name): \(calls)")
+            if name.hasPrefix("integer") {
+                #expect(calls.allSatisfy { $0.1 == member })
+            } else {
+                #expect(calls.allSatisfy { $0.1 == nil })
+            }
+        }
+        let lexical = try #require(functions.first { interner.resolve($0.name) == "lexical" })
+        let local = lexical.body.compactMap { instruction -> SymbolID? in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  interner.resolve(callee) == "contains" else { return nil }
+            return symbol
+        }
+        let selected = try #require(local.first)
+        #expect(local.count == 1 && selected != member)
+        #expect(sema.symbols.functionSignature(for: selected)?.parameterTypes == [sema.types.stringType])
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == selected })
+    }
 }
