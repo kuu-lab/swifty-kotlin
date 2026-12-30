@@ -122,10 +122,11 @@ extension CallTypeChecker {
         }
     }
 
-    // A short-name recovery must not import a top-level user property.
-    // Source-free and bundled member compatibility remain separate.
+    // A short-name recovery must not import a top-level user or project
+    // property. Source-free and bundled member compatibility remain separate.
     private func requiresUserExtensionPropertyScope(_ candidate: SymbolID, sema: SemaModule) -> Bool {
-        isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
+        (isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
+            || sema.symbols.importedProjectProvider(for: candidate) != nil)
             && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
     }
 
@@ -430,13 +431,7 @@ extension CallTypeChecker {
                 return callableInvocationScopePriority(property, named: calleeName, ctx: ctx) != priority
             }
         }
-        getterCandidates = preferMostSpecificMemberReceiverCandidates(
-            getterCandidates,
-            receiverType: resolvedBuilderInferenceType(receiverType, ctx: ctx),
-            sema: sema,
-            interner: ctx.interner
-        )
-        getterCandidates = preferNominalPropertyReceiverOverBareTypeParameter(
+        getterCandidates = rankExtensionPropertyGetterCandidates(
             getterCandidates, propertyForGetter: propertyForGetter, receiverType: receiverType,
             calleeName: calleeName, range: range, ctx: ctx
         )
@@ -580,6 +575,24 @@ extension CallTypeChecker {
         }
     }
 
+    func rankExtensionPropertyGetterCandidates(
+        _ getters: [SymbolID],
+        propertyForGetter: [SymbolID: SymbolID],
+        receiverType: TypeID,
+        calleeName: InternedString,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let ranked = preferMostSpecificMemberReceiverCandidates(
+            getters, receiverType: resolvedBuilderInferenceType(receiverType, ctx: ctx),
+            sema: ctx.sema, interner: ctx.interner
+        )
+        return preferNominalPropertyReceiverOverBareTypeParameter(
+            ranked, propertyForGetter: propertyForGetter, receiverType: receiverType,
+            calleeName: calleeName, range: range, ctx: ctx
+        )
+    }
+
     /// A viable Foo<T> getter is narrower than a getter on an unconstrained
     /// declaration parameter even when both instantiate to the same receiver.
     /// Keep this comparison within one declaration/visibility tier.
@@ -652,13 +665,16 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         requireCompanionExtension: Bool = false,
         emitUnresolvedDiagnostics: Bool = true,
-        requireInScope: Bool = false
+        requireInScope: Bool = false,
+        selectedProperty: SymbolID? = nil
     ) -> SymbolID? {
         let sema = ctx.sema
         let scopedCandidates = ctx.cachedScopeLookup(calleeName)
         let reachableScopeCandidates = Set(ctx.scope.lookupMergingChain(calleeName)).union(scopedCandidates)
         var setterCandidates: [SymbolID] = []
         var propertyForSetter: [SymbolID: SymbolID] = [:]
+        var declaredGetters: [SymbolID] = []
+        var propertyForGetter: [SymbolID: SymbolID] = [:]
         var invisibleProperties: [SemanticSymbol] = []
         var lexicalClassOwners: [SymbolID] = []
         var lexicalScope: Scope? = ctx.scope
@@ -682,7 +698,8 @@ extension CallTypeChecker {
             }
         }
         func collectSetterCandidate(from candidate: SymbolID, requireSynthetic: Bool) {
-            guard let symbol = sema.symbols.symbol(candidate),
+            guard selectedProperty == nil || candidate == selectedProperty,
+                  let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .property,
                   !requireSynthetic || symbol.flags.contains(.synthetic),
                   !requireCompanionExtension || isCompanionExtension(candidate, ctx: ctx),
@@ -695,24 +712,39 @@ extension CallTypeChecker {
                       callSiteReceiver: receiverType,
                       declaredReceiver: receiver,
                       sema: sema
-                  ),
-                  let setterAccessor = sema.symbols.extensionPropertySetterAccessor(for: candidate)
+                  )
             else {
                 return
             }
+            let getterAccessor = sema.symbols.extensionPropertyGetterAccessor(for: candidate)
+            let setterAccessor = sema.symbols.extensionPropertySetterAccessor(for: candidate)
+            guard let accessor = setterAccessor ?? getterAccessor else { return }
             if let owner = sema.symbols.memberExtensionOwnerSymbol(for: candidate) {
                 let hasReceiver = implicitExtensionPropertyDispatchEntry(for: owner, ctx: ctx) != nil
                 let hasImportedReceiver = importedObjectDispatchReceiverOwners(
-                    named: calleeName, candidates: [setterAccessor], ctx: ctx
-                )[setterAccessor] != nil
+                    named: calleeName, candidates: [accessor], ctx: ctx
+                )[accessor] != nil
                 guard hasReceiver || hasImportedReceiver else { return }
             }
             guard isAccessibleFromLexicalScope(symbol) else {
-                if !invisibleProperties.contains(where: { $0.id == symbol.id }) {
+                if setterAccessor != nil, !invisibleProperties.contains(where: { $0.id == symbol.id }) {
                     invisibleProperties.append(symbol)
                 }
                 return
             }
+            // Resolve a competing ordinary property by receiver before
+            // considering whether it has a writable accessor or fits the RHS.
+            if let getterAccessor,
+               scopedCandidates.contains(candidate),
+               sema.symbols.isSourceBackedSymbol(candidate),
+               !sema.symbols.isSyntheticStubSymbol(candidate),
+               !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+               propertyForGetter[getterAccessor] == nil
+            {
+                declaredGetters.append(getterAccessor)
+                propertyForGetter[getterAccessor] = candidate
+            }
+            guard let setterAccessor else { return }
             if let setterVisibility = sema.symbols.propertySetterVisibility(for: candidate) {
                 let setter = SemanticSymbol(
                     id: symbol.id,
@@ -735,19 +767,72 @@ extension CallTypeChecker {
                 propertyForSetter[setterAccessor] = candidate
             }
         }
-        for candidate in scopedCandidates {
+        for candidate in selectedProperty.map({ [$0] }) ?? scopedCandidates {
             collectSetterCandidate(from: candidate, requireSynthetic: false)
         }
-        if setterCandidates.isEmpty {
+        if setterCandidates.isEmpty, selectedProperty == nil {
             for candidate in sema.symbols.lookupByShortName(calleeName)
                 where sema.symbols.isSourceBackedSymbol(candidate)
             {
                 collectSetterCandidate(from: candidate, requireSynthetic: false)
             }
         }
-        if setterCandidates.isEmpty {
+        if setterCandidates.isEmpty, selectedProperty == nil {
             for candidate in sema.symbols.lookupByShortName(calleeName) {
                 collectSetterCandidate(from: candidate, requireSynthetic: true)
+            }
+        }
+        if declaredGetters.count > 1,
+           setterCandidates.allSatisfy({ setter in
+               propertyForSetter[setter].map(propertyForGetter.values.contains) == true
+           })
+        {
+            let ranked = rankExtensionPropertyGetterCandidates(
+                declaredGetters, propertyForGetter: propertyForGetter, receiverType: receiverType,
+                calleeName: calleeName, range: range, ctx: ctx
+            )
+            let propertyResolution = ctx.resolver.resolveCall(
+                candidates: ranked,
+                call: CallExpr(
+                    range: range, calleeName: calleeName, args: [],
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil,
+                implicitReceiverType: resolvedBuilderInferenceType(receiverType, ctx: ctx),
+                ctx: sema
+            )
+            if let diagnostic = propertyResolution.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003" {
+                _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                sema.diagnostics.emit(diagnostic)
+                return nil
+            }
+            if propertyResolution.diagnostic == nil,
+               let getter = propertyResolution.chosenCallee,
+               let property = propertyForGetter[getter],
+               let declaration = ctx.cachedSymbol(property)
+            {
+                if let setter = sema.symbols.extensionPropertySetterAccessor(for: property),
+                   setterCandidates.contains(setter)
+                {
+                    setterCandidates = [setter]
+                } else {
+                    _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                    if let inaccessible = invisibleProperties.first(where: { $0.id == property }) {
+                        driver.helpers.emitVisibilityError(
+                            for: inaccessible, name: ctx.interner.resolve(calleeName),
+                            range: range, diagnostics: sema.diagnostics
+                        )
+                    } else if !declaration.flags.contains(.mutable) {
+                        sema.diagnostics.error(
+                            "KSWIFTK-SEMA-0014", "Val cannot be reassigned.", range: range
+                        )
+                    } else {
+                        sema.diagnostics.error(
+                            "KSWIFTK-SEMA-0022", "Unresolved reference '\(ctx.interner.resolve(calleeName))'.", range: range
+                        )
+                    }
+                    return nil
+                }
             }
         }
         func hasMoreSpecificReceiver(_ lhs: SymbolID, than rhs: SymbolID) -> Bool {

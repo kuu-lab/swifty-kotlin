@@ -288,13 +288,11 @@ extension ParallelCodegenEmissionTests {
                     for path in objects {
                         #expect(!(try Data(contentsOf: root.appendingPathComponent(path))).isEmpty)
                     }
-                    let enumerator = try #require(FileManager.default.enumerator(
-                        at: root, includingPropertiesForKeys: [.isRegularFileKey]
-                    ))
+                    let enumerator = try #require(FileManager.default.enumerator(atPath: root.path))
                     var files: [String: Data] = [:]
-                    for case let file as URL in enumerator {
+                    for case let path as String in enumerator {
+                        let file = root.appendingPathComponent(path)
                         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
-                        let path = String(file.path.dropFirst(root.path.count + 1))
                         files[path] = try Data(contentsOf: file)
                     }
                     #expect(files.keys.contains { $0.hasPrefix("inline-kir/") })

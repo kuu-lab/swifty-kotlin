@@ -377,5 +377,74 @@ extension RuntimeStringArrayTests {
                 == "Can't overwrite cause with java.lang.Throwable: e"
         )
     }
+
+    @Test(arguments: [false, true], [false, true])
+    func testThrowableCauseWritesPreserveStorageAndInitialization(targetIsObject: Bool, sourceIsObject: Bool) throws {
+        // Actual registered native and source-object throwable representations.
+        func makeReceiver(_ isObject: Bool, name: String) -> Int {
+            if isObject {
+                return registerRuntimeObject(RuntimeObjectBox(
+                    length: 0, classID: runtimeStableNominalTypeID(fqName: name)
+                ))
+            }
+            return Int(bitPattern: __kk_throwable_new(nil))
+        }
+
+        let target = makeReceiver(targetIsObject, name: "sample.CauseTarget.\(sourceIsObject)")
+        let targetRoot = RuntimeGCRootedValue(target)
+        let source = makeReceiver(sourceIsObject, name: "sample.CauseSource.\(targetIsObject)")
+        let sourceRoot = RuntimeGCRootedValue(source)
+        let cause = Int(bitPattern: __kk_throwable_new(nil))
+        let causeRoot = RuntimeGCRootedValue(cause)
+        let adopted = makeReceiver(targetIsObject, name: "sample.CauseAdopted.\(sourceIsObject)")
+        let adoptedRoot = RuntimeGCRootedValue(adopted)
+        let initializedTarget = makeReceiver(targetIsObject, name: "sample.CauseInitialized.\(sourceIsObject)")
+        let initializedRoot = RuntimeGCRootedValue(initializedTarget)
+        defer { withExtendedLifetime([targetRoot, sourceRoot, causeRoot, adoptedRoot, initializedRoot]) {} }
+
+        func initialized(_ raw: Int) throws -> Bool {
+            let ptr = try #require(UnsafeMutableRawPointer(bitPattern: raw))
+            if let throwable = tryCast(ptr, to: RuntimeThrowableBox.self) {
+                return throwable.causeInitialized
+            }
+            return try #require(tryCast(ptr, to: RuntimeObjectBox.self)).throwableCauseInitialized
+        }
+
+        // Adoption preserves an uninitialized source, including on a source-object target.
+        #expect(runtimeIsThrowableRaw(target) == !targetIsObject)
+        #expect(runtimeIsThrowableRaw(adopted) == !targetIsObject)
+        #expect(runtimeIsThrowableRaw(initializedTarget) == !targetIsObject)
+        #expect(__kk_throwable_adoptCause(adopted, source) == adopted)
+        #expect(try !initialized(adopted))
+        #expect(runtimeIsThrowableRaw(adopted))
+        #expect(__kk_throwable_setCause(target, cause) == target)
+        #expect(runtimeIsThrowableRaw(target))
+        #expect(try initialized(target))
+        #expect(__kk_throwable_adoptCause(target, source) == target)
+        #expect(try !initialized(target))
+        #expect(__kk_throwable_cause(target) == runtimeNullSentinelInt)
+
+        var thrown = 0
+        #expect(__kk_throwable_initCause(initializedTarget, cause, &thrown) == initializedTarget)
+        #expect(thrown == 0)
+        #expect(try initialized(initializedTarget))
+        #expect(runtimeIsThrowableRaw(initializedTarget))
+        #expect(__kk_throwable_cause(initializedTarget) == cause)
+        #expect(__kk_throwable_initCause(target, cause, &thrown) == target)
+        #expect(thrown == 0)
+        #expect(try initialized(target))
+        #expect(__kk_throwable_cause(target) == cause)
+        #expect(runtimeIsThrowableRaw(target))
+
+        // Initialized null and concrete source causes are copied exactly.
+        for value in [runtimeNullSentinelInt, 0, cause] {
+            #expect(__kk_throwable_setCause(source, value) == source)
+            #expect(__kk_throwable_adoptCause(target, source) == target)
+            #expect(try initialized(target))
+            #expect(__kk_throwable_cause(target) == (value == 0 ? runtimeNullSentinelInt : value))
+            #expect(runtimeIsThrowableRaw(source))
+            #expect(runtimeIsThrowableRaw(target))
+        }
+    }
 }
 #endif

@@ -204,14 +204,7 @@ struct AnnotationSymbolResolutionLeanTests {
 @Suite(.serialized)
 struct AnnotationTypeArgumentResolutionTests {
     private func semaContext(for source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let context = makeCompilationContext(
-            inputs: [path],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        let context = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(context)
         return context
     }

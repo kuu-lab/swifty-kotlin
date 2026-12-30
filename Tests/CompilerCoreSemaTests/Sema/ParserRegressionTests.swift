@@ -108,7 +108,23 @@ struct ParserVarargInferenceTests {
         fun Parser<Char>.string() = Parser(value.toString())
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0469"
+                && $0.message.contains("Return type mismatch")
+        })
+    }
+
+    @Test
+    func inferredExtensionReturnTypeAcceptsHomogeneousParsers() throws {
+        let ctx = makeContextFromSources(["""
+        class Parser<out T>(val value: T)
+        fun <T> any(vararg parsers: Parser<T>): T = parsers[0].value
+        fun result(): String = any(Parser('x').string(), Parser("seven"))
+        fun Parser<Char>.string() = Parser(value.toString())
+        """])
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["\"valid\"", "7"])

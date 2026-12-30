@@ -341,7 +341,15 @@ with TemporaryDirectory() as temp:
     path = root / "Tests/ExampleTests"
     path.mkdir(parents=True)
     files = {
-        "Primary.swift": "struct FooTests { @Test func works() { helperInMixedExtension() } }",
+        "Primary.swift": "@Suite(.runtimeIsolation(.gcOnly)) struct FooTests { @Test func works() { helperInMixedExtension() } }",
+        # A constrained extension in a mixed test file is referenced through
+        # its factory, not through the owner named in the extension.
+        "TraitSupport.swift": """enum ResetScope { case gcOnly }
+            struct Isolation: SuiteTrait {}
+            extension SuiteTrait where Self == Isolation {
+                static func runtimeIsolation(_ scope: ResetScope) -> Isolation { Isolation() }
+            }
+            struct TraitTests { @Test func unrelated() {} }""",
         "More.swift": "extension FooTests { @Test(arguments: [1, 2]) func moreCases(_ n: Int) {} }",
         "Other.swift": 'extension FooTests { @Test("moreCases") func other() {} }',
         "Wildcard.swift": "extension FooTests { @Test func testExample() {} }",
@@ -361,7 +369,7 @@ with TemporaryDirectory() as temp:
     # Because works() invokes the named helper in a mixed extension, that file
     # and its unrelated sharedValue provider are pulled in by the closure.
     expected = {"Primary.swift", "Helpers.swift", "Mixed.swift", "Dependency.swift",
-                "MixedTestFree.swift", "Conformance.swift", "Unfamiliar.swift"}
+                "MixedTestFree.swift", "Conformance.swift", "Unfamiliar.swift", "TraitSupport.swift"}
     assert selection_for(r"^ExampleTests\.FooTests/works") == expected
     assert selection_for(r"^ExampleTests\.FooTests/(works|more)") == expected | {"More.swift"}
     assert selection_for(r"^ExampleTests\.FooTests/test.*") == expected | {"Wildcard.swift"}
