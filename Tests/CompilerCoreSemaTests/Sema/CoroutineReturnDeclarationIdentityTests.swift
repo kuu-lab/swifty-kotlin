@@ -1,9 +1,151 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct CoroutineReturnDeclarationIdentityTests {
+    @Test(arguments: [false, true])
+    func deferredAwaitUsesClassElementType(bundled: Bool) throws {
+        let usage = """
+        import kotlinx.coroutines.Deferred
+        suspend fun intValue(d: Deferred<Int>): Int = d.await()
+        suspend fun longValue(d: Deferred<Long>): Long { val v = d.await(); return v }
+        suspend fun doubleValue(d: Deferred<Double>): Double = d.await()
+        suspend fun nullableValue(d: Deferred<Long?>): Long? = d.await()
+        suspend fun safeValue(d: Deferred<Float>?): Float? = d?.await()
+        suspend fun stringValue(d: Deferred<String>): String = d.await()
+        suspend fun Deferred<Int>.implicitAwait(): Int = await()
+        class Ordinary { fun await(): String = "ordinary" }
+        fun ordinary(d: Ordinary): String = d.await()
+        """
+        let ctx = makeContextFromSource(usage, includeStdlib: false)
+        if bundled {
+            let source = try #require(BundledStdlib.collectBundledStdlibSources().first {
+                $0.path == "__bundled_kotlinx/coroutines/Deferred.kt"
+            })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let owner = ["kotlinx", "coroutines", "Deferred"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+        let parameters = sema.types.nominalTypeParameterSymbols(for: nominal)
+        #expect(parameters.count == 1)
+        #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [.out])
+        let targets = sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern("await")])
+        #expect(targets.count == 1)
+        let awaitSymbol = try #require(targets.first)
+        let signature = try #require(sema.symbols.functionSignature(for: awaitSymbol))
+        #expect(signature.isSuspend)
+        #expect(signature.typeParameterSymbols == parameters)
+        #expect(signature.classTypeParameterCount == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(awaitSymbol) == bundled)
+        let parameter = try #require(parameters.first)
+        guard case let .typeParam(returnParameter) = sema.types.kind(of: signature.returnType) else {
+            Issue.record("Deferred.await must return its class element parameter")
+            return
+        }
+        #expect(returnParameter.symbol == parameter)
+        let callTypes = sema.bindings.callBindings.compactMap { expr, binding -> String? in
+            guard binding.chosenCallee == awaitSymbol, let type = sema.bindings.exprTypes[expr] else { return nil }
+            return sema.types.renderType(type)
+        }.sorted()
+        #expect(callTypes == ["Double", "Float?", "Int", "Int", "Long", "Long?", "String"].sorted())
+        let ordinary = try #require(sema.symbols.lookup(fqName: ["Ordinary", "await"].map(ctx.interner.intern)))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == ordinary })
+    }
+
+    @Test
+    func bootstrapDeferredAwaitRejectsIncompatibleAndNonSuspendUsage() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.Deferred
+        suspend fun wrong(d: Deferred<String>): Long = d.await()
+        suspend fun unknown(d: Deferred<*>): Long = d.await()
+        fun outside(d: Deferred<Int>): Int = d.await()
+        """, expecting: [.error(count: 3)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.map(\.code).sorted() == [
+            "KSWIFTK-SEMA-0308", "KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0469",
+        ])
+    }
+
+    // Focused source applicability fixture; no native execution or fake
+    // expected sum implementation. Deferred itself is the real bundled file.
+    private func deferredSumContext(_ usage: String) throws -> CompilationContext {
+        let ctx = makeContextFromSource(usage, includeStdlib: false)
+        let deferred = try #require(BundledStdlib.collectBundledStdlibSources().first {
+            $0.path == "__bundled_kotlinx/coroutines/Deferred.kt"
+        })
+        _ = ctx.sourceManager.addFile(path: deferred.path, contents: deferred.contents, origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(
+            path: "__bundled_kotlin/collections/FocusedDeferredSums.kt", contents: Data("""
+            package kotlin.collections
+            public inline fun <T, R> List<T>.map(transform: (T) -> R): List<R> = null!!
+            public external fun List<Int>.sum(): Int
+            public external fun Iterable<Int>.sum(): Int
+            public external fun Iterable<Long>.sum(): Long
+            public external fun Iterable<Float>.sum(): Float
+            public external fun Iterable<Double>.sum(): Double
+            """.utf8), origin: .bundledStdlib
+        )
+        do { try runSema(ctx) } catch {
+            guard ctx.diagnostics.hasError else { throw error }
+        }
+        return ctx
+    }
+
+    @Test
+    func mappedDeferredElementsSelectNumericSumDeclarations() throws {
+        let ctx = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        suspend fun ints(ds: List<Deferred<Int>>): Int = ds.map { it.await() }.sum()
+        suspend fun longs(ds: List<Deferred<Long>>): Long = ds.map { it.await() }.sum()
+        suspend fun floats(ds: List<Deferred<Float>>): Float = ds.map { it.await() }.sum()
+        suspend fun doubles(ds: List<Deferred<Double>>): Double = ds.map { it.await() }.sum()
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let names = ["kotlin", "collections", "sum"].map(ctx.interner.intern)
+        let results = sema.bindings.callBindings.compactMap { expr, binding -> String? in
+            guard sema.symbols.symbol(binding.chosenCallee)?.fqName == names,
+                  let type = sema.bindings.exprTypes[expr] else { return nil }
+            return sema.types.renderType(type)
+        }.sorted()
+        #expect(results == ["Double", "Float", "Int", "Long"])
+    }
+
+    @Test
+    func erasedDeferredSumDoesNotGuessIntAndLexicalSumStillWins() throws {
+        let rejected = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        suspend fun strings(ds: List<Deferred<String>>): Int = ds.map { it.await() }.sum()
+        suspend fun erased(ds: List<Deferred<Any>>): Int = ds.map { it.await() }.sum()
+        suspend fun nullable(ds: List<Deferred<Long?>>): Int = ds.map { it.await() }.sum()
+        fun anyList(xs: List<Any>): Int = xs.sum()
+        fun nullableAnyList(xs: List<Any?>): Int = xs.sum()
+        """)
+        #expect(rejected.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 5))
+        let rejectedSema = try #require(rejected.sema)
+        let bundledSum = ["kotlin", "collections", "sum"].map(rejected.interner.intern)
+        #expect(!rejectedSema.bindings.callBindings.values.contains {
+            rejectedSema.symbols.symbol($0.chosenCallee)?.fqName == bundledSum
+        })
+
+        let accepted = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        fun List<Any>.sum(): String = "lexical"
+        suspend fun mapped(ds: List<Deferred<Any>>): String = ds.map { it.await() }.sum()
+        fun direct(xs: List<Any>): String = xs.sum()
+        """)
+        #expect(!accepted.diagnostics.hasError, "\(accepted.diagnostics.diagnostics)")
+        let acceptedSema = try #require(accepted.sema)
+        let lexical = acceptedSema.symbols.lookupAll(fqName: [accepted.interner.intern("sum")])
+        #expect(lexical.count == 1)
+        let selected = try #require(lexical.first)
+        #expect(acceptedSema.bindings.callBindings.values.filter { $0.chosenCallee == selected }.count == 2)
+    }
+
     @Test
     func sameNamedOrdinaryFunctionsRetainDeclaredReturnType() throws {
         let ctx = try semaContext(from: """
