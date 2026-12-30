@@ -402,6 +402,23 @@ public func __kk_mutex_holdsLock(_ handle: Int, _ owner: Int) -> Int {
     return mutex.holdsLock(owner: runtimeMutexNormalizeOwner(owner)) ? 1 : 0
 }
 
+private let runtimeSemaphoreInterfaceTypeID = runtimeStableNominalTypeID(
+    fqName: "kotlinx.coroutines.sync.Semaphore"
+)
+
+// The factory's actual typed runtime carrier supplies the ordinary checked
+// interface ABI for the two Kotlin-declared members. Keep the legacy raw
+// entry points callable by older artifacts without changing their ABI.
+private let runtimeSemaphoreTryAcquireEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { handle, outThrown in
+    outThrown?.pointee = 0
+    return __kk_semaphore_tryAcquire(handle)
+}
+
+private let runtimeSemaphoreAvailablePermitsEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { handle, outThrown in
+    outThrown?.pointee = 0
+    return __kk_semaphore_availablePermits(handle)
+}
+
 @_cdecl("__kk_semaphore_create")
 public func __kk_semaphore_create(_ permits: Int) -> Int {
     let semaphore = RuntimeSemaphoreHandle(permits: permits)
@@ -409,7 +426,17 @@ public func __kk_semaphore_create(_ permits: Int) -> Int {
     runtimeStorage.withGCLock { state in
         state.objectPointers.insert(UInt(bitPattern: ptr))
     }
-    return Int(bitPattern: ptr)
+    let handle = Int(bitPattern: ptr)
+    _ = kk_object_register_itable_iface(handle, Int(runtimeSemaphoreInterfaceTypeID), 0)
+    _ = kk_object_register_itable_method(
+        handle, 0, RuntimeSynchronizationInterfaceSlots.Semaphore.tryAcquire,
+        unsafeBitCast(runtimeSemaphoreTryAcquireEntry, to: Int.self)
+    )
+    _ = kk_object_register_itable_method(
+        handle, 0, RuntimeSynchronizationInterfaceSlots.Semaphore.availablePermits,
+        unsafeBitCast(runtimeSemaphoreAvailablePermitsEntry, to: Int.self)
+    )
+    return handle
 }
 
 @_cdecl("kk_semaphore_acquire")
@@ -436,7 +463,7 @@ public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
           let result = withExtendedLifetime(receiver, {
               runtimeSourceInterfaceCall0(
                   handle,
-                  interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"),
+                  interfaceTypeID: runtimeSemaphoreInterfaceTypeID,
                   methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.acquire,
                   context: "Semaphore.acquire dispatch"
               )
@@ -466,7 +493,7 @@ public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointe
               withExtendedLifetime(receiver, {
                   runtimeSourceInterfaceCall0(
                       handle,
-                      interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"),
+                      interfaceTypeID: runtimeSemaphoreInterfaceTypeID,
                       methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.release,
                       context: "Semaphore.release dispatch",
                       outThrown: outThrown
@@ -481,13 +508,17 @@ public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointe
 
 @_cdecl("__kk_semaphore_tryAcquire")
 public func __kk_semaphore_tryAcquire(_ handle: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_tryAcquire", "semaphore")
+    guard let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) else {
+        invalidContainerPanic("__kk_semaphore_tryAcquire", "semaphore")
+    }
     return semaphore.tryAcquire() ? 1 : 0
 }
 
 @_cdecl("__kk_semaphore_availablePermits")
 public func __kk_semaphore_availablePermits(_ handle: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_availablePermits", "semaphore")
+    guard let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) else {
+        invalidContainerPanic("__kk_semaphore_availablePermits", "semaphore")
+    }
     return semaphore.availablePermits
 }
 

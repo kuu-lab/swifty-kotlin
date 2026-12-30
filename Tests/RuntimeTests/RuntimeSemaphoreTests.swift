@@ -262,3 +262,33 @@ struct RuntimeSourceSemaphoreAcquireTests {
         #expect(box.elements[3] == ((delays || throwsError) ? 1 : 0))
     }
 }
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeSemaphoreOrdinaryMembersTests {
+    @Test func factoryHandleRegistersCheckedOrdinaryMembersAndRetainsRawABI() throws {
+        let handle = __kk_semaphore_create(2)
+        let interface = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"))
+        typealias CheckedUnary = @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+        let tryPointer = kk_itable_lookup_dynamic(
+            handle, interface, RuntimeSynchronizationInterfaceSlots.Semaphore.tryAcquire)
+        let permitsPointer = kk_itable_lookup_dynamic(
+            handle, interface, RuntimeSynchronizationInterfaceSlots.Semaphore.availablePermits)
+        try #require(tryPointer != 0 && permitsPointer != 0)
+        let tryAcquire = unsafeBitCast(tryPointer, to: CheckedUnary.self)
+        let availablePermits = unsafeBitCast(permitsPointer, to: CheckedUnary.self)
+
+        var thrown = 99
+        #expect(availablePermits(handle, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(tryAcquire(handle, &thrown) == 1)
+        #expect(__kk_semaphore_availablePermits(handle) == 1)
+        #expect(__kk_semaphore_tryAcquire(handle) == 1)
+        thrown = 99
+        #expect(tryAcquire(handle, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(availablePermits(handle, &thrown) == 0)
+        #expect(kk_semaphore_release(handle, &thrown) == 0)
+        #expect(availablePermits(handle, &thrown) == 1)
+        #expect(thrown == 0)
+    }
+}
