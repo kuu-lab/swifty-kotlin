@@ -306,9 +306,11 @@ struct CollectionBulkRangeArgumentConformanceTests {
     @Test
     func bootstrapBulkAddHonorsDeclaredParameterLabels() throws {
         _ = try semaContext(from: """
-        fun valid(c: MutableCollection<Int>, array: Array<Int>, list: List<Int>) {
+        fun valid(c: MutableCollection<Int>, array: Array<Int>, list: List<Int>, sequence: Sequence<Int>, iterable: Iterable<Int>) {
             val a: Boolean = c.addAll(elements = array)
             val b: Boolean = c.addAll(elements = list)
+            val d: Boolean = c.addAll(elements = sequence)
+            val e: Boolean = c.addAll(elements = iterable)
         }
         fun lexical(c: MutableCollection<Int>, array: Array<Int>) {
             fun MutableCollection<Int>.addAll(custom: Array<Int>): String = "own"

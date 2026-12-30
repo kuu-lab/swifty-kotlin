@@ -487,20 +487,13 @@ extension CallTypeChecker {
             argumentCtx.callArgumentExprBeingInferred = addAllFirstArgumentExpr
             _ = driver.inferExpr(addAllFirstArgumentExpr, ctx: argumentCtx, locals: &locals)
         }
-        let addAllArgumentClassification = addAllFirstArgumentExpr.map {
-            receiverClassifier.classify(receiverID: $0)
-        }
-        let isAddAllArrayArgument = addAllArgumentClassification?.isArrayReceiver ?? false
-        let addAllFirstArgumentType = addAllFirstArgumentExpr.flatMap { sema.bindings.exprTypes[$0] }
-        let isAddAllSequenceArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            receiverClassifier.isSequenceLikeType(firstArgType)
-        } else {
-            false
-        }
-        let isAddAllIterableArgument: Bool = if let firstArgType = addAllFirstArgumentType {
-            addAllArgumentClassification?.isIterableReceiver == true
-                && !receiverClassifier.isCollectionLikeType(firstArgType)
-                && !receiverClassifier.isSequenceLikeType(firstArgType)
+        // Use the argument's static type, not a synthetic Sequence expression marker.
+        let isBridgeableAddAllArgument: Bool = if let argument = addAllFirstArgumentExpr,
+                                                  let firstArgType = sema.bindings.exprTypes[argument] {
+            receiverClassifier.isArrayLikeType(firstArgType)
+                || receiverClassifier.isSequenceLikeType(firstArgType)
+                || (receiverClassifier.isIterableLikeType(firstArgType)
+                    && !receiverClassifier.isCollectionLikeType(firstArgType))
         } else {
             false
         }
@@ -525,9 +518,7 @@ extension CallTypeChecker {
             isMutableListReceiver: isMutableListReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableMapReceiver: isMutableMapReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         ) && isValidCollectionFallbackArity(
             calleeName,
@@ -540,9 +531,7 @@ extension CallTypeChecker {
             isMutableMapReceiver: isMutableMapReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
-            isAddAllArrayArgument: isAddAllArrayArgument,
-            isAddAllSequenceArgument: isAddAllSequenceArgument,
-            isAddAllIterableArgument: isAddAllIterableArgument,
+            isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         )
         guard isSupportedLegacyCollectionFallback else {
