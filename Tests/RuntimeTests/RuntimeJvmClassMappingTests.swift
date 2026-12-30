@@ -416,4 +416,31 @@ struct RuntimeJvmClassMappingTests {
             #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: __kk_class_toString(javaClass))) == expected)
         }
     }
+
+    @Test func mandatoryClassAccessorsPreserveIdentityAndOptionalPredicatesRejectInvalidHandles() {
+        let raw = __kk_kclass_java_primitive_type(__kk_kclass_create(
+            Int(RuntimeTypeTokenEncoding.intBase), 0
+        ))
+        let token = __kk_java_class_identity_token(raw)
+        #expect(token == Int(RuntimeTypeTokenEncoding.intBase))
+        #expect(__kk_class_is_primitive(raw) == 1)
+        #expect(__kk_class_is_array(raw) == 0)
+        #expect(__kk_class_is_enum(raw) == 0)
+        #expect(__kk_class_is_interface(raw) == 0)
+        #expect(__kk_class_superclass(raw) == runtimeNullSentinelInt)
+        #expect(__kk_class_component_type(raw) == runtimeNullSentinelInt)
+        #expect(__kk_class_get_enclosing_class(raw) == runtimeNullSentinelInt)
+        #expect(__kk_class_get_declaring_class(raw) == runtimeNullSentinelInt)
+        #expect(runtimeTestStringValue(__kk_java_class_get_name(raw)) == "int")
+        #expect(runtimeTestStringValue(__kk_class_simple_name(raw)) == "int")
+        #expect(runtimeTestStringValue(__kk_class_canonical_name(raw)) == "int")
+        #expect(runtimeTestStringValue(__kk_class_toString(raw)) == "int")
+        #expect(__kk_class_kotlin(raw) == __kk_kclass_create(token, 0))
+        let wrongKind = runtimeMakeStringRaw("not a Class")
+        for invalid in [0, runtimeNullSentinelInt, wrongKind] {
+            #expect(__kk_java_class_isInstance(invalid, 1) == 0)
+            #expect(__kk_java_class_is_assignable_from(invalid, raw) == 0)
+            #expect(__kk_java_class_is_assignable_from(raw, invalid) == 0)
+        }
+    }
 }
