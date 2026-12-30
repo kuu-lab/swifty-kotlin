@@ -1144,22 +1144,18 @@ extension ExprTypeChecker {
                         guard let propertyType = sema.symbols.propertyType(for: propertySymbol) else {
                             continue
                         }
-                        if unboundClassType != nil {
-                            guard let resolution = resolveExtensionPropertyReferenceType(
-                                propertySymbol,
-                                receiverType: effectiveReceiverType,
-                                fallbackPropertyType: propertyType,
-                                sema: sema,
-                                interner: interner
-                            ) else {
-                                continue
-                            }
-                            extensionPropertyReference = (
-                                propertySymbol, resolution.valueType, resolution.specialization
-                            )
-                        } else {
-                            extensionPropertyReference = (propertySymbol, propertyType, nil)
+                        guard let resolution = resolveExtensionPropertyReferenceType(
+                            propertySymbol,
+                            receiverType: effectiveReceiverType,
+                            fallbackPropertyType: propertyType,
+                            sema: sema,
+                            interner: interner
+                        ) else {
+                            continue
                         }
+                        extensionPropertyReference = (
+                            propertySymbol, resolution.valueType, resolution.specialization
+                        )
                         break
                     }
                     if let extensionPropertyReference {

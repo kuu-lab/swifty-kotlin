@@ -6,6 +6,140 @@ import Testing
 
 @Suite(.serialized)
 struct ScopeCallablePropertyPriorityTests {
+    @Test(arguments: [false, true], ["alias", "concrete", "unbound", "label", "shadow", "cinteropAlias", "cinteropConcrete", "wrongAlias", "wrongConcrete"])
+    func genericExtensionPropertyReferencesSpecializeActualReceiver(imported: Bool, mode: String) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("BoundProperty.kklib")
+        let cinterop = mode.hasPrefix("cinterop")
+        func addDeclarations(_ ctx: CompilationContext) throws {
+            if cinterop {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for suffix in ["/internal/Annotations.kt", "/cinterop/VariablePointer.kt", "/cinterop/GenericPrimitiveVars.kt"] {
+                    let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
+                    _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                }
+            } else {
+                _ = ctx.sourceManager.addFile(path: "__bundled_model/Bound.kt", contents: Data("""
+                    package model
+                    open class V
+                    class B<T> : V()
+                    typealias BV = B<Int>
+                    class P<T : V>(val x: T)
+                    val <T : V> T.item: P<T> get() = P(this)
+                    val V.label: Int get() = 42
+                    class Other(val item: Int)
+                    """.utf8), origin: .bundledStdlib)
+            }
+        }
+        if imported {
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "BoundProperty", emit: .library,
+                outputPath: artifact.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            try addDeclarations(ctx)
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try CodegenPhase().run(ctx)
+        }
+        let path = "/virtual/bound-property-reference.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], emit: .llvmIR,
+            outputPath: directory.appendingPathComponent("reference.ll").path, includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { try addDeclarations(ctx) }
+        let declaration = switch mode {
+        case "alias": "fun ref(v: BV): () -> P<BV> = v::item"
+        case "concrete": "fun ref(v: B<Int>): () -> P<B<Int>> = v::item"
+        case "unbound": "fun ref(): (B<Int>) -> P<B<Int>> = B<Int>::item"
+        case "label": "fun ref(v: B<Int>): () -> Int = v::label"
+        case "shadow": "fun ref(v: Other): () -> Int = v::item"
+        case "cinteropAlias": "fun ref(v: BooleanVar): () -> CPointer<BooleanVar> = v::ptr"
+        case "wrongAlias": "fun ref(v: BV): () -> P<B<String>> = v::item"
+        case "wrongConcrete": "fun ref(v: B<Int>): () -> P<B<String>> = v::item"
+        default: "fun ref(v: BooleanVarOf<Boolean>): () -> CPointer<BooleanVarOf<Boolean>> = v::ptr"
+        }
+        let imports = cinterop ? """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            """ : "import model.*"
+        _ = ctx.sourceManager.addFile(path: path, contents: Data((imports + "\n" + declaration).utf8))
+        try runToKIR(ctx)
+        if mode.hasPrefix("wrong") {
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0469"])
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let expression = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            if case .callableRef = ast.arena.expr($0) { return true }
+            return false
+        })
+        let propertyName = cinterop ? "kotlinx.cinterop.ptr" : mode == "label" ? "model.label" : mode == "shadow" ? "model.Other.item" : "model.item"
+        let property = try #require(ctx.symbol(propertyName))
+        #expect(sema.bindings.identifierSymbol(for: expression) == property)
+        #expect(sema.bindings.isUnboundCallableRef(expression) == (mode == "unbound"))
+        guard case let .callableRef(receiver?, _, _) = ast.arena.expr(expression) else {
+            Issue.record("Expected explicit receiver")
+            return
+        }
+        let receiverType = try #require(sema.bindings.exprType(for: receiver))
+        let referenceType = try #require(sema.bindings.exprType(for: expression))
+        guard case let .functionType(functionType) = sema.types.kind(of: referenceType) else {
+            Issue.record("Expected contextual function type")
+            return
+        }
+        #expect(functionType.params == (mode == "unbound" ? [receiverType] : []))
+        if mode == "label" || mode == "shadow" {
+            #expect(functionType.returnType == sema.types.intType)
+            return
+        }
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let binding = try #require(sema.bindings.callableReferenceBinding(for: expression))
+        #expect(binding.chosenCallee == getter)
+        #expect(binding.substitutedTypeArguments == [receiverType])
+        guard case let .classType(resultType) = sema.types.kind(of: functionType.returnType) else {
+            Issue.record("Expected instantiated result")
+            return
+        }
+        #expect(resultType.classSymbol == ctx.symbol(cinterop ? "kotlinx.cinterop.CPointer" : "model.P"))
+        #expect(resultType.args == [.invariant(receiverType)])
+
+        let kir = try #require(ctx.kir)
+        let ref = try findKIRFunction(named: "ref", in: kir, interner: ctx.interner)
+        if mode != "unbound" {
+            let parameter = try #require(ref.params.first)
+            #expect(ref.params.count == 1)
+            #expect(ref.body.contains {
+                guard case let .call(_, callee, args, _, _, _, _, _) = $0,
+                      ctx.interner.resolve(callee) == "kk_array_set", args.count == 3
+                else { return false }
+                return kir.arena.expr(args[2]) == .symbolRef(parameter.symbol)
+            })
+        }
+        let getterThunk = try #require(findAllKIRFunctions(in: kir).first {
+            ctx.interner.resolve($0.name).hasPrefix("kk_lambda_property_getter_" + String(property.rawValue))
+        })
+        #expect(getterThunk.params.count == 1)
+        #expect(getterThunk.body.contains {
+            guard case let .call(symbol, _, args, _, _, _, _, _) = $0 else { return false }
+            return symbol == getter && args.count == 1
+        })
+        if cinterop {
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let llvm = try String(contentsOfFile: try #require(ctx.generatedLLVMIRPath), encoding: .utf8)
+            let calls = llvm.split(separator: "\n").filter { $0.contains("call") && $0.contains("@kk_cvar_ptr(") }
+            #expect(!calls.isEmpty)
+            #expect(calls.allSatisfy { line in
+                guard let start = line.range(of: "@kk_cvar_ptr(")?.upperBound,
+                      let end = line[start...].firstIndex(of: ")") else { return false }
+                let operands = line[start..<end]
+                return operands.hasPrefix("i64 ") && !operands.contains(",")
+            })
+        }
+    }
+
     private let expected = "16\ngetters:1\n11\n4\n16\n5\n99\n6\n7\n8\n18\n10\nnull\ngetters:1\n13\ngetters:2\n17\n6\n"
     private var repository: URL {
         backendIntegrationRepositoryRoot(from: #filePath)
