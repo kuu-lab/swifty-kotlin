@@ -89,21 +89,13 @@ extension LeanParser {
         case lambdaArity(actual: Int, expected: Int)
     }
 
-    private typealias FunctionCallableDispatchMatch = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias FunctionCallableArgumentProbe = @convention(c) (
-        UnsafeRawPointer, UInt64, UInt8, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-    private typealias FunctionCallableShapeEntry = @convention(c) (
-        UnsafeRawPointer, FunctionCallableDispatchMatch, FunctionCallableArgumentProbe,
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt64, UInt64, UInt64
-    ) -> UInt64
     private typealias FunctionCallableShapeQueries = (
         dispatchMatches: () -> Bool,
         argument: (Int, Bool) -> FunctionCallableArgumentEvidence
     )
 
-    private static let functionCallableShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_function_callable_shape_accepts", as: FunctionCallableShapeEntry.self
+    private static let functionCallableShapeEntry = FunctionCallableShapeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func functionCallableAcceptsArgumentShape(
@@ -118,7 +110,7 @@ extension LeanParser {
             withoutActuallyEscaping(argument) { argument in
                 let queries: FunctionCallableShapeQueries = (dispatchMatches, argument)
                 return withUnsafePointer(to: queries) { context in
-                    entry(context, { context in
+                    entry.call(context, { context in
                         let queries = context.assumingMemoryBound(to: FunctionCallableShapeQueries.self).pointee
                         return queries.dispatchMatches() ? 1 : 0
                     }, { context, index, receiverIsExplicit, first, second in

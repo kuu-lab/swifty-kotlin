@@ -1476,6 +1476,7 @@ QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "U
 QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
 QUERY_RESULTS = {
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
+    "IO Bool": ("uint8_t", "UInt8", "lean_box"),
     "IO USize": ("size_t", "UInt", "lean_box_usize"),
     "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
     "UInt64": ("uint64_t", "UInt64", None),
@@ -1484,16 +1485,22 @@ QUERY_RESULTS = {
 }
 
 
-def borrowed_query_callback(context, symbol, field, args, result):
+def borrowed_query_callback(context, symbol, field, args, result, transform=None):
     c_result, _, box = QUERY_RESULTS[result]
     values = "".join(f", {arg}" for _, arg in args)
     declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
     query_call = f"callbacks->{field}(callbacks->state{values})"
+    setup = []
+    if transform:
+        setup.extend(["    uint64_t first = 0;", "    uint64_t second = 0;",
+                      f"    uint8_t tag = callbacks->{field}(callbacks->state{values}, &first, &second);"])
+        query_call = f"{transform}(tag, first, second)"
     query_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
     callback_c_type = "lean_object *" if box else c_result + " "
     return [
         f"{callback_c_type}{symbol}(size_t context{declarations}) {{",
         f"    const {context} *callbacks = (const {context} *)context;",
+        *setup,
         f"    return {query_return};",
         "}",
     ]
@@ -1641,20 +1648,49 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "state", "query0", "query1"], "UnsafeRawPointer",
     ),
+    "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift": (
+        "FunctionCallableShapeBorrowedMultiQueryScan", "kswiftk_lean_parser_function_callable_shape_accepts",
+        "kswiftk_lean_function_callable_shape_accepts", ["UInt8"] + ["Bool"] * 5 + ["UInt64"] * 3, "IO UInt64",
+        [
+            ("ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches", "kswiftk_lean_function_callable_shape_dispatch_matches", [], "IO Bool"),
+            ("ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument", "kswiftk_lean_function_callable_shape_probe_argument", ["UInt64", "Bool"], "IO Bool"),
+        ],
+        ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer",
+    ),
+}
+
+
+# A transformed probe returns a raw tag and two initialized output words;
+# the audited pure Lean function alone interprets that evidence.
+MULTI_QUERY_TRANSFORMS = {
+    "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift": (
+        "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument",
+        "kswiftk_lean_function_callable_shape_argument_accepts", 1,
+    ),
 }
 
 
 def borrowed_multi_query_scan(op):
     function = op["function"]
-    if function not in MULTI_QUERY_EXPORTS or set(op) != {"abi", "function", "parameters", "result", "callbacks"}:
+    transform = MULTI_QUERY_TRANSFORMS.get(function)
+    keys = {"abi", "function", "parameters", "result", "callbacks"}
+    if transform:
+        keys.add("transform")
+    if function not in MULTI_QUERY_EXPORTS or set(op) != keys:
         raise ValueError(f"unsupported borrowedMultiQueryScan signature: {function}")
     name, entry, compute, inputs, result, callbacks, order, swift_state = MULTI_QUERY_EXPORTS[function]
     expected = [{"function": callback, "parameters": ["USize"] + params, "result": output}
                 for callback, _, params, output in callbacks]
     if op["parameters"] != ["USize"] + inputs or op["result"] != result or op["callbacks"] != expected:
         raise ValueError(f"unsupported borrowedMultiQueryScan shape: {function}")
+    if transform:
+        transform_name, transform_symbol, transform_index = transform
+        if op["transform"] != {"function": transform_name,
+                               "parameters": ["UInt8", "UInt64", "UInt64"], "result": "Bool"}:
+            raise ValueError(f"unsupported borrowedMultiQueryScan transform: {function}")
     context = f"kswiftk_{name}_context"
-    c_decls = {"state": "void *state"}
+    state_type = "const void *" if transform else "void *"
+    c_decls = {"state": f"{state_type}state"}
     swift_decls = {"state": f"_ state: {swift_state}"}
     swift_types = {"state": swift_state}
     fields = []
@@ -1673,12 +1709,16 @@ def borrowed_multi_query_scan(op):
             swift_result = "Int"
         c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
         swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
-        c_decl = f"{c_result} (*{field})(void *{c_types})"
+        query_transform = transform_symbol if transform and i == transform_index else None
+        if query_transform:
+            c_types += ", uint64_t *, uint64_t *"
+            swift_args += ", UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>"
+        c_decl = f"{c_result} (*{field})({state_type}{c_types})"
         c_decls[field] = c_decl
         fields.append(c_decl + ";")
         initializers.append(f".{field} = {field}")
         adapters.extend(borrowed_query_callback(context, query, field,
-                          [(ty, f"input{j}") for j,ty in enumerate(params)], output))
+                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform))
         alias = f"Query{i}"
         aliases.append(f"    typealias {alias} = @convention(c) ({swift_state}{swift_args}) -> {swift_result}")
         swift_decls[field] = f"_ {field}: {alias}"
@@ -1687,7 +1727,7 @@ def borrowed_multi_query_scan(op):
     compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
     c = [
         "",
-        f"typedef struct {{ void *state; {' '.join(fields)} }} {context};",
+        f"typedef struct {{ {state_type}state; {' '.join(fields)} }} {context};",
         *adapters,
         f"uint64_t {entry}({', '.join(c_decls[key] for key in order)}) {{",
         f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
@@ -2074,13 +2114,13 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2,), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
         raise ValueError("no expected Lean describe directives")
     actual = Counter((op["abi"], op["function"], *([op["callback"]["function"]] if op["abi"] == "borrowedQueryScan" else
-                    [callback["function"] for callback in op["callbacks"]] if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan") else []))
+                    [callback["function"] for callback in op["callbacks"]] + ([op["transform"]["function"]] if "transform" in op else []) if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan") else []))
                      for op in (operation["signature"] for operation in operations))
     if actual != expected:
         raise ValueError(f"Lean describe output does not match directives: "

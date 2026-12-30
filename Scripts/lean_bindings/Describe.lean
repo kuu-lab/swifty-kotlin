@@ -70,7 +70,7 @@ private def describeRecord (name : Name) : MetaM Json := do
 private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String × String) := do
   let mut parameters : List String := []
   let mut result := type
-  for _ in [:8] do
+  for _ in [:10] do
     match result with
     | .forallE _ (.const field []) tail .default =>
       unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool].contains field do
@@ -85,7 +85,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
     if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
-    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
+    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
   | _ => throwError "borrowed scan requires a bounded machine-width result"
@@ -124,7 +124,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     ("parameters", toJson parameters), ("result", toJson result), ("callback", query)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
-elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : command => liftTermElabM do
+private def describeBorrowedMultiQueries (fn first second : Syntax)
+    (transform : Option Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
   let some moduleIdx := env.getModuleIdxFor? name
@@ -136,17 +137,37 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : c
     unless env.getModuleIdxFor? callback == some moduleIdx do
       throwError "borrowedMultiQueryScan callbacks must belong to the operation's imported module"
     describeBorrowedMachineFunction (← getConstInfo callback).type
-  unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
-      shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
-      parameters == ["USize", "UInt64", "UInt64"] && result == "UInt64" &&
-      shapes == #[(["USize", "UInt64"], "UInt64"), (["USize", "UInt64", "UInt64"], "UInt8")] do
-    throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
+  let transformField ← match transform with
+    | none =>
+      unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
+          shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
+          parameters == ["USize", "UInt64", "UInt64"] && result == "UInt64" &&
+          shapes == #[(["USize", "UInt64"], "UInt64"), (["USize", "UInt64", "UInt64"], "UInt8")] do
+        throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
+      pure []
+    | some transform =>
+      let transformName ← realizeGlobalConstNoOverloadWithInfo transform
+      unless env.getModuleIdxFor? transformName == some moduleIdx do
+        throwError "borrowedMultiQueryScan transform must belong to the operation's imported module"
+      let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo transformName).type
+      unless parameters == ["USize", "UInt8", "Bool", "Bool", "Bool", "Bool", "Bool", "UInt64", "UInt64", "UInt64"] &&
+          result == "IO UInt64" && shapes == #[(["USize"], "IO Bool"), (["USize", "UInt64", "Bool"], "IO Bool")] &&
+          inputs == ["UInt8", "UInt64", "UInt64"] && output == "Bool" do
+        throwError "borrowedMultiQueryScan requires an audited transformed callback shape"
+      pure [("transform", Json.mkObj [("function", toJson transformName.toString),
+        ("parameters", toJson inputs), ("result", toJson output)])]
   let callbacks := (names.zip shapes).map fun (callback, inputs, output) =>
     Json.mkObj [("function", toJson callback.toString),
       ("parameters", toJson inputs), ("result", toJson output)]
-  let signature := Json.mkObj [("abi", toJson "borrowedMultiQueryScan"), ("function", toJson name.toString),
-    ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr callbacks)]
+  let signature := Json.mkObj ([("abi", toJson "borrowedMultiQueryScan"), ("function", toJson name.toString),
+    ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr callbacks)] ++ transformField)
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
+elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : command => liftTermElabM do
+  describeBorrowedMultiQueries fn first second none
+
+elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident transform:ident : command => liftTermElabM do
+  describeBorrowedMultiQueries fn first second (some transform)
 
 private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
