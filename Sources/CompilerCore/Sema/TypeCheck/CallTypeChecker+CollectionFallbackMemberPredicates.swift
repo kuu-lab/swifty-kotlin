@@ -542,8 +542,8 @@ extension CallTypeChecker {
     }
 
     /// Typed reduction values or explicit S/T callbacks must preserve the
-    /// declared accumulator constraints. Unusual arity also
-    /// belongs to ordinary applicability, including lexical overloads.
+    /// declared accumulator constraints. Unusual arity and direct nullable
+    /// Sequence receivers belong to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
@@ -553,8 +553,18 @@ extension CallTypeChecker {
         guard name == names.reduce || name == names.reduceOrNull
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
+        // The legacy callback path projects receivers to a non-null nominal
+        // Sequence. A direct nullable receiver must instead be checked by the
+        // ordinary resolver when the real declaration is available.
+        let directNullableSequenceReceiver: Bool = {
+            guard case .memberCall = ctx.ast.arena.expr(callID),
+                  sema.types.nullability(of: receiverType) == .nullable,
+                  let (_, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
+            else { return false }
+            return owner.fqName == names.kotlinSequenceFQName
+        }()
         var explicitCallbackTypeArgumentCount: Int? = nil
-        if args.count == 1 {
+        if args.count == 1, !directNullableSequenceReceiver {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
                 break
