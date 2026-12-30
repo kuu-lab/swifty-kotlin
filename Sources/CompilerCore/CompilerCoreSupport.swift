@@ -74,24 +74,11 @@ package enum StableFNV1a64 {
 
         package init() {}
 
-        package mutating func update<C: Collection>(bytes: C) where C.Element == UInt8 {
-            let copied = bytes.withContiguousStorageIfAvailable { buffer -> Bool in
-                appendContiguous(buffer)
-                return true
-            } ?? false
-            if copied {
+        package mutating func update<S: Sequence>(bytes: S) where S.Element == UInt8 {
+            if bytes.withContiguousStorageIfAvailable({ appendContiguous($0) }) != nil {
                 return
             }
-            updateSequence(bytes)
-        }
-
-        package mutating func update<S: Sequence>(bytes: S) where S.Element == UInt8 {
-            updateSequence(bytes)
-        }
-
-        private mutating func updateSequence<S: Sequence>(_ bytes: S) where S.Element == UInt8 {
-            var iterator = bytes.makeIterator()
-            while let byte = iterator.next() {
+            for byte in bytes {
                 pending.append(byte)
                 if pending.count == StableFNV1a64.leanChunkSize {
                     flushPending()
@@ -130,12 +117,6 @@ package enum StableFNV1a64 {
             state = requireLeanResult(LeanParser.fnv1a64(state: state, bytes: pending))
             pending.removeAll(keepingCapacity: true)
         }
-    }
-
-    package static func digest<C: Collection>(bytes: C) -> UInt64 where C.Element == UInt8 {
-        var hasher = Hasher()
-        hasher.update(bytes: bytes)
-        return hasher.digest()
     }
 
     package static func digest<S: Sequence>(bytes: S) -> UInt64 where S.Element == UInt8 {
