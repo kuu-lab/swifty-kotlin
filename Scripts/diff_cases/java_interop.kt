@@ -1361,6 +1361,8 @@ fun main() {
     caseCollectionCopyConstructorDelegation()
     println("[java_uri_raw_component_path_boundaries]")
     caseURIRawComponentAndPathBoundaries()
+    println("[modifier_words]")
+    caseModifierWords()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
     println("[ZonedDateTimeIsoInstant]")
@@ -1389,6 +1391,14 @@ private fun caseURLRelativePathAndQueryBoundaries() {
     val directory = java.net.URL("http://h/a/?old")
     for (spec in listOf("?q", "?", "?#f")) {
         println(java.net.URL(directory, spec).toExternalForm())
+    }
+}
+
+private fun caseModifierWords() {
+    val masks = intArrayOf(0, 0x09E0, 0x2000, 0xFFFF, 0x10001, Int.MIN_VALUE or 0x48, 0x400, 0x200)
+    for (mask in masks) {
+        val words = java.lang.reflect.Modifier.toString(mask)
+        println("$mask:$words")
     }
 }
 
