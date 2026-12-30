@@ -431,12 +431,24 @@ extension CallTypeChecker {
             interner.intern("kotlin"),
             interner.intern("Pair"),
         ]
-        let pairSymbol = symbols.lookup(fqName: pairFQName) ?? symbols.lookupByShortName(interner.intern("Pair")).first
-        guard let pairSym = pairSymbol else {
-            return types.anyType
-        }
+        return makeCanonicalPairType(
+            symbols: symbols, types: types, pairFQName: pairFQName,
+            firstType: firstType, secondType: secondType
+        ) ?? types.anyType
+    }
+
+    func makeCanonicalPairType(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        pairFQName: [InternedString],
+        firstType: TypeID,
+        secondType: TypeID
+    ) -> TypeID? {
+        guard let pair = symbols.lookupNominal(fqName: pairFQName),
+              symbols.symbol(pair)?.kind == .class
+        else { return nil }
         return types.make(.classType(ClassType(
-            classSymbol: pairSym,
+            classSymbol: pair,
             args: [.invariant(firstType), .invariant(secondType)],
             nullability: .nonNull
         )))
