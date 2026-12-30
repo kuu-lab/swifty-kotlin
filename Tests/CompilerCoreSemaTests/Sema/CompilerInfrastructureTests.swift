@@ -46,6 +46,7 @@ struct CompileExpectationTests {
         let target = defaultTargetTriple()
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "FixtureStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),

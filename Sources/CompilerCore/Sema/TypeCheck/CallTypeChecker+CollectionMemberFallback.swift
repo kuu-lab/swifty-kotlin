@@ -208,10 +208,6 @@ extension CallTypeChecker {
             return sema.types.unitType
         }
 
-        if memberName == knownNames.joinToString {
-            return sema.types.stringType
-        }
-
         if memberName == knownNames.toCollection,
            let firstArg = args.first
         {
@@ -524,18 +520,6 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.joinToString, (1...4).contains(argCount) {
-            let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
-                                                 let lastExprNode = ctx.ast.arena.expr(lastExpr) {
-                lastExprNode.isLambdaOrCallableRef
-            } else {
-                false
-            }
-            if lastArgIsFunctionLike {
-                return lambdaExpectation(at: argCount - 1, params: [receiverElementType], returns: sema.types.anyType)
-            }
-        }
-
         if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             return lambdaExpectation(at: 0, params: [sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
@@ -568,5 +552,53 @@ extension CallTypeChecker {
         }
 
         return nil
+    }
+}
+
+/// Argument shape of the supported declarationless List window bridge.
+/// Mapping uses the same Lean scan as a real declaration; this is not a
+/// synthetic symbol or overload candidate. Both phases consume this shape.
+struct BootstrapListWindowedArguments {
+    let argumentByParameter: [Int: Int]
+    var transformArgument: Int? { argumentByParameter[3] }
+
+    static func isDeclarationless(sema: SemaModule, interner: StringInterner) -> Bool {
+        let names = KnownCompilerNames(interner: interner)
+        guard let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)
+        else { return false }
+        return sema.symbols.isSyntheticStubSymbol(list) && !sema.symbols.isSourceBackedSymbol(list)
+    }
+
+    static func resolve(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        guard isDeclarationless(sema: sema, interner: interner),
+              !args.contains(where: \.isSpread)
+        else { return nil }
+        let names: [InternedString?] = [interner.intern("size"), interner.intern("step"),
+                                       interner.intern("partialWindows"), interner.intern("transform")]
+        let callArgs = args.map {
+            CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
+                           callRange: callRange, ast: ast)
+        }
+        func mapping(transform: Bool) -> Self? {
+            let count = transform ? 4 : 3
+            let defaults = transform ? [false, true, true, false] : [false, true, true]
+            guard case let .success(mappings) = OverloadResolver.mapArgumentShape(
+                names: Array(names.prefix(count)),
+                hasDefaults: defaults, isVararg: Array(repeating: false, count: count),
+                isCallableParameter: { transform && $0 == 3 }, callArgs: callArgs,
+                isCallableArgument: { index in
+                    let argument = callArgs[index]
+                    return argument.isLambdaLiteral || argument.isCallableReference
+                        || sema.types.uniqueStructuralFunctionType(for: argument.type) != nil
+                        || sema.types.nominalFunctionType(for: argument.type) != nil
+                }
+            ) else { return nil }
+            return Self(argumentByParameter: Dictionary(uniqueKeysWithValues:
+                mappings.parameterMapping.map { ($0.value, $0.key) }))
+        }
+        return mapping(transform: true) ?? mapping(transform: false)
     }
 }

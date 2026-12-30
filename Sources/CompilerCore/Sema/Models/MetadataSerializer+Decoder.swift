@@ -12,7 +12,7 @@ final class MetadataDecoder {
         return decode(content)
     }
 
-    func decode(_ content: String) -> [MetadataRecord] {
+    func decode(_ content: String, onUnsupportedAnnotationLiterals: (() -> Void)? = nil) -> [MetadataRecord] {
         let firstLine = content.split(
             maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline
         ).first?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,13 +55,21 @@ final class MetadataDecoder {
                 continue
             }
 
+            guard !rec.hasUnsupportedAnnotationLiterals else {
+                onUnsupportedAnnotationLiterals?()
+                continue
+            }
             records.append(makeRecord(kind: kind, mangledName: mangledName, rec: rec))
         }
         return records
     }
 
-    func decodeIndexRecordLine(_ bytes: UnsafeBufferPointer<UInt8>) -> MetadataRecord? {
-        guard let validated = String(bytes: bytes, encoding: .utf8) else { return nil }
+    func decodeIndexRecordLine(
+        _ bytes: UnsafeBufferPointer<UInt8>, validateBody: ((String) -> Bool)? = nil,
+        onUnsupportedAnnotationLiterals: (() -> Void)? = nil
+    ) -> MetadataRecord? {
+        guard let validated = String(bytes: bytes, encoding: .utf8),
+              validateBody?(validated) != false else { return nil }
         var cursor = 0
         var end = bytes.count
         func isWhitespace(_ byte: UInt8) -> Bool {
@@ -70,7 +78,16 @@ final class MetadataDecoder {
         while cursor < end, isWhitespace(bytes[cursor]) { cursor += 1 }
         while end > cursor, isWhitespace(bytes[end - 1]) { end -= 1 }
         if cursor < end, bytes[cursor] >= 0x80 || bytes[end - 1] >= 0x80 {
-            return decode(String(decoding: UnsafeBufferPointer(rebasing: bytes[cursor ..< end]), as: UTF8.self)).first
+            var unsupportedLiterals = false
+            let record = decode(
+                String(decoding: UnsafeBufferPointer(rebasing: bytes[cursor ..< end]), as: UTF8.self),
+                onUnsupportedAnnotationLiterals: { unsupportedLiterals = true }
+            ).first
+            if unsupportedLiterals {
+                onUnsupportedAnnotationLiterals?()
+                return nil
+            }
+            return record
         }
         var mayContainNewline = false
         func nextToken() -> Range<Int>? {
@@ -122,11 +139,20 @@ final class MetadataDecoder {
                 // Only an ordinary, already valid first record can replace
                 // a successful byte parse. Never interpret nested v2 headers.
                 if let token = first.split(separator: " ", maxSplits: 1).first,
-                   symbolKindFromMetadata(String(token)) != nil,
-                   let firstRecord = decode(first).first {
-                    return firstRecord
+                   symbolKindFromMetadata(String(token)) != nil {
+                    var unsupportedLiterals = false
+                    let firstRecord = decode(first, onUnsupportedAnnotationLiterals: { unsupportedLiterals = true }).first
+                    if unsupportedLiterals {
+                        onUnsupportedAnnotationLiterals?()
+                        return nil
+                    }
+                    if let firstRecord { return firstRecord }
                 }
             }
+        }
+        guard !rec.hasUnsupportedAnnotationLiterals else {
+            onUnsupportedAnnotationLiterals?()
+            return nil
         }
         return makeRecord(kind: kind, mangledName: mangledName, rec: rec)
     }
@@ -252,6 +278,7 @@ final class MetadataDecoder {
         var isValueClass: Bool = false
         var valueClassUnderlyingTypeSig: String?
         var annotations: [MetadataAnnotationRecord] = []
+        var hasUnsupportedAnnotationLiterals = false
         var sealedSubclassFQNames: [String] = []
         var isExpect: Bool = false
         var isActual: Bool = false
@@ -419,7 +446,9 @@ final class MetadataDecoder {
         case "sealedSubs":
             record.sealedSubclassFQNames = value.split(separator: ",").map(String.init).filter { !$0.isEmpty }
         case "annotations":
-            record.annotations = decodeAnnotations(value)
+            var unsupportedLiterals = false
+            record.annotations = decodeAnnotations(value, unsupportedLiterals: &unsupportedLiterals)
+            record.hasUnsupportedAnnotationLiterals = record.hasUnsupportedAnnotationLiterals || unsupportedLiterals
         case "setterVisibility":
             record.propertySetterVisibility = switch value {
             case "public": .public
@@ -434,16 +463,16 @@ final class MetadataDecoder {
         }
     }
 
-    private func decodeAnnotations(_ value: String) -> [MetadataAnnotationRecord] {
+    private func decodeAnnotations(_ value: String, unsupportedLiterals: inout Bool) -> [MetadataAnnotationRecord] {
         guard !value.isEmpty else {
             return []
         }
         return value.split(separator: ";", omittingEmptySubsequences: true).compactMap { entry in
-            decodeAnnotation(String(entry))
+            decodeAnnotation(String(entry), unsupportedLiterals: &unsupportedLiterals)
         }
     }
 
-    private func decodeAnnotation(_ entry: String) -> MetadataAnnotationRecord? {
+    private func decodeAnnotation(_ entry: String, unsupportedLiterals: inout Bool) -> MetadataAnnotationRecord? {
         let parts = entry.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         guard let annotationFQName = parts.first, !annotationFQName.isEmpty else {
             return nil
@@ -453,6 +482,7 @@ final class MetadataDecoder {
         var factoryLinkName: String?
         var arguments: [String] = []
         var hasCanonicalLiterals = false
+        var hasArgumentsField = false
         for part in parts.dropFirst() {
             if part.hasPrefix("target:") {
                 useSiteTarget = String(part.dropFirst("target:".count))
@@ -464,6 +494,7 @@ final class MetadataDecoder {
             } else if part == "literalFormat:canonical" {
                 hasCanonicalLiterals = true
             } else if part.hasPrefix("args:") {
+                hasArgumentsField = true
                 let argsStr = String(part.dropFirst("args:".count))
                 arguments = argsStr.split(separator: ",", omittingEmptySubsequences: false).compactMap { b64 in
                     guard let data = Data(base64Encoded: String(b64)) else {
@@ -473,33 +504,20 @@ final class MetadataDecoder {
                 }
             }
         }
+        // Every compact project writer marks annotation arguments. Markerless
+        // no-argument annotations are still valid; never guess a legacy
+        // representation for a body that actually encodes arguments.
+        guard !hasArgumentsField || hasCanonicalLiterals else {
+            unsupportedLiterals = true
+            return nil
+        }
         return MetadataAnnotationRecord(
             annotationFQName: annotationFQName,
-            arguments: hasCanonicalLiterals ? arguments : arguments.map(canonicalizeLegacyAnnotationArgument),
+            arguments: arguments,
             useSiteTarget: useSiteTarget,
             retention: retention,
             factoryLinkName: factoryLinkName
         )
-    }
-
-    private func canonicalizeLegacyAnnotationArgument(_ argument: String) -> String {
-        var value = argument.trimmingCharacters(in: .whitespacesAndNewlines)
-        var namedPrefix = ""
-        if let equal = value.firstIndex(of: "=") {
-            let name = value[..<equal].trimmingCharacters(in: .whitespacesAndNewlines)
-            // An '=' inside a string is content, not a named-argument prefix.
-            if let first = name.first, first.isLetter || first == "_",
-               name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) {
-                namedPrefix = name + "="
-                value = value[value.index(after: equal)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-        let dollars = String(value.prefix { $0 == "$" })
-        guard value.dropFirst(dollars.count).first == "\"",
-              let literal = extractKotlinStringLiteralContent(value, representation: .legacyAnnotationTokens)
-        else { return argument }
-        let delimiter = literal.isRaw ? "\"\"\"" : "\""
-        return namedPrefix + dollars + delimiter + literal.content + delimiter
     }
 
     func symbolKindFromMetadata(_ token: String) -> SymbolKind? {

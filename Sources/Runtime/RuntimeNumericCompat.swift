@@ -443,6 +443,9 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
         let valueHash = Int32(truncatingIfNeeded: kk_any_hashCode(entry.value, 0))
         return Int(keyHash ^ valueHash)
     }
+    if let original = tryCast(pointer, to: RuntimeFunctionValueBox.self)?.forwardedOriginal, original != 0 {
+        return runtimeValueHash(original)
+    }
     if let hash = runtimeCallableReferenceHashCode(value) {
         return hash
     }

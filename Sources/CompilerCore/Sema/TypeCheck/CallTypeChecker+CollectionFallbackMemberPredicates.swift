@@ -193,6 +193,11 @@ extension CallTypeChecker {
         {
             return false
         }
+        // Collection joinToString is a declared extension (KSP-435), not a
+        // bootstrap ABI. Missing declarations must use ordinary diagnostics.
+        if memberName == knownNames.joinToString {
+            return false
+        }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
             isIterableReceiver: isIterableReceiver,
             isListReceiver: isListReceiver,
@@ -337,8 +342,6 @@ extension CallTypeChecker {
              knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
-        case knownNames.joinToString:
-            return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
         case knownNames.unzip:
@@ -513,11 +516,11 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
-    /// Typed named reduction values must preserve the declared S/T accumulator
-    /// constraints instead of replacing S with the receiver element type.
-    /// Unusual arity must also use ordinary applicability, including lexical overloads.
+    /// Typed reduction values or explicitly typed Sequence callbacks must
+    /// preserve declared S/T accumulator constraints. Unusual arity also
+    /// belongs to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
-        named name: InternedString, args: [CallArgument], receiverType: TypeID,
+        _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
@@ -525,16 +528,25 @@ extension CallTypeChecker {
         guard name == names.reduce || name == names.reduceOrNull
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
+        var explicitSequenceCallback = false
         if args.count == 1 {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
                 break
             default:
-                return false
+                guard ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true else { return false }
+                switch ctx.ast.arena.expr(callID) {
+                case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                    guard !typeArgs.isEmpty else { return false }
+                    explicitSequenceCallback = true
+                default:
+                    return false
+                }
             }
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1
+              receiver.args.count == 1,
+              !explicitSequenceCallback || owner.fqName == names.kotlinSequenceFQName
         else { return false }
         let requiredReceiver: [InternedString]
         if owner.fqName == names.kotlinSequenceFQName {
@@ -555,6 +567,7 @@ extension CallTypeChecker {
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
                   resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
+                  !explicitSequenceCallback || signature.typeParameterSymbols.count == 2,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }

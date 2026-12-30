@@ -54,6 +54,27 @@ extension CallTypeChecker {
         }
     }
 
+    /// Both retained flooring operators have one required, non-vararg
+    /// parameter named other. Use the ordinary argument-shape mapper when
+    /// labels/spread syntax need checking, without creating a fake symbol.
+    private func retainedFlooringArgumentMaps(
+        _ request: MemberCallInferenceRequest, argumentType: TypeID
+    ) -> Bool {
+        guard request.args.count == 1, let argument = request.args.first else { return false }
+        if argument.label == nil, !argument.isSpread { return true }
+        let callArg = CallArg.source(
+            argument, type: argumentType, callRange: request.range, ast: request.ctx.ast
+        )
+        return switch OverloadResolver.mapArgumentShape(
+            names: [request.interner.intern("other")], hasDefaults: [false],
+            isVararg: [false], isCallableParameter: { _ in false },
+            callArgs: [callArg], isCallableArgument: { _ in false }
+        ) {
+        case .success: true
+        default: false
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -156,6 +177,7 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -180,6 +202,7 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
@@ -192,9 +215,9 @@ extension CallTypeChecker {
                     }
                 } else if isFloating(receiverForCheck), isFloating(rawRhsType) {
                     receiverForCheck == doubleType || rawRhsType == doubleType ? doubleType : floatType
-                } else if isSignedInteger(receiverForCheck), isSignedInteger(rawRhsType) {
-                    rawRhsType == longType ? longType : intType
-                } else if isUnsignedInteger(receiverForCheck), isUnsignedInteger(rawRhsType) {
+                } else if (isSignedInteger(receiverForCheck) && isSignedInteger(rawRhsType))
+                    || (isUnsignedInteger(receiverForCheck) && isUnsignedInteger(rawRhsType)) {
+                    // The integral remainder has the divisor's declared width.
                     rawRhsType
                 } else {
                     nil
@@ -275,17 +298,38 @@ extension CallTypeChecker {
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
             let (targetType, matches): (TypeID, Bool) = switch request.calleeName {
-            case request.knownNames.toInt: (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toInt: (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType)
             case request.knownNames.toUInt: (uintType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toLong: (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toLong: (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType)
             case request.knownNames.toULong: (ulongType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toFloat: (floatType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toDouble: (doubleType, receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toByte: (byteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == shortType)
-            case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType)
+            case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toChar: (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toChar: {
+                // Bare primitive declarations now own their deprecation and ABI.
+                // Keep the authored source-extension route until its ordinary
+                // member priority is represented without a synthetic duplicate.
+                let narrow = receiverForCheck == byteType || receiverForCheck == shortType
+                let ownsDeclaration = narrow && driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: receiverForCheck,
+                    sema: request.sema, interner: request.interner
+                ).contains { candidate in
+                    guard request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true,
+                          request.sema.symbols.externalLinkName(for: candidate) == "kk_int_to_char",
+                          let signature = request.sema.symbols.functionSignature(for: candidate),
+                          signature.receiverType == receiverForCheck,
+                          signature.parameterTypes.isEmpty,
+                          signature.returnType == request.sema.types.charType
+                    else { return false }
+                    let annotations = request.sema.symbols.annotations(for: candidate)
+                    return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+                        && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+                }
+                return (request.sema.types.charType, narrow && !ownsDeclaration)
+            }()
             default: (request.sema.types.errorType, false)
             }
             if matches {

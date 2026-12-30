@@ -72,6 +72,59 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func importedSuspendNestedCallbacksKeepTheirNominalCarrier() throws {
+        // Genuine typed root and flexible-lower controls, not source parsing.
+        let unit = JVMKotlinType.named("kotlin/Unit", [], nullable: false)
+        let function = JVMKotlinType.function([], unit, receiver: nil, nullable: true,
+                                              isSuspend: true, context: [unit], isComposable: true)
+        let nested = JVMKotlinType.named("fixture/Holder", [
+            .init(type: function, variance: 2), .init(type: function, variance: 2)
+        ], nullable: false)
+        #expect(function.isRootFunctionType)
+        #expect(JVMKotlinType.flexible(function, nested).isRootFunctionType)
+        #expect(!nested.isRootFunctionType)
+        #expect(!JVMKotlinType.flexible(nested, function).isRootFunctionType)
+
+        try withWorkspace { root in
+            let provider = """
+            package fixture
+            class Holder<A,B>(val left: A, val right: B)
+            suspend fun doubleNested(pair: Holder<() -> Unit, () -> Unit>) {}
+            suspend fun pairNested(pair: Pair<() -> Unit, () -> Unit>) {}
+            suspend fun singleNested(pair: Holder<() -> Unit, String>) {}
+            suspend fun rootFunction(callback: () -> Unit) {}
+            suspend fun ordinary(pair: Holder<String, String>) {}
+            """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let library = root.appendingPathComponent("provider.jar")
+            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let index = try JVMClasspathIndex.load([library.path], archiveJobs: 1)
+            let facade = try #require(index.classes["fixture/ProviderKt"])
+            let descriptors = ["doubleNested": "Lfixture/Holder;", "pairNested": "Lkotlin/Pair;",
+                               "singleNested": "Lfixture/Holder;", "rootFunction": "Lkotlin/jvm/functions/Function0;",
+                               "ordinary": "Lfixture/Holder;"]
+            for (name, carrier) in descriptors {
+                let method = try #require(facade.methods.first { $0.name == name })
+                #expect(method.descriptor == "(\(carrier)Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+                #expect((method.kotlinFunction?.parameters.first?.callbackShape != nil) == (name == "rootFunction"))
+            }
+            let manager = SourceManager()
+            let context = CompilationContext(options: CompilerOptions(moduleName: "Fixture", inputs: [],
+                outputPath: "/unused", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+                sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            // Match the normal JVM frontend: Pair is provided by its
+            // authoritative bundled catalog, not an invented carrier stub.
+            try JVMStdlibCatalog.injectDeclarations(into: context)
+            try index.inject(into: context)
+            let projected = index.declarationFiles.map { String(decoding: manager.contents(of: $0), as: UTF8.self) }.joined(separator: "\n")
+            for name in descriptors.keys { #expect(projected.contains("external suspend fun `\(name)`("), "\(name) missing from classpath projection") }
+            #expect(projected.contains("`fixture`.`Holder`<() -> `kotlin`.`Unit`, () -> `kotlin`.`Unit`>"))
+            #expect(projected.contains("`kotlin`.`Pair`<() -> `kotlin`.`Unit`, () -> `kotlin`.`Unit`>"))
+        }
+    }
+
+    @Test
     func importedSuspendInterfaceKeepsGenericParameterTypes() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in

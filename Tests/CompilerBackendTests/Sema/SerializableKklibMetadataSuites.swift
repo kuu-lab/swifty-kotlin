@@ -131,7 +131,7 @@ struct SerializableKklibSerializerExportTests {
                 .appendingPathExtension("kklib")
             try FileManager.default.createDirectory(at: libraryDir, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: libraryDir) }
-            try #"{"formatVersion":2,"moduleName":"SerialLib","metadata":"metadata.bin"}"#
+            try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"SerialLib","metadata":"metadata.bin"}"#
                 .write(to: libraryDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             try MetadataEncoder().serializeCompactIndexed(records)
                 .write(to: libraryDir.appendingPathComponent("metadata.bin"))

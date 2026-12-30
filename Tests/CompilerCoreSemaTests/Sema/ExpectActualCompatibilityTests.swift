@@ -1500,7 +1500,7 @@ struct ExpectActualCompatibilityTests {
         try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
 
         let manifest = """
-        { "formatVersion": 2, "moduleName": "Common", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Common", "metadata": "metadata.bin" }
         """
         let record = MetadataRecord(
             kind: .function,

@@ -426,6 +426,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_fn_ptr", "kk_function_value_closure_raw",
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
+        "__kk_function_value_set_forwarded_identity",
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
@@ -644,6 +645,7 @@ enum WasmRuntimeHelpers {
         "__kk_bytearray_output_stream_new_default": 0,
         "__kk_bytearray_output_stream_new": 1,
         "__kk_bytearray_output_stream_to_byte_array": 1,
+        "__kk_bytearray_output_stream_to_string": 1,
         "__kk_bytearray_output_stream_reset": 1,
         "__kk_bytearray_output_stream_size": 1,
         "__kk_output_stream_write_byte": 2,
@@ -997,6 +999,12 @@ enum WasmRuntimeHelpers {
         case "__kk_bytearray_output_stream_to_byte_array":
             extraLocals = 2
             emitByteOutputSnapshotBody(&code, ctx: ctx)
+        case "__kk_bytearray_output_stream_to_string":
+            extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_output_stream_to_byte_array", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_charset", 2)
         case "__kk_bytearray_output_stream_size", "__kk_bytearray_output_stream_reset":
             extraLocals = 0
             emitByteOutputSizeOrResetBody(&code, ctx: ctx, reset: name == "__kk_bytearray_output_stream_reset")
@@ -2947,6 +2955,7 @@ enum WasmRuntimeHelpers {
             emitFunctionValueResolveBody(&code, ctx: ctx, wantClosure: true)
         case "kk_function_value_tag_arity",
              "__kk_function_copy_description",
+             "__kk_function_value_set_forwarded_identity",
              "__kk_function_set_enclosing_class":
             extraLocals = 0
             code.i64Const(0)
