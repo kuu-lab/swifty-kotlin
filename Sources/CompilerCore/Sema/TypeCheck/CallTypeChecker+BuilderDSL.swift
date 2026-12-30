@@ -1,9 +1,4 @@
 extension CallTypeChecker {
-    private enum BuilderDSLArgumentShape {
-        case unary([TypeID])
-        case keyed([(key: TypeID, value: TypeID)])
-    }
-
     func inferExperimentalBuilderCallExpr(
         _ id: ExprID,
         calleeName: InternedString?,
@@ -177,19 +172,18 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID {
-        guard case let .unary(argumentTypes) = builderDSLArgumentShape(
-            kind: kind,
-            lambdaExprID: lambdaExprID,
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: interner
-        ),
-            !argumentTypes.isEmpty
-        else {
+        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
             return sema.types.anyType
         }
-        return sema.types.lub(argumentTypes)
+        let argumentExprs = builderDSLArgumentExprs(
+            in: bodyExprID, kind: kind, ast: ctx.ast, interner: interner
+        ).unary
+        var previewLocals = locals
+        let argumentTypes = argumentExprs.compactMap { exprID -> TypeID? in
+            let inferredType = driver.inferExpr(exprID, ctx: ctx, locals: &previewLocals)
+            return inferredType == sema.types.errorType ? nil : inferredType
+        }
+        return argumentTypes.isEmpty ? sema.types.anyType : sema.types.lub(argumentTypes)
     }
 
     private func builderDSLMapElementTypes(
@@ -199,57 +193,27 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> (TypeID, TypeID) {
-        guard case let .keyed(argumentPairs) = builderDSLArgumentShape(
-            kind: .buildMap,
-            lambdaExprID: lambdaExprID,
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: interner
-        ),
-            !argumentPairs.isEmpty
-        else {
+        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
+            return (sema.types.anyType, sema.types.anyType)
+        }
+        let argumentExprs = builderDSLArgumentExprs(
+            in: bodyExprID, kind: .buildMap, ast: ctx.ast, interner: interner
+        ).keyed
+        var previewLocals = locals
+        let argumentPairs = argumentExprs.compactMap { keyExprID, valueExprID -> (key: TypeID, value: TypeID)? in
+            let keyType = driver.inferExpr(keyExprID, ctx: ctx, locals: &previewLocals)
+            let valueType = driver.inferExpr(valueExprID, ctx: ctx, locals: &previewLocals)
+            guard keyType != sema.types.errorType, valueType != sema.types.errorType else {
+                return nil
+            }
+            return (keyType, valueType)
+        }
+        guard !argumentPairs.isEmpty else {
             return (sema.types.anyType, sema.types.anyType)
         }
         let keyTypes = argumentPairs.map(\.key)
         let valueTypes = argumentPairs.map(\.value)
         return (sema.types.lub(keyTypes), sema.types.lub(valueTypes))
-    }
-
-    private func builderDSLArgumentShape(
-        kind: BuilderDSLKind,
-        lambdaExprID: ExprID,
-        ctx: TypeInferenceContext,
-        locals: LocalBindings,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> BuilderDSLArgumentShape {
-        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
-            return kind == .buildMap ? .keyed([]) : .unary([])
-        }
-        let (unaryArgumentExprs, keyedArgumentExprs) = builderDSLArgumentExprs(
-            in: bodyExprID, kind: kind, ast: ctx.ast, interner: interner
-        )
-
-        var previewLocals = locals
-        switch kind {
-        case .buildList, .buildSet:
-            let argumentTypes = unaryArgumentExprs.compactMap { exprID -> TypeID? in
-                let inferredType = driver.inferExpr(exprID, ctx: ctx, locals: &previewLocals)
-                return inferredType == sema.types.errorType ? nil : inferredType
-            }
-            return .unary(argumentTypes)
-        case .buildMap:
-            let pairs = keyedArgumentExprs.compactMap { keyExprID, valueExprID -> (TypeID, TypeID)? in
-                let keyType = driver.inferExpr(keyExprID, ctx: ctx, locals: &previewLocals)
-                let valueType = driver.inferExpr(valueExprID, ctx: ctx, locals: &previewLocals)
-                guard keyType != sema.types.errorType, valueType != sema.types.errorType else {
-                    return nil
-                }
-                return (keyType, valueType)
-            }
-            return .keyed(pairs)
-        }
     }
 
     private func hasExperimentalTypeInferenceAnnotation(_ symbol: SymbolID, sema: SemaModule) -> Bool {
