@@ -69,8 +69,63 @@ private func yieldRangeBetweenValues(_ builder: Int, checked: Bool, outThrown: U
     return 0
 }
 
+// Trace the callback arguments, not just a commutative checksum. Return a boxed
+// Long to capture the existing accumulator unboxing between successive calls.
+private func traceRightReduction(
+    _ context: Int, index: Int, value: Int, accumulator: Int,
+    thrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let count = kk_array_get(context, 0, nil)
+    _ = kk_array_set(context, 0, count + 1, nil)
+    _ = kk_array_set(context, 2 + count * 3, index, nil)
+    _ = kk_array_set(context, 3 + count * 3, value, nil)
+    _ = kk_array_set(context, 4 + count * 3, accumulator, nil)
+    let failure = kk_array_get(context, 1, nil)
+    if value == 2 && failure != 0 {
+        thrown?.pointee = failure
+        return kk_box_long(999)
+    }
+    return kk_box_long(accumulator * 10 + value)
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedSequenceMaterializationTests {
+    @Test(arguments: [false, true], [false, true])
+    func rightReductionPreservesCallbackTrace(indexed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let context = runtimeTestMakeArray([0, fails ? failure : 0] + Array(repeating: -1, count: 9))
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer { withExtendedLifetime(contextRoot) {} }
+        let plain: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, acc, thrown in
+            traceRightReduction(ctx, index: -1, value: value, accumulator: acc, thrown: thrown)
+        }
+        let withIndex: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, index, value, acc, thrown in
+            traceRightReduction(ctx, index: index, value: value, accumulator: acc, thrown: thrown)
+        }
+        let callback = indexed ? unsafeBitCast(withIndex, to: Int.self) : unsafeBitCast(plain, to: Int.self)
+        let calls = indexed
+            ? [kk_sequence_reduceRightIndexed, kk_sequence_reduceRightIndexedOrNull]
+            : [kk_sequence_reduceRight, kk_sequence_reduceRightOrNull]
+        for call in calls {
+            _ = kk_array_set(context, 0, 0, nil)
+            for offset in 2 ..< 11 { _ = kk_array_set(context, offset, -1, nil) }
+            let sequence = kk_sequence_from_list(runtimeTestMakeList([1, 2, 3, kk_box_long(4)]))
+            let sequenceRoot = RuntimeGCRootedValue(sequence)
+            var thrown = 123
+            let result = call(sequence, callback, context, &thrown)
+            withExtendedLifetime(sequenceRoot) {}
+            #expect(result == (fails ? 0 : 4321))
+            #expect(thrown == (fails ? failure : 0))
+            #expect(kk_array_get(context, 0, nil) == (fails ? 2 : 3))
+            let trace = (2 ..< 11).map { kk_array_get(context, $0, nil) }
+            #expect(trace == [
+                indexed ? 2 : -1, 3, 4,
+                indexed ? 1 : -1, 2, 43,
+                indexed && !fails ? 0 : -1, fails ? -1 : 1, fails ? -1 : 432,
+            ])
+        }
+    }
+
     @Test(arguments: [false, true], [false, true])
     func legacyAndCheckedYieldAllKeepBothLiveBuilderKinds(iteratorBuilder: Bool, checked: Bool) {
         let sequenceProducer: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { mode, builder, thrown in
