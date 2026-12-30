@@ -108,3 +108,95 @@ struct ReflectKCallableSourceTests {
         )
     }
 }
+
+@Suite
+struct ReflectKCallableBootstrapIdentityTests {
+    @Test func bareReflectionIdentityUsesOneInheritedContract() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.reflect.KCallable
+        import kotlin.reflect.KFunction
+        import kotlin.reflect.KProperty
+        import kotlin.reflect.KProperty0
+        import kotlin.reflect.KMutableProperty0
+        import kotlin.reflect.KType
+
+        fun callableName(value: KCallable<*>): String = value.name
+        fun functionName(value: KFunction<*>): String = value.name
+        fun propertyName(value: KProperty<*>): String = value.name
+        fun propertyZeroName(value: KProperty0<*>): String = value.name
+        fun safePropertyName(value: KMutableProperty0<*>?): String? = value?.name
+        fun callableType(value: KCallable<*>): KType = value.returnType
+        fun functionType(value: KFunction<*>): KType = value.returnType
+        fun propertyType(value: KProperty<*>): KType = value.returnType
+        fun safeFunctionType(value: KFunction<*>?): KType? = value?.returnType
+
+        class LocalIdentity(val name: String, val returnType: Int)
+        fun localName(value: LocalIdentity): String = value.name
+        fun localType(value: LocalIdentity): Int = value.returnType
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let pkg = ["kotlin", "reflect"].map(ctx.interner.intern)
+        let callableOwner = pkg + [ctx.interner.intern("KCallable")]
+        let callable = try #require(sema.symbols.lookupNominal(fqName: callableOwner))
+        let callableLayout = try #require(sema.symbols.nominalLayout(for: callable))
+        let call = try #require(sema.symbols.lookup(fqName: callableOwner + [ctx.interner.intern("call")]))
+        #expect(callableLayout.vtableSize == 1)
+        #expect(callableLayout.vtableSlots[call] == 0)
+        for name in ["KFunction", "KProperty"] {
+            let owner = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]))
+            let layout = try #require(sema.symbols.nominalLayout(for: owner))
+            #expect(layout.vtableSize == 0 && layout.itableSize == 1)
+            #expect(layout.itableSlots[callable] == 0)
+        }
+        let names = ["name", "returnType"]
+        for name in names {
+            let member = ctx.interner.intern(name)
+            let authoritative = try #require(sema.symbols.lookup(fqName: callableOwner + [member]))
+            for receiver in ["KCallable", "KFunction", "KProperty", "KProperty0", "KMutableProperty0"] {
+                let owner = pkg + [ctx.interner.intern(receiver)]
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+                let count = sema.types.nominalTypeParameterSymbols(for: nominal).count
+                let type = sema.types.make(.classType(ClassType(
+                    classSymbol: nominal, args: Array(repeating: .star, count: count)
+                )))
+                let found = try #require(TypeCheckHelpers().lookupMemberProperty(named: member, receiverType: type, sema: sema))
+                #expect(found.symbol == authoritative, "\(receiver).\(name) must inherit KCallable's property")
+                #expect(found.type == sema.symbols.propertyType(for: authoritative))
+                if receiver != "KCallable" {
+                    #expect(sema.symbols.lookupAll(fqName: owner + [member]).isEmpty)
+                }
+            }
+        }
+
+        for (functionName, link) in [
+            ("callableName", "__kk_kcallable_get_name"),
+            ("functionName", "__kk_kcallable_get_name"),
+            ("propertyName", "__kk_kcallable_get_name"),
+            ("propertyZeroName", "__kk_kcallable_get_name"),
+            ("safePropertyName", "__kk_kcallable_get_name"),
+            ("callableType", "__kk_kcallable_get_return_type"),
+            ("functionType", "__kk_kcallable_get_return_type"),
+            ("propertyType", "__kk_kcallable_get_return_type"),
+            ("safeFunctionType", "__kk_kcallable_get_return_type"),
+        ] {
+            let function = try findKIRFunction(named: functionName, in: kir, interner: ctx.interner)
+            let calls = function.body.filter { instruction in
+                guard case let .call(_, name, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(name) == link else { return false }
+                #expect(arguments.count == 1)
+                #expect(!canThrow)
+                return true
+            }
+            #expect(calls.count == 1, "\(functionName) must keep its existing runtime identity bridge")
+        }
+        for name in ["localName", "localType"] {
+            let function = try findKIRFunction(named: name, in: kir, interner: ctx.interner)
+            #expect(!function.body.contains { instruction in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                return ["__kk_kcallable_get_name", "__kk_kcallable_get_return_type"].contains(ctx.interner.resolve(callee))
+            })
+        }
+    }
+}

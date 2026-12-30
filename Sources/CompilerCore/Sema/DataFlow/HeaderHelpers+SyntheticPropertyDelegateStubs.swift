@@ -88,13 +88,6 @@ extension DataFlowSemaPhase {
         )
 
         let stringType = types.stringType
-        if !hasSourceBackedKCallable, let kPropertyInfo = symbols.symbol(kPropertySymbol) {
-            registerSyntheticReflectIdentityProperties(
-                ownerSymbol: kPropertySymbol, ownerFQName: kPropertyInfo.fqName,
-                kotlinReflectPkg: kotlinReflectPkg, stringType: stringType,
-                symbols: symbols, types: types, interner: interner
-            )
-        }
 
         let kCallableSymbol = ensureInterfaceSymbol(
             named: "KCallable", in: kotlinReflectPkg, symbols: symbols, interner: interner
@@ -244,15 +237,6 @@ extension DataFlowSemaPhase {
         )
 
         if !hasSourceBackedKCallable, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
-            let namePropName = interner.intern("name")
-            let namePropFQ = kFunctionInfo.fqName + [namePropName]
-            if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = defineSyntheticReflectProperty(
-                    name: namePropName, fqName: namePropFQ, owner: kFunctionSymbol, symbols: symbols
-                )
-                symbols.setPropertyType(stringType, for: namePropSymbol)
-            }
-
             let isSuspendName = interner.intern("isSuspend")
             let isSuspendFQ = kFunctionInfo.fqName + [isSuspendName]
             if symbols.lookup(fqName: isSuspendFQ) == nil {
