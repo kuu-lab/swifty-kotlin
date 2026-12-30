@@ -638,7 +638,6 @@ package struct KnownCompilerNames {
     let kotlinReflectKDeclarationContainerFQName: [InternedString]
 
     let collectionMembers: Set<InternedString>
-    let listOnlyMembers: Set<InternedString>
     let collectionSpecificMembers: Set<InternedString>
     let mutableListOnlyMembers: Set<InternedString>
     let mutableCollectionMembers: Set<InternedString>
@@ -1367,9 +1366,6 @@ package struct KnownCompilerNames {
             "windowed",
             "sortedByDescending",
             "toMutableList",
-        ].map { interner.intern($0) })
-        listOnlyMembers = Set([
-            "get",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
