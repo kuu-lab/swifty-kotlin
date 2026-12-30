@@ -385,7 +385,7 @@ final class WasmModuleContext {
         if let helper = stdlibShimName(for: name, argumentTypes: argumentTypes) {
             return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
         }
-        if let symbol, let thunk = memberThunkInfo(for: symbol) {
+        if let symbol, let thunk = slotThunk(for: symbol) {
             return .emittedHelper(
                 emittedHelperIndex(for: thunk.helper, argumentCount: thunk.arity)
             )
@@ -435,7 +435,7 @@ final class WasmModuleContext {
                 candidate = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
                     .map { ($0, argumentCount) }
             case .memberThunk:
-                candidate = memberThunkInfo(for: symbol).map { ($0.helper, $0.arity) }
+                candidate = slotThunk(for: symbol)
             }
             if let candidate {
                 return .emittedHelper(emittedHelperIndex(for: candidate.helper, argumentCount: candidate.arity))
@@ -1327,8 +1327,17 @@ final class WasmModuleContext {
         return placement.offset
     }
 
-    func memberThunkInfo(for symbol: SymbolID) -> LeanWasmMemberThunk? {
-        guard let symbols else { return nil }
+    func slotThunk(for symbol: SymbolID) -> (helper: String, arity: Int)? {
+        guard let thunk = memberThunkInfo(for: symbol) else { return nil }
+        guard let symbols, let member = symbols.symbol(memberDeclaration(for: symbol)),
+              member.fqName.dropLast().map(interner.resolve) == ["kotlin", "collections", "HashMap"],
+              WasmRuntimeHelpers.hashMapMemberHelpers.contains(thunk.helper)
+        else { return (thunk.helper, thunk.arity) }
+        return (WasmRuntimeHelpers.hashMapMemberPrefix + thunk.helper, thunk.arity)
+    }
+
+    private func memberDeclaration(for symbol: SymbolID) -> SymbolID {
+        guard let symbols else { return symbol }
         var lookup = symbol
         if let owner = symbols.accessorOwnerProperty(for: symbol)
             ?? SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(symbol) {
@@ -1337,6 +1346,12 @@ final class WasmModuleContext {
             let owner = SyntheticSymbolScheme.originalPropertySymbolFromSetterAccessor(symbol)
             if owner.rawValue >= 0 { lookup = owner }
         }
+        return lookup
+    }
+
+    func memberThunkInfo(for symbol: SymbolID) -> LeanWasmMemberThunk? {
+        guard let symbols else { return nil }
+        let lookup = memberDeclaration(for: symbol)
         guard let sem = symbols.symbol(lookup) else { return nil }
         return resolveWasmMemberThunkWithLean(
             fqName: sem.fqName.map(interner.resolve),

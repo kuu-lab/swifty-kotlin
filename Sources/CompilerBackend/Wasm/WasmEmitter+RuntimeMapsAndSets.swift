@@ -148,15 +148,16 @@ extension WasmRuntimeHelpers {
     }
 
     /// Push the receiver, resolve one itable entry, and trap on a missing slot.
-    private static func emitUnaryInterfaceCall(
+    static func emitUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         interfaceName: String,
         methodSlot: Int64,
-        methodLocal: Int
+        methodLocal: Int,
+        receiverLocal: Int = 0
     ) {
-        code.localGet(0)
-        code.localGet(0)
+        code.localGet(receiverLocal)
+        code.localGet(receiverLocal)
         code.i64Const(stableNominalTypeID(interfaceName))
         code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
@@ -796,6 +797,7 @@ extension WasmRuntimeHelpers {
         }
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(objectLocal)
+        emitStoreAt(&code, baseLocal: objectLocal, byteOffset: mapBackingSlotOffset, valueLocal: objectLocal)
         emitStoreAt(&code, baseLocal: objectLocal, byteOffset: L.mapKeysOffset, valueLocal: keysLocal)
         emitStoreAt(&code, baseLocal: objectLocal, byteOffset: L.mapValuesOffset, valueLocal: valuesLocal)
         if let countLocal {
