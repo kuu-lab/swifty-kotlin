@@ -711,7 +711,7 @@ extension OverloadResolver {
 
         let typeVarBySymbol = ctx.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         // Flexible argument occurrences are distinct from their inference
-        // variables. Only a concrete binding already fixed by the caller may
+        // variables. Only a binding already fixed by the caller may
         // instantiate T! before collecting argument constraints.
         let flexibleArgumentVariables: Set<TypeVarID> = if typeVarBySymbol.isEmpty {
             []
@@ -724,6 +724,22 @@ extension OverloadResolver {
             })
         }
         var fixedFlexibleArguments: [TypeVarID: TypeID] = [:]
+        func isFixedFlexibleArgument(_ type: TypeID) -> Bool {
+            guard type != ctx.types.errorType else { return false }
+            if !ctx.types.typeContainsAnyTypeParamIncludingCaptured(type) { return true }
+            // A direct, declared caller parameter outside this candidate's
+            // inference map is a rigid type. Preserve that parameter's identity
+            // when instantiating its flexible occurrence; never substitute a
+            // capture, synthetic inference variable or composite generic type.
+            guard case let .typeParam(parameter) = ctx.types.kind(of: type),
+                  parameter.capture == nil, parameter.nullability != .platformType,
+                  typeVarBySymbol[parameter.symbol] == nil,
+                  let declaration = ctx.symbols.symbol(parameter.symbol),
+                  declaration.kind == .typeParameter, declaration.declSite != nil,
+                  !declaration.flags.contains(.synthetic)
+            else { return false }
+            return true
+        }
 
         // Apply explicit type argument constraints if provided.
         // For constructors, explicit type args map to the class type params
@@ -1165,8 +1181,7 @@ extension OverloadResolver {
                        case .invariant = argument,
                        rawOwnerArguments.indices.contains(index),
                        rawOwnerArguments[index] == argument,
-                       type != ctx.types.errorType,
-                       !ctx.types.typeContainsAnyTypeParamIncludingCaptured(type)
+                       isFixedFlexibleArgument(type)
                     {
                         fixedFlexibleArguments[variable] = type
                     }
@@ -1230,8 +1245,7 @@ extension OverloadResolver {
             if let typeVar = typeVarBySymbol[typeParamSymbol] {
                 explicitTypeSubstitution[typeVar] = explicitArg
                 if flexibleArgumentVariables.contains(typeVar),
-                   explicitArg != ctx.types.errorType,
-                   !ctx.types.typeContainsAnyTypeParamIncludingCaptured(explicitArg)
+                   isFixedFlexibleArgument(explicitArg)
                 {
                     fixedFlexibleArguments[typeVar] = explicitArg
                 }
