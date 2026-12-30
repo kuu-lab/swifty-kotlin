@@ -834,14 +834,8 @@ extension LeanParser {
         let compatibility: (Int, Int) -> KlibConstructorCompatibility
     }
 
-    private typealias KlibConstructorArity = @convention(c) (UnsafeRawPointer, UInt64) -> UInt64
-    private typealias KlibConstructorMatch = @convention(c) (UnsafeRawPointer, UInt64, UInt64) -> UInt8
-    private typealias KlibConstructorSelectionEntry = @convention(c) (
-        UInt64, UInt64, UnsafeRawPointer, KlibConstructorArity, KlibConstructorMatch
-    ) -> UInt64
-
-    private static let klibConstructorSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_external_constructor_select", as: KlibConstructorSelectionEntry.self
+    private static let klibConstructorSelectionEntry = KlibConstructorBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func klibConstructorArgumentStorage(
@@ -868,7 +862,7 @@ extension LeanParser {
             withoutActuallyEscaping(compatibility) { compatibility in
                 let facts = KlibConstructorFacts(arity: arity, compatibility: compatibility)
                 let result = withUnsafePointer(to: facts) { pointer in
-                    entry(UInt64(argumentCount), UInt64(candidateCount), pointer, { raw, candidate in
+                    entry.call(UInt64(argumentCount), UInt64(candidateCount), pointer, { raw, candidate in
                         let facts = raw.assumingMemoryBound(to: KlibConstructorFacts.self).pointee
                         return facts.arity(Int(candidate)).map(UInt64.init) ?? .max
                     }, { raw, candidate, argument in

@@ -1479,6 +1479,7 @@ QUERY_RESULTS = {
     "IO USize": ("size_t", "UInt", "lean_box_usize"),
     "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
     "UInt64": ("uint64_t", "UInt64", None),
+    "UInt8": ("uint8_t", "UInt8", None),
     "BaseIO UInt8": ("uint8_t", "UInt8", None),
 }
 
@@ -1629,7 +1630,16 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback", "kswiftk_lean_component_extension_load_fallback", [], "IO USize"),
             ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord", "kswiftk_lean_component_extension_read", ["USize"], "IO UInt64"),
         ],
-        ["state", "arg0", "query0", "query1"],
+        ["state", "arg0", "query0", "query1"], "UnsafeMutableRawPointer",
+    ),
+    "ParserProofs.Runtime.KlibExternalConstructorFFI.select": (
+        "KlibConstructorBorrowedMultiQueryScan", "kswiftk_lean_parser_klib_external_constructor_select",
+        "kswiftk_lean_klib_external_constructor_select", ["UInt64", "UInt64"], "UInt64",
+        [
+            ("ParserProofs.Runtime.KlibExternalConstructorFFI.readArity", "kswiftk_lean_klib_external_constructor_read_arity", ["UInt64"], "UInt64"),
+            ("ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility", "kswiftk_lean_klib_external_constructor_read_compatibility", ["UInt64", "UInt64"], "UInt8"),
+        ],
+        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeRawPointer",
     ),
 }
 
@@ -1638,15 +1648,15 @@ def borrowed_multi_query_scan(op):
     function = op["function"]
     if function not in MULTI_QUERY_EXPORTS or set(op) != {"abi", "function", "parameters", "result", "callbacks"}:
         raise ValueError(f"unsupported borrowedMultiQueryScan signature: {function}")
-    name, entry, compute, inputs, result, callbacks, order = MULTI_QUERY_EXPORTS[function]
+    name, entry, compute, inputs, result, callbacks, order, swift_state = MULTI_QUERY_EXPORTS[function]
     expected = [{"function": callback, "parameters": ["USize"] + params, "result": output}
                 for callback, _, params, output in callbacks]
     if op["parameters"] != ["USize"] + inputs or op["result"] != result or op["callbacks"] != expected:
         raise ValueError(f"unsupported borrowedMultiQueryScan shape: {function}")
     context = f"kswiftk_{name}_context"
     c_decls = {"state": "void *state"}
-    swift_decls = {"state": "_ state: UnsafeMutableRawPointer"}
-    swift_types = {"state": "UnsafeMutableRawPointer"}
+    swift_decls = {"state": f"_ state: {swift_state}"}
+    swift_types = {"state": swift_state}
     fields = []
     adapters = []
     aliases = []
@@ -1670,9 +1680,11 @@ def borrowed_multi_query_scan(op):
         adapters.extend(borrowed_query_callback(context, query, field,
                           [(ty, f"input{j}") for j,ty in enumerate(params)], output))
         alias = f"Query{i}"
-        aliases.append(f"    typealias {alias} = @convention(c) (UnsafeMutableRawPointer{swift_args}) -> {swift_result}")
+        aliases.append(f"    typealias {alias} = @convention(c) ({swift_state}{swift_args}) -> {swift_result}")
         swift_decls[field] = f"_ {field}: {alias}"
         swift_types[field] = alias
+    compute_call = f"{compute}((size_t)&callbacks, {', '.join(args)})"
+    compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
     c = [
         "",
         f"typedef struct {{ void *state; {' '.join(fields)} }} {context};",
@@ -1680,7 +1692,7 @@ def borrowed_multi_query_scan(op):
         f"uint64_t {entry}({', '.join(c_decls[key] for key in order)}) {{",
         f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
-        f"    return kswiftk_lean_bridge_unpack_uint64({compute}((size_t)&callbacks, {', '.join(args)}));",
+        f"    return {compute_return};",
         "}",
     ]
     swift = [

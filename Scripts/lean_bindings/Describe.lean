@@ -137,7 +137,9 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : c
       throwError "borrowedMultiQueryScan callbacks must belong to the operation's imported module"
     describeBorrowedMachineFunction (← getConstInfo callback).type
   unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
-      shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] do
+      shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
+      parameters == ["USize", "UInt64", "UInt64"] && result == "UInt64" &&
+      shapes == #[(["USize", "UInt64"], "UInt64"), (["USize", "UInt64", "UInt64"], "UInt8")] do
     throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
   let callbacks := (names.zip shapes).map fun (callback, inputs, output) =>
     Json.mkObj [("function", toJson callback.toString),
