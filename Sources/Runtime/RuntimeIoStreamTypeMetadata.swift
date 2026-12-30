@@ -116,30 +116,37 @@ enum RuntimeIoStreamVTableSlot {
     static let writerClose = 2
 }
 
+private let ioCloseableParentNames = [
+    "kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable",
+]
+
+private func runtimeRegisterIoCloseableParents(nominalID: Int64, parentID: Int64, registerNominalEdge: Bool) {
+    runtimeStorage.withMetadataLock { state in
+        if registerNominalEdge { state.typeParents[nominalID, default: []].insert(parentID) }
+        for name in ioCloseableParentNames {
+            state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name))
+        }
+    }
+}
+
+// Reader and Writer use distinct slots, unlike stream boxes' shared slot 0.
+private func runtimeRegisterIoCloseableItable(_ raw: Int, closeEntry: Int) {
+    let interfaces = [
+        "kotlin.AutoCloseable", "kotlin.io.Closeable", "java.io.Closeable", "java.lang.AutoCloseable",
+    ]
+    for (slot, name) in interfaces.enumerated() {
+        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), slot)
+        _ = kk_object_register_itable_method(raw, slot, 0, closeEntry)
+    }
+}
+
 func runtimeRegisterJavaReader(_ objectRaw: Int, fqName: String, parentFQName: String) {
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
     runtimeRegisterObjectType(rawValue: objectRaw, classID: nominalID)
     let parentID = runtimeStableNominalTypeID(fqName: parentFQName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        if nominalID != parentID { state.typeParents[nominalID, default: []].insert(parentID) }
-        for name in closeNames { state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: parentID, registerNominalEdge: nominalID != parentID)
     let closeEntry = unsafeBitCast(ioBufferedReaderCloseEntry, to: Int.self)
-    let closeableInterfaces = [
-        "kotlin.AutoCloseable",
-        "kotlin.io.Closeable",
-        "java.io.Closeable",
-        "java.lang.AutoCloseable",
-    ]
-    for (interfaceSlot, interfaceName) in closeableInterfaces.enumerated() {
-        _ = kk_object_register_itable_iface(
-            objectRaw,
-            Int(runtimeStableNominalTypeID(fqName: interfaceName)),
-            interfaceSlot
-        )
-        _ = kk_object_register_itable_method(objectRaw, interfaceSlot, 0, closeEntry)
-    }
+    runtimeRegisterIoCloseableItable(objectRaw, closeEntry: closeEntry)
     _ = kk_object_register_vtable_method(
         objectRaw,
         RuntimeIoStreamVTableSlot.readerReadChars,
@@ -155,22 +162,9 @@ func runtimeRegisterJavaWriter(
     let raw = registerRuntimeObject(object, typeID: runtimeStableNominalTypeID(fqName: fqName))
     let parentID = runtimeStableNominalTypeID(fqName: parentFQName)
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        state.typeParents[nominalID, default: []].insert(parentID)
-        for name in closeNames { state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: parentID, registerNominalEdge: true)
     let closeEntry = unsafeBitCast(ioWriterCloseEntry, to: Int.self)
-    let closeableInterfaces = [
-        "kotlin.AutoCloseable",
-        "kotlin.io.Closeable",
-        "java.io.Closeable",
-        "java.lang.AutoCloseable",
-    ]
-    for (interfaceSlot, interfaceName) in closeableInterfaces.enumerated() {
-        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: interfaceName)), interfaceSlot)
-        _ = kk_object_register_itable_method(raw, interfaceSlot, 0, closeEntry)
-    }
+    runtimeRegisterIoCloseableItable(raw, closeEntry: closeEntry)
     // Fixed vtable bridge slots matching the synthetic java.io.Writer layout:
     // base-typed calls (w: Writer; w.flush()) dispatch through these so a
     // Kotlin subclass override wins while the box resolves to the same
@@ -197,14 +191,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     let baseName = input ? "java.io.InputStream" : "java.io.OutputStream"
     let baseID = runtimeStableNominalTypeID(fqName: baseName)
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        if nominalID != baseID { state.typeParents[nominalID, default: []].insert(baseID) }
-        for name in closeNames { state.typeParents[baseID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: baseID, registerNominalEdge: nominalID != baseID)
     let entry = input ? unsafeBitCast(ioInputCloseEntry, to: Int.self) : unsafeBitCast(ioOutputCloseEntry, to: Int.self)
     _ = kk_object_register_itable_method(raw, 0, 0, entry)
-    for name in closeNames {
+    for name in ioCloseableParentNames {
         _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), 0)
     }
     let byteOutputDescription = (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
