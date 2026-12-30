@@ -137,3 +137,104 @@ struct ScopeCallablePropertyPriorityTests {
 
 
 }
+
+@testable import CompilerBackend
+@testable import CompilerTestSupport
+
+@Suite
+struct ExplicitExtensionReadOnlyImportTierTests {
+    @Test(arguments: [false, true], ["readOnly", "absent", "inapplicable", "writable", "sameTier"])
+    func selectedImportPropertyOwnsAssignment(imported: Bool, variant: String) throws {
+        let model = """
+            package model
+            interface Parent
+            interface Child : Parent
+            class Both : Child
+            """
+        let low = """
+            package low
+            import model.Child
+            var Child.slot: String get() = "low"; set(value) {}
+            """
+        let high: String
+        switch variant {
+        case "inapplicable":
+            high = """
+                package high
+                class Other
+                val Other.slot: String get() = "other"
+                """
+        case "writable":
+            high = """
+                package high
+                import model.Parent
+                var Parent.slot: String get() = "high"; set(value) {}
+                """
+        default:
+            high = """
+                package high
+                import model.Parent
+                val Parent.slot: String get() = "high"
+                """
+        }
+        let imports = switch variant {
+        case "absent": ""
+        case "sameTier": "import high.*\n"
+        default: "import high.slot\n"
+        }
+        let client = """
+            package client
+            import model.Both
+            \(imports)import low.*
+            fun direct(x: Both) { x.slot = "value" }
+            fun safe(x: Both?) { x?.slot = "value" }
+            """
+        func check(_ ctx: CompilationContext) throws {
+            try runSema(ctx)
+            let sema = try #require(ctx.sema)
+            let lowProperty = try #require(sema.symbols.lookup(fqName: ["low", "slot"].map(ctx.interner.intern)))
+            let lowSetter = try #require(sema.symbols.extensionPropertySetterAccessor(for: lowProperty))
+            if variant == "readOnly" {
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                #expect(errors.count == 2, "\(errors)")
+                #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0014" })
+                #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == lowSetter })
+                return
+            }
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let expected: SymbolID
+            if variant == "writable" {
+                expected = try #require(sema.symbols.lookup(fqName: ["high", "slot"].map(ctx.interner.intern)))
+            } else {
+                expected = lowProperty
+            }
+            let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: expected))
+            let calls = sema.bindings.callBindings.filter { $0.value.chosenCallee == setter }
+            #expect(calls.count == 2)
+            #expect(calls.values.allSatisfy { $0.parameterMapping == [0: 0] })
+            #expect(calls.keys.allSatisfy { sema.bindings.identifierSymbol(for: $0) == expected })
+        }
+
+        if !imported {
+            try withTemporaryFiles(contents: [model, high, low, client]) { paths in
+                try check(CompilerTestSupport.makeCompilationContext(inputs: paths, includeStdlib: false))
+            }
+            return
+        }
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("ReadOnlyTier.kklib")
+        try withTemporaryFiles(contents: [model, high, low]) { inputs in
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                moduleName: "ReadOnlyTier", inputs: inputs, outputPath: library.path, emit: .library,
+                target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: client) { input in
+            try check(CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false))
+        }
+    }
+}
