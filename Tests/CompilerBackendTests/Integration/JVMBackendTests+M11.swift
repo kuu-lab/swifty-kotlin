@@ -33,6 +33,20 @@ extension JVMBackendTests {
     }
 
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directGenericNullablePayloadCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T) { fun get(): T = value }
+                fun main() {
+                    val f = Box<String?>::get
+                    println(f(Box<String?>(null)))
+                    println(f(Box<String?>("x")))
+                }
+                """, expected: "null\nx\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {
         try withWorkspace { root in
