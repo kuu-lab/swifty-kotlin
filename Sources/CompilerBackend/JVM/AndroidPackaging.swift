@@ -30,12 +30,12 @@ enum AndroidPackaging {
         try jar.write(to: URL(fileURLWithPath: jarPath))
 
         let dexArchive = work.appendingPathComponent("dex-output.zip").path
+        let classpath = dexInputPartition(options.jvmClasspath, androidJarPath: androidJar)
         try runD8(
             toolchain: toolchain, options: options, phaseTimer: phaseTimer,
             output: dexArchive,
-            programInputs: [jarPath] + dexProgramInputs(options: options, androidJarPath: androidJar)
-                + (inputs?.dexJars ?? []),
-            classpathEntries: dexClasspathEntries(options: options, androidJarPath: androidJar)
+            programInputs: [jarPath] + classpath.programInputs + (inputs?.dexJars ?? []),
+            classpathEntries: classpath.classpathEntries
         )
         try installArtifact(from: dexArchive, to: options.outputPath)
     }
@@ -72,13 +72,13 @@ enum AndroidPackaging {
 
         let dexDirectory = work.appendingPathComponent("dex", isDirectory: true)
         try FileManager.default.createDirectory(at: dexDirectory, withIntermediateDirectories: true)
-        let programInputs = [jarPath] + dexProgramInputs(options: options, androidJarPath: androidJar)
-            + (inputs?.dexJars ?? [])
+        let classpath = dexInputPartition(options.jvmClasspath, androidJarPath: androidJar)
+        let programInputs = [jarPath] + classpath.programInputs + (inputs?.dexJars ?? [])
         try runD8(
             toolchain: toolchain, options: options, phaseTimer: phaseTimer,
             output: dexDirectory.path,
             programInputs: programInputs,
-            classpathEntries: dexClasspathEntries(options: options, androidJarPath: androidJar)
+            classpathEntries: classpath.classpathEntries
         )
         let dexFiles = try dexFileNames(in: dexDirectory)
         guard !dexFiles.isEmpty else {
@@ -87,33 +87,26 @@ enum AndroidPackaging {
 
         let unsignedAPK = resources.unsignedAPK
         let zip = CommandRunner.resolveExecutable("zip", fallback: "/usr/bin/zip")
-        try AndroidBuildTool.run(
-            tool: "zip", executable: zip,
-            arguments: apkZipArguments(archive: unsignedAPK, entries: dexFiles, store: true),
-            currentDirectoryPath: dexDirectory.path,
-            phaseTimer: phaseTimer, subPhaseName: "Android/add-dex"
-        )
+        func addEntries(_ entries: [String], from directory: URL, store: Bool, subPhaseName: String) throws {
+            try AndroidBuildTool.run(
+                tool: "zip", executable: zip,
+                arguments: apkZipArguments(archive: unsignedAPK, entries: entries, store: store),
+                currentDirectoryPath: directory.path,
+                phaseTimer: phaseTimer, subPhaseName: subPhaseName
+            )
+        }
+        try addEntries(dexFiles, from: dexDirectory, store: true, subPhaseName: "Android/add-dex")
 
         let staging = work.appendingPathComponent("apk-extra", isDirectory: true)
         let javaResources = try stageJavaResources(from: programInputs, into: staging)
         if !javaResources.isEmpty {
-            try AndroidBuildTool.run(
-                tool: "zip", executable: zip,
-                arguments: apkZipArguments(archive: unsignedAPK, entries: javaResources, store: false),
-                currentDirectoryPath: staging.path,
-                phaseTimer: phaseTimer, subPhaseName: "Android/add-resources"
-            )
+            try addEntries(javaResources, from: staging, store: false, subPhaseName: "Android/add-resources")
         }
         let nativeLibraries = try stageNativeLibraries(
             from: inputs?.libraries?.libraries.compactMap(\.nativeLibraries) ?? [], into: staging
         )
         if !nativeLibraries.isEmpty {
-            try AndroidBuildTool.run(
-                tool: "zip", executable: zip,
-                arguments: apkZipArguments(archive: unsignedAPK, entries: nativeLibraries, store: true),
-                currentDirectoryPath: staging.path,
-                phaseTimer: phaseTimer, subPhaseName: "Android/add-native-libraries"
-            )
+            try addEntries(nativeLibraries, from: staging, store: true, subPhaseName: "Android/add-native-libraries")
         }
 
         var alignedAPK = unsignedAPK
@@ -154,34 +147,18 @@ enum AndroidPackaging {
         }
     }
 
-    private static func dexProgramInputs(options: CompilerOptions, androidJarPath: String?) -> [String] {
-        let androidJar = androidJarPath.map {
-            URL(fileURLWithPath: $0).standardizedFileURL.path
-        }
-        return options.jvmClasspath.compactMap { entry in
-            let standardized = URL(fileURLWithPath: entry).standardizedFileURL
-            if standardized.path == androidJar { return nil }
+    static func dexInputPartition(_ entries: [String], androidJarPath: String) -> (programInputs: [String], classpathEntries: [String]) {
+        let androidJar = URL(fileURLWithPath: androidJarPath).standardizedFileURL.path
+        var programInputs: [String] = []
+        var classpathEntries: [String] = []
+        for entry in entries {
+            let path = URL(fileURLWithPath: entry).standardizedFileURL.path
             var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDirectory),
-                  !isDirectory.boolValue
-            else { return nil }
-            return standardized.path
+            guard path != androidJar, FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { continue }
+            if isDirectory.boolValue { classpathEntries.append(path) }
+            else { programInputs.append(path) }
         }
-    }
-
-    private static func dexClasspathEntries(options: CompilerOptions, androidJarPath: String?) -> [String] {
-        let androidJar = androidJarPath.map {
-            URL(fileURLWithPath: $0).standardizedFileURL.path
-        }
-        return options.jvmClasspath.compactMap { entry in
-            let standardized = URL(fileURLWithPath: entry).standardizedFileURL
-            if standardized.path == androidJar { return nil }
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDirectory),
-                  isDirectory.boolValue
-            else { return nil }
-            return standardized.path
-        }
+        return (programInputs, classpathEntries)
     }
 
     private static func runD8(
