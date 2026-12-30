@@ -109,12 +109,32 @@ func makeCompilationContext(
     )
 }
 
+func checkEarlyDiagnostics(_ ctx: CompilationContext, expectsDiagnosticErrors: Bool) throws {
+    if !expectsDiagnosticErrors {
+        try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: false)
+    }
+}
+
+func checkFinalDiagnostics(_ ctx: CompilationContext, expectsDiagnosticErrors: Bool) throws {
+    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+    if expectsDiagnosticErrors {
+        guard !errors.isEmpty else {
+            throw CompilerPipelineError.invalidInput("Expected diagnostic errors, but none were reported.")
+        }
+    } else if !errors.isEmpty {
+        throw CompilerPipelineError.invalidInput(
+            errors.map { "\($0.code): \($0.message)" }.joined(separator: "\n")
+        )
+    }
+}
+
 func withCompiledLibrary(
     source: String,
     moduleName: String,
     includeStdlib: Bool = true,
     allowDefaultStdlibLibrary: Bool = true,
     frontendFlags: [String] = [],
+    expectsDiagnosticErrors: Bool = false,
     body: (String) throws -> Void
 ) throws {
     let libraryBase = FileManager.default.temporaryDirectory
@@ -138,8 +158,10 @@ func withCompiledLibrary(
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         try runToKIR(ctx)
+        try checkEarlyDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
         try LoweringPhase().run(ctx)
         try CodegenPhase().run(ctx)
+        try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     }
     try body(libraryBase + ".kklib")
 }

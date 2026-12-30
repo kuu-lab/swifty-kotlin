@@ -28,7 +28,11 @@ extension ABILoweringPass {
 
     private static let listViewABIArguments: [(name: String, indices: [Int])] =
         RuntimeABISpec.allFunctions.compactMap { spec in
-            guard !LeanParser.listViewBridgeChecksItself(spec.name) else { return nil }
+            // An explicit empty entry is authoritative: the selected runtime
+            // bridge validates its own native view after source dispatch.
+            // Absence alone would let the nominal-member fallback reinsert a
+            // backing check ahead of a source-linked property reference.
+            if LeanParser.listViewBridgeChecksItself(spec.name) { return (spec.name, []) }
             let indices = spec.parameters.indices.filter {
                 LeanParser.listViewArgumentNeedsCheck(spec.parameters[$0].name)
             }
@@ -60,13 +64,28 @@ extension ABILoweringPass {
         } ?? 0
         let continuation = followingInstructions.prefix(continuationLength)
         for index in checkedIndices where arguments.indices.contains(index) {
-            newBody.append(.call(
+            let receiver = arguments[index]
+            let check = KIRInstruction.call(
                 callee: checkCallee,
-                arguments: [arguments[index]],
+                arguments: [receiver],
                 result: nil,
                 canThrow: true,
                 thrownResult: continuation.isEmpty ? nil : thrownResult
-            ))
+            )
+            // An imported inline body can already contain this exact check.
+            // Only a direct, identical exception edge is safe to reuse: a
+            // longer continuation can write the receiver or its thrown slot.
+            if let thrownResult, thrownResult != receiver,
+               continuation.count == 1,
+               case let .jumpIfNotNull(value, _) = continuation[continuation.startIndex],
+               value == thrownResult,
+               newBody.count >= 2,
+               newBody[newBody.endIndex - 2] == check,
+               newBody[newBody.endIndex - 1] == continuation[continuation.startIndex]
+            {
+                continue
+            }
+            newBody.append(check)
             newBody.append(contentsOf: continuation)
         }
     }

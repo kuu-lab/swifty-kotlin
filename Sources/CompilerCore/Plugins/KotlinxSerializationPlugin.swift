@@ -1,6 +1,11 @@
 struct KotlinxSerializationPlugin: CompilerPlugin {
     let id = "org.jetbrains.kotlinx.serialization"
 
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)? {
+        guard !program.sema.serializationClasses.isEmpty else { return nil }
+        return JVMSerializationGeneration(program: program)
+    }
+
     private let defaultTriggers: Set<String> = [
         "kotlinx.serialization.Serializable",
     ]
@@ -98,15 +103,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         var companionSymbol: SymbolID? = symbols.companionObjectSymbol(for: classID)
 
         if companionSymbol == nil {
-            let compSym = symbols.define(
-                kind: .object,
-                name: companionName,
-                fqName: classSymbol.fqName + [companionName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let compSym = symbols.defineSynthetic(
+                .object, companionName, fqName: classSymbol.fqName + [companionName],
+                parent: classID
             )
-            symbols.setParentSymbol(classID, for: compSym)
             symbols.setCompanionObjectSymbol(compSym, for: classID)
             companionSymbol = compSym
         }
@@ -131,15 +131,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         }
 
         if existingSerializer.isEmpty {
-            let serializerSym = symbols.define(
-                kind: .function,
-                name: serializerName,
-                fqName: compSym.fqName + [serializerName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let serializerSym = symbols.defineSynthetic(
+                .function, serializerName, fqName: compSym.fqName + [serializerName],
+                parent: compID
             )
-            symbols.setParentSymbol(compID, for: serializerSym)
 
             let returnType = resolveKSerializerType(
                 for: classType,
@@ -152,15 +147,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
             var valueParamSymbols: [SymbolID] = []
             for (idx, tpSym) in ownTypeParams.enumerated() {
                 let pName = interner.intern("typeSerial\(idx)")
-                let pSym = symbols.define(
-                    kind: .valueParameter,
-                    name: pName,
-                    fqName: compSym.fqName + [serializerName, pName],
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
+                let pSym = symbols.defineSynthetic(
+                    .valueParameter, pName, fqName: compSym.fqName + [serializerName, pName],
+                    parent: serializerSym, visibility: .private
                 )
-                symbols.setParentSymbol(serializerSym, for: pSym)
                 valueParamSymbols.append(pSym)
 
                 let tpType = types.make(.typeParam(TypeParamType(symbol: tpSym)))
@@ -192,15 +182,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         var generatedSerializerClassSymbol: SymbolID? = symbols.lookup(fqName: genSerializerFQName)
 
         if generatedSerializerClassSymbol == nil {
-            let genSym = symbols.define(
-                kind: .class,
-                name: genSerializerName,
-                fqName: genSerializerFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let genSym = symbols.defineSynthetic(
+                .class, genSerializerName, fqName: genSerializerFQName,
+                parent: classID
             )
-            symbols.setParentSymbol(classID, for: genSym)
 
             let genType = types.make(.classType(ClassType(
                 classSymbol: genSym,
@@ -210,15 +195,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
             )))
 
             let initName = interner.intern("<init>")
-            let ctorSym = symbols.define(
-                kind: .constructor,
-                name: genSerializerName,
-                fqName: genSerializerFQName + [initName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let ctorSym = symbols.defineSynthetic(
+                .constructor, genSerializerName, fqName: genSerializerFQName + [initName],
+                parent: genSym
             )
-            symbols.setParentSymbol(genSym, for: ctorSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: genType,
@@ -259,15 +239,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
             )
 
             let descName = interner.intern("descriptor")
-            let descPropSym = symbols.define(
-                kind: .property,
-                name: descName,
-                fqName: genSerializerFQName + [descName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .overrideMember]
+            let descPropSym = symbols.defineSynthetic(
+                .property, descName, fqName: genSerializerFQName + [descName],
+                parent: genSym, additionalFlags: [.overrideMember]
             )
-            symbols.setParentSymbol(genSym, for: descPropSym)
             symbols.setPropertyType(serialDescriptorType, for: descPropSym)
 
             let descGetterSym = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: descPropSym)
@@ -287,35 +262,20 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
 
             let serializeName = interner.intern("serialize")
             let serializeFQ = genSerializerFQName + [serializeName]
-            let serializeSym = symbols.define(
-                kind: .function,
-                name: serializeName,
-                fqName: serializeFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .overrideMember]
+            let serializeSym = symbols.defineSynthetic(
+                .function, serializeName, fqName: serializeFQ,
+                parent: genSym, additionalFlags: [.overrideMember]
             )
-            symbols.setParentSymbol(genSym, for: serializeSym)
             let encParamName = interner.intern("encoder")
-            let encParamSym = symbols.define(
-                kind: .valueParameter,
-                name: encParamName,
-                fqName: serializeFQ + [encParamName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let encParamSym = symbols.defineSynthetic(
+                .valueParameter, encParamName, fqName: serializeFQ + [encParamName],
+                parent: serializeSym, visibility: .private
             )
-            symbols.setParentSymbol(serializeSym, for: encParamSym)
             let valParamName = interner.intern("value")
-            let valParamSym = symbols.define(
-                kind: .valueParameter,
-                name: valParamName,
-                fqName: serializeFQ + [valParamName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let valParamSym = symbols.defineSynthetic(
+                .valueParameter, valParamName, fqName: serializeFQ + [valParamName],
+                parent: serializeSym, visibility: .private
             )
-            symbols.setParentSymbol(serializeSym, for: valParamSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: genType,
@@ -332,25 +292,15 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
 
             let deserializeName = interner.intern("deserialize")
             let deserializeFQ = genSerializerFQName + [deserializeName]
-            let deserializeSym = symbols.define(
-                kind: .function,
-                name: deserializeName,
-                fqName: deserializeFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .overrideMember]
+            let deserializeSym = symbols.defineSynthetic(
+                .function, deserializeName, fqName: deserializeFQ,
+                parent: genSym, additionalFlags: [.overrideMember]
             )
-            symbols.setParentSymbol(genSym, for: deserializeSym)
             let decParamName = interner.intern("decoder")
-            let decParamSym = symbols.define(
-                kind: .valueParameter,
-                name: decParamName,
-                fqName: deserializeFQ + [decParamName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let decParamSym = symbols.defineSynthetic(
+                .valueParameter, decParamName, fqName: deserializeFQ + [decParamName],
+                parent: deserializeSym, visibility: .private
             )
-            symbols.setParentSymbol(deserializeSym, for: decParamSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: genType,
@@ -544,15 +494,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
             return
         }
 
-        let serializerSym = symbols.define(
-            kind: .function,
-            name: serializerName,
-            fqName: serializerFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .static]
+        let serializerSym = symbols.defineSynthetic(
+            .function, serializerName, fqName: serializerFQName,
+            parent: classID, additionalFlags: [.static]
         )
-        symbols.setParentSymbol(classID, for: serializerSym)
         let returnType = resolveKSerializerType(
             for: classType,
             symbols: symbols,

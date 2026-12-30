@@ -1,5 +1,12 @@
 import Foundation
 
+func requiredRuntimeJavaClass(_ raw: Int) -> RuntimeJavaClassBox {
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeJavaClassBox.self) else {
+        runtimeStructuredPanic("invalid Java Class handle")
+    }
+    return box
+}
+
 struct RuntimeJavaMethodMetadata: Hashable {
     let name: String
     let signature: String
@@ -162,18 +169,14 @@ public func __kk_java_class_register_declared_method(
 
 @_cdecl("__kk_java_class_get_declared_methods")
 public func __kk_java_class_get_declared_methods(_ classRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
 
     return runtimeJavaMethodArray(runtimeJavaMethodRegistry.methods(for: javaClass.typeToken))
 }
 
 @_cdecl("__kk_java_class_get_methods")
 public func __kk_java_class_get_methods(_ classRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     return runtimeJavaMethodArray(runtimeJavaPublicMethods(typeToken: javaClass.typeToken))
 }
 
@@ -205,31 +208,31 @@ private func runtimeJavaPublicMethods(typeToken: Int) -> [RuntimeJavaMethodMetad
     return methods
 }
 
-private func runtimeJavaMethodArray(_ methods: [RuntimeJavaMethodMetadata]) -> Int {
-    let array = RuntimeArrayBox(length: methods.count)
+private func runtimeJavaTypedArray(elementTypeID: Int64, count: Int, element: (Int) -> Int) -> Int {
+    let array = RuntimeArrayBox(length: count)
     let arrayRaw = registerRuntimeObject(array)
-    let methodTypeID = runtimeStableNominalTypeID(fqName: "java.lang.reflect.Method")
-    let methodTypeToken = Int(
-        ((methodTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
+    let elementTypeToken = Int(
+        ((elementTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
             | RuntimeTypeTokenEncoding.nominalBase
     )
-    array.installComponentTypeIfAbsent(__kk_array_component_type(methodTypeToken, 0))
+    array.installComponentTypeIfAbsent(__kk_array_component_type(elementTypeToken, 0))
     runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-
-    for (index, metadata) in methods.enumerated() {
-        array[index] = registerRuntimeObject(
-            RuntimeJavaMethodBox(metadata: metadata),
-            typeID: methodTypeID
-        )
+    for index in 0..<count {
+        array[index] = element(index)
     }
     return arrayRaw
 }
 
+private func runtimeJavaMethodArray(_ methods: [RuntimeJavaMethodMetadata]) -> Int {
+    let methodTypeID = runtimeStableNominalTypeID(fqName: "java.lang.reflect.Method")
+    return runtimeJavaTypedArray(elementTypeID: methodTypeID, count: methods.count) { index in
+        registerRuntimeObject(RuntimeJavaMethodBox(metadata: methods[index]), typeID: methodTypeID)
+    }
+}
+
 @_cdecl("__kk_java_class_get_declared_method")
 public func __kk_java_class_get_declared_method(_ classRaw: Int, _ nameRaw: Int, _ parameterTypesRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw)) ?? ""
     guard let parameterTypes = runtimeArrayBox(from: parameterTypesRaw) else {
         runtimeStructuredPanic("invalid Java Class parameter array")
@@ -271,16 +274,7 @@ public func __kk_java_field_register_single_annotation(
     _ argsEncodedRaw: Int,
     _ argCount: Int
 ) -> Int {
-    let fieldName = extractString(from: UnsafeMutableRawPointer(bitPattern: fieldNameRaw)) ?? ""
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let arguments = argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : []
-    runtimeJavaFieldRegistry.registerAnnotation(
-        typeToken: typeToken,
-        name: fieldName,
-        annotation: RuntimeAnnotationRecord(annotationFQName: fqName, arguments: arguments)
-    )
-    return 0
+    __kk_java_field_register_annotation_factory(typeToken, fieldNameRaw, fqNameRaw, argsEncodedRaw, argCount, 0)
 }
 
 @_cdecl("__kk_java_field_register_annotation_factory")
@@ -306,9 +300,7 @@ public func __kk_java_field_register_annotation_factory(
 
 @_cdecl("__kk_java_class_get_declared_field")
 public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw)) ?? ""
     guard let metadata = runtimeJavaFieldRegistry.field(for: javaClass.typeToken, name: name) else {
         runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
@@ -321,9 +313,7 @@ public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) 
 
 @_cdecl("__kk_java_class_get_field")
 public func __kk_java_class_get_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw)) ?? ""
     var currentToken = javaClass.typeToken
     var visitedTokens: Set<Int> = []
@@ -361,33 +351,20 @@ public func __kk_java_method_get_parameter_types(_ methodRaw: Int) -> Int {
         runtimeStructuredPanic("invalid Java Method handle")
     }
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
-    let classTypeToken = Int(
-        ((classTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    let array = RuntimeArrayBox(length: box.metadata.parameterTypeTokens.count)
-    let arrayRaw = registerRuntimeObject(array)
-    array.installComponentTypeIfAbsent(__kk_array_component_type(classTypeToken, 0))
-    runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-    for (index, token) in box.metadata.parameterTypeTokens.enumerated() {
-        array[index] = runtimeJavaClassHandle(typeToken: token, nameHint: 0)
+    return runtimeJavaTypedArray(elementTypeID: classTypeID, count: box.metadata.parameterTypeTokens.count) { index in
+        runtimeJavaClassHandle(typeToken: box.metadata.parameterTypeTokens[index], nameHint: 0)
     }
-    return arrayRaw
 }
 
 @_cdecl("__kk_java_class_identity_token")
 public func __kk_java_class_identity_token(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return box.typeToken
 }
 
 @_cdecl("__kk_java_class_get_modifiers")
 public func __kk_java_class_get_modifiers(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     var modifiers = 0
     if runtimeJavaClassModelsPrimitive(box) || runtimeJavaClassIsArray(box) {
         modifiers = 0x0411
@@ -477,26 +454,20 @@ public func __kk_java_class_get_annotations_typed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-            runtimeStructuredPanic("invalid Java Class handle")
-        }
+        let javaClass = requiredRuntimeJavaClass(classRaw)
         return runtimeAnnotationArray(runtimeJavaClassAnnotations(typeToken: javaClass.typeToken), outThrown: outThrown)
     }
 }
 
 @_cdecl("__kk_java_class_get_name")
 public func __kk_java_class_get_name(_ classRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     return runtimeMakeStringRaw(runtimeJavaClassName(javaClass))
 }
 
 @_cdecl("__kk_class_is_interface")
 public func __kk_class_is_interface(_ classRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
     if let metadata = runtimeKClassMetadataRegistry.lookup(typeToken: javaClass.typeToken) {
         return metadata.isInterface ? 1 : 0
     }
@@ -505,9 +476,7 @@ public func __kk_class_is_interface(_ classRaw: Int) -> Int {
 
 @_cdecl("__kk_class_simple_name")
 public func __kk_class_simple_name(_ classRaw: Int) -> Int {
-    guard let javaClass = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let javaClass = requiredRuntimeJavaClass(classRaw)
 
     if let metadata = runtimeKClassMetadataRegistry.lookup(typeToken: javaClass.typeToken), metadata.isLocal {
         return runtimeMakeStringRaw(metadata.isAnonymous ? "" : metadata.simpleName)
@@ -770,9 +739,7 @@ private func runtimeJavaObjectClassHandle() -> Int {
 
 @_cdecl("__kk_class_superclass")
 public func __kk_class_superclass(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     if runtimeJavaClassIsArray(box) { return runtimeJavaObjectClassHandle() }
     if runtimeJavaClassModelsPrimitive(box) { return runtimeNullSentinelInt }
     if Int64(truncatingIfNeeded: box.typeToken) & RuntimeTypeTokenEncoding.baseMask
@@ -791,9 +758,7 @@ public func __kk_class_superclass(_ classRaw: Int) -> Int {
 
 @_cdecl("__kk_class_interfaces")
 public func __kk_class_interfaces(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     var interfaceNames: [String] = []
     if runtimeJavaClassModelsPrimitive(box) {
     } else if runtimeJavaClassIsArray(box) {
@@ -808,42 +773,27 @@ public func __kk_class_interfaces(_ classRaw: Int) -> Int {
             interfaceNames.append(baseName)
         }
     }
-    let array = RuntimeArrayBox(length: interfaceNames.count)
-    let arrayRaw = registerRuntimeObject(array)
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
-    let classTypeToken = Int(
-        ((classTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    array.installComponentTypeIfAbsent(__kk_array_component_type(classTypeToken, 0))
-    runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-    for (index, name) in interfaceNames.enumerated() {
-        array[index] = runtimeJavaClassHandle(forSupertypeName: name)
+    return runtimeJavaTypedArray(elementTypeID: classTypeID, count: interfaceNames.count) { index in
+        runtimeJavaClassHandle(forSupertypeName: interfaceNames[index])
     }
-    return arrayRaw
 }
 
 @_cdecl("__kk_class_is_array")
 public func __kk_class_is_array(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return runtimeJavaClassIsArray(box) ? 1 : 0
 }
 
 @_cdecl("__kk_class_is_primitive")
 public func __kk_class_is_primitive(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return runtimeJavaClassModelsPrimitive(box) ? 1 : 0
 }
 
 @_cdecl("__kk_class_is_enum")
 public func __kk_class_is_enum(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     return runtimeKClassMetadataRegistry.lookup(typeToken: box.typeToken)?.isEnumClass == true ? 1 : 0
 }
 
@@ -908,9 +858,7 @@ private func runtimeJavaComponentClassHandle(forDescriptor descriptor: String) -
 
 @_cdecl("__kk_class_component_type")
 public func __kk_class_component_type(_ classRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(classRaw, as: RuntimeJavaClassBox.self) else {
-        runtimeStructuredPanic("invalid Java Class handle")
-    }
+    let box = requiredRuntimeJavaClass(classRaw)
     if let descriptor = runtimeJavaClassArrayDescriptor(box) {
         return runtimeJavaComponentClassHandle(forDescriptor: descriptor)
     }

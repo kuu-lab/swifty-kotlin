@@ -154,6 +154,7 @@ public final class SemaModule {
     public var importedInlineFunctions: ImportedInlineFunctionStore
     var klibModules: [DataFlowSemaPhase.LoadedKlibModule] = []
     public var resolveDemandedImportedInlineBodies: ((KIRModule) -> Void)?
+    var finishImportedSourceVTableCompatibility: (() -> Void)?
     /// KSP-499 Stage 3: the bundled/user declaration index built once per
     /// compilation (see `DataFlowSemaPhase.run`). Kept here — rather than only
     /// in the transient `BundledSyntheticStubRegistration` thread-local, which
@@ -164,6 +165,11 @@ public final class SemaModule {
     /// CallTypeChecker+MemberCallInferenceCollectionFlow.swift and
     /// CallLowerer+MemberCalls.swift).
     var bundledIndex: BundledDeclarationIndex
+    /// A transient mapping from an existing compiler compatibility member
+    /// to its exact ordinary linked declaration. Retain the former for
+    /// unimported/bare lookup and physical layout, not ahead of a replacement
+    /// that is actually visible in the lexical scope.
+    var linkedPropertyCompatibilityReplacements: [SymbolID: SymbolID] = [:]
     var wellKnownSymbols: WellKnownSymbols
     /// Import-alias spellings (`import kotlin.enumValueOf as evo` → `evo`)
     /// that bind one of the enum intrinsic FQ names, computed lazily per file

@@ -4,14 +4,17 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
-        projectsCoroutineContextIsActive: Bool = false
+        projectsCoroutineContextIsActive: Bool = false,
+        jvmImports: (any JVMSemaClasspathAttachment)? = nil,
+        isWasmTarget: Bool = false
     ) {
         var context = SyntheticCoroutineRegistryContext(
             symbols: symbols,
             types: types,
             interner: interner,
             bundledIndex: bundledIndex,
-            projectsCoroutineContextIsActive: projectsCoroutineContextIsActive
+            projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
+            jvmImports: jvmImports
         )
         registerCoroutinePackageTree(context: &context)
         registerRestrictsSuspensionResidual(context: &context)
@@ -24,15 +27,18 @@ extension DataFlowSemaPhase {
         registerCancellationExceptionConstructors(context: &context)
         registerCoroutineLauncherStubs(context: &context)
         registerCoroutineContextHierarchy(context: &context)
-        registerCoroutineContextElements(context: &context)
+        registerCoroutineContextElements(context: &context, isWasmTarget: isWasmTarget)
         registerCoroutineBuilderStubs(context: &context)
         registerCoroutineIntrinsicFunctions(context: &context)
         registerCoroutineContextPlusOperators(context: &context)
         registerCoroutineJobChannelStubs(context: &context)
         registerEmptyCoroutineContextStub(context: &context)
         registerCoroutineTestStubs(context: &context)
-        registerCoroutineSyncStubs(context: &context)
-        registerCoroutineCancellationExtension(context: &context)
+        // The Native declarations are excluded from Wasm, where common Sync
+        // and Select source still needs these types for semantic analysis.
+        if isWasmTarget {
+            registerCoroutineSyncStubs(context: &context)
+        }
     }
 
 }
@@ -44,6 +50,7 @@ struct SyntheticCoroutineRegistryContext {
     let interner: StringInterner
     let bundledIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
+    var jvmImports: (any JVMSemaClasspathAttachment)? = nil
 
     var kotlinPkg: [InternedString] = []
     var kotlinCoroutinesPkg: [InternedString] = []

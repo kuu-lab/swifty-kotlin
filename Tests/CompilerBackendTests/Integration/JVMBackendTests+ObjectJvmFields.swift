@@ -14,7 +14,9 @@ extension JVMBackendTests {
         }
         class Holder {
             @JvmField val exposed: Int = 11
+            @JvmField var mutableInstance: Int = 4
             val ordinary: Int = 5
+            val custom: Int get() = ordinary + 1
             var compoundValue: Int = 12
         }
         class CompanionHolder {
@@ -54,6 +56,14 @@ extension JVMBackendTests {
             holder.compoundValue /= 3
             holder.compoundValue %= 5
             return holder.compoundValue + Obj.mutable + holder.exposed
+        }
+        var receiverCalls = 0
+        fun track(holder: Holder): Holder { receiverCalls += 1; return holder }
+        fun directFieldProbe(holder: Holder): String {
+            Obj.mutable += 2
+            track(holder).mutableInstance += 3
+            CompanionHolder.mutable += 2
+            return "${Obj.mutable}:${holder.mutableInstance}:$receiverCalls:${holder.ordinary}:${holder.custom}:${CompanionHolder.mutable}"
         }
         fun main() {}
         """
@@ -101,6 +111,7 @@ extension JVMBackendTests {
                 System.out.println("companionMutableBefore=" + companionMutable.getInt(null));
                 companionMutable.setInt(null, 17);
                 System.out.println("companionMutableAfter=" + companionMutable.getInt(null));
+                System.out.println("direct=" + Class.forName("HelloKt").getMethod("directFieldProbe", holderType).invoke(null, holder));
 
                 Class<?> collisionType = Class.forName("CollisionHolder");
                 Object collision = collisionType.getDeclaredConstructor().newInstance();
@@ -152,6 +163,12 @@ extension JVMBackendTests {
             }
             #expect(bytecode.stdout.contains("Field Obj.mutable:I"))
             #expect(bytecode.stdout.contains("Field Holder.exposed:I"))
+            let instructions = bytecode.stdout.split(separator: "\n")
+            #expect(instructions.contains { $0.contains("putfield") && $0.contains("Field Holder.mutableInstance:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field Obj.mutable:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field CompanionHolder.mutable:I") })
+            #expect(bytecode.stdout.contains("Method Holder.getOrdinary:()I"))
+            #expect(bytecode.stdout.contains("Method Holder.getCustom:()I"))
 
             _ = try jvmTool("kotlinc", ["-nowarn", "-include-runtime", "hello.kt", "-d", "reference.jar"], root: root)
             try javaSource.write(to: root.appendingPathComponent("Probe.java"), atomically: true, encoding: .utf8)
@@ -176,6 +193,7 @@ extension JVMBackendTests {
             companionMutableModifiers=true:true:false
             companionMutableBefore=15
             companionMutableAfter=17
+            direct=11:7:1:5:6:19
             collisionBacking=1
             collisionExposedStatic=true
             collisionExposed=2

@@ -198,7 +198,7 @@ extension JVMProgramBuilder {
                 case .objectArray:
                     hash = try b.jdkCall("java/util/Arrays", "hashCode", [.reference("[Ljava/lang/Object;", nullable: true)], .int, arguments: [stored])!
                 case .primitiveSigned, .primitiveUnsigned:
-                    hash = try b.jdkCall(JVMClasspathIndex.boxed(field.type).referenceName!, hashPolicy == .primitiveSigned ? "hashCode" : "hashCode-impl", [field.type], .int, arguments: [stored])!
+                    hash = try b.jdkCall(field.type.boxedCarrier.referenceName!, hashPolicy == .primitiveSigned ? "hashCode" : "hashCode-impl", [field.type], .int, arguments: [stored])!
                 case .objects:
                     hash = try b.jdkCall("java/util/Objects", "hashCode", [any], .int, arguments: [stored])!
                 }
@@ -583,7 +583,7 @@ enum LeanJVMUnsignedConversionPolicy {
             }
             return declaredResult
         case .boxedArray:
-            return JVMClasspathIndex.boxed(valueType)
+            return valueType.boxedCarrier
         case .nullableObject:
             return .reference("java/lang/Object", nullable: true)
         }

@@ -21,8 +21,11 @@ private extension JVMPhaseProvider {
         // process-shared cache selected only by test runs.
         let archiveCacheSession = JVMClasspathArchiveCacheSession()
         return Self(
-            preparation: { allowsCache in
-                JVMPreparationPhase(archiveCache: archiveCacheSession.cacheForRun(allowed: allowsCache))
+            preparation: { allowsCache, runtimeJarProvider in
+                JVMPreparationPhase(
+                    archiveCache: archiveCacheSession.cacheForRun(allowed: allowsCache),
+                    runtimeJarProvider: runtimeJarProvider
+                )
             },
             validation: { JVMSourceValidationPhase() },
             frontend: { JVMFrontendPhase() },

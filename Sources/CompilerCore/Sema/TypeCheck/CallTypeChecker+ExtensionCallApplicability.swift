@@ -3,7 +3,8 @@ extension CallTypeChecker {
         _ candidate: SymbolID,
         request: MemberCallInferenceRequest,
         argumentTypes: [TypeID],
-        receiverType: TypeID
+        receiverType: TypeID,
+        referenceLocals: LocalBindings? = nil
     ) -> Bool {
         guard let signature = request.sema.symbols.functionSignature(for: candidate) else { return false }
         if !request.explicitTypeArgs.isEmpty {
@@ -56,9 +57,37 @@ extension CallTypeChecker {
                     if case let .functionType(function) = request.sema.types.kind(of: expected) {
                         facts.expectedIsFunctionType = true
                         facts.expectedFunctionParamCount = UInt64(function.params.count)
+                        // An explicitly annotated lambda input is an
+                        // applicability fact, not a body-inference result.
+                        // Reject a proven incompatible nearer overload before
+                        // lexical scope selection hides the outer candidate.
+                        if let annotations = explicitLambdaInputAnnotations(
+                            at: index, args: request.args, ctx: request.ctx
+                        ), annotations.count == function.params.count,
+                           zip(function.params, annotations).contains(where: { input, annotation in
+                               guard let annotation,
+                                     !request.sema.types.typeContainsAnyTypeParam(input),
+                                     annotation != request.sema.types.errorType
+                               else { return false }
+                               return !request.sema.types.isSubtype(input, annotation)
+                           })
+                        {
+                            return false
+                        }
                     }
                 case .callableRef:
                     facts.shape = .callableRef
+                    if let referenceLocals, request.ctx.builderInference == nil,
+                       case .functionType = request.sema.types.kind(of: expected),
+                       !request.sema.types.typeContainsAnyTypeParam(expected),
+                       !typeContainsErrorType(expected, sema: request.sema),
+                       !callableReferenceAcceptsArgumentType(
+                           argument.expr, parameter: expected, ctx: request.ctx, locals: referenceLocals,
+                           requireConcreteFunctionTargetProof: true
+                       )
+                    {
+                        return false
+                    }
                 default:
                     facts.shape = .normal
                     if argumentTypes.indices.contains(index) {

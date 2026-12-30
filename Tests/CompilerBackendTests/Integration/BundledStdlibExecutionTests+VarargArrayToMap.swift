@@ -24,8 +24,7 @@ extension BundledStdlibExecutionTests {
                 {x=3, y=4}
 
                 """,
-            moduleName: "KUU4043VarargArrayToMap",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU4043VarargArrayToMap"
         )
     }
 }

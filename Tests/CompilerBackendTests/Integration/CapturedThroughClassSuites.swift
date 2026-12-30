@@ -28,8 +28,7 @@ struct CapturedMemberMethodRangePredicateTests {
             target: defaultTargetTriple(),
             optLevel: level,
             includeStdlib: true,
-            stdlibLibraryPath: nil,
-            allowDefaultStdlibLibrary: false
+            stdlibLibraryPath: nil
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
 

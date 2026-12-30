@@ -68,7 +68,7 @@ struct GenericGetterNullableTraversalTests {
     @Test(arguments: [false, true])
     func forwardAndBackwardGettersAcceptNullableReassignment(explicitReturn: Bool) throws {
         let annotation = explicitReturn ? ": Node<T>?" : ""
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class Chain<T>(private var head: Node<T>?) {
             val count: Int get() {
                 var node = head
@@ -104,7 +104,7 @@ struct GenericGetterNullableTraversalTests {
         ("val fixed = node; fixed = node.next()", "KSWIFTK-SEMA-0014"),
     ])
     func getterStillRejectsInvalidAssignmentsAndNullableReads(body: String, expected: String) throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class Chain<T>(private var head: Node<T>?) {
             val count: Int get() {
                 var node = head
@@ -122,7 +122,7 @@ struct GenericGetterNullableTraversalTests {
 
     @Test
     func getterAndInitializerErrorsRemainAuthoritative() throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class Chain<T>(private var head: Node<T>?) {
             val wrongInitializer: Int = "wrong"
             val wrongGetter: Int get() = "wrong"
@@ -142,13 +142,6 @@ struct GenericGetterNullableTraversalTests {
         #expect(errorLines.contains(2), "\(errors)")
         #expect(errorLines.contains(3), "\(errors)")
         #expect(errorLines.contains(6), "\(errors)")
-    }
-
-    private func contextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }
 

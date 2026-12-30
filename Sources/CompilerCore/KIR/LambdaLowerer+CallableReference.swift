@@ -966,6 +966,13 @@ extension LambdaLowerer {
         if let reifiedThunk {
             callTargetSymbol = reifiedThunk.symbol
             callTargetName = reifiedThunk.name
+        } else if let targetSymbol,
+                  requiresRuntimeCallResultTypeToken(target: targetSymbol, sema: sema) {
+            // A raw address/adapter without the actual hidden result token
+            // cannot be invoked using the Runtime's two-word declaration.
+            sema.diagnostics.error("KSWIFTK-KIR-RESULT-TOKEN",
+                "Linked pointer conversion reference requires a concrete callable result token.",
+                range: ast.arena.exprRange(exprID))
         }
 
         func makeReferenceAdapter(
@@ -1329,9 +1336,28 @@ extension LambdaLowerer {
                 sema: sema, arena: arena, interner: interner, instructions: &body
             )
             let result = arena.appendTemporary(type: functionType.returnType)
-            body.append(.call(symbol: callTargetSymbol,
-                              callee: callTargetName ?? callableTargetName(for: callTargetSymbol, sema: sema, interner: interner),
-                              arguments: arguments, result: result, canThrow: true))
+            let callee = callTargetName ?? callableTargetName(for: callTargetSymbol, sema: sema, interner: interner)
+            // The imported bound receiver is still the first argument after
+            // vararg packing. Preserve its ordinary dispatch rather than
+            // invoking the imported declaration's static implementation.
+            if !isUnbound, captureArguments.count == 1,
+               functionType.receiver == nil, arguments.count == signature.parameterTypes.count + 1,
+               let receiver = arguments.first,
+               isImportedProjectVarargReferenceTarget(callTargetSymbol, sema: sema, interner: interner),
+               let dispatch = driver.callLowerer.resolveVirtualDispatch(
+                   callee: callTargetSymbol, receiverTypeID: arena.exprType(receiver),
+                   sema: sema, interner: interner
+               )
+            {
+                body.append(.virtualCall(
+                    symbol: callTargetSymbol, callee: callee, receiver: receiver,
+                    arguments: Array(arguments.dropFirst()), result: result, canThrow: true,
+                    dispatch: dispatch
+                ))
+            } else {
+                body.append(.call(symbol: callTargetSymbol, callee: callee,
+                                  arguments: arguments, result: result, canThrow: true))
+            }
             switch sema.types.kind(of: functionType.returnType) {
             case .unit, .nothing(.nonNull): body.append(.returnUnit)
             default: body.append(.returnValue(result))

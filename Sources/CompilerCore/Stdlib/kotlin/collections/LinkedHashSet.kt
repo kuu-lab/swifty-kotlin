@@ -39,7 +39,9 @@ public open class LinkedHashSet<E> : HashSet<E>, MutableSet<E> {
     }
 
     constructor()
-    constructor(initialCapacity: Int)
+    constructor(initialCapacity: Int) {
+        require(initialCapacity >= 0) { "Illegal Capacity: $initialCapacity" }
+    }
     constructor(elements: Collection<E>)
 
     override val size: Int

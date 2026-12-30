@@ -79,7 +79,6 @@ struct CodegenBackendKotlinxCliEnumPropertyTests {
             source,
             moduleName: "KUU3085EnumPropertySetUnion",
             expected: "SET_BY_USER\ntrue\nUNSET\nfalse\n",
-            allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
         )
     }

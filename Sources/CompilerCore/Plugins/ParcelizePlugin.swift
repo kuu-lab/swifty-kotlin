@@ -123,15 +123,10 @@ struct ParcelizePlugin: CompilerPlugin {
                 && symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true
         }
         if existingDescribeContents.isEmpty {
-            let descSym = symbols.define(
-                kind: .function,
-                name: describeContentsName,
-                fqName: classSymbol.fqName + [describeContentsName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let descSym = symbols.defineSynthetic(
+                .function, describeContentsName, fqName: classSymbol.fqName + [describeContentsName],
+                parent: classID
             )
-            symbols.setParentSymbol(classID, for: descSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: classType,
@@ -156,39 +151,24 @@ struct ParcelizePlugin: CompilerPlugin {
                 && symbols.functionSignature(for: $0)?.parameterTypes.count == 2
         }
         if existingWriteToParcel.isEmpty {
-            let writeSym = symbols.define(
-                kind: .function,
-                name: writeToParcelName,
-                fqName: classSymbol.fqName + [writeToParcelName],
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let writeSym = symbols.defineSynthetic(
+                .function, writeToParcelName, fqName: classSymbol.fqName + [writeToParcelName],
+                parent: classID
             )
-            symbols.setParentSymbol(classID, for: writeSym)
 
             let (parcelType, _) = resolveParcelTypeAndSymbol(symbols: symbols, types: types, interner: interner)
             let destName = interner.intern("dest")
             let flagsName = interner.intern("flags")
 
-            let destParam = symbols.define(
-                kind: .valueParameter,
-                name: destName,
-                fqName: classSymbol.fqName + [writeToParcelName, destName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let destParam = symbols.defineSynthetic(
+                .valueParameter, destName, fqName: classSymbol.fqName + [writeToParcelName, destName],
+                parent: writeSym, visibility: .private
             )
-            symbols.setParentSymbol(writeSym, for: destParam)
 
-            let flagsParam = symbols.define(
-                kind: .valueParameter,
-                name: flagsName,
-                fqName: classSymbol.fqName + [writeToParcelName, flagsName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let flagsParam = symbols.defineSynthetic(
+                .valueParameter, flagsName, fqName: classSymbol.fqName + [writeToParcelName, flagsName],
+                parent: writeSym, visibility: .private
             )
-            symbols.setParentSymbol(writeSym, for: flagsParam)
 
             symbols.setFunctionSignature(
                 FunctionSignature(
@@ -230,15 +210,10 @@ struct ParcelizePlugin: CompilerPlugin {
         var newArraySymbol: SymbolID? = nil
 
         if creatorSymbol == nil {
-            let objSym = symbols.define(
-                kind: .object,
-                name: creatorName,
-                fqName: creatorFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let objSym = symbols.defineSynthetic(
+                .object, creatorName, fqName: creatorFQ,
+                parent: classID
             )
-            symbols.setParentSymbol(classID, for: objSym)
             if let creatorIface = resolveParcelableCreatorSymbol(symbols: symbols, interner: interner) {
                 symbols.setDirectSupertypes([creatorIface], for: objSym)
                 symbols.setSupertypeTypeArgs([.invariant(classType)], for: objSym, supertype: creatorIface)
@@ -253,25 +228,15 @@ struct ParcelizePlugin: CompilerPlugin {
 
             let createName = interner.intern("createFromParcel")
             let createFQ = creatorFQ + [createName]
-            let createSym = symbols.define(
-                kind: .function,
-                name: createName,
-                fqName: createFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let createSym = symbols.defineSynthetic(
+                .function, createName, fqName: createFQ,
+                parent: objSym
             )
-            symbols.setParentSymbol(objSym, for: createSym)
             let parcelParamName = interner.intern("parcel")
-            let parcelParamSym = symbols.define(
-                kind: .valueParameter,
-                name: parcelParamName,
-                fqName: createFQ + [parcelParamName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let parcelParamSym = symbols.defineSynthetic(
+                .valueParameter, parcelParamName, fqName: createFQ + [parcelParamName],
+                parent: createSym, visibility: .private
             )
-            symbols.setParentSymbol(createSym, for: parcelParamSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: creatorType,
@@ -289,25 +254,15 @@ struct ParcelizePlugin: CompilerPlugin {
 
             let newArrayName = interner.intern("newArray")
             let newArrayFQ = creatorFQ + [newArrayName]
-            let newArraySym = symbols.define(
-                kind: .function,
-                name: newArrayName,
-                fqName: newArrayFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let newArraySym = symbols.defineSynthetic(
+                .function, newArrayName, fqName: newArrayFQ,
+                parent: objSym
             )
-            symbols.setParentSymbol(objSym, for: newArraySym)
             let sizeName = interner.intern("size")
-            let sizeParamSym = symbols.define(
-                kind: .valueParameter,
-                name: sizeName,
-                fqName: newArrayFQ + [sizeName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let sizeParamSym = symbols.defineSynthetic(
+                .valueParameter, sizeName, fqName: newArrayFQ + [sizeName],
+                parent: newArraySym, visibility: .private
             )
-            symbols.setParentSymbol(newArraySym, for: sizeParamSym)
             let nullableClassType = types.makeNullable(classType)
             let arrayReturnType: TypeID = if let arraySym = symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Array")]) {
                 types.make(.classType(ClassType(

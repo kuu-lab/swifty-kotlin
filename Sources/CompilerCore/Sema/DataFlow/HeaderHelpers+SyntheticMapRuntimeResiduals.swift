@@ -1,4 +1,6 @@
 extension DataFlowSemaPhase {
+    static let sourceMapEntriesLink = "__kk_map_entries_checked"
+
     func registerSyntheticMapRuntimeResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -42,7 +44,7 @@ extension DataFlowSemaPhase {
             fqName: kotlinCollectionsPkg + [interner.intern("Collection")]
         )
 
-        let sourceEntriesLink = "__kk_map_entries_checked"
+        let sourceEntriesLink = Self.sourceMapEntriesLink
         let entriesName = interner.intern("entries")
         if !bundledIndex.containsSourceLinkedMemberProperty(
             owner: mapFQName, name: entriesName, link: sourceEntriesLink
@@ -59,7 +61,11 @@ extension DataFlowSemaPhase {
             )))
             readOnlyMapProperty("entries", type: entriesType, link: "__kk_map_entries")
         }
-        if let setSymbol {
+        let sourceKeysLink = "__kk_map_keys_checked"
+        let keysName = interner.intern("keys")
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mapFQName, name: keysName, link: sourceKeysLink
+        ), let setSymbol {
             let keysType = types.make(.classType(ClassType(
                 classSymbol: setSymbol,
                 args: [.out(keyType)],
@@ -67,7 +73,11 @@ extension DataFlowSemaPhase {
             )))
             readOnlyMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
-        if let collectionSymbol {
+        let sourceValuesLink = "__kk_map_values_checked"
+        let valuesName = interner.intern("values")
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mapFQName, name: valuesName, link: sourceValuesLink
+        ), let collectionSymbol {
             let valuesType = types.make(.classType(ClassType(
                 classSymbol: collectionSymbol,
                 args: [.out(valueType)],
@@ -166,7 +176,9 @@ extension DataFlowSemaPhase {
         // `.remove()`/`.clear()`/etc. are unresolved even though the
         // `entries` override above already lets `MutableSet` operations
         // through.
-        if let mutableSetSymbol = symbols.lookup(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mutableMapFQName, name: keysName, link: sourceKeysLink
+        ), let mutableSetSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableSet")]
         ) {
             let keysType = types.make(.classType(ClassType(
@@ -176,7 +188,9 @@ extension DataFlowSemaPhase {
             )))
             mutableMapProperty("keys", type: keysType, link: "__kk_map_keys")
         }
-        if let mutableCollectionSymbol = symbols.lookup(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mutableMapFQName, name: valuesName, link: sourceValuesLink
+        ), let mutableCollectionSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableCollection")]
         ) {
             let valuesType = types.make(.classType(ClassType(

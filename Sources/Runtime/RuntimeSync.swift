@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -54,15 +55,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
         return .acquired
     }
 
-    func lockBlocking() {
-        _ = lockSync(continuation: 0)
-    }
-
-    func lockSync(continuation: Int) -> Int {
-        lockSync(continuation: continuation, owner: 0, outThrown: nil)
-    }
-
-    func lockSync(continuation: Int, owner: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    func lockSync(continuation: Int, owner: Int = 0, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
         lock.lock()
         if !isHeld && waiters.isEmpty {
             isHeld = true
@@ -101,12 +94,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
     }
 
     @discardableResult
-    func unlock() -> Int {
-        unlock(expectedOwner: 0)
-    }
-
-    @discardableResult
-    func unlock(expectedOwner: Int) -> Int {
+    func unlock(expectedOwner: Int = 0) -> Int {
         lock.lock()
         guard isHeld else {
             lock.unlock()
@@ -119,11 +107,9 @@ final class RuntimeMutexHandle: @unchecked Sendable {
             )
         }
         while let waiter = waiters.dequeue() {
-            let waiterOwner: Int
             switch waiter {
             case let .blocking(sema, owner):
-                waiterOwner = owner
-                self.owner = waiterOwner
+                self.owner = owner
                 lock.unlock()
                 sema.signal()
                 return 0
@@ -131,8 +117,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
                 if continuation.stateValue == 2 {
                     continue
                 }
-                waiterOwner = owner
-                self.owner = waiterOwner
+                self.owner = owner
                 lock.unlock()
                 continuation.resume(value: 0) { [self] in
                     _ = unlock(expectedOwner: owner)
@@ -401,6 +386,23 @@ public func __kk_mutex_holdsLock(_ handle: Int, _ owner: Int) -> Int {
     return mutex.holdsLock(owner: runtimeMutexNormalizeOwner(owner)) ? 1 : 0
 }
 
+private let runtimeSemaphoreInterfaceTypeID = runtimeStableNominalTypeID(
+    fqName: "kotlinx.coroutines.sync.Semaphore"
+)
+
+// The factory's actual typed runtime carrier supplies the ordinary checked
+// interface ABI for the two Kotlin-declared members. Keep the legacy raw
+// entry points callable by older artifacts without changing their ABI.
+private let runtimeSemaphoreTryAcquireEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { handle, outThrown in
+    outThrown?.pointee = 0
+    return __kk_semaphore_tryAcquire(handle)
+}
+
+private let runtimeSemaphoreAvailablePermitsEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { handle, outThrown in
+    outThrown?.pointee = 0
+    return __kk_semaphore_availablePermits(handle)
+}
+
 @_cdecl("__kk_semaphore_create")
 public func __kk_semaphore_create(_ permits: Int) -> Int {
     let semaphore = RuntimeSemaphoreHandle(permits: permits)
@@ -408,22 +410,81 @@ public func __kk_semaphore_create(_ permits: Int) -> Int {
     runtimeStorage.withGCLock { state in
         state.objectPointers.insert(UInt(bitPattern: ptr))
     }
-    return Int(bitPattern: ptr)
+    let handle = Int(bitPattern: ptr)
+    _ = kk_object_register_itable_iface(handle, Int(runtimeSemaphoreInterfaceTypeID), 0)
+    _ = kk_object_register_itable_method(
+        handle, 0, RuntimeSynchronizationInterfaceSlots.Semaphore.tryAcquire,
+        unsafeBitCast(runtimeSemaphoreTryAcquireEntry, to: Int.self)
+    )
+    _ = kk_object_register_itable_method(
+        handle, 0, RuntimeSynchronizationInterfaceSlots.Semaphore.availablePermits,
+        unsafeBitCast(runtimeSemaphoreAvailablePermitsEntry, to: Int.self)
+    )
+    return handle
 }
 
 @_cdecl("kk_semaphore_acquire")
 public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_acquire", "semaphore")
-    return semaphore.acquireSync(continuation: continuation)
+    if let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) {
+        return semaphore.acquireSync(continuation: continuation)
+    }
+    // The generated itable entry is the ordinary suspend wrapper, not the
+    // lowered entry point. The wrapper binds its child to the ambient caller,
+    // so an explicit continuation must match that caller exactly.
+    let caller = RuntimeContinuationState.current
+    if continuation == 0 {
+        guard caller == nil else {
+            invalidContainerPanic("kk_semaphore_acquire", "continuation")
+        }
+    } else {
+        guard let explicitCaller = runtimeContinuationState(from: continuation),
+              explicitCaller === caller
+        else {
+            invalidContainerPanic("kk_semaphore_acquire", "continuation")
+        }
+    }
+    guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+          let result = withExtendedLifetime(receiver, {
+              runtimeSourceInterfaceCall0(
+                  handle,
+                  interfaceTypeID: runtimeSemaphoreInterfaceTypeID,
+                  methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.acquire,
+                  context: "Semaphore.acquire dispatch"
+              )
+          })
+    else {
+        invalidContainerPanic("kk_semaphore_acquire", "semaphore")
+    }
+    // Source wrappers return boxed Unit on immediate success. The existing
+    // runtime ABI returns zero on success and the exact suspension token on
+    // suspension/inline exceptional resumption.
+    return result == Int(bitPattern: kk_coroutine_suspended()) ? result : 0
 }
 
 @_cdecl("kk_semaphore_release")
 public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_release", "semaphore")
-        let thrown = semaphore.release()
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
+        if let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) {
+            let thrown = semaphore.release()
+            if thrown != 0 {
+                runtimeSetThrown(outThrown, thrown)
+            }
+            return 0
+        }
+        // Source implementations use the declared interface's ordinary
+        // itable, not the private storage layout of the factory handle.
+        guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+              withExtendedLifetime(receiver, {
+                  runtimeSourceInterfaceCall0(
+                      handle,
+                      interfaceTypeID: runtimeSemaphoreInterfaceTypeID,
+                      methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.release,
+                      context: "Semaphore.release dispatch",
+                      outThrown: outThrown
+                  )
+              }) != nil
+        else {
+            invalidContainerPanic("kk_semaphore_release", "semaphore")
         }
         return 0
     }
@@ -431,13 +492,17 @@ public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointe
 
 @_cdecl("__kk_semaphore_tryAcquire")
 public func __kk_semaphore_tryAcquire(_ handle: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_tryAcquire", "semaphore")
+    guard let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) else {
+        invalidContainerPanic("__kk_semaphore_tryAcquire", "semaphore")
+    }
     return semaphore.tryAcquire() ? 1 : 0
 }
 
 @_cdecl("__kk_semaphore_availablePermits")
 public func __kk_semaphore_availablePermits(_ handle: Int) -> Int {
-    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_availablePermits", "semaphore")
+    guard let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) else {
+        invalidContainerPanic("__kk_semaphore_availablePermits", "semaphore")
+    }
     return semaphore.availablePermits
 }
 
@@ -451,7 +516,7 @@ public func kk_lock_bridge_withLock(
     return runtimeThrowingBridge(outThrown) {
         let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_lock_withLock", "mutex")
 
-        mutex.lockBlocking()
+        _ = mutex.lockSync(continuation: 0)
         defer { mutex.unlock() }
 
         var thrown = 0

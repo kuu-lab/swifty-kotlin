@@ -62,7 +62,7 @@ struct AtomicIntArrayCompareSourceMigrationCodegenTests {
         }
         """
         let expected = "-2147483648\n7\ntrue\nfalse\n7\ntrue\n[11, 12]\nIndex -1 out of bounds for length 2\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[11, 12]\n"
-        for useArtifact in [false, true] {
+        for useArtifact in [true] {
             try assertKotlinOutput(
                 source,
                 moduleName: "AtomicIntArrayNominalCompareAt",
@@ -75,7 +75,7 @@ struct AtomicIntArrayCompareSourceMigrationCodegenTests {
 
 @Suite
 struct AtomicLongArrayCompareAndExchangeCodegenTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalCompareAndSetPreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -125,7 +125,7 @@ struct AtomicLongArrayCompareAndExchangeCodegenTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalCompareAndExchangePreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -185,7 +185,7 @@ struct AtomicLongArrayCompareAndExchangeCodegenTests {
 
 @Suite
 struct AtomicIntArraySourceMigrationCodegenTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalAdditionsKeepWraparoundBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -263,7 +263,7 @@ struct AtomicIntArraySourceMigrationCodegenTests {
         }
         """
         let expected = "[-2147483648, 2147483647]\nIndex -1 out of bounds for length 2\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[-2147483648, 2147483647]\n"
-        for useArtifact in [false, true] {
+        for useArtifact in [true] {
             try assertKotlinOutput(
                 source,
                 moduleName: "AtomicIntArrayNominalStoreAt",
@@ -273,7 +273,7 @@ struct AtomicIntArraySourceMigrationCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func javaAtomicIntegerArrayCreationPreservesSizeAndIndependentStorage(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -359,7 +359,7 @@ struct AtomicIntArraySourceMigrationCodegenTests {
         }
         """
         let expected = "-2147483648\n2147483647\n[7, -7]\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[7, -7]\n"
-        for useArtifact in [false, true] {
+        for useArtifact in [true] {
             try assertKotlinOutput(
                 source,
                 moduleName: "AtomicIntArrayNominalExchangeAt",

@@ -45,16 +45,30 @@ extension JVMClasspathIndex {
         if ["kotlin/concurrent/atomics/AtomicArray", "kotlin/concurrent/AtomicArray"].contains(name) { return "java/util/concurrent/atomic/AtomicReferenceArray" }
         return nil
     }
-    static func boxed(_ type: JVMValueType) -> JVMValueType {
-        if let name = type.boxName { return .reference(name, nullable: type.isNullable) }
-        return type
+    /// Recover a nominal box only when an erased Object carrier and the
+    /// actual imported box/unbox methods prove that carrier's representation.
+    /// Semantic specialization remains demand-driven after the carrier gate.
+    static func nominalBoxForErasedObject(
+        _ semantic: @autoclosure () -> TypeID, carrier: JVMValueType,
+        sema: SemaModule, ctx: CompilationContext
+    ) -> JVMValueType? {
+        guard !ctx.options.stdlibOnly, carrier.referenceName == "java/lang/Object",
+              case let .classType(nominal) = sema.types.kind(of: semantic()),
+              nominal.nullability == .nonNull,
+              let symbol = sema.symbols.symbol(nominal.classSymbol) else { return nil }
+        let name = binaryName(symbol.id, sema: sema, ctx: ctx)
+        let boxed: JVMValueType = .reference(name, nullable: false)
+        guard boxed.descriptor != carrier.descriptor,
+              ctx.jvmImports?.importedValueCarrier(for: boxed)?.descriptor == carrier.descriptor else { return nil }
+        return boxed
     }
+
     static func argumentType(_ arg: TypeArg, sema: SemaModule, ctx: CompilationContext) throws -> JVMValueType {
         switch arg {
         case let .invariant(t), let .out(t):
             let value = try type(t, sema: sema, ctx: ctx)
             if value == .unit { return .reference("kotlin/Unit", nullable: false) }
-            return boxed(value)
+            return value.boxedCarrier
         case .in, .star: return .reference("java/lang/Object", nullable: true)
         }
     }
@@ -63,7 +77,7 @@ extension JVMClasspathIndex {
 extension JVMProgramBuilder {
     func varargComponentType(_ id: TypeID) throws -> JVMValueType {
         let component = try parameterType(id)
-        if case .typeParam = sema.types.kind(of: id) { return JVMClasspathIndex.boxed(component) }
+        if case .typeParam = sema.types.kind(of: id) { return component.boxedCarrier }
         return component
     }
 
@@ -110,6 +124,7 @@ extension JVMProgramBuilder {
     }
     func signatureType(
         _ id: TypeID, boxed: Bool = false, parameterPosition: Bool = false,
+        boxedGenericArgument: Bool = false,
         sourceType: TypeRefID? = nil, sourceFile: ASTFile? = nil,
         suppressWildcards: Bool = false, unsuppressWildcards: Bool = false
     ) throws -> String {
@@ -140,7 +155,7 @@ extension JVMProgramBuilder {
             }
             func argument(_ type: TypeID, source: TypeRefID? = nil) throws -> String {
                 if case .unit = sema.types.kind(of: type) { return "Lkotlin/Unit;" }
-                return try signatureType(type, boxed: true, sourceType: source, sourceFile: sourceFile)
+                return try signatureType(type, boxed: true, boxedGenericArgument: true, sourceType: source, sourceFile: sourceFile)
             }
             func wildcard(_ prefix: String, for source: TypeRefID?) -> String {
                 var ref = source
@@ -162,7 +177,7 @@ extension JVMProgramBuilder {
                 ? "-Lkotlin/coroutines/Continuation<-" + result + ">;Ljava/lang/Object;"
                 : wildcard("+", for: sourceResult) + result
             return "L" + name + "<" + parameterSignatures + resultSignature + ">;"
-        case let .kClassType(t): return "Lkotlin/reflect/KClass<" + (try signatureType(t.argument, boxed: true)) + ">;"
+        case let .kClassType(t): return "Lkotlin/reflect/KClass<" + (try signatureType(t.argument, boxed: true, boxedGenericArgument: true)) + ">;"
         case let .typeParam(t): return "T" + context.interner.resolve(sema.symbols.symbol(t.symbol)!.name) + ";"
         case let .classType(t):
             let binaryName = try className(t.classSymbol)
@@ -189,7 +204,11 @@ extension JVMProgramBuilder {
                 }
             }
 
-            if binaryName == "kotlin/Result" { return "Ljava/lang/Object;" }
+            // Result's direct/array carrier remains Object. A generic
+            // Signature argument instead describes the nominal boxed type;
+            // reuse the ordinary argument/variance rendering below.
+            let resultCarrier = binaryName == "kotlin/Result"
+            if resultCarrier && !boxedGenericArgument { return "Ljava/lang/Object;" }
             if binaryName == "kotlin/Array" {
                 guard let arg = t.args.first else { throw JVMFrontendError(message: "JVM Array requires its element type.") }
                 switch arg {
@@ -206,7 +225,7 @@ extension JVMProgramBuilder {
             func argument(_ id: TypeID, source: TypeRefID?) throws -> String {
                 if binaryName == "kotlin/coroutines/Continuation", case .unit = sema.types.kind(of: id) { return "Lkotlin/Unit;" }
                 return try signatureType(id, boxed: true, parameterPosition: parameterPosition || unsuppress,
-                                         sourceType: source, sourceFile: sourceFile, suppressWildcards: suppress,
+                                         boxedGenericArgument: true, sourceType: source, sourceFile: sourceFile, suppressWildcards: suppress,
                                          unsuppressWildcards: unsuppress)
             }
             func arguments(_ values: [TypeArg], variances: [TypeVariance], useSource: Bool = false) throws -> String {
@@ -282,11 +301,12 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            return "L" + erased.referenceName! + (args.isEmpty ? "" : "<" + args + ">") + ";"
+            let signatureOwner = resultCarrier ? binaryName : erased.referenceName!
+            return "L" + signatureOwner + (args.isEmpty ? "" : "<" + args + ">") + ";"
         default:
             let t = try type(id)
             if (boxed || parameterPosition) && t == .unit { return "Lkotlin/Unit;" }
-            return (boxed ? JVMClasspathIndex.boxed(t) : t).descriptor
+            return (boxed ? t.boxedCarrier : t).descriptor
         }
     }
     private func wildcardAnnotationValue(

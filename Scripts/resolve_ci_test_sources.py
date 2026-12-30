@@ -17,6 +17,7 @@ import sys
 from check_lean import DEFAULT_MANIFEST, MODULE_RE, REPO_ROOT, LeanCheck, parse_manifest, select_checks
 
 ENV_KEY = "KSWIFTK_CI_TEST_SOURCES_JSON"
+FOCUSED_ENV_KEY = "SWIFT_TEST_FOCUSED_SOURCES_JSON"
 # Keep Runtime ABI parity separate from the Lean FFI manifest. Both checks
 # share the same selected SwiftPM bundle and production objects.
 RUNTIME_ABI_CHECKS = [
@@ -27,9 +28,10 @@ RUNTIME_ABI_CI_PATHS = {
     "Package.swift", "Package.resolved", ".github/workflows/ci.yml",
     "Scripts/resolve_ci_test_sources.py", "Scripts/test_resolve_ci_test_sources.sh",
     "Scripts/build_swift_tests.sh", "Scripts/swift_test.sh", "Scripts/lib/common.sh",
-    "Tests/RuntimeTests/RuntimeStringHOFTests.swift",
     "Tests/RuntimeTests/RuntimeTestValueHelpers.swift",
     "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
+    "Tests/RuntimeTests/RuntimeIoFileSystemTests.swift",
+    "Tests/RuntimeTests/RuntimeTestIsolationSupport.swift",
 }
 
 
@@ -322,10 +324,6 @@ def suite_matcher(test_filter: str):
     return pattern.fullmatch if remainder.startswith("/") else pattern.match
 
 
-def matches_suite(test_filter: str, suite: str) -> bool:
-    return suite_matcher(test_filter)(suite) is not None
-
-
 class SourceScanCache:
     """Bounded, opt-in cache for an in-process series of snapshot checks.
 
@@ -362,18 +360,77 @@ def method_pattern(test_filter: str) -> re.Pattern[str] | None:
     return compiled if SAFE_METHOD_PREFIX.fullmatch(pattern) else None
 
 
-def matches_method(test_filter: str, suite: str, method: str) -> bool:
-    """Match a discovered method name without narrowing uncertain signatures."""
-    if not matches_suite(test_filter, suite):
-        return False
-    pattern = method_pattern(test_filter)
-    return pattern is None or pattern.match(method) is not None
+FOCUSED_FILTER = re.compile(r"\^([A-Za-z_][A-Za-z0-9_]*)\\\.([A-Za-z_][A-Za-z0-9_]*)/(.*)")
+
+
+def focused_check(filter_: str) -> tuple[LeanCheck, str, re.Pattern[str] | None]:
+    match = FOCUSED_FILTER.fullmatch(filter_)
+    if match is None:
+        raise ValueError("Focused tests require ^Module\\.Suite/ followed by optional literal method prefixes")
+    module, suite, suffix = match.groups()
+    pattern = method_pattern(filter_)
+    if suffix and pattern is None:
+        raise ValueError("Focused tests require a literal method prefix or simple grouped prefixes")
+    return LeanCheck("ffi", filter_, module), suite, pattern
+
+
+def focused_test_owners(source: str) -> tuple[set[str], set[tuple[str, str, bool]]]:
+    """Independently map direct test declarations to their lexical owner.
+
+    Do not use SwiftSource.suites/methods to validate a narrowed source set:
+    a file can contain multiple suites. Qualified/nested tests and extensions
+    of aliases are rejected rather than guessing their Swift Testing IDs.
+    """
+    tokens = list(swift_tokens(source))
+    methods, complete = test_method_declarations(tokens)
+    if not complete or tokens.count("@Test") != len(methods):
+        raise ValueError("Focused tests cannot identify all @Test declarations")
+    owners = {}
+    primary = set()
+    tests = set()
+    scope = []
+    for i, token in enumerate(tokens):
+        if (not scope and token in TYPE_DECLARATIONS and i + 1 < len(tokens)
+                and tokens[i + 1].isidentifier() and tokens[i + 1] not in ("func", "var", "let")):
+            name = tokens[i + 1]
+            opening = next((j for j in range(i + 2, len(tokens)) if tokens[j] in ("{", "}")), None)
+            if opening is not None and tokens[opening] == "{":
+                extension = token == "extension"
+                owners[opening] = None if extension and tokens[i + 2] == "." else (name, extension)
+                if not extension:
+                    primary.add(name)
+        if token == "{":
+            scope.append(owners.get(i))
+        elif token == "}":
+            if not scope:
+                raise ValueError("Focused tests cannot identify balanced declaration scopes")
+            scope.pop()
+        if i in methods:
+            # A module-level test has no Suite/ prefix and cannot match this
+            # exact-suite filter. It is not an ambiguous nested method.
+            if not scope:
+                continue
+            if len(scope) != 1 or scope[0] is None:
+                raise ValueError(f"Focused tests cannot identify simple suite of {tokens[i + 1]}")
+            name, extension = scope[0]
+            row = (name, tokens[i + 1], extension)
+            if row in tests:
+                raise ValueError(f"Focused tests cannot distinguish duplicate method {name}/{tokens[i + 1]}")
+            tests.add(row)
+    return primary, tests
 
 
 def resolve(
     root: Path, targets: list[dict], checks: list[LeanCheck], *,
     source_cache: SourceScanCache | None = None,
+    focused: bool = False,
 ) -> dict[str, list[str]]:
+    if focused:
+        if len(checks) != 1:
+            raise ValueError("Focused tests require exactly one filter")
+        focused_check_, focused_suite, focused_pattern = focused_check(checks[0].test_filter)
+        if focused_check_.module != checks[0].module:
+            raise ValueError("Focused test filter does not match its module")
     filters_by_target = defaultdict(list)
     for check in checks:
         filters_by_target[check.module].append(check.test_filter)
@@ -381,7 +438,8 @@ def resolve(
     target_by_name = {target["name"]: target for target in targets if target["type"] == "test"}
     missing = filters_by_target.keys() - target_by_name.keys()
     if missing:
-        raise ValueError(f"Unknown FFI test targets: {', '.join(sorted(missing))}")
+        kind = "focused" if focused else "FFI"
+        raise ValueError(f"Unknown {kind} test targets: {', '.join(sorted(missing))}")
     result = {}
     for module, filters in sorted(filters_by_target.items()):
         target = target_by_name[module]
@@ -412,11 +470,32 @@ def resolve(
                 dirnames[:] = [name for name in dirnames if not excluded_path(directory / name)]
                 files.update(directory / name for name in filenames if name.endswith(".swift"))
         sources = {}
+        primary_owners = set()
+        focused_inventory = {}
         scan_source = source_cache.scan if source_cache is not None else scan
         for path in sorted(files):
             if (path.suffix == ".swift" and path.is_file()
                     and not excluded_path(path)):
-                sources[path] = scan_source(path.read_text(encoding="utf-8"))
+                source = path.read_text(encoding="utf-8")
+                sources[path] = scan_source(source)
+                if focused:
+                    try:
+                        primary, tests = focused_test_owners(source)
+                    except ValueError as error:
+                        raise ValueError(f"{path}: {error}") from error
+                    primary_owners.update(primary)
+                    for suite, method, extension in sorted(tests):
+                        if (suite, method) in focused_inventory:
+                            raise ValueError(f"Focused tests cannot distinguish duplicate method {suite}/{method}")
+                        focused_inventory[suite, method] = (path, extension)
+        if focused:
+            for (suite, _), (path, extension) in focused_inventory.items():
+                if extension and suite not in primary_owners:
+                    raise ValueError(f"{path}: Focused tests cannot identify declaration owner of extension {suite}")
+            expected = {path for (suite, method), (path, _) in focused_inventory.items()
+                        if suite == focused_suite and (focused_pattern is None or focused_pattern.match(method))}
+            if not expected:
+                raise ValueError(f"No Swift tests match focused filter {filters[0]!r}")
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)
         for path, src in sources.items():
@@ -450,6 +529,16 @@ def resolve(
                     else:
                         pruned_extensions.add((name, path))
 
+        if focused:
+            # A reference to a suite type should not select every unrelated test
+            # extension of that type. Retain unknown/conformance/test-free
+            # extensions, and expose named helper declarations to the closure.
+            pruned_extensions.update(
+                (name, path) for path, src in sources.items() for name, info in src.extensions.items()
+                if name != focused_suite and name not in src.primary_suites
+                and src.methods_complete and not info.required
+            )
+
         definitions = defaultdict(set)
         for path, src in sources.items():
             for name in src.declarations:
@@ -461,6 +550,13 @@ def resolve(
                     # extension is still a provider, so a real reference will
                     # pull that file and its dependency closure back in.
                     for helper in src.extensions[name].helpers:
+                        definitions[helper].add(path)
+            # Required extensions in mixed test files can also provide
+            # implicitly resolved members (e.g. a constrained SuiteTrait
+            # factory). CI and focused use sites may never name the owner.
+            for info in src.extensions.values():
+                if info.required:
+                    for helper in info.helpers:
                         definitions[helper].add(path)
 
         # Pull in the same-target dependency closure of package-scope types,
@@ -477,10 +573,13 @@ def resolve(
                     if dependency not in selected:
                         selected.add(dependency)
                         queue.append(dependency)
+        if focused and not expected <= selected:
+            raise ValueError(f"Focused selection omitted matching test sources: {', '.join(str(p) for p in sorted(expected - selected))}")
         if not selected:
             raise ValueError(f"No test sources selected for {module}")
         result[module] = sorted(path.relative_to(target_path).as_posix() for path in selected)
-        print(f"PR CI {module}: {len(selected)}/{len(sources)} Swift files", file=sys.stderr)
+        label = "Focused tests" if focused else "PR CI"
+        print(f"{label} {module}: {len(selected)}/{len(sources)} Swift files", file=sys.stderr)
     return result
 
 
@@ -488,12 +587,14 @@ def package_targets(root: Path) -> list[dict]:
     # SwiftPM is the source of truth for target locations and exclusions.
     env = os.environ.copy()
     env.pop(ENV_KEY, None)
+    env.pop(FOCUSED_ENV_KEY, None)
     package = subprocess.check_output(["swift", "package", "dump-package"], cwd=root, env=env)
     return json.loads(package)["targets"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--focused-filter", help="select one literal test suite with optional method prefixes for local builds")
     parser.add_argument("--comparison-base", help="git base SHA for path-triggered Runtime ABI parity")
     parser.add_argument("--runtime-abi-parity", action="store_true", help="include Runtime ABI parity unconditionally")
     parser.add_argument("--needs-bundled-stdlib-check", metavar="BASE",
@@ -503,6 +604,13 @@ def main() -> int:
         print(str(bundled_stdlib_check_for_comparison(REPO_ROOT, args.needs_bundled_stdlib_check)).lower())
         return 0
     try:
+        if args.focused_filter is not None:
+            if args.runtime_abi_parity or args.comparison_base is not None:
+                raise ValueError("Focused tests cannot be combined with PR CI selection")
+            check, _, _ = focused_check(args.focused_filter)
+            result = resolve(REPO_ROOT, package_targets(REPO_ROOT), [check], focused=True)
+            print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+            return 0
         checks = select_checks(parse_manifest(DEFAULT_MANIFEST), scope="ffi")
         if not checks:
             raise ValueError("No Lean FFI filters in Scripts/lean_checks.tsv")

@@ -79,6 +79,7 @@ final class JVMClasspathIndex {
         _ paths: [String], lazilyInjecting lazyPaths: Set<String> = [],
         platformClassFiles: [JVMJDKClasspath.ClassFile] = [],
         fallbackClassFiles: [(String, Data)] = [],
+        lazyFallbackClassFiles: [(String, Data)] = [],
         sourcePackages: Set<String> = [], sourceClassNames: Set<String> = [],
         requiredLazyClassNames: Set<String> = [],
         automaticLazyClasspathMemberLimit: Int = defaultAutomaticLazyClasspathMemberLimit,
@@ -89,12 +90,29 @@ final class JVMClasspathIndex {
         result.requiredLazyClassNames = requiredLazyClassNames
         result.sourcePackages = sourcePackages
         result.sourceClassNames = sourceClassNames
+        try result.acquireRawClasses(
+            paths, lazilyInjecting: lazyPaths, platformClassFiles: platformClassFiles,
+            fallbackClassFiles: fallbackClassFiles, lazyFallbackClassFiles: lazyFallbackClassFiles,
+            archiveJobs: archiveJobs, archiveCache: archiveCache
+        )
+        result.projectAcquiredClasses(automaticLazyClasspathMemberLimit: automaticLazyClasspathMemberLimit)
+        return result
+    }
+
+    /// Acquire the selected physical classes in platform, classpath-entry,
+    /// fallback order before deriving any source projection or hierarchy cache.
+    private func acquireRawClasses(
+        _ paths: [String], lazilyInjecting lazyPaths: Set<String>,
+        platformClassFiles: [JVMJDKClasspath.ClassFile],
+        fallbackClassFiles: [(String, Data)], lazyFallbackClassFiles: [(String, Data)],
+        archiveJobs: Int, archiveCache: JVMClasspathArchiveCache?
+    ) throws {
         let descriptors = JVMDescriptorCache()
         var seen: Set<String> = []
         func insert(_ info: JVMClassInfo, isLazy: Bool = false) {
             guard seen.insert(info.name).inserted else { return }
-            result.hierarchyClasses[info.name] = info
-            if isLazy { result.lazyClassNames.insert(info.name) }
+            hierarchyClasses[info.name] = info
+            if isLazy { lazyClassNames.insert(info.name) }
         }
         if let archiveCache, !platformClassFiles.isEmpty {
             let platformClasses = try archiveCache.loadPlatform(platformClassFiles) {
@@ -108,7 +126,7 @@ final class JVMClasspathIndex {
                 insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
             }
         }
-        result.lazyClassNames.formUnion(result.hierarchyClasses.keys)
+        lazyClassNames.formUnion(hierarchyClasses.keys)
         for path in paths {
             let isLazy = lazyPaths.contains(URL(fileURLWithPath: path).standardizedFileURL.path)
             var directory: ObjCBool = false
@@ -125,51 +143,56 @@ final class JVMClasspathIndex {
                 if let archiveCache {
                     let classes = try archiveCache.load(path: url.standardizedFileURL.path, data: data) {
                         var decoded: [JVMClassInfo] = []
-                        try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
+                        try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { decoded.append($0) }
                         return decoded
                     }
                     classes.forEach { insert($0, isLazy: isLazy) }
                 } else {
-                    try readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
+                    try Self.readArchive(data, descriptorCache: descriptors, archiveJobs: archiveJobs) { insert($0, isLazy: isLazy) }
                 }
             }
         }
         // Preserve an explicitly supplied resource class, including when its
         // JAR will be dexed along with the application.
-        for (path, data) in fallbackClassFiles where !seen.contains(String(path.dropLast(".class".count))) {
-            insert(try readClass(Array(data), path: path, descriptorCache: descriptors))
-            result.fallbackClassFiles.append((path, data))
+        for (files, isLazy) in [(fallbackClassFiles, false), (lazyFallbackClassFiles, true)] {
+            for (path, data) in files where !seen.contains(String(path.dropLast(".class".count))) {
+                insert(try Self.readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
+                self.fallbackClassFiles.append((path, data))
+            }
         }
-        result.linkKotlinMultifileFacades()
-        result.indexInnerClasses()
-        for var info in result.hierarchyClasses.values where result.isImportableClassifier(info.name, visited: []) {
-            if !sourcePackages.contains(binaryPackage(info.name)) {
+    }
+
+    /// Finalize source projection only once the raw physical winners are known.
+    private func projectAcquiredClasses(automaticLazyClasspathMemberLimit: Int) {
+        linkKotlinMultifileFacades()
+        indexInnerClasses()
+        for var info in hierarchyClasses.values where isImportableClassifier(info.name, visited: []) {
+            if !sourcePackages.contains(Self.binaryPackage(info.name)) {
                 info.methods.removeAll(where: \.isPackagePrivate)
                 info.fields.removeAll(where: \.isPackagePrivate)
             }
-            result.classes[info.name] = info
+            classes[info.name] = info
         }
-        let runtimeProbes = JVMClasspathRuntimeProbe.builtins.filter { $0.matches(in: result.classes) }
-        result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
+        let runtimeProbes = JVMFrameworkClasspathExposureRules.runtimeProbes.filter { $0.matches(in: classes) }
+        runtimeCapabilities = Set(runtimeProbes.map(\.capability))
         let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
-        result.lazyClassNames.formUnion(result.classes.keys.filter { name in
+        lazyClassNames.formUnion(classes.keys.filter { name in
             lazyRuntimePrefixes.contains { name.hasPrefix($0) }
         })
-        let eagerClasspathMemberCount = result.classes.values.reduce(0) { count, info in
-            result.lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
+        let eagerClasspathMemberCount = classes.values.reduce(0) { count, info in
+            lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
         }
         if eagerClasspathMemberCount >= automaticLazyClasspathMemberLimit {
             // Eager stubs for a classpath this large can exhaust the synthetic
             // symbol band. Keep every class indexed, but emit only the classes
-            // reachable from user sources and eager signatures. Explicitly
-            // supplied fallback classes are not classpath entries and stay eager.
-            let fallbackClassNames = Set(result.fallbackClassFiles.map {
+            // reachable from user sources and eager signatures. Fallback
+            // classes retain their explicitly assigned eager/lazy policy.
+            let fallbackClassNames = Set(fallbackClassFiles.map {
                 String($0.0.dropLast(".class".count))
             })
-            result.lazyClassNames.formUnion(Set(result.hierarchyClasses.keys).subtracting(fallbackClassNames))
+            lazyClassNames.formUnion(Set(hierarchyClasses.keys).subtracting(fallbackClassNames))
         }
-        result.importInheritedMembers(for: Set(result.classes.keys).subtracting(result.lazyClassNames))
-        return result
+        importInheritedMembers(for: Set(classes.keys).subtracting(lazyClassNames))
     }
 
     private static func readArchive(
@@ -505,10 +528,27 @@ final class JVMClasspathIndex {
         if !info.kotlinReadOnlyCollectionSupertypes.isEmpty { return "interface" }
         return isSAM(info.name) ? "fun interface" : "interface"
     }
+    private static let requiresOptInDescriptor = "L" + KnownCompilerAnnotation.requiresOptIn.rawValue.replacingOccurrences(of: ".", with: "/") + ";"
+
+    /// Only an annotation class carrying the ordinary RequiresOptIn metadata
+    /// has opt-in authority. Other enum field annotations keep their existing
+    /// classpath exposure policy.
+    private func enumEntryOptInAnnotations(_ field: JVMForeignField) -> [JVMAnnotation] {
+        field.annotations.filter { annotation in
+            guard annotation.descriptor.hasPrefix("L"), annotation.descriptor.hasSuffix(";"),
+                  let marker = classes[String(annotation.descriptor.dropFirst().dropLast())],
+                  marker.isAnnotation else { return false }
+            return marker.annotations.contains { $0.descriptor == Self.requiresOptInDescriptor }
+        }
+    }
+
     private func enumDeclaration(_ info: JVMClassInfo, name: String, visibility: String = "", indentation: String = "") -> String {
         let entries = info.fields.filter {
-            $0.access & 0x4009 == 0x4009 && $0.descriptor == "L\(info.name);" && JVMPortableIdentifier.accepts($0.name)
-        }.map { "`\($0.name)`" }
+            $0.isEnumEntry && $0.descriptor == "L\(info.name);" && JVMPortableIdentifier.accepts($0.name)
+        }.map { field in
+            let markers = enumEntryOptInAnnotations(field).compactMap { annotationInstanceSource($0, depth: 0) }
+            return markers.map { "@" + $0 + " " }.joined() + "`\(field.name)`"
+        }
         let autoGeneratedMethods = [
             "values()[L\(info.name);",
             "valueOf(Ljava/lang/String;)L\(info.name);",
@@ -804,6 +844,37 @@ final class JVMClasspathIndex {
     }
     func hasClassFile(_ name: String) -> Bool { hierarchyClasses[name] != nil }
 
+    /// The source projection and classfile must both own the direct
+    /// inheritance edge and the parent's ordinary suspend declaration.
+    /// Synthetic bootstrap can then defer to the normal inherited scope.
+    func projectedDirectInterfaceSuspendMemberOwners(owner: String, name: String, arity: Int) -> [String] {
+        func projectedInterface(_ name: String) -> JVMClassInfo? {
+            sourceClasses.first { file, info in
+                declarationFiles.contains(file) && info.name == name && info.isInterface
+            }?.value
+        }
+        guard let child = projectedInterface(owner),
+              let rawChild = hierarchyClasses[owner], rawChild.isInterface else { return [] }
+        return child.interfaces.filter { parent in
+            guard rawChild.interfaces.contains(parent), projectedInterface(parent) != nil,
+                  supertypeReference(parent, child: child) != nil,
+                  let rawParent = hierarchyClasses[parent], rawParent.isInterface else { return false }
+            let ordinary = rawParent.methods.filter { method in
+                guard method.owner == parent, !method.isStatic, !method.isSynthetic,
+                      !method.isHiddenByDeprecation, !method.isPackagePrivate, !method.isProtected,
+                      let suspend = method.kotlinSuspendFunction, suspend.receiverIsNullable == nil,
+                      method.kotlinFunction?.contextParameters.isEmpty != false,
+                      suspend.name == name, suspend.parameters.count == arity,
+                      method.parameters.count == arity + 1,
+                      method.parameters.last?.referenceName == "kotlin/coroutines/Continuation",
+                      method.result.referenceName == "java/lang/Object"
+                else { return false }
+                return isExposed(method)
+            }
+            return ordinary.count == 1
+        }
+    }
+
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
     /// Query the indexed hierarchy without materializing transient stubs.
@@ -817,13 +888,14 @@ final class JVMClasspathIndex {
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
     /// still come from classfiles, but their stubs must satisfy `MutableMap`.
-    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap }
+    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap, exact(String) }
 
     private static func reachesJavaHierarchy(_ name: String, in classes: [String: JVMClassInfo], target: JavaHierarchyTarget) -> Bool {
         var visited: Set<String> = []
         var pending = [name]
         while let current = pending.popLast() {
-            // Collection/Map names count even without loaded class info.
+            // Exact targets and Collection/Map names count even without loaded class info.
+            if case let .exact(name) = target, current == name { return true }
             if target == .collectionOrMap, current == "java/util/Collection" || current == "java/util/Map" { return true }
             guard visited.insert(current).inserted, let info = classes[current] else { continue }
             // ConcurrentMap requires loaded info or a declared interface edge.
@@ -839,7 +911,9 @@ final class JVMClasspathIndex {
         Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
     }
 
-    private(set) var projectsCoroutineContextIsActive = false
+    func inheritsJavaType(_ name: String, _ target: String) -> Bool {
+        Self.reachesJavaHierarchy(name, in: classes, target: .exact(target))
+    }
 
     static func javaGetterPropertyName(_ method: String) -> String? {
         guard method.hasPrefix("get"), method.count > 3 else { return nil }
@@ -1353,6 +1427,10 @@ final class JVMClasspathIndex {
 
     private func annotationClassDeclaration(_ info: JVMClassInfo, short: String, visibility: String = "", indentation: String = "") -> String {
         var lines: [String] = []
+        if let marker = info.annotations.first(where: { $0.descriptor == Self.requiresOptInDescriptor }),
+           let source = annotationInstanceSource(marker, depth: 0) {
+            lines.append("@" + source)
+        }
         lines.append("@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.\(javaAnnotationRetention(info.annotations)))")
         if info.repeatableAnnotationContainer != nil {
             lines.append("@kotlin.annotation.Repeatable")
@@ -1603,13 +1681,7 @@ final class JVMClasspathIndex {
         // Java list subinterfaces (e.g. Android's ObservableList) use the
         // same List nominal as generic signatures and Kotlin source.
         covered.insert("java/util/List")
-        // The frontend's CoroutineDispatcher contract already models its
-        // Java list subinterfaces (e.g. Android's ObservableList) use the
-        // same List nominal as generic signatures and Kotlin source.
-        covered.insert("java/util/List")
-        // CoroutineContext supertypes. An erased stub cannot reconstruct
-        // the key passed to AbstractCoroutineContextElement or its generic overrides.
-        covered.insert("kotlinx/coroutines/CoroutineDispatcher")
+        covered.formUnion(JVMFrameworkClasspathExposureRules.coveredLibraryNominals)
         return covered
     }
 
@@ -1621,16 +1693,43 @@ final class JVMClasspathIndex {
             || name.firstIndex(of: "$").map { sourceClassNames.contains(String(name.prefix(upTo: $0))) } == true
     }
 
+    /// Restore an exact direct classfile edge after all eager and lazy member
+    /// projections. A source-backed parent needs no inherited method copies;
+    /// its existing declaration owns the ordinary member scope.
+    private func restoreProjectedSourceSuperclasses() {
+        let sourceParents = Set(sourceClasses.values.lazy.filter {
+            !$0.isInterface && $0.flags & 0x0010 == 0 && $0.isKotlinFileFacade == nil
+        }.map(\.name))
+        guard !sourceParents.isEmpty else { return }
+        for (name, raw) in hierarchyClasses {
+            guard let parent = raw.superclass, hierarchyClasses[parent] == nil,
+                  sourceParents.contains(parent), let projectedParent = classes[parent],
+                  !projectedParent.isInterface, projectedParent.flags & 0x0010 == 0,
+                  let child = classes[name], child.superclass == nil, !child.isInterface,
+                  javaGenericSupertype(parent, of: child) != nil else { continue }
+            // Include raw edges not yet restored, so the decision doesn't
+            // depend on dictionary iteration order even for cyclic input.
+            var visited: Set<String> = [name]
+            var next: String? = parent
+            while let ancestor = next, visited.insert(ancestor).inserted {
+                next = classes[ancestor]?.superclass ?? hierarchyClasses[ancestor]?.superclass
+            }
+            guard next == nil else { continue }
+            classes[name]?.superclass = parent
+        }
+    }
+
     func inject(into ctx: CompilationContext) throws {
         let covered = try coveredClassNames(in: ctx)
         activeCoveredNames = covered
+        var preparedInheritance = Set<String>()
         defer { overrideSignaturesByOwner.removeAll() }
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
         let projectedMethods = pluginBindings.projectedMethodKeys
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
-            into: ctx, covered: covered, additionalRoots: requiredLazyClassNames
+            into: ctx, covered: covered, additionalRoots: requiredLazyClassNames, preparedInheritance: &preparedInheritance
         )
         var inheritedMemberTargets = neededLazy ?? []
         // Inner classes are emitted through their outer class's nested
@@ -1642,22 +1741,15 @@ final class JVMClasspathIndex {
                 pendingInnerOwners.append(entry.name)
             }
         }
+        // Most reachable classes already materialized their inherited signatures
+        // before closure traversal. Only skipped nested declarations still need
+        // the original late materialization.
+        inheritedMemberTargets.subtract(preparedInheritance)
         importInheritedMembers(for: inheritedMemberTargets)
-        let isContextIsActive: (JVMKotlinTopLevelProperty, JVMForeignMethod) -> Bool = { property, getter in
-            property.name == "isActive" && property.receiver == "kotlin.coroutines.CoroutineContext"
-                && getter.owner.hasPrefix("kotlinx/coroutines/")
-                && getter.descriptor == "(Lkotlin/coroutines/CoroutineContext;)Z"
-        }
-        let contextIsActive = classes.values.sorted { $0.name < $1.name }.lazy
-            .flatMap(\.kotlinTopLevelProperties).first { isContextIsActive($0.source, $0.getter) }
-        if let (_, getter) = contextIsActive {
-            let source = "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n"
-            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
-                path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
-                contents: Data(source.utf8), provenance: .importedProjection
-            ) else { throw JVMClassfileFormatError() }
-            kotlinFacadeGetters[file] = [getter]
-            projectsCoroutineContextIsActive = true
+        restoreProjectedSourceSuperclasses()
+        for projection in JVMFrameworkClasspathExposureRules.importedPropertyProjections {
+            guard let registered = try projection.register(in: self, sourceManager: ctx.sourceManager) else { continue }
+            kotlinFacadeGetters[registered.file] = [registered.getter]
         }
         for info in classes.values.sorted(by: { $0.name < $1.name }) {
             guard innerClassMetadata[info.name] == nil else { continue }
@@ -1676,7 +1768,7 @@ final class JVMClasspathIndex {
                 $0.isStatic && !projectedMethods.contains($0.owner + "." + $0.name + $0.descriptor)
             }
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
-                !isContextIsActive($0.source, $0.getter)
+                !JVMFrameworkClasspathExposureRules.replacesImportedProperty($0.source, getter: $0.getter)
                     && JVMFrameworkClasspathExposureRules.exposesTopLevelProperty($0.source, getter: $0.getter, owner: info, in: self)
                     && $0.getter.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType($0.getter.result)
             }
@@ -1739,8 +1831,6 @@ final class JVMClasspathIndex {
                 if info.flags & 0x2000 != 0 {
                     source += annotationClassDeclaration(info, short: short)
                 } else {
-                let isNonCancellable = info.name == "kotlinx/coroutines/NonCancellable" && info.isKotlinObject
-                    && info.superclass == "kotlin/coroutines/AbstractCoroutineContextElement"
                 let isObjectStub = info.isKotlinObject
                 if isObjectStub {
                     source += "object `\(short)`"
@@ -1758,21 +1848,20 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += memberDeclarations(info: info, members: info.methods, allowsCompanion: !isNonCancellable, projectsKotlinObject: isObjectStub)
+                source += renderMemberDeclarations(info: info,
+                    exposedMembers: own.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil },
+                    metadata: metadata, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info),
+                    projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration
                     }
                 }
-                if info.name == Self.compositionLocal, info.kotlinMemberProperties["current"] == nil,
-                   let getter = compositionLocalGetter,
-                   let type = info.classTypeParameterNames.first {
-                    let annotation = ComposePlugin.jvmSourceAnnotationSuffix(composable: true,
-                        readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations))
-                    source += "val current: `\(type)`\(annotation) get() = null!!\n"
+                if let propertySource = JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: self)?.source {
+                    source += propertySource
                 }
-                if info.name == Self.composeView, composeContentMethod != nil {
-                    source += "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n"
+                if let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self) {
+                    source += projection.source
                 }
                 source += nestedClassDeclarations(of: info.name)
                 source += "}\n"
@@ -1821,6 +1910,14 @@ final class JVMClasspathIndex {
     private func memberDeclarations(info: JVMClassInfo, members: [JVMForeignMethod], allowsCompanion: Bool = true, projectsKotlinObject: Bool = false) -> String {
         let metadata = kotlinMetadata(info)
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
+        return renderMemberDeclarations(info: info, exposedMembers: own, metadata: metadata,
+            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject)
+    }
+
+    // Top-level projection has already checked exposure before rendering its
+    // nominal header. Callers supply that ordered, receiver-filtered view.
+    private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
+        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
         let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
@@ -1906,13 +2003,34 @@ final class JVMClasspathIndex {
             method.kotlinSuspendFunction == nil && !method.isConstructor && !method.isStatic && !method.isVarargs && method.name == name
                 && method.parameters.count == 1 && kotlinType(method.parameters[0]) == type
         }
+        // Keep small owners and the first query on the direct path. Once a
+        // larger owner repeats a setter search, bucket its existing method
+        // indices by name in their original order without copying carriers.
+        // The caller's exact setter predicate still decides eligibility.
+        var searchedOwnSetter = false
+        var ownMethodsByName: [String: [Int]]?
+        func firstOwnSetter(_ name: String, matching predicate: (JVMForeignMethod) -> Bool) -> JVMForeignMethod? {
+            guard own.count >= 10 else { return own.first(where: predicate) }
+            if ownMethodsByName == nil {
+                guard searchedOwnSetter else {
+                    searchedOwnSetter = true
+                    return own.first(where: predicate)
+                }
+                ownMethodsByName = Dictionary(grouping: own.indices) { own[$0].name }
+            }
+            for index in ownMethodsByName?[name] ?? [] where predicate(own[index]) {
+                return own[index]
+            }
+            return nil
+        }
         var pairedGetters: Set<String> = []
         for getter in own where !getter.isConstructor && !getter.isStatic
             && getter.parameters.isEmpty {
             guard let setterName = propertyShape(getter)?.setterName else { continue }
-            if own.contains(where: {
-                matchesSetter($0, name: setterName, type: kotlinType(getter.result))
-            }) {
+            let getterType = kotlinType(getter.result)
+            if firstOwnSetter(setterName, matching: {
+                matchesSetter($0, name: setterName, type: getterType)
+            }) != nil {
                 pairedGetters.insert(memberKey(getter))
             }
         }
@@ -1934,8 +2052,9 @@ final class JVMClasspathIndex {
                 && JVMPortableIdentifier.accepts(method.name) {
                 guard let shape = propertyShape(method) else { continue }
                 let isVar = shape.setterName.map { setterName in
-                    iinfo.methods.contains {
-                        matchesSetter($0, name: setterName, type: kotlinType(method.result))
+                    let getterType = kotlinType(method.result)
+                    return iinfo.methods.contains {
+                        matchesSetter($0, name: setterName, type: getterType)
                     }
                 } ?? false
                 let known = requiredProps[shape.name]
@@ -2077,10 +2196,10 @@ final class JVMClasspathIndex {
             }
             source += "external " + functionDeclaration(method) + "\n"
         }
-        let composeContent = info.name == Self.composeView ? composeContentMethod : nil
+        let supplementalMethod = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self)
         for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method)
             && !isExplicitlyNamedPropertyAccessor(method) {
-            if let composeContent, memberKey(method) == memberKey(composeContent) { continue }
+            if supplementalMethod?.replaces(method) == true { continue }
             if inheritedKotlinGetters.contains(memberKey(method)) { continue }
             if let getter = exposedKotlinProperties[method.name]?.getter,
                getter.descriptor == method.descriptor || method.composePropertyABI(hasReceiver: false) {
@@ -2143,10 +2262,10 @@ final class JVMClasspathIndex {
                 acceptsDefaults: !usesErasedOverride
                     && ((composeABI?.defaults ?? 0) > 0 || defaultArgumentMethod(for: method, in: info) != nil),
                 usesKotlinMetadata: usesKotlinMetadata,
-                forcedResult: javaTypeParameterResult
+                forcedResult: (usesErasedOverride ? covariantKotlinSelfOverrideResult(method, owner: info) : nil)
+                    ?? javaTypeParameterResult
             )
-            let hasKotlinDefaultBody = kotlinFunction(method)?.isAbstract == false
-            if info.isInterface, !method.isAbstract || hasKotlinDefaultBody {
+            if info.isInterface, !method.isAbstract || kotlinFunction(method)?.isAbstract == false {
                 source += method.sourceResult == .unit ? " {}" : " = null!!"
                 // A default method with a primitive result still has a
                 // Nothing-typed stub body; it is never emitted or executed.
@@ -2171,10 +2290,10 @@ final class JVMClasspathIndex {
             // Matching getter and setter signatures constitute a single
             // generic property. Keep the erased view if the setter differs.
             let hasGenericSetter = shape.setterName.map { name in
-                own.contains { method in
+                firstOwnSetter(name, matching: { method in
                     matchesSetter(method, name: name, type: erasedType)
                         && javaGenericTypes(method)?.parameters.first == genericType
-                }
+                }) != nil
             } == true
             let canUseGenericType = !overridesParent(getter, in: info)
                 && (hasGenericSetter || !pairedGetters.contains(memberKey(getter))
@@ -2217,7 +2336,7 @@ final class JVMClasspathIndex {
                 // property: accesses bind to the classfile accessors while the
                 // abstract setter remains a function requirement.
                 let setter = shape.setterName.flatMap { setterName in
-                    own.first(where: { matchesSetter($0, name: setterName, type: propertyType) })
+                    firstOwnSetter(setterName, matching: { matchesSetter($0, name: setterName, type: propertyType) })
                 }
                 let kind = setter != nil ? "var" : "val"
                 let hasConcreteAccessors = !getter.isAbstract && (setter == nil || setter?.isAbstract == false)
@@ -2527,12 +2646,12 @@ final class JVMClasspathIndex {
         // java.io stream/file surface synthesized for kotlin.io interop
         // (HeaderHelpers+SyntheticJavaIOStreamStubs).
         "java/io/Closeable", "java/io/File", "java/io/InputStream",
-        "java/io/OutputStream", "java/io/ByteArrayInputStream",
+        "java/io/OutputStream",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
-        "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
+        "java/io/Reader", "java/io/Writer",
         // java.lang compatibility anchors.
-        "java/lang/ClassLoader",
+        // ClassLoader is now imported from JDK metadata.
         // java.util anchor from the String/Char stub registrations.
         "java/util/Locale",
         // java.util.concurrent.atomic scalar/reference/array family
@@ -2580,7 +2699,8 @@ final class JVMClasspathIndex {
     /// injected JVM stdlib sources, plus the transitive closure over
     /// supertypes and emitted method signature types.
     private func referencedLazyClasses(
-        into ctx: CompilationContext, covered: Set<String>, additionalRoots: Set<String>
+        into ctx: CompilationContext, covered: Set<String>, additionalRoots: Set<String>,
+        preparedInheritance: inout Set<String>
     ) -> Set<String> {
         // normalized dotted name -> binary class names ("a.b.C.D" may come
         // from either a/b/C$D or a/b/C/D, so keep every candidate).
@@ -2633,25 +2753,16 @@ final class JVMClasspathIndex {
                 if includeCallables, let facades = facadesByCallable[prefix] { matched.formUnion(facades) }
             }
         }
-        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>, includeCallables: Bool) {
+        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>) {
             var lookupPackages = packages
             if let filePackage { lookupPackages.insert(filePackage) }
             for package in lookupPackages {
                 for entry in lazyTopLevelByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-                if includeCallables {
-                    for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
-                        matched.insert(entry.name)
-                    }
-                }
-            }
-            if let filePackage {
-                for entry in lazyTopLevelFunctionsByPackage[filePackage] ?? [] where identifiers.contains(entry.member) {
+                for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-            }
-            for package in packages {
                 for entry in lazyTopLevelFunctionsByPackage[package] ?? [] where identifiers.contains(entry.member) {
                     matched.insert(entry.name)
                 }
@@ -2706,7 +2817,7 @@ final class JVMClasspathIndex {
                     matched.insert(entry.name)
                 }
             }
-            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages, includeCallables: true)
+            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages)
         }
 
         // Map every matched name (inner classes included) to its top-level
@@ -2732,10 +2843,19 @@ final class JVMClasspathIndex {
             return [n]
         }
         var edgeProcessed = Set<String>()
-        func processEdges(_ name: String) {
-            guard edgeProcessed.insert(name).inserted, let info = classes[name] else { return }
-            if info.isAnnotation && info.methods.allSatisfy(\.isStatic)
-                || JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)?.isOpaqueInterface == true { return }
+        func processEdges(_ name: String, prepareInheritance: Bool) {
+            guard let initial = classes[name] else { return }
+            let needsPreparation = prepareInheritance && preparedInheritance.insert(name).inserted
+            guard edgeProcessed.insert(name).inserted || needsPreparation else { return }
+            // Keep the existing opaque/annotation traversal policy. But a
+            // selected lazy class's inherited members may add signature types
+            // not present in its own classfile, including ones inherited from
+            // hidden or source-covered ancestors. Materialize those members
+            // before following the exact emitted signature dependencies.
+            let skipsEdges = initial.isAnnotation && initial.methods.allSatisfy(\.isStatic)
+                || JVMFrameworkClasspathExposureRules.nominalProjection(initial, in: self)?.isOpaqueInterface == true
+            if needsPreparation { importInheritedMembers(for: [name]) }
+            guard !skipsEdges, let info = classes[name] else { return }
             for parent in [info.superclass].compactMap({ $0 }) + info.interfaces {
                 // Covered supertypes render as Kotlin/platform names and need
                 // no stub; every other lazy supertype joins the closure.
@@ -2860,6 +2980,13 @@ final class JVMClasspathIndex {
             for field in info.fields
             where (field.isStatic || info.isRuntimeInstanceField(field))
                 && (field.isPublic || field.isProtected) && field.access & 0x1000 == 0 {
+                if field.isEnumEntry {
+                    for marker in enumEntryOptInAnnotations(field) {
+                        // Field metadata may name a marker in a different lazy
+                        // package, even if no consuming source mentions it.
+                        markNeeded(String(marker.descriptor.dropFirst().dropLast()))
+                    }
+                }
                 guard let type = try? JVMDescriptor.parse("()" + field.descriptor).1,
                       expose(type)
                 else { continue }
@@ -2876,15 +3003,16 @@ final class JVMClasspathIndex {
             // not worklist items themselves; their signature types still
             // need to join the closure.
             for entry in innerClassesByOwner[name] ?? [] {
-                if classes[entry.name] != nil { processEdges(entry.name) }
+                if classes[entry.name] != nil { processEdges(entry.name, prepareInheritance: prepareInheritance) }
             }
         }
         // Every eagerly injected class can reference lazy types in its own
-        // emitted signatures, so their edges seed the closure as well.
+        // emitted signatures, so their edges seed the closure as well. Eager
+        // inheritance was materialized by load; lazy worklist entries were not.
         for name in classes.keys where !lazyClassNames.contains(name) && isInjected(name) {
-            processEdges(name)
+            processEdges(name, prepareInheritance: false)
         }
-        while let name = queue.popLast() { processEdges(name) }
+        while let name = queue.popLast() { processEdges(name, prepareInheritance: true) }
         return needed
     }
 
@@ -2959,7 +3087,49 @@ final class JVMClasspathIndex {
             guard method.kotlinSuspendFunction != nil, method.isStatic,
                   method.kotlinComposeABI == nil, info.isKotlinFileFacade == true else { return nil }
         }
-        return LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
+        if let direct = LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods) {
+            return direct
+        }
+        guard info.name == method.owner, info.isInterface,
+              let function = ordinaryInterfaceDefaultFunction(for: method)
+        else { return nil }
+
+        func select(in candidates: [JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool) {
+            guard let selected = LeanJVMClasspathDefault.select(for: method, function: function, candidates: candidates) else {
+                return (nil, false)
+            }
+            let count = candidates.filter {
+                $0.isStatic && $0.name == selected.name && $0.descriptor == selected.descriptor
+            }.count
+            return count == 1 ? (selected, false) : (nil, true)
+        }
+
+        // The declaration's own physical helper always takes precedence,
+        // including compatibility-mode interfaces with both carriers.
+        let direct = select(in: info.defaultArgumentMethods)
+        if let selected = direct.method { return selected }
+        guard !direct.ambiguous else { return nil }
+
+        // Old Kotlin interface defaults live in an actual synthetic nested
+        // class. Its name is the ABI convention, not sufficient authority:
+        // require both classfiles' InnerClasses ownership and metadata kind.
+        let helperName = method.owner + "$DefaultImpls"
+        guard let entry = innerClassMetadata[helperName], entry.outerName == method.owner,
+              entry.innerName == "DefaultImpls", entry.access & 0x0019 == 0x0019
+        else { return nil }
+        func recordsHelper(_ info: JVMClassInfo) -> Bool {
+            let entries = info.innerClasses.filter { $0.name == helperName }
+            guard entries.count == 1, let record = entries.first else { return false }
+            return record.outerName == entry.outerName && record.innerName == entry.innerName && record.access == entry.access
+        }
+        guard let rawOwner = hierarchyClasses[method.owner], rawOwner.isInterface,
+              let helper = hierarchyClasses[helperName], !helper.isInterface,
+              helper.flags & 0x0011 == 0x0011, !helper.hasEnclosingMethod,
+              recordsHelper(rawOwner), recordsHelper(helper),
+              let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
+              case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
+        else { return nil }
+        return select(in: helper.defaultArgumentMethods).method
     }
 
     /// Generic signatures name the declaring class's own type variables
@@ -3259,10 +3429,9 @@ final class JVMClasspathIndex {
             if projection.hasExtensionReceiver { extensionSymbols.insert(symbol.id) }
             return
         }
-        if name == "setContent", sourceClasses[site.start.file]?.name == Self.composeView,
-           let method = composeContentMethod {
-            methods[symbol.id] = method
-            composeContentSymbols.insert(symbol.id)
+        if let sourceClass = sourceClasses[site.start.file],
+           let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(sourceClass, named: name, in: self),
+           projection.bind(name: name, symbol: symbol.id, in: self) {
             return
         }
         let parent = sema.symbols.parentSymbol(for: symbol.id).flatMap(sema.symbols.symbol)
@@ -3305,7 +3474,7 @@ final class JVMClasspathIndex {
                   signature.valueParameterIsVararg[valueIndex]
             else { return mapped }
             let component: JVMValueType
-            if case .typeParam = sema.types.kind(of: type) { component = Self.boxed(mapped) }
+            if case .typeParam = sema.types.kind(of: type) { component = mapped.boxedCarrier }
             else { component = mapped }
             return .reference("[" + component.descriptor, nullable: false)
         }
@@ -3657,7 +3826,7 @@ final class JVMClasspathIndex {
                 // Final primitive bounds use primitive JVM descriptors. A
                 // nullable use or nullable bound still requires its wrapper.
                 let erased = parameter.nullability == .nonNull && (upper.isNumeric || upper == .boolean)
-                    ? upper : boxed(upper)
+                    ? upper : upper.boxedCarrier
                 if parameter.nullability == .nullable, let name = erased.referenceName { return .reference(name, nullable: true) }
                 return erased
             }
@@ -3712,30 +3881,6 @@ final class JVMClasspathIndex {
 }
 
 private extension JVMForeignMethod {
-    func withOwner(_ owner: String) -> JVMForeignMethod {
-        var method = JVMForeignMethod(
-            owner: owner, name: name, descriptor: descriptor, parameters: parameters, result: result,
-            isStatic: isStatic, isInterface: isInterface, isAbstract: isAbstract,
-            isFinal: isFinal, isSpecial: isSpecial, isVarargs: isVarargs, isSuspend: isSuspend,
-            isProtected: isProtected
-        )
-        method.isPackagePrivate = isPackagePrivate
-        method.isSynthetic = isSynthetic
-        method.annotations = annotations
-        method.annotationDefault = annotationDefault
-        method.parameterAnnotations = parameterAnnotations
-        method.kotlinSuspendFunction = kotlinSuspendFunction
-        method.genericResultParameter = genericResultParameter
-        method.genericSignature = genericSignature
-        method.kotlinOwnerResultParameter = kotlinOwnerResultParameter
-        method.kotlinConstructorParameterNames = kotlinConstructorParameterNames
-        method.kotlinConstructorParameterSourceTypes = kotlinConstructorParameterSourceTypes
-        method.kotlinCollisionSourceName = kotlinCollisionSourceName
-        method.kotlinFunction = kotlinFunction
-        method.reifiedBody = reifiedBody
-        return method
-    }
-
     var sourceResult: JVMValueType { kotlinSuspendFunction?.result ?? result }
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())

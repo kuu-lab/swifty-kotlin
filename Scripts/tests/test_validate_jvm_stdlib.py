@@ -6,6 +6,7 @@ import pathlib
 import struct
 import subprocess
 from jvm_duplicate_member_controls import DuplicateMemberDeclarationTests
+from jvm_signature_attribute_controls import SignatureAttributeTests
 import sys
 import tempfile
 import unittest

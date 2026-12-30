@@ -15,6 +15,7 @@ import kotlin.collections.sort
 import kotlin.collections.sortWith
 import kotlin.collections.stableSortImpl
 import kotlin.internal.__valuesEqual
+import kotlin.internal.__objectValuesEqual
 import java.util.stream.DoubleStream
 import java.util.stream.IntStream
 import java.util.stream.LongStream
@@ -461,7 +462,7 @@ private fun mismatchArrays(first: Array<out Any?>, second: Array<out Any?>): Int
     val length = if (first.size < second.size) first.size else second.size
     var index = 0
     while (index < length) {
-        if (!__valuesEqual(first[index], second[index])) return index
+        if (!__objectValuesEqual(first[index], second[index])) return index
         index++
     }
     return if (first.size == second.size) -1 else length

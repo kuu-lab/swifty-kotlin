@@ -16,7 +16,8 @@ func runCodegenPipeline(
     stdlibLibraryPath: String? = nil,
     includeStdlib: Bool = true,
     frontendFlags: [String] = [],
-    prepareTestStdlibCache: Bool = true
+    prepareTestStdlibCache: Bool = true,
+    expectsDiagnosticErrors: Bool = false
 ) throws -> CompilationContext {
     prepareSelectedTestStdlib(
         emit: emit,
@@ -45,6 +46,7 @@ func runCodegenPipeline(
         interner: StringInterner()
     )
     try runToKIR(ctx)
+    try checkEarlyDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     try LoweringPhase().run(ctx)
     if emit == .kirDump {
         guard let kir = ctx.kir else {
@@ -56,7 +58,14 @@ func runCodegenPipeline(
     } else {
         try CodegenPhase().run(ctx)
     }
+    try checkFinalDiagnostics(ctx, expectsDiagnosticErrors: expectsDiagnosticErrors)
     return ctx
+}
+
+func removeTestExecutable(atPath path: String) {
+    for suffix in ["", ".o", ".o.objects"] {
+        try? FileManager.default.removeItem(atPath: path + suffix)
+    }
 }
 
 func assertKotlinOutput(
@@ -75,6 +84,7 @@ func assertKotlinOutput(
     try withTemporaryFile(contents: source) { path in
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
+        defer { removeTestExecutable(atPath: outputBase) }
         let ctx = try runCodegenPipeline(
             inputPath: path,
             moduleName: moduleName,
@@ -112,7 +122,7 @@ func runKotlinExecutable(
 ) throws -> CommandResult {
     let outputBase = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString).path
-    defer { try? FileManager.default.removeItem(atPath: outputBase) }
+    defer { removeTestExecutable(atPath: outputBase) }
     prepareSelectedTestStdlib(
         emit: .executable,
         includeStdlib: includeStdlib,

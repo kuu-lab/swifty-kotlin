@@ -15,6 +15,13 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // Every variable subtype has the same raw address type and ABI.
+        // Unlike ptr (whose CPointer type argument is concrete), rawPtr
+        // needs no leaf-specific redeclaration.
+        registerCVariableRawPointerProperty(
+            ownerSymbol: cVariableSymbol, nativePtrType: nativePtrType,
+            symbols: symbols, interner: interner
+        )
         // KUU-1375: primitive `*Var` classes subtype `CPrimitiveVar` (which is a
         // `CVariable`) so `alloc<IntVar>()` satisfies its `T : CVariable` bound.
         let primitiveVarKinds: [(name: String, valueType: TypeID, linkPrefix: String)] = [
@@ -66,23 +73,15 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: symbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
-                symbols: symbols,
-                interner: interner
-            )
         }
-        registerAtomicValueProperty(
+        registerRuntimeBackedValuePropertyUnlessOwned(
             ownerSymbol: booleanVarOfSymbol,
             valueType: types.booleanType,
             getterLinkName: "kk_cvar_bool_load",
             symbols: symbols,
             interner: interner
         )
-        registerAtomicValueProperty(
+        registerRuntimeBackedValuePropertyUnlessOwned(
             ownerSymbol: byteVarOfSymbol,
             valueType: types.byteType,
             getterLinkName: "kk_cvar_byte_load",
@@ -125,14 +124,6 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: genericVarSymbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
-                symbols: symbols,
-                interner: interner
-            )
         }
         for aggregateVarSymbol in [cStructVarSymbol, cEnumVarSymbol, cVariableSymbol] {
             guard symbols.symbol(aggregateVarSymbol) != nil else { continue }
@@ -154,15 +145,39 @@ extension DataFlowSemaPhase {
                 symbols: symbols,
                 interner: interner
             )
-            registerAtomicReadOnlyProperty(
-                ownerSymbol: aggregateVarSymbol,
-                propertyName: "rawPtr",
-                valueType: nativePtrType,
-                getterLinkName: "kk_cvar_raw_ptr",
-                symbols: symbols,
-                interner: interner
-            )
         }
+    }
+
+    /// Keep the historical rawPtr slot before the aggregate ptr slots.
+    /// An authored external getter supplies its own type and runtime link in
+    /// ordinary member header collection; the early anchor is solely the
+    /// existing open-owner layout identity, not a second semantic stub.
+    func registerCVariableRawPointerProperty(
+        ownerSymbol: SymbolID, nativePtrType: TypeID,
+        symbols: SymbolTable, interner: StringInterner
+    ) {
+        guard let owner = symbols.symbol(ownerSymbol) else { return }
+        let name = interner.intern("rawPtr")
+        let link = "kk_cvar_raw_ptr"
+        if BundledSyntheticStubRegistration.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: owner.fqName, name: name, link: link
+        ) {
+            let fqName = owner.fqName + [name]
+            if !symbols.lookupAll(fqName: fqName).contains(where: { symbols.symbol($0)?.kind == .property }) {
+                let anchor = symbols.define(
+                    kind: .property, name: name, fqName: fqName, declSite: nil,
+                    visibility: .public, flags: [.synthetic]
+                )
+                if symbols.symbol(anchor)?.kind == .property {
+                    symbols.setParentSymbol(ownerSymbol, for: anchor)
+                }
+            }
+            return
+        }
+        registerAtomicReadOnlyProperty(
+            ownerSymbol: ownerSymbol, propertyName: "rawPtr", valueType: nativePtrType,
+            getterLinkName: link, symbols: symbols, interner: interner
+        )
     }
 
     /// Resolve the authored array signatures after type aliases and headers,
@@ -211,17 +226,16 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerCInteropWideStringStubs(
-        cinteropPkg: [InternedString],
-        cPointerSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
+    /// Resolve the four concrete decoder rows after ordinary headers so
+    /// imported aliases and equivalent authored source spellings share the
+    /// same declaration ownership check as other linked concrete extensions.
+    func registerMissingCInteropWideStringFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
     ) {
-        // Explicit signatures distinguish concrete CPointer overloads even
-        // before the imported metadata has materialized.
-        let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
         let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        guard let cPointerSymbol = symbols.lookupNominal(fqName: pointerOwner) else { return }
         let result = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")])
         let decoders = [
             ("toKStringFromUtf32", "IntVar", "kk_cpointer_toKStringFromUtf32"),
@@ -247,7 +261,8 @@ extension DataFlowSemaPhase {
             )
             registerLinkedConcreteExtensionFallback(
                 signature, receiverType: receiverType, resultType: types.stringType,
-                bundledIndex: decoderIndex, symbols: symbols, interner: interner
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
             )
         }
     }

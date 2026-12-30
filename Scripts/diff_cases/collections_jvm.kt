@@ -5219,7 +5219,7 @@ private fun caseIterableFlatDestinations() {
     }
 }
 
-private class SharedNullableEndsList(private val values: List<String?>) : AbstractList<String?>() {
+private class SharedEndsList(private val values: List<String?>) : AbstractList<String?>() {
     val trace = StringBuilder()
     override val size: Int get() { trace.append("S;"); return values.size }
     override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
@@ -5227,7 +5227,7 @@ private class SharedNullableEndsList(private val values: List<String?>) : Abstra
     override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
 }
 
-private class SharedNullableEndsIterable(private val values: List<String?>) : Iterable<String?> {
+private class SharedEndsIterable(private val values: List<String?>) : Iterable<String?> {
     val trace = StringBuilder()
     private var used = false
     override fun iterator(): Iterator<String?> {
@@ -5244,7 +5244,7 @@ private class SharedNullableEndsIterable(private val values: List<String?>) : It
 
 private fun sharedNullableEndsProbe() {
     for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
-        val list = SharedNullableEndsList(values)
+        val list = SharedEndsList(values)
         val typed: List<String?> = list
         println("${typed.firstOrNull()}:${list.trace}")
         list.trace.clear()
@@ -5254,9 +5254,9 @@ private fun sharedNullableEndsProbe() {
         println("${erased.firstOrNull()}:${list.trace}")
         list.trace.clear()
         println("${erased.lastOrNull()}:${list.trace}")
-        val first = SharedNullableEndsIterable(values)
+        val first = SharedEndsIterable(values)
         println("${first.firstOrNull()}:${first.trace}")
-        val last = SharedNullableEndsIterable(values)
+        val last = SharedEndsIterable(values)
         println("${last.lastOrNull()}:${last.trace}")
     }
 }
@@ -5351,29 +5351,6 @@ private fun caseIterableGroupDestinations() {
     println("sequence escape=$escapedValue:$escapedDestination")
 }
 
-private class SharedRequiredEndsList(private val values: List<String?>) : AbstractList<String?>() {
-    val trace = StringBuilder()
-    override val size: Int get() { trace.append("S;"); return values.size }
-    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
-    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
-    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
-}
-
-private class SharedRequiredEndsIterable(private val values: List<String?>) : Iterable<String?> {
-    val trace = StringBuilder()
-    private var used = false
-    override fun iterator(): Iterator<String?> {
-        if (used) throw IllegalStateException("second")
-        used = true
-        trace.append("I;")
-        val delegate = values.iterator()
-        return object : Iterator<String?> {
-            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
-            override fun next(): String? { trace.append("N;"); return delegate.next() }
-        }
-    }
-}
-
 private fun sharedRequiredObserve(trace: StringBuilder, block: () -> String?) {
     try { println("${block()}:$trace") }
     catch (e: NoSuchElementException) { println("${e.message}:$trace") }
@@ -5382,16 +5359,16 @@ private fun sharedRequiredObserve(trace: StringBuilder, block: () -> String?) {
 
 private fun sharedRequiredEndsProbe() {
     for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
-        val list = SharedRequiredEndsList(values)
+        val list = SharedEndsList(values)
         val typed: List<String?> = list
         sharedRequiredObserve(list.trace) { typed.first() }
         sharedRequiredObserve(list.trace) { typed.last() }
         val erased: Iterable<String?> = list
         sharedRequiredObserve(list.trace) { erased.first() }
         sharedRequiredObserve(list.trace) { erased.last() }
-        val first = SharedRequiredEndsIterable(values)
+        val first = SharedEndsIterable(values)
         sharedRequiredObserve(first.trace) { first.first() }
-        val last = SharedRequiredEndsIterable(values)
+        val last = SharedEndsIterable(values)
         sharedRequiredObserve(last.trace) { last.last() }
     }
 }

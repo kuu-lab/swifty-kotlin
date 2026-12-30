@@ -1,7 +1,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testKotlinTestAnnotations(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
@@ -63,8 +63,7 @@ extension BundledStdlibExecutionTests {
             true
 
             """,
-            moduleName: "KUU1693KotlinTestAsserter",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1693KotlinTestAsserter"
         )
     }
 

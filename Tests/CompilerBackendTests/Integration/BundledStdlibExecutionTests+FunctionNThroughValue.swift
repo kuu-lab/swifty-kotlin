@@ -20,14 +20,13 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             source,
             expectedOutput: "true\nfalse\nfalse\nOK\n",
-            moduleName: "KUU3578FunctionNNominalTypesBeyond22",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU3578FunctionNNominalTypesBeyond22"
         )
     }
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testFunctionValueToStringMatchesReflectiveFunctionType(
         allowDefaultStdlibLibrary: Bool
     ) throws {

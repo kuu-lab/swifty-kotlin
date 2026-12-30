@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import CompilerBackend
 import Foundation
 import Testing
 
@@ -106,6 +107,120 @@ extension JVMBackendTests {
             try #require(compiledCaller.exitCode == 0, "\(compiledCaller.stderr)")
             let run = try java(["-Xverify:all", "-cp", [root.appendingPathComponent("caller.jar").path, classpath, stdlib.path].joined(separator: ":"), "CallerKt"])
             #expect(run.stdout == "item 24\n")
+        }
+    }
+}
+extension JVMBackendTests {
+    @Test
+    func erasedObjectNominalBoxRequiresActualImportedCarrierAndDemand() throws {
+        try withWorkspace { root in
+            let source = """
+            package fixture
+            class Result<T>(val value: T)
+            fun probe(v: kotlin.Result<Int>, n: kotlin.Result<Int>?, own: Result<Int>, plain: Any): Int = 0
+            """
+            let path = root.appendingPathComponent("Probe.kt").path
+            let pathOptions = CompilerOptions(moduleName: "ErasedBoxProbe", inputs: [path],
+                outputPath: root.appendingPathComponent("probe.jar").path,
+                emit: .jvmJar, target: .hostDefault(),
+                jvmClasspath: try m11Runtime().components(separatedBy: ":"))
+            let frontend = CompilerDriver(backendPhases: makeBackendPhases).runFrontend(
+                options: pathOptions, inMemorySources: [path: Data(source.utf8)])
+            let ctx = frontend.context
+            try #require(!ctx.diagnostics.hasError, "\(frontend.diagnostics.map(\.message))")
+            let sema = try #require(ctx.sema)
+            let probe = try #require(sema.symbols.lookup(fqName: ["fixture", "probe"].map(ctx.interner.intern)))
+            let types = try #require(sema.symbols.functionSignature(for: probe)).parameterTypes
+            try #require(types.count == 4)
+            let carrier = JVMValueType.reference("java/lang/Object", nullable: true)
+            var evaluated = 0
+            func observe(_ type: TypeID) -> TypeID {
+                evaluated += 1
+                return type
+            }
+            // Neither an unrelated physical carrier nor stdlib production
+            // may evaluate the deferred specialization operation.
+            let unrelated = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: .int, sema: sema, ctx: ctx)
+            #expect(unrelated == nil)
+            let producer = CompilationContext(options: CompilerOptions(moduleName: "Producer", inputs: [path],
+                outputPath: path, emit: .jvmJar, target: .hostDefault(), stdlibOnly: true),
+                sourceManager: ctx.sourceManager, diagnostics: DiagnosticEngine(), interner: ctx.interner)
+            let production = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: carrier, sema: sema, ctx: producer)
+            #expect(production == nil)
+            #expect(evaluated == 0)
+            let nominal = JVMValueType.reference("kotlin/Result", nullable: false)
+            #expect(ctx.jvmImports?.importedValueCarrier(for: nominal)?.descriptor == carrier.descriptor)
+            let admitted = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: carrier, sema: sema, ctx: ctx)
+            #expect(admitted == nominal)
+            #expect(evaluated == 1)
+            for type in types.dropFirst() {
+                #expect(JVMClasspathIndex.nominalBoxForErasedObject(type, carrier: carrier, sema: sema, ctx: ctx) == nil)
+            }
+            // Exact semantic nominal identity is insufficient without its
+            // admitted physical pair in the active imported classpath.
+            let missing = CompilationContext(options: pathOptions, sourceManager: ctx.sourceManager,
+                diagnostics: DiagnosticEngine(), interner: ctx.interner)
+            #expect(JVMClasspathIndex.nominalBoxForErasedObject(
+                types[0], carrier: carrier, sema: sema, ctx: missing) == nil)
+        }
+    }
+}
+extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func importedResultFunctionBoundariesPreserveNominalBoxes(mode: EmitMode, official: Bool) throws {
+        let runtime = official ? try m11Runtime().components(separatedBy: ":") : [try ownStdlibLibrary().path]
+        try withWorkspace { root in
+            let provider = """
+            package fixture
+            fun input(f: (Result<Int>) -> Int): Int = f(Result.success(42))
+            fun output(f: (Int) -> Result<Int>): Int = f(42).getOrThrow()
+            fun nullableInput(f: (Result<String?>) -> String?): String? =
+                f(Result.success(null))
+            fun nullableOutput(f: () -> Result<String?>): String? = f().getOrThrow()
+            fun failureInput(error: Throwable, f: (Result<Int>) -> Throwable?): Boolean =
+                f(Result.failure(error)) === error
+            fun failureOutput(error: Throwable, f: () -> Result<Int>): Boolean =
+                f().exceptionOrNull() === error
+            fun ordinary(f: (Int) -> Int): Int = f(5)
+            """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let pinned = root.appendingPathComponent("pinned.jar")
+            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", pinned.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let consumer = """
+            import fixture.*
+            fun main() {
+                println(input { it.getOrThrow() })
+                println(output { Result.success(it) })
+                println(nullableInput { it.getOrThrow() })
+                println(nullableOutput { Result.success<String?>(null) })
+                val error = IllegalArgumentException("failure")
+                println(failureInput(error) { it.exceptionOrNull() })
+                println(failureOutput(error) { Result.failure<Int>(error) })
+                println(ordinary { it + 1 })
+            }
+            """
+            let expected = "42\n42\nnull\nnull\ntrue\ntrue\n6\n"
+            // A pinned producer sends nominal boxes to generated lambdas and
+            // expects a nominal box back, including a successful null payload.
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", consumer)],
+                name: mode == .jvmJar ? "consumer.jar" : "consumer-classes", mode: mode,
+                classpath: [pinned.path] + runtime, expected: expected)
+
+            // Reverse direction: generated function-value invocation must box
+            // and unbox exactly once when calling a pinned Kotlin lambda.
+            let (generated, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Provider.kt", provider)], name: mode == .jvmJar ? "generated.jar" : "generated-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let compiledCaller = try jvmTool("kotlinc", ["Main.kt", "-classpath", generated.path, "-d", "caller.jar"], root: root)
+            try #require(compiledCaller.exitCode == 0, "\(compiledCaller.stderr)")
+            let run = try java(["-Xverify:all", "-cp", ([root.appendingPathComponent("caller.jar").path, generated.path] + runtime).joined(separator: ":"), "MainKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == expected)
         }
     }
 }

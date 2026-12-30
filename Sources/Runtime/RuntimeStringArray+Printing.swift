@@ -253,16 +253,10 @@ private func runtimeNormalizeScientificExponent(_ rendered: String) -> String {
         return rendered
     }
     let mantissa = runtimeNormalizeScientificMantissa(String(rendered[..<exponentIndex]))
-    var exponent = String(rendered[rendered.index(after: exponentIndex)...])
-    if exponent.hasPrefix("+") {
-        exponent.removeFirst()
-    }
-    while exponent.count > 1, exponent.first == "0" {
-        exponent.removeFirst()
-    }
-    if exponent.hasPrefix("-0"), exponent.count > 2 {
-        exponent.remove(at: exponent.index(after: exponent.startIndex))
-    }
+    // Only finite Float/Double descriptions reach this helper; their
+    // scientific exponent always fits Int.
+    let exponentText = rendered[rendered.index(after: exponentIndex)...]
+    let exponent = Int(exponentText).map(String.init) ?? String(exponentText)
     return "\(mantissa)E\(exponent)"
 }
 

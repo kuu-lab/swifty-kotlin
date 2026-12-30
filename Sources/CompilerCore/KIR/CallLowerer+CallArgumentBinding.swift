@@ -22,9 +22,40 @@ extension CallLowerer {
         instructions: inout [KIRInstruction],
         arguments: inout [KIRExprID]
     ) {
-        guard let chosenCallee,
-              let callBinding,
-              let signature = sema.symbols.functionSignature(for: chosenCallee),
+        guard let chosenCallee, let signature = sema.symbols.functionSignature(for: chosenCallee) else {
+            return
+        }
+        // Some linked non-reified conversions explicitly consume the
+        // instantiated result's nominal type token. Forward a genuine caller
+        // witness or encode the actual concrete type; never fabricate zero.
+        if requiresRuntimeCallResultTypeToken(target: chosenCallee, sema: sema) {
+            if let actual = instantiatedRuntimeCallResultTypeToken(target: chosenCallee, binding: callBinding,
+                sema: sema, interner: interner) {
+                if case let .typeParam(parameter) = sema.types.kind(of: actual),
+                   parameter.capture == nil, parameter.nullability == .nonNull,
+                   sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true,
+                   let witness = driver.ctx.localValue(for: SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter.symbol)) {
+                    // The ordinary function parameter/capture binding must
+                    // actually contain this token. A reified flag alone is
+                    // not permission to emit an unbound symbol reference.
+                    arguments.append(witness)
+                    return
+                }
+                if case let .classType(nominal) = sema.types.kind(of: actual), nominal.nullability == .nonNull {
+                    let token = RuntimeTypeCheckToken.encode(type: actual, sema: sema, interner: interner)
+                    if token & RuntimeTypeCheckToken.baseMask == RuntimeTypeCheckToken.nominalBase {
+                        arguments.append(emitConstant(.intLiteral(token), type: sema.types.intType,
+                            arena: arena, into: &instructions))
+                        return
+                    }
+                }
+            }
+            sema.diagnostics.error("KSWIFTK-KIR-RESULT-TOKEN",
+                "Linked pointer conversion requires a concrete instantiated pointee type or a reified caller witness; erased generic conversion is not supported.",
+                range: nil)
+            return
+        }
+        guard let callBinding,
               !signature.reifiedTypeParameterIndices.isEmpty
         else {
             return
@@ -70,8 +101,7 @@ extension CallLowerer {
 
         let plan = requireLeanResult(LeanParser.runScan(ReifiedCallTokenPlanInput(
             facts: facts,
-            runtimeBridge: kirIsRuntimeBridgedCallee(chosenCallee, sema: sema),
-            legacyABI: sema.symbols.symbol(chosenCallee)?.flags.contains(.legacyReifiedClassTokenABI) == true
+            runtimeBridge: kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
         ))).words
         precondition(plan.count == indices.count * 2, "Invalid Lean reified call token plan")
 
