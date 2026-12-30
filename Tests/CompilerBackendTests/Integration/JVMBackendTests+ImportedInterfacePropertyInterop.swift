@@ -147,6 +147,47 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
+    @Test(arguments: ["disable", "no-compatibility"], [EmitMode.jvmClass, .jvmJar])
+    func importedDefaultBodyMetadataOnlyAppliesToInterfaceMethods(abi: String, mode: EmitMode) throws {
+        try withWorkspace { root in
+            let provider = """
+                package dependency
+                interface Options {
+                    val label: String get() = "option"
+                    fun describe(value: String): String = label + " " + value
+                    fun required(): String
+                }
+                interface Detailed : Options
+                class Concrete { fun plain(): String = "class" }
+                class Provided : Detailed { override fun required(): String = "required" }
+                """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let library = root.appendingPathComponent("provider.jar")
+            let built = try jvmTool("kotlinc", ["-jvm-default=" + abi, "Provider.kt", "-d", library.path], root: root)
+            try #require(built.exitCode == 0, "\(built.stderr)")
+            let runtime = try m11Runtime()
+            let classpath = [library.path] + runtime.components(separatedBy: ":")
+            let source = """
+                import dependency.Options
+                import dependency.Provided
+                import dependency.Concrete
+                fun main() {
+                    val inherited: Options = Provided()
+                    println(inherited.label)
+                    println(inherited.describe("value"))
+                    println(inherited.required())
+                    println(Concrete().plain())
+                }
+                """
+            let compiled = try compile(source, root: root, mode: mode, classpath: classpath)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let run = try java(["-Xverify:all", "-cp", ([output.path] + classpath).joined(separator: ":"), "HelloKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "option\noption value\nrequired\nclass\n")
+        }
+    }
+
     @Test
     func implementsImportedKotlinInterfaceDefaults() throws {
         try withWorkspace { root in

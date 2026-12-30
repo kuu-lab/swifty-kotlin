@@ -108,8 +108,8 @@ extension CallTypeChecker {
 }
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func lookupStdlibSymbol(_ name: String, symbols: SymbolTable, interner: StringInterner) -> SymbolID? {
-        checker.lookupStdlibSymbol(name, symbols: symbols, interner: interner)
+    func lookupStdlibSymbol(_ fqName: [InternedString]) -> SymbolID? {
+        checker.lookupStdlibSymbol(fqName, symbols: sema.symbols)
     }
 
     func makeSyntheticSequenceType(
@@ -182,7 +182,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             elementType: elementType,
             expectedType: expectedType,
             sema: sema,
-            interner: interner,
+            knownNames: knownNames,
             ast: ast
         )
     }
