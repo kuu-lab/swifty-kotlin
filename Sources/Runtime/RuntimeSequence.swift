@@ -36,47 +36,33 @@ final class RuntimeSequenceIteratorBox {
             )
             return
         }
-        if let firstStep = seq.steps.first {
-            switch firstStep {
-            case let .generator(seed, fnPtr, closureRaw):
-                pullCursor = RuntimeSequencePullIteratorCursor(
-                    seq: seq,
-                    source: .seeded(seed: seed, fnPtr: fnPtr, closureRaw: closureRaw)
-                )
-            case let .nullableGenerator(fnPtr, closureRaw):
-                pullCursor = RuntimeSequencePullIteratorCursor(
-                    seq: seq,
-                    source: .nullable(fnPtr: fnPtr, closureRaw: closureRaw)
-                )
-            case let .lazyBuilder(coroutine):
-                pullCursor = RuntimeSequencePullIteratorCursor(
-                    seq: seq,
-                    source: .builder(coroutine.freshIterator())
-                )
-            case let .pullSource(produce):
-                pullCursor = RuntimeSequencePullIteratorCursor(
-                    seq: seq,
-                    source: .pull(produce: produce)
-                )
-            case let .delegatedSource(raw):
-                guard let source = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
-                    return
-                }
-                delegatedIteratorRaw = source.runtimeIteratorRaw
-                if seq.steps.count == 1 {
-                    directDelegated = source
-                } else {
-                    pullCursor = RuntimeSequencePullIteratorCursor(seq: seq, source: .delegated(source))
-                }
-            case .concatSource, .minusSource:
-                pullCursor = RuntimeSequencePullIteratorCursor(
-                    seq: seq,
-                    source: .composite(RuntimeSequenceCompositeSourceCursor(step: firstStep))
-                )
-            default:
-                break
+        guard let firstStep = seq.steps.first else { return }
+        let source: RuntimeSequencePullIteratorCursor.Source
+        switch firstStep {
+        case let .generator(seed, fnPtr, closureRaw):
+            source = .seeded(seed: seed, fnPtr: fnPtr, closureRaw: closureRaw)
+        case let .nullableGenerator(fnPtr, closureRaw):
+            source = .nullable(fnPtr: fnPtr, closureRaw: closureRaw)
+        case let .lazyBuilder(coroutine):
+            source = .builder(coroutine.freshIterator())
+        case let .pullSource(produce):
+            source = .pull(produce: produce)
+        case let .delegatedSource(raw):
+            guard let delegated = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
+                return
             }
+            delegatedIteratorRaw = delegated.runtimeIteratorRaw
+            if seq.steps.count == 1 {
+                directDelegated = delegated
+                return
+            }
+            source = .delegated(delegated)
+        case .concatSource, .minusSource:
+            source = .composite(RuntimeSequenceCompositeSourceCursor(step: firstStep))
+        default:
+            return
         }
+        pullCursor = RuntimeSequencePullIteratorCursor(seq: seq, source: source)
     }
 
     func materialize(outThrown: UnsafeMutablePointer<Int>?) {
