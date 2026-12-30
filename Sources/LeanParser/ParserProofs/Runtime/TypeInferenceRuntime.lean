@@ -495,6 +495,7 @@ private def typeView (context : USize) : TypeView IO where
 
 -- Refinement returns 0 or 1. A concrete plan returns 0 for no candidate,
 -- 1 for the original nominal type, or 2 for the LinkedHashMap constructor.
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument
 @[export kswiftk_lean_nested_call_expected_compute]
 def compute (context : USize) (mode : UInt8) (original expected : UInt32) : IO UInt64 := do
   let view := typeView context
