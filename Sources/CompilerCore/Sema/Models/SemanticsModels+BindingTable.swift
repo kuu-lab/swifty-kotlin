@@ -740,6 +740,10 @@ public final class BindingTable {
         callableValueCalls[expr] = binding
     }
 
+    func markImplicitSafeChainInvoke(_ expr: ExprID) {
+        callableValueCalls[expr]?.isImplicitSafeChainInvoke = true
+    }
+
     public func bindIsCheckTargetType(_ expr: ExprID, type: TypeID) {
         isCheckTargetTypes[expr] = type
     }

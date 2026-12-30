@@ -96,12 +96,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
-                    let pairType = sema.types.make(.classType(ClassType(
-                        classSymbol: pairSymbol,
-                        args: [.invariant(collectionElementType), .invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
+                if let pairType = checker.makeCanonicalPairType(
+                    symbols: sema.symbols, types: sema.types,
+                    pairFQName: [knownNames.kotlin, knownNames.pair],
+                    firstType: collectionElementType, secondType: collectionElementType
+                ) {
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,
@@ -145,7 +144,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipOverload(allowInheritedIterableReceiver: true) {
+                    if (explicitTypeArgs.count > 2
+                        && (receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver))
+                        || hasDeclaredZipOverload(allowInheritedIterableReceiver: true)
+                    {
                         didReturnNil = true
                         return nil
                     }
@@ -262,6 +264,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 1 else {
+                // List and Sequence require an actual applicable declaration
+                // for calls that do not have the standard selector shape.
+                if receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver {
+                    didReturnNil = true
+                    return nil
+                }
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
