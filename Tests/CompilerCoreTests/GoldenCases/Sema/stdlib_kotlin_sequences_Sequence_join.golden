@@ -16,7 +16,7 @@ expr e@11:18 string([) type=String
 expr e@12:19 string(]) type=String
 expr e@13:17 int(2) type=Int
 expr e@14:21 string(!) type=String
-expr e@8:36#1 memberCall recv=e@8:36 callee=joinTo args=[buffer:e@9:18,separator:e@10:21,prefix:e@11:18,postfix:e@12:19,limit:e@13:17,truncated:e@14:21] type=kotlin.text.Appendable call=kotlin.collections.joinTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T1,kotlin.CharSequence,kotlin.CharSequence,kotlin.CharSequence,Int,kotlin.CharSequence;ret=T1;gen=2;bounds=[_,kotlin.text.Appendable];defaults=[0,1,1,1,1,1];names=[buffer,separator,prefix,postfix,limit,truncated]] targs=[Int,kotlin.text.Appendable]
+expr e@8:36#1 memberCall recv=e@8:36 callee=joinTo args=[buffer:e@9:18,separator:e@10:21,prefix:e@11:18,postfix:e@12:19,limit:e@13:17,truncated:e@14:21] type=kotlin.text.Appendable call=kotlin.sequences.joinTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T1,kotlin.CharSequence,kotlin.CharSequence,kotlin.CharSequence,Int,kotlin.CharSequence,fn{p=T0;ret=kotlin.CharSequence}?;ret=T1;gen=2;bounds=[_,kotlin.text.Appendable];defaults=[0,1,1,1,1,1,1];nonlocal=[0,0,0,0,0,0,0];names=[buffer,separator,prefix,postfix,limit,truncated,transform]] targs=[Int,kotlin.text.Appendable]
 expr e@8:5 localDecl joinedBuffer mutable=0 type=Appendable init=e@8:36#1 type=Unit ref=__local_0.joinedBuffer[kind=local;type=kotlin.text.Appendable;origin=fixture]
 expr e@16:41 name(values) type=kotlin.sequences.Sequence<Int> ref=joinFamily.$0.values[kind=vparam;origin=fixture]
 expr e@17:18 call callee=e@17:18#1 args=[] type=kotlin.text.StringBuilder call=kotlin.text.StringBuilder.<init>[kind=ctor;recv=kotlin.text.StringBuilder;params=;ret=kotlin.text.StringBuilder]
@@ -28,7 +28,7 @@ expr e@22:21 string(!) type=String
 expr e@23:12 name(it) type=Int ref=s-0
 expr e@23:9 stringTemplate[lit(b),expr(e@23:12)] type=String
 expr e@23:7 lambda params=[] body=e@23:9 label=joinTo type=(Int) -> kotlin.CharSequence
-expr e@16:41#1 memberCall recv=e@16:41 callee=joinTo args=[buffer:e@17:18,separator:e@18:21,prefix:e@19:18,postfix:e@20:19,limit:e@21:17,truncated:e@22:21,_:e@23:7] type=kotlin.text.StringBuilder call=kotlin.collections.joinTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T1,kotlin.CharSequence,kotlin.CharSequence,kotlin.CharSequence,Int,kotlin.CharSequence,fn{p=T0;ret=kotlin.CharSequence};ret=T1;gen=2;bounds=[_,kotlin.text.Appendable];defaults=[0,1,1,1,1,1,0];nonlocal=[0,0,0,0,0,0,0];names=[buffer,separator,prefix,postfix,limit,truncated,transform]] targs=[Int,kotlin.text.StringBuilder]
+expr e@16:41#1 memberCall recv=e@16:41 callee=joinTo args=[buffer:e@17:18,separator:e@18:21,prefix:e@19:18,postfix:e@20:19,limit:e@21:17,truncated:e@22:21,_:e@23:7] type=kotlin.text.StringBuilder call=kotlin.sequences.joinTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T1,kotlin.CharSequence,kotlin.CharSequence,kotlin.CharSequence,Int,kotlin.CharSequence,fn{p=T0;ret=kotlin.CharSequence}?;ret=T1;gen=2;bounds=[_,kotlin.text.Appendable];defaults=[0,1,1,1,1,1,1];nonlocal=[0,0,0,0,0,0,0];names=[buffer,separator,prefix,postfix,limit,truncated,transform]] targs=[Int,kotlin.text.StringBuilder]
 expr e@16:5 localDecl transformedBuffer mutable=0 type=Appendable init=e@16:41#1 type=Unit ref=__local_1.transformedBuffer[kind=local;type=kotlin.text.Appendable;origin=fixture]
 expr e@24:17 name(values) type=kotlin.sequences.Sequence<Int> ref=joinFamily.$0.values[kind=vparam;origin=fixture]
 expr e@25:21 name(separator) type=kotlin.CharSequence ref=joinFamily.$0.separator[kind=vparam;origin=fixture]

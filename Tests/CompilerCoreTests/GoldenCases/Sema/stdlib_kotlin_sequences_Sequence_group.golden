@@ -41,22 +41,22 @@ expr e@14:73 name(destination) type=kotlin.collections.MutableMap<Any, kotlin.co
 expr e@14:88 name(it) type=Int ref=s-4
 expr e@14:93 int(2) type=Int
 expr e@14:88#1 binary(modulo) lhs=e@14:88 rhs=e@14:93 type=Int
-expr e@14:86 lambda params=[] body=e@14:88#1 label=groupByTo type=(Int) -> Any
-expr e@14:56#1 memberCall recv=e@14:56 callee=groupByTo args=[_:e@14:73,_:e@14:86] type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<Int>> call=kotlin.collections.groupByTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T2,fn{p=T0;ret=T1};ret=T2;gen=3;bounds=[_,_,kotlin.collections.MutableMap<in T1,kotlin.collections.MutableList<T0>>];names=[destination,keySelector]]
+expr e@14:86 lambda params=[] body=e@14:88#1 label=groupByTo type=(Int) -> Int
+expr e@14:56#1 memberCall recv=e@14:56 callee=groupByTo args=[_:e@14:73,_:e@14:86] type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<Int>> call=kotlin.sequences.groupByTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T2,fn{p=T0;ret=T1};ret=T2;gen=3;bounds=[_,_,kotlin.collections.MutableMap<in T1,kotlin.collections.MutableList<T0>>];names=[destination,keySelector]] targs=[Int,Int,kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<Int>>]
 expr e@14:5 localDecl groupedTo mutable=0 type=MutableMap<Any,MutableList<Int>> init=e@14:56#1 type=Unit ref=__local_3.groupedTo[kind=local;type=kotlin.collections.MutableMap<Any,kotlin.collections.MutableList<Int>>;origin=fixture]
 expr e@15:63 name(values) type=kotlin.sequences.Sequence<Int> ref=groupFamily.$0.values[kind=vparam;origin=fixture]
 expr e@16:9 name(transformedDestination) type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>> ref=groupFamily.$0.transformedDestination[kind=vparam;origin=fixture]
 expr e@17:11 name(it) type=Int ref=s-5
 expr e@17:16 int(2) type=Int
 expr e@17:11#1 binary(modulo) lhs=e@17:11 rhs=e@17:16 type=Int
-expr e@17:9 lambda params=[] body=e@17:11#1 label=groupByTo type=(Int) -> Any
+expr e@17:9 lambda params=[] body=e@17:11#1 label=groupByTo type=(Int) -> Int
 expr e@18:15 name(it) type=Int ref=s-6
 expr e@18:11 stringTemplate[lit(s=),expr(e@18:15)] type=String
 expr e@18:9 lambda params=[] body=e@18:11 label=groupByTo type=(Int) -> String
-expr e@15:63#1 memberCall recv=e@15:63 callee=groupByTo args=[_:e@16:9,_:e@17:9,_:e@18:9] type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>> call=kotlin.collections.groupByTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T3,fn{p=T0;ret=T1},fn{p=T0;ret=T2};ret=T3;gen=4;bounds=[_,_,_,kotlin.collections.MutableMap<in T1,kotlin.collections.MutableList<T2>>];names=[destination,keySelector,valueTransform]]
+expr e@15:63#1 memberCall recv=e@15:63 callee=groupByTo args=[_:e@16:9,_:e@17:9,_:e@18:9] type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>> call=kotlin.sequences.groupByTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T3,fn{p=T0;ret=T1},fn{p=T0;ret=T2};ret=T3;gen=4;bounds=[_,_,_,kotlin.collections.MutableMap<in T1,kotlin.collections.MutableList<T2>>];names=[destination,keySelector,valueTransform]] targs=[Int,Int,String,kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>>]
 expr e@15:5 localDecl transformedTo mutable=0 type=MutableMap<Any,MutableList<String>> init=e@15:63#1 type=Unit ref=__local_4.transformedTo[kind=local;type=kotlin.collections.MutableMap<Any,kotlin.collections.MutableList<String>>;origin=fixture]
 expr e@20:44 name(list) type=kotlin.collections.List<Int> ref=groupFamily.$0.list[kind=vparam;origin=fixture]
-expr e@20:44#1 memberCall recv=e@20:44 callee=asSequence args=[] type=kotlin.sequences.Sequence<out Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
+expr e@20:44#1 memberCall recv=e@20:44 callee=asSequence args=[] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
 expr e@20:72 name(it) type=Int ref=s-7
 expr e@20:77 int(2) type=Int
 expr e@20:72#1 binary(modulo) lhs=e@20:72 rhs=e@20:77 type=Int

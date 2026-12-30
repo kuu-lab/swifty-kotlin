@@ -387,7 +387,6 @@ extension CollectionLiteralConstructionLoweringPass {
         } else if state.listExprIDs.contains(argumentID.rawValue) {
             argument = .list
         } else if state.arrayExprIDs.contains(argumentID.rawValue) {
-            if callsSourceDeclaration { return false }
             argument = .array
         } else if state.setExprIDs.contains(argumentID.rawValue) {
             argument = .set

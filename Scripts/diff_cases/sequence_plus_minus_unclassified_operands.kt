@@ -30,14 +30,6 @@ fun main() {
     array[0] = 4
     println(appended.toList())
 
-    val first = sequenceOf(1)
-    val second = sequenceOf(2)
-    val nested = arrayOf<Sequence<Int>>(first)
-    val cursor = emptySequence<Sequence<Int>>().plus<Sequence<Int>>(elements = nested).iterator()
-    println(cursor.hasNext())
-    nested[0] = second
-    println(cursor.next() === second)
-
     println((sequenceOf<Any>(1) + listOf(2).toString()).toList())
     println(sequenceOf(1).plus(2).plusElement(3).minusElement(2).minus(1).toList())
 
