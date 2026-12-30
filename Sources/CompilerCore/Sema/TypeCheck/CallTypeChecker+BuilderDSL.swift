@@ -1,9 +1,4 @@
 extension CallTypeChecker {
-    private enum BuilderDSLArgumentShape {
-        case unary([TypeID])
-        case keyed([(key: TypeID, value: TypeID)])
-    }
-
     func inferExperimentalBuilderCallExpr(
         _ id: ExprID,
         calleeName: InternedString?,
@@ -28,13 +23,7 @@ extension CallTypeChecker {
                   signature.receiverType == nil,
                   (hasExperimentalTypeInferenceAnnotation(candidate, sema: ctx.sema)
                     || hasGenericCollectionReceiverLambda(signature: signature, sema: ctx.sema, interner: ctx.interner)),
-                  isEligibleExperimentalBuilderCandidate(
-                    signature: signature,
-                    args: args,
-                    range: range,
-                    ctx: ctx,
-                    explicitTypeArgs: explicitTypeArgs
-                  )
+                  signature.typeParameterSymbols.count >= explicitTypeArgs.count
             else {
                 continue
             }
@@ -62,6 +51,7 @@ extension CallTypeChecker {
                 continue
             }
 
+            let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
             let substitution = inferExperimentalBuilderSubstitution(
                 signature: signature,
                 lambdaExprID: args[lambdaIndex].expr,
@@ -69,12 +59,13 @@ extension CallTypeChecker {
                 explicitTypeArgs: explicitTypeArgs,
                 ctx: ctx,
                 locals: locals,
-                parameterMapping: parameterMapping
+                parameterMapping: parameterMapping,
+                typeVarBySymbol: typeVarBySymbol
             )
             let substitutedParameterType = ctx.sema.types.substituteTypeParameters(
                 in: signature.parameterTypes[parameterMapping[lambdaIndex] ?? 0],
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                typeVarBySymbol: typeVarBySymbol
             )
             guard case let .functionType(functionType) = ctx.sema.types.kind(of: substitutedParameterType),
                   let receiverType = functionType.receiver
@@ -92,10 +83,10 @@ extension CallTypeChecker {
             let substitutedReturnType = ctx.sema.types.substituteTypeParameters(
                 in: signature.returnType,
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                typeVarBySymbol: typeVarBySymbol
             )
             let substitutedTypeArguments = signature.typeParameterSymbols.compactMap { symbol -> TypeID? in
-                guard let typeVar = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[symbol] else {
+                guard let typeVar = typeVarBySymbol[symbol] else {
                     return nil
                 }
                 return substitution[typeVar]
@@ -103,7 +94,7 @@ extension CallTypeChecker {
             let boundDiagnostic = ctx.resolver.checkTypeParameterBounds(
                 signature: signature,
                 substitution: substitution,
-                typeVarBySymbol: ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols),
+                typeVarBySymbol: typeVarBySymbol,
                 range: range,
                 ctx: ctx.sema
             )
@@ -177,19 +168,18 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID {
-        guard case let .unary(argumentTypes) = builderDSLArgumentShape(
-            kind: kind,
-            lambdaExprID: lambdaExprID,
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: interner
-        ),
-            !argumentTypes.isEmpty
-        else {
+        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
             return sema.types.anyType
         }
-        return sema.types.lub(argumentTypes)
+        let argumentExprs = builderDSLArgumentExprs(
+            in: bodyExprID, kind: kind, ast: ctx.ast, interner: interner
+        ).unary
+        var previewLocals = locals
+        let argumentTypes = argumentExprs.compactMap { exprID -> TypeID? in
+            let inferredType = driver.inferExpr(exprID, ctx: ctx, locals: &previewLocals)
+            return inferredType == sema.types.errorType ? nil : inferredType
+        }
+        return argumentTypes.isEmpty ? sema.types.anyType : sema.types.lub(argumentTypes)
     }
 
     private func builderDSLMapElementTypes(
@@ -199,57 +189,27 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> (TypeID, TypeID) {
-        guard case let .keyed(argumentPairs) = builderDSLArgumentShape(
-            kind: .buildMap,
-            lambdaExprID: lambdaExprID,
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: interner
-        ),
-            !argumentPairs.isEmpty
-        else {
+        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
+            return (sema.types.anyType, sema.types.anyType)
+        }
+        let argumentExprs = builderDSLArgumentExprs(
+            in: bodyExprID, kind: .buildMap, ast: ctx.ast, interner: interner
+        ).keyed
+        var previewLocals = locals
+        let argumentPairs = argumentExprs.compactMap { keyExprID, valueExprID -> (key: TypeID, value: TypeID)? in
+            let keyType = driver.inferExpr(keyExprID, ctx: ctx, locals: &previewLocals)
+            let valueType = driver.inferExpr(valueExprID, ctx: ctx, locals: &previewLocals)
+            guard keyType != sema.types.errorType, valueType != sema.types.errorType else {
+                return nil
+            }
+            return (keyType, valueType)
+        }
+        guard !argumentPairs.isEmpty else {
             return (sema.types.anyType, sema.types.anyType)
         }
         let keyTypes = argumentPairs.map(\.key)
         let valueTypes = argumentPairs.map(\.value)
         return (sema.types.lub(keyTypes), sema.types.lub(valueTypes))
-    }
-
-    private func builderDSLArgumentShape(
-        kind: BuilderDSLKind,
-        lambdaExprID: ExprID,
-        ctx: TypeInferenceContext,
-        locals: LocalBindings,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> BuilderDSLArgumentShape {
-        guard case let .lambdaLiteral(_, bodyExprID, _, _) = ctx.ast.arena.expr(lambdaExprID) else {
-            return kind == .buildMap ? .keyed([]) : .unary([])
-        }
-        let (unaryArgumentExprs, keyedArgumentExprs) = builderDSLArgumentExprs(
-            in: bodyExprID, kind: kind, ast: ctx.ast, interner: interner
-        )
-
-        var previewLocals = locals
-        switch kind {
-        case .buildList, .buildSet:
-            let argumentTypes = unaryArgumentExprs.compactMap { exprID -> TypeID? in
-                let inferredType = driver.inferExpr(exprID, ctx: ctx, locals: &previewLocals)
-                return inferredType == sema.types.errorType ? nil : inferredType
-            }
-            return .unary(argumentTypes)
-        case .buildMap:
-            let pairs = keyedArgumentExprs.compactMap { keyExprID, valueExprID -> (TypeID, TypeID)? in
-                let keyType = driver.inferExpr(keyExprID, ctx: ctx, locals: &previewLocals)
-                let valueType = driver.inferExpr(valueExprID, ctx: ctx, locals: &previewLocals)
-                guard keyType != sema.types.errorType, valueType != sema.types.errorType else {
-                    return nil
-                }
-                return (keyType, valueType)
-            }
-            return .keyed(pairs)
-        }
     }
 
     private func hasExperimentalTypeInferenceAnnotation(_ symbol: SymbolID, sema: SemaModule) -> Bool {
@@ -263,16 +223,15 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        signature.parameterTypes.contains { parameterType in
+        let names = KnownCompilerNames(interner: interner)
+        return signature.parameterTypes.contains { parameterType in
             guard case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(parameterType)),
                   let receiver = functionType.receiver,
-                  let (_, symbol) = resolveClassTypeSymbol(receiver, sema: sema),
-                  let name = symbol.fqName.last,
-                  let classType = resolveClassType(receiver, sema: sema)
+                  let (classType, symbol) = resolveClassTypeSymbol(receiver, sema: sema),
+                  canonicalBuilderDSLKind(for: symbol, knownNames: names) != nil
             else {
                 return false
             }
-            let simpleName = interner.resolve(name)
             let hasTypeParameter = classType.args.contains { argument in
                 let type: TypeID
                 switch argument {
@@ -286,40 +245,23 @@ extension CallTypeChecker {
                 }
                 return false
             }
-            return ["MutableList", "MutableSet", "MutableMap"].contains(simpleName)
-                && hasTypeParameter
+            return hasTypeParameter
         }
     }
 
-    private func isEligibleExperimentalBuilderCandidate(
-        signature: FunctionSignature,
-        args: [CallArgument],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        explicitTypeArgs: [TypeID]
-    ) -> Bool {
-        guard signature.typeParameterSymbols.count >= explicitTypeArgs.count
-        else {
-            return false
+    /// Only the existing Kotlin collection interfaces own the compatibility
+    /// syntax scan. Custom receiver lambdas use ordinary builder constraints.
+    private func canonicalBuilderDSLKind(
+        for symbol: SemanticSymbol,
+        knownNames: KnownCompilerNames
+    ) -> BuilderDSLKind? {
+        guard symbol.kind == .interface else { return nil }
+        switch symbol.fqName {
+        case knownNames.kotlinCollectionsMutableListFQName: return .buildList
+        case knownNames.kotlinCollectionsMutableSetFQName: return .buildSet
+        case knownNames.kotlinCollectionsMutableMapFQName: return .buildMap
+        default: return nil
         }
-        return singleBuilderLambdaArgumentIndex(
-            args: args,
-            parameterMapping: ctx.resolver.buildParameterMapping(
-                signature: signature,
-                callArgs: args.map { CallArg.source($0, type: ctx.sema.types.anyType, callRange: range, ast: ctx.ast) },
-                symbols: ctx.sema.symbols,
-                typeSystem: ctx.sema.types,
-                isCallableArgument: { index in
-                    if case .lambdaLiteral = ctx.ast.arena.expr(args[index].expr) {
-                        return true
-                    }
-                    return false
-                }
-            ) ?? [:],
-            signature: signature,
-            sema: ctx.sema,
-            ast: ctx.ast
-        ) != nil
     }
 
     private func singleBuilderLambdaArgumentIndex(
@@ -356,10 +298,10 @@ extension CallTypeChecker {
         explicitTypeArgs: [TypeID],
         ctx: TypeInferenceContext,
         locals: LocalBindings,
-        parameterMapping: [Int: Int]
+        parameterMapping: [Int: Int],
+        typeVarBySymbol: [SymbolID: TypeVarID]
     ) -> [TypeVarID: TypeID] {
         let sema = ctx.sema
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var substitution: [TypeVarID: TypeID] = [:]
         var constraints: [VariableConstraint] = []
 
@@ -465,16 +407,15 @@ extension CallTypeChecker {
         into substitution: inout [TypeVarID: TypeID]
     ) {
         let sema = ctx.sema
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              let simpleName = symbol.fqName.last
+              let kind = canonicalBuilderDSLKind(for: symbol, knownNames: knownNames)
         else {
             return
         }
 
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        switch simpleName {
-        case knownNames.mutableList, knownNames.mutableSet:
-            let kind: BuilderDSLKind = simpleName == knownNames.mutableList ? .buildList : .buildSet
+        switch kind {
+        case .buildList, .buildSet:
             let elementType = builderDSLUnaryElementType(
                 kind: kind,
                 lambdaExprID: lambdaExprID,
@@ -489,7 +430,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol,
                 into: &substitution
             )
-        case knownNames.mutableMap:
+        case .buildMap:
             let (keyType, valueType) = builderDSLMapElementTypes(
                 lambdaExprID: lambdaExprID,
                 ctx: ctx,
@@ -512,8 +453,6 @@ extension CallTypeChecker {
                     into: &substitution
                 )
             }
-        default:
-            break
         }
     }
 
@@ -774,41 +713,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func produceBuilderReceiverType(
-        channelType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID {
-        let channelFQName: [InternedString] = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-            interner.intern("channels"),
-            interner.intern("Channel"),
-        ]
-        guard let channelSymbol = sema.symbols.lookup(fqName: channelFQName) else {
-            return sema.types.anyType
-        }
-        let elementType: TypeID
-        if let classType = resolveClassType(channelType, sema: sema),
-           classType.classSymbol == channelSymbol,
-           let firstArg = classType.args.first
-        {
-            switch firstArg {
-            case let .invariant(type), let .out(type), let .in(type):
-                elementType = type
-            case .star:
-                elementType = sema.types.anyType
-            }
-        } else {
-            elementType = sema.types.anyType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: channelSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
-    }
-
     func produceBuilderChannelType(
         lambdaExprID: ExprID,
         expectedType: TypeID?,
@@ -849,7 +753,9 @@ extension CallTypeChecker {
             interner.intern("channels"),
             interner.intern("Channel"),
         ]
-        guard let channelSymbol = sema.symbols.lookup(fqName: channelFQName) else {
+        guard let channelSymbol = sema.symbols.lookupNominal(fqName: channelFQName),
+              sema.symbols.symbol(channelSymbol)?.kind == .interface
+        else {
             return sema.types.anyType
         }
         return sema.types.make(.classType(ClassType(
@@ -980,7 +886,8 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         )
-        let elementType = produceBuilderElementType(of: channelType, sema: sema)
+        let elementType = firstTypeArgument(of: channelType, sema: sema)?.projectionComponents.type
+            ?? sema.types.anyType
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         let substitution: [TypeVarID: TypeID] = [
@@ -995,7 +902,7 @@ extension CallTypeChecker {
             guard case let .functionType(fnType) = sema.types.kind(of: lambdaExpectedType),
                   let fnReceiver = fnType.receiver
             else {
-                return produceBuilderReceiverType(channelType: channelType, sema: sema, interner: interner)
+                return channelType
             }
             return fnReceiver
         }()
@@ -1032,7 +939,8 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         )
-        let refinedElementType = produceBuilderElementType(of: refinedChannelType, sema: sema)
+        let refinedElementType = firstTypeArgument(of: refinedChannelType, sema: sema)?.projectionComponents.type
+            ?? sema.types.anyType
 
         sema.bindings.bindCall(
             id,
@@ -1173,11 +1081,7 @@ extension CallTypeChecker {
             guard case let .functionType(fnType) = sema.types.kind(of: expected),
                   let fnReceiver = fnType.receiver
             else {
-                return produceBuilderReceiverType(
-                    channelType: produceBuilderChannelType(for: elementType, sema: sema, interner: interner),
-                    sema: sema,
-                    interner: interner
-                )
+                return produceBuilderChannelType(for: elementType, sema: sema, interner: interner)
             }
             return fnReceiver
         }
@@ -1290,23 +1194,6 @@ extension CallTypeChecker {
         return resultType
     }
 
-    private func produceBuilderElementType(
-        of channelType: TypeID,
-        sema: SemaModule
-    ) -> TypeID {
-        guard let classType = resolveClassType(channelType, sema: sema),
-              let firstArg = classType.args.first
-        else {
-            return sema.types.anyType
-        }
-        switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return sema.types.anyType
-        }
-    }
-
     private func produceBuilderExpectedElementType(
         _ expectedType: TypeID?,
         sema: SemaModule,
@@ -1323,12 +1210,7 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return sema.types.anyType
-        }
+        return firstArg.projectionComponents.type ?? sema.types.anyType
     }
 
     private func produceBuilderArgumentTypes(

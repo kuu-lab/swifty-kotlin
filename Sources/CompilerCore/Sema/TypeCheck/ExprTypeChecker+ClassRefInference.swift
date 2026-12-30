@@ -7,6 +7,29 @@ extension ExprTypeChecker {
         ctx: inout TypeInferenceContext,
         locals: LocalBindings
     ) -> TypeID? {
+        guard let targetType = resolveQualifiedClassifierReceiver(
+            id, receiver: receiver, range: range, ctx: &ctx, locals: locals
+        ) else { return nil }
+        let sema = ctx.sema
+        if targetType == sema.types.errorType { return targetType }
+        guard case let .classType(target) = sema.types.kind(of: targetType) else { return nil }
+        return bindUnboundClassRef(
+            id, target: targetType, argument: classRefTypeArgument(for: target.classSymbol, ctx: ctx), sema: sema
+        )
+    }
+
+    /// Resolve a qualified classifier through the existing package/scope/value
+    /// precedence. Callable-reference callers may opt into a resolved nominal
+    /// alias *only* at the final segment; class literals keep the original
+    /// classifier policy, and failed alias probes do not bind ordinary paths.
+    func resolveQualifiedClassifierReceiver(
+        _ id: ExprID,
+        receiver: ExprID,
+        range: SourceRange,
+        ctx: inout TypeInferenceContext,
+        locals: LocalBindings,
+        resolveFinalAlias: ((SemanticSymbol) -> TypeID?)? = nil
+    ) -> TypeID? {
         let sema = ctx.sema
         let ast = ctx.ast
         var segments: [(expr: ExprID, name: InternedString)] = []
@@ -72,19 +95,32 @@ extension ExprTypeChecker {
 
         var path: [InternedString] = []
         var resolved: [(ExprID, SymbolID)] = []
+        var finalAliasType: TypeID?
         for (index, segment) in segments.enumerated() {
             let useScope = index == 0 && rootDecision != .lookupPackagePath
             let symbols = useScope ? roots : sema.symbols.lookupAll(fqName: path + [segment.name])
                 .compactMap { ctx.cachedSymbol($0) }
+            let aliasTypes: [TypeID?] = if index == segments.count - 1, let resolveFinalAlias {
+                symbols.map(resolveFinalAlias)
+            } else {
+                []
+            }
             let decision = useScope ? rootDecision : requireLeanResult(LeanParser.qualifiedClassReference(
                 resolved.isEmpty ? .packagePath : .classifierPath,
-                candidates: symbols.map { QualifiedClassReferenceCandidate($0.kind) }
+                candidates: aliasTypes.isEmpty
+                    ? symbols.map { QualifiedClassReferenceCandidate($0.kind) }
+                    : symbols.enumerated().map { index, symbol in
+                        aliasTypes[index] != nil ? .classifier : QualifiedClassReferenceCandidate(symbol.kind)
+                    }
             ))
             switch decision {
             case .bindClassifier(let candidate):
                 let classifier = symbols[candidate]
                 path = classifier.fqName
                 resolved.append((segment.expr, classifier.id))
+                if aliasTypes.indices.contains(candidate) {
+                    finalAliasType = aliasTypes[candidate]
+                }
             case .appendPackage:
                 path.append(segment.name)
             case .useValue:
@@ -98,7 +134,9 @@ extension ExprTypeChecker {
                 preconditionFailure("Lean requested a package lookup for a qualified path segment")
             }
         }
-        guard let target = resolved.last, target.0 == receiver else { return nil }
+        guard let target = resolved.last, target.0 == receiver,
+              resolveFinalAlias == nil || finalAliasType != nil
+        else { return nil }
         for (expr, symbolID) in resolved {
             guard let symbol = ctx.cachedSymbol(symbolID) else { return nil }
             guard ctx.visibilityChecker.isAccessible(
@@ -118,12 +156,11 @@ extension ExprTypeChecker {
                 for: symbolID, ctx: ctx, range: range, diagnostics: ctx.sema.diagnostics
             )
             sema.bindings.bindIdentifier(expr, symbol: symbolID)
-            sema.bindings.bindExprType(expr, type: sema.types.make(.classType(ClassType(classSymbol: symbolID))))
+            let type = (expr == receiver ? finalAliasType : nil)
+                ?? sema.types.make(.classType(ClassType(classSymbol: symbolID)))
+            sema.bindings.bindExprType(expr, type: type)
         }
-        let targetType = sema.types.make(.classType(ClassType(classSymbol: target.1)))
-        return bindUnboundClassRef(
-            id, target: targetType, argument: classRefTypeArgument(for: target.1, ctx: ctx), sema: sema
-        )
+        return finalAliasType ?? sema.types.make(.classType(ClassType(classSymbol: target.1)))
     }
 
     func inferClassRefExpr(
@@ -217,6 +254,15 @@ extension ExprTypeChecker {
            symbol.fqName[0] == ctx.interner.intern("kotlin"),
            let primitive = driver.builtinTypeNamesCache.primitiveType(for: symbol.name) {
             return ctx.sema.types.make(.primitive(primitive, .nonNull))
+        }
+        if let symbol = ctx.cachedSymbol(symbolID),
+           let builtin = driver.builtinTypeNamesCache.resolveBuiltinType(
+               for: symbol, symbols: ctx.sema.symbols,
+               sourceManager: ctx.visibilityChecker.sourceManager,
+               interner: ctx.interner, nullability: .nonNull, types: ctx.sema.types
+           ),
+           case .stringStruct = ctx.sema.types.kind(of: builtin) {
+            return builtin
         }
         return ctx.sema.types.make(.classType(ClassType(classSymbol: symbolID)))
     }
