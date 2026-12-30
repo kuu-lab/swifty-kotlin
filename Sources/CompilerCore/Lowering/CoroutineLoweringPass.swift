@@ -169,17 +169,31 @@ final class CoroutineLoweringPass: LoweringPass {
         ]
 
         var ordinaryFunctionSymbols: Set<SymbolID> = []
-        let suspendFunctions = module.arena.declarations.compactMap { decl -> KIRFunction? in
-            guard case let .function(function) = decl else {
-                return nil
+        var suspendFunctions: [KIRFunction] = []
+        var suspendFunctionSymbols: Set<SymbolID> = []
+        var suspendFunctionNames: Set<InternedString> = []
+        var existingFunctionNames: Set<InternedString> = []
+        var maxDeclarationSymbolRaw: Int32 = -1
+        for declaration in module.arena.declarations {
+            let symbol: SymbolID
+            switch declaration {
+            case let .function(function):
+                symbol = function.symbol
+                existingFunctionNames.insert(function.name)
+                if function.isSuspend {
+                    suspendFunctions.append(function)
+                    suspendFunctionSymbols.insert(symbol)
+                    suspendFunctionNames.insert(function.name)
+                } else {
+                    ordinaryFunctionSymbols.insert(symbol)
+                }
+            case let .global(global):
+                symbol = global.symbol
+            case let .nominalType(nominal):
+                symbol = nominal.symbol
             }
-            guard function.isSuspend else {
-                ordinaryFunctionSymbols.insert(function.symbol)
-                return nil
-            }
-            return function
+            maxDeclarationSymbolRaw = max(maxDeclarationSymbolRaw, symbol.rawValue)
         }
-        var suspendFunctionSymbols = Set(suspendFunctions.map(\.symbol))
         if let sema = ctx.sema {
             for symbol in sema.symbols.allSymbols()
                 where symbol.flags.contains(.importedLibrary)
@@ -197,21 +211,18 @@ final class CoroutineLoweringPass: LoweringPass {
                 }
             }
         }
-        let suspendFunctionNames = Set(suspendFunctions.map(\.name))
         let identityPolicy = SuspendCallIdentityPolicy(
             symbolIdentityRequiredCallees: [suspendCoroutineUninterceptedOrReturnCallee],
             ordinaryFunctionSymbols: ordinaryFunctionSymbols,
             ordinarySourceMarkerCallees: [kxMiniYieldCallee, kxMiniDelayCallee, kxMiniWithContextCallee]
         )
 
-        var existingFunctionNames: Set<InternedString> = Set(module.arena.declarations.compactMap { decl in
-            guard case let .function(function) = decl else {
-                return nil
-            }
-            return function.name
-        })
-
-        var nextSyntheticSymbol = nextAvailableSyntheticSymbol(module: module, sema: ctx.sema)
+        // Imported suspend metadata queries above can grow the semantic symbol
+        // table. Read its count only after those queries, as before.
+        var nextSyntheticSymbol = maxDeclarationSymbolRaw + 1
+        if let sema = ctx.sema {
+            nextSyntheticSymbol = max(nextSyntheticSymbol, Int32(sema.symbols.count))
+        }
         var loweredBySymbol: [SymbolID: (name: InternedString, symbol: SymbolID)] = [:]
         var interceptionTransparentSymbols: Set<SymbolID> = []
         var continuationTypeByLoweredSymbol: [SymbolID: TypeID] = [:]
@@ -428,24 +439,6 @@ final class CoroutineLoweringPass: LoweringPass {
         )
         rewriteSuspendFunctionsAndCallSites(using: rewriteContext)
         module.recordLowering(Self.name)
-    }
-
-    func nextAvailableSyntheticSymbol(module: KIRModule, sema: SemaModule?) -> Int32 {
-        var maxRaw: Int32 = 0
-        for decl in module.arena.declarations {
-            switch decl {
-            case let .function(function):
-                maxRaw = max(maxRaw, function.symbol.rawValue + 1)
-            case let .global(global):
-                maxRaw = max(maxRaw, global.symbol.rawValue + 1)
-            case let .nominalType(nominal):
-                maxRaw = max(maxRaw, nominal.symbol.rawValue + 1)
-            }
-        }
-        if let sema {
-            maxRaw = max(maxRaw, Int32(sema.symbols.count))
-        }
-        return maxRaw
     }
 
     func allocateSyntheticSymbol(
