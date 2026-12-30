@@ -284,7 +284,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 return z
             }
             """
-        ], includeStdlib: true)
+        ], includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
