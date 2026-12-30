@@ -34,7 +34,8 @@ extension DataFlowSemaPhase {
 
         let iterableInterfaceSymbol = registerSyntheticIterableStub(
             symbols: symbols, types: types, interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg
+            kotlinCollectionsPkg: kotlinCollectionsPkg,
+            bundledIndex: bundledIndex
         )
 
         let collectionInterfaceSymbol = registerSyntheticCollectionStub(
@@ -61,7 +62,8 @@ extension DataFlowSemaPhase {
         let mutableIterableInterfaceSymbol = registerSyntheticMutableIterableStub(
             symbols: symbols, types: types, interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
-            iterableInterfaceSymbol: iterableInterfaceSymbol
+            iterableInterfaceSymbol: iterableInterfaceSymbol,
+            bundledIndex: bundledIndex
         )
 
         let mutableCollectionInterfaceSymbol = registerSyntheticMutableCollectionStub(
