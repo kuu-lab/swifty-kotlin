@@ -198,17 +198,16 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerCInteropWideStringStubs(
-        cinteropPkg: [InternedString],
-        cPointerSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
+    /// Resolve the four concrete decoder rows after ordinary headers so
+    /// imported aliases and equivalent authored source spellings share the
+    /// same declaration ownership check as other linked concrete extensions.
+    func registerMissingCInteropWideStringFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
     ) {
-        // Explicit signatures distinguish concrete CPointer overloads even
-        // before the imported metadata has materialized.
-        let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
         let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        guard let cPointerSymbol = symbols.lookupNominal(fqName: pointerOwner) else { return }
         let result = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")])
         let decoders = [
             ("toKStringFromUtf32", "IntVar", "kk_cpointer_toKStringFromUtf32"),
@@ -234,7 +233,8 @@ extension DataFlowSemaPhase {
             )
             registerLinkedConcreteExtensionFallback(
                 signature, receiverType: receiverType, resultType: types.stringType,
-                bundledIndex: decoderIndex, symbols: symbols, interner: interner
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
             )
         }
     }
