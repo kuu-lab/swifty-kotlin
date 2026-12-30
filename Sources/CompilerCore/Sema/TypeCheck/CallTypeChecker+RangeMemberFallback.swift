@@ -347,16 +347,30 @@ extension CallTypeChecker {
             }
         }
 
-        // The retained map bridge has one non-vararg transform parameter.
-        // Ordinary source overloads were considered above. A label or spread
-        // must satisfy the ordinary argument shape before contextual callback
-        // inference can make a bootstrap result available.
-        if calleeName == knownNames.mapMember,
-           let argument = args.first, argument.label != nil || argument.isSpread
+        let callbackExpectation = rangeMemberLambdaExpectation(
+            calleeName: calleeName,
+            knownNames: knownNames,
+            argCount: args.count,
+            sema: sema,
+            rangeKind: rangeKind
+        )
+        // The existing one-callback bootstrap contract uses the
+        // declaration's transform or Boolean predicate parameter name.
+        // Ordinary source overloads were considered above.
+        let callbackLabel: InternedString? = if calleeName == knownNames.mapMember {
+            knownNames.transform
+        } else if let callbackExpectation, args.count == 1, callbackExpectation.argumentIndex == 0,
+                  case let .functionType(expectedFunction) = sema.types.kind(of: callbackExpectation.expectedType),
+                  expectedFunction.returnType == sema.types.booleanType
         {
+            interner.intern("predicate")
+        } else {
+            nil
+        }
+        if let callbackLabel, let argument = args.first, argument.label != nil || argument.isSpread {
             guard let callRange = ctx.ast.arena.exprRange(id),
                   case .success = OverloadResolver.mapArgumentShape(
-                      names: [knownNames.transform], hasDefaults: [false], isVararg: [false],
+                      names: [callbackLabel], hasDefaults: [false], isVararg: [false],
                       isCallableParameter: { _ in true },
                       callArgs: [CallArg.source(
                           argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
@@ -368,13 +382,7 @@ extension CallTypeChecker {
         }
 
         var mappedElementType: TypeID?
-        if let expectation = rangeMemberLambdaExpectation(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            argCount: args.count,
-            sema: sema,
-            rangeKind: rangeKind
-        ),
+        if let expectation = callbackExpectation,
             args.indices.contains(expectation.argumentIndex)
         {
             let isFold = calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
