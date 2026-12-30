@@ -1018,6 +1018,16 @@ private func runtimeRenderFormattedFloatingPoint(
 
     let decimal = runtimeParseDecimalFloatingPoint(shortest)
     let alternateForm = specifier.flags.contains("#")
+    func scientific(
+        _ rounded: (digits: String, exponent: Int), omitFraction: Bool, uppercase: Bool
+    ) -> String {
+        let firstDigit = String(rounded.digits.prefix(1))
+        let fractionalDigits = String(rounded.digits.dropFirst())
+        let mantissa = omitFraction && !alternateForm ? firstDigit : firstDigit + "." + fractionalDigits
+        let marker = uppercase ? "E" : "e"
+        return sign + mantissa + marker + runtimeScientificExponent(rounded.exponent)
+    }
+
     switch specifier.normalizedConversion {
     case "f":
         let precision = specifier.precision ?? 6
@@ -1035,32 +1045,13 @@ private func runtimeRenderFormattedFloatingPoint(
         let (count, overflow) = precision.addingReportingOverflow(1)
         let safeCount = overflow ? precision : count
         let rounded = runtimeRoundedSignificantDigits(decimal, count: safeCount)
-        let firstDigit = String(rounded.digits.prefix(1))
-        let fractionalDigits = String(rounded.digits.dropFirst())
-        let mantissa: String
-        if precision == 0, !alternateForm {
-            mantissa = firstDigit
-        } else {
-            mantissa = firstDigit + "." + fractionalDigits
-        }
-        let exponent = runtimeScientificExponent(rounded.exponent)
-        let marker = specifier.conversion == "E" ? "E" : "e"
-        return sign + mantissa + marker + exponent
+        return scientific(rounded, omitFraction: precision == 0, uppercase: specifier.conversion == "E")
     case "g":
         let precision = max(1, specifier.precision ?? 6)
         let rounded = runtimeRoundedSignificantDigits(decimal, count: precision)
         let useScientific = rounded.exponent < -4 || rounded.exponent >= precision
         if useScientific {
-            let firstDigit = String(rounded.digits.prefix(1))
-            let fractionalDigits = String(rounded.digits.dropFirst())
-            let mantissa: String
-            if precision == 1, !alternateForm {
-                mantissa = firstDigit
-            } else {
-                mantissa = firstDigit + "." + fractionalDigits
-            }
-            let marker = specifier.conversion == "G" ? "E" : "e"
-            return sign + mantissa + marker + runtimeScientificExponent(rounded.exponent)
+            return scientific(rounded, omitFraction: precision == 1, uppercase: specifier.conversion == "G")
         }
 
         return sign + runtimeRenderRoundedFixed(
