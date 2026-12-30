@@ -99,12 +99,15 @@ extension CallTypeChecker {
         case request.knownNames.hashCode: .hashCode
         default: .other
         }
+        // A bare type parameter with nullable bounds can use the same
+        // nullable extension as an explicitly nullable receiver.
+        let receiverMayBeNull = request.sema.types.canHoldNull(receiverType)
         let nullableAnyFallbackShape = !isClassNameReceiver
             && !request.safeCall
             && request.args.isEmpty
             && request.explicitTypeArgs.isEmpty
             && request.ast.arena.isExplicitCall(request.id)
-            && request.sema.types.nullability(of: receiverType) == .nullable
+            && receiverMayBeNull
             && nullableAnyMember != .other
         // A zero-argument call can bind a declaration with omitted defaults
         // or an empty vararg. Use the ordinary argument mapper instead of
@@ -172,7 +175,7 @@ extension CallTypeChecker {
             hasExplicitTypeArguments: !request.explicitTypeArgs.isEmpty,
             isExplicitCall: request.ast.arena.isExplicitCall(request.id),
             hasInvisibleCandidates: !invisible.isEmpty,
-            receiverNullable: request.sema.types.nullability(of: receiverType) == .nullable,
+            receiverNullable: receiverMayBeNull,
             member: nullableAnyMember,
             hasApplicableNullableExtension: hasApplicableNullableExtension,
             types: request.sema.types
