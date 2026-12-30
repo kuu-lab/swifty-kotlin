@@ -141,6 +141,85 @@ struct CompilerPluginSerializationTests {
         #expect(ids.map(\.rawValue) == (0..<expected.count).map { first.rawValue + Int32($0) })
     }
 
+    @Test(arguments: ["canonical", "root", "short", "missing"])
+    func serializerTypesUseSameSelectedSymbolAsGeneratedClass(_ tier: String) throws {
+        let annotation = """
+        package kotlinx.serialization
+        annotation class Serializable
+        """
+        let canonical = """
+        package kotlinx.serialization
+        interface KSerializer<T>
+        """
+        let root = "interface KSerializer<T>"
+        let short = """
+        package fallback
+        interface KSerializer<T>
+        """
+        let source = """
+        package com.example
+        import kotlinx.serialization.Serializable
+        @Serializable class Box<T>(val item: T)
+        @Serializable enum class Color { RED, GREEN }
+        """
+        let providers: [String]
+        let expectedName: [String]?
+        switch tier {
+        case "canonical":
+            providers = [short, root, canonical]
+            expectedName = ["kotlinx", "serialization", "KSerializer"]
+        case "root":
+            providers = [short, root]
+            expectedName = ["KSerializer"]
+        case "short":
+            providers = [short]
+            expectedName = ["fallback", "KSerializer"]
+        default:
+            providers = []
+            expectedName = nil
+        }
+        let ctx = try semaContext(from: [annotation] + providers + [source],
+                                  emit: .kirDump, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        func name(_ components: [String]) -> [InternedString] {
+            components.map { ctx.interner.intern($0) }
+        }
+        let boxName = name(["com", "example", "Box"])
+        let box = try #require(symbols.lookup(fqName: boxName))
+        let companion = try #require(symbols.companionObjectSymbol(for: box))
+        let serializer = try #require(try findMethodSymbols(named: "serializer", inSymbol: companion, in: ctx).first)
+        let signature = try #require(symbols.functionSignature(for: serializer))
+        let argument = try #require(signature.parameterTypes.first)
+        let generated = try #require(symbols.lookup(fqName: boxName + name(["$serializer"])))
+        let color = try #require(symbols.lookup(fqName: name(["com", "example", "Color"])))
+        let enumSerializer = try #require(try findMethodSymbols(named: "serializer", inSymbol: color, in: ctx).first)
+        let enumSignature = try #require(symbols.functionSignature(for: enumSerializer))
+        if let expectedName {
+            let selected = try #require(symbols.lookup(fqName: name(expectedName)))
+            #expect(symbols.directSupertypes(for: generated) == [selected])
+            for type in [signature.returnType, argument, enumSignature.returnType] {
+                guard case let .classType(carrier) = sema.types.kind(of: type) else {
+                    Issue.record("Expected KSerializer type for \(tier)")
+                    continue
+                }
+                #expect(carrier.classSymbol == selected)
+                #expect(carrier.nullability == .nonNull)
+                #expect(carrier.args.count == 1)
+                guard case .invariant = carrier.args.first else {
+                    Issue.record("Expected invariant serializer argument for \(tier)")
+                    continue
+                }
+            }
+        } else {
+            #expect(symbols.directSupertypes(for: generated).isEmpty)
+            #expect(signature.returnType == sema.types.anyType)
+            #expect(argument == sema.types.anyType)
+            #expect(enumSignature.returnType == sema.types.anyType)
+        }
+    }
+
     @Test
     func testGeneratesSerializerAndCompanion() throws {
         let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump, includeStdlib: true)

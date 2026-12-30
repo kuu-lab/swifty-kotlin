@@ -562,29 +562,7 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         types: TypeSystem,
         interner: StringInterner
     ) -> TypeID {
-        let kSerializerFQName = [
-            interner.intern("kotlinx"),
-            interner.intern("serialization"),
-            interner.intern("KSerializer"),
-        ]
-        if let kSerializerSym = symbols.lookup(fqName: kSerializerFQName) {
-            return types.make(.classType(ClassType(
-                classSymbol: kSerializerSym,
-                args: [.invariant(classType)],
-                nullability: .nonNull
-            )))
-        }
-        if let kSerializerSym = symbols.lookup(fqName: [interner.intern("KSerializer")]) {
-            return types.make(.classType(ClassType(
-                classSymbol: kSerializerSym,
-                args: [.invariant(classType)],
-                nullability: .nonNull
-            )))
-        }
-        if let kSerializerSym = symbols.lookupByShortName(interner.intern("KSerializer")).first(where: {
-            let k = symbols.symbol($0)?.kind
-            return k == .interface || k == .class
-        }) {
+        if let kSerializerSym = resolveKSerializerSymbol(symbols: symbols, interner: interner) {
             return types.make(.classType(ClassType(
                 classSymbol: kSerializerSym,
                 args: [.invariant(classType)],
