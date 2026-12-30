@@ -255,8 +255,7 @@ internal fun parseHeaderFieldsMap(serialized: String): Map<String, List<String>>
         if (sep < 0) continue
         val key = entry.substring(0, sep)
         val value = entry.substring(sep + 1)
-        val list = result[key] ?: mutableListOf<String>().also { result[key] = it }
-        list.add(value)
+        result.getOrPut(key) { mutableListOf<String>() }.add(value)
     }
     return result
 }

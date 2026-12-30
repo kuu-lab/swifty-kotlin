@@ -341,7 +341,7 @@ private fun uriDecode(value: String?): String? {
     return result
 }
 
-private fun uriHexValue(character: Char): Int = when (character) {
+internal fun uriHexValue(character: Char): Int = when (character) {
     in '0'..'9' -> character.code - '0'.code
     in 'a'..'f' -> character.code - 'a'.code + 10
     in 'A'..'F' -> character.code - 'A'.code + 10

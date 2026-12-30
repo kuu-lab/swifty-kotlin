@@ -6,25 +6,25 @@ import kotlin.internal.KsSymbolName
 public final class URL {
     private val spec: String
     public val protocol: String
-    private val authorityPart: String?
-    private val userInfoPart: String?
+    public val authority: String?
+    public val userInfo: String?
     public val host: String
     public val port: Int
     public val path: String
-    private val queryPart: String?
-    private val refPart: String?
+    public val query: String?
+    public val ref: String?
 
     public constructor(spec: String) {
         val parsed = urlParse(spec) ?: throw MalformedURLException(spec)
         this.spec = parsed.serialized
         this.protocol = parsed.protocol
-        this.authorityPart = parsed.authority
-        this.userInfoPart = parsed.userInfo
+        this.authority = parsed.authority
+        this.userInfo = parsed.userInfo
         this.host = parsed.host
         this.port = parsed.port
         this.path = parsed.path
-        this.queryPart = parsed.query
-        this.refPart = parsed.ref
+        this.query = parsed.query
+        this.ref = parsed.ref
     }
 
     public constructor(protocol: String?, host: String?, port: Int, file: String?) : this(
@@ -43,12 +43,6 @@ public final class URL {
         urlResolveNullable(base?.spec, spec)
     )
 
-    public val authority: String?
-        get() = authorityPart
-
-    public val userInfo: String?
-        get() = userInfoPart
-
     public val defaultPort: Int
         get() = when (protocol) {
             "http" -> 80
@@ -58,14 +52,7 @@ public final class URL {
         }
 
     public val file: String
-        get() = path + (queryPart?.let { "?$it" } ?: "")
-
-    public val query: String?
-        get() = queryPart
-
-    public val ref: String?
-        get() = refPart
-
+        get() = path + (query?.let { "?$it" } ?: "")
 
     public fun toExternalForm(): String = spec
 
@@ -75,7 +62,7 @@ public final class URL {
         protocol.equals(other.protocol, ignoreCase = true) &&
             host.equals(other.host, ignoreCase = true) &&
             effectivePort() == other.effectivePort() &&
-            file == other.file && refPart == other.refPart
+            file == other.file && ref == other.ref
 
     private fun effectivePort(): Int = if (port >= 0) port else defaultPort
 
@@ -183,7 +170,6 @@ private fun urlParse(spec: String): ParsedURL? {
         query = pathAndQuery.substring(qIdx + 1)
         path = pathAndQuery.substring(0, qIdx)
     }
-    if (authority != null && path.isEmpty()) path = ""
 
     val serialized = buildString {
         append(protocol)
@@ -226,9 +212,8 @@ private fun urlResolveNullable(base: String?, spec: String?): String {
 }
 
 private fun urlResolve(base: String, spec: String): String {
-    if (urlParse(spec) != null || spec.contains(':') && spec.substringBefore(':').all { urlIsSchemeChar(it) } && spec.indexOf(':') > 0) {
-        return spec
-    }
+    val colon = spec.indexOf(':')
+    if (colon > 0 && spec.substring(0, colon).all { urlIsSchemeChar(it) }) return spec
     val baseParsed = urlParse(base) ?: return spec
     val hashIdx = spec.indexOf('#')
     val specRef = if (hashIdx >= 0) spec.substring(hashIdx) else ""
@@ -255,8 +240,7 @@ private fun urlResolve(base: String, spec: String): String {
         specPath.isEmpty() -> basePath
         specPath.startsWith("/") -> specPath
         else -> {
-            val slash = basePath.lastIndexOf('/')
-            val dir = if (slash < 0) "" else basePath.substring(0, slash + 1)
+            val dir = basePath.substring(0, basePath.lastIndexOf('/') + 1)
             urlNormalizePath(dir + specPath)
         }
     }
@@ -329,8 +313,8 @@ public object URLDecoder {
                 }
                 '%' -> {
                     if (i + 2 >= s.length) throw IllegalArgumentException("URLDecoder: Incomplete trailing escape (%) pattern")
-                    val hi = urlHexValue(s[i + 1])
-                    val lo = urlHexValue(s[i + 2])
+                    val hi = uriHexValue(s[i + 1])
+                    val lo = uriHexValue(s[i + 2])
                     if (hi < 0 || lo < 0) throw IllegalArgumentException("URLDecoder: Illegal hex characters in escape (%) pattern")
                     bytes.add(((hi shl 4) or lo).toByte())
                     i += 3
@@ -343,13 +327,6 @@ public object URLDecoder {
         }
         return ByteArray(bytes.size) { bytes[it] }.decodeToString()
     }
-}
-
-private fun urlHexValue(c: Char): Int = when (c) {
-    in '0'..'9' -> c.code - '0'.code
-    in 'a'..'f' -> c.code - 'a'.code + 10
-    in 'A'..'F' -> c.code - 'A'.code + 10
-    else -> -1
 }
 
 @KsSymbolName("__kk_net_url_open_stream")
