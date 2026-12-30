@@ -94,6 +94,8 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_string_last_index_of_bytes",
         "$__kk_wasm_console_printable_string",
         "$__kk_wasm_vtable",
+        "$__kk_wasm_throwable_new",
+        "$__kk_wasm_throwable_name",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
         "kk_object_new",
@@ -991,8 +993,14 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitItableLookupBody(&code, ctx: ctx)
         case "kk_object_new":
-            extraLocals = 1
+            extraLocals = 2
             emitObjectNewBody(&code, ctx: ctx)
+        case "$__kk_wasm_throwable_new":
+            extraLocals = 1
+            emitThrowableNewBody(&code, ctx: ctx)
+        case "$__kk_wasm_throwable_name":
+            extraLocals = 0
+            emitThrowableClassNameBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a

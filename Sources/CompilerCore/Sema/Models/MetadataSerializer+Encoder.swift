@@ -11,6 +11,7 @@ package final class MetadataEncoder {
         functionLinkNames: [SymbolID: String],
         inlineFunctionSymbols: Set<SymbolID> = [],
         callableBodyOrigins: [SymbolID: KotlinCallableBodyOrigin] = [:],
+        includeGeneratedEnumHelperBodyOrigins: Bool = false,
         includeNonPublic: Bool = false,
         requiredNonPublicSymbols: Set<SymbolID> = [],
         includeSynthetic: Bool = true,
@@ -261,6 +262,15 @@ package final class MetadataEncoder {
                 && symbol.flags.contains(.synthetic)
                 && Self.nominalKinds.contains(symbol.kind)
                 && !isPrecomputedStdlibSyntheticNominal
+            var bodyOrigin = callableBodyOrigins[symbol.id] ?? .unknown
+            if includeGeneratedEnumHelperBodyOrigins, bodyOrigin == .unknown,
+               EnumPropertyHelperNames.isGeneratedSourceHelper(symbol, symbols: symbols, interner: interner),
+               functionLinkNames[symbol.id]?.isEmpty == false
+            {
+                // Actual emitted compiler helpers have no authored Kotlin
+                // body. Existing project records retain their origin policy.
+                bodyOrigin = .noSourceBody
+            }
             let built = buildRecord(
                 for: symbol,
                 symbols: symbols,
@@ -268,7 +278,7 @@ package final class MetadataEncoder {
                 moduleName: moduleName,
                 interner: interner,
                 functionLinkNames: functionLinkNames,
-                callableBodyOrigin: callableBodyOrigins[symbol.id] ?? .unknown,
+                callableBodyOrigin: bodyOrigin,
                 inlineFunctionSymbols: inlineFunctionSymbols,
                 metadataAnchorOnly: isSyntheticNominalAnchor,
                 runtimeCallbackRawReturnSymbolIDs: runtimeCallbackRawReturnSymbolIDs,
