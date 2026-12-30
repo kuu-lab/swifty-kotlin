@@ -262,6 +262,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 1 else {
+                // List and Sequence require an actual applicable declaration
+                // for calls that do not have the standard selector shape.
+                if receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver {
+                    didReturnNil = true
+                    return nil
+                }
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
