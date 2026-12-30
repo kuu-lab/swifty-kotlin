@@ -66,4 +66,201 @@ struct MemberExtensionPropertyExecutionTests {
     }
 
 }
+
+
+@Suite
+struct ImportedExtensionPropertyLexicalScopeTests {
+    private static let provider = """
+        package provider
+        class Box(var value:Int)
+        val Box.hidden: Int get() = value
+        var Box.mutable: Int get() = value
+            set(x) { value = x }
+        class Owner {
+            val Box.member: Int get() = value
+            var Box.memberWrite: Int
+                get() = value
+                set(x) { value = x }
+        }
+        """
+
+    private static func directClient(header: String, getter: String = "hidden", setter: String = "mutable") -> String {
+        """
+        \(header)
+        fun direct(b:Box):Int = b.\(getter)
+        fun safe(b:Box?):Int? = b?.\(getter)
+        fun write(b:Box) { b.\(setter)=1 }
+        fun writeSafe(b:Box?) { b?.\(setter)=1 }
+        """
+    }
+
+    private static let scopeHelper = """
+        fun <T,R> withBox(receiver:T, body:T.()->R):R = receiver.body()
+        """
+    private static let implicitClient = """
+        fun readImplicit(b:Box):Int = withBox(b) { hidden }
+        fun writeImplicit(b:Box) { withBox(b) { mutable=1 } }
+        \(scopeHelper)
+        """
+    private static let memberClient = """
+        package consumer
+        import provider.Box
+        import provider.Owner
+        \(scopeHelper)
+        fun memberRead(o:Owner,b:Box):Int = withBox(o) { b.member }
+        fun memberWrite(o:Owner,b:Box) { withBox(o) { b.memberWrite=9 } }
+        """
+
+    @Test(arguments: [false, true])
+    func topLevelPropertiesRequireLexicalImport(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("PropertyProvider.kklib")
+        let base = "package consumer\nimport provider.Box"
+        let visible = base + "\nimport provider.hidden\nimport provider.mutable"
+        let alias = base + "\nimport provider.hidden as visible\nimport provider.mutable as writable"
+        try withTemporaryFile(contents: Self.provider) { provider in
+            if imported {
+                let options = CompilerOptions(moduleName: "PropertyProvider", inputs: [provider],
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+                try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+            }
+            func context(_ input: String) -> CompilationContext {
+                makeCompilationContext(inputs: imported ? [input] : [provider, input],
+                    searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            }
+            for source in [
+                Self.directClient(header: visible),
+                Self.directClient(header: alias, getter: "visible", setter: "writable"),
+                Self.directClient(header: "package consumer\nimport provider.*"),
+                Self.directClient(header: "package provider"),
+            ] {
+                try withTemporaryFile(contents: source) { input in
+                    let ctx = context(input)
+                    try runToKIR(ctx)
+                    try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                    try checkAccessors(ctx, imported: imported)
+                }
+            }
+            try withTemporaryFile(contents: visible + "\n" + Self.implicitClient) { input in
+                let ctx = context(input)
+                try runSema(ctx)
+                #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            }
+            try withTemporaryFile(contents: Self.memberClient) { input in
+                let ctx = context(input)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                try checkMemberAccessors(ctx, imported: imported)
+            }
+            for source in [Self.directClient(header: base), Self.directClient(header: alias)] {
+                try withTemporaryFile(contents: source) { input in
+                    let ctx = context(input)
+                    try runSema(ctx)
+                    #expect(ctx.errorDiagnostics.map(\.code).sorted() == [
+                        "KSWIFTK-SEMA-0022", "KSWIFTK-SEMA-0022", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024",
+                    ])
+                }
+            }
+            try withTemporaryFile(contents: base + "\n" + Self.implicitClient) { input in
+                let ctx = context(input)
+                try runSema(ctx)
+                #expect(ctx.errorDiagnostics.map(\.code).sorted() == ["KSWIFTK-SEMA-0013", "KSWIFTK-SEMA-0022"])
+            }
+        }
+    }
+
+    private func property(_ ctx: CompilationContext, _ fqn: [String]) throws -> SymbolID {
+        let sema = try #require(ctx.sema)
+        return try #require(sema.symbols.lookupAll(fqName: fqn.map(ctx.interner.intern)).first {
+            sema.symbols.symbol($0)?.kind == .property
+        })
+    }
+
+    private func checkAccessors(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let hidden = try property(ctx, ["provider", "hidden"])
+        let mutable = try property(ctx, ["provider", "mutable"])
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: hidden))
+        let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: mutable))
+        for id in [hidden, mutable] {
+            #expect((sema.symbols.importedProjectProvider(for: id) != nil) == imported)
+            #expect(!sema.symbols.isImportedStdlibSymbol(id))
+        }
+        for (name, target, arity) in [
+            ("direct", getter, 1), ("safe", getter, 1), ("write", setter, 2), ("writeSafe", setter, 2),
+        ] {
+            let function = try #require(findAllKIRFunctions(in: kir).first { ctx.interner.resolve($0.name) == name })
+            #expect(function.body.contains { instruction in
+                guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
+                return symbol == target && args.count == arity
+            })
+        }
+    }
+
+    private func checkMemberAccessors(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let member = try property(ctx, ["provider", "Owner", "member"])
+        let mutable = try property(ctx, ["provider", "Owner", "memberWrite"])
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: member))
+        let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: mutable))
+        for id in [member, mutable] {
+            #expect(sema.symbols.memberExtensionOwnerSymbol(for: id) != nil)
+            #expect(sema.symbols.symbol(id)?.flags.contains(.importedLibrary) == imported)
+        }
+        for (target, arity) in [(getter, 2), (setter, 3)] {
+            #expect(findAllKIRFunctions(in: kir).contains { function in
+                function.body.contains { instruction in
+                    guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
+                    return symbol == target && args.count == arity
+                }
+            })
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func actualBundledStringPropertyKeepsCompatibility(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("ScopedStringStdlib.kklib")
+        let catalog = try BundledStdlib.collectBundledStdlibSources()
+        func addStringSources(_ ctx: CompilationContext) throws {
+            for path in ["__bundled_kotlin/String.kt", "__bundled_kotlin/CharSequence.kt",
+                         "__bundled_kswiftk/internal/RuntimePrimitives.kt"] {
+                let file = try #require(catalog.first { $0.path == path })
+                _ = ctx.sourceManager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+            }
+        }
+        if imported {
+            let producer = makeCompilationContext(inputs: [], moduleName: "ScopedStringStdlib", emit: .library,
+                outputPath: library.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            try addStringSources(producer)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        let path = "/virtual/string-length-lexical-scope.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? library.path : nil, allowDefaultStdlibLibrary: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("fun <T:String> size(s:T):Int = s.length".utf8))
+        if !imported { try addStringSources(ctx) }
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let length = try property(ctx, ["kotlin", "length"])
+        #expect(sema.symbols.importedProjectProvider(for: length) == nil)
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: length))
+        let size = try #require(findAllKIRFunctions(in: kir).first { ctx.interner.resolve($0.name) == "size" })
+        #expect(size.body.contains { instruction in
+            guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
+            return symbol == getter && args.count == 1
+        })
+    }
+}
 #endif

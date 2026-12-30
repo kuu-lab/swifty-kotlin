@@ -5,6 +5,30 @@ import Testing
 @Suite
 struct NativePlacementAllocResolutionTests {
     @Test
+    func barePlacementAllocBindersKeepFlagsBoundsAndOrder() throws {
+        let ctx = try semaContext(from: "fun probe(): Int = 1", includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlinx", "cinterop"].map(ctx.interner.intern)
+        let variable = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("CVariable")]))
+        let bound = try #require(sema.symbols.propertyType(for: variable))
+        var previous: SymbolID?
+        for path in [["alloc", "T"], ["allocArray", "T"], ["allocArray", "$intLength", "T"]] {
+            let binder = try #require(sema.symbols.lookup(fqName: pkg + ["NativePlacement"].map(ctx.interner.intern) + path.map(ctx.interner.intern)))
+            let info = try #require(sema.symbols.symbol(binder))
+            #expect(info.kind == .typeParameter && info.visibility == .private)
+            #expect(info.flags.contains([.synthetic, .reifiedTypeParameter]))
+            #expect(sema.symbols.typeParameterUpperBounds(for: binder) == [bound])
+            if let previous { #expect(previous.rawValue < binder.rawValue) }
+            previous = binder
+            let parent = try #require(sema.symbols.parentSymbol(for: binder))
+            let sig = try #require(sema.symbols.functionSignature(for: parent))
+            #expect(sig.typeParameterSymbols == [binder])
+            #expect(sig.typeParameterUpperBoundsList == [[bound]])
+            #expect(sig.reifiedTypeParameterIndices == [0])
+        }
+    }
+
+    @Test
     func allocUsesDeclaredPlacementMemberAndReifiedTypeArgument() throws {
         let context = try semaContext(from: """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -103,6 +127,35 @@ struct NativePlacementAllocResolutionTests {
 
 @Suite
 struct CInteropUsePinnedResolutionTests {
+    @Test(arguments: [false, true])
+    func pinnedNominalBinderKeepsExistingIdentityAndFlags(seed: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        let pinned = phase.ensureClassSymbol(named: "Pinned", in: pkg, symbols: symbols, interner: interner)
+        let fqName = pkg + ["Pinned", "T"].map(interner.intern)
+        let existing: SymbolID? = seed ? symbols.define(
+            kind: .typeParameter, name: interner.intern("T"), fqName: fqName,
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        ) : nil
+        phase.registerCInteropPinnedStubs(
+            cinteropPkg: pkg, pinnedSymbol: pinned, symbols: symbols, types: types, interner: interner
+        )
+        let binder = try #require(symbols.lookup(fqName: fqName))
+        if let existing { #expect(binder == existing) }
+        #expect(symbols.symbol(binder)?.flags == (seed ? [.synthetic] : []))
+        #expect(symbols.typeParameterUpperBounds(for: binder) == [types.anyType])
+        #expect(types.nominalTypeParameterSymbols(for: pinned) == [binder])
+        phase.registerCInteropPinnedStubs(
+            cinteropPkg: pkg, pinnedSymbol: pinned, symbols: symbols, types: types, interner: interner
+        )
+        #expect(symbols.lookup(fqName: fqName) == binder)
+        #expect(symbols.symbol(binder)?.flags == (seed ? [.synthetic] : []))
+    }
+
     @Test
     func bareScopeExtensionRegistrationPreservesOwnedBindersAndSignatureShapes() throws {
         let ctx = try semaContext(from: "fun probe(): Int = 1")

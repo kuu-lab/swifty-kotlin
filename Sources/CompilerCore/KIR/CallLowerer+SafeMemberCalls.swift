@@ -550,12 +550,13 @@ extension CallLowerer {
             instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
             let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
             instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
+            emitTaggedAnyEquality(
+                chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
+                receiverType: anyFallbackReceiverType,
                 arguments: [loweredReceiverID, receiverTagID, equalsArgID, argTagID],
-                result: result,
-                canThrow: false
-            ))
+                boxedResult: result, sema: sema, arena: arena, interner: interner,
+                instructions: &instructions.instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
@@ -1362,6 +1363,14 @@ extension CallLowerer {
             // (non-safe) path, or it can resolve to a mismatched runtime entry
             // point expecting a different argument shape.
             let hasHOFLambdaArg = args.contains { sema.bindings.isCollectionHOFLambdaExpr($0.expr) }
+            let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
+                ?? arena.exprType(loweredReceiverID)
+            let hasUnboundRuntimeRangeRepresentation = chosen == nil && (receiverTypeForDispatch.map { receiverType in
+                MemberRuntimeDispatch.rangeReceiverKind(
+                    receiverExpr: receiverExpr, receiverType: receiverType,
+                    sema: sema, interner: interner
+                ) != nil
+            } ?? false)
             var resolvedViaGeneralCollectionFallback = false
             var usesSpecializedRangeLink = false
             let resolvedCalleeName: InternedString
@@ -1387,7 +1396,9 @@ extension CallLowerer {
                 } else {
                     resolvedCalleeName = declaredLink
                 }
-            } else if chosen == nil, isNonPrimitiveReceiver {
+            } else if chosen == nil, isNonPrimitiveReceiver || hasUnboundRuntimeRangeRepresentation {
+                // Runtime range syntax can carry a primitive TypeID while
+                // its range mark identifies the same ordinary unbound ABI.
                 // The ordinary unresolved-member resolver owns the coroutine
                 // compatibility ABI as well as the receiver classification.
                 // Its coroutine arity includes the receiver inserted above.
@@ -1429,8 +1440,6 @@ extension CallLowerer {
                 arguments: &finalArguments, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions.instructions
             )
-            let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
-                ?? arena.exprType(loweredReceiverID)
             let isRuntimeRangeReceiver = receiverTypeForDispatch.map { receiverType in
                 suppressesVirtualDispatchForRuntimeRange(
                     receiverExpr: receiverExpr,

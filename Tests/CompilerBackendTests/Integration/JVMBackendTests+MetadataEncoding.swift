@@ -411,5 +411,154 @@ extension JVMBackendTests {
             }
         }
     }
+
+    @Test(arguments: [false, true], [0, 4, 5, 8])
+    func metadataAccessorLookupRetainsFirstExactPhysicalSignature(nominal: Bool, paddingCount: Int) throws {
+        let owner = "fixture/AccessorOwner"
+        func foreign(_ name: String, parameters: [JVMValueType] = [], result: JVMValueType) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name,
+                descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + result.descriptor,
+                parameters: parameters, result: result, isStatic: !nominal, isInterface: false, isAbstract: false)
+        }
+        func method(_ target: JVMForeignMethod, access: UInt16, parameterNames: [String] = []) -> JVMFunction {
+            var function = JVMFunction(reference: JVMFunctionReference(name: target.name, parameters: target.parameters, result: target.result),
+                isPrivate: false, locals: [], parameterCount: target.parameters.count, instructions: [],
+                parameterNames: parameterNames, isInternal: false)
+            function.access = access
+            // The property lookup considers all physical functions, including
+            // metadata-hidden bridges; function metadata itself stays omitted.
+            function.isMetadataHidden = true
+            return function
+        }
+        let getter = foreign("getValue", result: .int)
+        let alternateGetter = foreign("getValue", result: .string)
+        let setter = foreign("setValue", parameters: [.int], result: .unit)
+        let missingGetter = foreign("getMissing", result: .int)
+        let missingSetter = foreign("setMissing", parameters: [.int], result: .unit)
+        let unrelated = foreign("getOther", result: .int)
+        let properties = [
+            JVMProperty(name: "value", type: .int, getter: getter, setter: setter, modifiers: []),
+            JVMProperty(name: "alternate", type: .string, getter: alternateGetter, modifiers: []),
+            JVMProperty(name: "missing", type: .int, getter: missingGetter, setter: missingSetter, modifiers: []),
+        ]
+        let first = method(getter, access: 0x0011)
+        let later = method(getter, access: 0x0001)
+        let otherDescriptor = method(alternateGetter, access: 0x0011)
+        let set = method(setter, access: 0x0011, parameterNames: ["value"])
+        let decoy = method(unrelated, access: 0x0011)
+        let padding = (0 ..< paddingCount).map {
+            method(foreign("ignored" + String($0), result: .int), access: 0x0011)
+        }
+
+        func encode(_ functions: [JVMFunction]) throws -> Data {
+            var program = JVMProgram(internalClassName: owner, sourceFileName: "Accessor.kt",
+                functions: functions, hasMain: false, moduleName: "AccessorLookup")
+            program.properties = properties
+            let declaration = nominal ? JVMClass(name: owner, superclass: "java/lang/Object", interfaces: [],
+                access: 0x0031, functions: functions, properties: properties) : nil
+            let pool = JVMConstantPool()
+            let annotation = try JVMMetadata.annotation(program, type: declaration, pool: pool)
+            var encodedPool = JVMBytes()
+            pool.write(to: &encodedPool)
+            return encodedPool.data + annotation
+        }
+
+        // Synthetic duplicate physical signatures are deliberate here: this
+        // exercises the metadata writer in isolation, not classfile validation.
+        // Padding crosses the direct/indexed threshold without affecting
+        // metadata: all padding methods are metadata-hidden.
+        let expected = try encode(padding + [otherDescriptor, first, set])
+        #expect(try encode(padding + [decoy, otherDescriptor, first, later, set]) == expected)
+        #expect(try encode(padding + [decoy, otherDescriptor, later, first, set]) != expected)
+    }
+
+    @Test
+    func metadataWriterPreservesComposableCallbackTypeAnnotations() throws {
+        let unit = JVMKotlinType.named("kotlin/Unit", [], nullable: false)
+        let string = JVMKotlinType.named("kotlin/String", [], nullable: false)
+        let int = JVMKotlinType.named("kotlin/Int", [], nullable: false)
+        func callback(_ composable: Bool, nullable: Bool = false,
+                      receiver: JVMKotlinType? = nil, context: [JVMKotlinType] = [],
+                      suspend: Bool = false, parameters: [JVMKotlinType] = []) -> JVMKotlinType {
+            .function(parameters, unit, receiver: receiver, nullable: nullable,
+                      isSuspend: suspend, context: context, isComposable: composable)
+        }
+        func sameType(_ actual: JVMKotlinType, _ expected: JVMKotlinType) -> Bool {
+            switch (actual, expected) {
+            case let (.named(a, aa, an), .named(e, ea, en)):
+                return a == e && an == en && aa.count == ea.count
+                    && zip(aa, ea).allSatisfy { x, y in
+                        guard x.variance == y.variance, let xt = x.type, let yt = y.type else { return false }
+                        return sameType(xt, yt)
+                    }
+            case let (.function(ap, ar, ax, an, asu, ac, am),
+                      .function(ep, er, ex, en, esu, ec, em)):
+                let receiverMatches: Bool
+                switch (ax, ex) {
+                case (nil, nil): receiverMatches = true
+                case let (a?, e?): receiverMatches = sameType(a, e)
+                default: receiverMatches = false
+                }
+                return an == en && asu == esu && am == em
+                    && ap.count == ep.count && zip(ap, ep).allSatisfy { sameType($0.0, $0.1) }
+                    && ac.count == ec.count && zip(ac, ec).allSatisfy { sameType($0.0, $0.1) }
+                    && sameType(ar, er) && receiverMatches
+            default: return false
+            }
+        }
+
+        // The physical parameter is an independent input. Keep it identical
+        // across each writer-only pair: this does not admit any source shape
+        // or choose a different JVM callback carrier.
+        func encode(_ type: JVMKotlinType, physical: String) throws -> Data {
+            let parameter = JVMValueType.reference(physical, nullable: false)
+            var function = JVMFunction(
+                reference: JVMFunctionReference(name: "accept", parameters: [parameter], result: .unit),
+                isPrivate: false, locals: [JVMValue(slot: 0, type: parameter)],
+                parameterCount: 1, instructions: [.returnValue(nil)],
+                parameterNames: ["content"], isInternal: false
+            )
+            function.access = 0x0009
+            function.checksParameters = false
+            function.kotlinParameters = [type]
+            let program = JVMProgram(internalClassName: "fixture/CallbacksKt", sourceFileName: "Callbacks.kt",
+                functions: [function], hasMain: false, moduleName: "CallbackMetadata")
+            return try JVMClassFile.emit(program, classIndex: JVMClassFile.ClassIndex(program))
+        }
+        func check(_ bytes: Data, expected: JVMKotlinType, physical: String) throws {
+            var reader = JVMClassReader(bytes: Array(bytes))
+            let info = try reader.read()
+            let method = try #require(info.methods.first { $0.name == "accept" })
+            #expect(method.descriptor == "(L" + physical + ";)V")
+            let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
+            let metadata = try #require(try JVMKotlinClassMetadata.read(annotation))
+            let function = try #require(metadata.functions.first { $0.name == "accept" })
+            let parameter = try #require(function.parameters.first)
+            #expect(sameType(parameter.type, expected), "\(parameter.type) != \(expected)")
+        }
+
+        let cases: [(JVMKotlinType, JVMKotlinType, String)] = [
+            (callback(false), callback(true), "kotlin/jvm/functions/Function2"),
+            (callback(false, nullable: true), callback(true, nullable: true), "kotlin/jvm/functions/Function2"),
+            (callback(false, receiver: string), callback(true, receiver: string), "kotlin/jvm/functions/Function3"),
+            (callback(false, context: [string], parameters: [int]),
+                callback(true, context: [string], parameters: [int]), "kotlin/jvm/functions/Function4"),
+            (callback(false, suspend: true, parameters: [int]),
+                callback(true, suspend: true, parameters: [int]), "kotlin/jvm/functions/Function4"),
+            (.named("kotlin/collections/List", [.init(type: callback(false), variance: 2)], nullable: false),
+                .named("kotlin/collections/List", [.init(type: callback(true), variance: 2)], nullable: false),
+                "java/util/List"),
+            (callback(false, parameters: [callback(false)]),
+                callback(false, parameters: [callback(true)]), "kotlin/jvm/functions/Function1"),
+        ]
+        for (ordinary, composable, physical) in cases {
+            let before = try encode(ordinary, physical: physical)
+            let after = try encode(composable, physical: physical)
+            try check(before, expected: ordinary, physical: physical)
+            try check(after, expected: composable, physical: physical)
+            #expect(before != after)
+        }
+    }
+
 }
 #endif

@@ -1,11 +1,12 @@
 @testable import CompilerCore
+import RuntimeABI
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct FlowHandleConsumePlanTests {
     enum OwnershipTagStorage: CaseIterable, Sendable {
-        case direct, stable, repeated, conflicting, overwritten, emit, retired, unknown
+        case direct, stable, repeated, conflicting, overwritten, emit, retired, retired10, retired19, onCompletion, unknown
     }
 
     @Test(arguments: OwnershipTagStorage.allCases)
@@ -35,6 +36,12 @@ struct FlowHandleConsumePlanTests {
             prefix.append(.constValue(result: tag, value: .intLiteral(RuntimeFlowTag.emit.rawValue)))
         case .retired:
             prefix.append(.constValue(result: tag, value: .intLiteral(9)))
+        case .retired10:
+            prefix.append(.constValue(result: tag, value: .intLiteral(10)))
+        case .retired19:
+            prefix.append(.constValue(result: tag, value: .intLiteral(19)))
+        case .onCompletion:
+            prefix.append(.constValue(result: tag, value: .intLiteral(20)))
         }
         let expectedFresh = storage == .direct || storage == .stable || storage == .repeated
         let call = KIRInstruction.call(

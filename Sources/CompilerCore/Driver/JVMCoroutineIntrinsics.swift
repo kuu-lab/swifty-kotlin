@@ -142,10 +142,10 @@ extension JVMFunctionBuilder {
 }
 
 extension JVMFunctionBuilder {
-    /// The consumer Result declaration carries a raw Object payload. A bound
-    /// reference still captures a nominal Result, like Kotlin's JVM ABI.
-    func boundResultMemberReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue? {
-        guard !unbound, !context.options.stdlibOnly, let receiver,
+    /// The consumer Result declaration carries a raw Object payload. A
+    /// reference captures or accepts a nominal Result, like Kotlin's JVM ABI.
+    func resultMemberReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue? {
+        guard !context.options.stdlibOnly, let receiver,
               let declared = program.sema.symbols.symbol(symbol),
               let file = declared.declSite?.start.file,
               context.sourceManager.origin(of: file) == .residualStdlib,
@@ -156,10 +156,17 @@ extension JVMFunctionBuilder {
               let signature = program.sema.symbols.functionSignature(for: symbol),
               !signature.isSuspend, signature.parameterTypes.isEmpty, signature.contextParameterTypes.isEmpty,
               let function = functionType(id), !function.isSuspend,
-              function.receiver == nil, function.params.isEmpty, function.contextReceivers.isEmpty,
+              function.receiver == nil, function.params.count == (unbound ? 1 : 0), function.contextReceivers.isEmpty,
               program.sema.bindings.callableReferenceBinding(for: id)?.isCallableReferenceAdapter != true,
               program.sema.bindings.callableReferenceBinding(for: id)?.boundContextParameterTypes.isEmpty != false,
               let imports = context.jvmImports else { return nil }
+        if unbound {
+            guard arena.callableRefReceiverTypeRef(for: id) != nil,
+                  function.params.first == semantic,
+                  case let .classType(receiverType) = program.sema.types.kind(of: semantic),
+                  receiverType.classSymbol == parent.id, receiverType.nullability == .nonNull
+            else { return nil }
+        }
         let owner = parent.fqName.map(context.interner.resolve).joined(separator: "/")
         let name = context.interner.resolve(declared.name)
         let decision = requireLeanResult(LeanJVMCoroutineMemberPlan.decision(
@@ -205,7 +212,7 @@ extension JVMFunctionBuilder {
             target = (facade, extensionMethod.jvmName, descriptor, 1)
         }
 
-        let boxed = try convert(convert(requireValue(receiver), to: carrier), to: boxedType)
+        let boxed = unbound ? nil : try convert(convert(requireValue(receiver), to: carrier), to: boxedType)
         let resultType = try program.type(function.returnType)
         let number = program.nextClosure; program.nextClosure += 1
         let container = self.owner?.name ?? program.facadeName
@@ -224,14 +231,17 @@ extension JVMFunctionBuilder {
         program.syntheticFunctions[container, default: []].append(helper.finish())
         let className = container + "$Reference" + String(number)
         var generated = try program.closureClass(
-            className, captures: [("bound", boxedType)], inputs: [], result: resultType,
+            className, captures: unbound ? [] : [("bound", boxedType)],
+            inputs: unbound ? [boxedType] : [], result: resultType,
             helper: helperRef, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
         )
-        try initializeReferenceSuperclass(&generated, arity: 0, bound: boxed,
+        let arity = unbound ? 1 : 0
+        try initializeReferenceSuperclass(&generated, arity: arity, bound: boxed,
             sourceOwner: target.owner, sourceName: name, signatureName: target.name,
             sourceDescriptor: target.descriptor, flags: target.flags)
-        program.functionArities.insert(0)
+        program.functionArities.insert(arity)
         program.closureClasses.append(generated)
-        return try constructJDK(className, parameters: [boxedType], arguments: [boxed])
+        return try constructJDK(className, parameters: unbound ? [] : [boxedType],
+                                arguments: boxed.map { [$0] } ?? [])
     }
 }
