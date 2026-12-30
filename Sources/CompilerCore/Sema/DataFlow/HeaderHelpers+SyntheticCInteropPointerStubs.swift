@@ -470,43 +470,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let longToCPointerName = interner.intern("toCPointer")
-        let longToCPointerFQName = cinteropPkg + [longToCPointerName]
-        let longToCPointerT: SymbolID = if let existing = symbols.lookup(fqName: longToCPointerFQName + [interner.intern("T")]) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: interner.intern("T"),
-                fqName: longToCPointerFQName + [interner.intern("T")],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-        }
-        symbols.setTypeParameterUpperBounds([cPointedType], for: longToCPointerT)
-        let longToCPointerTType = types.make(.typeParam(TypeParamType(
-            symbol: longToCPointerT,
-            nullability: .nonNull
-        )))
-        let longToCPointerReturnType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(longToCPointerTType)],
-            nullability: .nullable
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "toCPointer",
-            packageFQName: cinteropPkg,
-            receiverType: types.longType,
-            parameters: [],
-            returnType: longToCPointerReturnType,
-            typeParameterSymbols: [longToCPointerT],
-            typeParameterUpperBoundsList: [[cPointedType]],
-            externalLinkName: "kk_long_to_cpointer",
-            flags: [.synthetic, .inlineFunction],
-            symbols: symbols,
-            interner: interner
-        )
         // Member extension on MemScope so `s.cstr` inside memScoped picks the
         // arena-allocated UTF-8 buffer.
         // ByteVar is a typealias for ByteVarOf<Byte>; build the arg on the

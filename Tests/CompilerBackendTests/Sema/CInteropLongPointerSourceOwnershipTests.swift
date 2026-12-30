@@ -6,15 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct CInteropLongPointerSourceOwnershipTests {
-    // Actual ordinary non-reified nullable API candidate (the Runtime result
-    // witness prerequisite is supplied by #28021, not a reified public API).
-    private let declaration = """
-        @file:OptIn(ExperimentalForeignApi::class)
-        package kotlinx.cinterop
-        import kotlin.internal.KsSymbolName
-        @KsSymbolName("kk_long_to_cpointer")
-        public external fun <T : CPointed> Long.toCPointer(): CPointer<T>?
-        """
     private let program = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.CPointed
@@ -33,8 +24,8 @@ struct CInteropLongPointerSourceOwnershipTests {
         let annotations = try #require(bundled.first { $0.path.hasSuffix("/internal/Annotations.kt") })
         _ = ctx.sourceManager.addFile(path: annotations.path, contents: annotations.contents, origin: .bundledStdlib)
         if authored {
-            _ = ctx.sourceManager.addFile(path: "/__bundled_kotlinx/cinterop/LongPointer.kt",
-                contents: Data(declaration.utf8), origin: .bundledStdlib)
+            let source = try #require(bundled.first { $0.path.hasSuffix("/cinterop/LongPointer.kt") })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         }
     }
 
@@ -72,6 +63,7 @@ struct CInteropLongPointerSourceOwnershipTests {
         if mode == "source" {
             #expect(record.declSite != nil)
             #expect(!record.flags.contains(.synthetic))
+            #expect(!record.flags.contains(.inlineFunction))
         } else if mode == "artifact" {
             #expect(sema.symbols.isImportedStdlibSymbol(id))
         } else {
@@ -120,4 +112,86 @@ struct CInteropLongPointerSourceOwnershipTests {
             }
         }
     }
+
+    @Test(arguments: ["bound", "link", "return", "receiver", "user"])
+    func distinctOrdinaryDeclarationCannotClaimCompatibility(variant: String) throws {
+        let path = "/virtual/long-pointer-other.kt"
+        let ctx = makeCompilationContext(inputs: [path], emit: .object,
+            includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try addFixture(to: ctx, authored: false)
+        let bound = variant == "bound" ? "CVariable" : "CPointed"
+        let link = variant == "link" ? "kk_interpret_cpointer" : "kk_long_to_cpointer"
+        let result = variant == "return" ? "CPointer<T>" : "CPointer<T>?"
+        let receiver = variant == "receiver" ? "Int" : "Long"
+        let declaration = """
+            @file:OptIn(ExperimentalForeignApi::class)
+            package kotlinx.cinterop
+            import kotlin.internal.KsSymbolName
+            @KsSymbolName("\(link)")
+            public external fun <T : \(bound)> \(receiver).toCPointer(): \(result)
+            """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(declaration.utf8),
+            origin: variant == "user" ? .user : .bundledStdlib)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "cinterop", "toCPointer"].map(ctx.interner.intern)
+        let functions = sema.symbols.lookupAll(fqName: fqName).filter { sema.symbols.symbol($0)?.kind == .function }
+        let fallback = try #require(functions.first { id in
+            let info = sema.symbols.symbol(id)
+            return info?.flags.contains(.synthetic) == true && info?.declSite == nil
+                && sema.symbols.externalLinkName(for: id) == "kk_long_to_cpointer"
+        })
+        let ordinary = try #require(functions.first { sema.symbols.symbol($0)?.declSite != nil })
+        #expect(!sema.symbols.symbol(ordinary)!.flags.contains(.synthetic))
+        let fallbackSig = try #require(sema.symbols.functionSignature(for: fallback))
+        let ordinarySig = try #require(sema.symbols.functionSignature(for: ordinary))
+        #expect(fallbackSig.typeParameterSymbols != ordinarySig.typeParameterSymbols)
+        #expect(fallbackSig.receiverType == sema.types.longType)
+        #expect(sema.types.nullability(of: fallbackSig.returnType) == .nullable)
+        #expect(fallbackSig.reifiedTypeParameterIndices.isEmpty)
+        let pointed = try #require(ctx.symbol("kotlinx.cinterop.CPointed"))
+        let pointedType = sema.types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
+        #expect(fallbackSig.typeParameterUpperBoundsList == [[pointedType]])
+        if variant == "bound" {
+            let variable = try #require(ctx.symbol("kotlinx.cinterop.CVariable"))
+            let variableType = sema.types.make(.classType(ClassType(classSymbol: variable, args: [], nullability: .nonNull)))
+            #expect(ordinarySig.typeParameterUpperBoundsList == [[variableType]])
+        }
+        if variant == "link" { #expect(sema.symbols.externalLinkName(for: ordinary) == link) }
+        if variant == "return" { #expect(sema.types.nullability(of: ordinarySig.returnType) == .nonNull) }
+        if variant == "receiver" { #expect(ordinarySig.receiverType == sema.types.intType) }
+        if variant == "user" { #expect(ctx.diagnostics.hasError) }
+    }
+
+    @Test(arguments: [false, true])
+    func ordinarySourceRetainsExplicitErasedWitnessDiagnostic(imported: Bool) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("LongPointer.kklib")
+        if imported {
+            let producer = makeCompilationContext(inputs: [], moduleName: "LongPointer", emit: .library,
+                outputPath: library.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            try addFixture(to: producer, authored: true)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        let path = "/virtual/long-pointer-erased-source.kt"
+        let ctx = makeCompilationContext(inputs: [path], emit: .object, includeStdlib: false,
+            stdlibLibraryPath: imported ? library.path : nil, allowDefaultStdlibLibrary: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CPointed
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.toCPointer
+            fun <T : CPointed> erased(raw: Long): CPointer<T>? = raw.toCPointer<T>()
+            """.utf8))
+        if !imported { try addFixture(to: ctx, authored: true) }
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try BuildKIRPhase().run(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-KIR-RESULT-TOKEN" })
+    }
+
 }

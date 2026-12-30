@@ -333,6 +333,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        registerMissingCInteropLongToPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
+        )
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
             && !alias.flags.contains(.importedLibrary)
