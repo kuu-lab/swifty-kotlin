@@ -18,9 +18,7 @@ extension CallTypeChecker {
             return false
         }
         let visibleCandidates = ctx.cachedScopeLookup(calleeName)
-        if visibleCandidates.isEmpty {
-            return true
-        }
+        guard !visibleCandidates.isEmpty else { return false }
         let hasRealCandidate = visibleCandidates.contains { candidate in
             guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function
