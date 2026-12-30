@@ -289,7 +289,9 @@ extension DataFlowSemaPhase {
                         // match the `backingFieldSymbol(for:) ?? propertySymbol`
                         // lookup convention used throughout KIR lowering (reads,
                         // writes, lateinit checks, synthesized toString/equals).
-                        guard !symbols.symbol(id)!.flags.contains(.abstractType) else {
+                        guard symbols.symbol(id)!.flags.intersection(
+                            [.abstractType, .sourceStorageFreeExternalGetter]
+                        ).isEmpty else {
                             return nil
                         }
                         // Getter-only computed properties have no instance

@@ -54,7 +54,6 @@ extension CallTypeChecker {
         if let calleeName,
            calleeName == knownNames.produce,
            bundledProduceIsVisible(calleeName, ctx: ctx),
-           !args.isEmpty,
            locals[calleeName] == nil,
            let lastArgumentExprID = args.last?.expr,
            isLambdaLiteralArg(lastArgumentExprID, ast: ast)
@@ -117,11 +116,7 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let receiverType = produceBuilderReceiverType(
-                channelType: channelType,
-                sema: sema,
-                interner: interner
-            )
+            let receiverType = channelType
             let lambdaExpectedType = suspendReceiverUnitLambdaType(
                 receiverType: receiverType,
                 sema: sema
@@ -183,17 +178,13 @@ extension CallTypeChecker {
         } else {
             calleePath == suspendCoroutineIntrinsicFQName
         }
-        let isSuspendCoroutineShadowed = calleeName.map {
-            locals[$0] != nil
-        } ?? false
         if isSuspendCoroutineIntrinsic,
-           args.count == 1,
-           !isSuspendCoroutineShadowed
+           args.count == 1
         {
             let resultType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? expectedType ?? sema.types.anyType
             let continuationParameterType = interceptedContinuationParameterType(
                 resultType: resultType,
-                fqName: knownNames.kotlinCoroutinesFQName + [knownNames.continuation],
+                fqName: knownNames.kotlinContinuationFQName,
                 sema: sema
             )
             let blockExpectedType = sema.types.make(.functionType(FunctionType(
@@ -208,7 +199,7 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: blockExpectedType
             )
-            if let chosen = sema.symbols.lookup(fqName: knownNames.kotlinCoroutinesIntrinsicsFQName + [knownNames.suspendCoroutineUninterceptedOrReturn]) {
+            if let chosen = sema.symbols.lookup(fqName: suspendCoroutineIntrinsicFQName) {
                 sema.bindings.bindCall(
                     id,
                     binding: CallBinding(
@@ -400,6 +391,7 @@ extension CallTypeChecker {
     func resolveWithContextExpectedLambdaType(
         calleeName: InternedString?,
         args: [CallArgument],
+        callRange: SourceRange,
         candidates: [SymbolID],
         expectedType: TypeID?,
         ctx: TypeInferenceContext
@@ -417,16 +409,27 @@ extension CallTypeChecker {
               case .lambdaLiteral = ast.arena.expr(args[1].expr)
         else { return nil }
 
-        // A lexical declaration or function-valued variable may share this
-        // spelling. Only a uniformly canonical coroutine candidate tier may
-        // impose the special suspend CoroutineScope lambda expectation.
+        // A legal ordinary overload can share even the canonical FQName.
+        // Only a uniformly canonical callback contract may impose the special
+        // suspend receiver expectation; mixed tiers use ordinary inference.
         let canonicalName = [interner.intern("kotlinx"), interner.intern("coroutines"), calleeName]
         guard !candidates.isEmpty,
-              candidates.allSatisfy({ sema.symbols.symbol($0)?.fqName == canonicalName })
+              candidates.allSatisfy({ sema.symbols.symbol($0)?.fqName == canonicalName }),
+              let scopeType = coroutineScopeType(sema: sema, interner: interner),
+              candidates.allSatisfy({ candidate in
+                  guard let signature = sema.symbols.functionSignature(for: candidate),
+                        let parameterType = lambdaParameterTypeForArgument(
+                            at: 1, args: args, callRange: callRange, in: signature, ctx: ctx
+                        ),
+                        case let .functionType(callback) = sema.types.kind(of: parameterType)
+                  else { return false }
+                  return callback.receiver == scopeType && callback.params.isEmpty
+                      && callback.isSuspend && callback.nullability == .nonNull
+              })
         else { return nil }
 
         return sema.types.make(.functionType(FunctionType(
-            receiver: coroutineScopeType(sema: sema, interner: interner),
+            receiver: scopeType,
             params: [],
             returnType: expectedType ?? sema.types.nullableAnyType,
             isSuspend: true,

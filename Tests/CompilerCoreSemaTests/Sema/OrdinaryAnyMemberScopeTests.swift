@@ -98,6 +98,67 @@ struct OrdinaryAnyMemberScopeTests {
     }
 
     @Test
+    func nullableAnyUsesActualSourceExtensionsAndGenuineMembers() throws {
+        let ctx = makeContextFromSource("""
+        fun nullable(value: Any?, text: String?) {
+            val a: String = value.toString()
+            val b: Int = value.hashCode()
+            val c: String = text.toString()
+            val d: Int = text.hashCode()
+            val e: Int? = value?.hashCode()
+        }
+        fun <T> generic(value: T) {
+            val a: String = value.toString()
+            val b: Int = value.hashCode()
+        }
+        fun <T : Any> bounded(value: T): Int = value.hashCode()
+        """, includeStdlib: false)
+        let source = try #require(BundledStdlib.collectBundledStdlibSources().first {
+            $0.path == "__bundled_kotlin/NullableAny.kt"
+        })
+        _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+        let sema = try #require(ctx.sema)
+        let actual = Set(["toString", "hashCode"].flatMap {
+            sema.symbols.lookupAll(fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern($0)])
+        })
+        #expect(actual.count == 2)
+        let selected = sema.bindings.callBindings.values.map(\.chosenCallee)
+        #expect(selected.filter { actual.contains($0) }.count == 6)
+        let any = try #require(sema.types.anyClassSymbol)
+        #expect(selected.filter { sema.symbols.parentSymbol(for: $0) == any }.count == 4)
+    }
+
+    @Test
+    func nullableAnyBarePropertyAccessRequiresFunctionInvocation() throws {
+        let ctx = try semaContext(from: """
+        fun hash(value: Any?): Int = value.hashCode
+        fun string(value: String?): String = value.toString
+        """, expecting: [.error(count: 2)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+    }
+
+    @Test
+    func nullableAnyBareExplicitInvocationsRetainCompatibility() throws {
+        _ = try semaContext(from: """
+        fun directHash(value: Any?): Int = value.hashCode()
+        fun directString(value: String?): String = value.toString()
+        fun <T> genericHash(value: T): Int = value.hashCode()
+        fun <T> genericString(value: T): String = value.toString()
+        fun nullHash(): Int = null.hashCode()
+        fun nullString(): String = null.toString()
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun Any?.hashCode(marker: Int = 7): String = "default"
+        fun String?.toString(vararg marker: Int): String = "vararg"
+        fun hash(value: Any?): String = value.hashCode()
+        fun string(value: String?): String = value.toString()
+        """, includeStdlib: false)
+    }
+
+    @Test
     func unconstrainedTypeParameterDoesNotGainNonNullEquals() throws {
         let ctx = try semaContext(from: """
         fun <T> probe(value: T): Boolean = value.equals(null)

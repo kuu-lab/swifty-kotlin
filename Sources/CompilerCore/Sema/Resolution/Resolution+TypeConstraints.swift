@@ -583,14 +583,22 @@ extension OverloadResolver {
            case let .typeParam(parameter) = typeSystem.kind(of: receiver.argument),
            let variable = typeVarBySymbol[parameter.symbol],
            case let .classType(actual) = typeSystem.kind(of: subtype),
-           actual.classSymbol == typeSystem.kClassInterfaceSymbol,
-           actual.args.count == 1,
-           typeSystem.nullabilitySubtype(actual.nullability, receiver.nullability)
+           typeSystem.nullabilitySubtype(actual.nullability, receiver.nullability),
+           let kClassSymbol = typeSystem.kClassInterfaceSymbol,
+           // Keep existing direct projected KClass capture semantics. The
+           // inherited nominal lift cannot yet preserve use-site projections
+           // on the child's own type arguments.
+           actual.classSymbol == kClassSymbol || typeSystem.allTypeArguments(for: actual).allSatisfy({
+               if case .invariant = $0 { return true }
+               return false
+           }),
+           let arguments = typeSystem.liftedNominalSupertypeArgs(from: actual, to: kClassSymbol),
+           arguments.count == 1
         {
             let lower: TypeID
             let upper: TypeID
             let writeForbidden: Bool
-            switch actual.args[0] {
+            switch arguments[0] {
             case let .in(type):
                 lower = type
                 upper = typeSystem.anyType

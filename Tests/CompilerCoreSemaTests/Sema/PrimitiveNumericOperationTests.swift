@@ -169,6 +169,95 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func bottomTypedArgumentUsesOrdinaryFloatingOverloadSpecificity() throws {
+        let context = try semaContext(from: """
+        fun choose(value: Float): String = "float"
+        fun choose(value: Double): Int = 2
+        fun chooseNullable(value: Float?): String = "float"
+        fun chooseNullable(value: Double?): Int = 2
+        fun nullableDouble(value: Float): String = "float"
+        fun nullableDouble(value: Double?): Int = 2
+        fun nullableFloat(value: Float?): String = "float"
+        fun nullableFloat(value: Double): Int = 2
+        fun Float.ext(value: Float): String = "float"
+        fun Float.ext(value: Double): Int = 2
+        fun typed(value: Float): String = "float"
+        fun typed(value: Double): Int = 2
+        fun two(value: Float, count: Int): String = "float"
+        fun two(value: Double, count: Int): Int = 2
+
+        fun ordinary(bottom: Nothing): Int = choose(bottom)
+        fun named(bottom: Nothing): Int = choose(value = bottom)
+        fun inferred(bottom: Nothing) {
+            val selected = choose(bottom)
+            val proof: Int = selected
+        }
+        fun nullable(bottom: Nothing?): Int = chooseNullable(bottom)
+        fun literal(): Int = chooseNullable(null)
+        fun nullableWinner(bottom: Nothing): Int = nullableDouble(bottom)
+        fun nullableAlternate(bottom: Nothing?): String = nullableFloat(bottom)
+        fun direct(receiver: Float, bottom: Nothing): Int = receiver.ext(bottom)
+        fun safe(receiver: Float?, bottom: Nothing): Int? = receiver?.ext(bottom)
+        fun explicitFloat(): String = typed(1.0f)
+        fun explicitDouble(): Int = typed(1.0)
+        fun twoFloat(): String = two(1.0f, 1)
+        fun twoDouble(): Int = two(1.0, 1)
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let float = sema.types.floatType
+        let double = sema.types.doubleType
+        let nullableFloat = sema.types.makeNullable(float)
+        let nullableDouble = sema.types.makeNullable(double)
+        let expected: [String: [TypeID]] = [
+            "choose": [double, double, double],
+            "chooseNullable": [nullableDouble, nullableDouble],
+            "nullableDouble": [nullableDouble], "nullableFloat": [nullableFloat],
+            "ext": [double, double], "typed": [float, double],
+            "two": [float, double],
+        ]
+        var selected: [String: [TypeID]] = [:]
+        for binding in sema.bindings.callBindings.values {
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { continue }
+            let name = context.interner.resolve(symbol.name)
+            guard expected[name] != nil else { continue }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameter = try #require(signature.parameterTypes.first)
+            selected[name, default: []].append(parameter)
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        }
+        for (name, parameters) in expected {
+            #expect(selected[name]?.sorted { $0.rawValue < $1.rawValue } == parameters.sorted { $0.rawValue < $1.rawValue })
+        }
+    }
+
+    @Test
+    func floatingBottomSpecificityDoesNotCrossNumericFamiliesOrApplicability() throws {
+        let context = try semaContext(from: """
+        fun mix(value: Float): Int = 1
+        fun mix(value: Double): Int = 2
+        fun mix(value: Long): Int = 3
+        fun nonNullable(value: Float): Int = 1
+        fun nonNullable(value: Double): Int = 2
+        fun ambiguous(bottom: Nothing): Int = mix(bottom)
+        fun invalid(bottom: Nothing?): Int = nonNullable(bottom)
+        """, expecting: [.error("KSWIFTK-SEMA-0003"), .error("KSWIFTK-SEMA-0473")],
+            includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        #expect(context.errorDiagnostics.count == 2)
+        for (name, code) in [("mix", "KSWIFTK-SEMA-0003"), ("nonNullable", "KSWIFTK-SEMA-0473")] {
+            let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+            let range = try #require(ast.arena.exprRange(call))
+            #expect(context.errorDiagnostics.contains { diagnostic in
+                diagnostic.code == code && diagnostic.primaryRange.map {
+                    range.contains(SourceRange(start: $0.start, end: $0.start))
+                } == true
+            })
+            #expect(sema.bindings.callBinding(for: call) == nil)
+        }
+    }
+
+    @Test
     func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
         try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)

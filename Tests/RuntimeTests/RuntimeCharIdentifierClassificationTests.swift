@@ -5,16 +5,16 @@
 import Testing
 @testable import Runtime
 
+private func boolValue(_ raw: Int) -> Bool {
+    kk_unbox_bool(raw) != 0
+}
+
+private func scalar(_ ch: Character) -> Int {
+    Int(ch.unicodeScalars.first?.value ?? 0)
+}
+
 @Suite
 struct RuntimeCharIsJavaIdentifierPartTests {
-
-    private func boolValue(_ raw: Int) -> Bool {
-        kk_unbox_bool(raw) != 0
-    }
-
-    private func scalar(_ ch: Character) -> Int {
-        Int(ch.unicodeScalars.first?.value ?? 0)
-    }
 
     // MARK: - Letters (always valid identifier parts)
 
@@ -145,14 +145,6 @@ struct RuntimeCharIsJavaIdentifierPartTests {
 @Suite
 struct RuntimeCharIsJavaIdentifierStartTests {
 
-    private func boolValue(_ raw: Int) -> Bool {
-        kk_unbox_bool(raw) != 0
-    }
-
-    private func scalar(_ ch: Character) -> Int {
-        Int(ch.unicodeScalars.first?.value ?? 0)
-    }
-
     // MARK: - Letters (Lu / Ll / Lt / Lm / Lo)
 
     @Test
@@ -271,14 +263,6 @@ struct RuntimeCharIsJavaIdentifierStartTests {
 #if canImport(Testing)
 @Suite
 struct RuntimeCharIsUnicodeIdentifierPartTests {
-
-    private func boolValue(_ raw: Int) -> Bool {
-        kk_unbox_bool(raw) != 0
-    }
-
-    private func scalar(_ ch: Character) -> Int {
-        Int(ch.unicodeScalars.first?.value ?? 0)
-    }
 
     // MARK: - Letters (Lu, Ll, Lt, Lm, Lo)
 

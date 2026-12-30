@@ -578,7 +578,7 @@ extension CallLowerer {
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
         unboundCompatibilityCallee: InternedString? = nil,
-        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
+        bootstrapRangeWindowedPlan: BootstrapListWindowChunkArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -1540,6 +1540,61 @@ extension CallLowerer {
         return false
     }
 
+    // Explicit erased Any.equals needs the tagged bridge, not structural
+    // equality or Objects.equals's reference-identity short circuit.
+    func emitTaggedAnyEquality(
+        chosenCallee: SymbolID?, receiverType: TypeID, arguments: [KIRExprID],
+        boxedResult: KIRExprID, sema: SemaModule, arena: KIRArena,
+        interner: StringInterner, instructions: inout [KIRInstruction]
+    ) {
+        let receiver = sema.types.makeNonNullable(receiverType)
+        let erasedReceiver: Bool = if case .typeParam = sema.types.kind(of: receiver) {
+            true
+        } else {
+            receiver == sema.types.anyType
+        }
+        let genuineBuiltin: Bool = if erasedReceiver, let anyClass = sema.types.anyClassSymbol {
+            isCanonicalAnyEquals(chosenCallee, anyClass: anyClass, sema: sema, interner: interner)
+        } else {
+            false
+        }
+        if genuineBuiltin {
+            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+            instructions.append(.call(
+                callee: interner.intern("__kk_any_equals_throwing"),
+                arguments: arguments, result: boxedResult, canThrow: true, thrownResult: thrown
+            ))
+            driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
+        } else {
+            // Leave already-supported concrete primitive and other member
+            // bindings on their original tagged path.
+            instructions.append(.call(
+                callee: interner.intern("kk_any_equals"),
+                arguments: arguments, result: boxedResult, canThrow: false
+            ))
+        }
+    }
+
+    private func isCanonicalAnyEquals(
+        _ selected: SymbolID?, anyClass: SymbolID, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        func isDeclaredBuiltin(_ symbol: SymbolID) -> Bool {
+            guard sema.symbols.parentSymbol(for: symbol) == anyClass,
+                  sema.symbols.externalLinkName(for: symbol) == "kk_any_member_equals",
+                  let signature = sema.symbols.functionSignature(for: symbol)
+            else { return false }
+            return signature.parameterTypes == [sema.types.nullableAnyType] &&
+                signature.returnType == sema.types.booleanType
+        }
+        if let selected, selected != .invalid { return isDeclaredBuiltin(selected) }
+        // The current Sema Any fallback validates equals without creating a
+        // call binding. Only this already-selected tagged fallback may recover
+        // the unique canonical declaration; a bound override cannot enter it.
+        guard let owner = sema.symbols.symbol(anyClass) else { return false }
+        let candidates = sema.symbols.lookupAll(fqName: owner.fqName + [interner.intern("equals")])
+        return candidates.count == 1 && isDeclaredBuiltin(candidates[0])
+    }
+
     private func emitAnyMemberCall(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -1553,6 +1608,29 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> Bool {
         let receiverType = receiver.type(in: sema) ?? sema.types.anyType
+        if let chosenCallee,
+           sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_equals",
+           OperatorLoweringPass.isListEqualityReceiver(
+               receiverType, types: sema.types,
+               listEqualitySymbol: driver.ctx.listEqualityNominalSymbol(symbols: sema.symbols, interner: interner)
+           ),
+           arguments.count == 2, sourceArgExprs.count == 1 {
+            // Only the inherited builtin equals uses the runtime List path;
+            // a selected user/source override retains ordinary dispatch.
+            let rhsType = sema.bindings.exprTypes[sourceArgExprs[0]] ?? sema.types.anyType
+            let rhs = boxSentinelProneValueForAnyDispatch(
+                arguments[1], sourceType: rhsType, sema: sema, interner: interner,
+                arena: arena, into: &instructions
+            )
+            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+            instructions.append(.call(
+                callee: interner.intern("__kk_structural_eq_throwing"),
+                arguments: [receiver.loweredID, rhs], result: result,
+                canThrow: true, thrownResult: thrown
+            ))
+            driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
+            return true
+        }
         let linkName: String?
         if let chosenCallee {
             guard hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
@@ -1657,10 +1735,11 @@ extension CallLowerer {
             let lhsTag = makeTag(receiverType, into: &instructions)
             let rhsTag = makeTag(argType, into: &instructions)
             let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
-                arguments: [lhs, lhsTag, rhs, rhsTag], result: boxedResult, canThrow: false
-            ))
+            emitTaggedAnyEquality(
+                chosenCallee: chosenCallee, receiverType: receiverType,
+                arguments: [lhs, lhsTag, rhs, rhsTag], boxedResult: boxedResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             instructions.append(.call(
                 callee: interner.intern("kk_unbox_bool_static"),
                 arguments: [boxedResult], result: result, canThrow: false
@@ -1765,9 +1844,9 @@ extension CallLowerer {
         return (interner.intern(callee), canThrow)
     }
 
-    /// These compatibility HOFs take (receiver, function, environment)
-    /// plus the implicit thrown channel. A source callback may already be
-    /// split by HOF adaptation, or be a single raw/boxed function value.
+    /// These compatibility HOFs take (receiver, [initial value], function,
+    /// environment) plus the implicit thrown channel. A source callback may
+    /// already be split by HOF adaptation, or be a single raw/boxed function value.
     /// Share the same normalization after ordinary and safe-call selection.
     @discardableResult
     func adaptSingleCallbackCollectionRuntimeArguments(
@@ -1779,47 +1858,59 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard sourceArgExprs.count == 1 else { return false }
-        let legacyCollectionCallback = callee == interner.intern("kk_sequence_reduceRightOrNull")
-            || callee == interner.intern("kk_sequence_reduce")
-            || callee == interner.intern("kk_sequence_reduceOrNull")
-            || callee == interner.intern("kk_list_sortedBy")
-        // The range ABI already records the explicit callback and environment
-        // slots. Normalize only this exact one-callback shape; scalar calls,
-        // no-predicate calls and operations with other value slots do not use it.
+        let valuePrefixCount = sourceArgExprs.count
+        guard (1...2).contains(valuePrefixCount), let sourceCallback = sourceArgExprs.last else { return false }
+        let legacyCollectionCallback = valuePrefixCount == 1 && (
+            callee == interner.intern("kk_sequence_reduceRightOrNull")
+                || callee == interner.intern("kk_sequence_reduce")
+                || callee == interner.intern("kk_sequence_reduceOrNull")
+                || callee == interner.intern("kk_list_sortedBy")
+        )
+        // The range ABI records the callback, environment and optional
+        // initial-value roles. Normalize only these exact registered shapes.
         let rangeCallback: Bool = {
             guard let spec = RuntimeABISpec.byName[interner.resolve(callee)],
                   spec.section == "Range", spec.isThrowing,
-                  spec.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer],
-                  let argumentType = sema.bindings.exprType(for: sourceArgExprs[0]),
+                  spec.parameters.count == valuePrefixCount + 3,
+                  spec.parameters.dropLast().allSatisfy({ $0.type == .intptr }),
+                  spec.parameters.last?.type == .nullableIntptrPointer,
+                  let argumentType = sema.bindings.exprType(for: sourceCallback),
                   sema.types.uniqueStructuralFunctionType(for: argumentType) != nil
                     || sema.types.nominalFunctionType(for: argumentType) != nil
-                    || sema.bindings.isCollectionHOFLambdaExpr(sourceArgExprs[0])
+                    || sema.bindings.isCollectionHOFLambdaExpr(sourceCallback)
             else { return false }
             let roles = spec.parameters.map(\.name)
-            return roles == ["rangeRaw", "lambdaRaw", "captureRaw", "outThrown"]
-                || roles == ["rangeRaw", "fnPtr", "closureRaw", "outThrown"]
+            let prefix = valuePrefixCount == 1 ? ["rangeRaw"] : ["rangeRaw", "initialValue"]
+            guard roles.prefix(valuePrefixCount).elementsEqual(prefix) else { return false }
+            let callbackRoles = roles.dropFirst(valuePrefixCount)
+            return callbackRoles.elementsEqual(["lambdaRaw", "captureRaw", "outThrown"])
+                || callbackRoles.elementsEqual(["fnPtr", "closureRaw", "outThrown"])
         }()
         guard legacyCollectionCallback || rangeCallback else { return false }
-        if arguments.count == 2 {
-            let callback = arguments[1]
+        if valuePrefixCount == 2,
+           arguments.count != valuePrefixCount + 1 && arguments.count != valuePrefixCount + 2
+        {
+            return false
+        }
+        if arguments.count == valuePrefixCount + 1 {
+            let callback = arguments[valuePrefixCount]
             // Known references need the normal collection callable adapter
             // (including multi-capture boxing), exactly as a direct lambda
             // does before normalization. Only an opaque value still needs
             // the runtime box-or-raw pair extraction.
             let expanded = addCollectionHOFClosureArguments(
-                loweredArgIDs: [callback], argExprIDs: sourceArgExprs,
+                loweredArgIDs: [callback], argExprIDs: [sourceCallback],
                 sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             )
             if expanded.count == 2 {
-                arguments = [arguments[0]] + expanded
+                arguments = Array(arguments.prefix(valuePrefixCount)) + expanded
             } else {
                 let (fnPtr, envPtr) = splitCallableLambdaArgument(
                     callback, sema: sema, arena: arena, interner: interner,
                     instructions: &instructions
                 )
-                arguments = [arguments[0], fnPtr, envPtr]
+                arguments = Array(arguments.prefix(valuePrefixCount)) + [fnPtr, envPtr]
             }
         }
         return true

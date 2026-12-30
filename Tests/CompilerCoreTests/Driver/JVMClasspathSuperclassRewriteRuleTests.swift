@@ -7,6 +7,32 @@ struct JVMClasspathSuperclassRewriteRuleTests {
         let id = "legacy"
     }
 
+    @Test func exactJavaHierarchyTargetsMatchBeforeLookupWithoutChangingOtherPolicies() {
+        let index = JVMClasspathIndex()
+        func add(_ name: String, superclass: String? = nil, interfaces: [String] = []) {
+            index.classes[name] = JVMClassInfo(name: name, flags: 1, superclass: superclass,
+                                               interfaces: interfaces, methods: [])
+        }
+        add("fixture/Leaf", superclass: "fixture/Parent", interfaces: ["fixture/Cycle"])
+        add("fixture/Parent", interfaces: ["fixture/MissingTarget"])
+        add("fixture/Cycle", interfaces: ["fixture/Leaf"])
+        #expect(index.inheritsJavaType("fixture/Leaf", "fixture/Leaf"))
+        #expect(index.inheritsJavaType("fixture/Leaf", "fixture/Parent"))
+        #expect(index.inheritsJavaType("fixture/Leaf", "fixture/MissingTarget"))
+        #expect(index.inheritsJavaType("fixture/MissingTarget", "fixture/MissingTarget"))
+        #expect(!index.inheritsJavaType("fixture/Leaf", "fixture/Unrelated"))
+        #expect(!index.inheritsJavaType("fixture/MissingTarget", "fixture/Parent"))
+
+        let concurrent = "java/util/concurrent/ConcurrentMap"
+        #expect(index.inheritsJavaType(concurrent, concurrent))
+        #expect(!index.isJavaConcurrentMapClass(concurrent))
+        add("fixture/Concurrent", interfaces: [concurrent])
+        #expect(index.inheritsJavaType("fixture/Concurrent", concurrent))
+        #expect(index.isJavaConcurrentMapClass("fixture/Concurrent"))
+        #expect(index.isJavaCollectionOrMapClass("java/util/Collection"))
+        #expect(!index.isJavaCollectionOrMapClass(concurrent))
+    }
+
     @Test func defaultEmptyAndOnlyDeclaredWorkManagerRule() {
         let legacy: any CompilerPlugin = LegacyPlugin()
         #expect(legacy.jvmClasspathSuperclassRewriteRules.isEmpty)

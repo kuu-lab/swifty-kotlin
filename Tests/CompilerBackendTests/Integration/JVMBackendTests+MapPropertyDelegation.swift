@@ -7,9 +7,8 @@ import Testing
 extension JVMBackendTests {
 
 
-    @Test
-    func propertyDelegateRoutesPreserveJvmCallABIs() throws {
-        let mode: EmitMode = .jvmClass
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func propertyDelegateRoutesPreserveJvmCallABIs(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = """
@@ -81,7 +80,7 @@ extension JVMBackendTests {
             }
             """
             let result = try compile(
-                source, root: root, mode: .jvmClass,
+                source, root: root, mode: mode,
                 classpath: runtime.components(separatedBy: ":")
             )
             try #require(result.0 == 0, "\(result.1.map(\.message))")

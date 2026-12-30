@@ -280,7 +280,7 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerSyntheticCoroutineExtensionFunction(
+    func registerSyntheticPackageExtensionFunctionIfAbsent(
         named name: String,
         packageFQName: [InternedString],
         receiverType: TypeID,
@@ -295,7 +295,7 @@ extension DataFlowSemaPhase {
         let functionName = interner.intern(name)
         let functionFQName = packageFQName + [functionName]
         if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerSyntheticCoroutineExtensionFunction(
+            registerSyntheticPackageExtensionFunctionIfAbsent(
                 named: name,
                 packageFQName: packageFQName,
                 receiverType: receiverType,

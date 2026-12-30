@@ -102,3 +102,144 @@ struct WideProgressionStepPropertyTests {
         }
     }
 }
+
+
+@Suite
+struct CanonicalProgressionResultOwnershipTests {
+    @Test(arguments: ["bare", "foreignSource", "foreignArtifact", "factorySource", "factoryArtifact",
+                      "canonicalSource", "canonicalArtifact"])
+    func declarationlessStepDoesNotInventNominalOwner(mode: String) throws {
+        let imported = mode.hasSuffix("Artifact")
+        let foreign = mode.hasPrefix("foreign")
+        let factory = mode.hasPrefix("factory")
+        let canonical = mode.hasPrefix("canonical")
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("RangeOwners.kklib")
+        let provider: String?
+        if foreign {
+            provider = "package foreign; class IntRange"
+        } else if factory {
+            provider = """
+            package kotlin.ranges
+            fun IntProgression(): String = "factory"
+            fun LongProgression(): String = "wide factory"
+            """
+        } else if canonical {
+            provider = """
+            package kotlin.ranges
+            class IntProgression
+            class IntRange
+            infix fun IntRange.step(step: Int): IntProgression = IntProgression()
+            """
+        } else {
+            provider = nil
+        }
+        let providerPath = "/virtual/range-owner.kt"
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "RangeOwners", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let declaration = try #require(provider)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(declaration.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        func context(_ source: String) -> CompilationContext {
+            let path = "/virtual/range-consumer.kt"
+            let inputs = provider != nil && !imported ? [providerPath, path] : [path]
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: inputs,
+                searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            if let provider, !imported {
+                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+            }
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+            return ctx
+        }
+        let source: String
+        if canonical {
+            source = """
+            package client
+            import kotlin.ranges.IntRange
+            import kotlin.ranges.IntProgression
+            import kotlin.ranges.step
+            fun declared(r: IntRange): IntProgression = r.step(2)
+            fun safe(r: IntRange?): IntProgression? = r?.step(2)
+            fun direct() = (1..3).step(2)
+            fun infix() = (1..3) step 2
+            """
+        } else {
+            source = """
+            package client
+            fun direct() = (1..3).step(2)
+            fun wide() = (1L..3L).step(2L)
+            fun char() = ('a'..'c').step(2)
+            fun infix() = (1..3) step 2
+            fun descending() = 3 downTo 1
+            fun wideDescending() = 3L downTo 1L
+            """ + (factory ? "\nfun ordinary(): String = kotlin.ranges.IntProgression()\nfun ordinaryWide(): String = kotlin.ranges.LongProgression()" : "")
+        }
+        let ctx = context(source)
+        try CompilerTestSupport.runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let canonicalID = sema.symbols.lookupNominal(fqName: names.kotlinRangesPackage + [names.intProgression])
+        var calls = 0
+        var descendingCalls = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let name: InternedString
+            switch expr {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                name = callee
+            case .binary(op: .step, lhs: _, rhs: _, range: _):
+                name = names.step
+            case .binary(op: .downTo, lhs: _, rhs: _, range: _):
+                let id = ExprID(rawValue: Int32(index))
+                let range = try #require(ast.arena.exprRange(id))
+                let sourceText = String(ctx.sourceManager.slice(range))
+                #expect(sema.bindings.exprType(for: id) == (sourceText.contains("3L") ? sema.types.longType : sema.types.intType))
+                descendingCalls += 1
+                continue
+            default:
+                continue
+            }
+            guard name == names.step else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let range = try #require(ast.arena.exprRange(id))
+            let sourceText = String(ctx.sourceManager.slice(range))
+            let type = try #require(sema.bindings.exprType(for: id))
+            if canonical {
+                let owner = try #require(canonicalID)
+                #expect(sema.symbols.symbol(owner)?.kind == .class)
+                let expected = sema.types.make(.classType(ClassType(classSymbol: owner, args: [],
+                    nullability: sourceText.contains("?.") ? .nullable : .nonNull)))
+                #expect(type == expected)
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+                #expect(selected.fqName == names.kotlinRangesPackage + [names.step])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            } else {
+                #expect(type == (sourceText.contains("1L..3L") ? sema.types.longType : sema.types.intType))
+            }
+            calls += 1
+        }
+        #expect(calls == 4)
+        #expect(descendingCalls == (canonical ? 0 : 2))
+        if factory {
+            let symbol = try #require(canonicalID)
+            #expect(sema.symbols.symbol(symbol)?.kind == .function)
+            #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == symbol }.count == 1)
+            let wide = try #require(sema.symbols.lookupNominal(fqName: names.kotlinRangesPackage + [names.longProgression]))
+            #expect(sema.symbols.symbol(wide)?.kind == .function)
+            #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == wide }.count == 1)
+        }
+        if foreign {
+            let wrong = context("package client; fun wrong(): foreign.IntRange = (1..3).step(2)")
+            try CompilerTestSupport.runSema(wrong)
+            #expect(wrong.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0469"])
+        }
+    }
+}

@@ -387,10 +387,6 @@ private func runtimeValueDeepToString(_ raw: Int, visited: inout Set<Int>, check
     return rendered
 }
 
-private func runtimeArrayStringPointer(_ value: String) -> UnsafeMutableRawPointer {
-    runtimeMakeStringPointer(value)
-}
-
 @_cdecl("__kk_array_contentDeepToString")
 public func __kk_array_contentDeepToString(
     _ arrayRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
@@ -404,7 +400,7 @@ public func __kk_array_contentDeepToString(
             raw: arrayRaw, box: array, visited: &visited, checked: outThrown != nil
         )
     }
-    return runtimeArrayStringPointer(rendered ?? "")
+    return runtimeMakeStringPointer(rendered ?? "")
 }
 
 /// JVM `AnnotationInvocationHandler.memberValueToString`: String/Char are
@@ -487,27 +483,27 @@ private func runtimeAnnotationProxyKClassNameAndPrimitiveness(
 @_cdecl("__kk_annotation_proxy_array_to_string")
 public func __kk_annotation_proxy_array_to_string(_ arrayRaw: Int) -> UnsafeMutableRawPointer {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return runtimeArrayStringPointer("null")
+        return runtimeMakeStringPointer("null")
     }
     var visited: Set<Int> = []
-    return runtimeArrayStringPointer(runtimeAnnotationProxyArrayToString(raw: arrayRaw, box: array, visited: &visited))
+    return runtimeMakeStringPointer(runtimeAnnotationProxyArrayToString(raw: arrayRaw, box: array, visited: &visited))
 }
 
 @_cdecl("__kk_annotation_proxy_kclass_to_string")
 public func __kk_annotation_proxy_kclass_to_string(_ kclassRaw: Int) -> UnsafeMutableRawPointer {
     guard let box = runtimeKClassBox(from: kclassRaw) else {
-        return runtimeArrayStringPointer("null")
+        return runtimeMakeStringPointer("null")
     }
-    return runtimeArrayStringPointer(runtimeAnnotationProxyKClassName(box) + ".class")
+    return runtimeMakeStringPointer(runtimeAnnotationProxyKClassName(box) + ".class")
 }
 
 @_cdecl("__kk_annotation_jvm_class_tostring")
 public func __kk_annotation_jvm_class_tostring(_ kclassRaw: Int) -> UnsafeMutableRawPointer {
     guard let box = runtimeKClassBox(from: kclassRaw) else {
-        return runtimeArrayStringPointer("null")
+        return runtimeMakeStringPointer("null")
     }
     let (name, isPrimitive) = runtimeAnnotationProxyKClassNameAndPrimitiveness(box)
-    return runtimeArrayStringPointer(isPrimitive ? name : "class " + name)
+    return runtimeMakeStringPointer(isPrimitive ? name : "class " + name)
 }
 
 private func runtimeArrayBoxDeepHash(

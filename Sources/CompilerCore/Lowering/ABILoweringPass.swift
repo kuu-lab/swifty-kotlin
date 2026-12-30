@@ -1,3 +1,4 @@
+import RuntimeABI
 
 final class ABILoweringPass: LoweringPass {
     static let name = "ABILowering"
@@ -101,6 +102,7 @@ final class ABILoweringPass: LoweringPass {
             // compare as the bare underlying primitive (KUU-3616). The tag
             // slots are Int literals and pass through untouched.
             ctx.interner.intern("kk_any_equals"),
+            ctx.interner.intern("__kk_any_equals_throwing"),
         ]
         // Membership intrinsics (`x in c` / `contains`) receive their element
         // argument raw: enum-typed parameters carry ordinals, while stored
@@ -730,6 +732,13 @@ final class ABILoweringPass: LoweringPass {
                     || effectiveCalleeName.hasPrefix("kk_function_invoke_")
                     || effectiveCalleeName == "kk_suspend_function_invoke"
                     || effectiveCalleeName.hasPrefix("kk_suspend_function_invoke_")
+                // A matching unlinked ordinary body owns its throwing contract,
+                // even when its declaration uses a runtime spelling.
+                let isNonThrowingRuntimeCallee = nonThrowingCalleeSet.contains(effectiveCallee)
+                    && effectiveCallSymbol.map { selected in
+                        symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(selected, named: effectiveCallee) == true
+                            && module.arena.function(for: selected) != nil
+                    } != true
                 let canThrow = isExplicitlyThrowing
                     || isDelegatedAccessor
                     // FunctionN.invoke forwards exceptions from an arbitrary
@@ -737,7 +746,7 @@ final class ABILoweringPass: LoweringPass {
                     // throws annotation.
                     || isFunctionValueInvoke
                     || (!isSyntheticAccessor
-                        && !nonThrowingCalleeSet.contains(effectiveCallee)
+                        && !isNonThrowingRuntimeCallee
                         && !isNonThrowingExternalLink)
 
                 var signature: FunctionSignature?
@@ -1300,6 +1309,22 @@ final class ABILoweringPass: LoweringPass {
             return updated
         }
         module.arena.transformFunctions(transformFunction)
+        if let sema = ctx.sema, !module.arena.enumOrdinalNameHelperDemands.isEmpty {
+            let appended = DataEnumSealedSynthesisPass().appendLateEnumOrdinalNameHelpers(
+                module: module, sema: sema, interner: ctx.interner
+            )
+            if !appended.isEmpty {
+                for function in appended {
+                    if let signature = sema.symbols.functionSignature(for: function.symbol) {
+                        signatureByName[function.name] = signature
+                    }
+                }
+                let appendedSymbols = Set(appended.map(\.symbol))
+                module.arena.transformFunctions { function in
+                    appendedSymbols.contains(function.symbol) ? transformFunction(function) : function
+                }
+            }
+        }
         module.recordLowering(Self.name)
     }
 

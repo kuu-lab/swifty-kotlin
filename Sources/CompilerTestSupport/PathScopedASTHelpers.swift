@@ -1,5 +1,9 @@
 @testable import CompilerCore
 
+#if canImport(Testing)
+import Testing
+#endif
+
 // Path-scoped counterparts of the whole-arena search helpers in `ASTHelpers.swift`
 // and `KIRAndLLVM.swift`. Bundled stdlib sources share one AST arena with the test
 // input, and a consolidated test compiles several user sources into that same arena,
@@ -7,21 +11,33 @@
 // only separates user code from bundled stdlib and cannot tell two user sources
 // apart, which is why these take the source `path` explicitly.
 
+// The loaded SourceManager assigns one FileID per path. Resolve the path
+// once rather than accessing and comparing its string for every expression.
+// An empty path historically matches both a registered empty path and
+// invalid FileIDs (SourceManager.path(of:) returns "" for those).
+private func expressionFileMatcher(
+    path: String, sourceManager: SourceManager
+) -> ((FileID) -> Bool)? {
+    if path.isEmpty {
+        return { sourceManager.path(of: $0).isEmpty }
+    }
+    guard let file = sourceManager.fileID(forPath: path) else { return nil }
+    return { $0 == file }
+}
+
 func firstExprID(
     in ast: ASTModule,
     path: String,
     ctx: CompilationContext,
     where predicate: (ExprID, Expr) -> Bool
 ) -> ExprID? {
-    for index in ast.arena.exprs.indices {
-        let exprID = ExprID(rawValue: Int32(index))
-        guard let expr = ast.arena.expr(exprID),
-              let range = ast.arena.exprRange(exprID),
-              ctx.sourceManager.path(of: range.start.file) == path
-        else { continue }
-        if predicate(exprID, expr) { return exprID }
+    guard let matches = expressionFileMatcher(path: path, sourceManager: ctx.sourceManager) else {
+        return nil
     }
-    return nil
+    return firstExprID(in: ast) { exprID, expr in
+        guard let range = ast.arena.exprRange(exprID), matches(range.start.file) else { return false }
+        return predicate(exprID, expr)
+    }
 }
 
 func allExprIDs(
@@ -30,17 +46,34 @@ func allExprIDs(
     ctx: CompilationContext,
     where predicate: (ExprID, Expr) -> Bool
 ) -> [ExprID] {
+    guard let matches = expressionFileMatcher(path: path, sourceManager: ctx.sourceManager) else {
+        return []
+    }
     var results: [ExprID] = []
     for index in ast.arena.exprs.indices {
         let exprID = ExprID(rawValue: Int32(index))
         guard let expr = ast.arena.expr(exprID),
               let range = ast.arena.exprRange(exprID),
-              ctx.sourceManager.path(of: range.start.file) == path
+              matches(range.start.file)
         else { continue }
         if predicate(exprID, expr) { results.append(exprID) }
     }
     return results
 }
+
+#if canImport(Testing)
+func requireUniqueDirectCall(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
+    let ast = try #require(ctx.ast)
+    let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
+        guard case let .call(callee, _, _, _) = expr,
+              case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+        else { return false }
+        return ctx.interner.resolve(calleeName) == name
+    }
+    #expect(calls.count == 1)
+    return try #require(calls.first)
+}
+#endif
 
 func memberCallExprIDs(
     named name: String,

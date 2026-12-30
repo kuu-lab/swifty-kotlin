@@ -13,37 +13,100 @@ extension JVMClasspathIndex {
 
     func kotlinFunction(_ method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
         guard let owner = declaringClass(for: method), let metadata = kotlinMetadata(owner) else { return nil }
-        let candidates = metadata.functions.filter { function in
+        let candidates = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
+            let function = metadata.functions[index]
+            guard function.isPublic || function.isProtected else { return nil }
             let parameterCount = kotlinFunctionParameterCount(function)
             let exactComposeDescriptor = method.kotlinComposeABI != nil && function.descriptor == method.descriptor
-            return function.jvmName == method.name && (function.isPublic || function.isProtected)
-                && (parameterCount == method.parameters.count
-                    || exactComposeDescriptor
-                    || isComposeMemberABI(method, function: function, parameterCount: parameterCount))
+            guard parameterCount == method.parameters.count
+                || exactComposeDescriptor
+                || isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return nil }
+            return function
         }
         if candidates.count == 1, let function = candidates.first,
            isComposeMemberABI(method, function: function, parameterCount: kotlinFunctionParameterCount(function)) {
             return function
         }
-        if let exact = candidates.first(where: { function in
-            if let descriptor = function.descriptor { return descriptor == method.descriptor }
-            let parameters = [function.receiver].compactMap { $0 } + function.parameters.map(\.type)
-            let typeParameters = metadata.typeParameters + function.typeParameters
-            let parameterDescriptors = parameters.map { kotlinErasure($0, parameters: typeParameters) }.joined()
-            if function.isSuspend {
-                return method.descriptor == "(" + parameterDescriptors + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;"
-            }
-            let result: String
-            if case .named("kotlin/Unit", _, false) = function.result { result = "V" }
-            else { result = kotlinErasure(function.result, parameters: typeParameters) }
-            let descriptor = "(" + parameterDescriptors + ")" + result
-            return method.descriptor == descriptor
+        if let exact = candidates.first(where: {
+            matchesKotlinFunctionDescriptor($0, method: method, metadata: metadata)
         }) { return exact }
         if candidates.count == 1, candidates[0].descriptor == nil,
            owner.methods.filter({ $0.name == method.name && $0.parameters.count == method.parameters.count }).count == 1 {
             return candidates[0]
         }
         return nil
+    }
+
+    /// Exactly the same descriptor authority used by ordinary Kotlin member
+    /// selection; the legacy default-helper route may not use its count-only
+    /// fallback or accept ambiguous metadata.
+    private func matchesKotlinFunctionDescriptor(
+        _ function: JVMKotlinFunctionInfo, method: JVMForeignMethod, metadata: JVMKotlinClassMetadata
+    ) -> Bool {
+        if let descriptor = function.descriptor { return descriptor == method.descriptor }
+        let parameters = [function.receiver].compactMap { $0 } + function.parameters.map(\.type)
+        let typeParameters = metadata.typeParameters + function.typeParameters
+        let parameterDescriptors = parameters.map { kotlinErasure($0, parameters: typeParameters) }.joined()
+        if function.isSuspend {
+            return method.descriptor == "(" + parameterDescriptors + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;"
+        }
+        let result: String
+        if case .named("kotlin/Unit", _, false) = function.result { result = "V" }
+        else { result = kotlinErasure(function.result, parameters: typeParameters) }
+        let descriptor = "(" + parameterDescriptors + ")" + result
+        return method.descriptor == descriptor
+    }
+
+    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
+        guard !method.isStatic, !method.isSynthetic, !method.isHiddenByDeprecation,
+              method.kotlinSuspendFunction == nil, method.kotlinComposeABI == nil,
+              method.kotlinFunction?.contextParameters.isEmpty != false,
+              let owner = declaringClass(for: method), owner.isInterface,
+              let metadata = kotlinMetadata(owner) else { return nil }
+        let matches = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
+            let function = metadata.functions[index]
+            guard function.isPublic, !function.isSuspend, function.receiver == nil,
+                  function.parameters.count == method.parameters.count,
+                  matchesKotlinFunctionDescriptor(function, method: method, metadata: metadata)
+            else { return nil }
+            return function
+        }
+        guard matches.count == 1, let function = matches.first,
+              function.parameters.contains(where: \.hasDefault) else { return nil }
+        return function
+    }
+
+    /// Keep an exact covariant generic self result even when parameter
+    /// projection must stay erased to match an inherited declaration.
+    func covariantKotlinSelfOverrideResult(_ method: JVMForeignMethod, owner: JVMClassInfo) -> String? {
+        guard method.owner == owner.name, method.result.referenceName == owner.name,
+              method.kotlinFunction?.descriptor == method.descriptor,
+              let metadata = kotlinMetadata(owner), !metadata.typeParameters.isEmpty,
+              let function = kotlinFunction(method), function.typeParameters.isEmpty,
+              function.receiver == nil, !function.isSuspend,
+              function.parameters.count == method.parameters.count,
+              case let .named(_, arguments, false) = function.result,
+              arguments.count == metadata.typeParameters.count
+        else { return nil }
+        // Only the declaring owner's exact invariant type parameters, not
+        // unknown or method-local parameters (whose declaration was erased).
+        for (argument, parameter) in zip(arguments, metadata.typeParameters) {
+            guard argument.variance == 2, case let .parameter(id, false, false)? = argument.type,
+                  id == parameter.id else { return nil }
+        }
+        let parameters = metadata.typeParameters
+        let descriptor = "(" + function.parameters.map { kotlinErasure($0.type, parameters: parameters) }.joined()
+            + ")" + kotlinErasure(function.result, parameters: parameters)
+        guard descriptor == method.descriptor,
+              owner.bridgeMethods.contains(where: { bridge in
+                  guard bridge.name == method.name, !bridge.isStatic,
+                        bridge.parameters.map(\.descriptor) == method.parameters.map(\.descriptor),
+                        bridge.result.descriptor != method.result.descriptor,
+                        let parent = bridge.result.referenceName else { return false }
+                  return inheritsJavaType(owner.name, parent)
+              }) else { return nil }
+        let names = Dictionary(parameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
+        return kotlinSourceType(function.result, parameters: names)
     }
 
     func kotlinFunctionParameterCount(_ function: JVMKotlinFunctionInfo) -> Int {

@@ -83,6 +83,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
+            defer { removeTestExecutable(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "LLVMExe",
                 inputs: [path],

@@ -203,6 +203,29 @@ extension DataFlowSemaPhase {
         return LinkedExternalPropertyAccessorLinks(getter: getterLink, setter: setterLink)
     }
 
+    /// A direct native getter has no field even without a Kotlin accessor
+    /// body. Keep this source-only and final-owner-only: older artifacts can
+    /// encode a legacy field slot, and changing an open owner's layout needs
+    /// a separate inherited-layout compatibility policy.
+    func isStorageFreeLinkedReadOnlyMember(
+        _ property: PropertyDecl, owner: SemanticSymbol?, symbol: SymbolID,
+        symbols: SymbolTable, sourceFileID: FileID, sourceManager: SourceManager
+    ) -> Bool {
+        guard !property.isVar, property.modifiers.contains(.external),
+              sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
+              let owner, owner.kind == .class,
+              owner.flags.intersection([.openType, .abstractType, .sealedType, .valueType]).isEmpty,
+              property.modifiers.intersection([.open, .abstract, .override]).isEmpty,
+              property.typeParams.isEmpty, property.receiverType == nil, property.contextReceivers.isEmpty,
+              property.initializer == nil, property.getter == nil, property.setter == nil,
+              property.delegateExpression == nil, property.explicitBackingField == nil,
+              let link = symbols.externalLinkName(for: symbol), let read = RuntimeABISpec.byName[link],
+              !read.isThrowing, read.parameters.map(\.type) == [.intptr], read.returnType == .intptr
+        else { return false }
+        let annotations = property.annotations.filter { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }
+        return annotations.count == 1 && annotations.first?.useSiteTarget == nil
+    }
+
     /// An explicitly linked storage-free external var uses the existing
     /// imported accessor representation. A descriptor-bearing getter may
     /// read a class type parameter only when its declared nominal bound is
@@ -1415,6 +1438,7 @@ extension DataFlowSemaPhase {
             flags: [.synthetic]
         )
         symbols.setParentSymbol(ownerSymbol, for: copySymbol)
+        symbols.recordGeneratedDataClassCopy(copySymbol)
 
         let localNamespaceFQName = copyFQName + [interner.intern("$\(copySymbol.rawValue)")]
         let file = ast.file(for: classDecl.range.start.file)
@@ -1748,6 +1772,7 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
+        jvmImports: (any JVMSemaClasspathAttachment)? = nil,
         isJVMTarget: Bool = false,
         isWasmTarget: Bool = false
     ) {
@@ -1764,6 +1789,7 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
+            jvmImports: jvmImports,
             isJVMTarget: isJVMTarget,
             isWasmTarget: isWasmTarget
         )
@@ -2224,9 +2250,21 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let internedName = interner.intern(name)
         let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
+        let existing: SymbolID?
+        if kind == .interface || kind == .enumClass {
+            // A constructor-like factory can be imported without its nominal.
+            // Prefer the actual requested kind; preserve the existing non-function
+            // compatibility anchors, but never give a callable nominal ownership.
+            let candidates = symbols.lookupAll(fqName: fqName)
+            existing = candidates.first { symbols.symbol($0)?.kind == kind }
+                ?? candidates.first {
+                    guard let declaration = symbols.symbol($0) else { return false }
+                    return declaration.kind != .function
+                }
+        } else {
+            existing = symbols.lookup(fqName: fqName)
         }
+        if let existing { return existing }
         return symbols.define(
             kind: kind, name: internedName, fqName: fqName,
             declSite: nil, visibility: visibility, flags: [.synthetic]

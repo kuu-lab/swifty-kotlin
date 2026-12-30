@@ -481,29 +481,8 @@ extension CallTypeChecker {
             }
             return !candidateSet.contains(actual)
         }
-        let (visible, invisible) = request.ctx.filterByVisibility(resolvedCandidates)
+        let (visible, _) = request.ctx.filterByVisibility(resolvedCandidates)
         let memberName = request.interner.resolve(request.calleeName)
-        if !request.safeCall,
-           request.args.isEmpty,
-           request.explicitTypeArgs.isEmpty,
-           invisible.isEmpty,
-           request.sema.types.nullability(of: receiverType) == .nullable,
-           memberName == "toString" || memberName == "hashCode",
-           !visible.contains(where: { candidate in
-               guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                     signature.parameterTypes.isEmpty,
-                     let declaredReceiver = signature.receiverType,
-                     request.sema.types.nullability(of: declaredReceiver) == .nullable
-               else {
-                   return false
-               }
-               return request.sema.types.isSubtype(receiverType, declaredReceiver)
-           })
-        {
-            let resultType = memberName == "toString" ? request.sema.types.stringType : request.sema.types.intType
-            request.sema.bindings.bindExprType(request.id, type: resultType)
-            return resultType
-        }
         var candidates = preferMostSpecificMemberReceiverCandidates(
             visible,
             receiverType: lookupReceiverType,
@@ -555,6 +534,7 @@ extension CallTypeChecker {
             safeCall: request.safeCall,
             receiverID: request.receiverID,
             args: request.args,
+            explicitTypeArgs: request.explicitTypeArgs,
             ctx: request.ctx,
             expectedType: request.expectedType,
             locals: &locals

@@ -342,16 +342,8 @@ extension LeanParser {
         case adapterGeneric = 4
     }
 
-    private typealias ReadCallableContext = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias ProbeCallableBinding = @convention(c) (UnsafeRawPointer, UInt8, UInt32) -> UInt8
-    private typealias CheckUnmatchedCallable = @convention(c) (UnsafeRawPointer, UInt32) -> UInt8
-    private typealias ChooseCallableTarget = @convention(c) (
-        UnsafePointer<UInt32>?, Int, UnsafeRawPointer,
-        ReadCallableContext, ProbeCallableBinding, CheckUnmatchedCallable
-    ) -> UInt64
-
-    private static let chooseCallableTargetEntry = featureSymbol(
-        "kswiftk_lean_parser_choose_callable_reference_target", as: ChooseCallableTarget.self
+    private static let chooseCallableTargetEntry = CallableReferenceTargetBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private static let callableTargetSignBit: UInt32 = 1 << 31
@@ -381,7 +373,7 @@ extension LeanParser {
         )
         let result = encodedCandidates.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: queries) { pointer in
-                choose(
+                choose.call(
                     buffer.baseAddress, buffer.count, UnsafeRawPointer(pointer),
                     { context in
                         context.assumingMemoryBound(to: CallableTargetQueries.self)
@@ -780,20 +772,11 @@ extension LeanParser {
         var arguments: [TypeArg] = []
     }
 
-    private typealias ReadNestedCallShape = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadNestedCallArgument = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt64
-    private typealias CheckNestedCallLinkedHashMap = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias EmitNestedCallArgument = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias PlanNestedCallExpectedType = @convention(c) (
-        UInt8, UInt32, UInt32, UnsafeMutableRawPointer, ReadNestedCallShape, ReadNestedCallArgument,
-        CheckNestedCallLinkedHashMap, EmitNestedCallArgument
-    ) -> UInt64
-
-    private static let nestedCallExpectedTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_nested_call_expected_type", as: PlanNestedCallExpectedType.self
+    private static let nestedCallExpectedTypeEntry = NestedCallExpectedTypeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let readNestedCallShape: ReadNestedCallShape = { rawState, rawType in
+    private static let readNestedCallShape: NestedCallExpectedTypeBorrowedMultiQueryScan.Query0 = { rawState, rawType in
         let types = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.types
         let type = TypeID(rawValue: Int32(bitPattern: rawType))
         if type == types.anyType { return 1 << 32 }
@@ -802,7 +785,7 @@ extension LeanParser {
         return ((UInt64(nominal.args.count) + 3) << 32) | UInt64(UInt32(bitPattern: nominal.classSymbol.rawValue))
     }
 
-    private static let readNestedCallArgument: ReadNestedCallArgument = { rawState, rawType, index in
+    private static let readNestedCallArgument: NestedCallExpectedTypeBorrowedMultiQueryScan.Query1 = { rawState, rawType, index in
         let types = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.types
         let type = TypeID(rawValue: Int32(bitPattern: rawType))
         guard case let .classType(nominal) = types.kind(of: type) else {
@@ -816,11 +799,11 @@ extension LeanParser {
         }
     }
 
-    private static let checkNestedCallLinkedHashMap: CheckNestedCallLinkedHashMap = { rawState in
+    private static let checkNestedCallLinkedHashMap: NestedCallExpectedTypeBorrowedMultiQueryScan.Query2 = { rawState in
         rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.isLinkedHashMapConstructor() ? 1 : 0
     }
 
-    private static let emitNestedCallArgument: EmitNestedCallArgument = { rawState, rawType in
+    private static let emitNestedCallArgument: NestedCallExpectedTypeBorrowedMultiQueryScan.Query3 = { rawState, rawType in
         let state = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self)
         state.pointee.arguments.append(.invariant(TypeID(rawValue: Int32(bitPattern: rawType))))
     }
@@ -862,7 +845,7 @@ extension LeanParser {
         return withoutActuallyEscaping(isLinkedHashMapConstructor) { isLinkedHashMapConstructor in
             var state = NestedCallExpectedTypeState(types: types, isLinkedHashMapConstructor: isLinkedHashMapConstructor)
             let code = withUnsafeMutablePointer(to: &state) { pointer in
-                plan(
+                plan.call(
                     operation.rawValue, UInt32(bitPattern: original.rawValue), UInt32(bitPattern: expected.rawValue),
                     pointer, readNestedCallShape, readNestedCallArgument, checkNestedCallLinkedHashMap,
                     emitNestedCallArgument
@@ -879,14 +862,8 @@ extension LeanParser {
         case error = 2
     }
 
-    private typealias ReadTypeNode = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadTypeChild = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt64
-    private typealias ScanNestedCallType = @convention(c) (
-        UnsafeRawPointer, UInt32, UInt8, UInt64, ReadTypeNode, ReadTypeChild
-    ) -> UInt8
-
-    private static let nestedCallTypeContainmentEntry = featureSymbol(
-        "kswiftk_lean_parser_nested_call_type_contains", as: ScanNestedCallType.self
+    private static let nestedCallTypeContainmentEntry = NestedCallTypeContainsBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func nestedCallTypeContains(_ target: NestedCallTypeTag, in root: TypeID, types: TypeSystem, depth: Int) -> Bool {
@@ -894,7 +871,7 @@ extension LeanParser {
             preconditionFailure("Lean nested-call type containment is unavailable")
         }
         let result = withUnsafePointer(to: types) { context in
-            scan(
+            scan.call(
                 context, UInt32(bitPattern: root.rawValue), target.rawValue, UInt64(bitPattern: Int64(depth)),
                 { context, rawType in
                     let types = context.assumingMemoryBound(to: TypeSystem.self).pointee
@@ -1838,18 +1815,8 @@ extension LeanParser {
         }
     }
 
-    private typealias ReadImportedSignature = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeRawPointer?
-    private typealias LoadImportedMethodShape = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias ResolveImportedMethod = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UInt64, UInt8, UnsafeMutableRawPointer,
-        ReadImportedSignature, LoadImportedMethodShape
-    ) -> UInt64
-
-    private static let resolveImportedMethodEntry = featureSymbol(
-        "kswiftk_lean_parser_resolve_imported_method", as: ResolveImportedMethod.self
-    )
+    private static let resolveImportedMethodEntry =
+        ImportedMethodBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func resolveImportedMethod(
         shape: ImportedMethodShape,
@@ -1884,7 +1851,7 @@ extension LeanParser {
                 )
                 return withExtendedLifetime(lookup) {
                     words.withUnsafeBufferPointer { buffer in
-                        resolve(
+                        resolve.call(
                             buffer.baseAddress, candidates.count, shape.arityWord, shape.isSuspend ? 1 : 0,
                             Unmanaged.passUnretained(lookup).toOpaque(),
                             readImportedSignature, loadImportedMethodShape
@@ -1897,7 +1864,7 @@ extension LeanParser {
         return result == 0 ? nil : candidates[Int(result) - 1].symbol
     }
 
-    private static let readImportedSignature: ReadImportedSignature = { context, source, index, count in
+    private static let readImportedSignature: ImportedMethodBorrowedMultiQueryScan.Query1 = { context, source, index, count in
         let lookup = Unmanaged<ImportedMethodLookup>.fromOpaque(context).takeUnretainedValue()
         let signature: String?
         switch source {
@@ -1925,7 +1892,7 @@ extension LeanParser {
         return bytes.bytes
     }
 
-    private static let loadImportedMethodShape: LoadImportedMethodShape = { context, index in
+    private static let loadImportedMethodShape: ImportedMethodBorrowedMultiQueryScan.Query2 = { context, index in
         let lookup = Unmanaged<ImportedMethodLookup>.fromOpaque(context).takeUnretainedValue()
         guard let shape = lookup.loadShape(lookup.candidates[index].symbol) else { return .max }
         return (shape.arityWord << 1) | (shape.isSuspend ? 1 : 0)

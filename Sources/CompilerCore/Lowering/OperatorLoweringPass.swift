@@ -11,6 +11,9 @@ final class OperatorLoweringPass: LoweringPass {
     }
 
     func run(module: KIRModule, ctx: KIRContext) throws {
+        let listEqualitySymbol = ctx.sema?.symbols.lookupNominal(
+            fqName: Self.listEqualityFQName(interner: ctx.interner)
+        )
         module.arena.transformFunctions { function in
             var updated = function
             var newBody = KIRLoweringEmitContext()
@@ -24,7 +27,8 @@ final class OperatorLoweringPass: LoweringPass {
                     lowerBinaryInstruction(
                         op: op, lhs: lhs, rhs: rhs, result: result,
                         arena: module.arena, interner: ctx.interner,
-                        types: ctx.sema?.types, symbols: ctx.sema?.symbols, newBody: &newBody
+                        types: ctx.sema?.types, symbols: ctx.sema?.symbols,
+                        listEqualitySymbol: listEqualitySymbol, newBody: &newBody
                     )
                 case let .unary(op, operand, result):
                     let callee: InternedString = switch op {
@@ -156,31 +160,48 @@ final class OperatorLoweringPass: LoweringPass {
         return BoxingCalleeTable.unboxCalleeName(for: primitiveType).map { interner.intern($0) }
     }
 
-    private func isErasedEqualityReceiver(
-        _ lhs: KIRExprID, arena: KIRArena, types: TypeSystem?
+    static func listEqualityFQName(interner: StringInterner) -> [InternedString] {
+        ["kotlin", "collections", "List"].map(interner.intern)
+    }
+
+    static func isListEqualityReceiver(
+        _ type: TypeID, types: TypeSystem, listEqualitySymbol: SymbolID?
+    ) -> Bool {
+        guard case let .classType(receiver) = types.kind(of: types.makeNonNullable(type)),
+              let listEqualitySymbol else { return false }
+        return types.isNominalSubtypeSymbol(receiver.classSymbol, of: listEqualitySymbol)
+    }
+
+    private static func isCheckedEqualityReceiver(
+        _ lhs: KIRExprID, arena: KIRArena, types: TypeSystem?, listEqualitySymbol: SymbolID?
     ) -> Bool {
         guard let types, let lhsType = arena.exprType(lhs) else { return false }
         switch types.kind(of: types.makeNonNullable(lhsType)) {
         case .any, .typeParam: return true
+        case .classType: return isListEqualityReceiver(lhsType, types: types, listEqualitySymbol: listEqualitySymbol)
         default: return false
         }
     }
 
     /// Try/catch routing runs before this lowering pass and only sees explicit
-    /// calls. Materialize erased equality there using the same operand
+    /// calls. Materialize callback-bearing equality there using the same operand
     /// representation rules, rather than deferring a potentially throwing
     /// binary instruction until its local exception handler is gone.
-    func emitErasedEqualityBeforeExceptionRouting(
+    static func emitCheckedEqualityBeforeExceptionRouting(
         op: KIRBinaryOp, lhs: KIRExprID, rhs: KIRExprID, result: KIRExprID,
         arena: KIRArena, interner: StringInterner, types: TypeSystem, symbols: SymbolTable,
+        listEqualitySymbol: @autoclosure () -> SymbolID?,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard op == .equal || op == .notEqual,
-              isErasedEqualityReceiver(lhs, arena: arena, types: types) else { return false }
+        guard op == .equal || op == .notEqual else { return false }
+        let listEqualitySymbol = listEqualitySymbol()
+        guard isCheckedEqualityReceiver(lhs, arena: arena, types: types, listEqualitySymbol: listEqualitySymbol)
+        else { return false }
         var emitted = KIRLoweringEmitContext()
-        lowerBinaryInstruction(
+        OperatorLoweringPass().lowerBinaryInstruction(
             op: op, lhs: lhs, rhs: rhs, result: result,
-            arena: arena, interner: interner, types: types, symbols: symbols, newBody: &emitted
+            arena: arena, interner: interner, types: types, symbols: symbols,
+            listEqualitySymbol: listEqualitySymbol, newBody: &emitted
         )
         instructions.append(contentsOf: emitted.instructions)
         return true
@@ -195,6 +216,7 @@ final class OperatorLoweringPass: LoweringPass {
         interner: StringInterner,
         types: TypeSystem?,
         symbols: SymbolTable?,
+        listEqualitySymbol: SymbolID?,
         newBody: inout KIRLoweringEmitContext
     ) {
         if op == .add, isCoroutineContextType(lhs, arena: arena, types: types, interner: interner)
@@ -379,12 +401,12 @@ final class OperatorLoweringPass: LoweringPass {
         let useUnsignedRank0 = isUnsigned && rank == 0
         let divModCmpPrefix = useUnsignedRank0 ? "u" : prefix
         let divModOp = useUnsignedRank0 ? "rem" : "mod"
-        // Erased receivers can dispatch to arbitrary Kotlin equals bodies.
+        // Erased and List receivers can dispatch to arbitrary Kotlin equals bodies.
         // Leave primitive/reference representation and null-literal guards
         // above intact, but give this dynamic comparison a real error channel.
-        let erasedReceiverCanThrow = needsStructuralEquality
-            && isErasedEqualityReceiver(lhs, arena: arena, types: types)
-        if erasedReceiverCanThrow {
+        let receiverCanThrow = needsStructuralEquality
+            && Self.isCheckedEqualityReceiver(lhs, arena: arena, types: types, listEqualitySymbol: listEqualitySymbol)
+        if receiverCanThrow {
             let equality = op == .equal ? result : arena.appendTemporary(type: types?.booleanType)
             newBody.append(.call(
                 callee: interner.intern("__kk_structural_eq_throwing"),

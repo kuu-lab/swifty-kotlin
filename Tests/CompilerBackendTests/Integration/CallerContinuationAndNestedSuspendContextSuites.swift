@@ -51,8 +51,7 @@ struct CallerContinuationTests {
             }
             """,
             expectedOutput: "OK!\n",
-            moduleName: "KUU2924CallerContinuation",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU2924CallerContinuation"
         )
     }
 }

@@ -94,6 +94,109 @@ struct MacOSPrelinkedObjectsTests {
     }
 
     @Test
+    func fixturePrelinksReuseOnlyTheirOwnedTemporaryCache() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = directory.appendingPathComponent("fixture root", isDirectory: true)
+        let sibling = directory.appendingPathComponent("fixture root-sibling", isDirectory: true)
+        let persistent = directory.appendingPathComponent("persistent", isDirectory: true)
+        for root in [fixture, sibling, persistent] {
+            try FileManager.default.createDirectory(
+                at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+        }
+        let driver = try makeDriver(in: directory)
+        let fixtureInputs = try makeInputs(3, in: fixture)
+        let sharedInputs = try makeInputs(3, in: sibling)
+        let privateCache = fixture.resolvingSymlinksInPath().appendingPathComponent("link-prelinked")
+        let environment = ["KSWIFTK_TEST_ARTIFACT_TMPDIR": fixture.path]
+        var builds = 0
+        func resolve(
+            _ inputs: [String],
+            archives: [String] = [],
+            environment: [String: String] = environment
+        ) throws -> URL {
+            let result = try #require(MacOSPrelinkedObjects.resolve(
+                inputs: inputs,
+                forceLoadPaths: archives,
+                cacheDirectory: persistent,
+                driver: driver,
+                target: "arm64-apple-macosx11.0",
+                environment: environment
+            ) { _, _, temporary in
+                builds += 1
+                try Data("merged".utf8).write(to: temporary)
+            })
+            return URL(fileURLWithPath: result).resolvingSymlinksInPath()
+        }
+
+        // The same fresh artifact is linked by multiple test consumers.
+        let first = try resolve(fixtureInputs)
+        #expect(first.deletingLastPathComponent().path == privateCache.path)
+        #expect(try resolve(fixtureInputs) == first)
+        #expect(builds == 1)
+        try Data("changed owned input".utf8).write(to: URL(fileURLWithPath: fixtureInputs[0]))
+        let second = try resolve(fixtureInputs)
+        #expect(second != first)
+        #expect(second.deletingLastPathComponent().path == privateCache.path)
+        #expect(builds == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: persistent.path).isEmpty)
+
+        // A matching textual prefix does not make a sibling an owned input.
+        let shared = try resolve(sharedInputs)
+        #expect(shared.deletingLastPathComponent().path == persistent.resolvingSymlinksInPath().path)
+        #expect(try resolve(sharedInputs, environment: [:]) == shared)
+
+        // Only canonical containment is relevant, including aliases and
+        // force-loaded archives. No writes to an unrelated input directory.
+        let outsideAlias = directory.appendingPathComponent("owned-alias.o")
+        try FileManager.default.createSymbolicLink(
+            at: outsideAlias, withDestinationURL: URL(fileURLWithPath: fixtureInputs[0])
+        )
+        let viaAlias = try resolve([outsideAlias.path] + Array(sharedInputs.dropFirst()))
+        #expect(viaAlias.deletingLastPathComponent().path == privateCache.path)
+        let insideAlias = fixture.appendingPathComponent("shared-alias.o")
+        try FileManager.default.createSymbolicLink(
+            at: insideAlias, withDestinationURL: URL(fileURLWithPath: sharedInputs[0])
+        )
+        let external = try resolve([insideAlias.path] + Array(sharedInputs.dropFirst()))
+        #expect(external.deletingLastPathComponent().path == persistent.resolvingSymlinksInPath().path)
+        let forceLoaded = try resolve(sharedInputs, archives: [fixtureInputs[1]])
+        #expect(forceLoaded.deletingLastPathComponent().path == privateCache.path)
+
+        // The ordinary persistent cache still applies when the opt-in root
+        // does not meet the runner's owned scratch-directory contract.
+        let aliasRoot = directory.appendingPathComponent("root-alias")
+        try FileManager.default.createSymbolicLink(at: aliasRoot, withDestinationURL: fixture)
+        let defaultForFixture = try resolve(fixtureInputs, environment: [:])
+        #expect(try resolve(fixtureInputs, environment: ["KSWIFTK_TEST_ARTIFACT_TMPDIR": aliasRoot.path]) == defaultForFixture)
+        #expect(try resolve(fixtureInputs, environment: ["KSWIFTK_TEST_ARTIFACT_TMPDIR": directory.path + "/./fixture root"]) == defaultForFixture)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.path)
+        #expect(try resolve(fixtureInputs) == defaultForFixture)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fixture.path)
+
+        let aliasFixture = directory.appendingPathComponent("another fixture", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: aliasFixture, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+        try FileManager.default.createSymbolicLink(
+            at: aliasFixture.appendingPathComponent("link-prelinked"), withDestinationURL: sibling
+        )
+        let aliasInputs = try makeInputs(3, in: aliasFixture)
+        let withChildAlias = try resolve(aliasInputs, environment: ["KSWIFTK_TEST_ARTIFACT_TMPDIR": aliasFixture.path])
+        #expect(withChildAlias.deletingLastPathComponent().path == persistent.resolvingSymlinksInPath().path)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: sibling.path).allSatisfy { $0.hasPrefix("input-") })
+
+        // The suite owner, not the compiler, removes its directory after
+        // children have completed. The ordinary cache remains reusable.
+        try FileManager.default.removeItem(at: fixture)
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(!FileManager.default.fileExists(atPath: second.path))
+        #expect(FileManager.default.fileExists(atPath: shared.path))
+        #expect(try resolve(sharedInputs) == shared)
+    }
+
+    @Test
     func fallsBackWhenPartialLinkFails() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

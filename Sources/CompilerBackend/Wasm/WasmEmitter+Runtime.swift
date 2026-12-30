@@ -95,7 +95,8 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_console_printable_string",
         "$__kk_wasm_vtable",
         "$__kk_wasm_throwable_new",
-        "$__kk_wasm_throwable_name",
+        "$__kk_wasm_class_prefix",
+        "__kk_hash_map_storage", "__kk_builder_map_freeze",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
         "kk_object_new",
@@ -238,7 +239,7 @@ enum WasmRuntimeHelpers {
         "__kk_set_size",
         "__kk_set_contains",
         "__kk_set_is_empty",
-        "__kk_mutable_set_add",
+        "__kk_mutable_set_add", "__kk_mutable_collection_add_throwing",
         "__kk_mutable_set_remove",
         "__kk_mutable_set_clear",
         // Map boxes: `{keys@16, values@24, count@32, flags@40}`.
@@ -256,7 +257,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_contains_key",
         "__kk_map_contains_value",
         "__kk_map_keys", "__kk_map_keys_checked",
-        "__kk_map_values",
+        "__kk_map_values", "__kk_map_values_checked",
         "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
         "__kk_mutable_map_remove",
@@ -805,6 +806,7 @@ enum WasmRuntimeHelpers {
             || ktypeParameterNameGetters.contains(name)
             || kparameterMetadataGetters.contains(name)
             || throwableHelperKind(for: name) != nil
+            || name.hasPrefix(hashMapMemberPrefix)
     }
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
@@ -914,6 +916,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(Int64(tag))
             return finish(code: &code, extraLocals: 0)
         }
+        emitHashMapReceiverPrologue(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         if let kind = tokenRegistrationKinds[name] {
             emitTokenRegisterBody(&code, ctx: ctx, kind: kind, argumentCount: argumentCount)
             return finish(code: &code, extraLocals: 0)
@@ -998,9 +1001,15 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_throwable_new":
             extraLocals = 1
             emitThrowableNewBody(&code, ctx: ctx)
-        case "$__kk_wasm_throwable_name":
+        case "$__kk_wasm_class_prefix":
             extraLocals = 0
-            emitThrowableClassNameBody(&code, ctx: ctx)
+            emitClassPrefixBody(&code, ctx: ctx)
+        case _ where name.hasPrefix(hashMapMemberPrefix):
+            extraLocals = 0
+            emitHashMapMemberBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
+        case "__kk_hash_map_storage":
+            extraLocals = 1
+            emitHashMapStorageBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
@@ -1935,6 +1944,9 @@ enum WasmRuntimeHelpers {
         case "__kk_set_contains":
             extraLocals = 3
             emitSetContainsBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_collection_add_throwing":
+            extraLocals = 1
+            emitMutableCollectionAddBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_set_add":
             extraLocals = 6
             emitMutableSetAddBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1955,7 +1967,7 @@ enum WasmRuntimeHelpers {
              "__kk_linked_hash_map_of_pairs":
             extraLocals = 7
             emitMapOfPairsBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
-        case "__kk_map_freeze":
+        case "__kk_map_freeze", "__kk_builder_map_freeze":
             extraLocals = 0
             emitMapFreezeBody(&code)
         case "__kk_map_set_access_order":
@@ -2005,6 +2017,13 @@ enum WasmRuntimeHelpers {
         case "__kk_map_values":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .values, argumentCount: argumentCount)
+        case "__kk_map_values_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: Int64(RuntimeCollectionInterfaceSlots.Map.values),
+                propertyName: "values", fallbackHelper: "__kk_map_values"
+            )
         case "__kk_map_entries":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)
@@ -2054,7 +2073,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 5
             emitMapIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_map_putAll":
-            extraLocals = 3
+            extraLocals = 5
             emitMutableMapPutAllBody(&code, ctx: ctx, argumentCount: argumentCount)
         // `$__kk_wasm_token_record_get(token) -> record|0`: linear scan of
         // the global `{count@0, cap@8, pairs@16}` table.

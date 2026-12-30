@@ -23,12 +23,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias SAMQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64, UInt64) -> UInt64
-    private typealias SelectSAM = @convention(c) (
-        UnsafePointer<UInt64>?, Int, Int, UnsafeMutableRawPointer, SAMQuery
-    ) -> UInt64
-
-    private static let selectSAM = featureSymbol("kswiftk_lean_parser_effective_sam", as: SelectSAM.self)
+    private static let selectSAM = EffectiveSAMBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     private struct SAMQueries {
         let candidates: [SymbolID]
@@ -65,7 +60,7 @@ extension LeanParser {
         var queries = SAMQueries(candidates: candidates, requirement: requirement, owner: owner, isSubtype: isSubtype)
         let selected = concreteKeys.withUnsafeBufferPointer { keys in
             withUnsafeMutablePointer(to: &queries) { context in
-                selectSAM(keys.baseAddress, keys.count, candidates.count, context) { context, kind, first, second in
+                selectSAM.call(keys.baseAddress, keys.count, candidates.count, context) { context, kind, first, second in
                     context.assumingMemoryBound(to: SAMQueries.self).pointee.query(kind, first, second)
                 }
             }
@@ -585,21 +580,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias MavenTraversalReadEdge = @convention(c) (
-        UnsafeMutableRawPointer, Int, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-    private typealias MavenTraversalLoadDescriptor = @convention(c) (
-        UnsafeMutableRawPointer, UInt64, UnsafeMutablePointer<UInt>
-    ) -> UInt
-    private typealias MavenTraversalEmitRequest = @convention(c) (UnsafeMutableRawPointer, UInt64, UInt8) -> Void
-    private typealias MavenTraversalFinishModule = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Void
-    private typealias MavenTraversalEntry = @convention(c) (
-        UnsafeMutableRawPointer, Int, UnsafePointer<UInt64>?, Int,
-        MavenTraversalReadEdge, MavenTraversalLoadDescriptor, MavenTraversalEmitRequest, MavenTraversalFinishModule
-    ) -> Int32
-
-    private static let mavenTraversalEntry = featureSymbol(
-        "kswiftk_lean_parser_maven_dependency_traversal", as: MavenTraversalEntry.self
+    private static let mavenTraversalEntry = MavenDependencyTraversalBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     typealias MavenTraversalDescriptor = (
@@ -662,7 +644,7 @@ extension LeanParser {
             let excludedIDs = excluded.map(state.moduleID)
             state.edges = state.encode(roots.map { .init(module: $0.module, version: $0.version, strict: false) })
             let status = excludedIDs.withUnsafeBufferPointer { buffer in
-                entry(
+                entry.call(
                     Unmanaged.passUnretained(state).toOpaque(), roots.count, buffer.baseAddress, buffer.count,
                     { context, index, module, version in
                         let edge = MavenTraversalIO.from(context).edges[index]
@@ -1269,16 +1251,11 @@ extension LeanParser {
         var lastProjection: (index: Int, arguments: [TypeArg])?
     }
 
-    private typealias JavaCheckedListArity = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias JavaCheckedListSearch = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, JavaCheckedListArity
-    ) -> UInt64
-
-    private static let javaCheckedListEntry = featureSymbol(
-        "kswiftk_lean_parser_java_checked_list", as: JavaCheckedListSearch.self
+    private static let javaCheckedListEntry = JavaCheckedListBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let javaCheckedListArity: JavaCheckedListArity = { pointer, index in
+    private static let javaCheckedListArity: JavaCheckedListBorrowedMultiQueryScan.Query1 = { pointer, index in
         let projection = pointer.assumingMemoryBound(to: JavaCheckedListProjection.self)
         guard let arguments = projection.pointee.liftArguments(index) else { return 0 }
         projection.pointee.lastProjection = (index, arguments)
@@ -1293,7 +1270,7 @@ extension LeanParser {
             var projection = JavaCheckedListProjection(liftArguments: liftArguments)
             let result = withUnsafeMutablePointer(to: &projection) { pointer in
                 input.withUnsafeBufferPointer { input in
-                    entry(input.baseAddress!, input.count, pointer, javaCheckedListArity)
+                    entry.call(input.baseAddress!, input.count, pointer, javaCheckedListArity)
                 }
             }
             if result == 0 { return nil }

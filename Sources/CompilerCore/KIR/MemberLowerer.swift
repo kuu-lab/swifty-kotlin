@@ -268,58 +268,26 @@ final class MemberLowerer {
             }
 
             if !isInterfaceContext, isDelegateProperty {
-                let delegateStorageSymbol: SymbolID
-                if let existingStorage = sema.symbols.delegateStorageSymbol(for: symbol) {
-                    delegateStorageSymbol = existingStorage
-                } else {
-                    let extensionSuffix = sema.symbols.hasExtensionPropertyReceiver(symbol)
-                        ? "_extension_\(symbol.rawValue)"
-                        : ""
-                    let delegateStorageName = interner.intern(
-                        "$delegate_\(interner.resolve(propertyDecl.name))\(extensionSuffix)"
-                    )
-                    let delegateStorageFQName = (sema.symbols.symbol(symbol)?.fqName.dropLast() ?? []) + [delegateStorageName]
-                    delegateStorageSymbol = sema.symbols.define(
-                        kind: .field,
-                        name: delegateStorageName,
-                        fqName: Array(delegateStorageFQName),
-                        declSite: propertyDecl.range,
-                        visibility: .private,
-                        flags: []
-                    )
-                    sema.symbols.setDelegateStorageSymbol(delegateStorageSymbol, for: symbol)
-                }
+                let delegateStorageSymbol = driver.resolveDelegateStorageSymbol(
+                    propertyDecl: propertyDecl, symbol: symbol, shared: shared
+                )
                 let delegateType = sema.types.anyType
                 let delegateKirID = arena.appendDecl(
                     .global(KIRGlobal(symbol: delegateStorageSymbol, type: delegateType))
                 )
                 allDecls.append(delegateKirID)
 
-                lowerDelegateAccessor(
-                    propertySymbol: symbol,
-                    propertyType: propType,
-                    delegateStorageSymbol: delegateStorageSymbol,
-                    accessorKind: .getter,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    allDecls: &allDecls
+                // Preserve the empty constants used by the former
+                // unpacked-context delegate accessor entry point.
+                let accessorShared = KIRLoweringSharedContext(
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: [:]
                 )
-
-                if propertyDecl.isVar {
-                    lowerDelegateAccessor(
-                        propertySymbol: symbol,
-                        propertyType: propType,
-                        delegateStorageSymbol: delegateStorageSymbol,
-                        accessorKind: .setter,
-                        ast: ast,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        allDecls: &allDecls
-                    )
-                }
+                driver.emitDelegateAccessorsIfCustom(
+                    propertyDecl: propertyDecl, symbol: symbol, propType: propType,
+                    delegateStorageSymbol: delegateStorageSymbol,
+                    shared: accessorShared, declIDs: &allDecls
+                )
             }
         }
 
@@ -652,34 +620,6 @@ final class MemberLowerer {
             allDecls.append(stubID)
         }
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-    }
-
-    func lowerDelegateAccessor(
-        propertySymbol: SymbolID,
-        propertyType: TypeID,
-        delegateStorageSymbol: SymbolID,
-        accessorKind: PropertyAccessorKind,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        allDecls: inout [KIRDeclID]
-    ) {
-        let shared = KIRLoweringSharedContext(
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: [:]
-        )
-        lowerDelegateAccessor(
-            propertySymbol: propertySymbol,
-            propertyType: propertyType,
-            delegateStorageSymbol: delegateStorageSymbol,
-            accessorKind: accessorKind,
-            shared: shared,
-            allDecls: &allDecls
-        )
     }
 
     func lowerAccessorBody(

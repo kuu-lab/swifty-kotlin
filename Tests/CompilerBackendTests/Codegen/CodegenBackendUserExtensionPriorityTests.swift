@@ -132,6 +132,7 @@ struct CodegenBackendUserExtensionPriorityTests {
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: moduleName,

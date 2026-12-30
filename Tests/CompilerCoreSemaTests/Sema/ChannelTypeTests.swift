@@ -479,3 +479,88 @@ struct ChannelSendChannelSubtypeTests {
         }
     }
 }
+
+@Suite
+struct ReceiveChannelAliasSourceOwnershipTests {
+    @Test(arguments: [false, true])
+    func compatibilityAliasPreservesChannelTypeAndOwnsSourceWhenPresent(authored: Bool) throws {
+        let source = """
+            import kotlinx.coroutines.channels.Channel
+            import kotlinx.coroutines.channels.ReceiveChannel
+            fun asChannel(value: ReceiveChannel<String?>): Channel<String?> = value
+            fun asAlias(value: Channel<Int>): ReceiveChannel<Int> = value
+            suspend fun read(value: ReceiveChannel<String?>): String? = value.receive()
+            suspend fun safe(value: ReceiveChannel<Int>?): Int? = value?.receive()
+            class Local { fun receive(): String = "local" }
+            fun ordinary(value: Local): String = value.receive()
+            """
+        let catalogPath = "kotlinx/coroutines/channels/ReceiveChannel.kt"
+        let ctx = try kirContext(from: source, bundledStdlibFiles: authored ? [catalogPath] : [])
+        let sema = try #require(ctx.sema)
+        let package = ["kotlinx", "coroutines", "channels"].map(ctx.interner.intern)
+        let fqName = package + [ctx.interner.intern("ReceiveChannel")]
+        let aliases = sema.symbols.lookupAll(fqName: fqName)
+        try #require(aliases.count == 1)
+        let alias = try #require(aliases.first)
+        let info = try #require(sema.symbols.symbol(alias))
+        #expect(info.kind == .typeAlias)
+        #expect(info.flags.contains(.synthetic) != authored)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) }
+            == (authored ? "__bundled_" + catalogPath : nil))
+        let parameters = sema.symbols.typeAliasTypeParameters(for: alias)
+        try #require(parameters.count == 1)
+        let parameter = try #require(parameters.first)
+        let channel = try #require(sema.symbols.lookupNominal(fqName: package + [ctx.interner.intern("Channel")]))
+        let underlying = try #require(sema.symbols.typeAliasUnderlyingType(for: alias))
+        #expect(underlying == sema.types.make(.classType(ClassType(
+            classSymbol: channel,
+            args: [.invariant(sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull))))],
+            nullability: .nonNull
+        ))))
+        let ast = try #require(ctx.ast)
+        let path = try #require(ctx.options.inputs.first)
+        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "receive"
+            default: return false
+            }
+        }
+        #expect(calls.count == 3)
+        let chosen = calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        // The declaration-free Channel compatibility path may defer receive
+        // selection to KIR. Require actual result types and the same checked
+        // physical calls rather than assuming an ordinary Sema binding.
+        #expect(Set(calls.compactMap { sema.bindings.exprType(for: $0) }) == [
+            sema.types.makeNullable(sema.types.stringType),
+            sema.types.makeNullable(sema.types.intType),
+            sema.types.stringType,
+        ])
+        #expect(chosen.contains { sema.symbols.symbol($0)?.fqName.map(ctx.interner.resolve) == ["Local", "receive"] })
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let kir = try #require(ctx.kir)
+        let receives = kir.arena.declarations.flatMap { declaration -> [KIRInstruction] in
+            guard case let .function(function) = declaration else { return [] }
+            return function.body
+        }.compactMap { instruction -> (Int, Bool)? in
+            guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_channel_receive" else { return nil }
+            return (arguments.count, canThrow)
+        }
+        #expect(receives.count == 2)
+        #expect(receives.allSatisfy { ($0.0 == 1 || $0.0 == 2) && $0.1 })
+
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "KSwiftKStdlib",
+            interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false,
+            includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true
+        ).filter { $0.fqName == "kotlinx.coroutines.channels.ReceiveChannel" }
+        try #require(records.count == 1)
+        let record = try #require(records.first)
+        #expect(record.kind == .typeAlias)
+        #expect(record.typeSignature?.contains("kotlinx.coroutines.channels.Channel") == true)
+        #expect(MetadataDecoder().decode(encoder.serializeCompactIndexed(records)).first?.typeSignature == record.typeSignature)
+    }
+}

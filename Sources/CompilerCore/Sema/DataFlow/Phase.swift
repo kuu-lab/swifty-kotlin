@@ -218,6 +218,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
+                    jvmImports: ctx.options.emit.isJVM ? ctx.jvmSemaImports : nil,
                     isJVMTarget: ctx.options.emit.isJVM,
                     isWasmTarget: ctx.options.target.isWasm
                 )
@@ -328,10 +329,14 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
-            symbols: symbols, types: types, interner: ctx.interner
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
+        registerCInteropPtrCompatibilityReplacements(sema: sema, sourceManager: ctx.sourceManager, interner: ctx.interner)
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
+        )
+        registerMissingCInteropLongToPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
@@ -348,7 +353,21 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
+        if !ctx.options.emit.isJVM {
+            registerMissingStringByteInputStreamFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         registerMissingWriterBufferedFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingCInteropWideStringFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingConcreteCInteropPointerElementOperators(
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
@@ -358,6 +377,12 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropDeferFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        if !ctx.options.emit.isJVM {
+            registerReaderReadTextFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
@@ -369,6 +394,12 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
+        if !ctx.options.emit.isJVM {
+            registerByteArrayInputStreamFallbacks(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
         ).first { symbols.symbol($0)?.kind == .interface }

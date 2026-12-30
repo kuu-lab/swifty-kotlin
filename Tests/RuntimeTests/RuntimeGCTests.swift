@@ -4563,9 +4563,16 @@ struct RuntimeGCTests {
             let deadManaged = (0..<32).map { _ -> Int in
                 let raw = kk_object_new(0, 0x24002)
                 kk_gc_shadow_push()
-                kk_gc_shadow_set(0, raw) // consume the pending allocation root
+                kk_gc_shadow_set(-1, raw) // explicitly retire the pending allocation handoff
                 kk_gc_shadow_pop(0, 0)
                 return raw
+            }
+            // The managed allocations must be unreachable before collection;
+            // the two survivors remain explicitly rooted independently of handoffs.
+            runtimeStorage.withGCLock { state in
+                #expect(deadManaged.allSatisfy { !state.pendingGCRoots.contains(UInt(bitPattern: $0)) })
+                #expect(state.globalRootSlots.contains(UInt(bitPattern: rawRoot.pointer)))
+                #expect(state.globalRootSlots.contains(UInt(bitPattern: managedRoot.pointer)))
             }
             let raws = [survivorRaw, survivorManaged] + deadRaw + deadManaged
             let tokenBase = 0x24002_000

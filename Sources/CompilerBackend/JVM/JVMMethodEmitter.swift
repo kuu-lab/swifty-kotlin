@@ -24,6 +24,7 @@ final class JVMMethodEmitter {
     let function: JVMFunction
     let owner: String
     let pool: JVMConstantPool
+    private let escapesInline: Bool
     var assembler = JVMAssembler()
     var handlerStacks: [Int: String] = [:]
     var preservedHandlerSlots: [Int: Set<Int>] = [:]
@@ -33,8 +34,9 @@ final class JVMMethodEmitter {
     var frameUninitialized: [Int: [Int: Int]] = [:]
     var inlineAllocations: [Int: String] = [:]
 
-    init(function: JVMFunction, owner: String, pool: JVMConstantPool) {
+    init(function: JVMFunction, owner: String, pool: JVMConstantPool, escapesInline: Bool = false) {
         self.function = function; self.owner = owner; self.pool = pool
+        self.escapesInline = escapesInline
     }
     // InlineOnly is a Kotlin source-visibility contract, not a private Kotlin declaration.
     // Keep JVMFunction's logical visibility for metadata; hide only the real implementation method.
@@ -187,8 +189,29 @@ final class JVMMethodEmitter {
             }
             assembler.code.u1(opcode); store(value)
         }
-        for instruction in function.instructions {
-            try emit(instruction)
+        let usesCanonicalPairs = escapesInline && !function.isInline && !function.isConstructor && function.handlers.isEmpty
+        var index = 0
+        while index < function.instructions.count {
+            let instruction = function.instructions[index]
+            if usesCanonicalPairs,
+               index + 1 < function.instructions.count,
+               case let .allocate(name, object) = instruction,
+               case let .foreignCall(method, receiver?, arguments, result) = function.instructions[index + 1],
+               method.isConstructor, method.owner == name, !method.isStatic, !method.isInterface,
+               receiver.slot == object.slot, receiver.type == object.type, result == nil,
+               !arguments.contains(where: { $0.slot == object.slot })
+            {
+                // Kotlin regenerates the escaping anonymous class's methods
+                // while inlining its factory, even when a method is not inline.
+                // NEW must flow directly into invokespecial, not through a
+                // scratch local. Adjacent IR pairs already evaluated every
+                // argument; no effects, labels, or handler edges separate them.
+                try emitCanonicalConstruction(name, receiver: receiver, method: method, arguments: arguments)
+                index += 2
+            } else {
+                try emit(instruction)
+                index += 1
+            }
             for offset in assembler.frames where frameUninitialized[offset] == nil { frameUninitialized[offset] = uninitialized }
         }
         let code = try assembler.finish()
@@ -207,6 +230,13 @@ final class JVMMethodEmitter {
                 }
             }(), signature: function.genericSignature
         )
+    }
+    private func emitCanonicalConstruction(_ name: String, receiver: JVMValue, method: JVMForeignMethod, arguments: [JVMValue]) throws {
+        assembler.code.u1(0xBB); assembler.code.u2(try pool.classInfo(name)); assembler.code.u1(0x59)
+        for argument in arguments { load(argument) }
+        assembler.code.u1(0xB7); assembler.code.u2(try pool.member(10, owner: method.owner, name: method.name, descriptor: method.descriptor))
+        store(receiver)
+        maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: 2, widths: arguments.map(\.type.width)))
     }
     func inlineSuspendResult(key: String, physicalKey: String, result: JVMValue) throws {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
@@ -357,11 +387,7 @@ final class JVMMethodEmitter {
                 return
             }
             if function.isInline, method.isConstructor, let receiver, let name = inlineAllocations[receiver.slot] {
-                assembler.code.u1(0xBB); assembler.code.u2(try pool.classInfo(name)); assembler.code.u1(0x59)
-                for argument in arguments { load(argument) }
-                assembler.code.u1(0xB7); assembler.code.u2(try pool.member(10, owner: method.owner, name: method.name, descriptor: method.descriptor))
-                store(receiver)
-                maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: 2, widths: arguments.map(\.type.width)))
+                try emitCanonicalConstruction(name, receiver: receiver, method: method, arguments: arguments)
                 return
             }
             maxStack = max(maxStack, LeanMaxStackPlanner.requirement(base: method.isStatic ? 0 : 1, widths: arguments.map(\.type.width)))
