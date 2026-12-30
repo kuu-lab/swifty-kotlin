@@ -133,6 +133,7 @@ if [[ -n "$verification_cap" ]]; then
 fi
 
 declare -a command=(swift test)
+kswiftk_verify_lean_test_inputs "$SCRIPT_DIR" "$@"
 
 # Keep fast-build flags consistent with build_swift_tests.sh so SwiftPM does
 # not invalidate the incremental cache or invoke XCTest on Swift-Testing-only
