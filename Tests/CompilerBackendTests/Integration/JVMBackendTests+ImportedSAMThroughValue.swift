@@ -144,7 +144,7 @@ extension JVMBackendTests {
                 observe(types[0]), carrier: .int, sema: sema, ctx: ctx)
             #expect(unrelated == nil)
             let producer = CompilationContext(options: CompilerOptions(moduleName: "Producer", inputs: [path],
-                outputPath: path, emit: .jvmJar, target: .hostDefault(), stdlibOnly: true),
+                outputPath: path, emit: .jvmJar, target: .hostDefault(), includeStdlib: false, stdlibOnly: true),
                 sourceManager: ctx.sourceManager, diagnostics: DiagnosticEngine(), interner: ctx.interner)
             let production = JVMClasspathIndex.nominalBoxForErasedObject(
                 observe(types[0]), carrier: carrier, sema: sema, ctx: producer)
