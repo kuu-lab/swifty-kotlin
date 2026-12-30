@@ -1478,7 +1478,7 @@ public func kk_op_dmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_double_to_bits(kk_bits_to_double(lhs).truncatingRemainder(dividingBy: kk_bits_to_double(rhs)))
 }
 
-private func runtimeDoubleFloorMod(_ lhs: Double, _ rhs: Double) -> Double {
+private func runtimeFloatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> T {
     let remainder = lhs.truncatingRemainder(dividingBy: rhs)
     if remainder == 0.0 || remainder.isNaN {
         return remainder
@@ -1491,7 +1491,7 @@ private func runtimeDoubleFloorMod(_ lhs: Double, _ rhs: Double) -> Double {
 
 @_cdecl("kk_op_dfloor_mod")
 public func kk_op_dfloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
-    kk_double_to_bits(runtimeDoubleFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
+    kk_double_to_bits(runtimeFloatingFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
 }
 
 @_cdecl("kk_op_deq")
@@ -1550,20 +1550,9 @@ public func kk_op_fmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(kk_bits_to_float(lhs).truncatingRemainder(dividingBy: kk_bits_to_float(rhs)))
 }
 
-private func runtimeFloatFloorMod(_ lhs: Float, _ rhs: Float) -> Float {
-    let remainder = lhs.truncatingRemainder(dividingBy: rhs)
-    if remainder == 0.0 || remainder.isNaN {
-        return remainder
-    }
-    if (remainder < 0.0 && rhs > 0.0) || (remainder > 0.0 && rhs < 0.0) {
-        return remainder + rhs
-    }
-    return remainder
-}
-
 @_cdecl("kk_op_ffloor_mod")
 public func kk_op_ffloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
-    kk_float_to_bits(runtimeFloatFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
+    kk_float_to_bits(runtimeFloatingFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
 }
 
 @_cdecl("kk_op_feq")
