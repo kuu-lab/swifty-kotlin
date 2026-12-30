@@ -80,6 +80,39 @@ struct RuntimeIsCheckPrimitiveNumberComparableTests {
     private var numberToken: Int { nominalTypeToken(for: "kotlin.Number") }
     private var comparableToken: Int { nominalTypeToken(for: "kotlin.Comparable") }
 
+    @Test(arguments: ["Byte", "Short", "Int", "Long", "Float", "Double",
+                      "UByte", "UShort", "UInt", "ULong", "Char", "Boolean", "LegacyInt"])
+    func nominalPrimitiveBoxRegistersAncestryOnlyAfterMatching(kind: String) {
+        let edgesRegistered = { runtimeStorage.withMetadataLock { $0.primitiveTypeEdgesRegistered } }
+        #expect(!edgesRegistered())
+        let enumBox = kk_enum_box_ordinal(1, 0, Int(runtimeStableNominalTypeID(fqName: "test.NominalPrimitiveEnum")))
+        let unrelated = registerRuntimeObject(RuntimeStringBox("not primitive"))
+        for box in [enumBox, unrelated] {
+            #expect(kk_op_is(box, numberToken) == 0)
+            #expect(!edgesRegistered())
+        }
+        let box: Int = switch kind {
+        case "Byte": kk_box_byte(7)
+        case "Short": kk_box_short(7)
+        case "Int": kk_box_int(7)
+        case "Long": kk_box_long_nonnull(7)
+        case "Float": kk_box_float(0)
+        case "Double": kk_box_double_nonnull(0)
+        case "UByte": kk_box_ubyte(7)
+        case "UShort": kk_box_ushort(7)
+        case "UInt": kk_box_uint(7)
+        case "ULong": kk_box_ulong_nonnull(7)
+        case "Char": kk_box_char(65)
+        case "Boolean": kk_box_bool(1)
+        default: registerRuntimeObject(RuntimeIntBox(7, primitiveTypeBase: -1))
+        }
+        let name = kind == "LegacyInt" ? "Int" : kind
+        #expect(kk_op_is(box, nominalTypeToken(for: "kotlin.\(name)")) == 1)
+        #expect(edgesRegistered())
+        #expect(kk_op_is(box, comparableToken) == 1)
+        #expect(kk_op_is(box, numberToken) == (["Byte", "Short", "Int", "Long", "Float", "Double", "LegacyInt"].contains(kind) ? 1 : 0))
+    }
+
     @Test
     func signedNumericBoxesInheritSerializableThroughNumber() {
         let serializableToken = nominalTypeToken(for: "java.io.Serializable")

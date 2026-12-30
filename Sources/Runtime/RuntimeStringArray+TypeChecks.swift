@@ -95,42 +95,33 @@ private func runtimePrimitiveBoxNominalTypeID(_ ptr: UnsafeMutableRawPointer) ->
         return nil
     }
     let ids = RuntimePrimitiveNominalTypeIDs.shared
+    let typeID: Int64
     if let intBox = tryCast(ptr, to: RuntimeIntBox.self), intBox.enumClassID == nil {
-        ids.registerEdgesOnce()
-        switch intBox.primitiveTypeBase {
-        case RuntimeTypeTokenEncoding.byteBase: return ids.byte
-        case RuntimeTypeTokenEncoding.shortBase: return ids.short
-        case RuntimeTypeTokenEncoding.uintBase: return ids.uint
-        case RuntimeTypeTokenEncoding.ubyteBase: return ids.ubyte
-        case RuntimeTypeTokenEncoding.ushortBase: return ids.ushort
-        default: return ids.int
+        typeID = switch intBox.primitiveTypeBase {
+        case RuntimeTypeTokenEncoding.byteBase: ids.byte
+        case RuntimeTypeTokenEncoding.shortBase: ids.short
+        case RuntimeTypeTokenEncoding.uintBase: ids.uint
+        case RuntimeTypeTokenEncoding.ubyteBase: ids.ubyte
+        case RuntimeTypeTokenEncoding.ushortBase: ids.ushort
+        default: ids.int
         }
+    } else if tryCast(ptr, to: RuntimeLongBox.self) != nil {
+        typeID = ids.long
+    } else if tryCast(ptr, to: RuntimeULongBox.self) != nil {
+        typeID = ids.ulong
+    } else if tryCast(ptr, to: RuntimeFloatBox.self) != nil {
+        typeID = ids.float
+    } else if tryCast(ptr, to: RuntimeDoubleBox.self) != nil {
+        typeID = ids.double
+    } else if tryCast(ptr, to: RuntimeCharBox.self) != nil {
+        typeID = ids.char
+    } else if tryCast(ptr, to: RuntimeBoolBox.self) != nil {
+        typeID = ids.boolean
+    } else {
+        return nil
     }
-    if tryCast(ptr, to: RuntimeLongBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.long
-    }
-    if tryCast(ptr, to: RuntimeULongBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.ulong
-    }
-    if tryCast(ptr, to: RuntimeFloatBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.float
-    }
-    if tryCast(ptr, to: RuntimeDoubleBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.double
-    }
-    if tryCast(ptr, to: RuntimeCharBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.char
-    }
-    if tryCast(ptr, to: RuntimeBoolBox.self) != nil {
-        ids.registerEdgesOnce()
-        return ids.boolean
-    }
-    return nil
+    ids.registerEdgesOnce()
+    return typeID
 }
 
 private let runtimeBigDecimalNominalTypeID = runtimeStableNominalTypeID(fqName: "java.math.BigDecimal")
