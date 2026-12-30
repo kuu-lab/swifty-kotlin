@@ -1562,7 +1562,7 @@ extension CallLowerer {
         case ["java", "io", "InputStream"]:
             return linkName.hasPrefix("__kk_input_stream_")
         case ["java", "io", "OutputStream"]:
-            return linkName.hasPrefix("__kk_output_stream_")
+            return linkName.hasPrefix("__kk_output_stream_") || linkName == "__kk_io_stream_to_string"
         case ["java", "io", "Writer"], ["java", "io", "BufferedWriter"]:
             // Writer-family members all link to the shared __kk_buffered_writer_*
             // bridges, which accept any RuntimeJavaWriter handle. Covering

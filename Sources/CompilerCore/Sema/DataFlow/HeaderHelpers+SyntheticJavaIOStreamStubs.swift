@@ -670,7 +670,7 @@ extension DataFlowSemaPhase {
         // bootstrap registration. Preserve the original description position,
         // before the InputStream rows, and the remaining OutputStream phases.
         let outputDescription = outputMember("toString", "__kk_io_stream_to_string", result: .string,
-                                              open: false, override: true, final: true)
+                                              open: true, override: true)
         let initialOutputRows = [
             outputMember("write", "__kk_output_stream_write_byte", [("value", .int)]),
             outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .list)]),
@@ -687,8 +687,8 @@ extension DataFlowSemaPhase {
             outputMember("buffered", "__kk_output_stream_buffered", result: .output, open: false),
             outputMember("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", .int)], result: .output, open: false),
         ]
-        let outputContract = [outputDescription] + initialOutputRows + arrayOutputRows
-            + lifecycleOutputRows + bufferedOutputRows
+        let outputBootstrapRows = initialOutputRows + arrayOutputRows + lifecycleOutputRows + bufferedOutputRows
+        let outputContract = [outputDescription] + outputBootstrapRows
         let sourceOwnsOutputStream: Bool = {
             // Do not intern source-shape names in the bare bootstrap path.
             guard bundledIndex.containsNominal(fqName: outputStreamFQName) else { return false }
@@ -860,7 +860,9 @@ extension DataFlowSemaPhase {
             }
             registerOutputFallback(lifecycleOutputRows)
 
-            let outputStreamVirtualBridgeNames = Set(outputContract.filter { $0.isOpen }.map { $0.link })
+            // The ordinary authored description is open, but the legacy bootstrap
+            // retains its old final/direct ABI until its target contract is proven.
+            let outputStreamVirtualBridgeNames = Set(outputBootstrapRows.filter { $0.isOpen }.map { $0.link })
             for member in symbols.children(of: outputStreamSymbol) {
                 guard symbols.symbol(member)?.kind == .function,
                       let linkName = symbols.externalLinkName(for: member),

@@ -388,7 +388,7 @@ struct NativeOutputStreamDeclarationTests {
                 #expect(symbols.externalLinkName(for: symbol) == links[slot])
                 #expect(member.declSite.map { manager.path(of: $0.start.file) }
                     == (bundled && !missing.contains(slot) ? source.path : nil))
-                #expect(member.flags.contains(.openType) == (1...6).contains(slot))
+                #expect(member.flags.contains(.openType) == ((1...6).contains(slot) || (slot == 0 && bundled)))
                 #expect(signature.parameterTypes.count == [0, 1, 1, 1, 3, 0, 0, 0, 1][slot])
                 if slot == 2 {
                     guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
