@@ -33,6 +33,53 @@ extension JVMBackendTests {
     }
 
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directGenericNullablePayloadCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T) { fun get(): T = value }
+                fun main() {
+                    val f = Box<String?>::get
+                    println(f(Box<String?>(null)))
+                    println(f(Box<String?>("x")))
+                }
+                """, expected: "null\nx\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func qualifiedGenericNullablePayloadCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Outer { class Box<T>(val value: T) { fun get(): T = value } }
+                fun main() {
+                    val f = Outer.Box<String?>::get
+                    println(f(Outer.Box<String?>("x")))
+                }
+                """, expected: "x\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
+    @Test
+    func qualifiedGenericReferenceDoesNotTreatValueAsClassifier() throws {
+        try withWorkspace { root in
+            let source = """
+                class Box<T>(val value: T) { fun get(): T = value }
+                class Holder(val member: Box<String?>)
+                fun main() {
+                    val value = Holder(Box("x"))
+                    val f = value.member<String?>::get
+                    println(f)
+                }
+                """
+            let classpath = try m11Runtime().components(separatedBy: ":")
+            let result = try compile(source, root: root, mode: .jvmJar, classpath: classpath)
+            #expect(result.0 != 0)
+            #expect(result.1.contains { $0.message.contains("Unresolved type 'member'") })
+            #expect(!result.1.contains { $0.message.contains("Unsupported or invalid syntax") })
+        }
+    }
+
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {
         try withWorkspace { root in
@@ -148,6 +195,21 @@ extension JVMBackendTests {
             let bytecode = try jvmTool("javap", ["-v", "-cp", jar, "attrs.Box"], root: root).stdout
             #expect(bytecode.contains("RuntimeInvisibleAnnotations"))
             #expect(!bytecode.contains("attrs.Source"))
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directOuterNullableGenericCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T)
+                fun Box<String>?.read(): String = this?.value ?: "none"
+                fun main() {
+                    val get = Box<String>?::read
+                    println(get(Box("x")))
+                    println(get(null))
+                }
+                """, expected: "x\nnone\n", mode: mode, root: root, useOfficialClasspath: true)
         }
     }
 

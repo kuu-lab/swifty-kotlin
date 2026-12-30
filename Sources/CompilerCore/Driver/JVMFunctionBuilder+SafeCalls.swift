@@ -21,6 +21,12 @@ extension JVMFunctionBuilder {
     }
 
     func memberExpression(_ id: ExprID, receiver: ExprID, name: InternedString, typeArgs: [TypeRefID], args: [CallArgument]) throws -> JVMValue? {
+        if program.sema.bindings.callableValueCallBinding(for: id)?.isImplicitSafeChainInvoke == true {
+            guard let result = try functionValueCall(receiver, args: args, id: id) else {
+                throw fail("Missing JVM safe-chain callable invocation.", id)
+            }
+            return result.value
+        }
         if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
         if let primitiveClass = try staticPrimitiveJavaClassProperty(id, receiver: receiver) { return primitiveClass }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,

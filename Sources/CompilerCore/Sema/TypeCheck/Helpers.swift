@@ -1,3 +1,16 @@
+/// A retained scalar range may refer to a canonical class, but never a
+/// similarly named package declaration or factory-only overload set.
+func canonicalRangeClassType(
+    named name: InternedString,
+    knownNames: KnownCompilerNames,
+    sema: SemaModule
+) -> TypeID? {
+    guard let symbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinRangesPackage + [name]),
+          sema.symbols.symbol(symbol)?.kind == .class
+    else { return nil }
+    return sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+}
+
 
 func nominalRangeElementType(
     for rangeType: TypeID,
@@ -768,7 +781,9 @@ struct TypeCheckHelpers {
             interner.intern("flow"),
             interner.intern("Flow"),
         ]
-        guard let symbolID = sema.symbols.lookup(fqName: flowFQName) else { return nil }
+        guard let symbolID = sema.symbols.lookupNominal(fqName: flowFQName),
+              sema.symbols.symbol(symbolID)?.kind == .interface
+        else { return nil }
         return sema.types.make(.classType(ClassType(
             classSymbol: symbolID,
             args: [.invariant(elementType)],

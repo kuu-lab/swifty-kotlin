@@ -166,6 +166,14 @@ extension JVMClasspathIndex {
     }
 }
 
+extension JVMKotlinType {
+    // The metadata writer needs the same annotation identity as the reader,
+    // without exposing the plugin implementation across modules.
+    package static var composableMetadataAnnotationName: String {
+        ComposePlugin.jvmComposableBinaryName
+    }
+}
+
 extension ComposePlugin {
     static let jvmComposableBinaryName = composableFQName.replacingOccurrences(of: ".", with: "/")
     static let jvmComposableDescriptor = "L" + jvmComposableBinaryName + ";"

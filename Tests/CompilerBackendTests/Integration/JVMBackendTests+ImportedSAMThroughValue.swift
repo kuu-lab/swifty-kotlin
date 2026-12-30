@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import CompilerBackend
 import Foundation
 import Testing
 
@@ -106,6 +107,64 @@ extension JVMBackendTests {
             try #require(compiledCaller.exitCode == 0, "\(compiledCaller.stderr)")
             let run = try java(["-Xverify:all", "-cp", [root.appendingPathComponent("caller.jar").path, classpath, stdlib.path].joined(separator: ":"), "CallerKt"])
             #expect(run.stdout == "item 24\n")
+        }
+    }
+}
+extension JVMBackendTests {
+    @Test
+    func erasedObjectNominalBoxRequiresActualImportedCarrierAndDemand() throws {
+        try withWorkspace { root in
+            let source = """
+            package fixture
+            class Result<T>(val value: T)
+            fun probe(v: kotlin.Result<Int>, n: kotlin.Result<Int>?, own: Result<Int>, plain: Any): Int = 0
+            """
+            let path = root.appendingPathComponent("Probe.kt").path
+            let pathOptions = CompilerOptions(moduleName: "ErasedBoxProbe", inputs: [path],
+                outputPath: root.appendingPathComponent("probe.jar").path,
+                emit: .jvmJar, target: .hostDefault(),
+                jvmClasspath: try m11Runtime().components(separatedBy: ":"))
+            let frontend = CompilerDriver(backendPhases: makeBackendPhases).runFrontend(
+                options: pathOptions, inMemorySources: [path: Data(source.utf8)])
+            let ctx = frontend.context
+            try #require(!ctx.diagnostics.hasError, "\(frontend.diagnostics.map(\.message))")
+            let sema = try #require(ctx.sema)
+            let probe = try #require(sema.symbols.lookup(fqName: ["fixture", "probe"].map(ctx.interner.intern)))
+            let types = try #require(sema.symbols.functionSignature(for: probe)).parameterTypes
+            try #require(types.count == 4)
+            let carrier = JVMValueType.reference("java/lang/Object", nullable: true)
+            var evaluated = 0
+            func observe(_ type: TypeID) -> TypeID {
+                evaluated += 1
+                return type
+            }
+            // Neither an unrelated physical carrier nor stdlib production
+            // may evaluate the deferred specialization operation.
+            let unrelated = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: .int, sema: sema, ctx: ctx)
+            #expect(unrelated == nil)
+            let producer = CompilationContext(options: CompilerOptions(moduleName: "Producer", inputs: [path],
+                outputPath: path, emit: .jvmJar, target: .hostDefault(), stdlibOnly: true),
+                sourceManager: ctx.sourceManager, diagnostics: DiagnosticEngine(), interner: ctx.interner)
+            let production = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: carrier, sema: sema, ctx: producer)
+            #expect(production == nil)
+            #expect(evaluated == 0)
+            let nominal = JVMValueType.reference("kotlin/Result", nullable: false)
+            #expect(ctx.jvmImports?.importedValueCarrier(for: nominal)?.descriptor == carrier.descriptor)
+            let admitted = JVMClasspathIndex.nominalBoxForErasedObject(
+                observe(types[0]), carrier: carrier, sema: sema, ctx: ctx)
+            #expect(admitted == nominal)
+            #expect(evaluated == 1)
+            for type in types.dropFirst() {
+                #expect(JVMClasspathIndex.nominalBoxForErasedObject(type, carrier: carrier, sema: sema, ctx: ctx) == nil)
+            }
+            // Exact semantic nominal identity is insufficient without its
+            // admitted physical pair in the active imported classpath.
+            let missing = CompilationContext(options: pathOptions, sourceManager: ctx.sourceManager,
+                diagnostics: DiagnosticEngine(), interner: ctx.interner)
+            #expect(JVMClasspathIndex.nominalBoxForErasedObject(
+                types[0], carrier: carrier, sema: sema, ctx: missing) == nil)
         }
     }
 }

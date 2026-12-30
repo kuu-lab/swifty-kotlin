@@ -98,9 +98,6 @@ func runtimeElementKeyHash(_ value: Int, into hasher: inout Hasher, depth: Int =
     if let parameterBox = tryCast(pointer, to: RuntimeKParameterBox.self) {
         hasher.combine(18)
         hasher.combine(parameterBox.callableOwner)
-        if parameterBox.callableOwnerDiscriminator != RuntimeKParameterCallableOwnerDiscriminator.property {
-            hasher.combine(parameterBox.callableOwnerDiscriminator)
-        }
         for argument in parameterBox.boundArguments {
             runtimeElementKeyHash(argument, into: &hasher, depth: depth + 1)
         }

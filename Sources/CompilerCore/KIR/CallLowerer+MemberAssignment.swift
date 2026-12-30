@@ -53,7 +53,7 @@ extension CallLowerer {
         )
     }
 
-    private func appendMemberPropertySetterCall(
+    func appendMemberPropertySetterCall(
         setterSymbol: SymbolID,
         receiverID: KIRExprID,
         valueID: KIRExprID,

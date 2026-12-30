@@ -159,6 +159,40 @@ struct CoroutineReturnDeclarationIdentityTests {
     }
 
     @Test
+    func bareErasedSumNeedsApplicableDeclaration() throws {
+        _ = try semaContext(from: """
+        fun erased(xs: List<Any>): Int = xs.sum()
+        fun nullable(xs: List<Any?>): Int = xs.sum()
+        fun strings(xs: List<String>): Int = xs.sum()
+        fun nullableInts(xs: List<Int?>): Int = xs.sum()
+        fun <T> generic(xs: List<T>): Int = xs.sum()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)])
+
+        let accepted = try semaContext(from: """
+        fun ints(xs: List<Int>): Int = xs.sum()
+        fun longs(xs: List<Long>): Long = xs.sum()
+        fun lexical(xs: List<Any>): Int {
+            fun List<Any>.sum(): Int = 7
+            return xs.sum()
+        }
+        fun <T> generic(xs: List<T>): Int {
+            fun <R> List<R>.sum(): Int = 8
+            return xs.sum()
+        }
+        fun safe(xs: List<Any?>?): Int? {
+            fun List<Any?>.sum(): Int = 9
+            return xs?.sum()
+        }
+        """)
+        let sema = try #require(accepted.sema)
+        let localSums = sema.bindings.callBindings.values.filter {
+            guard let symbol = sema.symbols.symbol($0.chosenCallee) else { return false }
+            return symbol.flags.contains(.localFunction) && accepted.interner.resolve(symbol.name) == "sum"
+        }
+        #expect(localSums.count == 3)
+    }
+
+    @Test
     func typedDeferredSumKeepsLexicalOverloadScope() throws {
         let ctx = try deferredSumContext("""
         import kotlinx.coroutines.Deferred

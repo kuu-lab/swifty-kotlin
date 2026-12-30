@@ -1242,7 +1242,7 @@ extension ExprLowerer {
         return id
     }
 
-    private func implicitExtensionPropertyReceiverExpr(
+    func implicitExtensionPropertyReceiverExpr(
         for exprID: ExprID,
         extensionReceiverType: TypeID,
         sema: SemaModule,

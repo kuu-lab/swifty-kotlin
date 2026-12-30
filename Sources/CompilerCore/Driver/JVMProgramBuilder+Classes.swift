@@ -549,6 +549,15 @@ extension JVMProgramBuilder {
         // eligibility against this pre-sorted order on every pass instead of
         // re-sorting all plans each time.
         let orderedPlans = classes.values.sorted { ($0.isAnonymous ? 1 : 0, $0.name) < ($1.isAnonymous ? 1 : 0, $1.name) }
+        // Nominal ownership is fixed after preparation (including plugin
+        // companion synthesis). Index direct children once; anonymous body
+        // emission can change eligibility, but cannot change their owner.
+        var nestedPlansByOwner: [SymbolID: [JVMClassPlan]] = [:]
+        for child in classes.values where child.enumParent == nil {
+            if let outer = child.outer {
+                nestedPlansByOwner[outer, default: []].append(child)
+            }
+        }
         var firstUnemitted = orderedPlans.startIndex
         while let plan = orderedPlans[firstUnemitted...].first(where: { !emitted.contains($0.symbol) && (!$0.isAnonymous || $0.anonymousSuper != nil) }) {
             emitted.insert(plan.symbol)
@@ -612,7 +621,7 @@ extension JVMProgramBuilder {
             let access: UInt16 = plan.isInterface ? ((plan.isAnnotation ? 0x2600 : 0x0600) | visibility) : (0x0020 | visibility | modality)
             var result = JVMClass(name: plan.name, superclass: plan.superclass, interfaces: plan.isAnnotation ? ["java/lang/annotation/Annotation"] : plan.interfaces, access: access | (plan.isEnum || plan.enumParent != nil ? 0x4000 : 0), functions: functions, properties: plan.properties.map { $0.2 } + plan.delegatedProperties.map { $0.0 }, modifiers: plan.modifiers)
             result.escapesInline = plan.escapesInline
-            try decorateNominal(plan, result: &result)
+            try decorateNominal(plan, nestedPlans: nestedPlansByOwner[plan.symbol] ?? [], result: &result)
             result.isAnnotation = plan.isAnnotation; result.isValue = plan.isValue
             result.annotations = try annotations(for: plan.symbol, target: nil)
             result.typeAliases = try aliases(plan.declaration?.nestedTypeAliases ?? plan.interface?.nestedTypeAliases ?? [], owner: plan.symbol)
