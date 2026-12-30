@@ -64,6 +64,46 @@ struct RuntimeArrayComponentPlanTests {
     }
 
     @Test
+    func callableBoundRowsStayLocalToTheirSelectedDeclaration() {
+        let fixture = Fixture()
+        let types = fixture.sema.types
+        // Two independently imported signatures can encode the same
+        // producer-local type parameter index with different upper bounds.
+        let parameter = SymbolID(rawValue: -1_000_001)
+        let second = SymbolID(rawValue: -1_000_002)
+        let type = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let secondType = types.make(.typeParam(TypeParamType(symbol: second, nullability: .nonNull)))
+        let (owner, ownerType) = fixture.parameter("Owner")
+        fixture.sema.symbols.setTypeParameterUpperBounds([types.intType], for: parameter)
+        fixture.sema.symbols.setTypeParameterUpperBounds([types.stringType], for: owner)
+
+        func signature(_ bounds: [[TypeID]], symbols: [SymbolID], ownerCount: Int = 0) -> FunctionSignature {
+            FunctionSignature(
+                parameterTypes: [type], returnType: types.unitType, valueParameterIsVararg: [true],
+                typeParameterSymbols: symbols, typeParameterUpperBoundsList: bounds,
+                classTypeParameterCount: ownerCount
+            )
+        }
+        func plan(_ signature: FunctionSignature) -> [TypeID] {
+            LeanParser.runtimeArrayComponentPlan(
+                for: type, useReifiedToken: false, declaredCallableSignature: signature,
+                sema: fixture.sema, interner: fixture.interner
+            ).classifiers
+        }
+        let bounded = signature([[types.makeNullable(types.stringType), types.intType]], symbols: [parameter])
+        let unbounded = signature([[]], symbols: [parameter])
+        let transitive = signature([[secondType], [types.stringType]], symbols: [parameter, second])
+        let nominalOwner = signature([[types.intType], [ownerType]], symbols: [owner, parameter], ownerCount: 1)
+        #expect(plan(bounded) == [types.stringType])
+        #expect(plan(unbounded) == [types.anyType])
+        #expect(plan(transitive) == [types.stringType])
+        #expect(plan(nominalOwner) == [types.stringType])
+        #expect(plan(bounded) == [types.stringType])
+        // Ordinary array construction still reads the existing symbol map.
+        #expect(fixture.plan(type).classifiers == [types.intType])
+    }
+
+    @Test
     func repeatedParameterDiscardsPendingClassifiersAcrossDistinctTypeIDs() {
         let fixture = Fixture()
         let (symbol, parameter) = fixture.parameter("Element")

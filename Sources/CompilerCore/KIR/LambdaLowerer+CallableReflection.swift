@@ -171,7 +171,8 @@ extension LambdaLowerer {
                 if plan.isVararg, let declarationType,
                    primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner) == nil {
                     let component = runtimeArrayComponentTypeExpr(
-                        for: declarationType, useReifiedToken: false, sema: sema,
+                        for: declarationType, useReifiedToken: false,
+                        declaredCallableSignature: signature, sema: sema,
                         arena: arena, interner: interner, instructions: &instructions
                     )
                     instructions.append(.call(

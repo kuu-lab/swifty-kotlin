@@ -1,6 +1,7 @@
 func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
     for type: TypeID,
     useReifiedToken: Bool = true,
+    declaredCallableSignature: FunctionSignature? = nil,
     context: KIRLoweringContext? = nil,
     sema: SemaModule,
     arena: KIRArena,
@@ -14,7 +15,8 @@ func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
     }
 
     let plan = LeanParser.runtimeArrayComponentPlan(
-        for: type, useReifiedToken: useReifiedToken, sema: sema, interner: interner
+        for: type, useReifiedToken: useReifiedToken,
+        declaredCallableSignature: declaredCallableSignature, sema: sema, interner: interner
     )
     var component: KIRExprID
     if let parameter = plan.reifiedParameter {

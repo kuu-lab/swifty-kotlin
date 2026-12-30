@@ -1277,7 +1277,22 @@ extension LeanParser {
     private struct ArrayComponentIO {
         let sema: SemaModule
         let interner: StringInterner
+        let declaredCallableSignature: FunctionSignature?
         var plan = RuntimeArrayComponentPlan()
+
+        private func firstBound(of symbol: SymbolID) -> TypeID? {
+            // Imported callable type-parameter IDs are producer-local encoded
+            // indices. Use the selected declaration's own bound row rather than
+            // populating a compilation-wide table with those IDs.
+            if let signature = declaredCallableSignature,
+               let index = signature.typeParameterSymbols.firstIndex(of: symbol),
+               index >= signature.classTypeParameterCount,
+               signature.typeParameterUpperBoundsList.indices.contains(index)
+            {
+                return signature.typeParameterUpperBoundsList[index].first
+            }
+            return sema.symbols.typeParameterUpperBound(for: symbol)
+        }
 
         func query(_ operation: UInt8, _ id: UInt32) -> UInt64 {
             let rawID = Int32(bitPattern: id)
@@ -1292,8 +1307,8 @@ extension LeanParser {
             case 2:
                 return sema.symbols.symbol(symbol)?.flags.contains(.reifiedTypeParameter) == true ? 1 : 0
             case 3:
-                guard let firstBound = sema.symbols.typeParameterUpperBound(for: symbol) else { return 0 }
-                return (1 << 32) | UInt64(UInt32(bitPattern: firstBound.rawValue))
+                guard let bound = firstBound(of: symbol) else { return 0 }
+                return (1 << 32) | UInt64(UInt32(bitPattern: bound.rawValue))
             case 4:
                 return LeanParser.encodeArrayProjection(referenceArrayComponentProjection(type, sema: sema, interner: interner))
             default:
@@ -1322,12 +1337,15 @@ extension LeanParser {
     }
 
     static func runtimeArrayComponentPlan(
-        for type: TypeID, useReifiedToken: Bool, sema: SemaModule, interner: StringInterner
+        for type: TypeID, useReifiedToken: Bool,
+        declaredCallableSignature: FunctionSignature? = nil, sema: SemaModule, interner: StringInterner
     ) -> RuntimeArrayComponentPlan {
         guard let compute = arrayComponentPlanEntry else {
             preconditionFailure("Lean array component planning is unavailable")
         }
-        var io = ArrayComponentIO(sema: sema, interner: interner)
+        var io = ArrayComponentIO(
+            sema: sema, interner: interner, declaredCallableSignature: declaredCallableSignature
+        )
         let success = withUnsafeMutablePointer(to: &io) { context in
             compute(
                 UnsafeMutableRawPointer(context), UInt32(bitPattern: type.rawValue),
