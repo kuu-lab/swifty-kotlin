@@ -18,6 +18,7 @@ extension WasmCodegenTests {
             ("writer", "__kk_string_writer_new", 1, true),
             ("render", "__kk_string_writer_to_string", 1, false),
             ("write", "__kk_buffered_writer_write", 2, true),
+            ("writeRange", "__kk_buffered_writer_write_range", 4, true),
             ("flush", "__kk_buffered_writer_flush", 1, true),
             ("close", "__kk_buffered_writer_close_throwing", 1, true),
             ("char", "__kk_wasm_char_to_string", 1, false),
@@ -28,8 +29,10 @@ extension WasmCodegenTests {
             ("anyToString", "kk_any_to_string", 2, false),
             ("is", "kk_op_is", 2, false),
             ("reserveObject", "kk_object_new", 2, false),
+            ("array", "kk_array_new", 1, false),
+            ("arraySet", "kk_array_set", 3, false),
         ]
-        for wrapper in wrappers.prefix(6) {
+        for wrapper in wrappers.prefix(7) {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity))
             #expect(!WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity + 1))
         }
@@ -60,7 +63,7 @@ extension WasmCodegenTests {
         }
         let types = [
             "java.io.StringWriter", "java.io.Writer", "kotlin.io.Closeable",
-            "kotlin.IllegalArgumentException", "kotlin.OutOfMemoryError",
+            "kotlin.IllegalArgumentException", "kotlin.OutOfMemoryError", "kotlin.IndexOutOfBoundsException",
         ].map { name in
             let hash = Int64(bitPattern: StableFNV1a64.digest(name)) & ((Int64(1) << 55) - 1)
             return hash == 0 ? 1 : hash
@@ -128,6 +131,18 @@ extension WasmCodegenTests {
         }
         const w=e.defaultWriter();check(e.typeID(w)===e.type0(),'default nominal');
         e.write(w,e.literal4());noError();show(e.render(w));
+        const r=e.defaultWriter(), units=[65n,55357n,56835n,55296n,66n], a=e.array(5n);
+        units.forEach((unit,i)=>e.arraySet(a,BigInt(i),unit));
+        e.writeRange(r,a,1n,3n);noError();
+        check(read(e.render(r)).join(',')==='55357,56835,55296','range UTF16');
+        e.writeRange(r,a,5n,0n);noError();
+        for(const [off,len] of [[-1n,1n],[0n,-1n],[5n,1n],[2147483647n,1n],[0n,2147483647n]]){
+         e.writeRange(r,a,off,len);let err=e.lastError();
+         check(err && e.typeID(err)===e.type5(),'range bounds type');
+         check(read(e.render(r)).join(',')==='55357,56835,55296','invalid range changed text');
+        }
+        e.close(r);noError();e.writeRange(r,a,4n,1n);noError();
+        check(read(e.render(r)).join(',')==='55357,56835,55296,66','closed StringWriter still writes');
         for(const cap of [-1n,-2147483648n]){
          const result=e.writer(cap),err=e.lastError();
          check(result===0n && err && e.typeID(err)===e.type3(),'negative error');
