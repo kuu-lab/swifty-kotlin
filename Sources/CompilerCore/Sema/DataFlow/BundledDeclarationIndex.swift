@@ -463,14 +463,21 @@ package struct BundledDeclarationIndex: Sendable {
               let owner = symbols.symbol(ownerID), owner.kind == .class,
               let member = symbols.functionSignature(for: symbol.id),
               let receiver = member.receiverType,
-              case let .primitive(primitive, .nonNull) = types.kind(of: receiver),
-              owner.fqName == [interner.intern("kotlin"), interner.intern(primitive.kotlinName)],
+              types.nullability(of: receiver) == .nonNull,
+              owner.fqName == receiverOwnerFQName(for: receiver, symbols: symbols, types: types, interner: interner),
               key.ownerFQName == owner.fqName,
               member.typeParameterSymbols.isEmpty,
               !member.isSuspend,
               member.contextReceiverTypes.isEmpty,
               member.contextParameterTypes.isEmpty
         else { return false }
+
+        switch types.kind(of: receiver) {
+        case .primitive, .stringStruct:
+            break
+        default:
+            return false
+        }
 
         func isBundledFunction(_ id: SymbolID) -> Bool {
             guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
@@ -503,6 +510,7 @@ package struct BundledDeclarationIndex: Sendable {
         // A declared package extension with different parameter types also
         // occupies this coarse arity key without replacing the nominal
         // primitive member (for example, Char.plus(String) versus plus(Int)).
+        let nullableReceiver = types.makeNullable(receiver)
         var hasDistinctOverload = false
         for candidateID in symbols.lookupByShortName(key.name) {
             guard isBundledFunction(candidateID),
@@ -511,12 +519,15 @@ package struct BundledDeclarationIndex: Sendable {
                   let packageID = symbols.lookup(fqName: Array(extensionSymbol.fqName.dropLast())),
                   symbols.symbol(packageID)?.kind == .package,
                   let candidate = symbols.functionSignature(for: candidateID),
-                  candidate.receiverType == receiver,
+                  let candidateReceiver = candidate.receiverType,
+                  candidateReceiver == receiver || candidateReceiver == nullableReceiver,
                   candidate.parameterTypes.count == member.parameterTypes.count
             else { continue }
-            // Finding a distinct overload does not excuse a second declaration
-            // that occupies the same parameter shape as the primitive member.
-            guard candidate.parameterTypes != member.parameterTypes else { return false }
+            // A nullable receiver belongs to an extension, not the non-null
+            // language member. The coarse receiver-owner key cannot tell them
+            // apart. Still reject an actual same-receiver/parameter collision,
+            // even if another distinct package overload was also found.
+            guard candidateReceiver != receiver || candidate.parameterTypes != member.parameterTypes else { return false }
             if candidate.typeParameterSymbols.isEmpty, !candidate.isSuspend,
                candidate.contextReceiverTypes.isEmpty, candidate.contextParameterTypes.isEmpty
             {

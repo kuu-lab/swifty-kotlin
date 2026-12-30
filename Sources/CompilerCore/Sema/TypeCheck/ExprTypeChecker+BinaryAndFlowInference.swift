@@ -656,7 +656,10 @@ extension ExprTypeChecker {
         } else {
             []
         }
-        if op == .add, sema.types.isString(lhs) {
+        // A non-null String has the compiler-owned nominal member, already
+        // selected by ordinary operator collection. Only nullable receivers
+        // still need the source-free concatenation/extension compatibility path.
+        if op == .add, sema.types.isString(lhs), !sema.types.isDefinitelyNonNull(lhs) {
             let scopedStringPlusCandidates = collectScopedOperatorExtensionCandidates(
                 names: operatorNames,
                 receiverType: lhs,
