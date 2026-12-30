@@ -28,17 +28,10 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
             _ = types.make(.classType(ClassType(
-                classSymbol: cValuesRefSymbol,
-                args: [.invariant(cValuesRefTypeParameterType)],
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
                 classSymbol: cPointerSymbol,
                 args: [.invariant(cValuesRefTypeParameterType)],
                 nullability: .nonNull
             )))
-
-
         }
         configureSingleTypeParameterNominal(
             ownerSymbol: cValueSymbol,
@@ -52,16 +45,6 @@ extension DataFlowSemaPhase {
         symbols.insertFlags([.abstractType], for: cValueSymbol)
         if let cValueTypeParameterSymbol = types.nominalTypeParameterSymbols(for: cValueSymbol).first {
             symbols.setTypeParameterUpperBounds([cVariableType], for: cValueTypeParameterSymbol)
-            let cValueTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: cValueTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
-                classSymbol: cValueSymbol,
-                args: [.invariant(cValueTypeParameterType)],
-                nullability: .nonNull
-            )))
-
         }
     }
 
@@ -99,16 +82,6 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
             symbols.setTypeParameterUpperBounds([cPointerStarType], for: cPointerVarOfTypeParameterSymbol)
-            let cPointerVarOfTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: cPointerVarOfTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            _ = types.make(.classType(ClassType(
-                classSymbol: cPointerVarOfSymbol,
-                args: [.invariant(cPointerVarOfTypeParameterType)],
-                nullability: .nonNull
-            )))
-
         }
         let cPointerVarOfCompanionName = interner.intern("Companion")
         let cPointerVarOfCompanionFQName = cinteropPkg + [interner.intern("CPointerVarOf"), cPointerVarOfCompanionName]

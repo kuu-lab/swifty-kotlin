@@ -36,6 +36,48 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func kotlinTimeTimedValueUsesOwnStdlibCommonDeclaration(mode: EmitMode) throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+                import kotlin.time.Duration
+                import kotlin.time.TimedValue
+
+                fun main() {
+                    val t = TimedValue("x", Duration.ZERO)
+                    val (v, d) = t
+                    println(v)
+                    println(d.inWholeMilliseconds)
+                    val renamed = t.copy(value = "y")
+                    println(renamed.value)
+                    println(renamed.duration.inWholeMilliseconds)
+                    println(t.copy("z", Duration.ZERO))
+                    val user = local.TimedValue("ordinary")
+                    println(user.value)
+                }
+                """
+            let expected = "x\n0\ny\n0\nTimedValue(value=z, duration=0s)\nordinary\n"
+            try assertJVMAppOutput(root: root, sources: [
+                ("Main.kt", source),
+                ("Local.kt", "package local\ndata class TimedValue(val value: String)"),
+            ], mode: mode, classpath: [library.path], expected: expected, expectEmptyStderr: true)
+            let output = root.appendingPathComponent(mode == .jvmJar ? "app.jar" : "app-classes")
+            if mode == .jvmJar {
+                let archive = try ZipArchive(data: Data(contentsOf: output))
+                #expect(!archive.entries.contains { $0.name == "kotlin/time/TimedValue.class" })
+            } else {
+                #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("kotlin/time/TimedValue.class").path))
+            }
+            _ = try jvmTool("kotlinc", [
+                "-no-stdlib", "-no-reflect", "-cp", library.path, "Main.kt", "Local.kt", "-d", "official.jar",
+            ], root: root)
+            let official = try java(["-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "MainKt"])
+            #expect(official.stdout == expected)
+            #expect(official.stderr.isEmpty)
+        }
+    }
+
     @Test
     func kotlinTimeDurationAbiWorksFromJavaConsumer() throws {
         try withWorkspace { root in

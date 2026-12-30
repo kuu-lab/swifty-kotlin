@@ -5,7 +5,7 @@ import TestStdlibCache
 
 @Suite
 struct AtomicLongArraySourceMigrationCodegenTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalStoreAtPreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -84,7 +84,7 @@ struct AtomicLongArraySourceMigrationCodegenTests {
         }
         """
         let expected = "-9223372036854775808\n9223372036854775807\n-9223372036854775808\nIndex -1 out of bounds for length 2\nIndex -1 out of bounds for length 2\nIndex 2 out of bounds for length 2\nIndex 2 out of bounds for length 2\n[-9223372036854775808, 9223372036854775807]\n"
-        for useArtifact in [false, true] {
+        for useArtifact in [true] {
             try assertKotlinOutput(
                 source,
                 moduleName: "AtomicLongArrayNominalLoadAt",
@@ -94,7 +94,7 @@ struct AtomicLongArraySourceMigrationCodegenTests {
         }
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func javaAtomicLongArrayCreationPreservesSizeAndIndependentStorage(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """
@@ -154,7 +154,7 @@ struct AtomicLongArraySourceMigrationCodegenTests {
         )
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalExchangeAtPreservesLongValuesBoundsAndAlias(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """

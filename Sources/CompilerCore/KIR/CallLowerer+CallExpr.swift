@@ -78,6 +78,7 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
+        var lastMutatingArgumentIndex: Int?
         return args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -111,7 +112,10 @@ extension CallLowerer {
             // argument could actually mutate something (expressionMayMutateState).
             return freezesMutableOperands
                 && needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(args[(argumentIndex + 1)...].map(\.expr), ast: ast)
+                && laterArgumentMayMutateState(
+                    after: argumentIndex, args: args, ast: ast,
+                    lastMutatingArgumentIndex: &lastMutatingArgumentIndex
+                )
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }

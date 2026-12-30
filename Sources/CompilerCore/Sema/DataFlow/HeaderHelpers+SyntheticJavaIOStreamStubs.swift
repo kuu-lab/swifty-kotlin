@@ -173,9 +173,9 @@ extension DataFlowSemaPhase {
         }
 
         // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the existing JVM/Wasm compatibility declarations until their
-        // target-specific source ownership is available.
-        if isJVMTarget || isWasmTarget {
+        // Keep the JVM compatibility declarations. Neither Wasm stdlib target
+        // exposes these Java file APIs or implements their runtime bridges.
+        if isJVMTarget {
             let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
                 fqName: [interner.intern("kotlin"), interner.intern("io")],
                 symbols: symbols
@@ -610,16 +610,18 @@ extension DataFlowSemaPhase {
         )
         // Charset-bearing wrappers are Kotlin source. Their private runtime
         // bridges take an Int codec tag, not the source Charset object.
-        registerSyntheticStringExtensionFunction(
-            named: "byteInputStream",
-            externalLinkName: "__kk_string_byteInputStream_flat",
-            receiverType: types.stringType,
-            parameters: [],
-            returnType: byteArrayInputStreamType,
-            packageFQName: kotlinIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        if isJVMTarget {
+            registerSyntheticStringExtensionFunction(
+                named: "byteInputStream",
+                externalLinkName: "__kk_string_byteInputStream_flat",
+                receiverType: types.stringType,
+                parameters: [],
+                returnType: byteArrayInputStreamType,
+                packageFQName: kotlinIOPkg,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         for (ownerSymbol, ownerType) in [(inputStreamSymbol, inputStreamType), (outputStreamSymbol, outputStreamType)] {
             registerFileMemberFunction(named: "toString", externalLinkName: "__kk_io_stream_to_string",
@@ -784,27 +786,39 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let kotlinTextPkgFQName = ensurePackage(
-            path: ["kotlin", "text"],
-            symbols: symbols,
-            interner: interner
-        )
-        let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let (_, outputStreamCharsetType) = declareClass(
-            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
-        )
+        // The legacy Charset shell is only needed to type the legacy
+        // bufferedWriter extension. Do not create it when the existing
+        // source/artifact ownership gate already suppresses that extension.
+        let skipLegacyBufferedWriter = BundledSyntheticStubRegistration.types.map {
+            BundledSyntheticStubRegistration.shouldSkipRegistration(
+                declaredOwnerFQName: kotlinIOPkg, receiverType: outputStreamType,
+                name: interner.intern("bufferedWriter"), arity: 1,
+                symbols: symbols, types: $0, interner: interner
+            )
+        } ?? false
+        if !skipLegacyBufferedWriter {
+            let kotlinTextPkgFQName = ensurePackage(
+                path: ["kotlin", "text"],
+                symbols: symbols,
+                interner: interner
+            )
+            let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
+            let (_, outputStreamCharsetType) = declareClass(
+                named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "bufferedWriter",
-            packageFQName: kotlinIOPkg,
-            receiverType: outputStreamType,
-            parameters: [("charset", outputStreamCharsetType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_output_stream_bufferedWriter",
-            valueParameterHasDefaultValues: [true],
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "bufferedWriter",
+                packageFQName: kotlinIOPkg,
+                receiverType: outputStreamType,
+                parameters: [("charset", outputStreamCharsetType)],
+                returnType: bufferedWriterType,
+                externalLinkName: "__kk_output_stream_bufferedWriter",
+                valueParameterHasDefaultValues: [true],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerKotlinIOExtensionFunction(
             named: "readText",
@@ -887,6 +901,28 @@ extension DataFlowSemaPhase {
             }
         }
 
+    }
+
+    func registerMissingStringByteInputStreamFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let streamName = ["java", "io", "ByteArrayInputStream"].map(interner.intern)
+        guard let stream = symbols.lookupAll(fqName: streamName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let result = types.make(.classType(ClassType(classSymbol: stream, args: [], nullability: .nonNull)))
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: ["kotlin", "io"].map(interner.intern),
+                name: interner.intern("byteInputStream"),
+                receiver: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
+                result: BundledLinkedNominalType(streamName),
+                link: "__kk_string_byteInputStream_flat"
+            ),
+            receiverType: types.stringType, resultType: result,
+            bundledIndex: bundledIndex, symbols: symbols, interner: interner, sourceManager: sourceManager
+        )
     }
 
     func registerMissingWriterBufferedFallbacks(

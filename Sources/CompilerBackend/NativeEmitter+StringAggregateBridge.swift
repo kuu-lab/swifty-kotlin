@@ -1,4 +1,5 @@
 import CompilerCore
+import RuntimeABI
 
 extension NativeEmitter {
     func isStringAggregateType(
@@ -91,16 +92,7 @@ extension NativeEmitter {
         ) -> LLVMCAPIBindings.LLVMValueRef? {
             guard let typeLowering = state.typeLowering,
                   let fields = stringAggregateFields(value, suffix: "\(suffix)_to_raw"),
-                  let bridgeFunction = declareExternalFunction(
-                      named: "kk_string_from_flat",
-                      parameterTypes: [
-                          typeLowering.dataPointerType,
-                          state.int64Type,
-                          state.int64Type,
-                          state.int64Type,
-                      ],
-                      returnType: state.int64Type
-                  )
+                  let bridgeFunction = declareFlatStringBridge(named: "kk_string_from_flat")
             else {
                 return nil
             }
@@ -151,16 +143,7 @@ extension NativeEmitter {
             _ = emitter.bindings.buildStore(state.builder, value: state.zeroValue, pointer: lengthSlot)
             _ = emitter.bindings.buildStore(state.builder, value: state.zeroValue, pointer: byteCountSlot)
             _ = emitter.bindings.buildStore(state.builder, value: state.zeroValue, pointer: hashSlot)
-            guard let bridgeFunction = declareExternalFunction(
-                    named: "kk_string_to_flat",
-                    parameterTypes: [
-                        state.int64Type,
-                        pointerType,
-                        pointerType,
-                        pointerType,
-                    ],
-                    returnType: typeLowering.dataPointerType
-                ),
+            guard let bridgeFunction = declareFlatStringBridge(named: "kk_string_to_flat", outputPointerType: pointerType),
                   let data = emitter.bindings.buildCall(
                       state.builder,
                       functionType: bridgeFunction.type,
@@ -198,6 +181,30 @@ extension NativeEmitter {
                 hash: hash,
                 name: "string_bridge_\(suffix)"
             )
+        }
+
+        /// Both directions are compiler-owned, nonthrowing representation bridges.
+        /// Derive the physical declaration from their ABI rows, preserving the
+        /// native context's word, data-pointer and output-pointer types.
+        private func declareFlatStringBridge(
+            named name: String, outputPointerType: LLVMCAPIBindings.LLVMTypeRef? = nil
+        ) -> LLVMFunction? {
+            guard let abi = RuntimeABISpec.byName[name], !abi.isThrowing,
+                  let lowering = state.typeLowering
+            else { return nil }
+
+            func llvmType(_ type: RuntimeABICType) -> LLVMCAPIBindings.LLVMTypeRef? {
+                switch type {
+                case .intptr: return state.int64Type
+                case .nullableConstUInt8Pointer, .nullableUInt8Pointer: return lowering.dataPointerType
+                case .nullableIntptrPointer:
+                    return outputPointerType
+                default: return nil
+                }
+            }
+            let parameters = abi.parameters.compactMap { llvmType($0.type) }
+            guard parameters.count == abi.parameters.count, let result = llvmType(abi.returnType) else { return nil }
+            return declareExternalFunction(named: abi.name, parameterTypes: parameters.map(Optional.some), returnType: result)
         }
 
         func declareExternalFunction(

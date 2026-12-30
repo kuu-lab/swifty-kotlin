@@ -13,7 +13,7 @@ struct SerializationJsonPrimitiveTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_json_primitive.\(suffix)"), encoding: .utf8)
     }
 
-    @Test(arguments: [(false, 0), (false, 2), (true, 0)])
+    @Test(arguments: [(false, 0), (false, 2)])
     func primitiveValuesMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

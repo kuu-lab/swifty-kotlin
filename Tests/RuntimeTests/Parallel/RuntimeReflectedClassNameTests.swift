@@ -138,6 +138,56 @@ struct RuntimeReflectedClassNameTests {
     }
 
     @Test
+    func mapViewClassesAndEntryIteratorsPreserveExactImplementationIdentity() {
+        func check(_ raw: Int, _ qualifiedName: String) {
+            #expect(kclassNames(ofObjectRaw: raw) == (
+                qualifiedName.split(separator: ".").last.map(String.init), qualifiedName
+            ))
+            let klass = __kk_kclass_of(raw, 0, 0)
+            #expect(runtimeKClassBox(from: klass)?.typeToken
+                == runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: qualifiedName)))
+        }
+        func checkViews(_ map: Int, _ names: [String], entryIterator: String?) {
+            for (view, name) in zip([kk_map_keys(map), kk_map_values(map), kk_map_entries(map)], names) {
+                check(view, name)
+            }
+            for iterator in [kk_map_iterator(map), kk_mutable_map_iterator(map)] {
+                if let entryIterator {
+                    check(iterator, entryIterator)
+                } else {
+                    #expect(kclassNames(ofObjectRaw: iterator) == (nil, nil))
+                }
+            }
+        }
+        checkViews(kk_emptyMap(), [
+            "kotlin.collections.EmptySet", "kotlin.collections.EmptyList", "kotlin.collections.EmptySet"
+        ], entryIterator: "kotlin.collections.EmptyIterator")
+        checkViews(makeMap(count: 1, readOnly: true),
+            Array(repeating: "java.util.Collections.SingletonSet", count: 3), entryIterator: nil)
+
+        let linkedNames = ["java.util.LinkedHashMap.LinkedKeySet", "java.util.LinkedHashMap.LinkedValues",
+                           "java.util.LinkedHashMap.LinkedEntrySet"]
+        for count in [0, 1, 2] {
+            for typeID in [mapRuntimeTypeID, linkedHashMapRuntimeTypeID] {
+                checkViews(makeMap(count: count, typeID: typeID), linkedNames,
+                           entryIterator: "java.util.LinkedHashMap.LinkedEntryIterator")
+            }
+        }
+        checkViews(makeMap(count: 2, typeID: hashMapRuntimeTypeID),
+            ["java.util.HashMap.KeySet", "java.util.HashMap.Values", "java.util.HashMap.EntrySet"],
+            entryIterator: "java.util.HashMap.EntryIterator")
+        for typeID in [treeMapRuntimeTypeID, sortedMapRuntimeTypeID, navigableMapRuntimeTypeID] {
+            checkViews(makeMap(count: 2, typeID: typeID),
+                ["java.util.TreeMap.KeySet", "java.util.TreeMap.Values", "java.util.TreeMap.EntrySet"],
+                entryIterator: "java.util.TreeMap.EntryIterator")
+        }
+        checkViews(makeMap(count: 2, typeID: mutableMapRuntimeTypeID),
+            ["kotlin.collections.builders.MapBuilder.KeySet", "kotlin.collections.builders.MapBuilder.Values",
+             "kotlin.collections.builders.MapBuilder.EntrySet"],
+            entryIterator: "kotlin.collections.builders.MapBuilder.EntriesItr")
+    }
+
+    @Test
     func singletonMapIteratorIsAnonymous() {
         // Only the unmodifiable `mapOf(k to v)` singleton iterates
         // anonymously; a mutable one-entry map keeps LinkedHashMap's

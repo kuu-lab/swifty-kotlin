@@ -72,8 +72,9 @@ extension LambdaLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> (symbol: SymbolID, name: InternedString)? {
-        guard let signature = sema.symbols.functionSignature(for: targetSymbol),
-              !signature.reifiedTypeParameterIndices.isEmpty,
+        guard let signature = sema.symbols.functionSignature(for: targetSymbol) else { return nil }
+        let resultWitness = requiresRuntimeCallResultTypeToken(target: targetSymbol, sema: sema)
+        guard !signature.reifiedTypeParameterIndices.isEmpty || resultWitness,
               let binding = sema.bindings.callableReferenceBinding(for: exprID),
               binding.chosenCallee == targetSymbol,
               signature.reifiedTypeParameterIndices.allSatisfy({ $0 < binding.substitutedTypeArguments.count })
@@ -86,6 +87,7 @@ extension LambdaLowerer {
             interner: interner, arena: arena, instructions: &instructions,
             arguments: &tokens
         )
+        if resultWitness && tokens.count != 1 { return nil }
         captures += tokens
         let symbol = driver.ctx.allocateSyntheticGeneratedSymbol()
         let name = interner.intern("kk_reified_ref_thunk_\(exprID.rawValue)_\(symbol.rawValue)")
@@ -109,7 +111,7 @@ extension LambdaLowerer {
             $0.append(.call(
                 symbol: targetSymbol,
                 callee: callableTargetName(for: targetSymbol, sema: sema, interner: interner),
-                arguments: arguments, result: result, canThrow: true
+                arguments: arguments, result: result, canThrow: resultWitness ? signature.canThrow : true
             ))
         }
         thunk.returnResult(result, types: sema.types)

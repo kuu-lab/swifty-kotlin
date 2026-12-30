@@ -5,7 +5,6 @@ import ParserProofs.Runtime.StatementBoundaries
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

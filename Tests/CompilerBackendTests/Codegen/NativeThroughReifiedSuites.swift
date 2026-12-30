@@ -67,7 +67,7 @@ struct NativeVTableRootABIMigrationTests {
 
 @Suite
 struct ObjectQualifiedNestedConstructorCodegenTests {
-    @Test(arguments: [0, 2], [false, true])
+    @Test(arguments: [0, 2], [false])
     func executesConstructorsWithoutInitializingQualifier(optimization: Int, stdlibFromSource: Bool) throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

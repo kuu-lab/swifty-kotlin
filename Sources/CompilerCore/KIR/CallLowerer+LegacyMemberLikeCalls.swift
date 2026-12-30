@@ -179,7 +179,6 @@ extension CallLowerer {
         let selectedCallBinding = recoverSelectedMemberCallBinding(
             exprID: exprID, argumentCount: args.count, sema: sema
         )
-        var lastMutatingArgumentIndex: Int?
         let selectedSourceBinding: CallBinding? = selectedCallBinding.flatMap { binding in
             sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
                 && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee) ? binding : nil
@@ -220,37 +219,12 @@ extension CallLowerer {
         } else {
             loweredReceiverID = rawReceiverID
         }
-        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
-            let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
-            driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
-                argumentExpr: argument.expr,
-                argumentIndex: argumentIndex,
-                ast: ast,
-                sema: sema,
-                callBinding: argumentCallBinding,
-                chosen: argumentCallBinding?.chosenCallee
-            )
-            defer { driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance }
-            let rawArgID = driver.lowerExpr(
-                argument.expr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            // see needsEvaluationOrderFreeze's doc comment for why an
-            // unconditional freeze here is unsafe for trailing-lambda
-            // arguments to inline functions (e.g. range `fold`/`reduce`).
-            return needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema)
-                && laterArgumentMayMutateState(
-                    after: argumentIndex, args: args, ast: ast,
-                    lastMutatingArgumentIndex: &lastMutatingArgumentIndex
-                )
-                ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
-                : rawArgID
-        }
+        let loweredArgIDs = lowerResolvedArgumentOperands(
+            args, callBinding: argumentCallBinding, chosen: argumentCallBinding?.chosenCallee,
+            freezesMutableOperands: true, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
         let memberReceiverType = sema.bindings.exprTypes[receiverExpr]
             ?? arena.exprType(loweredReceiverID)
         if let memberReceiverType,

@@ -117,29 +117,18 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        listInterfaceSymbol: SymbolID,
+        abstractMutableCollectionSymbol: SymbolID,
         mutableListInterfaceSymbol: SymbolID
     ) -> SymbolID {
         let abstractMutableListName = interner.intern("AbstractMutableList")
         let abstractMutableListFQName = kotlinCollectionsPkg + [abstractMutableListName]
-        let abstractMutableListSymbol: SymbolID = if let existing = symbols.lookup(fqName: abstractMutableListFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .class,
-                name: abstractMutableListName,
-                fqName: abstractMutableListFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .abstractType]
-            )
-        }
+        let abstractMutableListSymbol = ensureSyntheticAbstractCollectionClass(
+            name: abstractMutableListName, fqName: abstractMutableListFQName, symbols: symbols
+        )
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
-            in: abstractMutableListFQName,
-            symbols: symbols,
-            interner: interner
+        let typeParamSymbol = ensureSyntheticAbstractCollectionTypeParameter(
+            owner: abstractMutableListSymbol, fqName: abstractMutableListFQName,
+            symbols: symbols, types: types, interner: interner
         )
         let typeParamType = types.make(.typeParam(TypeParamType(
             symbol: typeParamSymbol,
@@ -164,10 +153,7 @@ extension DataFlowSemaPhase {
         // subtyping for every concrete AbstractMutableList subclass (ArrayList,
         // HashSet's own AbstractMutableSet sibling, etc.) compiled against a
         // cached artifact.
-        let abstractMutableCollectionSymbol = symbols.lookup(
-            fqName: kotlinCollectionsPkg + [interner.intern("AbstractMutableCollection")]
-        )
-        let firstSupertype = abstractMutableCollectionSymbol ?? listInterfaceSymbol
+        let firstSupertype = abstractMutableCollectionSymbol
         symbols.setDirectSupertypes([firstSupertype, mutableListInterfaceSymbol], for: abstractMutableListSymbol)
         types.setNominalDirectSupertypes([firstSupertype, mutableListInterfaceSymbol], for: abstractMutableListSymbol)
         symbols.setSupertypeTypeArgs([.invariant(typeParamType)], for: abstractMutableListSymbol, supertype: firstSupertype)

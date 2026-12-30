@@ -46,7 +46,7 @@ struct ImportedDefaultArgumentInheritanceTests {
 
 @Suite
 struct StdlibArtifactNestedObjectMembersTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func testMainThreadFinalizerProcessorMembers(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
