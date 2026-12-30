@@ -198,4 +198,41 @@ struct RuntimeReflectedClassNameTests {
         #expect(kclassNames(ofObjectRaw: kk_list_iterator(kk_map_entries(mutableMap)))
             == ("LinkedEntryIterator", "java.util.LinkedHashMap.LinkedEntryIterator"))
     }
+    @Test
+    func namedImplementationsKeepNominalIdentitySeparateFromAnonymousIterators() {
+        func check(_ raw: Int, _ name: String, explicitTypeID: Int64? = nil) {
+            #expect(kclassNames(ofObjectRaw: raw) == (name.split(separator: ".").last.map(String.init), name))
+            #expect(runtimeKClassBox(from: __kk_kclass_of(raw, 0, 0))?.typeToken
+                == runtimeNominalTypeToken(explicitTypeID ?? runtimeStableNominalTypeID(fqName: name)))
+        }
+        check(kk_emptyList(), "kotlin.collections.EmptyList")
+        check(kk_emptySet(), "kotlin.collections.EmptySet")
+        check(kk_emptyMap(), "kotlin.collections.EmptyMap")
+        check(kk_list_iterator(kk_emptyList()), "kotlin.collections.EmptyIterator")
+        check(kk_list_iterator(kk_emptySet()), "kotlin.collections.EmptyIterator")
+        let list = makeList(count: 3, typeID: arrayListRuntimeTypeID)
+        let sub = kk_list_subList(list, 0, 2, nil)
+        check(sub, "java.util.ArrayList.SubList")
+        check(kk_list_as_reversed(list), "kotlin.collections.ReversedListReadOnly")
+        check(kk_mutable_list_as_reversed(list), "kotlin.collections.ReversedList")
+        #expect(kclassNames(ofObjectRaw: kk_list_iterator(sub)) == (nil, nil))
+        #expect(kclassNames(ofObjectRaw: kk_list_iterator(kk_list_as_reversed(list))) == (nil, nil))
+        let builder = makeList(count: 2, typeID: runtimeListBuilderTypeID)
+        check(builder, "kotlin.collections.builders.ListBuilder", explicitTypeID: runtimeListBuilderTypeID)
+        check(kk_list_iterator(builder), "kotlin.collections.builders.ListBuilder.Itr")
+        let set = makeSet(count: 2, typeID: runtimeSetBuilderTypeID)
+        check(set, "kotlin.collections.builders.SetBuilder", explicitTypeID: runtimeSetBuilderTypeID)
+        check(kk_list_iterator(set), "kotlin.collections.builders.MapBuilder.KeysItr")
+        check(makeMap(count: 2, typeID: mutableMapRuntimeTypeID), "kotlin.collections.builders.MapBuilder")
+        check(runtimeMapEntryNew(key: 1, value: 2), "java.util.AbstractMap.SimpleImmutableEntry")
+        for (tag, name) in [(hashMapRuntimeTypeID, "java.util.HashMap.Node"),
+                            (treeMapRuntimeTypeID, "java.util.TreeMap.Entry"),
+                            (mapRuntimeTypeID, "java.util.LinkedHashMap.Entry")] {
+            check(runtimeMutableMapEntryNew(mapRaw: makeMap(count: 2, typeID: tag), key: 0, value: 0), name)
+        }
+        let singleton = makeMap(count: 1, readOnly: true)
+        check(runtimeMutableMapEntryNew(mapRaw: singleton, key: 0, value: 0),
+            "java.util.AbstractMap.SimpleImmutableEntry")
+    }
+
 }
