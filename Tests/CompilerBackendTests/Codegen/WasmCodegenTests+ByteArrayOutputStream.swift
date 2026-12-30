@@ -24,6 +24,11 @@ extension WasmCodegenTests {
             ("writeRange", "__kk_output_stream_write_range", 4, true),
             ("flush", "__kk_output_stream_flush", 1, true),
             ("close", "__kk_output_stream_close_throwing", 1, true),
+            ("description", "__kk_bytearray_output_stream_to_string", 1, false),
+            ("anyMember", "kk_any_member_to_string", 1, false),
+            ("anyMemberChecked", "__kk_any_member_to_string_throwing", 1, true),
+            ("anyInterpolation", "kk_any_to_string", 2, false),
+            ("anyInterpolationChecked", "__kk_any_to_string_throwing", 2, true),
             ("array", "kk_array_new", 1, false),
             ("arraySet", "kk_array_set", 3, false),
             ("arrayGet", "kk_array_get_inbounds", 2, false),
@@ -36,7 +41,7 @@ extension WasmCodegenTests {
             ("is", "kk_op_is", 2, false),
             ("reserveObject", "kk_object_new", 2, false),
         ]
-        for wrapper in wrappers.prefix(10) {
+        for wrapper in wrappers.prefix(11) {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity))
             #expect(!WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity + 1))
         }
@@ -71,6 +76,7 @@ extension WasmCodegenTests {
             fixture.function(Int32(60 + index), "type" + String(index), [], [.returnValue(int(typeID))])
         }
         let virtuals: [(name: String, arity: Int, dispatch: KIRDispatchKind)] = [
+            ("virtualDescription", 1, .vtable(slot: 0)),
             ("virtualWriteByte", 2, .vtable(slot: 1)),
             ("virtualWriteBytes", 2, .vtable(slot: 3)),
             ("virtualWriteRange", 4, .vtable(slot: 4)),
@@ -115,6 +121,19 @@ extension WasmCodegenTests {
         function show(a){let v=read(a);console.log(v.length+":"+v.join(","))}
         function text(s){let vals=[];for(let i=0n;i<e.len(s);i++)vals.push(Number(e.get(s,i)));return String.fromCharCode(...vals)}
         function bytes(vals){let a=e.array(BigInt(vals.length));for(let i=0;i<vals.length;i++)e.arraySet(a,BigInt(i),BigInt(vals[i]));return e.tag(a,e.type3())}
+        const descriptionStream=e.defaultStream();
+        function describe(expected){
+         check(text(e.description(descriptionStream))===expected,'direct description');noError();
+         check(text(e.virtualDescription(descriptionStream))===expected,'virtual description');noError();
+         check(text(e.anyMember(descriptionStream))===expected,'erased member description');noError();
+         check(text(e.anyMemberChecked(descriptionStream))===expected,'checked erased member description');noError();
+         check(text(e.anyInterpolation(descriptionStream,1n))===expected,'erased interpolation');noError();
+         check(text(e.anyInterpolationChecked(descriptionStream,1n))===expected,'checked erased interpolation');noError();
+        }
+        describe('');
+        for(const value of [65,195,169,0,240,159,152,128,226,130,65,255]){e.writeByte(descriptionStream,BigInt(value));noError()}
+        describe(String.fromCharCode(65,233,0,55357,56832,65533,65,65533));
+        e.reset(descriptionStream);describe('');e.writeByte(descriptionStream,90n);noError();describe('Z');
         let streams=[0n,1n,8n,32n].map(v=>e.stream(v));if(streams.every(v=>v===0n))throw Error('all-zero-stubs')
         for(const x of streams){
          check(e.typeID(x)===e.type0() && e.is(x,(e.type1()<<9n)|6n)===1n && e.is(x,(e.type2()<<9n)|6n)===1n,'nominal');
@@ -153,7 +172,7 @@ extension WasmCodegenTests {
         const before=read(e.snapshot(d)).join(',');
         e.writeBytes(d,e.reserveObject(4n,123n));const bad=e.lastError();check(bad && e.typeID(bad)===e.type4(),'non-byte buffer');check(read(e.snapshot(d)).join(',')===before,'invalid buffer mutated');
         for(const wrong of [0n,-(1n<<63n),bytes([1]),e.reserveObject(4n,999n)]){
-         for(const invoke of [()=>e.snapshot(wrong),()=>e.writeByte(wrong,1n),()=>e.flush(wrong),()=>e.close(wrong)]){
+         for(const invoke of [()=>e.snapshot(wrong),()=>e.writeByte(wrong,1n),()=>e.flush(wrong),()=>e.close(wrong),()=>e.description(wrong),()=>e.virtualDescription(wrong)]){
           let trapped=false;try{invoke()}catch(err){trapped=err instanceof WebAssembly.RuntimeError}
           check(trapped,'unsupported stream did not trap');
          }

@@ -205,6 +205,7 @@ struct StdlibSemaSnapshotArchiveTests {
 
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20",

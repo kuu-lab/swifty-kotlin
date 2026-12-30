@@ -168,18 +168,33 @@ struct JVMStdlibCatalogTests {
 
     @Test(arguments: [false, true])
     func sortedOrderHelpersHaveOneProducerAndConsumerOwner(stdlib: Bool) throws {
-        let path = "kotlin/collections/IterableSortedOrder.kt"
+        try assertCommonSourceOwner(
+            path: "kotlin/collections/IterableSortedOrder.kt",
+            virtualPath: "<kswiftk-jvm>/iterable-sorted-order-common.kt",
+            facade: "kotlin/collections/CollectionsKt", stdlib: stdlib
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func pairCopyExtensionHasOneProducerAndConsumerOwner(stdlib: Bool) throws {
+        try assertCommonSourceOwner(
+            path: "kotlin/Pair/Pair.kt", virtualPath: "<kswiftk-jvm>/pair-copy-extension.kt",
+            facade: "kotlin/PairKt", stdlib: stdlib
+        )
+    }
+
+    private func assertCommonSourceOwner(path: String, virtualPath: String, facade: String, stdlib: Bool) throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.filter { $0 == path }.count == 1)
         let declaration = try #require(manifest.declarations.first {
-            $0.virtualPath == "<kswiftk-jvm>/iterable-sorted-order-common.kt"
+            $0.virtualPath == virtualPath
         })
         #expect(manifest.declarations.filter { $0.path == path }.count == 1)
         #expect(declaration.path == path)
         #expect(declaration.commonSource == true)
         #expect(declaration.excludeFromStdlibBuild)
         #expect(declaration.consumerIdentifiers == nil)
-        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        #expect(declaration.runtimeFacade == facade)
         let facades = try manifest.producerCommonSourceFacades()
         #expect(facades[path] == declaration.runtimeFacade)
 
@@ -405,9 +420,17 @@ struct JVMStdlibCatalogTests {
         let index = JVMClasspathIndex()
         index.sourceClasses[imported] = JVMClassInfo(name: "kotlinx/coroutines/Job", flags: 1,
             superclass: nil, interfaces: [], methods: [])
-        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 1,
+        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 0,
             superclass: nil, interfaces: [], methods: [])
+        #expect(context.jvmSemaImports == nil)
         context.jvmImports = index
+        #expect(context.jvmSemaImports === index)
+        #expect(context.jvmSemaImports?.importedSourceFileIDs == [imported, ordinaryImport])
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: ordinaryImport) == true)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: imported) == false)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: fake) == false)
+        #expect(context.jvmSemaImports?.declarationFiles.isEmpty == true)
+        #expect(context.jvmSemaImports?.classpathStubFiles.isEmpty == true)
         #expect(context.needsEarlyJVMNominalHeaders(for: catalog))
         #expect(context.needsEarlyJVMNominalHeaders(for: platform))
         #expect(context.needsEarlyJVMNominalHeaders(for: imported))
@@ -706,14 +729,12 @@ struct JVMStdlibCatalogTests {
         for file in expectedBindings {
             let actual = try #require(context.jvmTextLibraryBindings[file])
             let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
-            #expect(actual.path == manifestEntry.path)
-            #expect(actual.virtualPath == manifestEntry.virtualPath)
             #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
             #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
             #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)
             #expect(actual.legacyTextLibraryBinding == manifestEntry.legacyTextLibraryBinding)
-            #expect(actual.legacyInlineBodyOnly == manifestEntry.legacyInlineBodyOnly)
-            #expect(actual.publicInlineFacadeReferences == manifestEntry.publicInlineFacadeReferences)
+            #expect(actual.inlineBodyOnly == (manifestEntry.excludeFromStdlibBuild && manifestEntry.legacyInlineBodyOnly == true))
+            #expect(actual.publicInlineFacadeReferences == (manifestEntry.publicInlineFacadeReferences == true))
         }
         if !stdlibOnly {
             #expect(!expected.isEmpty)

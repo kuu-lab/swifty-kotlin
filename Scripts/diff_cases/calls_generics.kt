@@ -1734,6 +1734,67 @@ private fun caseNullableFunctionTypedLocalInvoke() {
     println(z?.invoke(3))
 }
 
+private fun numericNamedCallableParameter(x: UInt, toInt: (UInt) -> Int): Int = toInt(x)
+
+private class NumericNamedCallableProperty(val toInt: (UInt) -> Int) {
+    fun apply(x: UInt): Int = toInt(x)
+}
+
+private fun caseNumericNamedCallableValue() {
+    var invocations = 0
+    var argumentReads = 0
+    val toInt: (UInt) -> Int = { invocations++; 99 }
+    fun argument(): UInt { argumentReads++; return 7u }
+    println(toInt(argument()))
+    println(invocations)
+    println(argumentReads)
+    println(numericNamedCallableParameter(8u) { 55 })
+    println(NumericNamedCallableProperty { 66 }.apply(9u))
+    val toLong: (Long) -> Long = { 77L }
+    println(toLong(3L))
+    fun toShort(x: UInt): Short = 11.toShort()
+    println(toShort(10u))
+    println(12u.toInt())
+    val callback: (UInt) -> Int = { 14 }
+    println(callback(13u))
+}
+
+private var namedNumericEvaluation = 0
+
+private fun numericNamedArgument(): UInt {
+    namedNumericEvaluation = namedNumericEvaluation * 10 + 1
+    return 7u
+}
+
+private fun numericNamedDefault(): Int {
+    namedNumericEvaluation = namedNumericEvaluation * 10 + 2
+    return 100
+}
+
+private fun toInt(x: UInt, adjust: Int = numericNamedDefault()): Int = adjust
+private fun toLong(x: Int, adjust: Long = 100L): Long = adjust
+private fun toShort(x: UInt, adjust: Short = 99): Short = adjust
+private fun toDouble(x: Long, adjust: Double = 99.0): Double = adjust
+private fun toUInt(x: UInt, vararg adjustments: Int): UInt = 42u
+private fun toByte(x: Int): Byte = 12.toByte()
+
+private fun caseNumericNamedOrdinaryDefaultedCalls() {
+    namedNumericEvaluation = 0
+    println(toInt(numericNamedArgument()))
+    println(namedNumericEvaluation)
+    println(toInt(x = 8u))
+    println(namedNumericEvaluation)
+    println(toLong(7))
+    println(toShort(x = 7u))
+    println(toDouble(7L))
+    println(toUInt(7u))
+    println(toByte(7))
+    println(7u.toInt())
+    println(7.toLong())
+    println("20".toInt(16))
+    println("20".toLong(16))
+}
+
 class UnitReceiver { fun touch() {} }
 
 fun emptyUnit(): Unit? = null
@@ -2400,6 +2461,10 @@ fun main() {
     caseNullableFunctionTypedPropertyInvoke()
     println("[nullable_function_typed_local_invoke]")
     caseNullableFunctionTypedLocalInvoke()
+    println("[numeric_named_callable_value]")
+    caseNumericNamedCallableValue()
+    println("[numeric_named_ordinary_defaulted_calls]")
+    caseNumericNamedOrdinaryDefaultedCalls()
     println("[value_class_double_survives_erased_map_and_any_to_string]")
     caseValueClassDoubleSurvivesErasedMapAndAnyToString()
     println("[user_callable_implementations_keep_source_dispatch]")
