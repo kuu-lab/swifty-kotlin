@@ -1857,8 +1857,9 @@ extension CallLowerer {
     }
 
 
-    /// Only the selected Collection declaration can use this bridge. Keep
-    /// concrete List/Set/Array routes and user-declared accessors unchanged.
+    /// Prefer the actual selected source-linked checked property contract.
+    /// Keep the older Collection compatibility route only when the selected
+    /// declaration has no explicit checked ABI of its own.
     func checkedCollectionSizeGetter(
         _ property: SymbolID?,
         receiverType: TypeID?,
@@ -1870,7 +1871,18 @@ extension CallLowerer {
               let symbol = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: property) ?? property),
               symbol.kind == .property, symbol.name == names.size,
               let owner = sema.symbols.parentSymbol(for: symbol.id),
-              sema.symbols.symbol(owner)?.fqName == names.kotlinCollectionsCollectionFQName,
+              let ownerFQName = sema.symbols.symbol(owner)?.fqName
+        else { return nil }
+        // Use the selected declaration's own ABI rather than deriving a
+        // callee from its nominal receiver spelling. The old Collection
+        // compatibility route below remains for unlinked declarations.
+        if ownerFQName == names.kotlinCollectionsListFQName || ownerFQName == names.kotlinCollectionsCollectionFQName,
+           let link = sema.symbols.externalLinkName(for: symbol.id),
+           declaredExternalPropertyGetterCanThrow(property: symbol.id, linkName: link, argumentCount: 1, sema: sema)
+        {
+            return interner.intern(link)
+        }
+        guard ownerFQName == names.kotlinCollectionsCollectionFQName,
               let receiverType,
               unresolvedCollectionMemberCallee(
                   memberName: names.size, receiverType: sema.types.makeNonNullable(receiverType),
