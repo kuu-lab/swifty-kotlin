@@ -112,6 +112,9 @@ extension LeanBundledPredeclareRowInput {
         ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
+        .init(
+            authoredNominals: [.init(packageFQName: ["kotlinx", "coroutines", "test"], kind: .interface, names: ["TestScope"])]
+        ),
         // The Native stdlib supplies File's nominal ABI-facing members.
         // Claim it before the Java I/O bootstrap registers fallback members.
         .init(

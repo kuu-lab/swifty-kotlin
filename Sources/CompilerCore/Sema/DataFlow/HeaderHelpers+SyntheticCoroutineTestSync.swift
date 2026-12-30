@@ -51,7 +51,15 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let testScopeSymbol = ensureClassSymbol(
+        let testScopeFQName = testPkg + [interner.intern("TestScope")]
+        let existingTestScope = symbols.lookupAll(fqName: testScopeFQName).first {
+            guard let nominal = symbols.symbol($0) else { return false }
+            if nominal.kind == .class { return true }
+            return nominal.kind == .interface
+                && (context.bundledIndex.containsNominal(fqName: testScopeFQName)
+                    || symbols.isImportedStdlibSymbol($0))
+        }
+        let testScopeSymbol = existingTestScope ?? ensureClassSymbol(
             named: "TestScope",
             in: testPkg,
             symbols: symbols,
@@ -61,15 +69,19 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
         symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
         types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
-        registerSyntheticObjectProperty(
-            ownerSymbol: testScopeSymbol,
-            ownerType: testScopeType,
-            name: "testScheduler",
-            propertyType: testSchedulerType,
-            externalLinkName: "kk_test_scope_scheduler",
-            symbols: symbols,
-            interner: interner
-        )
+        if !context.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: testScopeFQName, name: interner.intern("testScheduler"), link: "kk_test_scope_scheduler"
+        ) {
+            registerSyntheticObjectProperty(
+                ownerSymbol: testScopeSymbol,
+                ownerType: testScopeType,
+                name: "testScheduler",
+                propertyType: testSchedulerType,
+                externalLinkName: "kk_test_scope_scheduler",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         // The actual bundled TestScope extension (including its metadata
         // receiver key) owns currentTime. Bare compilation keeps the bridge.
         if !context.bundledIndex.contains(

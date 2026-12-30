@@ -19,14 +19,19 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 // anything that is not a real scope, so a Kotlin-object TestScope would
 // crash on the first builder call.
 //
-// `testScheduler` and `backgroundScope` are still synthetic member
-// properties on the handle type. The upstream currentTime extension below
-// owns its real package declaration and forwards the same clock ABI.
+// The declared scheduler property reads the opaque handle directly.
+// The upstream currentTime extension below owns its real package declaration
+// and forwards the same clock ABI.
 // Extension properties also use the bound implicit receiver, including
 // when it is captured by a nested lambda.
 // `backgroundScope` is degraded to an alias of the
 // test scope itself (`__kk_identity` returns the same handle) until scopes
 // grow a separately cancellable child list.
+
+public sealed interface TestScope : CoroutineScope {
+    @KsSymbolName("kk_test_scope_scheduler")
+    public val testScheduler: TestCoroutineScheduler
+}
 
 @KsSymbolName("kk_test_scope_new_with_context")
 private external fun kkTestScopeNewWithContext(context: CoroutineContext): TestScope
