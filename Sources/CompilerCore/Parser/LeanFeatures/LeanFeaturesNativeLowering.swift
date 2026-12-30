@@ -178,7 +178,12 @@ package enum NativeVTableRootABIPlanner {
 
         var input = [encodedSlot, encodedCandidateCount]
         input.reserveCapacity(inputCount)
-        for candidate in candidates {
+        // Retain validation for every original row, even for an unrelated
+        // slot. Send only rows for the requested slot to Lean, preserving
+        // their original indices.
+        // When no rows are skipped, keep the existing dense representation.
+        var originalIndices: [Int]?
+        for (index, candidate) in candidates.enumerated() {
             guard let candidateSlot = UInt64(exactly: candidate.slot),
                   let symbolID = UInt64(exactly: candidate.symbol.rawValue)
             else { return nil }
@@ -191,15 +196,24 @@ package enum NativeVTableRootABIPlanner {
             } else {
                 encodedDistance = 0
             }
+            guard candidateSlot == encodedSlot else {
+                if originalIndices == nil { originalIndices = Array(0 ..< index) }
+                continue
+            }
+            originalIndices?.append(index)
             input.append(candidateSlot)
             input.append(encodedDistance)
             input.append(symbolID)
             input.append(candidate.hasRecoverableABI ? 1 : 0)
         }
 
+        if let originalIndices {
+            input[1] = UInt64(originalIndices.count)
+        }
         guard let result = LeanParser.runScan(NativeVTableRootABIFFIInput(words: input)),
-              result.valid, result.selection > 0, result.selection <= encodedCandidateCount else { return nil }
-        return Int(exactly: result.selection - 1)
+              result.valid, result.selection > 0, result.selection <= input[1],
+              let selectedIndex = Int(exactly: result.selection - 1) else { return nil }
+        return originalIndices?[selectedIndex] ?? selectedIndex
     }
 }
 
