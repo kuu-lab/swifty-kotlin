@@ -1260,6 +1260,34 @@ except ValueError as error:
 else:
     raise AssertionError("accepted non-Bool name comparator")
 
+klib_public_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.KlibPublicSignatureFFI.run",
+                  "parameters": ["USize", "UInt64"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.KlibPublicSignatureFFI.readNode",
+                       "parameters": ["USize", "UInt64", "UInt64"], "result": "IO (UInt8 × UInt64 × UInt64)"},
+                      {"function": "ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode",
+                       "parameters": ["USize", "UInt64"], "result": "IO Bool"}]},
+}
+Generate.generate([klib_public_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static lean_object *kswiftk_borrowed_query_pair(") == 1
+assert "uint64_t leaf1 = 0;" in dispatch and "uint64_t leaf2 = 0;" in dispatch
+assert "kswiftk_borrowed_query_pair(lean_box(leaf0), kswiftk_borrowed_query_pair(lean_box_uint64(leaf1), lean_box_uint64(leaf2)))" in dispatch
+assert "void *state, uint8_t (*query0)(void *, uint64_t, uint64_t, uint64_t *, uint64_t *), uint8_t (*query1)(void *, uint64_t), uint64_t arg0" in dispatch
+assert "UnsafeMutableRawPointer, Query0, Query1, UInt64" in swift
+bad = json.loads(json.dumps(klib_public_op))
+bad["signature"]["callbacks"][0]["result"] = "IO (UInt64 × UInt64 × Bool)"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted incompatible product layout")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -2085,6 +2113,20 @@ def compute (context count : USize) (hasSuite : Bool) : IO UInt64 := do
   return if hasSuite then 2 else 1
 end ParserProofs.Runtime.TestSuiteHooksFFI
 
+namespace ParserProofs.Runtime.KlibPublicSignatureFFI
+@[extern "kswiftk_lean_klib_public_signature_read"]
+opaque readNode (context : USize) (frame index : UInt64) : IO (UInt8 × UInt64 × UInt64)
+@[extern "kswiftk_lean_klib_public_signature_assemble"]
+opaque assembleNode (context : USize) (frame : UInt64) : IO Bool
+@[export kswiftk_lean_klib_public_signature_resolve]
+def run (context : USize) (index : UInt64) : IO UInt64 := do
+  let (tag, first, second) ← readNode context 0xFFFFFFFFFFFFFFFF index
+  if tag == 255 then throw (IO.userError "fixture failure")
+  if ← assembleNode context first then return second
+  return 0
+end ParserProofs.Runtime.KlibPublicSignatureFFI
+
+
 
 
 
@@ -2245,6 +2287,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.CallableReferenceTargetFFI.compute ParserProofs.Runtime.CallableReferenceTargetFFI.readCandidate ParserProofs.Runtime.CallableReferenceTargetFFI.expectedContextCode ParserProofs.Runtime.CallableReferenceTargetFFI.bindingCode ParserProofs.Runtime.CallableReferenceTargetFFI.allowsUnmatched
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
+#describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2355,6 +2398,7 @@ extern lean_object *kswiftk_lean_nominal_layout_compute(size_t, size_t, uint64_t
 extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_t);
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
+extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3648,6 +3692,38 @@ suiteHookOutput.withUnsafeMutableBufferPointer { output in
         precondition(suiteHookScan.call(words.baseAddress!,1,1,suiteHookPointer,suiteHookLT,output.baseAddress!,2) == UInt64.max)
         precondition(Array(output) == [253,252,17,17])
     }
+}
+let klibPublicScan = KlibPublicSignatureBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct KlibPublicState { var tag: UInt8 = 0; var write = false; var allow = true; var trace: [UInt64] = [] }
+let klibPublicRead: KlibPublicSignatureBorrowedMultiQueryScan.Query0 = { pointer,frame,index,first,second in
+    let state = pointer.assumingMemoryBound(to:KlibPublicState.self)
+    precondition(first.pointee == 0 && second.pointee == 0)
+    state.pointee.trace += [frame,index]
+    if state.pointee.write { first.pointee = UInt64.max; second.pointee = UInt64.max-1 }
+    return state.pointee.tag
+}
+let klibPublicAssemble: KlibPublicSignatureBorrowedMultiQueryScan.Query1 = { pointer,frame in
+    let state = pointer.assumingMemoryBound(to:KlibPublicState.self)
+    state.pointee.trace += [frame]
+    return state.pointee.allow ? 1 : 0
+}
+var klibPublicState = KlibPublicState()
+withUnsafeMutablePointer(to:&klibPublicState) { state in
+    failPreparation(1)
+    precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,UInt64.max) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,9) == 0)
+    precondition(state.pointee.trace == [UInt64.max,9,0])
+    state.pointee = KlibPublicState(tag:254,write:true)
+    precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,UInt64.max-2) == UInt64.max-1)
+    precondition(state.pointee.trace == [UInt64.max,UInt64.max-2,UInt64.max])
+    state.pointee = KlibPublicState(tag:254,write:true,allow:false)
+    precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,7) == 0)
+    precondition(state.pointee.trace == [UInt64.max,7,UInt64.max])
+    state.pointee = KlibPublicState(tag:255,write:true)
+    precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
+    precondition(state.pointee.trace == [UInt64.max,8])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

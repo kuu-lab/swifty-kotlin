@@ -88,6 +88,12 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
+  | .app (.const io _) (.app (.app (.const prod _) (.const first []))
+        (.app (.app (.const nested _) (.const second [])) (.const third []))) =>
+    unless io == ``IO && prod == ``Prod && nested == ``Prod &&
+        first == ``UInt8 && second == ``UInt64 && third == ``UInt64 do
+      throwError "borrowed scan requires an audited product result"
+    return (parameters, "IO (UInt8 × UInt64 × UInt64)")
   | _ => throwError "borrowed scan requires a bounded machine-width result"
 
 elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
@@ -176,7 +182,10 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           shapes == #[(["USize", "USize", "USize"], "UInt8"), (["USize", "UInt64"], "IO Unit")] ||
           parameters == ["USize", "USize", "Bool"] && result == "IO UInt64" &&
           shapes == #[(["USize", "USize"], "UInt8"), (["USize", "USize", "USize"], "Bool"),
-            (["USize", "UInt64"], "IO Unit")] do
+            (["USize", "UInt64"], "IO Unit")] ||
+          parameters == ["USize", "UInt64"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "UInt64", "UInt64"], "IO (UInt8 × UInt64 × UInt64)"),
+            (["USize", "UInt64"], "IO Bool")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
