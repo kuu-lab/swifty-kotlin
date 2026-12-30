@@ -710,6 +710,20 @@ extension OverloadResolver {
         let call = javaCollectionsCall(mappedCall, fqName: symbol.fqName, signature: signature, ctx: ctx)
 
         let typeVarBySymbol = ctx.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        // Flexible argument occurrences are distinct from their inference
+        // variables. Only a concrete binding already fixed by the caller may
+        // instantiate T! before collecting argument constraints.
+        let flexibleArgumentVariables: Set<TypeVarID> = if typeVarBySymbol.isEmpty {
+            []
+        } else {
+            Set(signature.parameterTypes.compactMap { type -> TypeVarID? in
+                guard case let .typeParam(parameter) = ctx.types.kind(of: type),
+                      parameter.capture == nil, parameter.nullability == .platformType
+                else { return nil }
+                return typeVarBySymbol[parameter.symbol]
+            })
+        }
+        var fixedFlexibleArguments: [TypeVarID: TypeID] = [:]
 
         // Apply explicit type argument constraints if provided.
         // For constructors, explicit type args map to the class type params
@@ -1120,10 +1134,24 @@ extension OverloadResolver {
                receiverOwner.classSymbol == owner
             {
                 let receiverOwnerArguments = ctx.types.allTypeArguments(for: receiverOwner)
-                for (parameter, argument) in zip(
+                // Do not confuse the readable approximation of a projection
+                // (or a captured receiver) with an exact invariant binding.
+                let rawOwnerArguments: [TypeArg] = if !flexibleArgumentVariables.isEmpty,
+                    let unapproximatedClassReceiverType,
+                    case let .classType(rawOwner) = ctx.types.kind(
+                        of: ctx.types.makeNonNullable(unapproximatedClassReceiverType)
+                    ),
+                    rawOwner.classSymbol == owner
+                {
+                    ctx.types.allTypeArguments(for: rawOwner)
+                } else {
+                    []
+                }
+                for (index, pair) in zip(
                     signature.typeParameterSymbols.prefix(signature.classTypeParameterCount),
                     receiverOwnerArguments
-                ) {
+                ).enumerated() {
+                    let (parameter, argument) = pair
                     guard let variable = typeVarBySymbol[parameter] else { continue }
                     let type: TypeID
                     switch argument {
@@ -1133,6 +1161,15 @@ extension OverloadResolver {
                     constraints.append(VariableConstraint(
                         kind: .equal, left: .variable(variable), right: .type(type), blameRange: call.range
                     ))
+                    if flexibleArgumentVariables.contains(variable),
+                       case .invariant = argument,
+                       rawOwnerArguments.indices.contains(index),
+                       rawOwnerArguments[index] == argument,
+                       type != ctx.types.errorType,
+                       !ctx.types.typeContainsAnyTypeParamIncludingCaptured(type)
+                    {
+                        fixedFlexibleArguments[variable] = type
+                    }
                 }
             }
         }
@@ -1192,6 +1229,12 @@ extension OverloadResolver {
                 ?? signature.typeParameterSymbols[typeArgOffset + index]
             if let typeVar = typeVarBySymbol[typeParamSymbol] {
                 explicitTypeSubstitution[typeVar] = explicitArg
+                if flexibleArgumentVariables.contains(typeVar),
+                   explicitArg != ctx.types.errorType,
+                   !ctx.types.typeContainsAnyTypeParamIncludingCaptured(explicitArg)
+                {
+                    fixedFlexibleArguments[typeVar] = explicitArg
+                }
                 constraints.append(
                     VariableConstraint(
                         kind: .equal,
@@ -1221,6 +1264,7 @@ extension OverloadResolver {
                 signature: signature,
                 typeVarBySymbol: typeVarBySymbol,
                 explicitTypeSubstitution: explicitTypeSubstitution,
+                fixedFlexibleArguments: fixedFlexibleArguments,
                 ignoredLambdaReturnTypeArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
                 ignoredIntegerLiteralArgumentIndices: literalIndices,
                 sema: ctx
@@ -1306,6 +1350,7 @@ extension OverloadResolver {
             signature: signature,
             typeVarBySymbol: typeVarBySymbol,
             explicitTypeSubstitution: literalTypeSubstitution,
+            fixedFlexibleArguments: fixedFlexibleArguments,
             ignoredLambdaReturnTypeArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
             sema: ctx
         ) else {
@@ -2360,6 +2405,7 @@ extension OverloadResolver {
         signature: FunctionSignature,
         typeVarBySymbol: [SymbolID: TypeVarID],
         explicitTypeSubstitution: [TypeVarID: TypeID],
+        fixedFlexibleArguments: [TypeVarID: TypeID],
         ignoredLambdaReturnTypeArgumentIndices: Set<Int>,
         ignoredIntegerLiteralArgumentIndices: Set<Int> = [],
         sema: SemaModule
@@ -2401,7 +2447,24 @@ extension OverloadResolver {
                 parameterMapping: parameterMapping,
                 contextParameterArgumentMapping: contextParameterArgumentMapping
             ) {
-                paramType = parameter.type
+                if !fixedFlexibleArguments.isEmpty,
+                   case let .typeParam(typeParameter) = typeSystem.kind(of: parameter.type),
+                   typeParameter.capture == nil, typeParameter.nullability == .platformType,
+                   let variable = typeVarBySymbol[typeParameter.symbol],
+                   fixedFlexibleArguments[variable] != nil
+                {
+                    // A fixed Java T! admits the nullable side of its
+                    // instantiated type (Any!, not the variable's fixed Any).
+                    // Keep the equality and declaration bounds in the solver;
+                    // only this occurrence changes argument admission.
+                    paramType = typeSystem.substituteTypeParameters(
+                        in: parameter.type,
+                        substitution: fixedFlexibleArguments,
+                        typeVarBySymbol: typeVarBySymbol
+                    )
+                } else {
+                    paramType = parameter.type
+                }
                 isVarargParameter = parameter.valueParameterIndex.map { isVararg[$0] } ?? false
             } else {
                 constraints.removeAll(keepingCapacity: false)
