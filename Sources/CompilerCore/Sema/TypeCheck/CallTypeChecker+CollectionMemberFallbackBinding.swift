@@ -737,7 +737,6 @@ extension CallTypeChecker {
             args: args,
             ctx: ctx,
             sema: sema,
-            expectedType: expectedType,
             interner: interner
         )
         if isSequenceReceiver,
