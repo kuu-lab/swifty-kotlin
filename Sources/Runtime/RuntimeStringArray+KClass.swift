@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 func __kk_type_token_simple_name(_ typeToken: Int, _ nameHint: Int) -> Int {
     let token = Int64(truncatingIfNeeded: typeToken)
