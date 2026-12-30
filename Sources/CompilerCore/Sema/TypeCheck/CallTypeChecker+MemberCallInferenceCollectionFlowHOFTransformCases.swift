@@ -156,16 +156,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             } else {
-                // Source-backed numeric aggregates take no value arguments.
-                // Use ordinary resolution for nonempty calls (including
-                // lambda arguments) so lexical overloads are not swallowed.
+                // Numeric List aggregates take no value arguments. Ordinary
+                // applicability owns nonempty calls even without bundled
+                // declarations; lexical overloads may still accept them.
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
-                   receiverClassifier.isConcreteListLikeType(receiverType),
-                   sema.symbols.lookupAll(fqName: [
-                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
-                   ]).contains(where: {
-                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
-                   })
+                   receiverClassifier.isConcreteListLikeType(receiverType)
                 {
                     didReturnNil = true
                     return nil
