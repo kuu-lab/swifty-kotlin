@@ -41,10 +41,14 @@ extension NativeEmitter {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
+        let globalPlan = PhaseTimer.measureSubPhase("IR/merged global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            globalPlan: globalPlan,
             chunkSize: chunkSize,
             workerCount: workerCount
         )
@@ -455,6 +459,7 @@ extension NativeEmitter {
         let emitter: NativeEmitter
         let functions: [(KIRFunction, String)]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
+        let globalPlan: GlobalDeclarationPlan
         let chunkSize: Int
         private let lock = NSLock()
         private var slots: [Result<PartitionModule, any Error>?]
@@ -463,12 +468,14 @@ extension NativeEmitter {
             emitter: NativeEmitter,
             functions: [(KIRFunction, String)],
             runtimeCallbackRawABISymbols: Set<SymbolID>,
+            globalPlan: GlobalDeclarationPlan,
             chunkSize: Int,
             workerCount: Int
         ) {
             self.emitter = emitter
             self.functions = functions
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
+            self.globalPlan = globalPlan
             self.chunkSize = chunkSize
             slots = Array(repeating: nil, count: workerCount)
         }
@@ -480,7 +487,8 @@ extension NativeEmitter {
             do {
                 result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
-                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    catalog: nil, globalPlan: globalPlan
                 ))
             } catch {
                 result = .failure(error)
