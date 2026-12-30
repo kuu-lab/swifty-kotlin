@@ -68,7 +68,7 @@ final class RuntimeSequenceConstrainOnceState {
 }
 
 final class RuntimeSequenceBox {
-    var steps: [SequenceStepKind]
+    let steps: [SequenceStepKind]
     let constrainOnceState: RuntimeSequenceConstrainOnceState?
 
     var delegatedSourceReferences: [Int] {
