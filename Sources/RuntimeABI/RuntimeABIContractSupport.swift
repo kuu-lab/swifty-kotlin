@@ -379,7 +379,6 @@ extension StdlibSurfaceSpec {
         lambdaExpectation: StdlibSurfaceLambdaExpectation
     ) -> StdlibSurfaceSpec {
         StdlibSurfaceSpec(
-            package: .kotlinCollections,
             ownerKind: .list,
             memberName: memberName,
             arity: StdlibSurfaceArity(arity...arity),
@@ -397,7 +396,6 @@ extension StdlibSurfaceSpec {
         lambdaExpectation: StdlibSurfaceLambdaExpectation
     ) -> StdlibSurfaceSpec {
         StdlibSurfaceSpec(
-            package: .kotlinSequences,
             ownerKind: .sequence,
             memberName: memberName,
             arity: StdlibSurfaceArity(arity...arity),
