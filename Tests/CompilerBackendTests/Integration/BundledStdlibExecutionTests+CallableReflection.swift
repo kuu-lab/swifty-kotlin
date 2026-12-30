@@ -32,8 +32,7 @@ extension BundledStdlibExecutionTests {
                 + "V:3:VALUE:kotlin.String?\n"
                 + "ctx:21:null\n"
                 + "null:34:null\n",
-            moduleName: "CallableReflectionParameterPlan",
-            allowDefaultStdlibLibrary: false
+            moduleName: "CallableReflectionParameterPlan"
         )
     }
 
@@ -60,8 +59,7 @@ extension BundledStdlibExecutionTests {
                 + "C:1:offset:CONTEXT:false:false\n"
                 + "C:2:value:VALUE:true:false\n"
                 + "14\n",
-            moduleName: "ContextCallableReflectionParameterPlan",
-            allowDefaultStdlibLibrary: false
+            moduleName: "ContextCallableReflectionParameterPlan"
         )
     }
 

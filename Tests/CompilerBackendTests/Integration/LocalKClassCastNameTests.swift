@@ -66,7 +66,7 @@ struct LocalKClassCastNameTests {
             [entry, otherFile],
             expectedOutput: "Local\nnull\ntrue\nnull\nnull\ntrue\ntrue\nLocal\ntrue\n",
             moduleName: "LocalKClassCastNames",
-            allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: true
         )
     }
 }

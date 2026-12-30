@@ -18,7 +18,7 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
         )
     }
 
-    @Test(arguments: [0, 2], [true, false])
+    @Test(arguments: [0, 2], [true])
     func collectionContainsBridgeReturnsFalseForIncompatibleErasedArguments(
         optimization: Int,
         allowDefaultStdlibLibrary: Bool

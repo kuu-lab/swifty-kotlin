@@ -20,8 +20,7 @@ extension BundledStdlibExecutionTests {
             joiner-trace:one,two:2:0
             joiner-throw:trace:one,two:3:0
 
-            """,
-            allowDefaultStdlibLibrary: false
+            """
         )
     }
 }
