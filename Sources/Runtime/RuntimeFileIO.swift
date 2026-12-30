@@ -776,13 +776,7 @@ public func __kk_reader_read_range(
             array[offset + copied] = value
             copied += 1
         }
-        if copied == 0 {
-            if let kotlinSource = source as? RuntimeKotlinReaderCharSource, kotlinSource.thrown != 0 {
-                throw RuntimeThrownHandle(kotlinSource.thrown)
-            }
-            return -1
-        }
-        return copied
+        return copied == 0 ? -1 : copied
     }
 }
 
