@@ -123,19 +123,33 @@ struct SequenceAssociationSourceMigrationTests {
         }
         #expect(calls.count == 8)
         var chosenSymbols = Set<SymbolID>()
+        let canonicalNames = [
+            "seqAssociate": "associate",
+            "seqAssociateBy": "associateBy",
+            "seqAssociateByTo": "associateByTo",
+            "seqAssociateTo": "associateTo",
+            "seqAssociateWith": "associateWith",
+            "seqAssociateWithTo": "associateWithTo",
+        ]
         for call in calls {
+            guard case let .memberCall(_, alias, _, arguments, _) = ast.arena.expr(call) else {
+                Issue.record("Expected aliased Sequence member call")
+                continue
+            }
+            let canonicalName = try #require(canonicalNames[ctx.interner.resolve(alias)])
             let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
             chosenSymbols.insert(chosen)
             let symbol = try #require(sema.symbols.symbol(chosen))
-            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", canonicalName])
             #expect(symbol.visibility == .public)
             #expect(symbol.flags.contains(.inlineFunction))
             #expect(!symbol.flags.contains(.synthetic))
             #expect(sema.symbols.isSourceBackedSymbol(chosen))
             #expect(sema.symbols.externalLinkName(for: chosen) == nil)
             let file = try #require(sema.symbols.sourceFileID(for: chosen))
-            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceAssociations.kt")
+            #expect(ctx.sourceManager.origin(of: file)?.isBundledStdlib == true)
             let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            #expect(signature.parameterTypes.count == arguments.count)
             let receiver = try #require(signature.receiverType)
             guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
                 Issue.record("Expected Sequence receiver")
