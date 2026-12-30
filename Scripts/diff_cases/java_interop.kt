@@ -127,6 +127,18 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(readback.toString())
 }
 
+private fun caseInputStreamCopyToDefaults() {
+    val input = "abc".byteInputStream()
+    val output = java.io.ByteArrayOutputStream()
+    println(input.copyTo(output))
+    println(output.toByteArray().decodeToString())
+    println(input.read())
+    val sizedOutput = java.io.ByteArrayOutputStream()
+    println("xyz".byteInputStream().copyTo(out = sizedOutput, bufferSize = 2))
+    println(sizedOutput.toByteArray().decodeToString())
+    println("".byteInputStream().copyTo(java.io.ByteArrayOutputStream()))
+}
+
 private fun caseScannerLineAndTokenEof() {
     for (fromStream in listOf(false, true)) {
         val text = "alpha\r\nbeta\nlast"
@@ -1263,6 +1275,8 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[scanner_line_token_eof]")
     caseScannerLineAndTokenEof()
+    println("[input_stream_copy_to_defaults]")
+    caseInputStreamCopyToDefaults()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
     println("[JavaDurationUnitFactoryOverflow]")
