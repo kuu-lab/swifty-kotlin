@@ -230,16 +230,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.in(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                nil
-            }
+            let comparatorExpectedType = collectionComparatorExpectedType(.in(collectionElementType))
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
             if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -333,21 +324,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 sema.types.anyType
             }
-            let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let usesIterableMinComparator = (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull)
                 && !isSequenceReceiver
                 && !isMapReceiver
                 && !receiverClassifier.isConcreteListLikeType(receiverType)
                 && !isListFactoryReceiver
-            let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [usesIterableMinComparator ? .in(selectorResultType) : .invariant(selectorResultType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                nil
-            }
+            let comparatorExpectedType = collectionComparatorExpectedType(
+                usesIterableMinComparator ? .in(selectorResultType) : .invariant(selectorResultType)
+            )
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
             if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorResultType]) {
                 if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -368,6 +352,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 break
         }
         return nil
+    }
+
+    private func collectionComparatorExpectedType(_ argument: TypeArg) -> TypeID? {
+        let fqName = [interner.intern("kotlin"), interner.intern("Comparator")]
+        guard let symbol = sema.symbols.lookup(fqName: fqName) else { return nil }
+        return sema.types.make(.classType(ClassType(
+            classSymbol: symbol, args: [argument], nullability: .nonNull
+        )))
     }
 
     // Collection<T> and MutableCollection<T> inherit the Iterable comparator overloads. Ordinary
