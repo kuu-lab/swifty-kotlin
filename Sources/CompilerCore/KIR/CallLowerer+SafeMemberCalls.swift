@@ -1095,7 +1095,11 @@ extension CallLowerer {
             exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
             chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
         )
-        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+        let bootstrapRangeWindowedPlan = unboundBootstrapRangeWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
+            chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
+        )
+        if (bootstrapWindowedPlan != nil || bootstrapRangeWindowedPlan != nil), precomputedReceiverID == nil,
            needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
            anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
         {
@@ -1120,7 +1124,7 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
-            if bootstrapWindowedPlan != nil,
+            if bootstrapWindowedPlan != nil || bootstrapRangeWindowedPlan != nil,
                needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
                laterArgumentMayMutateState(
                    after: argumentIndex, args: args, ast: ast,
@@ -1170,6 +1174,24 @@ extension CallLowerer {
            )
         {
             return finishSafeMemberCall(lowered, copyIfSame: false, emit: &instructions)
+        }
+        if let bootstrapRangeWindowedPlan {
+            // Reuse direct member emission for this exact scalar range bridge.
+            // This point is inside the safe call's non-null arm, after each
+            // source operand has been lowered exactly once in source order.
+            emitMemberCallInstruction(
+                normalized: NormalizedCallResult(arguments: loweredArgIDs, defaultMask: 0),
+                callBinding: nil, chosenCallee: nil, calleeName: effectiveCalleeName,
+                receiver: MemberCallReceiver(expr: receiverExpr, loweredID: loweredReceiverID),
+                result: memberResult, isSuperCall: false, qualifiedSuperType: nil,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions.instructions,
+                arguments: [loweredReceiverID] + loweredArgIDs,
+                sourceArgumentIDs: loweredArgIDs, sourceArgExprs: args.map(\.expr),
+                sourceArgLabels: args.map(\.label), callExprID: exprID, ast: ast,
+                bootstrapRangeWindowedPlan: bootstrapRangeWindowedPlan
+            )
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
