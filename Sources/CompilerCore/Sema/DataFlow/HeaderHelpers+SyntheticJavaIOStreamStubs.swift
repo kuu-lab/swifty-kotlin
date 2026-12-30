@@ -530,12 +530,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let sequenceInputStreamSymbol = ensureClassSymbol(
-            named: "SequenceInputStream",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
         let outputStreamSymbol = ensureClassSymbol(
             named: "OutputStream",
             in: javaIOPkg,
@@ -545,7 +539,6 @@ extension DataFlowSemaPhase {
         if let javaIOPkgSymbol {
             symbols.setParentSymbol(javaIOPkgSymbol, for: inputStreamSymbol)
             symbols.setParentSymbol(javaIOPkgSymbol, for: byteArrayInputStreamSymbol)
-            symbols.setParentSymbol(javaIOPkgSymbol, for: sequenceInputStreamSymbol)
             symbols.setParentSymbol(javaIOPkgSymbol, for: outputStreamSymbol)
         }
         let inputStreamType = types.make(.classType(ClassType(
@@ -554,15 +547,11 @@ extension DataFlowSemaPhase {
         let byteArrayInputStreamType = types.make(.classType(ClassType(
             classSymbol: byteArrayInputStreamSymbol, args: [], nullability: .nonNull
         )))
-        let sequenceInputStreamType = types.make(.classType(ClassType(
-            classSymbol: sequenceInputStreamSymbol, args: [], nullability: .nonNull
-        )))
         let outputStreamType = types.make(.classType(ClassType(
             classSymbol: outputStreamSymbol, args: [], nullability: .nonNull
         )))
         symbols.setPropertyType(inputStreamType, for: inputStreamSymbol)
         symbols.setPropertyType(byteArrayInputStreamType, for: byteArrayInputStreamSymbol)
-        symbols.setPropertyType(sequenceInputStreamType, for: sequenceInputStreamSymbol)
         symbols.setPropertyType(outputStreamType, for: outputStreamSymbol)
 
         symbols.insertFlags([.abstractType, .openType], for: inputStreamSymbol)
@@ -573,39 +562,9 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
         symbols.setDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
         types.setNominalDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
-        symbols.setDirectSupertypes([inputStreamSymbol], for: sequenceInputStreamSymbol)
-        types.setNominalDirectSupertypes([inputStreamSymbol], for: sequenceInputStreamSymbol)
         symbols.setDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         let nullableInputStreamType = types.makeNullable(inputStreamType)
-
-        // The Native source declaration owns these members when predeclared.
-        // Keep the synthetic versions in source-free bootstrap compilations.
-        let needsSequenceInputStreamFallback = !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
-            fqName: javaIOPkg + [interner.intern("SequenceInputStream")]
-        )
-        if needsSequenceInputStreamFallback {
-            registerSyntheticConstructor(
-                ownerSymbol: sequenceInputStreamSymbol,
-                ownerType: sequenceInputStreamType,
-                parameters: [("first", inputStreamType), ("second", inputStreamType)],
-                externalLinkName: "__kk_sequence_input_stream_new",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
-            let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
-            registerSyntheticConstructor(
-                ownerSymbol: byteArrayInputStreamSymbol,
-                ownerType: byteArrayInputStreamType,
-                parameters: [("buffer", arrayType)],
-                externalLinkName: "__kk_bytearrayinputstream_new",
-                symbols: symbols,
-                interner: interner
-            )
-        }
 
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let owner = ensureClassSymbol(named: "ByteArrayOutputStream", in: javaIOPkg,
@@ -688,10 +647,14 @@ extension DataFlowSemaPhase {
                 ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
                 parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
                 returnType: intType, symbols: symbols, interner: interner)
-            registerSyntheticConstructor(
-                ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
-                parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearray_inputStream",
-                symbols: symbols, interner: interner)
+            // Native owns this constructor in its library. Wasm still needs its
+            // implemented ABI until source callable metadata is supported.
+            if isWasmTarget {
+                registerSyntheticConstructor(
+                    ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
+                    parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearrayinputstream_new",
+                    symbols: symbols, interner: interner)
+            }
         }
 
         if !isJVMTarget {
@@ -761,14 +724,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-
-        if needsSequenceInputStreamFallback {
-            let sequenceInputStreamMembers = fileMemberRows(of: sequenceInputStreamSymbol, type: sequenceInputStreamType, symbols: symbols, interner: interner)
-            sequenceInputStreamMembers.fn("read", "__kk_sequence_input_stream_read", ret: intType)
-            sequenceInputStreamMembers.fn("available", "__kk_sequence_input_stream_available_throwing", ret: intType)
-
-            sequenceInputStreamMembers.fn("close", "__kk_sequence_input_stream_close_throwing", ret: types.unitType)
-        }
 
         let outputStreamMembers = fileMemberRows(of: outputStreamSymbol, type: outputStreamType, symbols: symbols, interner: interner)
         outputStreamMembers.fn("write", "__kk_output_stream_write_byte", [("value", intType)], ret: types.unitType)

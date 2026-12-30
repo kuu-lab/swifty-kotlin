@@ -1612,6 +1612,54 @@ extension AnnotationSemanticTests {
     }
 
 
+    @Test(arguments: [
+        "fun use(): Any = Mode.LATER",
+        "fun use(): Any = Host.Nested.LATER",
+        "fun use(): Any = sample.Mode.LATER",
+        "typealias Alias = Mode; fun use(): Any = Alias.LATER",
+        "import sample.Mode.LATER\nfun use(): Any = LATER",
+        "fun use(): Any = ClassLevel.NOW",
+    ])
+    func qualifiedEnumFieldRequiresOnlyItsActualDeclaredOptIn(_ use: String) throws {
+        let declarations = """
+        package sample
+        @RequiresOptIn(message = "Experimental mode entry")
+        @Retention(AnnotationRetention.BINARY)
+        annotation class ExperimentalMode
+        enum class Mode { NOW, @ExperimentalMode LATER }
+        class Host { enum class Nested { NOW, @ExperimentalMode LATER } }
+        @ExperimentalMode enum class ClassLevel { NOW }
+        """
+        let ctx = try semaContext(
+            from: [declarations, "package sample\n" + use],
+            expecting: [.error("KSWIFTK-SEMA-OPT-IN", containing: "Experimental mode entry")]
+        )
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
+    }
+
+    @Test func qualifiedEnumFieldRetainsDeclaredWarningSeverity() throws {
+        let ctx = try semaContext(from: """
+        @RequiresOptIn(message = "Future mode entry", level = RequiresOptIn.Level.WARNING)
+        @Retention(AnnotationRetention.BINARY)
+        annotation class FutureMode
+        enum class Mode { NOW, @FutureMode LATER }
+        fun use(): Mode = Mode.LATER
+        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "Future mode entry")])
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
+    }
+
+    @Test func qualifiedEnumFieldKeepsOrdinaryOptInAndUnmarkedReads() throws {
+        _ = try semaContext(from: """
+        @RequiresOptIn(message = "Experimental mode entry")
+        @Retention(AnnotationRetention.BINARY)
+        annotation class ExperimentalMode
+        enum class Mode { NOW, @ExperimentalMode LATER }
+        @OptIn(ExperimentalMode::class)
+        fun allowed(): Mode = Mode.LATER
+        fun plain(): Mode = Mode.NOW
+        """)
+    }
+
     @Test func testExperimentalContextParametersMarkerAcceptsCompilerOptInFlag() {
         let source = """
         import kotlin.ExperimentalContextParameters

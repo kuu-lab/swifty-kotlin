@@ -216,7 +216,9 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     private func readCheckedByte(_ input: any RuntimeReaderInputStream) throws -> Int {
         var thrown = 0
         let byte: Int
-        if let callback = input as? RuntimeKotlinInputStreamBox {
+        if let buffered = input as? RuntimeBufferedInputStreamBox {
+            return try buffered.readCheckedByte()
+        } else if let callback = input as? RuntimeKotlinInputStreamBox {
             byte = callback.read(&thrown)
         } else if let sequence = input as? RuntimeSequenceInputStreamBox {
             byte = sequence.readByte(&thrown)

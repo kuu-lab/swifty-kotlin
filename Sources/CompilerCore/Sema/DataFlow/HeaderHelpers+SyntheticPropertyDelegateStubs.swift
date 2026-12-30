@@ -63,8 +63,6 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex
     ) {
-        let anyType = types.anyType
-
         let kotlinReflectPkg = ensurePackage(
             path: ["kotlin", "reflect"], symbols: symbols, interner: interner
         )
@@ -260,15 +258,6 @@ extension DataFlowSemaPhase {
                     name: isSuspendName, fqName: isSuspendFQ, owner: kFunctionSymbol, symbols: symbols
                 )
                 symbols.setPropertyType(types.booleanType, for: isSuspendSymbol)
-            }
-
-            let paramsName = interner.intern("parameters")
-            let paramsFQ = kFunctionInfo.fqName + [paramsName]
-            if symbols.lookup(fqName: paramsFQ) == nil {
-                let paramsSymbol = defineSyntheticReflectProperty(
-                    name: paramsName, fqName: paramsFQ, owner: kFunctionSymbol, symbols: symbols
-                )
-                symbols.setPropertyType(anyType, for: paramsSymbol)
             }
         }
     }
@@ -998,34 +987,5 @@ extension DataFlowSemaPhase {
         )
         symbols.setPropertyType(propertyType, for: propertySymbol)
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
-    }
-
-
-    func patchKFunctionParametersType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let listFQName: [InternedString] = [
-            interner.intern("kotlin"), interner.intern("collections"), interner.intern("List"),
-        ]
-        guard let listSymbol = symbols.lookupNominal(fqName: listFQName),
-              let kFunctionSymbol = types.kFunctionInterfaceSymbol
-        else {
-            return
-        }
-        let nullableAny = types.makeNullable(types.anyType)
-        let listOfAnyNullable = types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(nullableAny)],
-            nullability: .nonNull
-        )))
-
-        guard let kFunctionInfo = symbols.symbol(kFunctionSymbol) else { return }
-        let paramsPropFQ = kFunctionInfo.fqName + [interner.intern("parameters")]
-        if let paramsPropSymbol = symbols.lookup(fqName: paramsPropFQ),
-           !symbols.isSourceBackedSymbol(paramsPropSymbol) {
-            symbols.setPropertyType(listOfAnyNullable, for: paramsPropSymbol)
-        }
     }
 }

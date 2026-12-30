@@ -128,8 +128,8 @@ final class NativeEmitter {
         self.symbols = symbols
         var externalFunctionSymbolsByLinkName: [String: SymbolID] = [:]
         var ambiguousLinkNames: Set<String> = []
-        for symbol in symbols?.allSymbols() ?? [] where symbol.kind == .function {
-            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol.id),
+        for symbol in symbols?.symbols(ofKind: .function) ?? [] {
+            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
                   !linkName.isEmpty,
                   !ambiguousLinkNames.contains(linkName)
             else {
@@ -139,7 +139,7 @@ final class NativeEmitter {
                 externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
                 ambiguousLinkNames.insert(linkName)
             } else {
-                externalFunctionSymbolsByLinkName[linkName] = symbol.id
+                externalFunctionSymbolsByLinkName[linkName] = symbol
             }
         }
         self.externalFunctionSymbolsByLinkName = externalFunctionSymbolsByLinkName

@@ -737,13 +737,16 @@ extension CallTypeChecker {
                 ]
                 func isExtensionProbePseudoMember(_ candidate: SymbolID, includeRuntimeAliases: Bool) -> Bool {
                     guard let declaration = request.sema.symbols.symbol(candidate),
+                          !declaration.flags.contains(.compilerDefinedMember),
                           request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
                           request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
                     else {
                         return false
                     }
                     // Extension lookup follows the declaration's package, not
-                    // the receiver used as its semantic parent after import.
+                    // the receiver used as its semantic parent after import. A
+                    // real compiler-defined member retains member priority even
+                    // when its authored source keeps the package FQName.
                     // Primitive-array registry entries are also actual
                     // extension declarations, not receiver members.
                     // Header collection's runtime-link aliases represent a
