@@ -247,7 +247,13 @@ extension CallTypeChecker {
             return CallExpr(range: range, calleeName: name, args: callArgs)
         }
 
-        if originalPackageFunctions {
+        let closedPackageExtensions = originalExtensions && fixedInputCall() == nil
+            && original.allSatisfy { candidate in
+                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                return !symbol.flags.contains(.localFunction)
+                    && Array(symbol.fqName.dropLast()) == file.packageFQName
+            }
+        if originalPackageFunctions || closedPackageExtensions {
             // Nonreceiver package functions sit below an applicable explicitly
             // imported extension of an implicit receiver. A truly local
             // function is not in this package-only group. Use the normal
@@ -255,10 +261,25 @@ extension CallTypeChecker {
             // argument mapping; do not guess deferred/contextual arguments.
             let importedSet = Set(imported)
             for entry in ctx.implicitReceiverMemberLookupEntries() {
+                // For competing package extensions, preserve the receiver
+                // already chosen by ordinary scope lookup. An outer imported
+                // extension must not displace a nearer local/package extension.
+                if closedPackageExtensions, !original.contains(where: {
+                    callCandidateDeclaredReceiver($0, matchesTowerEntryType: entry.type, ctx: ctx)
+                }) {
+                    continue
+                }
                 let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                    guard importedSet.contains(candidate), visibleExtension(candidate) else { return false }
+                    guard (closedPackageExtensions || importedSet.contains(candidate)),
+                          visibleExtension(candidate) else { return false }
                     return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                 }).matches
+                if closedPackageExtensions {
+                    // Only promote the genuinely visible explicit tier over
+                    // the same receiver's package tier. Unknown applicability
+                    // must not trigger another receiver or lower-tier probe.
+                    guard !tier.isEmpty, tier.allSatisfy(importedSet.contains) else { return nil }
+                }
                 guard !tier.isEmpty else { continue }
                 switch closedMemberInputApplicability(
                     tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
@@ -267,6 +288,7 @@ extension CallTypeChecker {
                 case .applicable:
                     return tier
                 case .inapplicable:
+                    if closedPackageExtensions { return nil }
                     continue
                 case .deferred:
                     // A generic declaration may have a deferred signature even
