@@ -20,6 +20,13 @@ struct AndroidXLifecyclePlugin: CompilerPlugin {
     static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.activity-viewmodel", declaration: "viewModels")
     var id: String { Self.syntheticFileKey.pluginID }
 
+    var jvmClasspathSupertypeArgumentRewriteRules: [JVMClasspathSupertypeArgumentRewriteRule] {
+        [JVMClasspathSupertypeArgumentRewriteRule(
+            parent: "androidx/activity/result/contract/ActivityResultContract",
+            replacements: ["java.lang.Void?": "kotlin.Nothing?"]
+        )]
+    }
+
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
         hasKotlinMetadata && JVMAndroidXActivityViewModel.isEntry(
             owner: method.owner, name: method.name, descriptor: method.descriptor

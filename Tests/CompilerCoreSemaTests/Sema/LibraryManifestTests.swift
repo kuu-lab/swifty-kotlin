@@ -18,14 +18,13 @@ extension LibraryMetadataCacheBehaviorTests {
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
             libDirs.append(libDir.path)
             let manifest = """
-            { "formatVersion": 1, "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
+            { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
             """
-            let metadata = """
-            symbols=1
-            function _ fq=multi\(i).fn\(i) schema=v1 arity=0 suspend=0 sig=F0<I>
-            """
+            let metadata = MetadataEncoder().serializeCompactIndexed([
+                MetadataRecord(kind: .function, mangledName: "_", fqName: "multi\(i).fn\(i)", typeSignature: "F0<I>"),
+            ])
             try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-            try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+            try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         }
 
         let cache = LibraryMetadataCache()
@@ -44,13 +43,21 @@ extension LibraryMetadataCacheBehaviorTests {
                 cache: cache
             )
 
+            for i in 0 ..< 3 {
+                let function = try #require(symbols.lookup(fqName: ["multi\(i)", "fn\(i)"].map(interner.intern)))
+                #expect(symbols.functionSignature(for: function) != nil)
+            }
             // All 3 functions should be imported
             let syntheticFns = symbols.allSymbols().filter { $0.flags.contains(.synthetic) && $0.kind == .function }
             #expect(syntheticFns.count == 3, "All 3 library functions should be imported")
         }
 
         #expect(cache.manifestCacheCount == 3, "All 3 manifests should be cached")
-        #expect(cache.metadataCacheCount == 3, "All 3 metadata files should be cached")
+        for directory in libDirs {
+            let metadataPath = URL(fileURLWithPath: directory).resolvingSymlinksInPath().standardizedFileURL
+                .appendingPathComponent("metadata.bin").path
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 1)
+        }
         // All functions share F0<I>, so only 1 distinct signature
         #expect(cache.signatureCacheCount == 1, "All functions share same signature")
     }
@@ -66,6 +73,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "TypeIDCheck",
           "metadata": "metadata.bin"
         }
@@ -159,6 +167,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "SuspendTest",
           "metadata": "metadata.bin"
         }
@@ -225,6 +234,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NullableTest",
           "metadata": "metadata.bin"
         }
@@ -283,6 +293,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "CacheTest",
           "metadata": "metadata.bin"
         }
@@ -326,7 +337,7 @@ extension LibraryMetadataCacheBehaviorTests {
             )
 
             #expect(cache.manifestCacheCount == 1, "Manifest should be cached after first load")
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Compact index should be cached after first load")
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Compact index should be cached after first load")
 
             let addSymbol = symbols1.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
                 .compactMap { symbols1.symbol($0) }
@@ -401,6 +412,7 @@ extension LibraryMetadataManifestValidationTests {
         let target = TargetTriple.wasmWASI
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),

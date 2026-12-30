@@ -90,7 +90,7 @@ final class ObjectLiteralLowerer {
                 ),
                 instructions: &instructions
             )
-            driver.ctx.restoreScope(nominalScopeSnapshot)
+            driver.ctx.restoreScopeKeepingLabels(nominalScopeSnapshot)
             driver.ctx.setLocalValue(objectValue, for: ownerSymbol)
 
         case let .classDecl(classDecl):
@@ -361,7 +361,7 @@ final class ObjectLiteralLowerer {
             driver.ctx.setCapturedOuterReceiver(savedReceiverExprID, for: receiverClass.classSymbol)
         }
         driver.ctx.setImplicitReceiver(symbol: objectSymbol, exprID: objectValue)
-        defer { driver.ctx.restoreScope(initializerScopeSnapshot) }
+        defer { driver.ctx.restoreScopeKeepingLabels(initializerScopeSnapshot) }
 
         let initOrder = objectDecl.classBodyInitOrder.isEmpty
             ? objectDecl.memberProperties.indices.map { ClassBodyInitMember.property($0) }

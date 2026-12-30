@@ -190,7 +190,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [collectionParameterType],
             returnType: types.booleanType,
             flags: [.synthetic],
-            externalLinkName: "__kk_collection_containsAll"
+            externalLinkName: "__kk_collection_containsAll_checked"
         )
 
         return collectionInterfaceSymbol

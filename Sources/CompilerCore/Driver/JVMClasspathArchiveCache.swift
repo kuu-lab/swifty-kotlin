@@ -1,5 +1,30 @@
 import Foundation
 
+/// Provider-owned per-driver cache selection. First enable wins, as in the
+/// original driver lifecycle. Phase construction takes a stable reference;
+/// cache admission, single-flight decoding and invalidation remain unchanged.
+final class JVMClasspathArchiveCacheSession: @unchecked Sendable {
+    private let lock = NSLock()
+    private var selected: JVMClasspathArchiveCache?
+
+    func enable(_ mode: JVMPhaseProvider.ClasspathCacheMode) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard selected == nil else { return }
+        switch mode {
+        case .perDriver: selected = JVMClasspathArchiveCache()
+        case .sharedTesting: selected = .shared
+        }
+    }
+
+    func cacheForRun(allowed: Bool) -> JVMClasspathArchiveCache? {
+        guard allowed else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return selected
+    }
+}
+
 final class JVMClasspathArchiveCache: @unchecked Sendable {
     static let shared = JVMClasspathArchiveCache()
 

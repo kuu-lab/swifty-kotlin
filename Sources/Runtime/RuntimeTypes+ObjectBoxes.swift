@@ -605,6 +605,7 @@ final class RuntimeFunctionValueBox {
     let closureRaw: Int
     let arity: Int
     let suspendEntryPoint: Int
+    var forwardedOriginal = 0
 
     init(fnPtr: Int, closureRaw: Int, arity: Int, suspendEntryPoint: Int = 0) {
         self.fnPtr = fnPtr

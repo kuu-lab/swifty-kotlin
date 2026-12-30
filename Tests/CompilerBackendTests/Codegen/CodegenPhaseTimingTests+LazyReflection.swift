@@ -139,7 +139,7 @@ extension CodegenPhaseTimingTests {
             MetadataRecord(kind: .function, visibility: .private, mangledName: "_private", fqName: "lazy.secret", arity: 0, isSuspend: false, typeSignature: "F0<I>"),
         ]
         let encoder = MetadataEncoder()
-        try #"{"formatVersion":2,"moduleName":"Lazy","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"Lazy","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try encoder.serializeCompactIndexed(records)
             .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)

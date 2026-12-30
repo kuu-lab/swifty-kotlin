@@ -313,6 +313,8 @@ extension TypeCheckHelpersCoverageTests {
             visibility: .public
         )
         fixture.symbols.setPropertyType(fixture.types.intType, for: propertySymbol)
+        #expect(helpers.lookupMemberProperty(named: fixture.interner.intern("p"), receiverType: receiverType, sema: fixture.sema) == nil)
+        fixture.symbols.setParentSymbol(owner, for: propertySymbol)
 
         let propertyLookup = helpers.lookupMemberProperty(
             named: fixture.interner.intern("p"),
@@ -384,7 +386,10 @@ extension TypeCheckHelpersCoverageTests {
             bindReceiver: true,
             sema: fixture.sema
         )
-        #expect(defaultChosen == [chooserA, chooserB].sorted(by: { $0.rawValue < $1.rawValue }).first)
+        #expect(defaultChosen == nil)
+        #expect(helpers.chooseCallableReferenceTarget(
+            from: [chooserA], expectedType: fixture.types.intType, bindReceiver: true, sema: fixture.sema
+        ) == chooserA)
     }
 }
 
@@ -470,7 +475,7 @@ extension TypeCheckHelpersCoverageTests {
         let intArraySymbol = fixture.symbols.define(
             kind: .class,
             name: fixture.interner.intern("IntArray"),
-            fqName: [fixture.interner.intern("IntArray")],
+            fqName: [fixture.interner.intern("kotlin"), fixture.interner.intern("IntArray")],
             declSite: nil,
             visibility: .public
         )
@@ -494,6 +499,12 @@ extension TypeCheckHelpersCoverageTests {
             helpers.iterableElementType(for: intArrayType, isRangeExpr: false, sema: fixture.sema, interner: fixture.interner) ==
             fixture.types.intType
         )
+        let userIntArray = fixture.symbols.define(
+            kind: .class, name: fixture.interner.intern("IntArray"),
+            fqName: [fixture.interner.intern("IntArray")], declSite: nil, visibility: .public
+        )
+        let userIntArrayType = fixture.types.make(.classType(ClassType(classSymbol: userIntArray, args: [], nullability: .nonNull)))
+        #expect(helpers.iterableElementType(for: userIntArrayType, isRangeExpr: false, sema: fixture.sema, interner: fixture.interner) == nil)
 
         #expect(
             helpers.kxMiniCoroutineBuiltinReturnType(

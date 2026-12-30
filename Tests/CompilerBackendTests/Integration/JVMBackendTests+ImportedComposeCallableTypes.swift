@@ -216,7 +216,8 @@ extension JVMBackendTests {
             method.annotations = [JVMAnnotation(descriptor: "Landroidx/compose/runtime/Composable;", visible: false)]
             method.kotlinFunction = JVMKotlinFunction(
                 name: "render", jvmName: jvmName, descriptor: descriptor, result: "kotlin.Unit",
-                parameters: [.init(name: "callback", sourceType: sourceType, isVararg: false, hasDefaultValue: false)],
+                parameters: [.init(name: "callback", sourceType: sourceType, isVararg: false, hasDefaultValue: false,
+                                   containsFunctionType: true)],
                 typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false
             )
             return method
@@ -244,7 +245,7 @@ extension JVMBackendTests {
             name: "render", jvmName: "renderPlain", descriptor: plainDescriptor, result: "kotlin.Unit",
             parameters: [.init(
                 name: "callback", sourceType: "(kotlin.String, kotlin.Int, kotlin.Boolean) -> kotlin.Unit",
-                isVararg: false, hasDefaultValue: false
+                isVararg: false, hasDefaultValue: false, containsFunctionType: true
             )],
             typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false
         )

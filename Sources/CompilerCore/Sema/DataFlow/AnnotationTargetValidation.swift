@@ -7,6 +7,8 @@ private struct AnnotationTargetResolutionContext {
     let sourceManager: SourceManager?
     var jvmTarget: JVMTarget? = nil
     var hasInferredBodies = false
+    var allowsBundledPlatformType = false
+    var validatesOnlyPlatformTypeMarker = false
     var enclosingFQName: [InternedString] = []
     var lexicalEnclosingFQNames: [[InternedString]] = []
     var typeParameterOwner: SymbolID?
@@ -298,6 +300,7 @@ extension DataFlowSemaPhase {
         for (index, expr) in ast.arena.exprs.enumerated() {
             let exprID = ExprID(rawValue: Int32(index))
             var typeRefs: [TypeRefID] = []
+            var reservedNominalRefs: [TypeRefID] = []
             switch expr {
             case let .localDecl(_, _, typeAnnotation, _, _, _, _):
                 if let typeAnnotation {
@@ -311,8 +314,17 @@ extension DataFlowSemaPhase {
                 typeRefs.append(type)
             case let .asCast(_, type, _, _):
                 typeRefs.append(type)
-            case let .objectLiteral(superTypes, _, _):
+            case let .objectLiteral(superTypes, declID, _):
                 typeRefs.append(contentsOf: superTypes)
+                if let declID {
+                    collectLocalNominalTypeAnnotationRefs(
+                        declID, includeRoot: false, ast: ast, into: &reservedNominalRefs
+                    )
+                }
+            case let .localNominalDecl(declID, _):
+                collectLocalNominalTypeAnnotationRefs(
+                    declID, includeRoot: true, ast: ast, into: &reservedNominalRefs
+                )
             case let .localFunDecl(_, receiverType, valueParams, returnType, _, _, _, typeParams, _):
                 if let receiverType {
                     typeRefs.append(receiverType)
@@ -338,8 +350,8 @@ extension DataFlowSemaPhase {
             // the expression's type references can carry a type annotation —
             // otherwise every typed expression pays an `owners`-scale pass
             // (a real quadratic on source-profile stdlib compiles, KUU-3956).
-            guard !typeRefs.isEmpty,
-                  typeRefs.contains(where: { typeRefContainsAnnotations($0, arena: ast.arena) }),
+            guard typeRefs.contains(where: { typeRefContainsAnnotations($0, arena: ast.arena) })
+                    || reservedNominalRefs.contains(where: { typeRefContainsAnnotations($0, arena: ast.arena) }),
                   let range = ast.arena.exprRange(exprID),
                   let file = ast.file(for: range.start.file) else { continue }
             let enclosingOwners = (ownersByFile[range.start.file] ?? []).filter { $0.0.contains(range) }.sorted {
@@ -366,6 +378,43 @@ extension DataFlowSemaPhase {
                     resolutionContext: resolutionContext
                 )
             }
+            // Local nominal and anonymous-object signatures use the body
+            // resolver. Reject this compiler privilege there without changing
+            // existing validation policy for unrelated local annotations.
+            var reservedContext = resolutionContext
+            reservedContext.validatesOnlyPlatformTypeMarker = true
+            var seen = Set<TypeRefID>()
+            for typeRef in reservedNominalRefs where seen.insert(typeRef).inserted {
+                validateTypeAnnotationTargets(
+                    typeRefID: typeRef, ownerRange: range, file: file, ast: ast,
+                    symbols: symbols, diagnostics: diagnostics, interner: interner,
+                    filesByID: filesByID, resolutionContext: reservedContext
+                )
+            }
+        }
+    }
+
+    private func collectLocalNominalTypeAnnotationRefs(
+        _ declID: DeclID, includeRoot: Bool, ast: ASTModule, into refs: inout [TypeRefID]
+    ) {
+        guard let decl = ast.arena.decl(declID) else { return }
+        if includeRoot {
+            forEachDeclarationTypeAnnotationRef(decl) { typeRef, _ in refs.append(typeRef) }
+        }
+        let members: [DeclID]
+        switch decl {
+        case let .classDecl(classDecl):
+            members = classDecl.memberFunctions + classDecl.memberProperties
+                + classDecl.enumEntries.flatMap(\.nestedClasses)
+        case let .interfaceDecl(interfaceDecl):
+            members = interfaceDecl.memberFunctions + interfaceDecl.memberProperties
+        case let .objectDecl(objectDecl):
+            members = objectDecl.memberFunctions + objectDecl.memberProperties
+        default:
+            members = []
+        }
+        for child in members + decl.nestedNominalDecls {
+            collectLocalNominalTypeAnnotationRefs(child, includeRoot: true, ast: ast, into: &refs)
         }
     }
 
@@ -1003,10 +1052,12 @@ extension DataFlowSemaPhase {
             interner: interner,
             types: resolutionContext.types,
             enclosingFQName: resolutionContext.enclosingFQName,
-            lexicalEnclosingFQNames: resolutionContext.lexicalEnclosingFQNames
+            lexicalEnclosingFQNames: resolutionContext.lexicalEnclosingFQNames,
+            allowGlobalShortNameFallback: !resolutionContext.validatesOnlyPlatformTypeMarker
         ), let annotationSymbol = symbols.symbol(annotationSymbolID),
               annotationSymbol.kind == .annotationClass
         else {
+            if resolutionContext.validatesOnlyPlatformTypeMarker { return }
             // An annotation name must resolve at every use site, including
             // declarations. Bundled stdlib sources can rely on annotations
             // omitted from the compiler's reduced surface, and built-in names
@@ -1020,6 +1071,32 @@ extension DataFlowSemaPhase {
                 )
             }
             return
+        }
+
+        let isPlatformMarker = annotationSymbol.fqName.map({ interner.resolve($0) }).joined(separator: ".")
+            == KnownCompilerAnnotation.ksPlatformType.qualifiedName
+        if resolutionContext.validatesOnlyPlatformTypeMarker && !isPlatformMarker { return }
+        if isPlatformMarker {
+            let isDeclarationType: Bool
+            if case .type = site {
+                isDeclarationType = resolutionContext.allowsBundledPlatformType
+            } else {
+                isDeclarationType = false
+            }
+            guard isDeclarationType,
+                  resolutionContext.sourceManager?.origin(of: file.fileID)?.isBundledStdlib == true,
+                  isTrustedPlatformTypeAnnotation(
+                      annotationSymbol, symbols: symbols,
+                      sourceManager: resolutionContext.sourceManager, interner: interner
+                  )
+            else {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-0007",
+                    "@KsPlatformType is reserved for bundled declaration types.",
+                    range: annotation.constructionTokens?.first?.range ?? ownerRange
+                )
+                return
+            }
         }
 
         if resolutionContext.jvmTarget != nil,
@@ -1718,13 +1795,22 @@ private extension DataFlowSemaPhase {
         filesByID: [Int32: ASTFile],
         resolutionContext: AnnotationTargetResolutionContext
     ) {
-        func validate(_ typeRefID: TypeRefID?) {
-            guard let typeRefID else { return }
+        forEachDeclarationTypeAnnotationRef(decl) { typeRefID, allowsBundledPlatformType in
+            var context = resolutionContext
+            context.allowsBundledPlatformType = allowsBundledPlatformType
             validateTypeAnnotationTargets(
                 typeRefID: typeRefID, ownerRange: decl.range,
                 file: file, ast: ast, symbols: symbols, diagnostics: diagnostics,
-                interner: interner, filesByID: filesByID, resolutionContext: resolutionContext
+                interner: interner, filesByID: filesByID, resolutionContext: context
             )
+        }
+    }
+
+    func forEachDeclarationTypeAnnotationRef(
+        _ decl: Decl, _ visit: (TypeRefID, Bool) -> Void
+    ) {
+        func validate(_ typeRefID: TypeRefID?, allowsBundledPlatformType: Bool = false) {
+            if let typeRefID { visit(typeRefID, allowsBundledPlatformType) }
         }
 
         switch decl {
@@ -1733,11 +1819,11 @@ private extension DataFlowSemaPhase {
                 validate(superType.typeRef)
             }
             for param in classDecl.primaryConstructorParams {
-                validate(param.type)
+                validate(param.type, allowsBundledPlatformType: true)
             }
             for constructor in classDecl.secondaryConstructors {
                 for param in constructor.valueParams {
-                    validate(param.type)
+                    validate(param.type, allowsBundledPlatformType: true)
                 }
             }
         case let .interfaceDecl(interfaceDecl):
@@ -1745,14 +1831,14 @@ private extension DataFlowSemaPhase {
                 validate(superType)
             }
         case let .funDecl(funDecl):
-            validate(funDecl.receiverType)
+            validate(funDecl.receiverType, allowsBundledPlatformType: true)
             for param in funDecl.valueParams {
-                validate(param.type)
+                validate(param.type, allowsBundledPlatformType: true)
             }
-            validate(funDecl.returnType)
+            validate(funDecl.returnType, allowsBundledPlatformType: true)
         case let .propertyDecl(propertyDecl):
-            validate(propertyDecl.receiverType)
-            validate(propertyDecl.type)
+            validate(propertyDecl.receiverType, allowsBundledPlatformType: true)
+            validate(propertyDecl.type, allowsBundledPlatformType: true)
             validate(propertyDecl.explicitBackingField?.type)
         case let .typeAliasDecl(typeAliasDecl):
             validate(typeAliasDecl.underlyingType)
@@ -1788,10 +1874,12 @@ private extension DataFlowSemaPhase {
         }
 
         if case let .annotated(base, annotations) = typeRef {
-            validateAnnotationRepeatability(
-                annotations: annotations, file: file, symbols: symbols,
-                diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
-            )
+            if !resolutionContext.validatesOnlyPlatformTypeMarker {
+                validateAnnotationRepeatability(
+                    annotations: annotations, file: file, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+                )
+            }
             for annotation in annotations {
                 validateAnnotationTarget(
                     annotation: annotation,

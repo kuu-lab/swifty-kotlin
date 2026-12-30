@@ -63,8 +63,6 @@ extension CallTypeChecker {
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
         isNullLiteralReceiver: Bool,
-        isFlowReceiver: Bool,
-        flowElementType: TypeID,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -273,8 +271,6 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isFlowReceiver: isFlowReceiver,
-                flowElementType: flowElementType,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals

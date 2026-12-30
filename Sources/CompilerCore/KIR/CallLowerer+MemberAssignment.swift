@@ -1,3 +1,4 @@
+import RuntimeABI
 
 extension CallLowerer {
     /// The bundled `kotlin.text.String?.plus(Any?)` declaration is a source
@@ -861,12 +862,20 @@ extension CallLowerer {
             )
         } else if let syntheticLinks {
             let result = arena.appendTemporary(type: propType)
-            emitNonThrowingCall(
-                callee: interner.intern(syntheticLinks.load),
-                arg: receiverID,
-                result: result,
-                into: &instructions
-            )
+            var getterArguments = [receiverID]
+            if let propertySymbol {
+                appendRuntimePropertyGetterResultTypeToken(
+                    to: &getterArguments, linkName: syntheticLinks.load, property: propertySymbol,
+                    resultType: propType, receiverType: receiverType ?? arena.exprType(receiverID),
+                    receiverDeclaration: receiverExpr.flatMap { sema.bindings.identifierSymbol(for: $0) },
+                    usageRange: ast.arena.exprRange(exprID),
+                    sema: sema, interner: interner, arena: arena, instructions: &instructions
+                )
+            }
+            instructions.append(.call(
+                callee: interner.intern(syntheticLinks.load), arguments: getterArguments,
+                result: result, canThrow: false
+            ))
             currentValue = result
         } else if isObjectOwned, !usesGetterAccessor, let propertySymbol {
             let storageSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
@@ -1261,9 +1270,14 @@ extension CallLowerer {
             return true
         }
         if let property = sema.symbols.symbol(propertySymbol),
-           property.kind == .property, property.flags.contains(.importedLibrary),
+           property.kind == .property,
            let setter = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol),
-           let linkName = sema.symbols.externalLinkName(for: setter), !linkName.isEmpty
+           let linkName = sema.symbols.externalLinkName(for: setter), !linkName.isEmpty,
+           property.flags.contains(.importedLibrary)
+             || (sema.symbols.isSourceBackedSymbol(propertySymbol)
+                 && sema.symbols.propertyHasCustomGetter(for: propertySymbol)
+                 && RuntimeABISpec.byName[linkName] != nil
+                 && sema.symbols.externalLinkName(for: propertySymbol).map { RuntimeABISpec.byName[$0] != nil } == true)
         {
             return true
         }

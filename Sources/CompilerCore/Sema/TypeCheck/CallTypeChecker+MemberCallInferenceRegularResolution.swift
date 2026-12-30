@@ -18,26 +18,6 @@ extension CallTypeChecker {
                 }
             }
         }
-        let isFlowReceiver = if request.sema.bindings.isFlowExpr(request.receiverID) {
-            true
-        } else if case .nameRef = request.ast.arena.expr(request.receiverID),
-                  let receiverSymbol = request.sema.bindings.identifierSymbol(for: request.receiverID),
-                  request.sema.bindings.isFlowSymbol(receiverSymbol)
-        {
-            true
-        } else {
-            false
-        }
-        let flowElementType: TypeID = if let elementType = request.sema.bindings.flowElementType(forExpr: request.receiverID) {
-            elementType
-        } else if case .nameRef = request.ast.arena.expr(request.receiverID),
-                  let receiverSymbol = request.sema.bindings.identifierSymbol(for: request.receiverID),
-                  let elementType = request.sema.bindings.flowElementType(forSymbol: receiverSymbol)
-        {
-            elementType
-        } else {
-            request.sema.types.anyType
-        }
         let isLongRangeLiteralContainsCall = request.calleeName == request.knownNames.contains
             && request.args.count == 1
             && MemberRuntimeDispatch.rangeReceiverKind(
@@ -579,8 +559,6 @@ extension CallTypeChecker {
             isClassNameReceiver: isClassNameReceiver,
             classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
             isNullLiteralReceiver: isNullLiteralReceiver,
-            isFlowReceiver: isFlowReceiver,
-            flowElementType: flowElementType,
             isSuperCall: isSuperCall,
             supertypeSymbols: supertypeSymbols,
             locals: &locals
