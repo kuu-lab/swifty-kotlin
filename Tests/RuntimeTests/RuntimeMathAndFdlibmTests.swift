@@ -18,6 +18,29 @@ struct RuntimeMathTests {
         #expect(abs(floatFromBits(__kk_math_ln1p_float(floatToBits(value))) - log1pf(value)) <= 1e-6)
     }
 
+    @Test(arguments: [(-7.0, 3.0, 2.0), (7.0, -3.0, -2.0), (-7.0, -3.0, -1.0),
+                      (7.0, 3.0, 1.0), (-6.0, 3.0, -0.0), (6.0, -3.0, 0.0),
+                      (-0.0, -3.0, -0.0), (0.0, -3.0, 0.0),
+                      (-7.0, Double.infinity, Double.infinity), (7.0, -Double.infinity, -Double.infinity),
+                      (7.0, Double.infinity, 7.0), (-7.0, -Double.infinity, -7.0)])
+    func floatingFloorModPreservesExactSignedBits(_ row: (Double, Double, Double)) {
+        let (lhs, rhs, expected) = row
+        #expect(doubleFromBits(kk_op_dfloor_mod(doubleToBits(lhs), doubleToBits(rhs))).bitPattern == expected.bitPattern)
+        #expect(floatFromBits(kk_op_ffloor_mod(floatToBits(Float(lhs)), floatToBits(Float(rhs)))).bitPattern == Float(expected).bitPattern)
+    }
+
+    @Test(arguments: [(1.0, 0.0), (Double.infinity, 3.0),
+                      (Double(bitPattern: 0x7ff8000000001234), 3.0),
+                      (3.0, Double(bitPattern: 0xfff8000000005678))])
+    func floatingFloorModPreservesNaNRemainder(_ row: (Double, Double)) {
+        let (lhs, rhs) = row
+        let d = kk_op_dfloor_mod(doubleToBits(lhs), doubleToBits(rhs))
+        let f = kk_op_ffloor_mod(floatToBits(Float(lhs)), floatToBits(Float(rhs)))
+        #expect(doubleFromBits(d).isNaN && floatFromBits(f).isNaN)
+        #expect(d == kk_op_dmod(doubleToBits(lhs), doubleToBits(rhs)))
+        #expect(f == kk_op_fmod(floatToBits(Float(lhs)), floatToBits(Float(rhs))))
+    }
+
     @Test func testPowSpecialValuesMatchKotlinJvm() {
         // Kotlin/JVM oracle: NaN classification, otherwise exact signed IEEE bits.
         let cases: [(Double, Double, UInt64?, UInt32?)] = [
