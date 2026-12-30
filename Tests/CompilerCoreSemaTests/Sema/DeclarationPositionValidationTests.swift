@@ -1593,7 +1593,8 @@ struct DeclarationPositionValidationTests {
                 abstract value class Child() : Base()
                 """,
             frontendFlags: ["full-value-classes"],
-            includeStdlib: true
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
 
         #expect(
