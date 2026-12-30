@@ -80,6 +80,30 @@ extension CallTypeChecker {
             }
 
             if isNamedJVMCallback || shadowsValueMember {
+                let hasExplicitTypeArgs = switch ctx.ast.arena.expr(id) {
+                case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                    !typeArgs.isEmpty
+                default: false
+                }
+                let lookupReceiver = safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
+                let request = !hasExplicitTypeArgs ? ctx.ast.arena.exprRange(id).map { range in
+                    MemberCallInferenceRequest(
+                        id: id, receiverID: receiverID, calleeName: calleeName,
+                        args: args, range: range, ctx: ctx, expectedType: expectedType,
+                        explicitTypeArgs: [], safeCall: safeCall
+                    )
+                } : nil
+                // The same ordinary shape predicate must participate in the
+                // lexical tier walk. A nearer incompatible callback must not
+                // hide a real outer predicate from this recovery gate.
+                func matchesCallbackShape(_ candidate: SymbolID) -> Bool {
+                    guard hasCallbackSlot(candidate) else { return false }
+                    guard let request else { return true }
+                    return extensionCandidateMatchesCallShape(
+                        candidate, request: request, argumentTypes: [sema.types.anyType],
+                        receiverType: lookupReceiver
+                    )
+                }
                 let candidates = collectExtensionCallCandidates(
                     named: calleeName,
                     memberLookupType: receiverType,
@@ -89,11 +113,11 @@ extension CallTypeChecker {
                     locals: locals,
                     sema: sema,
                     interner: interner,
-                    callShapeMatches: hasCallbackSlot
+                    callShapeMatches: matchesCallbackShape
                 )
                 let (visible, _) = ctx.filterByVisibility(candidates)
                 if visible.contains(where: { candidate in
-                    guard hasCallbackSlot(candidate) else { return false }
+                    guard matchesCallbackShape(candidate) else { return false }
                     if isNamedJVMCallback { return true }
                     guard let signature = sema.symbols.functionSignature(for: candidate),
                           signature.returnType == sema.types.booleanType,
