@@ -296,7 +296,7 @@ extension CallTypeChecker {
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
             guard let callRange = ctx.ast.arena.exprRange(id),
-                  let plan = BootstrapWindowedArguments.resolveScalar(
+                  let plan = BootstrapListWindowChunkArguments.resolveScalar(
                       args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
                   )
             else { return nil }
