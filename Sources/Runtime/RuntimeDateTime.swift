@@ -26,12 +26,34 @@ struct RuntimeCalendarWeekSnapshot {
     var weekdayOrdinal: Int
 }
 
+// Keep the civil date basis while week-derived writes are pending. box.date
+// is updated eagerly, so its year/month may have moved to another period
+// even though Java Calendar still has the original YEAR/MONTH field values.
+fileprivate struct RuntimeCalendarPendingWeekCivilAnchor {
+    var era: Int?
+    var year: Int?
+    var month: Int?
+
+    init(components: DateComponents) {
+        era = components.era
+        year = components.year
+        month = components.month
+    }
+
+    func apply(to components: inout DateComponents) {
+        components.era = era
+        components.year = year
+        components.month = month
+    }
+}
+
 final class RuntimeCalendarBox {
     var calendar: Foundation.Calendar
     var date: Date
     var timeZoneIdentifier: String
     var weekSnapshot: RuntimeCalendarWeekSnapshot?
     var pendingWeekFields: [Int: Int] = [:]
+    fileprivate var pendingWeekCivilAnchor: RuntimeCalendarPendingWeekCivilAnchor?
     // Calendar field id (WEEK_OF_YEAR/WEEK_OF_MONTH/DAY_OF_WEEK_IN_MONTH) of
     // the week-field group most recently written via set(); DAY_OF_WEEK
     // writes resolve within that group. 0 selects the default
@@ -136,6 +158,7 @@ private func runtimeCalendarMaterializeWeekFields(_ box: RuntimeCalendarBox) {
         weekdayOrdinal: components.weekdayOrdinal ?? 1
     )
     box.pendingWeekFields.removeAll()
+    box.pendingWeekCivilAnchor = nil
     box.weekFieldGroup = 0
 }
 
@@ -168,10 +191,20 @@ private func runtimeCalendarPendingWeekValue(_ field: Int, box: RuntimeCalendarB
 private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalendarBox) {
     var components = runtimeCalendarComponents(box)
     switch field {
-    case 0: components.era = value
-    case 1: components.year = value
-    case 2: components.month = value + 1
+    case 0:
+        components.era = value
+        box.pendingWeekCivilAnchor?.era = value
+    case 1:
+        components.year = value
+        box.pendingWeekCivilAnchor?.year = value
+    case 2:
+        components.month = value + 1
+        box.pendingWeekCivilAnchor?.month = components.month
     case 3, 4, 7, 8:
+        if box.pendingWeekCivilAnchor == nil {
+            box.pendingWeekCivilAnchor = RuntimeCalendarPendingWeekCivilAnchor(components: components)
+        }
+        box.pendingWeekCivilAnchor?.apply(to: &components)
         let group = field == 7 ? (box.weekFieldGroup == 0 ? 4 : box.weekFieldGroup) : field
         let (weekField, currentWeekValue): (Int, Int?)
         switch group {
@@ -200,7 +233,11 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
             box.weekFieldGroup = field
         }
         box.pendingWeekFields[field] = value
-    case 5: components.day = value
+    case 5:
+        // A later DAY_OF_MONTH write wins over the pending week group.
+        // Resolve it against the civil fields, not the interim week date.
+        box.pendingWeekCivilAnchor?.apply(to: &components)
+        components.day = value
     case 6:
         components.month = 1
         components.day = value

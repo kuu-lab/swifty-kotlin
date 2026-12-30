@@ -9,6 +9,7 @@ protocol JVMSemaClasspathAttachment: AnyObject {
     var classpathStubFiles: Set<FileID> { get }
     var projectsCoroutineContextIsActive: Bool { get }
     func isPackagePrivateImportedClass(file: FileID) -> Bool
+    func projectedDirectInterfaceSuspendMemberOwners(owner: String, name: String, arity: Int) -> [String]
     func needsEarlyNominalHeader(file: FileID) -> Bool
     func bind(in ctx: CompilationContext, sema: SemaModule) throws
 }

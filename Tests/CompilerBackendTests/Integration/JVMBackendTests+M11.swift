@@ -165,6 +165,21 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directOuterNullableGenericCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T)
+                fun Box<String>?.read(): String = this?.value ?: "none"
+                fun main() {
+                    val get = Box<String>?::read
+                    println(get(Box("x")))
+                    println(get(null))
+                }
+                """, expected: "x\nnone\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
     @Test(arguments: [
         "@file:JvmName(\"bad.name\")\nfun main() {}",
         "annotation class Number(val n: Int); fun bad(@Number(\"wrong\") n: Int): Int = n",

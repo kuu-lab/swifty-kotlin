@@ -117,11 +117,7 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let receiverType = produceBuilderReceiverType(
-                channelType: channelType,
-                sema: sema,
-                interner: interner
-            )
+            let receiverType = channelType
             let lambdaExpectedType = suspendReceiverUnitLambdaType(
                 receiverType: receiverType,
                 sema: sema

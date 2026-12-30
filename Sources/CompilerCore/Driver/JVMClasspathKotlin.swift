@@ -27,25 +27,53 @@ extension JVMClasspathIndex {
            isComposeMemberABI(method, function: function, parameterCount: kotlinFunctionParameterCount(function)) {
             return function
         }
-        if let exact = candidates.first(where: { function in
-            if let descriptor = function.descriptor { return descriptor == method.descriptor }
-            let parameters = [function.receiver].compactMap { $0 } + function.parameters.map(\.type)
-            let typeParameters = metadata.typeParameters + function.typeParameters
-            let parameterDescriptors = parameters.map { kotlinErasure($0, parameters: typeParameters) }.joined()
-            if function.isSuspend {
-                return method.descriptor == "(" + parameterDescriptors + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;"
-            }
-            let result: String
-            if case .named("kotlin/Unit", _, false) = function.result { result = "V" }
-            else { result = kotlinErasure(function.result, parameters: typeParameters) }
-            let descriptor = "(" + parameterDescriptors + ")" + result
-            return method.descriptor == descriptor
+        if let exact = candidates.first(where: {
+            matchesKotlinFunctionDescriptor($0, method: method, metadata: metadata)
         }) { return exact }
         if candidates.count == 1, candidates[0].descriptor == nil,
            owner.methods.filter({ $0.name == method.name && $0.parameters.count == method.parameters.count }).count == 1 {
             return candidates[0]
         }
         return nil
+    }
+
+    /// Exactly the same descriptor authority used by ordinary Kotlin member
+    /// selection; the legacy default-helper route may not use its count-only
+    /// fallback or accept ambiguous metadata.
+    private func matchesKotlinFunctionDescriptor(
+        _ function: JVMKotlinFunctionInfo, method: JVMForeignMethod, metadata: JVMKotlinClassMetadata
+    ) -> Bool {
+        if let descriptor = function.descriptor { return descriptor == method.descriptor }
+        let parameters = [function.receiver].compactMap { $0 } + function.parameters.map(\.type)
+        let typeParameters = metadata.typeParameters + function.typeParameters
+        let parameterDescriptors = parameters.map { kotlinErasure($0, parameters: typeParameters) }.joined()
+        if function.isSuspend {
+            return method.descriptor == "(" + parameterDescriptors + "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;"
+        }
+        let result: String
+        if case .named("kotlin/Unit", _, false) = function.result { result = "V" }
+        else { result = kotlinErasure(function.result, parameters: typeParameters) }
+        let descriptor = "(" + parameterDescriptors + ")" + result
+        return method.descriptor == descriptor
+    }
+
+    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
+        guard !method.isStatic, !method.isSynthetic, !method.isHiddenByDeprecation,
+              method.kotlinSuspendFunction == nil, method.kotlinComposeABI == nil,
+              method.kotlinFunction?.contextParameters.isEmpty != false,
+              let owner = declaringClass(for: method), owner.isInterface,
+              let metadata = kotlinMetadata(owner) else { return nil }
+        let matches = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
+            let function = metadata.functions[index]
+            guard function.isPublic, !function.isSuspend, function.receiver == nil,
+                  function.parameters.count == method.parameters.count,
+                  matchesKotlinFunctionDescriptor(function, method: method, metadata: metadata)
+            else { return nil }
+            return function
+        }
+        guard matches.count == 1, let function = matches.first,
+              function.parameters.contains(where: \.hasDefault) else { return nil }
+        return function
     }
 
     /// Keep an exact covariant generic self result even when parameter
