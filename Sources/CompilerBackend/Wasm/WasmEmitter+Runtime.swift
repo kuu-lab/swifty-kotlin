@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
@@ -93,6 +94,8 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_string_last_index_of_bytes",
         "$__kk_wasm_console_printable_string",
         "$__kk_wasm_vtable",
+        "$__kk_wasm_throwable_new",
+        "$__kk_wasm_throwable_name",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
         "kk_object_new",
@@ -130,6 +133,7 @@ enum WasmRuntimeHelpers {
         "kk_op_floor_mod", "kk_op_lfloor_mod",
         "kk_structural_eq",
         "kk_structural_ne",
+        "__kk_structural_eq_throwing",
         "kk_nullable_primitive_eq",
         "kk_nullable_primitive_ne",
         "kk_tag_value_class_box",
@@ -168,7 +172,7 @@ enum WasmRuntimeHelpers {
         "__kk_array_list_of",
         "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
-        "__kk_list_size",
+        "__kk_list_size", "__kk_list_size_checked",
         "__kk_list_check_modification",
         "kk_list_subList",
         "__kk_wasm_list_modcount",
@@ -251,7 +255,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_get",
         "__kk_map_contains_key",
         "__kk_map_contains_value",
-        "__kk_map_keys",
+        "__kk_map_keys", "__kk_map_keys_checked",
         "__kk_map_values",
         "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
@@ -608,6 +612,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_writer_new": 1,
         "__kk_string_writer_to_string": 1,
         "__kk_buffered_writer_write": 2,
+        "__kk_buffered_writer_write_range": 4,
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
@@ -988,8 +993,14 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitItableLookupBody(&code, ctx: ctx)
         case "kk_object_new":
-            extraLocals = 1
+            extraLocals = 2
             emitObjectNewBody(&code, ctx: ctx)
+        case "$__kk_wasm_throwable_new":
+            extraLocals = 1
+            emitThrowableNewBody(&code, ctx: ctx)
+        case "$__kk_wasm_throwable_name":
+            extraLocals = 0
+            emitThrowableClassNameBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
@@ -1381,8 +1392,17 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 1
             emitCheckedAnyToStringBody(&code, ctx: ctx)
-        case "kk_structural_eq", "kk_structural_ne":
+        case "kk_structural_eq", "kk_structural_ne",
+             "__kk_structural_eq_throwing":
             extraLocals = 0
+            if name.hasSuffix("_throwing") {
+                guard argumentCount == 2 else {
+                    failureReason = .invalidArity
+                    return nil
+                }
+                code.i64Const(0)
+                code.globalSet(ctx.thrownGlobal)
+            }
             emitStructuralEqBody(
                 &code, ctx: ctx,
                 negate: name == "kk_structural_ne")
@@ -1475,6 +1495,9 @@ enum WasmRuntimeHelpers {
         case "__kk_buffered_writer_write":
             extraLocals = 5
             emitStringWriterWriteBody(&code, ctx: ctx)
+        case "__kk_buffered_writer_write_range":
+            extraLocals = 0
+            emitStringWriterRangeWriteBody(&code, ctx: ctx)
         case "__kk_buffered_writer_flush", "__kk_buffered_writer_close_throwing":
             extraLocals = 0
             // StringWriter has no external resource to flush or close.
@@ -1647,6 +1670,9 @@ enum WasmRuntimeHelpers {
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
+        case "__kk_list_size_checked":
+            extraLocals = 1
+            emitCheckedListSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_size", "__kk_set_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -1969,6 +1995,13 @@ enum WasmRuntimeHelpers {
         case "__kk_map_keys":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .keys, argumentCount: argumentCount)
+        case "__kk_map_keys_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: Int64(RuntimeCollectionInterfaceSlots.Map.keys),
+                propertyName: "keys", fallbackHelper: "__kk_map_keys"
+            )
         case "__kk_map_values":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .values, argumentCount: argumentCount)
