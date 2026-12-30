@@ -9,7 +9,6 @@ struct ReceiverClassification {
     let isMutableCollectionReceiver: Bool
     let isMutableListReceiver: Bool
     let isMutableSetReceiver: Bool
-    let isMutableMapReceiver: Bool
     let isListFactoryReceiver: Bool
     let isSyntheticSequenceReceiver: Bool
 }
@@ -62,7 +61,6 @@ struct ReceiverClassifier {
             isMutableCollectionReceiver: isMutableCollectionType(receiverType),
             isMutableListReceiver: isMutableListCollectionType(receiverType),
             isMutableSetReceiver: isMutableSetType(receiverType),
-            isMutableMapReceiver: isMutableMapType(receiverType),
             isListFactoryReceiver: isListFactoryReceiver,
             isSyntheticSequenceReceiver: isSyntheticSequenceReceiver
         )

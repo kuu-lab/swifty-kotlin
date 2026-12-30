@@ -434,7 +434,6 @@ extension CallTypeChecker {
         receiverElementType: TypeID,
         isMapReceiver: Bool,
         isSetReceiver: Bool,
-        isMutableMapReceiver: Bool,
         args: [CallArgument],
         ctx: TypeInferenceContext,
         interner: StringInterner,
