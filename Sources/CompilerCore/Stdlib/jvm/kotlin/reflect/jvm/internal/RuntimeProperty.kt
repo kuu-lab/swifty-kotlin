@@ -11,7 +11,38 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     protected override fun resultType(): Proto = metadata.type(propertyNode, 3, 9)
     override val returnType: KType get() = RuntimeType(metadata, metadata.type(propertyNode, 3, 9), propertyNode.children(4))
     override val parameters: List<KParameter> get() {
-        if (!isConst) return super.parameters
+        if (!isConst) {
+            // Property metadata has its own receiver and context fields. Resolve
+            // the getter by its actual JVM signature, not just the property name:
+            // overloads can have distinct extension/context receiver shapes.
+            val metadata = metadata
+            for (declaration in metadata.properties()) {
+                if (metadata.string(declaration.number(2)) != name ||
+                    metadata.propertySignature(declaration, 3) != signatureString) continue
+                val contexts = declaration.children(17)
+                val hasExtension = declaration.has(5) || declaration.has(10)
+                if (contexts.isEmpty() && !hasExtension) return super.parameters
+                val getter = method as java.lang.reflect.Executable
+                val instance = (getter.getModifiers() and 8) == 0
+                val receiverCount = contexts.size + (if (hasExtension) 1 else 0)
+                if (getter.getParameterTypes().size != receiverCount) return super.parameters
+                val annotations = getter.getParameterAnnotations()
+                val result = mutableListOf<KParameter>()
+                if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList()))
+                var index = 0
+                for (parameter in contexts) {
+                    result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), false, false,
+                        if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList()))
+                    index++
+                }
+                if (hasExtension && (!bound || instance)) {
+                    result.add(RuntimeParameter(this, result.size, null, false, false,
+                        if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList()))
+                }
+                return result
+            }
+            return super.parameters
+        }
         if (bound || !metadata.isClass) return emptyList()
         return listOf(RuntimeParameter(this, 0, null, false, false, emptyList()))
     }

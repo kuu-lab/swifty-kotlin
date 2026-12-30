@@ -86,6 +86,100 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesPropertyReceiverAndContextParameters() throws {
+        let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            try #"""
+            class Owner(val base:Int) {
+                val plain:Int get()=base
+                context(prefix:String)
+                val Int.contextProperty:String get()=prefix+(base+this)
+            }
+            val extra:Int get()=7
+            val String.extra:Int get()=length
+            val Int.extra:Int get()=this+1
+            fun describe(p:kotlin.reflect.KCallable<*>)=p.parameters.joinToString(",") { "${it.index}/${it.name}" }
+            fun main() {
+                val o=Owner(1)
+                val p=Owner::class.members.first { it.name=="contextProperty" }
+                println(describe(p))
+                println(p.call(o,"p",2))
+                println(p.callBy(p.parameters.zip(listOf(o,"p",2)).toMap()))
+                println(describe(Owner::plain))
+                println(describe(o::plain))
+                println(o::plain.callBy(emptyMap()))
+                println(describe(::extra))
+                println(::extra.callBy(emptyMap()))
+                println(describe(String::extra))
+                println(describe(Int::extra))
+                val s="abc"::extra
+                val i=(2)::extra
+                println(describe(s))
+                println(describe(i))
+                println(s.callBy(emptyMap()))
+                println(i.callBy(emptyMap()))
+                verifySetters()
+                verifyAnnotations()
+            }
+
+            class MutableOwner(var value:Int)
+            var state=0
+            var String.mutableExtra:Int
+                get()=length+state
+                set(value){state=value-length}
+            fun verifySetters(){
+                val o=MutableOwner(1)
+                val member=MutableOwner::value
+                member.setter.call(o, 3)
+                println(member.getter.call(o))
+                member.setter.callBy(mapOf(member.setter.parameters[0] to o, member.setter.parameters[1] to 4))
+                println(member.getter.callBy(mapOf(member.getter.parameters[0] to o)))
+                val bound=o::value
+                bound.setter.callBy(mapOf(bound.setter.parameters[0] to 5))
+                println(bound.getter.callBy(emptyMap()))
+                val extension=String::mutableExtra
+                extension.setter.call("abc", 8)
+                println(extension.getter.call("abc"))
+                extension.setter.callBy(mapOf(extension.setter.parameters[0] to "abcd", extension.setter.parameters[1] to 12))
+                println(extension.getter.callBy(mapOf(extension.getter.parameters[0] to "abcd")))
+                val boundExtension="abc"::mutableExtra
+                boundExtension.setter.call(17)
+                println(boundExtension.getter.call())
+                println(boundExtension.getter.callBy(emptyMap()))
+            }
+
+            @Target(AnnotationTarget.VALUE_PARAMETER)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val value:String)
+            class AnnotatedOwner(val base:Int){
+              context(@Mark("context") prefix:String)
+              val @receiver:Mark("receiver") Int.extra:String get()=prefix+(base+this)
+            }
+            fun verifyAnnotations(){
+              val c=AnnotatedOwner::class.members.first { it.name=="extra" }
+              println(c.parameters.joinToString(",") { p -> p.name.toString()+":"+p.annotations.joinToString(",") { (it as Mark).value } })
+              println(c.callBy(c.parameters.zip(listOf(AnnotatedOwner(1),"p",2)).toMap()))
+            }
+            """#.write(to: root.appendingPathComponent("PropertyParametersComplete.kt"), atomically: true, encoding: .utf8)
+            let expected = "0/null,1/prefix,2/null\np3\np3\n0/null\n\n1\n\n7\n0/null\n0/null\n\n\n3\n3\n3\n4\n5\n8\n12\n17\n17\nnull:,prefix:context,null:receiver\np3\n"
+            for indexed in [false, true] {
+                let flags = indexed ? ["-Xuse-type-table"] : []
+                for (name, runtime) in [("official", official), ("owned", library.path)] {
+                    let jar = name + (indexed ? "-indexed.jar" : "-inline.jar")
+                    let compile = try jvmTool("kotlinc", flags + ["-no-stdlib", "-no-reflect", "-cp", runtime,
+                        "PropertyParametersComplete.kt", "-d", jar], root: root)
+                    try #require(compile.exitCode == 0, "\(compile.stderr)")
+                    let result = try java(["-cp", root.appendingPathComponent(jar).path + ":" + runtime, "PropertyParametersCompleteKt"])
+                    #expect(result.exitCode == 0, "\(result.stderr)")
+                    #expect(result.stderr.isEmpty)
+                    #expect(result.stdout == expected)
+                }
+            }
+        }
+    }
+
+    @Test
     func officialKotlinConsumerUsesSourceBackedPrimitiveCompanionConstants() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
