@@ -1052,6 +1052,22 @@ public func kk_map_values(_ mapRaw: Int) -> Int {
         return runtimeSourceMapValues(mapRaw)
             ?? registerRuntimeObject(RuntimeListBox(elements: []))
     }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_values_checked")
+public func kk_map_values_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceValues = runtimeSourceMapValues(mapRaw, outThrown: outThrown) {
+        return sourceValues
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeListBox(elements: []))
+    }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+private func runtimeMapValuesView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     if map.count == 1,
        runtimeObjectTypeID(rawValue: mapRaw) == mapRuntimeTypeID,
        map.isEffectivelyReadOnly,
