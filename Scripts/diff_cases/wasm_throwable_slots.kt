@@ -33,9 +33,16 @@ fun main() {
         val extra = 5
     }
     anonymous.addSuppressed(E("on anonymous"))
+    println(anonymous.message)
     println(anonymous.suppressedExceptions.size)
     println(anonymous.extra)
     println(anonymous is IllegalStateException)
+
+    val withCause = object : IllegalStateException("outer anonymous", anonymous) {
+        val observed = message
+    }
+    println(withCause.observed)
+    println(withCause.cause?.message)
 
     println(RuntimeException("x"))
     println(IllegalArgumentException())
