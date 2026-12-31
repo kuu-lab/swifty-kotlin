@@ -120,7 +120,6 @@ private enum RuntimeFlowSource {
     case zip(Int, Int, Int)
     case combine(Int, Int, Int)
     case flatMapConcat(Int, Int)
-    case flatMapMerge(Int, Int)
     case flatMapLatest(Int, Int)
 }
 
@@ -996,16 +995,18 @@ private func runtimeFlowRunAdvancedSource(
     switch flow.source {
     case .flatMapConcat(let srcHandle, let mapperFnPtr):
         return runtimeFlowEvaluateFlatMapConcat(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
-    case .flatMapMerge(let srcHandle, let mapperFnPtr):
-        return runtimeFlowEvaluateFlatMapMerge(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
     case .flatMapLatest(let srcHandle, let mapperFnPtr):
         return runtimeFlowEvaluateFlatMapLatest(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
     case .merge(let handles):
         return runtimeFlowEvaluateMerge(flowHandles: handles, ops: ops)
     case .zip(let left, let right, let combiner):
-        return runtimeFlowEvaluateZip(leftHandle: left, rightHandle: right, combinerFnPtr: combiner, ops: ops)
+        return runtimeFlowEvaluatePairs(
+            leftHandle: left, rightHandle: right, combinerFnPtr: combiner, repeatLast: false, ops: ops
+        )
     case .combine(let left, let right, let combiner):
-        return runtimeFlowEvaluateCombine(leftHandle: left, rightHandle: right, combinerFnPtr: combiner, ops: ops)
+        return runtimeFlowEvaluatePairs(
+            leftHandle: left, rightHandle: right, combinerFnPtr: combiner, repeatLast: true, ops: ops
+        )
     default:
         return nil
     }
@@ -2101,18 +2102,13 @@ private func runtimeFlowEvaluateFlatMapConcat(
     guard mapperFnPtr != 0 else {
         return runtimeFlowEvaluate(flow: sourceFlow)
     }
-    let mapper = unsafeBitCast(
-        mapperFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     let sourceResult = runtimeFlowEvaluate(flow: sourceFlow)
     if let failure = sourceResult.failure {
         return RuntimeFlowExecutionResult(values: [], failure: failure)
     }
     var all: [Int] = []
     for value in sourceResult.values {
-        var thrown = 0
-        let innerHandle = mapper(0, value, &thrown)
+        let (innerHandle, thrown) = runtimeFlowCall(mapperFnPtr, value)
         if thrown != 0 {
             return RuntimeFlowExecutionResult(values: all, failure: thrown)
         }
@@ -2125,14 +2121,6 @@ private func runtimeFlowEvaluateFlatMapConcat(
         }
     }
     return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
-}
-
-private func runtimeFlowEvaluateFlatMapMerge(
-    sourceHandle: Int,
-    mapperFnPtr: Int,
-    ops: [RuntimeFlowOp]
-) -> RuntimeFlowExecutionResult {
-    runtimeFlowEvaluateFlatMapConcat(sourceHandle: sourceHandle, mapperFnPtr: mapperFnPtr, ops: ops)
 }
 
 private func runtimeFlowEvaluateFlatMapLatest(
@@ -2263,19 +2251,13 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
                 outThrown: &mapperFailure
             )
         } else {
-            let mapper = unsafeBitCast(
-                mapperFnPtr,
-                to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-            )
-            innerHandle = mapper(0, value, &mapperFailure)
+            (innerHandle, mapperFailure) = runtimeFlowCall(mapperFnPtr, value)
         }
         if mapperFailure != 0 {
             recordFailure(mapperFailure)
             return mapperFailure
         }
-        guard innerHandle != 0, runtimeFlowHandle(from: innerHandle) != nil else {
-            return 0
-        }
+        guard let innerFlow = runtimeFlowHandle(from: innerHandle) else { return 0 }
 
         let actionScope = RuntimeCoroutineScope(context: collectionScope.context)
         actionScope.blockingScheduler = collectionScope.blockingScheduler
@@ -2288,7 +2270,6 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         let actionHandle = actionJob.identityHandle
         collectionJob.registerChild(actionHandle)
 
-        let innerFlow = runtimeFlowHandle(from: innerHandle)!
         let template = innerFlow.emitterTemplateState
         let continuationRaw = kk_coroutine_continuation_new(template.map { Int($0.functionID) } ?? 0)
         guard let continuationState = runtimeContinuationState(from: continuationRaw) else {
@@ -2312,10 +2293,8 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         actionJob.markStarted()
 
         let entryPointRaw: Int
-        if case let .emitter(emitterFnPtr, emitterTemplate) = innerFlow.source,
-           emitterTemplate != nil
-        {
-            entryPointRaw = emitterFnPtr
+        if template != nil {
+            entryPointRaw = innerFlow.emitterFnPtr
         } else {
             entryPointRaw = unsafeBitCast(
                 runtimeFlowLatestFlatMapInnerBody as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
@@ -2484,69 +2463,34 @@ private func runtimeFlowEvaluateMerge(
     return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
 }
 
-private func runtimeFlowEvaluateZip(
+private func runtimeFlowEvaluatePairs(
     leftHandle: Int,
     rightHandle: Int,
     combinerFnPtr: Int,
+    repeatLast: Bool,
     ops: [RuntimeFlowOp]
 ) -> RuntimeFlowExecutionResult {
     guard let leftFlow = runtimeFlowHandle(from: leftHandle),
           let rightFlow = runtimeFlowHandle(from: rightHandle) else {
         return RuntimeFlowExecutionResult(values: [], failure: nil)
     }
-    let leftResult  = runtimeFlowEvaluate(flow: leftFlow)
+    let leftResult = runtimeFlowEvaluate(flow: leftFlow)
     let rightResult = runtimeFlowEvaluate(flow: rightFlow)
-    if let f = leftResult.failure  { return RuntimeFlowExecutionResult(values: [], failure: f) }
+    if let f = leftResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
     if let f = rightResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
     guard combinerFnPtr != 0 else { return runtimeFlowRunNormalStage(leftResult, ops: ops) }
-    let combiner = unsafeBitCast(
-        combinerFnPtr,
-        to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    let count = min(leftResult.values.count, rightResult.values.count)
+    let left = leftResult.values
+    let right = rightResult.values
+    if repeatLast, left.isEmpty || right.isEmpty {
+        return RuntimeFlowExecutionResult(values: [], failure: nil)
+    }
+    let combiner = unsafeBitCast(combinerFnPtr, to: KKClosureFunctionEntryPoint2.self)
+    let count = repeatLast ? max(left.count, right.count) : min(left.count, right.count)
     var all: [Int] = []
     all.reserveCapacity(count)
     for i in 0 ..< count {
         var thrown = 0
-        let combined = combiner(0, leftResult.values[i], rightResult.values[i], &thrown)
-        if thrown != 0 {
-            return RuntimeFlowExecutionResult(values: all, failure: thrown)
-        }
-        all.append(combined)
-    }
-    return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
-}
-
-private func runtimeFlowEvaluateCombine(
-    leftHandle: Int,
-    rightHandle: Int,
-    combinerFnPtr: Int,
-    ops: [RuntimeFlowOp]
-) -> RuntimeFlowExecutionResult {
-    guard let leftFlow = runtimeFlowHandle(from: leftHandle),
-          let rightFlow = runtimeFlowHandle(from: rightHandle) else {
-        return RuntimeFlowExecutionResult(values: [], failure: nil)
-    }
-    let leftResult  = runtimeFlowEvaluate(flow: leftFlow)
-    let rightResult = runtimeFlowEvaluate(flow: rightFlow)
-    if let f = leftResult.failure  { return RuntimeFlowExecutionResult(values: [], failure: f) }
-    if let f = rightResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
-    guard combinerFnPtr != 0 else { return runtimeFlowRunNormalStage(leftResult, ops: ops) }
-    guard !leftResult.values.isEmpty, !rightResult.values.isEmpty else {
-        return RuntimeFlowExecutionResult(values: [], failure: nil)
-    }
-    let combiner = unsafeBitCast(
-        combinerFnPtr,
-        to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    let count = max(leftResult.values.count, rightResult.values.count)
-    var all: [Int] = []
-    all.reserveCapacity(count)
-    for i in 0 ..< count {
-        let lv = leftResult.values[min(i, leftResult.values.count - 1)]
-        let rv = rightResult.values[min(i, rightResult.values.count - 1)]
-        var thrown = 0
-        let combined = combiner(0, lv, rv, &thrown)
+        let combined = combiner(0, left[min(i, left.count - 1)], right[min(i, right.count - 1)], &thrown)
         if thrown != 0 {
             return RuntimeFlowExecutionResult(values: all, failure: thrown)
         }
@@ -2567,11 +2511,7 @@ public func __kk_flow_flat_map_concat(_ flowHandle: Int, _ mapperFnPtr: Int, _: 
 
 @_cdecl("__kk_flow_flat_map_merge")
 public func __kk_flow_flat_map_merge(_ flowHandle: Int, _ mapperFnPtr: Int, _: Int) -> Int {
-    let derived = RuntimeFlowHandle(
-        source: .flatMapMerge(flowHandle, mapperFnPtr),
-        opChain: []
-    )
-    return runtimeRegisterFlowHandle(derived)
+    __kk_flow_flat_map_concat(flowHandle, mapperFnPtr, 0)
 }
 
 @_cdecl("__kk_flow_flat_map_latest")
