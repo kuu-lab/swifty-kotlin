@@ -451,6 +451,18 @@ public func kk_native_heap_get() -> Int {
 }
 
 
+private func runtimeCInteropAllocate(
+    in scope: Int, size: Int, align: Int
+) -> (allocation: RuntimeCInteropAllocation, owner: AnyObject)? {
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        return (arena.allocate(size: size, align: align), arena)
+    }
+    if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        return (heap.allocate(size: size, align: align), heap)
+    }
+    return nil
+}
+
 /// Returns a `NativePtr` box. `size` arrives as a boxed Long, `align` as a
 /// boxed Int (unboxers pass raw ints through unchanged).
 @_cdecl("kk_arena_alloc_raw")
@@ -458,15 +470,7 @@ public func kk_arena_alloc_raw(_ scope: Int, _ size: Int, _ align: Int) -> Int {
     let byteCount = kk_unbox_long(size)
     let alignment = max(1, kk_unbox_int(align))
     guard byteCount >= 0 else { return 0 }
-    let owner: AnyObject
-    let allocation: RuntimeCInteropAllocation
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        allocation = arena.allocate(size: byteCount, align: alignment)
-        owner = arena
-    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        allocation = heap.allocate(size: byteCount, align: alignment)
-        owner = heap
-    } else {
+    guard let (allocation, owner) = runtimeCInteropAllocate(in: scope, size: byteCount, align: alignment) else {
         return 0
     }
     return registerRuntimeObject(
@@ -481,15 +485,7 @@ public func kk_arena_alloc_var(_ scope: Int, _ typeToken: Int) -> Int {
         return 0
     }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    let owner: AnyObject
-    let allocation: RuntimeCInteropAllocation
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        allocation = arena.allocate(size: kind.size, align: kind.align)
-        owner = arena
-    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        allocation = heap.allocate(size: kind.size, align: kind.align)
-        owner = heap
-    } else {
+    guard let (allocation, owner) = runtimeCInteropAllocate(in: scope, size: kind.size, align: kind.align) else {
         return 0
     }
     return registerRuntimeObject(
@@ -511,15 +507,7 @@ public func kk_arena_alloc_array(_ scope: Int, _ count: Int, _ typeToken: Int) -
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
     let (byteSize, overflow) = kind.size.multipliedReportingOverflow(by: max(1, elementCount))
     guard !overflow else { return 0 }
-    let owner: AnyObject
-    let allocation: RuntimeCInteropAllocation
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        allocation = arena.allocate(size: byteSize, align: kind.align)
-        owner = arena
-    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        allocation = heap.allocate(size: byteSize, align: kind.align)
-        owner = heap
-    } else {
+    guard let (allocation, owner) = runtimeCInteropAllocate(in: scope, size: byteSize, align: kind.align) else {
         return 0
     }
     return registerRuntimeObject(
@@ -1054,15 +1042,7 @@ public func kk_string_to_cptr(_ scope: Int, _ stringHandle: Int) -> Int {
     }
     var bytes = Array(swiftString.utf8)
     bytes.append(0)
-    let owner: AnyObject
-    let allocation: RuntimeCInteropAllocation
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        allocation = arena.allocate(size: bytes.count, align: 1)
-        owner = arena
-    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        allocation = heap.allocate(size: bytes.count, align: 1)
-        owner = heap
-    } else {
+    guard let (allocation, owner) = runtimeCInteropAllocate(in: scope, size: bytes.count, align: 1) else {
         return runtimeNullSentinelInt
     }
     guard allocation.withLive({
@@ -1092,15 +1072,7 @@ public func kk_cvalues_get_pointer(_ cvaluesHandle: Int, _ scope: Int) -> Int {
         return runtimeNullSentinelInt
     }
     let byteCount = box.storage.count
-    let owner: AnyObject
-    let allocation: RuntimeCInteropAllocation
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        allocation = arena.allocate(size: byteCount, align: 8)
-        owner = arena
-    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        allocation = heap.allocate(size: byteCount, align: 8)
-        owner = heap
-    } else {
+    guard let (allocation, owner) = runtimeCInteropAllocate(in: scope, size: byteCount, align: 8) else {
         return runtimeNullSentinelInt
     }
     guard allocation.withLive({
