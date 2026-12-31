@@ -1372,6 +1372,32 @@ private class NativeJoinObservedAppendable : Appendable {
     }
 }
 
+private fun <T, A : Appendable> joinItemsInto(
+    items: Iterable<T>, destination: A, mapper: (T) -> CharSequence
+): A = items.joinTo(destination, prefix = "<", postfix = ">", limit = 2, transform = mapper)
+
+private fun localJoinResult(values: Iterable<Int>): String {
+    fun Iterable<Int>.joinToString(vararg flags: Int, transform: (Int) -> String): String {
+        return transform(flags.size)
+    }
+    return values.joinToString(7, 8, transform = { "local-$it" })
+}
+
+private fun caseJoinDeclarationOwnership() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val output = StringBuilder()
+    val result: StringBuilder = joinItemsInto(values, output) { n ->
+        println(n)
+        "v$n"
+    }
+    println(result === output)
+    println(output.toString())
+    println(values.joinToString())
+    println(values.joinToString(transform = { "x$it" }, separator = "|"))
+    println(values.joinToString(limit = 1, truncated = "*") { "t$it" })
+    println(localJoinResult(values))
+}
+
 private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
     sharedCollectionOrEmptyProbe()
     val values = listOf(1, 2, 3)
@@ -11520,6 +11546,7 @@ fun main() {
     caseCodegenListToMapKeepsLastValueForDuplicateKeys()
     println("[codegen_list_k_s_p429_surface_uses_bundled_implementations]")
     caseCodegenListKSP429SurfaceUsesBundledImplementations()
+    caseJoinDeclarationOwnership()
     println("[list_plus_set_appends_members]")
     case_list_plus_set_appends_members()
     println("[codegen_list_union_uses_runtime_set_operation]")
