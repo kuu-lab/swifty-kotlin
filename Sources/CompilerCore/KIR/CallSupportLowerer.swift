@@ -851,20 +851,25 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
         }
 
+        func argumentTypeSubstitution() -> (variables: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID]) {
+            let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            let substitution = Dictionary(uniqueKeysWithValues: zip(
+                signature.typeParameterSymbols.compactMap { variables[$0] },
+                callBinding.substitutedTypeArguments
+            ))
+            return (variables, substitution)
+        }
+
         if (externalLinkName == "kk_array_of" || externalLinkName == "__kk_immutable_blob_of"),
            parameterCount == 1,
            isVararg.first == true
         {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let argIndices = argIndicesByParameter[0] ?? []
+            let (variables, substitution) = argumentTypeSubstitution()
             let concreteArrayType = sema.types.substituteTypeParameters(
-                in: signature.returnType,
-                substitution: Dictionary(uniqueKeysWithValues: zip(
-                    signature.typeParameterSymbols.compactMap {
-                        sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[$0]
-                    }, callBinding.substitutedTypeArguments
-                )),
-                typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                in: signature.returnType, substitution: substitution,
+                typeVarBySymbol: variables
             )
             let packedArray: KIRExprID
             if argIndices.isEmpty {
@@ -969,11 +974,7 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: [typedPackedArray, countExpr], defaultMask: 0)
         }
 
-        let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let substitution = Dictionary(uniqueKeysWithValues: zip(
-            signature.typeParameterSymbols.compactMap { variables[$0] },
-            callBinding.substitutedTypeArguments
-        ))
+        let (variables, substitution) = argumentTypeSubstitution()
         func allocatedElementType(_ index: Int) -> TypeID {
             sema.types.substituteTypeParameters(
                 in: signature.parameterTypes[index], substitution: substitution,
@@ -1268,6 +1269,28 @@ final class CallSupportLowerer {
             return typed
         }
 
+        func nonSpreadElement(at index: Int) -> KIRExprID {
+            if boxPrimitiveElements {
+                return boxVarargElementIfNeeded(
+                    providedArguments[index],
+                    types: types,
+                    symbols: symbols,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    anyType: anyType,
+                    instructions: &instructions
+                )
+            }
+            if let sema {
+                return UnsignedElementStore.convert(
+                    providedArguments[index], arrayType: resultType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            }
+            return providedArguments[index]
+        }
+
         if argIndices.count == 1, allSpread, forceSpreadPacking, !listifyResult {
             let copied = arena.appendTemporary(type: resultType ?? anyType)
             instructions.append(.call(
@@ -1306,27 +1329,7 @@ final class CallSupportLowerer {
                     canThrow: false
                 ))
                 let valueIdxExpr = emitConstant(.intLiteral(Int64(pairIdx * 2 + 1)), type: intType, arena: arena, into: &instructions)
-                let elementValue: KIRExprID = if isSpread {
-                    providedArguments[idx]
-                } else if boxPrimitiveElements {
-                    boxVarargElementIfNeeded(
-                        providedArguments[idx],
-                        types: types,
-                        symbols: symbols,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        anyType: anyType,
-                        instructions: &instructions
-                    )
-                } else if let sema {
-                    UnsignedElementStore.convert(
-                        providedArguments[idx], arrayType: resultType,
-                        sema: sema, arena: arena, interner: interner, instructions: &instructions
-                    )
-                } else {
-                    providedArguments[idx]
-                }
+                let elementValue = isSpread ? providedArguments[idx] : nonSpreadElement(at: idx)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_set"),
                     arguments: [pairsArray, valueIdxExpr, elementValue],
@@ -1357,25 +1360,7 @@ final class CallSupportLowerer {
         )
         for (slotIndex, argIndex) in argIndices.enumerated() {
             let indexExpr = emitConstant(.intLiteral(Int64(slotIndex)), type: intType, arena: arena, into: &instructions)
-            let elementValue: KIRExprID = if boxPrimitiveElements {
-                boxVarargElementIfNeeded(
-                    providedArguments[argIndex],
-                    types: types,
-                    symbols: symbols,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    anyType: anyType,
-                    instructions: &instructions
-                )
-            } else if let sema {
-                UnsignedElementStore.convert(
-                    providedArguments[argIndex], arrayType: resultType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            } else {
-                providedArguments[argIndex]
-            }
+            let elementValue = nonSpreadElement(at: argIndex)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
                 arguments: [arrayID, indexExpr, elementValue],

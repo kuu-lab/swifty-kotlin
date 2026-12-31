@@ -310,11 +310,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         "No viable overload found for call.",
                         range: ast.arena.exprRange(id)
                     )
-                    let failedType = safeCall
-                        ? sema.types.makeNullable(sema.types.errorType)
-                        : sema.types.errorType
-                    sema.bindings.bindExprType(id, type: failedType)
-                    return failedType
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
                 resultType = sequenceSumOfType
                 if case .lambdaLiteral = ast.arena.expr(args[0].expr) {
@@ -348,11 +344,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         "No viable overload found for call.",
                         range: ast.arena.exprRange(id)
                     )
-                    let failedType = safeCall
-                        ? sema.types.makeNullable(sema.types.errorType)
-                        : sema.types.errorType
-                    sema.bindings.bindExprType(id, type: failedType)
-                    return failedType
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
                 resultType = isListSumOf && selectorHasIterableSumOfOverload
                     ? selectorType

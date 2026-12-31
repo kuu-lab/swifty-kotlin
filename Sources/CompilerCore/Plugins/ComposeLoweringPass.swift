@@ -126,7 +126,7 @@ final class ComposeLoweringPass: LoweringPass {
             let explicitComposer = function.params.first { param in
                 param.type == composerType || param.type == composerSymNonNullType
             }
-            let instructions = function.body.map { instruction -> UInt64 in
+            let instructions = function.body.lazy.map { instruction -> LeanComposeLoweringPlanner.Instruction in
                 let facts: LeanComposeLoweringPlanner.Instruction
                 switch instruction {
                 case .beginBlock:
@@ -143,7 +143,7 @@ final class ComposeLoweringPass: LoweringPass {
                 default:
                     facts = .other
                 }
-                return facts.word
+                return facts
             }
             let plan = LeanComposeLoweringPlanner.plan(
                 instructions: instructions,

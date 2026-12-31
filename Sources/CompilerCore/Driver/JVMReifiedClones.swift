@@ -13,6 +13,13 @@ struct JVMReifiedHost {
     var referencedClasses: Set<String> = []
 }
 
+private func reifiedElementClassName(_ className: String) -> String {
+    var name = className
+    while name.hasPrefix("[") { name.removeFirst() }
+    if name.hasPrefix("L"), name.hasSuffix(";") { name = String(name.dropFirst().dropLast()) }
+    return name
+}
+
 extension JVMProgramBuilder {
     func reifiedHostClasses() -> [JVMClass] {
         // Type arguments that erase to the same classes produce the same content
@@ -27,9 +34,7 @@ extension JVMProgramBuilder {
 
     /// Whether another package can name `className` in a class constant.
     func isPubliclyAccessible(_ className: String) -> Bool {
-        var name = className
-        while name.hasPrefix("[") { name.removeFirst() }
-        if name.hasPrefix("L"), name.hasSuffix(";") { name = String(name.dropFirst().dropLast()) }
+        let name = reifiedElementClassName(className)
         if let plan = classes.values.first(where: { $0.name == name }) {
             return !plan.modifiers.contains(.private) || plan.escapesInline
         }
@@ -114,9 +119,7 @@ extension JVMFunctionBuilder {
         // clone the same body differently cannot shadow one another's class.
         // A non-public type argument is only nameable from its own package.
         let packages = Set(host.referencedClasses.filter { !program.isPubliclyAccessible($0) }.map { name -> String in
-            var plain = name
-            while plain.hasPrefix("[") { plain.removeFirst() }
-            if plain.hasPrefix("L"), plain.hasSuffix(";") { plain = String(plain.dropFirst().dropLast()) }
+            let plain = reifiedElementClassName(name)
             return plain.contains("/") ? String(plain[..<plain.lastIndex(of: "/")!]) : ""
         })
         guard packages.count <= 1 else {
@@ -176,7 +179,7 @@ extension JVMFunctionBuilder {
         let encodedDimensions = UInt8(min(dimensions, Int(UInt8.max)))
         let hasTypeArgument = type != nil
         let typeNullable = type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false
-        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(ReifiedPatchPlanInput(
+        let action = requireLeanResult(LeanJVMReifiedPatchPlan.action(
             operation: operation,
             placeholderOpcode: placeholderOpcode,
             dimensions: encodedDimensions,
@@ -185,7 +188,7 @@ extension JVMFunctionBuilder {
             markerNullable: markerNullable,
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
             stackMapHasNull: analysis.code.stackMapHasNull
-        )))
+        ))
         let nullable = markerNullable || (encodedDimensions == 0 && typeNullable)
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)
@@ -258,7 +261,7 @@ extension JVMFunctionBuilder {
         default: throw unsupported("the type argument is not a class type")
         }
         let token = try program.classTokenType(type)
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
+        let boxed = token.withBoxedUnit.boxedCarrier
         guard let name = boxed.referenceName, !name.hasPrefix("kotlin/jvm/functions/Function") else {
             throw unsupported("a function type argument needs Kotlin's arity checks")
         }
@@ -365,7 +368,7 @@ extension JVMFunctionBuilder {
             if !isNullable, let wrapper = primitives[token] {
                 instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classValue.type, access: 0x19), classValue))
             } else {
-                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
+                let boxed = token.withBoxedUnit.boxedCarrier
                 guard let name = boxed.referenceName else {
                     throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
                 }
@@ -389,9 +392,8 @@ extension JVMFunctionBuilder {
             }
             let entry = isNullable ? "nullableTypeOf" : "typeOf"
             let result = value(JVMFunctionBuilder.kType)
-            let classValueType: JVMValueType = .reference("java/lang/Class", nullable: false)
             if projections.count <= 2 {
-                let parameters = [classValueType] + Array(repeating: projectionType, count: projections.count)
+                let parameters = [classValue.type] + Array(repeating: projectionType, count: projections.count)
                 instructions.append(.foreignCall(Self.method("kotlin/jvm/internal/Reflection", entry, parameters, JVMFunctionBuilder.kType), receiver: nil, arguments: [classValue] + projections, result: result))
             } else {
                 let arrayType: JVMValueType = .reference("[Lkotlin/reflect/KTypeProjection;", nullable: false)
@@ -404,7 +406,7 @@ extension JVMFunctionBuilder {
                     instructions.append(.constant(.int(Int32(index)), position))
                     instructions.append(.arraySet(array, position, projection))
                 }
-                instructions.append(.foreignCall(Self.method("kotlin/jvm/internal/Reflection", entry, [classValueType, arrayType], JVMFunctionBuilder.kType), receiver: nil, arguments: [classValue, array], result: result))
+                instructions.append(.foreignCall(Self.method("kotlin/jvm/internal/Reflection", entry, [classValue.type, arrayType], JVMFunctionBuilder.kType), receiver: nil, arguments: [classValue, array], result: result))
             }
             return result
         }

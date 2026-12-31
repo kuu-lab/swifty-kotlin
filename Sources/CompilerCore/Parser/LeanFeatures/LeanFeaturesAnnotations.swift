@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 extension LeanParser {
@@ -739,11 +740,11 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
+package enum LeanJVMRawAnnotation {
     private static let jvmAnnotationValueEntry =
-        JVMAnnotationValueBorrowedByteQuery(resolve: resolveFeatureSymbol)
+        JVMAnnotationValueBorrowedByteQuery(resolve: LeanParser.resolveFeatureSymbol)
     private static let jvmAnnotationConstantEntry =
-        JVMAnnotationConstantBorrowedByteQuery(resolve: resolveFeatureSymbol)
+        JVMAnnotationConstantBorrowedByteQuery(resolve: LeanParser.resolveFeatureSymbol)
 
     enum JVMAnnotationEntryKind: UInt8 {
         case constant = 1
@@ -788,7 +789,7 @@ extension LeanParser {
         return (Int(consumed), entries)
     }
 
-    static func readJVMAnnotationConstant(_ bytes: ArraySlice<UInt8>, wide: Bool) -> UInt64 {
+    package static func readJVMAnnotationConstant(_ bytes: ArraySlice<UInt8>, wide: Bool) -> UInt64 {
         let read = requireLeanResult(jvmAnnotationConstantEntry)
         var bits: UInt64 = 0
         let status = bytes.withUnsafeBufferPointer { buffer in
@@ -797,6 +798,68 @@ extension LeanParser {
         precondition(status == 1, "Invalid Lean JVM annotation constant result")
         return bits
     }
+    package static func skip(_ bytes: ArraySlice<UInt8>) -> Int? {
+        scanJVMAnnotationValue(bytes, skip: true)?.consumed
+    }
+
+    package static func decode(
+        _ bytes: ArraySlice<UInt8>, strings: [Int: String],
+        constants: [Int: CompilerJVMABI.JVMFieldConstant]
+    ) throws -> (consumed: Int, value: JVMAnnotationValue)? {
+        guard let scan = scanJVMAnnotationValue(bytes, skip: false) else { return nil }
+        var entries = scan.entries.makeIterator()
+        let value = try resolveAnnotationValue(
+            requireLeanResult(entries.next()), entries: &entries, strings: strings, constants: constants
+        )
+        return (scan.consumed, value)
+    }
+
+    private static func resolveAnnotationValue(
+        _ entry: JVMAnnotationEntry, entries: inout IndexingIterator<[JVMAnnotationEntry]>,
+        strings: [Int: String], constants: [Int: CompilerJVMABI.JVMFieldConstant]
+    ) throws -> JVMAnnotationValue {
+        func text(_ index: Int) throws -> String {
+            guard let string = strings[index] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return string
+        }
+        switch entry.kind {
+        case .constant:
+            guard let value = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            switch value {
+            case let .int(number): return .constant(.int(number))
+            case let .long(number): return .constant(.long(number))
+            case let .float(number): return .constant(.float(number))
+            case let .double(number): return .constant(.double(number))
+            case let .string(string): return .constant(.string(string))
+            }
+        case .byte, .char, .short:
+            guard case let .int(value)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .integral(value, entry.kind.rawValue)
+        case .boolean:
+            guard case let .int(value)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .constant(.boolean(value != 0))
+        case .string:
+            if let string = strings[entry.first] { return .constant(.string(string)) }
+            guard case let .string(string)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .constant(.string(string))
+        case .enumEntry:
+            return .enumEntry(try text(entry.first), try text(entry.second))
+        case .classType:
+            return .classType(try text(entry.first))
+        case .annotation:
+            let descriptor = try text(entry.first)
+            let values = try (0..<entry.second).map { _ in
+                let member = requireLeanResult(entries.next())
+                return (try text(member.name), try resolveAnnotationValue(member, entries: &entries, strings: strings, constants: constants))
+            }
+            return .annotation(JVMAnnotation(descriptor: descriptor, values: values))
+        case .array:
+            return .array(try (0..<entry.first).map { _ in
+                try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries, strings: strings, constants: constants)
+            })
+        }
+    }
+
 }
 
 

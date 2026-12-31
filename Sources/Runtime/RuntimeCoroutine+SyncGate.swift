@@ -73,13 +73,13 @@ private final class RuntimeCoroutineArgumentsSnapshot {
 
 final class RuntimeContinuationState: @unchecked Sendable {
     var functionID: Int64
-    var label: Int64
+    var label: Int64 = 0
     private let gcValuesLock = NSLock()
     private let gcRootStorage = RuntimeCoroutineRootStorage()
-    private var storedCompletion: Int64
+    private var storedCompletion: Int64 = 0
     private var storedThrownException: Int = 0
-    private var storedSpillSlots: [Int64: Int64]
-    private var storedLauncherArgs: [Int64: Int64]
+    private var storedSpillSlots: [Int64: Int64] = [:]
+    private var storedLauncherArgs: [Int64: Int64] = [:]
 
     var completion: Int64 {
         get {
@@ -150,7 +150,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
     private var orReturnBlockDepth = 0
     private var orReturnResumeDelivered = false
     private var cancellableDelivery: RuntimeCancellableContinuation?
-    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer]
+    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
     private static let taskStateLock = NSLock()
     nonisolated(unsafe) private static var taskStateMap: [RuntimeTaskKey: RuntimeContinuationState] = [:]
 
@@ -204,27 +204,12 @@ final class RuntimeContinuationState: @unchecked Sendable {
         }
     }
 
-    init(
-        functionID: Int64,
-        label: Int64 = 0,
-        completion: Int64 = 0,
-        spillSlots: [Int64: Int64] = [:],
-        launcherArgs: [Int64: Int64] = [:],
-        delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
-    ) {
+    init(functionID: Int64) {
         self.functionID = functionID
-        self.label = label
-        self.storedCompletion = completion
-        self.storedSpillSlots = spillSlots
-        self.storedLauncherArgs = launcherArgs
-        self.delayTimers = delayTimers
         RuntimeLiveHandles.register(self)
-        if completion != 0 || !spillSlots.isEmpty || !launcherArgs.isEmpty {
-            runtimeStorage.withGCLock { state in recordGCValuesLocked(state: &state) }
-        }
     }
 
-    // gcValuesLock and gcLock are held, except during initialization before publication.
+    // gcValuesLock and gcLock are held.
     private func recordGCValuesLocked(state: inout GCState) {
         let values = [Int(storedCompletion), storedThrownException]
             + storedSpillSlots.values.map(Int.init)
@@ -368,7 +353,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
         }
         let jobRaw = kk_context_get_job(contextRaw)
         guard jobRaw != 0,
-              let job = runtimeJobHandle(from: jobRaw) ?? runtimeAsyncTask(from: jobRaw)?.completionJob,
+              let job = runtimeCompletionJob(from: jobRaw),
               !job.isActiveSnapshot()
         else {
             return nil
@@ -564,7 +549,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
 
     func scheduleDelay(milliseconds: Int) {
         if let scheduler = scope?.testSchedulerIfPresent() {
-            scheduler.schedule(after: Int64(max(0, milliseconds))) { [weak self] in
+            scheduler.schedule(after: Int64(max(0, milliseconds)), scope: scope) { [weak self] in
                 self?.signalResume()
             }
             return
@@ -815,45 +800,42 @@ final class RuntimeContinuationState: @unchecked Sendable {
     }
 
     /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+    private func storeResume(completion value: Int64, exception: Int) -> Bool {
         stateLock.lock()
         if hasResumed {
             stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with update \(value)"
-            )
-            return ise
+            return false
         }
         hasResumed = true
-        completion = Int64(value)
-        thrownException = 0
-        if orReturnBlockDepth > 0 {
-            orReturnResumeDelivered = true
-        }
-        stateLock.unlock()
-        signalResume(outThrown: outThrown)
-        return nil
-    }
-
-    /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
-        stateLock.lock()
-        if hasResumed {
-            stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with exception"
-            )
-            return ise
-        }
-        hasResumed = true
-        completion = 0
+        completion = value
         thrownException = exception
         if orReturnBlockDepth > 0 {
             orReturnResumeDelivered = true
         }
         stateLock.unlock()
+        return true
+    }
+
+    @discardableResult
+    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: Int64(value), exception: 0) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with update \(value)"
+            )
+            return ise
+        }
+        signalResume(outThrown: outThrown)
+        return nil
+    }
+
+    @discardableResult
+    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: 0, exception: exception) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with exception"
+            )
+            return ise
+        }
         signalResume(outThrown: outThrown)
         return nil
     }

@@ -127,6 +127,89 @@ extension LeanParser {
 
 /// Package-level classfile scan ABI. Consumers provide name matching, not an IR constant pool.
 package enum LeanJVMRawClassfile {
+    package struct ConstantPoolLayout {
+        package let end: Int
+        package let sizes: [UInt64]
+    }
+
+    package static func scanConstantPool(_ bytes: [UInt8], at start: Int) -> ConstantPoolLayout? {
+        guard bytes.indices.contains(start),
+              let scan = LeanParser.runScan(
+                  JVMConstantPoolScanInput(bytes: bytes, start: UInt64(start)),
+                  capacityBoost: min((bytes.count - start) / 3, Int(UInt16.max))
+              ),
+              let end = Int(exactly: scan.endOffset),
+              end <= bytes.count, start <= end - 2 else { return nil }
+        return ConstantPoolLayout(end: end, sizes: scan.sizes)
+    }
+
+    /// Keep the packed reference words behind the classfile ABI. Callers see
+    /// only the text index, member indices, and UTF-8 payload offset.
+    package struct ConstantPoolReferencePlan: Sendable {
+        package enum TextKind {
+            case utf8
+            case className
+            case string
+
+            fileprivate var wireTag: UInt64 {
+                switch self {
+                case .utf8: 1
+                case .className: 7
+                case .string: 8
+                }
+            }
+        }
+
+        package let dataOffset: UInt8
+        fileprivate let references: [UInt64]
+
+        private func word(_ index: Int, kind: UInt64) -> UInt64? {
+            guard references.indices.contains(index) else { return nil }
+            let word = references[index]
+            return word >> 48 == kind ? word : nil
+        }
+
+        package func textIndex(_ index: Int, kind: TextKind) -> Int? {
+            guard let word = word(index, kind: kind.wireTag) else { return nil }
+            return Int(UInt16(truncatingIfNeeded: word))
+        }
+
+        package func memberIndices(_ index: Int) -> (owner: Int, name: Int, descriptor: Int)? {
+            guard let word = word(index, kind: 9) else { return nil }
+            return (
+                Int(UInt16(truncatingIfNeeded: word >> 32)),
+                Int(UInt16(truncatingIfNeeded: word >> 16)),
+                Int(UInt16(truncatingIfNeeded: word))
+            )
+        }
+    }
+
+    /// Build the same ordered prefix rows during the caller's existing pool
+    /// walk. No raw generated types or packed rows escape this package API.
+    package struct ConstantPoolReferenceRows {
+        private var prefixes: [UInt64] = [0]
+
+        package init(reserving count: Int) {
+            prefixes.reserveCapacity(count)
+        }
+
+        package mutating func append(_ entry: ArraySlice<UInt8>) {
+            var prefix: UInt64 = 0
+            // The Lean input keeps the tag in bits 32–39, followed by the first four bytes.
+            for (position, byte) in entry.prefix(5).enumerated() {
+                prefix |= UInt64(byte) << ((4 - position) * 8)
+            }
+            prefixes.append(prefix)
+        }
+
+        package func finish() -> ConstantPoolReferencePlan? {
+            guard prefixes.count > 1 else { return nil }
+            let plan = requireLeanResult(LeanParser.runScan(JVMRawConstantPoolPlanInput(prefixes: prefixes)))
+            precondition(plan.references.count == prefixes.count)
+            return ConstantPoolReferencePlan(dataOffset: plan.dataOffset, references: plan.references)
+        }
+    }
+
     package struct JVMRawMethodLayout {
         package struct Attribute {
             package let nameIndex: Int
@@ -147,6 +230,87 @@ package enum LeanJVMRawClassfile {
         package let code: Range<Int>
         package let exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)]
         package let stackMap: Range<Int>?
+    }
+
+    package enum ReifiedScanStatus {
+        case noReification
+        case supported
+        case invalidMarker
+        case classReification
+        case invokeDynamic
+
+        fileprivate init?(wireValue: UInt8) {
+            switch wireValue {
+            case 0: self = .noReification
+            case 1: self = .supported
+            case 2: self = .invalidMarker
+            case 3: self = .classReification
+            case 4: self = .invokeDynamic
+            default: return nil
+            }
+        }
+    }
+
+    /// Keep the packed reification rows and scanner transport inside the parser.
+    package struct ReifiedPoolRows: Sendable {
+        private var words: [UInt64] = [0]
+
+        package init() {}
+
+        package mutating func reserveCapacity(_ count: Int) {
+            words.reserveCapacity(count)
+        }
+
+        package mutating func appendEmpty() {
+            words.append(0)
+        }
+
+        package mutating func append(
+            _ entry: ArraySlice<UInt8>, tag: UInt8,
+            markerOwner: String, markerName: String, needClassReificationName: String
+        ) {
+            let payload: UInt64
+            switch tag {
+            case 1:
+                switch String(decoding: entry.dropFirst(3), as: UTF8.self) {
+                case markerOwner: payload = 1
+                case markerName: payload = 2
+                case needClassReificationName: payload = 3
+                default: payload = 0
+                }
+            case 3, 7...12:
+                payload = entry.dropFirst().reduce(0) { ($0 << 8) | UInt64($1) }
+            default:
+                words.append(0)
+                return
+            }
+            words.append(UInt64(tag) << 32 | payload)
+        }
+
+        package func scan<Site>(
+            _ code: [UInt8],
+            resolveIdentifier: (Int) -> String?,
+            makeSite: (Int, Int, Int, String, UInt8) -> Site
+        ) -> (status: ReifiedScanStatus, sites: [Site])? {
+            let input = code.map(UInt64.init) + words
+            guard let scan = LeanParser.runScan(
+                JVMReifiedBodyScanInput(words: input, codeSize: UInt64(code.count)),
+                capacityBoost: 2 * (code.count / 3)
+            ), let status = ReifiedScanStatus(wireValue: scan.status),
+               scan.sites.count.isMultiple(of: 5) else { return nil }
+
+            var sites: [Site] = []
+            sites.reserveCapacity(scan.sites.count / 5)
+            for index in stride(from: 0, to: scan.sites.count, by: 5) {
+                let words = scan.sites
+                guard let identifier = resolveIdentifier(Int(words[index + 3])) else { return nil }
+                sites.append(makeSite(
+                    Int(words[index]), Int(words[index + 1]),
+                    Int(Int64(bitPattern: words[index + 2])), identifier, UInt8(words[index + 4])
+                ))
+            }
+            return (status, sites)
+        }
     }
 
     private struct RawScanCallbacks {
@@ -190,6 +354,65 @@ package enum LeanJVMRawClassfile {
             maxStack: UInt16(words[0]), maxLocals: UInt16(words[1]), code: words[2]..<words[3],
             exceptions: exceptions, stackMap: words[4] == 0 ? nil : words[4]..<words[5]
         )
+    }
+
+    package static func instructionLength(of code: [UInt8], at pc: Int) -> Int? {
+        guard code.indices.contains(pc) else { return nil }
+        let alignedStart = pc & ~3
+        // A switch at pc can read through the last byte of its aligned header.
+        let header = code[alignedStart..<min(code.count, alignedStart + 16)]
+        let input = JVMInstructionLengthScanInput(
+            code: header.map(UInt64.init),
+            pc: UInt64(pc - alignedStart),
+            codeSize: UInt64(code.count - alignedStart)
+        )
+        guard let result = LeanParser.runScan(input), result.length != 0 else { return nil }
+        return Int(result.length)
+    }
+
+    package static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
+        guard let signature else { return ([], [:], [:]) }
+        let bytes = Array(signature.utf8)
+        // Each four-word span accounts for at least two signature bytes.
+        let scan = requireLeanResult(LeanParser.runScan(
+            JVMClassSignatureScanInput(bytes: bytes),
+            capacityBoost: 2 * bytes.count
+        ))
+        let spans = scan.spans
+        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw JVMClassfileFormatError() }
+
+        var names: [String] = []
+        var bounds: [String: [String]] = [:]
+        var supertypes: [String: String] = [:]
+        for index in stride(from: 0, to: spans.count, by: 4) {
+            guard let start = Int(exactly: spans[index + 1]),
+                  let end = Int(exactly: spans[index + 2]),
+                  start < end, end <= bytes.count
+            else { throw JVMClassfileFormatError() }
+
+            switch spans[index] {
+            case 0:
+                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
+            case 1:
+                guard let name = names.last else { throw JVMClassfileFormatError() }
+                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
+                // The first bound decides the erased type of the parameter, so a
+                // leading `Ljava/lang/Object;` must be kept — dropping it would
+                // shift the erasure onto a later interface bound (e.g. Runnable).
+                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
+                    bounds[name, default: []].append(bound)
+                }
+            case 2:
+                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw JVMClassfileFormatError() }
+                if keyEnd == 0 { continue }
+                guard start + 1 < keyEnd, keyEnd < end else { throw JVMClassfileFormatError() }
+                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
+                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
+            default:
+                throw JVMClassfileFormatError()
+            }
+        }
+        return (names, bounds, supertypes)
     }
 
     private static func scanJVMRawLayout(

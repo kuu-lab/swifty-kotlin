@@ -296,9 +296,8 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 The default backend is native. `DIFF_BACKEND=jvm` runs suites marked
 `// DIFF_JVM`; `DIFF_BACKEND=wasm` runs `// DIFF_WASM` cases. The JVM lane
 checks collection and sequence behavior, numeric boxing, erased interface
-dispatch, and JVM bug reproductions; the native lane also covers Java interop,
-while WASM checks unsigned progression boundaries and tracks the known
-`IntArray.joinToString` mismatch as an XFAIL.
+dispatch, and JVM bug reproductions. The native lane also covers Java interop.
+WASM checks unsigned progression boundaries and `IntArray.joinToString` output.
 `// XFAIL: reason` allows only a stdout mismatch when both programs compile and
 exit successfully; matching output reports XPASS and fails the run.
 Catch expected exceptions in Kotlin and print the exception class in the case
@@ -341,6 +340,24 @@ done
 The same fixture is expected to print `1.0` three times and then
 `[1, s, 1.0]`. This is an opt-in parity command, not a claim of equivalence
 to the original Swift test or the cached/fresh artifact lanes.
+
+For a single Native input, `DIFF_NATIVE_EXPECT_STDOUT=path/to/file.expected`
+requires both executables to exit 0, write no stderr and match the file byte
+for byte, including line endings. To check the two shared anonymous object
+capture fixtures, use a release compiler paired with its fresh Native library.
+
+```bash
+for opt in O0 O2; do
+  KSWIFTC="$release_bin_dir/kswiftc" DIFF_STDLIB_LIBRARY="$release_bin_dir/KSwiftKStdlib.kklib" \
+    bash Scripts/diff_native_anonymous_object_outer_run.sh "$opt" || exit
+done
+```
+
+The script runs each fixture sequentially in the `AnonymousObjectOuterRun`
+module. It consumes the supplied artifact, then clears artifact overrides for
+the source runs. Each compilation has a 900-second timeout by default. Each
+executable has 10 seconds. The script requires GNU `timeout` or `gtimeout`.
+
 For repeated local Native runs with spare memory/CPU, set
 `DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
 candidate compiles for each ordinary execution case. Both compilers still run

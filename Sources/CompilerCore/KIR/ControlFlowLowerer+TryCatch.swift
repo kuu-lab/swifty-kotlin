@@ -251,8 +251,7 @@ extension ControlFlowLowerer {
             instructions.append(.label(afterReturnLabel))
         }
         if resultType == sema.types.nothingType {
-            let terminated = arena.appendExpr(.unit, type: resultType)
-            instructions.append(.constValue(result: terminated, value: .unit))
+            let terminated = emitConstant(.unit, type: resultType, arena: arena, into: &instructions)
             return terminated
         }
         return tryResult
@@ -375,8 +374,7 @@ extension ControlFlowLowerer {
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         func routeUnknownThrown(into instructions: inout [KIRInstruction]) {
-            let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
+            let unknownTypeToken = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
             instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
         }
@@ -385,8 +383,7 @@ extension ControlFlowLowerer {
             instructions.append(.copy(from: value, to: exceptionSlot))
             let rethrowType = arena.exprType(value) ?? sema.types.anyType
             let tokenValue = RuntimeTypeCheckToken.encode(type: rethrowType, sema: sema, interner: interner)
-            let thrownTypeToken = arena.appendExpr(.intLiteral(tokenValue), type: intType)
-            instructions.append(.constValue(result: thrownTypeToken, value: .intLiteral(tokenValue)))
+            let thrownTypeToken = emitConstant(.intLiteral(tokenValue), type: intType, arena: arena, into: &instructions)
             instructions.append(.copy(from: thrownTypeToken, to: exceptionTypeSlot))
             instructions.append(.jump(thrownTarget))
         }
@@ -490,8 +487,7 @@ extension ControlFlowLowerer {
                     break
                 case .notnullMsg:
                     if let message = arena.platformNullAssertMessages[result] {
-                        let messageExpr = arena.appendExpr(.stringLiteral(message), type: sema.types.intType)
-                        instructions.append(.constValue(result: messageExpr, value: .stringLiteral(message)))
+                        let messageExpr = emitConstant(.stringLiteral(message), type: sema.types.intType, arena: arena, into: &instructions)
                         instructions.append(.call(
                             callee: interner.intern("kk_op_notnull_msg"),
                             arguments: [operand, messageExpr],
@@ -523,60 +519,36 @@ extension ControlFlowLowerer {
                     instructions.append(.copy(from: notNullResult, to: result))
                 }
                 routeUnknownThrown(into: &instructions)
-            case let .call(symbol, callee, arguments, result, _, thrownResult, isSuperCall, qualifiedSuperType)
-                where thrownResult == nil:
+            case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                let channel = thrownResult ?? exceptionSlot
                 instructions.append(.call(
                     symbol: symbol,
                     callee: callee,
                     arguments: arguments,
                     result: result,
-                    canThrow: true,
-                    thrownResult: exceptionSlot,
+                    canThrow: thrownResult == nil || canThrow,
+                    thrownResult: channel,
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ))
-                routeUnknownThrown(into: &instructions)
-            case let .call(symbol, callee, arguments, result, canThrow, thrownResult?, isSuperCall, qualifiedSuperType):
-                instructions.append(.call(
-                    symbol: symbol,
-                    callee: callee,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    isSuperCall: isSuperCall,
-                    qualifiedSuperType: qualifiedSuperType
-                ))
-                if thrownResult != exceptionSlot {
-                    instructions.append(.copy(from: thrownResult, to: exceptionSlot))
+                if channel != exceptionSlot {
+                    instructions.append(.copy(from: channel, to: exceptionSlot))
                 }
                 routeUnknownThrown(into: &instructions)
-            case let .virtualCall(symbol, callee, receiver, arguments, result, _, thrownResult, dispatch)
-                where thrownResult == nil:
+            case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
+                let channel = thrownResult ?? exceptionSlot
                 instructions.append(.virtualCall(
                     symbol: symbol,
                     callee: callee,
                     receiver: receiver,
                     arguments: arguments,
                     result: result,
-                    canThrow: true,
-                    thrownResult: exceptionSlot,
+                    canThrow: thrownResult == nil || canThrow,
+                    thrownResult: channel,
                     dispatch: dispatch
                 ))
-                routeUnknownThrown(into: &instructions)
-            case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult?, dispatch):
-                instructions.append(.virtualCall(
-                    symbol: symbol,
-                    callee: callee,
-                    receiver: receiver,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    dispatch: dispatch
-                ))
-                if thrownResult != exceptionSlot {
-                    instructions.append(.copy(from: thrownResult, to: exceptionSlot))
+                if channel != exceptionSlot {
+                    instructions.append(.copy(from: channel, to: exceptionSlot))
                 }
                 routeUnknownThrown(into: &instructions)
             case let .rethrow(value):

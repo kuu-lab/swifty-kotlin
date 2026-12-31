@@ -573,20 +573,11 @@ final class RuntimeCValuesBox: @unchecked Sendable {
     private static let ulongVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ULongVar")
 
     convenience init(bytes: [Int]) {
-        self.init(bytes: bytes, pointeeTypeID: cinteropByteVarTypeID)
+        self.init(bytes, as: Int8.self, pointeeTypeID: cinteropByteVarTypeID)
     }
 
     convenience init(ubytes: [Int]) {
-        self.init(bytes: ubytes, pointeeTypeID: Self.ubyteVarTypeID)
-    }
-
-    private init(bytes: [Int], pointeeTypeID: Int64) {
-        self.pointeeTypeID = pointeeTypeID
-        let count = bytes.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count))
-        for (i, b) in bytes.enumerated() {
-            storage[i] = Int8(truncatingIfNeeded: b)
-        }
+        self.init(ubytes, as: Int8.self, pointeeTypeID: Self.ubyteVarTypeID)
     }
 
     convenience init(ulongs: [Int]) {
@@ -745,17 +736,7 @@ public func kk_unpin_object(_ pinnedHandle: Int) -> Int {
 
 @_cdecl("kk_pinned_get")
 public func kk_pinned_get(_ pinnedHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: pinnedHandle) else {
-        return 0
-    }
-    return runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)),
-              let box = tryCast(ptr, to: RuntimePinnedBox.self)
-        else {
-            return 0
-        }
-        return box.objectRaw
-    }
+    resolveRuntimeHandle(pinnedHandle, as: RuntimePinnedBox.self)?.objectRaw ?? 0
 }
 
 
@@ -1385,7 +1366,7 @@ public func kk_worker_request_termination(_ workerHandle: Int, _ processSchedule
     worker.requestTermination(processScheduled: processScheduledRaw != 0)
     unregisterActiveWorker(handle: workerHandle)
     let futureHandle = kk_future_new()
-    _ = kk_future_complete(futureHandle, 1)
+    _ = kk_future_complete(futureHandle, kk_box_unit(0))
     return futureHandle
 }
 

@@ -30,6 +30,36 @@ struct RuntimeReflectionHandleLifetimeTests {
         #expect(observed == nil)
     }
 
+    @Test func memberRegistryPreservesCallableTypeAndRegistrationOrder() throws {
+        let registry = RuntimeKMemberRegistry()
+        let classRaw = registerRuntimeObject(RuntimeKClassBox(typeToken: 2, nameHint: 0))
+        let first = registerRuntimeObject(RuntimeKFunctionBox(nameRaw: 0, arity: 0))
+        let property = registerRuntimeObject(RuntimeKPropertyStub(name: 0, returnType: 0))
+        let last = registerRuntimeObject(RuntimeKFunctionBox(nameRaw: 0, arity: 1))
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a callable"))
+        let tagged = kk_box_int(12_346)
+        defer {
+            registry.reset()
+            for raw in [classRaw, first, property, last, wrong, tagged] {
+                _ = runtimeReleaseObject(raw)
+            }
+        }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            registry.register(classRaw: classRaw, memberRaw: raw, isMemberExtension: true)
+            #expect(!registry.isMemberExtension(raw))
+        }
+        registry.register(classRaw: classRaw, memberRaw: first)
+        registry.register(classRaw: classRaw, memberRaw: property, isMemberExtension: true)
+        registry.register(classRaw: classRaw, memberRaw: last)
+        #expect(registry.members(for: classRaw) == [first, property, last])
+        #expect(registry.functions(for: classRaw) == [first, last])
+        #expect(registry.properties(for: classRaw) == [property])
+        #expect(registry.isMemberExtension(property))
+        #expect(!registry.isMemberExtension(first))
+        #expect(!registry.isMemberExtension(last))
+    }
+
     @Test func reflectionLookupRejectsWrongTypeAndNormalizesTaggedHandle() throws {
         let wrong = registerRuntimeObject(RuntimeStringBox("not a property"))
         defer { _ = runtimeReleaseObject(wrong) }

@@ -15,9 +15,14 @@ extension CallTypeChecker {
     func preferCollectionToListCandidates(
         _ candidates: [SymbolID],
         receiverType: TypeID,
+        argumentCount: Int,
         sema: SemaModule,
         interner: StringInterner
     ) -> [SymbolID] {
+        // The retained collection conversion preference describes the
+        // zero-argument compatibility call. Authored parameterized
+        // overloads must keep the ordinary candidate applicability set.
+        guard argumentCount == 0 else { return candidates }
         func candidateReceiverNominal(_ candidate: SymbolID) -> SymbolID? {
             guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
                 return nil
@@ -574,15 +579,8 @@ extension CallTypeChecker {
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol != declaredCt.classSymbol,
-           sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           hasTypeParameterArgument(declaredCt.args)
-        {
-            return true
-        }
-        if case let .classType(declaredCt) = sema.types.kind(of: declared),
-           case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol == declaredCt.classSymbol,
+           (actualCt.classSymbol == declaredCt.classSymbol
+               || sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol)),
            hasTypeParameterArgument(declaredCt.args)
         {
             return true

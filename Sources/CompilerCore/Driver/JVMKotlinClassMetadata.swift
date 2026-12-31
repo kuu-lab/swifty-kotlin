@@ -1,75 +1,5 @@
 import Foundation
 
-struct JVMKotlinClassMetadata {
-    let classFlags: Int
-    let companion: String?
-    let typeParameters: [JVMTypeParameter]
-    let functions: [JVMKotlinFunctionInfo]
-    /// Physical names point to the original ordered metadata records.
-    let functionIndicesByJVMName: [String: [Int]]
-    let properties: [JVMKotlinPropertyInfo]
-    let typeAliases: [JVMKotlinTypeAliasInfo]
-    let isPackage: Bool
-
-    init(classFlags: Int, companion: String?, typeParameters: [JVMTypeParameter],
-         functions: [JVMKotlinFunctionInfo], properties: [JVMKotlinPropertyInfo],
-         typeAliases: [JVMKotlinTypeAliasInfo], isPackage: Bool) {
-        self.classFlags = classFlags
-        self.companion = companion
-        self.typeParameters = typeParameters
-        self.functions = functions
-        self.functionIndicesByJVMName = Dictionary(grouping: functions.indices) { functions[$0].jvmName }
-        self.properties = properties
-        self.typeAliases = typeAliases
-        self.isPackage = isPackage
-    }
-
-    private var classKind: Int { (classFlags >> 6) & 7 }
-    var isCompanion: Bool { classKind == 6 }
-}
-
-struct JVMKotlinFunctionInfo {
-    let name: String
-    let jvmName: String
-    let descriptor: String?
-    let flags: Int
-    let typeParameters: [JVMTypeParameter]
-    let receiver: JVMKotlinType?
-    let parameters: [JVMKotlinParameterInfo]
-    let result: JVMKotlinType
-
-    var isPublic: Bool { (flags >> 1) & 7 == 3 }
-    var isProtected: Bool { (flags >> 1) & 7 == 2 }
-    var isAbstract: Bool { (flags >> 4) & 3 == 2 }
-    var isOperator: Bool { flags & 256 != 0 }
-    var isInfix: Bool { flags & 512 != 0 }
-    var isSuspend: Bool { flags & 8192 != 0 }
-}
-
-struct JVMKotlinParameterInfo {
-    let name: String
-    let type: JVMKotlinType
-    let varargType: JVMKotlinType?
-    let hasDefault: Bool
-}
-
-struct JVMKotlinPropertyInfo {
-    let flags: Int
-    let getter: String?
-    let setter: String?
-
-    var isAbstract: Bool { (flags >> 4) & 3 == 2 }
-}
-
-struct JVMKotlinTypeAliasInfo {
-    let name: String
-    let typeParameters: [JVMTypeParameter]
-    let underlyingType: JVMKotlinType?
-    let expandedType: JVMKotlinType?
-    let isPublic: Bool
-    let isProtected: Bool
-}
-
 extension JVMKotlinClassMetadata {
     static func read(_ annotation: JVMAnnotation) throws -> Self? {
         do {
@@ -116,10 +46,12 @@ extension JVMKotlinClassMetadata {
             guard property.fields[5] == nil, property.fields[10] == nil,
                   property.fields[12] == nil, property.fields[13] == nil else { return nil }
             let signature = try property.message(100)
-            let getter = try signature?.message(3)?.integer(1).map(decoder.name)
+            let getterSignature = try signature?.message(3)
+            let getter = try getterSignature?.integer(1).map(decoder.name)
+            let getterDescriptor = try getterSignature?.integer(2).map(decoder.name)
             let setter = try signature?.message(4)?.integer(1).map(decoder.name)
             let flags = property.integer(11) ?? property.integer(1).map { ($0 & 63) | (($0 >> 8) << 6) } ?? 518
-            return JVMKotlinPropertyInfo(flags: flags, getter: getter, setter: setter)
+            return JVMKotlinPropertyInfo(flags: flags, getter: getter, getterDescriptor: getterDescriptor, setter: setter)
         }
         let typeAliases = try message.messages(isClass ? 11 : 5).compactMap { alias -> JVMKotlinTypeAliasInfo? in
             let name = try decoder.name(alias.integer(2))

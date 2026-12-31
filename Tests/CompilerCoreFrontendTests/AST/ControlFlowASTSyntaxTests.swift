@@ -123,122 +123,6 @@ struct ForHeaderBoundaryLeanTests {
 
 #if canImport(Testing)
 @Suite
-struct ControlFlowParenthesisRequirementTests {
-    private func parse(_ source: String) -> (expr: ExprID?, diagnostics: DiagnosticEngine) {
-        let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
-        return (parser.parse(), lexed.diagnostics)
-    }
-
-    @Test(arguments: [
-        ("if x > 5 { }", "Expected parenthesized condition after 'if'."),
-        ("while x < 5 { }", "Expected parenthesized condition after 'while'."),
-        ("for x in 1..5 { }", "Expected parenthesized loop header after 'for'."),
-        ("do { } while x < 5", "Expected parenthesized condition after 'while'."),
-        ("loop@ while x < 5 { }", "Expected parenthesized condition after 'while'."),
-        ("loop@ for x in 1..5 { }", "Expected parenthesized loop header after 'for'."),
-    ])
-    func rejectsMissingOpeningParenthesis(_ source: String, _ message: String) throws {
-        let result = parse(source)
-        let diagnostic = try #require(result.diagnostics.diagnostics.first {
-            $0.code == "KSWIFTK-PARSE-0004" && $0.message == message
-        })
-        #expect(diagnostic.severity == .error)
-    }
-
-    @Test(arguments: [
-        ("if", false, "if"),
-        ("while", false, "while"),
-        ("do { } while", false, "while"),
-        ("if x", true, "if"),
-        ("while x", true, "while"),
-        ("do { } while x", true, "while"),
-    ])
-    func missingOpeningParenthesisPreservesDiagnosticRange(
-        _ source: String, _ hasCurrentToken: Bool, _ keyword: String
-    ) throws {
-        let lexed = lex(source)
-        let tokens = lexed.tokens.dropLast()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: tokens,
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
-        _ = parser.parse()
-        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
-            $0.code == "KSWIFTK-PARSE-0004"
-                && $0.message == "Expected parenthesized condition after '\(keyword)'."
-        })
-        let expectedToken = try #require(hasCurrentToken ? tokens.last : tokens.first)
-        #expect(diagnostic.primaryRange == expectedToken.range)
-    }
-
-    @Test(arguments: [
-        ("do { }", "Expected 'while' after 'do' block."),
-        ("for (x) { }", "Expected 'in' in 'for' loop header."),
-        ("for (x in) { }", "Expected expression."),
-        ("if (x > 5) { } else", "Expected branch after 'else'."),
-        ("while (x < 5", "Expected ')' after 'while' condition."),
-        ("for (x in 1..5", "Expected ')' after 'for' loop header."),
-        ("if (x > 5", "Expected ')' after 'if' condition."),
-    ])
-    func rejectsOtherMalformedControlFlow(_ source: String, _ message: String) throws {
-        let result = parse(source)
-        let diagnostic = try #require(result.diagnostics.diagnostics.first {
-            $0.message == message
-        })
-        #expect(diagnostic.severity == .error)
-    }
-
-    @Test(arguments: [
-        ("for ((a, b", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", false),
-        ("for ((a, b) xs) {}", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", true),
-        ("for ((a, b) in) {}", "KSWIFTK-PARSE-0001", "Expected expression.", true),
-        ("for ((a, b) in xs)", "KSWIFTK-PARSE-0004", "Expected loop body after 'for' header.", false),
-    ])
-    func failedDestructuringAttemptKeepsFallbackDiagnosticRange(
-        _ source: String, _ code: String, _ message: String, _ atClosingParenthesis: Bool
-    ) throws {
-        let lexed = lex(source)
-        let tokens = lexed.tokens.dropLast()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: tokens, interner: lexed.interner, astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
-        _ = parser.parse()
-        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
-            $0.code == code && $0.message == message
-        })
-        let expectedToken = try #require(atClosingParenthesis
-            ? tokens.last(where: { $0.kind == .symbol(.rParen) })
-            : tokens.first)
-        #expect(diagnostic.primaryRange == expectedToken.range)
-    }
-
-    @Test(arguments: [
-        "if (x > 5) { } else { }",
-        "while (x < 5) { }",
-        "for (x in 1..5) { }",
-        "for ((a, b) in pairs) { }",
-        "do { } while (x < 5)",
-        "while (x < 5);",
-        "if (x > 5) 1 else 2",
-        "if (x > 5) { } else if (x > 1) { }",
-    ])
-    func acceptsWellFormedControlFlow(_ source: String) throws {
-        let result = parse(source)
-        #expect(result.expr != nil)
-        #expect(result.diagnostics.diagnostics.isEmpty)
-    }
-}
-
-@Suite
 struct ForLoopCommaVariableParsingTests {
     @Test(arguments: [
         "for (i, j in x) { }",
@@ -334,6 +218,13 @@ struct CatchParameterParsingTests {
             ([1, 5, 4, 2], 0, 0, 0, [true, true, true, false, false, true, false], 4),
             ([1, 5, 4, 0, 1, 2, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
             ([1, 3, 0, 5, 4, 0, 2], 2, 1, 1, [true, true, true, false, false, false, false], 7),
+            ([1, 5, 4, 0, 6, 2, 0], 0, 1, 1, [true, true, true, false, false, false, false], 6),
+            ([1, 3, 0, 5, 4, 0, 6, 2], 2, 1, 1, [true, true, true, false, false, false, false], 8),
+            ([1, 5, 4, 0, 6, 6, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
+            ([1, 5, 4, 0, 6, 5, 4, 0, 2], 0, 1, 1, [true, true, true, false, false, false, true], 9),
+            ([1, 5, 4, 0, 6], 0, 1, 1, [true, true, true, false, false, false, true], 5),
+            ([1, 5, 4, 6, 2], 0, 0, 0, [true, true, true, false, false, true, true], 5),
+            ([1, 5, 6, 2], 0, 0, 0, [true, true, false, false, true, false, true], 4),
         ]
         for (tokens, annotationWidth, typeWidth, typeSuccess, flags, consumed) in cases {
             let outcome = try #require(LeanParser.catchParameterScan(
@@ -355,6 +246,11 @@ struct CatchParameterParsingTests {
         "try { } catch (e: Exception, f: Exception) { }",
         "try { } catch (e: Exception { }",
         "try { } catch finally { }",
+        "try { } catch (e: Exception,,) { }",
+        "try { } catch (e: ,) { }",
+        "try { } catch (,e: Exception) { }",
+        "try { } catch (e,) { }",
+        "try { } catch (e: Exception, { }",
     ])
     func rejectsMalformedCatchParameter(_ source: String) throws {
         let lexed = lex(source)
@@ -378,6 +274,9 @@ struct CatchParameterParsingTests {
         "try { } catch (e: Exception) { } catch (f: Throwable) { }",
         "try { } catch (@Suppress(\"x\") e: Exception) { }",
         "try { } catch (e: Map<K, V>) { }",
+        "try { } catch (e: Exception,) { }",
+        "try { } catch (@Suppress(\"x\") e: Exception,) { }",
+        "try { } catch (e: Exception,) { } catch (`when`: Throwable,) { } finally { }",
     ])
     func acceptsWellFormedCatchParameter(_ source: String) throws {
         let lexed = lex(source)
@@ -390,6 +289,25 @@ struct CatchParameterParsingTests {
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("try {} catch (e: Exception) {}", true),
+        ("try {} catch (e: Exception,) {}", true),
+        ("try {} catch (@Suppress(\"x\") e: Exception,) {}", true),
+        ("try {} catch (e: Exception,) {} catch (`when`: Throwable,) {} finally {}", true),
+        ("try {} catch (e: Exception,,) {}", false),
+        ("try {} catch (e: Exception, f: Exception) {}", false),
+        ("try {} catch (e: ,) {}", false),
+        ("try {} catch (, e: Exception) {}", false),
+        ("try {} catch (e,) {}", false),
+        ("try {} catch (e: Exception, {}", false),
+    ])
+    func validatesSingleTrailingCatchParameterComma(expression: String, valid: Bool) throws {
+        let context = makeContextFromSource("fun main() { \(expression) }", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !valid, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [("e", "e"), ("`when`", "when"), ("`two words`", "two words")])

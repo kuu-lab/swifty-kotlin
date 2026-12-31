@@ -93,7 +93,8 @@ extension DataFlowSemaPhase {
                 symbols: symbols, types: types, interner: interner,
                 kotlinCollectionsPkg: kotlinCollectionsPkg,
                 abstractCollectionSymbol: abstractCollectionSymbol,
-                listInterfaceSymbol: listInterfaceSymbol
+                listInterfaceSymbol: listInterfaceSymbol,
+                producerIndex: isJVMTarget ? bundledIndex : .empty
             )
         }
 
@@ -113,7 +114,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerSyntheticMapEntryResiduals(
+        let importedMapParameters = registerSyntheticMapEntryResiduals(
             symbols: symbols,
             types: types,
             interner: interner,
@@ -125,7 +126,8 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
-            bundledIndex: bundledIndex
+            bundledIndex: bundledIndex,
+            importedMapParameters: importedMapParameters
         )
 
 

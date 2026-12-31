@@ -153,22 +153,8 @@ private final class RuntimeSourceCoroutineDispatcher: RuntimeDispatcher, @unchec
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent { return work() }
-        let semaphore = DispatchSemaphore(value: 0)
-        let result = RuntimeDispatcherSyncResultBox<T>()
-        dispatchAsync {
-            result.value = work()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let value = result.value else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: source dispatcher dispatchSync produced no result")
-        }
-        return value
+        return blockOnDispatchAsync("source", execute: work)
     }
-}
-
-private final class RuntimeDispatcherSyncResultBox<T>: @unchecked Sendable {
-    var value: T?
 }
 
 func runtimeSourceCoroutineDispatcher(from raw: Int) -> RuntimeDispatcher? {
@@ -195,13 +181,7 @@ func runtimeInterceptorDispatcher(_ interceptorRaw: Int) -> RuntimeDispatcher? {
     if isDispatcherTag(interceptorRaw) {
         return runtimeResolveDispatcher(from: interceptorRaw)
     }
-    if isRegisteredRuntimeObjectPointer(interceptorRaw),
-       let pointer = UnsafeMutableRawPointer(bitPattern: interceptorRaw),
-       let dispatcher = tryCast(pointer, to: RuntimeDispatcher.self)
-    {
-        return dispatcher
-    }
-    return nil
+    return resolveRuntimeHandle(interceptorRaw, as: RuntimeDispatcher.self)
 }
 
 private final class RuntimeDispatcherExecutorBox: @unchecked Sendable {
@@ -217,10 +197,7 @@ private final class RuntimeDispatcherExecutorBox: @unchecked Sendable {
 private let runtimeDispatcherExecutorExecute: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
     executorRaw, runnableRaw, outThrown in
     runtimeThrowingBridge(outThrown) {
-        guard isRegisteredRuntimeObjectPointer(executorRaw),
-              let pointer = UnsafeMutableRawPointer(bitPattern: executorRaw),
-              let executor = tryCast(pointer, to: RuntimeDispatcherExecutorBox.self)
-        else {
+        guard let executor = resolveRuntimeHandle(executorRaw, as: RuntimeDispatcherExecutorBox.self) else {
             outThrown?.pointee = runtimeAllocateIllegalStateException(message: "Invalid dispatcher Executor")
             return 0
         }
@@ -262,9 +239,7 @@ public func __kk_dispatcher_as_executor(
 private let runtimeExecutorToString: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = {
     raw, outThrown in
     runtimeThrowingBridge(outThrown) {
-        if isRegisteredRuntimeObjectPointer(raw),
-           let pointer = UnsafeMutableRawPointer(bitPattern: raw),
-           let executor = tryCast(pointer, to: RuntimeDispatcherExecutorBox.self) {
+        if let executor = resolveRuntimeHandle(raw, as: RuntimeDispatcherExecutorBox.self) {
             let dispatcher = runtimeResolveDispatcher(from: executor.dispatcherHandle)
             let name = dispatcher.displayName ?? "CoroutineDispatcher"
             return runtimeMakeStringRaw("Executor(\(name))")
@@ -419,12 +394,7 @@ private let runtimeThreadPoolToString: @convention(c) (Int, UnsafeMutablePointer
 }
 
 private func runtimeThreadPool(from raw: Int) -> RuntimeThreadPoolExecutorBox? {
-    guard isRegisteredRuntimeObjectPointer(raw),
-          let pointer = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeThreadPoolExecutorBox.self)
+    resolveRuntimeHandle(raw, as: RuntimeThreadPoolExecutorBox.self)
 }
 
 private func runtimeRegisterThreadPoolExecutor(_ executor: RuntimeThreadPoolExecutorBox) -> Int {

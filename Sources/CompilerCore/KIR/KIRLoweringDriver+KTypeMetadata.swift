@@ -13,15 +13,13 @@ extension KIRLoweringDriver {
         var initializedTypeParameters: Set<SymbolID> = []
 
         func integer(_ value: Int64) -> KIRExprID {
-            let expr = arena.appendExpr(.intLiteral(value), type: intType)
-            instructions.append(.constValue(result: expr, value: .intLiteral(value)))
+            let expr = emitConstant(.intLiteral(value), type: intType, arena: arena, into: &instructions)
             return expr
         }
 
         func string(_ value: String) -> KIRExprID {
             let literal = interner.intern(value)
-            let expr = arena.appendExpr(.stringLiteral(literal), type: stringType)
-            instructions.append(.constValue(result: expr, value: .stringLiteral(literal)))
+            let expr = emitConstant(.stringLiteral(literal), type: stringType, arena: arena, into: &instructions)
             return expr
         }
 
@@ -38,10 +36,9 @@ extension KIRLoweringDriver {
         func makeTypeTokenExpr(for type: TypeID) -> KIRExprID {
             if case let .typeParam(typeParameter) = sema.types.kind(of: type) {
                 let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParameter.symbol)
-                if let captured = ctx.localValue(for: tokenSymbol) { return captured }
-                let tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-                return tokenExpr
+                return ctx.lowerCapturedOrSymbolReifiedToken(
+                    tokenSymbol, tokenType: intType, arena: arena, instructions: &instructions
+                )
             }
             return integer(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner))
         }

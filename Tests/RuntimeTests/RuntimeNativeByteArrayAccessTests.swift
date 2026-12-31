@@ -3,6 +3,18 @@
 import Testing
 
 private final class RuntimeArrayLoadOverrideProbe: RuntimeArrayBox {
+    private(set) var countReads = 0
+
+    override var count: Int {
+        countReads += 1
+        return super.count
+    }
+
+    override var values: [RuntimeValue] {
+        get { [RuntimeValue(raw: 456)] }
+        set { super.values = newValue }
+    }
+
     override func value(at index: Int) -> RuntimeValue {
         RuntimeValue(raw: 123)
     }
@@ -37,7 +49,11 @@ struct RuntimeNativeByteArrayAccessorsTests {
             #expect(array.legacyRawValueIfInBounds(i) == expected)
             #expect(array.value(at: i).legacyRawValue == expected)
         }
+        #expect(array.values.map(\.legacyRawValue) == [127, -1, -128])
+        #expect(array.elements == [127, -1, -128])
         bytes.pointee = 0xFF
+        #expect(array.values.map(\.legacyRawValue) == [-1, -1, -128])
+        #expect(array.elements == [-1, -1, -128])
         #expect(array[0] == -1)
         #expect(array.legacyRawValueIfInBounds(0) == -1)
         #expect(array.value(at: 0).legacyRawValue == -1)
@@ -51,9 +67,38 @@ struct RuntimeNativeByteArrayAccessorsTests {
         let array = RuntimeArrayLoadOverrideProbe(length: 1)
         array[0] = 42
         #expect(array.value(at: 0).legacyRawValue == 123)
+        #expect(array.values.map(\.legacyRawValue) == [456])
+        #expect(array.elements == [42])
         #expect(array[0] == 42)
         #expect(array.legacyRawValueIfInBounds(0) == 42)
         #expect(array.legacyRawValueIfInBounds(1) == nil)
+    }
+
+    @Test
+    func checkedReadsAvoidSeparateLengthLookupAndPreserveNativeBytes() throws {
+        let array = RuntimeArrayLoadOverrideProbe(length: 1)
+        array[0] = 255
+        let raw = registerRuntimeObject(array)
+        let countReads = array.countReads
+        var thrown = -1
+        #expect(kk_array_get(raw, 0, &thrown) == 255)
+        #expect(thrown == 0)
+
+        let bytes = try #require(array.nativeByteAddress(at: 0))
+        #expect(kk_array_get(raw, 0, nil) == -1)
+        bytes.pointee = 0x80
+        #expect(kk_array_get(raw, 0, &thrown) == -128)
+        #expect(thrown == 0)
+        #expect(array.countReads == countReads)
+
+        for index in [-1, 1, Int.max] {
+            #expect(kk_array_get(raw, index, &thrown) == 0)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(error, RuntimeArrayIndexOutOfBoundsExceptionBox.self))
+            #expect(error.message == "Index \(index) out of bounds for length 1")
+            #expect(kk_array_get(raw, 0, &thrown) == -128)
+            #expect(thrown == 0)
+        }
     }
 
     @Test
@@ -241,22 +286,27 @@ struct RuntimeCValuesLayoutTests {
     @Test func constructorsUseNativeWidthAndTruncatedBitPatterns() {
         let values = [0, -1, Int.min, Int.max, 0x11223344, 0x1122334455667788]
         let bytes = RuntimeCValuesBox(bytes: values)
+        let ubytes = RuntimeCValuesBox(ubytes: values)
         let uints = RuntimeCValuesBox(uints: values)
         let ulongs = RuntimeCValuesBox(ulongs: values)
-        for (box, width) in [(bytes, 1), (uints, 4), (ulongs, 8)] {
+        #expect(bytes.pointeeTypeID == runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar"))
+        #expect(ubytes.pointeeTypeID == runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.UByteVar"))
+        for (box, width) in [(bytes, 1), (ubytes, 1), (uints, 4), (ulongs, 8)] {
             #expect(box.storage.count == values.count * width)
             #expect(box.storage.map { UInt8(bitPattern: $0) } == expectedNativeBytes(values, width: width))
         }
     }
 
     @Test func emptyAndIndependentCopiesRetainAllocationContracts() {
-        let empty = [RuntimeCValuesBox(bytes: []), RuntimeCValuesBox(uints: []), RuntimeCValuesBox(ulongs: [])]
+        let empty = [RuntimeCValuesBox(bytes: []), RuntimeCValuesBox(ubytes: []), RuntimeCValuesBox(uints: []), RuntimeCValuesBox(ulongs: [])]
         for box in empty {
             #expect(box.storage.count == 1)
             #expect(box.storage.baseAddress != nil)
             // The allocation is deliberately uninitialized; do not read it.
         }
         for (first, second, width) in [
+            (RuntimeCValuesBox(bytes: [-1]), RuntimeCValuesBox(bytes: [-1]), 1),
+            (RuntimeCValuesBox(ubytes: [-1]), RuntimeCValuesBox(ubytes: [-1]), 1),
             (RuntimeCValuesBox(uints: [-1]), RuntimeCValuesBox(uints: [-1]), 4),
             (RuntimeCValuesBox(ulongs: [-1]), RuntimeCValuesBox(ulongs: [-1]), 8),
         ] {

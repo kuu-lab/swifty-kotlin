@@ -32,6 +32,39 @@ struct RuntimeResultTypeArgumentToken: Equatable, Sendable {
     }
 }
 
+struct RuntimePointerConversion: Equatable, Sendable {
+    enum Operand: String, Sendable {
+        case value, handle
+    }
+
+    let operand: Operand
+    let token: RuntimeResultTypeArgumentToken
+
+    func receiverType(pointer: SymbolID, types: TypeSystem) -> TypeID {
+        switch operand {
+        case .value: types.longType
+        case .handle: types.make(.classType(ClassType(classSymbol: pointer, args: [.star])))
+        }
+    }
+
+    func resultType(pointer: SymbolID, binder: SymbolID, types: TypeSystem) -> TypeID {
+        let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        return types.make(.classType(ClassType(
+            classSymbol: pointer, args: [.invariant(element)], nullability: operand == .value ? .nullable : .nonNull
+        )))
+    }
+
+    func matches(_ signature: FunctionSignature, pointer: SymbolID, types: TypeSystem) -> Bool {
+        guard signature.receiverType == receiverType(pointer: pointer, types: types),
+              signature.parameterTypes.isEmpty, signature.classTypeParameterCount == 0,
+              signature.typeParameterSymbols.count == 1, signature.reifiedTypeParameterIndices.isEmpty,
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              !signature.isSuspend, !signature.canThrow
+        else { return false }
+        return signature.returnType == resultType(pointer: pointer, binder: signature.typeParameterSymbols[0], types: types)
+    }
+}
+
 extension RuntimeABIFunctionSpec {
     private func pointerResultTypeToken(firstOperand: String, setter: String?) -> RuntimeResultTypeArgumentToken? {
         // The explicit terminal ABI role is shared by pointer-producing
@@ -55,8 +88,11 @@ extension RuntimeABIFunctionSpec {
         pointerResultTypeToken(firstOperand: "varHandle", setter: "kk_cvar_cpointer_store")
     }
 
-    var functionResultTypeToken: RuntimeResultTypeArgumentToken? {
-        pointerResultTypeToken(firstOperand: "value", setter: nil)
+    var functionResultTypeToken: RuntimePointerConversion? {
+        guard let first = parameters.first, let operand = RuntimePointerConversion.Operand(rawValue: first.name),
+              let token = pointerResultTypeToken(firstOperand: operand.rawValue, setter: nil)
+        else { return nil }
+        return RuntimePointerConversion(operand: operand, token: token)
     }
 }
 
@@ -68,27 +104,18 @@ func instantiatedRuntimeCallResultTypeToken(
     guard let signature = sema.symbols.functionSignature(for: target),
           let link = sema.symbols.externalLinkNameIfKnown(for: target),
           let descriptor = RuntimeABISpec.byName[link]?.functionResultTypeToken,
-          signature.receiverType == sema.types.longType, signature.parameterTypes.isEmpty,
-          signature.classTypeParameterCount == 0, signature.typeParameterSymbols.count == 1,
-          signature.reifiedTypeParameterIndices.isEmpty,
-          signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
-          !signature.isSuspend, !signature.canThrow,
-          let resultArgs = descriptor.nominalArguments(of: signature.returnType,
-              symbols: sema.symbols, types: sema.types, interner: interner),
-          sema.types.nullability(of: signature.returnType) == .nullable,
-          case let .invariant(declared) = resultArgs[descriptor.argumentIndex],
-          case let .typeParam(parameter) = sema.types.kind(of: declared),
-          parameter.nullability == .nonNull, parameter.capture == nil,
-          let index = signature.typeParameterSymbols.firstIndex(of: parameter.symbol),
+          let pointer = sema.symbols.lookupNominal(fqName: descriptor.token.nominalFQName.map(interner.intern)),
+          descriptor.matches(signature, pointer: pointer, types: sema.types),
           let binding, binding.chosenCallee == target,
-          binding.substitutedTypeArguments.indices.contains(index)
+          binding.substitutedTypeArguments.count == 1
     else { return nil }
-    return binding.substitutedTypeArguments[index]
+    return binding.substitutedTypeArguments[0]
 }
 
 func requiresRuntimeCallResultTypeToken(target: SymbolID, sema: SemaModule) -> Bool {
     guard let link = sema.symbols.externalLinkNameIfKnown(for: target) else { return false }
     return RuntimeABISpec.byName[link]?.functionResultTypeToken != nil
+        && sema.symbols.functionSignature(for: target)?.reifiedTypeParameterIndices.isEmpty == true
 }
 
 /// Resolve a property token using the actual result type and the ordinary

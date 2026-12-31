@@ -189,7 +189,12 @@ import Testing
         ("fun take(x: List<Int,,>) {}", false),
         ("fun take(x: List<out,>) {}", false),
         ("fun take(x: List<Int,) {}", false),
-        ("fun main() { consume<Int,> { 1 } }", false),
+        ("fun main() { consume<Int,> { 1 } }", true),
+        ("fun main() { identity<String,>(\"x\") }", true),
+        ("fun main() { consume<List<Int>,> { listOf(2) }.size }", true),
+        ("fun main() { consume<,Int> { 1 } }", false),
+        ("fun main() { consume<Int,,> { 1 } }", false),
+        ("fun main() { consume<> { 1 } }", false),
     ])
     func acceptsSingleTrailingTypeReferenceArgumentComma(source: String, valid: Bool) throws {
         let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)

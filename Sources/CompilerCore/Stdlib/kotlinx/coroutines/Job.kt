@@ -2,7 +2,6 @@ package kotlinx.coroutines
 
 import kotlin.coroutines.CoroutineContext
 import kotlin.internal.KsSymbolName
-import kotlin.sequences.asSequence
 
 public interface Job : CoroutineContext.Element {
     // KUU-1386: `Job`/`Job.Key` evaluates to a runtime key singleton (same

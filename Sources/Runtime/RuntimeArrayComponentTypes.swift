@@ -80,22 +80,26 @@ private func runtimeJavaArrayComponentDescriptor(_ componentID: Int) -> String? 
     }
 
     let qualifiedName = runtimeJavaQualifiedName(typeToken: component.classifier)
-    if let primitiveArrayDescriptor = runtimeJavaPrimitiveArrayDescriptor(qualifiedName) {
+    if let primitiveArrayDescriptor = runtimeJavaPrimitiveArrayDescriptor(qualifiedName, includeUnsignedStorage: true) {
         return "[\(primitiveArrayDescriptor)"
     }
     return "L\(runtimeJavaBinaryNameForTypeToken(component.classifier));"
 }
 
-private func runtimeJavaPrimitiveArrayDescriptor(_ qualifiedName: String) -> String? {
+func runtimeJavaPrimitiveArrayDescriptor(_ qualifiedName: String, includeUnsignedStorage: Bool) -> String? {
     switch qualifiedName {
     case "kotlin.BooleanArray": "Z"
-    case "kotlin.ByteArray", "kotlin.UByteArray": "B"
+    case "kotlin.ByteArray": "B"
+    case "kotlin.UByteArray": includeUnsignedStorage ? "B" : nil
     case "kotlin.CharArray": "C"
     case "kotlin.DoubleArray": "D"
     case "kotlin.FloatArray": "F"
-    case "kotlin.IntArray", "kotlin.UIntArray": "I"
-    case "kotlin.LongArray", "kotlin.ULongArray": "J"
-    case "kotlin.ShortArray", "kotlin.UShortArray": "S"
+    case "kotlin.IntArray": "I"
+    case "kotlin.UIntArray": includeUnsignedStorage ? "I" : nil
+    case "kotlin.LongArray": "J"
+    case "kotlin.ULongArray": includeUnsignedStorage ? "J" : nil
+    case "kotlin.ShortArray": "S"
+    case "kotlin.UShortArray": includeUnsignedStorage ? "S" : nil
     default: nil
     }
 }

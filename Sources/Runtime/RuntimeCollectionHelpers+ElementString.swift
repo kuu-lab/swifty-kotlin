@@ -24,10 +24,7 @@ func runtimeElementToString(_ elem: Int, outThrown: UnsafeMutablePointer<Int>?) 
     if let rendered = runtimeJobHandleDebugString(elem) {
         return rendered
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(ptr) else {
         return "\(elem)"
     }
     if let classText = runtimeJavaClassToStringText(elem) {

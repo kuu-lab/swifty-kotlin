@@ -7023,6 +7023,30 @@ private fun caseEdgeSourceBackedArrayContentNullFloatingUnsignedEdges() {
     println(nested.contentDeepHashCode() == nestedSame.contentDeepHashCode())
     println(nested.contentDeepToString())
 
+    val mixed = arrayOf<Any?>(arrayOf(1, 2), arrayOf("x", "y"), intArrayOf(3, 4))
+    println(mixed.contentDeepToString())
+
+    val left = arrayOf(arrayOf(1, 2), arrayOf("x"))
+    val same = arrayOf(arrayOf(1, 2), arrayOf("x"))
+    val differentNested = arrayOf(arrayOf(1, 3), arrayOf("x"))
+    val shallowSameShape = arrayOf(arrayOf(1, 2), arrayOf("x"))
+
+    println(left.contentDeepHashCode() == same.contentDeepHashCode())
+    println(left.contentDeepHashCode() == differentNested.contentDeepHashCode())
+    println(left.contentHashCode() == shallowSameShape.contentHashCode())
+    println(left.contentDeepEquals(same))
+    println(left.contentDeepEquals(differentNested))
+    println(left.contentEquals(shallowSameShape))
+
+    val primitiveLeft = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(true, false))
+    val primitiveSame = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(true, false))
+    val primitiveDifferent = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(false, true))
+
+    println(primitiveLeft.contentDeepHashCode() == primitiveSame.contentDeepHashCode())
+    println(primitiveLeft.contentDeepHashCode() == primitiveDifferent.contentDeepHashCode())
+    println(primitiveLeft.contentDeepEquals(primitiveSame))
+    println(primitiveLeft.contentDeepEquals(primitiveDifferent))
+
     val self: Array<Any?> = arrayOfNulls(1)
     self[0] = self
     println(self.contentDeepEquals(self))

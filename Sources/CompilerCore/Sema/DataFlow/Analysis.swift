@@ -1201,15 +1201,9 @@ final class DataFlowAnalyzer {
         guard hasExplicitNullBranch else {
             return base
         }
-        let nonNullType = makeTypeNonNullable(subjectType, types: sema.types)
-        var vars = base
-        vars[subjectSymbol] = VariableFlowState(
-            possibleTypes: [nonNullType],
-            nullability: .nonNull,
-            isStable: true,
-            valueFacts: base[subjectSymbol]?.valueFacts ?? DataFlowValueFacts()
+        return whenNonNullBranchState(
+            subjectSymbol: subjectSymbol, subjectType: subjectType, base: base, sema: sema
         )
-        return vars
     }
 
     func whenNonNullBranchState(

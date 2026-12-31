@@ -102,7 +102,10 @@ public func __kk_bytearray_output_stream_size(_ stream: Int) -> Int { byteArrayO
 
 @_cdecl("__kk_bytearray_output_stream_to_string")
 public func __kk_bytearray_output_stream_to_string(_ stream: Int) -> Int {
-    __kk_bytearray_decodeToString_charset(__kk_bytearray_output_stream_to_byte_array(stream), 0)
+    // The internal description needs a byte snapshot, not a registered
+    // Kotlin ByteArray handle. Keep the Java UTF-8 replacement decoder.
+    let bytes = Array(byteArrayOutput(stream).bytes)
+    return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(runtimeDecodeJavaCharsetUTF8(bytes)))
 }
 
 struct RuntimeLogicalStackTraceFrame: Equatable, Sendable {

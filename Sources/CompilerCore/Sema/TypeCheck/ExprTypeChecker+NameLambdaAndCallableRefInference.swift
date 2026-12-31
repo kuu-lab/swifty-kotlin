@@ -216,6 +216,7 @@ extension ExprTypeChecker {
             var sawUnsafeReceiverMember = false
             for (index, receiver) in implicitReceiverLookupEntries.enumerated() {
                 let receiverIsHiddenByDslMarker = canonicalHiddenReceivers.contains(receiver.type)
+                var terminalOrdinaryGetterAmbiguity = false
                 memberType = resolveImplicitReceiverMember(
                     id: id,
                     name: name,
@@ -225,12 +226,15 @@ extension ExprTypeChecker {
                     interner: interner,
                     nameRange: nameRange,
                     receiverIsHiddenByDslMarker: receiverIsHiddenByDslMarker,
+                    isOnlyImplicitReceiver: implicitReceiverLookupEntries.count == 1,
+                    terminalOrdinaryGetterAmbiguity: &terminalOrdinaryGetterAmbiguity,
                     emitDiagnosticOnFailure: index == implicitReceiverLookupEntries.count - 1
                         && candidates.isEmpty && invisibleSyms.isEmpty && dslBlockedIDs.isEmpty,
                     sawUnsafeMember: &sawUnsafeReceiverMember
                 )
                 if memberType != nil {
-                    if receiverIsHiddenByDslMarker, memberType == sema.types.errorType {
+                    if receiverIsHiddenByDslMarker || terminalOrdinaryGetterAmbiguity,
+                       memberType == sema.types.errorType {
                         return sema.types.errorType
                     }
                     if memberType != sema.types.errorType, let receiverSymbol = receiver.symbol {
@@ -437,97 +441,92 @@ extension ExprTypeChecker {
             default:
                 false
             }
-        }) ?? candidates.first
-        let preferredCandidate = preferredCandidate0.flatMap {
-            expandTypeAliasValueTarget($0, sema: sema)
-        } ?? preferredCandidate0
-        if !isQualifier, preferredCandidate?.kind == .function {
+        }) ?? candidates[0]
+        let preferredCandidate = expandTypeAliasValueTarget(preferredCandidate0, sema: sema)
+            ?? preferredCandidate0
+        if !isQualifier, preferredCandidate.kind == .function {
             return rejectBareFunctionValue(id, name: name, nameRange: nameRange, ctx: ctx)
         }
         var implicitReceiverPropertySubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])?
-        if let preferredCandidate {
-            sema.bindings.bindIdentifier(id, symbol: preferredCandidate.id)
-            if let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: preferredCandidate.id) {
-                if !selectedNearerExtensionProperty,
-                   let receiverType = ctx.implicitReceiverType.map({
-                    driver.callChecker.resolvedBuilderInferenceType($0, ctx: ctx)
-                }),
-                   driver.callChecker.implicitReceiverEntryNullabilityCompatible(
-                       callSiteReceiver: receiverType,
-                       declaredReceiver: declaredReceiver,
-                       sema: sema
-                   ),
-                   sema.types.isSubtype(
-                       sema.types.makeNonNullable(receiverType),
-                       sema.types.makeNonNullable(declaredReceiver)
-                   )
-                {
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: receiverType)
-                    implicitReceiverPropertySubstitution = extensionPropertyReceiverTypeSubstitution(
-                        for: preferredCandidate.id,
-                        declaredReceiver: declaredReceiver,
-                        receiverType: receiverType,
-                        ctx: ctx,
-                        blameRange: nameRange
-                    )
-                } else if let match = extensionPropertyMatchedEntries[preferredCandidate.id],
-                          match.index == earliestExtensionMatchIndex
-                {
-                    sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: match.type)
-                    if let receiverSymbol = match.symbol {
-                        sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
-                    }
-                    implicitReceiverPropertySubstitution = match.receiverSubstitution
+        sema.bindings.bindIdentifier(id, symbol: preferredCandidate.id)
+        if let declaredReceiver = sema.symbols.extensionPropertyReceiverType(for: preferredCandidate.id) {
+            if !selectedNearerExtensionProperty,
+               let receiverType = ctx.implicitReceiverType.map({
+                driver.callChecker.resolvedBuilderInferenceType($0, ctx: ctx)
+            }),
+               driver.callChecker.implicitReceiverEntryNullabilityCompatible(
+                   callSiteReceiver: receiverType,
+                   declaredReceiver: declaredReceiver,
+                   sema: sema
+               ),
+               sema.types.isSubtype(
+                   sema.types.makeNonNullable(receiverType),
+                   sema.types.makeNonNullable(declaredReceiver)
+               )
+            {
+                sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: receiverType)
+                implicitReceiverPropertySubstitution = extensionPropertyReceiverTypeSubstitution(
+                    for: preferredCandidate.id,
+                    declaredReceiver: declaredReceiver,
+                    receiverType: receiverType,
+                    ctx: ctx,
+                    blameRange: nameRange
+                )
+            } else if let match = extensionPropertyMatchedEntries[preferredCandidate.id],
+                      match.index == earliestExtensionMatchIndex
+            {
+                sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: match.type)
+                if let receiverSymbol = match.symbol {
+                    sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
+                }
+                implicitReceiverPropertySubstitution = match.receiverSubstitution
+            }
+        }
+        driver.helpers.checkDeprecation(
+            for: preferredCandidate.id,
+            sema: sema,
+            interner: interner,
+            range: nameRange,
+            diagnostics: ctx.sema.diagnostics
+        )
+        // An object referenced purely as a member-call qualifier does
+        // not need its own opt-in check: the resolved callee re-checks
+        // the same markers through owner propagation (members) or the
+        // receiver type in the callee's signature (extensions). Keeping
+        // the qualifier check would double-report one marker, e.g.
+        // `UnsafeBufferOperations.readFromHead` warns once for the call
+        // instead of once for the object reference and once for the
+        // extension (KUU-4299). Objects with nested classifiers keep the
+        // check because a following classifier segment does not propagate
+        // the owner's markers.
+        let qualifierObjectSkipsOptIn = isQualifier
+            && preferredCandidate.kind == .object
+            && !sema.symbols.children(of: preferredCandidate.id).contains { child in
+                switch sema.symbols.symbol(child)?.kind {
+                case .class, .interface, .enumClass, .object, .annotationClass, .typeAlias:
+                    return true
+                default:
+                    return false
                 }
             }
-            driver.helpers.checkDeprecation(
+        if !qualifierObjectSkipsOptIn {
+            driver.helpers.checkOptIn(
                 for: preferredCandidate.id,
-                sema: sema,
-                interner: interner,
+                ctx: ctx,
                 range: nameRange,
                 diagnostics: ctx.sema.diagnostics
             )
-            // An object referenced purely as a member-call qualifier does
-            // not need its own opt-in check: the resolved callee re-checks
-            // the same markers through owner propagation (members) or the
-            // receiver type in the callee's signature (extensions). Keeping
-            // the qualifier check would double-report one marker, e.g.
-            // `UnsafeBufferOperations.readFromHead` warns once for the call
-            // instead of once for the object reference and once for the
-            // extension (KUU-4299). Objects with nested classifiers keep the
-            // check because a following classifier segment does not propagate
-            // the owner's markers.
-            let qualifierObjectSkipsOptIn = isQualifier
-                && preferredCandidate.kind == .object
-                && !sema.symbols.children(of: preferredCandidate.id).contains { child in
-                    switch sema.symbols.symbol(child)?.kind {
-                    case .class, .interface, .enumClass, .object, .annotationClass, .typeAlias:
-                        return true
-                    default:
-                        return false
-                    }
-                }
-            if !qualifierObjectSkipsOptIn {
-                driver.helpers.checkOptIn(
-                    for: preferredCandidate.id,
-                    ctx: ctx,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-            }
-            if let initializingPropertySymbol = ctx.initializingPropertySymbol,
-               preferredCandidate.id == initializingPropertySymbol
-            {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0031",
-                    "Variable '\(interner.resolve(name))' must be initialized before use.",
-                    range: nameRange
-                )
-            }
         }
-        var declaredResolvedType = preferredCandidate.flatMap {
-            resolveTypeForCandidate($0, sema: sema)
-        } ?? sema.types.anyType
+        if let initializingPropertySymbol = ctx.initializingPropertySymbol,
+           preferredCandidate.id == initializingPropertySymbol
+        {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0031",
+                "Variable '\(interner.resolve(name))' must be initialized before use.",
+                range: nameRange
+            )
+        }
+        var declaredResolvedType = resolveTypeForCandidate(preferredCandidate, sema: sema) ?? sema.types.anyType
         // An extension property read through the implicit-receiver tower
         // keeps its declared type (`T`) unless the receiver-driven
         // instantiation is applied — `val <T> Atomic<T>.v` on an
@@ -543,8 +542,7 @@ extension ExprTypeChecker {
             )
         }
         sema.bindings.bindExprType(id, type: declaredResolvedType)
-        let resolvedType: TypeID = if let preferredCandidate,
-           preferredCandidate.kind == .property,
+        let resolvedType: TypeID = if preferredCandidate.kind == .property,
            let narrowedType = ctx.dataFlow.resolvedTypeFromFlowState(
                ctx.flowState,
                reference: DataFlowReference(root: preferredCandidate.id),
@@ -555,7 +553,7 @@ extension ExprTypeChecker {
         } else {
             declaredResolvedType
         }
-        if let preferredCandidate, preferredCandidate.flags.contains(.constValue),
+        if preferredCandidate.flags.contains(.constValue),
            let constKind = sema.symbols.constValueExprKind(for: preferredCandidate.id)
         {
             sema.bindings.bindConstExprValue(id, value: constKind)
@@ -632,6 +630,8 @@ extension ExprTypeChecker {
         interner: StringInterner,
         nameRange: SourceRange?,
         receiverIsHiddenByDslMarker: Bool,
+        isOnlyImplicitReceiver: Bool,
+        terminalOrdinaryGetterAmbiguity: inout Bool,
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
@@ -640,6 +640,37 @@ extension ExprTypeChecker {
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
         var implicitMemberType: TypeID?
         if sema.types.isSubtype(nonNullReceiver, sema.types.stringType), resolvedName == "length" {
+            // A nullable receiver cannot use the non-null nominal length
+            // member. For a single receiver, rank ordinary declared getters
+            // before falling back to the existing unsafe-member diagnostic.
+            // Multi-receiver towers need their own marker-aware selection.
+            if receiverIsNullable, isOnlyImplicitReceiver, !receiverIsHiddenByDslMarker,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                let selection = selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType, dispatchReceiverTypes: [receiverType],
+                    range: range, blameRange: nameRange, ctx: ctx, requireOrdinaryDeclarations: true
+                )
+                if let ambiguity = selection.ambiguity {
+                    sema.diagnostics.emit(ambiguity)
+                    terminalOrdinaryGetterAmbiguity = true
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                if let property = selection.property,
+                   let type = driver.callChecker.resolveExtensionPropertyGetter(
+                       id: id, calleeName: name, range: range, receiverType: receiverType,
+                       expectedType: nil, ctx: ctx, requireInScope: true,
+                       invocationCandidateFilter: { $0 == property }
+                   )
+                {
+                    if type != sema.types.errorType {
+                        sema.bindings.bindIdentifier(id, symbol: property)
+                        sema.bindings.bindExprType(id, type: type)
+                        sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: receiverType)
+                    }
+                    return type
+                }
+            }
             implicitMemberType = sema.types.intType
         }
         if nonNullReceiver == sema.types.charType, resolvedName == "code" {
@@ -665,7 +696,26 @@ extension ExprTypeChecker {
                     callSiteReceiver: receiverType, declaredReceiver: declaredReceiver, sema: sema
                 )
             }.matches
-            if ordinary.count == 1, let property = ordinary.first,
+            // Keep the existing unique and legacy cases unchanged. A single
+            // visible receiver can use the ordinary ranked getter selector for
+            // the same declarations when more than one survives lookup.
+            var selectedOrdinary = ordinary.count == 1 ? ordinary.first : nil
+            if ordinary.count > 1, isOnlyImplicitReceiver, !receiverIsHiddenByDslMarker,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                let selection = selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType, dispatchReceiverTypes: [receiverType],
+                    range: range, blameRange: nameRange, ctx: ctx, requireOrdinaryDeclarations: true,
+                    candidateFilter: { ordinary.contains($0) }
+                )
+                if let ambiguity = selection.ambiguity {
+                    sema.diagnostics.emit(ambiguity)
+                    terminalOrdinaryGetterAmbiguity = true
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                selectedOrdinary = selection.property
+            }
+            if let property = selectedOrdinary,
                let range = nameRange ?? ctx.ast.arena.exprRange(id),
                let type = driver.callChecker.resolveExtensionPropertyGetter(
                    id: id, calleeName: name, range: range, receiverType: receiverType,
@@ -928,7 +978,8 @@ extension ExprTypeChecker {
         range: SourceRange,
         blameRange: SourceRange?,
         ctx: TypeInferenceContext,
-        requireOrdinaryDeclarations: Bool = false
+        requireOrdinaryDeclarations: Bool = false,
+        candidateFilter: (SymbolID) -> Bool = { _ in true }
     ) -> (
         property: SymbolID?,
         receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])?,
@@ -937,7 +988,8 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         var matched: [SymbolID: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])] = [:]
         let candidates = ctx.valueScopeLookup(name) { candidate in
-            guard !ctx.isCandidateBlockedByDslMarker(candidate),
+            guard candidateFilter(candidate),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   sema.symbols.extensionPropertyGetterAccessor(for: candidate) != nil,
                   let symbol = ctx.cachedSymbol(candidate),

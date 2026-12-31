@@ -101,7 +101,7 @@ public extension RuntimeABISpec {
         abiParity.nt("kk_cvar_cpointer_store", "varHandle value"),
         abiParity.nt("kk_cpointer_pointed", "handle"),
         abiParity.nt("kk_cpointer_get", "handle index"),
-        abiParity.nt("kk_cpointer_reinterpret", "handle typeToken"),
+        abiParity.nt("kk_cpointer_reinterpret", "handle pointeeTypeToken"),
         abiParity.nt("kk_cpointer_get_pointer", "handle scope"),
         abiParity.nt("kk_cpointer_raw_ptr", "handle"),
         abiParity.nt("kk_cpointer_plus", "handle index"),
