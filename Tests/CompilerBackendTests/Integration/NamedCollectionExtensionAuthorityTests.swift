@@ -143,6 +143,17 @@ struct NamedCollectionExtensionAuthorityTests {
             let chosen = binding.flatMap { sema.symbols.symbol($0.chosenCallee) }
             let actualOwner = chosen?.fqName.map(ctx.interner.resolve).joined(separator: ".")
             let result = sema.bindings.exprType(for: id)
+            if fresh, let binding, actualOwner == "kotlin.collections.remove" {
+                // The provider is a genuine ordinary private artifact, not an
+                // imported stdlib stub. Its diagnostic metadata survived.
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(!sema.symbols.isImportedStdlibSymbol(binding.chosenCallee))
+                #expect(sema.symbols.externalLinkName(for: binding.chosenCallee)?.isEmpty == false)
+                #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.hasStableParameterNames == true)
+                #expect(sema.symbols.annotations(for: binding.chosenCallee).contains {
+                    $0.annotationFQName == "Deprecated" && $0.arguments.contains("level=DeprecationLevel.ERROR")
+                })
+            }
             print("NAMED_AUTHORITY", fresh, row.name, diagnostics.map(\.code), actualOwner as Any,
                   result.map(sema.types.renderType) as Any, binding?.substitutedTypeArguments.map(sema.types.renderType) as Any,
                   binding?.parameterMapping as Any)
@@ -156,6 +167,11 @@ struct NamedCollectionExtensionAuthorityTests {
                 }
                 if code == "KSWIFTK-SEMA-DEPRECATED" {
                     #expect(diagnostics.first?.primaryRange == ast.arena.exprRange(id))
+                    #expect(actualOwner == "kotlin.collections.remove")
+                    let selected = try #require(binding)
+                    #expect(selected.parameterMapping == [0: 0])
+                    #expect(selected.substitutedTypeArguments == [sema.types.intType])
+                    #expect(sema.bindings.callableTarget(for: id) == .symbol(selected.chosenCallee))
                 }
                 continue
             }
