@@ -19,6 +19,7 @@
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
+    "kotlin/collections/IterableAsSequence.kt",
     "kotlin/collections/IterableFlatten.kt",
     "kotlin/collections/ArrayGenericExtrema.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
@@ -1286,6 +1287,13 @@
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableAsSequence.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-as-sequence.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
