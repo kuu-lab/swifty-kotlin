@@ -962,12 +962,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8, byteCount >= 1 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         guard bytes[0] == 1,
               let base = readFramedString(bytes, at: 1),
               let getter = readFramedString(bytes, at: base.1),
@@ -1010,12 +1005,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8, byteCount >= 8 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         guard bytes[0] == 1 else { return nil }
         func boolAt(_ index: Int) -> Bool { bytes[index] != 0 }
         var position = 8
