@@ -167,47 +167,52 @@ public func kk_sequence_count(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
 }
 
 
+private func runtimeSequenceVisitLegacy(
+    _ seqRaw: Int,
+    caller: StaticString,
+    _ visit: @escaping (Int) -> Bool
+) {
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: nil, yield: visit)
+    } else {
+        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
+            if !visit(elem) { break }
+        }
+    }
+}
+
 @_cdecl("kk_sequence_contains")
 public func kk_sequence_contains(_ seqRaw: Int, _ element: Int) -> Int {
     var found = false
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                found = true
-                return false
-            }
-            return true
+    runtimeSequenceVisitLegacy(seqRaw, caller: #function) { elem in
+        if runtimeLookupValuesEqual(elem, element) {
+            found = true
+            return false
         }
-    } else {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        found = elements.contains { runtimeLookupValuesEqual($0, element) }
+        return true
     }
     return found ? 1 : 0
 }
 
-@_cdecl("kk_sequence_indexOf")
-public func kk_sequence_indexOf(_ seqRaw: Int, _ element: Int) -> Int {
+private func runtimeSequenceLookupIndex(
+    _ seqRaw: Int, _ element: Int, last: Bool, caller: StaticString
+) -> Int {
     var index = -1
     var currentIndex = 0
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-                return false
-            }
-            currentIndex += 1
-            return true
+    runtimeSequenceVisitLegacy(seqRaw, caller: caller) { elem in
+        if runtimeLookupValuesEqual(elem, element) {
+            index = currentIndex
+            if !last { return false }
         }
-    } else {
-        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-                break
-            }
-            currentIndex += 1
-        }
+        currentIndex += 1
+        return true
     }
     return index
+}
+
+@_cdecl("kk_sequence_indexOf")
+public func kk_sequence_indexOf(_ seqRaw: Int, _ element: Int) -> Int {
+    runtimeSequenceLookupIndex(seqRaw, element, last: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_indexOfFirst")
@@ -259,25 +264,7 @@ public func kk_sequence_indexOfFirst(
 
 @_cdecl("kk_sequence_lastIndexOf")
 public func kk_sequence_lastIndexOf(_ seqRaw: Int, _ element: Int) -> Int {
-    var index = -1
-    var currentIndex = 0
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-            }
-            currentIndex += 1
-            return true
-        }
-    } else {
-        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-            }
-            currentIndex += 1
-        }
-    }
-    return index
+    runtimeSequenceLookupIndex(seqRaw, element, last: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_indexOfLast")
