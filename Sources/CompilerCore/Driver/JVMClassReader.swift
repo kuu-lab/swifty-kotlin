@@ -694,22 +694,25 @@ struct JVMClassReader {
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
                           }
-                          return candidate.isSuspend == isSuspend
-                              && (metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
-                                  || method.composeABI(for: candidate) != nil
-                                  || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
-                                  || !method.isStatic && candidate.contextParameters.isEmpty
-                                      && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
-                                          && candidate.parameters.contains(where: \.hasDefaultValue)
-                                          || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
-                                          && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
-                                          || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
-                                          || candidate.mangledMemberParameterDescriptors != nil)
-                                          && candidate.descriptor != nil))
-                              && (candidate.descriptor == nil || candidate.descriptor == method.descriptor)
-                              && (candidate.parameters.count + candidate.leadingParameterCount
-                                  + (candidate.isSuspend ? 1 : 0) == method.parameters.count
-                                  || method.composeABI(for: candidate) != nil)
+                          guard candidate.isSuspend == isSuspend,
+                                candidate.descriptor == nil || candidate.descriptor == method.descriptor
+                          else { return false }
+                          // A successful Compose ABI always has hidden physical
+                          // inputs beyond the ordinary logical parameter count.
+                          if candidate.parameters.count + candidate.leadingParameterCount
+                              + (candidate.isSuspend ? 1 : 0) != method.parameters.count {
+                              return method.composeABI(for: candidate) != nil
+                          }
+                          return metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
+                              || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
+                              || !method.isStatic && candidate.contextParameters.isEmpty
+                                  && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
+                                      && candidate.parameters.contains(where: \.hasDefaultValue)
+                                      || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
+                                      && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
+                                      || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
+                                      || candidate.mangledMemberParameterDescriptors != nil)
+                                      && candidate.descriptor != nil)
                       })
                 else { continue }
                 methods[index].kotlinFunction = functions[functionIndex]
