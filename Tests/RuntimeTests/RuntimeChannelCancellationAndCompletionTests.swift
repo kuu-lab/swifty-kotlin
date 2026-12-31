@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private final class ChannelCancellationResult: @unchecked Sendable {
@@ -174,6 +175,82 @@ struct RuntimeProducerCompletionOrderingTests {
         let status = kk_channel_receive(channelRaw, 0, nil, &thrown)
         #expect(kk_channel_is_closed_token(status) == 1)
         #expect(thrown == cause)
+    }
+
+    @Test
+    func producerCreationHasNoDirectThrownResultChannel() throws {
+        for (name, secondParameter) in [("kk_produce", "capture0"),
+                                        ("kk_kxmini_produce_with_cont", "continuation")] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.parameters.map(\.name) == ["entryPointRaw", secondParameter])
+            #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
+            #expect(spec.returnType == .intptr)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let extern = try #require(RuntimeABIExterns.externDecl(named: name))
+            #expect(extern.parameterTypes == spec.parameterTypeStrings)
+        }
+        let checked = try #require(RuntimeABISpec.byName["kk_channel_receive"])
+        #expect(checked.isThrowing)
+        #expect(checked.parameters.last?.name == "outThrown")
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func producerCreationDefersScopeOutcomeToReceive(withContinuation: Bool, cancelled: Bool) throws {
+        let previousKey = RuntimeCoroutineScopeTaskKey.installedKey
+        let taskKey = RuntimeCoroutineScopeTaskKey.installFreshKey()
+        defer {
+            RuntimeCoroutineScope.removeScope(forTask: taskKey)
+            RuntimeCoroutineScopeTaskKey.restoreKey(previousKey)
+        }
+
+        let cause = runtimeAllocateCancellationException(message: "cancelled parent")
+        let causeRoot = RuntimeGCRootedValue(cause)
+        defer { withExtendedLifetime(causeRoot) {} }
+        let probe = ChannelCancellationResult()
+        let probeRaw = runtimeRegisterObject(probe)
+        let probeRoot = RuntimeGCRootedValue(probeRaw)
+        defer { withExtendedLifetime(probeRoot) {} }
+
+        let scope = RuntimeCoroutineScope()
+        let scheduler = try #require(resolveLiveRuntimeHandle(scope.schedulerForTest(), as: RuntimeTestScheduler.self))
+        RuntimeCoroutineScope.current = scope
+        if cancelled { scope.cancel(message: "cancelled parent", cause: cause) }
+        let producer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
+            let probeRaw = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+            resolveRuntimeHandle(probeRaw, as: ChannelCancellationResult.self)?.set(1)
+            thrown?.pointee = 0
+            return 0
+        }
+        let entry = unsafeBitCast(producer, to: Int.self)
+        let channelRaw: Int
+        if withContinuation {
+            let continuation = kk_coroutine_continuation_new(entry)
+            _ = kk_coroutine_launcher_arg_set(continuation, 1, Int64(probeRaw))
+            channelRaw = kk_kxmini_produce_with_cont(entry, continuation)
+        } else {
+            channelRaw = kk_produce(entry, probeRaw)
+        }
+        let channel = try #require(runtimeChannelHandleObject(from: channelRaw))
+        let channelRoot = RuntimeGCRootedValue(channelRaw)
+        defer { withExtendedLifetime(channelRoot) {} }
+        #expect(probe.get() == -1)
+        scheduler.runCurrent()
+        try #require(channel.isClosedForReceive)
+        #expect(channel.closeCauseSnapshot() == (cancelled ? cause : 0))
+        #expect(probe.get() == (cancelled ? -1 : 1))
+        var thrown = cancelled ? 0 : cause
+        let status = kk_channel_receive(channelRaw, 0, nil, &thrown)
+        #expect(kk_channel_is_closed_token(status) == 1)
+        if cancelled {
+            #expect(thrown == cause)
+        } else {
+            #expect(thrown != cause)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName
+                == "kotlinx.coroutines.channels.ClosedReceiveChannelException")
+        }
+        try #require(scope.activeChildDescriptions().isEmpty)
+        _ = scope.waitForChildren()
     }
 
     private func runProducerCompletionOrder(terminal: Int, failure: Int, expectedHandler: Int) throws {
