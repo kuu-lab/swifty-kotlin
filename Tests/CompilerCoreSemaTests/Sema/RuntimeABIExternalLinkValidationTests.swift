@@ -50,6 +50,36 @@ struct RuntimeABIExternalLinkValidationTests {
         #expect(declarations.last?.receiverType == "String")
     }
 
+    @Test func testGenericExtensionPropertyBridgePreservesReceiverAndResultType() throws {
+        let declarations = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("unbounded") val <T> T.value: T
+        @KsSymbolName("bounded") external val <T : CVariable> T.ptr: CPointer<T>
+        @KsSymbolName("nested") val <T : Container<List<Int>>, U : (T) -> String> T.nested: Pair<T, U>
+        @KsSymbolName("qualified") val <T : kotlin.Any> T.value: T
+        @KsSymbolName("plain") val String.length: Int
+        @KsSymbolName("top") val count: Int
+        """, relativePath: "genericProperties.kt")
+        #expect(declarations.map(\.linkName) == ["unbounded", "bounded", "nested", "qualified", "plain", "top"])
+        #expect(declarations.map(\.receiverType) == ["T", "T", "T", "T", "String", nil])
+        #expect(declarations.map(\.returnType) == ["T", "CPointer<T>", "Pair<T, U>", "T", "Int", "Int"])
+        #expect(declarations.map(\.arity) == [0, 0, 0, 0, 0, 0])
+        #expect(declarations.map(\.hasReceiver) == [true, true, true, true, true, false])
+        #expect(propertyFunctionHeader(in: "val <T : Container<List<Int>> T.ptr: CPointer<T>") == nil)
+        #expect(propertyFunctionHeader(in: "val <T : CVariable> ptr: CPointer<T>") == nil)
+        #expect(propertyFunctionHeader(in: "val <T : CVariable> T.ptr") == nil)
+
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_cvar_ptr" })
+        #expect(actual.relativePath == "kotlinx/cinterop/VariablePointer.kt")
+        #expect(actual.receiverType == "T")
+        #expect(actual.returnType == "CPointer<T>")
+        #expect(actual.arity == 0)
+        #expect(actual.hasReceiver)
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(spec.parameters.map(\.type) == [.intptr])
+        #expect(runtimeABIArityCandidates(for: actual, specs: [spec]) == [0, 1])
+        #expect(expectedRuntimeABIParameterTypeVariants(for: actual) == [[RuntimeABICType.intptr.rawValue]])
+    }
+
     @Test func testRegisteredSemaExternalLinkNamesExistInRuntimeABI() throws {
         let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
@@ -828,14 +858,36 @@ struct RuntimeABIExternalLinkValidationTests {
 
     private func propertyFunctionHeader(in line: String) -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("*"),
-              let regex = try? NSRegularExpression(pattern: #"\b(?:val|var)\s+([^:]+):\s*([^={]+)"#),
-              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-              let nameRange = Range(match.range(at: 1), in: trimmed),
-              let typeRange = Range(match.range(at: 2), in: trimmed)
+        guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("*") else { return nil }
+        // A leading property type-parameter list may contain bound colons.
+        // Strip it before finding the actual receiver/name and result type.
+        var declaration = trimmed
+        let genericPrefix = trimmed.range(of: #"\b(?:val|var)\s+<"#, options: .regularExpression)
+        if let genericPrefix {
+            let start = trimmed.index(before: genericPrefix.upperBound)
+            var depth = 0
+            var previous: Character?
+            var end: String.Index?
+            for index in trimmed.indices[start...] {
+                let character = trimmed[index]
+                if character == "<" { depth += 1 }
+                if character == ">", previous != "-" {
+                    depth -= 1
+                    if depth == 0 { end = trimmed.index(after: index); break }
+                }
+                previous = character
+            }
+            guard let end else { return nil }
+            declaration = String(trimmed[..<start]) + trimmed[end...]
+        }
+        guard let regex = try? NSRegularExpression(pattern: #"\b(?:val|var)\s+([^:]+):\s*([^={]+)"#),
+              let match = regex.firstMatch(in: declaration, range: NSRange(declaration.startIndex..., in: declaration)),
+              let nameRange = Range(match.range(at: 1), in: declaration),
+              let typeRange = Range(match.range(at: 2), in: declaration)
         else { return nil }
-        let name = trimmed[nameRange].trimmingCharacters(in: .whitespaces)
-        let type = trimmed[typeRange].trimmingCharacters(in: .whitespaces)
+        let name = declaration[nameRange].trimmingCharacters(in: .whitespaces)
+        let type = declaration[typeRange].trimmingCharacters(in: .whitespaces)
+        guard genericPrefix == nil || name.contains(".") else { return nil }
         return "fun \(name)(): \(type)"
     }
 
