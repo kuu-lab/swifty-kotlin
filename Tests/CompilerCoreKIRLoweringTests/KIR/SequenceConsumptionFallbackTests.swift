@@ -302,43 +302,26 @@ struct SequencePredicateSentinelTests {
 
 @Suite
 struct SequenceTerminalFallbackTests {
-    @Test(arguments: ["firstOrNull", "unzip"])
-    func receiverOnlyFallbackKeepsTheRawThrowingEffect(_ member: String) throws {
-        let element = switch member {
-        case "unzip": "Pair<Int, Int>"
-        default: "Int"
-        }
-        let context = makeContextFromSource("""
-        fun probe(values: Sequence<\(element)>) = values.\(member)()
+    @Test
+    func unzipFallbackKeepsTheRawThrowingEffect() throws {
+        let context = try kirContext(from: """
+        fun probe(values: Sequence<Pair<Int, Int>>) = values.unzip()
         """, includeStdlib: false)
-        try runToKIR(context)
-        #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
-        let calls = body.filter {
-            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-            return context.interner.resolve(callee) == "kk_sequence_" + member
-        }
-        #expect(calls.count == 1)
-        guard case let .call(symbol, _, arguments, _, canThrow, thrown, _, _) = try #require(calls.first) else {
-            Issue.record("Expected one terminal fallback")
-            return
-        }
-        #expect(symbol == nil)
-        #expect(arguments.count == 1)
-        #expect(canThrow)
-        if member == "unzip" {
-            let channel = try #require(thrown)
-            #expect(body.contains { instruction in
-                guard case let .rethrow(value) = instruction else { return false }
-                return value == channel
-            })
-        } else {
-            #expect(thrown == nil)
-        }
+        let calls = kirCalls(in: body).filter { context.interner.resolve($0.callee) == "kk_sequence_unzip" }
+        try #require(calls.count == 1)
+        #expect(calls[0].symbol == nil)
+        #expect(calls[0].arguments.count == 1)
+        #expect(calls[0].canThrow)
+        let channel = try #require(calls[0].thrownResult)
+        #expect(body.contains { instruction in
+            guard case let .rethrow(value) = instruction else { return false }
+            return value == channel
+        })
     }
 
-    @Test(arguments: ["firstOrNull", "unzip", "requireNoNulls"])
+    @Test(arguments: ["first", "firstOrNull", "unzip", "requireNoNulls"])
     func selectedSourceTerminalDoesNotUseTheCompatibilityBridge(_ member: String) throws {
         let context = makeContextFromSource("""
         fun Sequence<Int>.\(member)(): Int = 72

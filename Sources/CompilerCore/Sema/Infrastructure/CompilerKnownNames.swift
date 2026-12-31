@@ -1370,7 +1370,6 @@ package struct KnownCompilerNames {
             "toMutableList",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
-            "firstOrNull",
             "lastOrNull",
             "sortedWith",
         ].map { interner.intern($0) })

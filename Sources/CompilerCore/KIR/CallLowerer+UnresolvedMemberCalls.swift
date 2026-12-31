@@ -11,7 +11,6 @@ extension CallLowerer {
     ) -> InternedString? {
         switch memberName {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
-        case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
         default: nil
         }
@@ -726,7 +725,6 @@ extension CallLowerer {
             }
             let internedMemberName = memberName
             let toListName = interner.intern("toList")
-            let firstName = interner.intern("first")
             switch internedMemberName {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
@@ -741,8 +739,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_filterNot")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
-            case firstName:
-                return interner.intern("kk_sequence_first")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
             case interner.intern("max"):

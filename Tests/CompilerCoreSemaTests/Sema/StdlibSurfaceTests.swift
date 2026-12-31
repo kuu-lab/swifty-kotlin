@@ -352,8 +352,6 @@ struct StdlibSurfaceSpecTests {
             sequence("elementAt", 1),
             sequence("elementAtOrElse", 2),
             sequence("none", 0),
-            sequence("first", 0),
-            sequence("firstOrNull", 0),
             sequence("minOrNull", 0),
             sequence("indexOfLast", 1),
             sequence("maxOrNull", 0),
