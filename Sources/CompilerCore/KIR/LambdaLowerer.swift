@@ -388,13 +388,11 @@ final class LambdaLowerer {
             }
         }
         for capture in functionCaptureBindings {
-            let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-            lambdaBody.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+            let captureExpr = emitConstant(.symbolRef(capture.param.symbol), type: capture.param.type, arena: arena, into: &lambdaBody)
             bindCapture(capture, value: captureExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)
         }
         for (paramIndex, lambdaParam) in lambdaParameters.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(lambdaParam.symbol), type: lambdaParam.type)
-            lambdaBody.append(.constValue(result: paramExpr, value: .symbolRef(lambdaParam.symbol)))
+            let paramExpr = emitConstant(.symbolRef(lambdaParam.symbol), type: lambdaParam.type, arena: arena, into: &lambdaBody)
             let normalizedParamExpr: KIRExprID
             if needsClosureParam, paramIndex > 0 {
                 normalizedParamExpr = normalizeHOFPrimitiveParameter(
@@ -568,8 +566,7 @@ final class LambdaLowerer {
                     )
                 )
             )
-        let lambdaValueExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
-        instructions.append(.constValue(result: lambdaValueExpr, value: .symbolRef(lambdaSymbol)))
+        let lambdaValueExpr = emitConstant(.symbolRef(lambdaSymbol), type: lambdaValueType, arena: arena, into: &instructions)
         let captureArgs = captureBindings.map(\.valueExpr)
         driver.ctx.registerCallableValue(
             lambdaValueExpr,
@@ -813,8 +810,7 @@ final class LambdaLowerer {
         var lambdaBody: [KIRInstruction] = [.beginBlock]
 
         for (paramIndex, lambdaParam) in lambdaParameters.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(lambdaParam.symbol), type: lambdaParam.type)
-            lambdaBody.append(.constValue(result: paramExpr, value: .symbolRef(lambdaParam.symbol)))
+            let paramExpr = emitConstant(.symbolRef(lambdaParam.symbol), type: lambdaParam.type, arena: arena, into: &lambdaBody)
             driver.ctx.setLocalValue(paramExpr, for: lambdaParam.symbol)
 
             if paramIndex == contextParameterCount, hasExplicitReceiverParam {
@@ -903,8 +899,7 @@ final class LambdaLowerer {
                     )
                 )
             )
-        let lambdaValueExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
-        instructions.append(.constValue(result: lambdaValueExpr, value: .symbolRef(lambdaSymbol)))
+        let lambdaValueExpr = emitConstant(.symbolRef(lambdaSymbol), type: lambdaValueType, arena: arena, into: &instructions)
 
         if !hasNonLocalReturn {
             emitFunctionDescription(
