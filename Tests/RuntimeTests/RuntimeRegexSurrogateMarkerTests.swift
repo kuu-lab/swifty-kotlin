@@ -72,6 +72,23 @@ struct RuntimeRegexSurrogateMarkerTests {
     }
 
     @Test
+    func lowSurrogateAlternativesStayGrouped() {
+        let low = kotlinString([0xDE00])
+        let units: [UInt16] = [0xD83D, 0xDE00, 0xDE00, 0x79]
+        for pattern in [low + "+", "\\uDE00+", "[" + low + "]+", "[\\uDE00]+"] {
+            let regex = makeRegex(pattern)
+            let match = findFirst(regex, units: units, startIndex: 1)
+            #expect(__kk_match_result_group_start(match, 0) == 1)
+            #expect(__kk_match_result_group_end(match, 0) == 2)
+            #expect(__kk_match_result_group_start(findFirst(regex, units: units), 0) == 2)
+        }
+        let privateUnits: [UInt16] = [0xE800, 0xE600]
+        let literal = makeRegex(kotlinString(privateUnits))
+        #expect(findFirst(literal, units: units, startIndex: 1) == runtimeNullSentinelInt)
+        #expect(__kk_match_result_group_end(findFirst(literal, units: privateUnits), 0) == 1)
+    }
+
+    @Test
     func propertyShorthandAndBracesUseTheSameEmission() {
         let units: [UInt16] = [0x41, 0x31, 0x20, 0x21, 0xD800, 0xE005]
         for mode in ["", "(?U)"] {
