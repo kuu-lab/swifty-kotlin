@@ -386,24 +386,13 @@ extension CallTypeChecker {
         isSuperCall: Bool,
         locals: inout LocalBindings
     ) -> TypeID {
-        if isClassNameReceiver,
-           request.args.isEmpty,
-           let classNameReceiverNominalSymbol,
-           let staticMember = resolveClassNameMemberValue(
-               ownerNominalSymbol: classNameReceiverNominalSymbol,
-               memberName: request.calleeName,
-               sema: request.sema,
-               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
-           ),
-           !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
-           !(request.ast.arena.isExplicitCall(request.id)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
-        {
-            return bindResolvedClassNameStaticMemberValue(
-                request, symbol: staticMember.symbol, type: staticMember.type,
-                diagnosticName: request.calleeStr
-            )
+        if let result = tryBindClassNameStaticMemberValue(
+            request, isClassNameReceiver: isClassNameReceiver,
+            ownerSymbol: classNameReceiverNominalSymbol,
+            receiverViaTypeAlias: receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx),
+            diagnosticName: request.calleeStr
+        ) {
+            return result
         }
         if request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),

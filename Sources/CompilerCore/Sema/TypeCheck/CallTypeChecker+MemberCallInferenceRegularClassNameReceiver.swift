@@ -24,24 +24,12 @@ extension CallTypeChecker {
         let receiverViaTypeAlias = receiverQualifierIsTypeAlias(
             receiverID: request.receiverID, ctx: request.ctx
         )
-        if isClassNameReceiver,
-           request.args.isEmpty,
-           let ownerSymbol = classNameReceiverNominalSymbol,
-           let staticMember = resolveClassNameMemberValue(
-               ownerNominalSymbol: ownerSymbol,
-               memberName: request.calleeName,
-               sema: request.sema,
-               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
-           ),
-           !(receiverViaTypeAlias
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
-           !(request.ast.arena.isExplicitCall(request.id)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
-        {
-            return bindResolvedClassNameStaticMemberValue(
-                request, symbol: staticMember.symbol, type: staticMember.type,
-                diagnosticName: request.interner.resolve(request.calleeName)
-            )
+        if let result = tryBindClassNameStaticMemberValue(
+            request, isClassNameReceiver: isClassNameReceiver,
+            ownerSymbol: classNameReceiverNominalSymbol, receiverViaTypeAlias: receiverViaTypeAlias,
+            diagnosticName: request.interner.resolve(request.calleeName)
+        ) {
+            return result
         }
 
         if isClassNameReceiver,
@@ -738,6 +726,33 @@ extension CallTypeChecker {
         }
 
         return nil
+    }
+
+    /// Preserve the same late static-value probe at each resolution stage.
+    /// The caller still controls whether its alias fact was already read.
+    func tryBindClassNameStaticMemberValue(
+        _ request: MemberCallInferenceRequest,
+        isClassNameReceiver: Bool,
+        ownerSymbol: SymbolID?,
+        receiverViaTypeAlias: @autoclosure () -> Bool,
+        diagnosticName: @autoclosure () -> String
+    ) -> TypeID? {
+        guard isClassNameReceiver,
+              request.args.isEmpty,
+              let ownerSymbol,
+              let staticMember = resolveClassNameMemberValue(
+                  ownerNominalSymbol: ownerSymbol, memberName: request.calleeName,
+                  sema: request.sema, isExplicitCall: request.ast.arena.isExplicitCall(request.id)
+              ),
+              !(receiverViaTypeAlias()
+                  && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
+              !(request.ast.arena.isExplicitCall(request.id)
+                  && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
+        else { return nil }
+        return bindResolvedClassNameStaticMemberValue(
+            request, symbol: staticMember.symbol, type: staticMember.type,
+            diagnosticName: diagnosticName()
+        )
     }
 
     func bindResolvedClassNameStaticMemberValue(
