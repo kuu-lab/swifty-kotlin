@@ -209,7 +209,9 @@ extension CallTypeChecker {
             // Keep the actual scope authority; do not search global names.
             guard originalPackageFunctions else { return nil }
             let tower = ctx.implicitReceiverLookupTower()
-            guard !tower.entries.isEmpty else { return nil }
+            // A hidden receiver has its own diagnostic/tower semantics. Do
+            // not promote a farther default import across that receiver.
+            guard !tower.entries.isEmpty, tower.hiddenReceiverTypes.isEmpty else { return nil }
             defaultReceiverTower = tower
             var scope: Scope? = ctx.scope
             while let current = scope as? BaseScope, !(current is DefaultImportScope) {
@@ -283,7 +285,6 @@ extension CallTypeChecker {
             // argument mapping; do not guess deferred/contextual arguments.
             let importedSet = Set(imported)
             for entry in defaultReceiverTower?.entries ?? ctx.implicitReceiverMemberLookupEntries() {
-                if defaultReceiverTower?.hiddenReceiverTypes.contains(entry.type) == true { continue }
                 // For competing package extensions, preserve the receiver
                 // already chosen by ordinary scope lookup. An outer imported
                 // extension must not displace a nearer local/package extension.
