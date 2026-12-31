@@ -594,9 +594,14 @@ struct BundledStdlibTemplateTests {
         #expect(jvm.contains("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
         let shared = jvm.split(separator: "\n").filter { !$0.contains("JvmName") }
         #expect(shared == native.split(separator: "\n"))
-        for type in ["Byte", "Short", "Int", "Long", "Float", "Double"] {
+        let types = ["Byte", "Double", "Float", "Int", "Long", "Short"]
+        let declarations = types.map { type in
             let result = type == "Byte" || type == "Short" ? "Int" : type
-            #expect(jvm.contains("@kotlin.jvm.JvmName(\"sumOf\(type)\")\npublic fun Iterable<\(type)>.sum(): \(result)"))
+            return "public fun Iterable<\(type)>.sum(): \(result) {"
+        }
+        #expect(native.components(separatedBy: "\n").filter { $0.hasPrefix("public fun ") } == declarations)
+        for (type, function) in zip(types, declarations) {
+            #expect(jvm.contains("@kotlin.jvm.JvmName(\"sumOf\(type)\")\n\(function)"))
         }
     }
 

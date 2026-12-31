@@ -17,10 +17,19 @@ public fun Iterable<Byte>.sum(): Int {
 }
 
 //@ only @jvm
-@kotlin.jvm.JvmName("sumOfShort")
+@kotlin.jvm.JvmName("sumOfDouble")
 //@ end
-public fun Iterable<Short>.sum(): Int {
-    var sum = 0
+public fun Iterable<Double>.sum(): Double {
+    var sum = 0.0
+    for (element in this) sum += element
+    return sum
+}
+
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfFloat")
+//@ end
+public fun Iterable<Float>.sum(): Float {
+    var sum = 0.0f
     for (element in this) sum += element
     return sum
 }
@@ -44,19 +53,10 @@ public fun Iterable<Long>.sum(): Long {
 }
 
 //@ only @jvm
-@kotlin.jvm.JvmName("sumOfFloat")
+@kotlin.jvm.JvmName("sumOfShort")
 //@ end
-public fun Iterable<Float>.sum(): Float {
-    var sum = 0.0f
-    for (element in this) sum += element
-    return sum
-}
-
-//@ only @jvm
-@kotlin.jvm.JvmName("sumOfDouble")
-//@ end
-public fun Iterable<Double>.sum(): Double {
-    var sum = 0.0
+public fun Iterable<Short>.sum(): Int {
+    var sum = 0
     for (element in this) sum += element
     return sum
 }
