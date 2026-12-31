@@ -204,7 +204,7 @@ extension ExprLowerer {
                 // KUU-763: an interface-typed `ClosedRange`/`ClosedFloatingPointRange`
                 // receiver holding a floating-point range box has no itable —
                 // probe the runtime representation before dispatching.
-                if let probeEndLabel = driver.callLowerer.emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = driver.callLowerer.emitFloatingPointRangeMemberProbe(
                     chosenCallee: callBinding.chosenCallee,
                     receiverID: containerID,
                     arguments: [containerID, elementID],
@@ -213,12 +213,9 @@ extension ExprLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(virtualInstruction)
-                    instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(virtualInstruction)
-                }
+                )
+                instructions.append(virtualInstruction)
+                if let probeEndLabel { instructions.append(.label(probeEndLabel)) }
                 return
             }
             instructions.append(.call(

@@ -171,23 +171,13 @@ final class RuntimeCoroutineContext: @unchecked Sendable {
 
     func installDispatcherElementHandle(_ raw: Int) {
         dispatcherHandleRaw = raw
-        guard raw != 0,
-              !elementOrder.contains(where: {
-                  if case .dispatcher = $0 { return true }
-                  return false
-              })
-        else {
-            return
-        }
+        guard raw != 0, !elementOrder.contains(.dispatcher) else { return }
         let insertionIndex = elementOrder.firstIndex(where: isInterceptorElementSlot) ?? elementOrder.endIndex
         elementOrder.insert(.dispatcher, at: insertionIndex)
     }
 
     func extraElement(for keyRaw: Int) -> Int? {
-        for pair in extras where pair.key == keyRaw {
-            return pair.element
-        }
-        return nil
+        extras.first { $0.key == keyRaw }?.element
     }
 
     func plus(_ other: RuntimeCoroutineContext) -> RuntimeCoroutineContext {
@@ -307,28 +297,6 @@ private struct RuntimeCoroutineContextIdentity: Hashable {
     }
 }
 
-private struct RuntimeCoroutineContextContentIdentity {
-    let elements: Set<RuntimeContextElementPair>
-
-    init(_ context: RuntimeCoroutineContext) {
-        elements = context.memberElementPairs
-    }
-
-    func hasSameElements(as other: RuntimeCoroutineContextContentIdentity) -> Bool {
-        guard elements.count == other.elements.count else { return false }
-        var unmatched = Array(other.elements)
-        for element in elements {
-            guard let index = unmatched.firstIndex(where: {
-                $0.key == element.key && runtimeValuesEqual($0.element, element.element)
-            }) else {
-                return false
-            }
-            unmatched.remove(at: index)
-        }
-        return unmatched.isEmpty
-    }
-}
-
 private struct RuntimeWeakCoroutineContext {
     weak var context: RuntimeCoroutineContext?
 }
@@ -395,9 +363,19 @@ func runtimeCoroutineContextsHaveSameContent(
     _ lhs: RuntimeCoroutineContext,
     _ rhs: RuntimeCoroutineContext
 ) -> Bool {
-    RuntimeCoroutineContextContentIdentity(lhs).hasSameElements(
-        as: RuntimeCoroutineContextContentIdentity(rhs)
-    )
+    let elements = lhs.memberElementPairs
+    let otherElements = rhs.memberElementPairs
+    guard elements.count == otherElements.count else { return false }
+    var unmatched = Array(otherElements)
+    for element in elements {
+        guard let index = unmatched.firstIndex(where: {
+            $0.key == element.key && runtimeValuesEqual($0.element, element.element)
+        }) else {
+            return false
+        }
+        unmatched.remove(at: index)
+    }
+    return true
 }
 
 func runtimeCanonicalCoroutineContext(
@@ -656,16 +634,8 @@ func runtimeRegisterObject<T: AnyObject>(_ object: T) -> Int {
 
 @_cdecl("kk_coroutine_name_create")
 public func kk_coroutine_name_create(_ nameRaw: Int) -> Int {
-    let nameStr: String
-    if nameRaw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: nameRaw) {
-        if let stringBox = tryCast(ptr, to: RuntimeStringBox.self) {
-            nameStr = stringBox.value
-        } else {
-            nameStr = "coroutine"
-        }
-    } else {
-        nameStr = "coroutine"
-    }
+    let nameStr = UnsafeMutableRawPointer(bitPattern: nameRaw)
+        .flatMap { tryCast($0, to: RuntimeStringBox.self)?.value } ?? "coroutine"
     return registerRuntimeCoroutineName(nameStr)
 }
 
@@ -1201,8 +1171,8 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
             Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque()))
         }
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         return ctx.dispatcher == dispatcher.tag ? ctx.dispatcherElementHandle : nil
@@ -1210,14 +1180,12 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
     if isDispatcherTag(keyRaw) {
         return ctx.dispatcher == keyRaw ? ctx.dispatcherElementHandle : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         return ctx.name == nameBox.name ? ctx.nameHandleRaw : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        tryCast(ptr, to: RuntimeExceptionHandlerBox.self) != nil
     {
         return ctx.exceptionHandler.map { Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque())) }
@@ -1274,8 +1242,8 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         next.exceptionHandler = nil
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         if next.dispatcher == dispatcher.tag {
@@ -1291,8 +1259,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         if next.name == nameBox.name {
@@ -1301,8 +1268,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let handler = tryCast(ptr, to: RuntimeExceptionHandlerBox.self)
     {
         if next.exceptionHandler === handler {
@@ -1393,8 +1359,7 @@ private func runtimeInstallWithContextChildContext(
         ? resolvedCtx.jobHandleRaw
         : (resolvedCtx.extraElement(for: runtimeJobKeyRaw)
             .flatMap { runtimeExtraElementGet($0, key: runtimeJobKeyRaw) } ?? 0)
-    let overrideJob = runtimeJobHandle(from: overrideJobHandle)
-        ?? runtimeAsyncTask(from: overrideJobHandle)?.completionJob
+    let overrideJob = runtimeCompletionJob(from: overrideJobHandle)
     let isNonCancellable = overrideJobHandle == kk_non_cancellable_instance()
     let blockJobRaw = kk_job_new()
     let blockJob = runtimeJobHandle(from: blockJobRaw)
@@ -1432,8 +1397,7 @@ private func runtimeInstallWithContextChildContext(
             if children.isEmpty { break }
             for child in children {
                 joined.insert(child)
-                guard let childJob = runtimeJobHandle(from: child)
-                    ?? runtimeAsyncTask(from: child)?.completionJob else { continue }
+                guard let childJob = runtimeCompletionJob(from: child) else { continue }
                 _ = childJob.join()
                 let failure = childJob.completionSnapshot(handoff: .exception).exception
                 if failure != 0, kk_is_cancellation_exception(failure) == 0 {
@@ -1627,6 +1591,20 @@ class RuntimeDispatcher: @unchecked Sendable {
         }
     }
 
+    final func blockOnDispatchAsync<T>(_ dispatcherKind: StaticString, execute work: @escaping @Sendable () -> T) -> T {
+        let semaphore = DispatchSemaphore(value: 0)
+        let resultBox = RuntimeSyncResultBox<T>()
+        dispatchAsync {
+            resultBox.value = work()
+            semaphore.signal()
+        }
+        semaphore.wait()
+        guard let value = resultBox.value else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(dispatcherKind) dispatcher dispatchSync produced no result")
+        }
+        return value
+    }
+
     func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         if supportsImmediateDispatch, isCurrent {
             self.runAsCurrent(work)
@@ -1678,17 +1656,7 @@ final class RuntimeLimitedDispatcher: RuntimeDispatcher, @unchecked Sendable {
         if isCurrent {
             return self.runAsCurrent(work)
         }
-        let semaphore = DispatchSemaphore(value: 0)
-        let resultBox = RuntimeSyncResultBox<T>()
-        dispatchAsync {
-            resultBox.value = work()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let value = resultBox.value else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: limited dispatcher dispatchSync produced no result")
-        }
-        return value
+        return blockOnDispatchAsync("limited", execute: work)
     }
 
     private func pump() {
@@ -1896,14 +1864,7 @@ public func kk_dispatcher_named(_ kind: Int) -> Int {
     guard runtimeNamedDispatchers.indices.contains(kind) else {
         runtimeStructuredPanic("__kk_dispatcher_named: invalid dispatcher kind")
     }
-    let object = runtimeNamedDispatchers[kind]
-    let pointer = Unmanaged.passUnretained(object).toOpaque()
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: pointer)
-        state.objectPointers.insert(key)
-        state.borrowedObjectPointers.insert(key)
-    }
-    return Int(bitPattern: pointer)
+    return runtimeRegisterBorrowedHandle(runtimeNamedDispatchers[kind])
 }
 
 public func kk_dispatcher_default() -> Int {
@@ -1971,34 +1932,16 @@ public func kk_dispatcher_limited_parallelism(
     let name = nameRaw != 0
         ? extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw))
         : nil
+    let alreadyLimited = resolved.isMainDispatcher
+        || (resolved as? RuntimeLimitedDispatcher).map { parallelism >= $0.parallelismLimit } == true
     let view: RuntimeDispatcher
-    var created = false
-    if resolved.isMainDispatcher {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
-            created = true
-        } else {
-            view = resolved
-        }
-    } else if let limited = resolved as? RuntimeLimitedDispatcher,
-              parallelism >= limited.parallelismLimit {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: limited, name: name)
-            created = true
-        } else {
-            view = limited
-        }
+    if alreadyLimited {
+        guard let name else { return dispatcher }
+        view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
     } else {
-        view = RuntimeLimitedDispatcher(
-            base: resolved,
-            parallelism: parallelism,
-            name: name
-        )
-        created = true
+        view = RuntimeLimitedDispatcher(base: resolved, parallelism: parallelism, name: name)
     }
-    return view === resolved && !created
-        ? dispatcher
-        : runtimeRegisterBorrowedHandle(view, retain: created)
+    return runtimeRegisterBorrowedHandle(view, retain: true)
 }
 
 @_cdecl("__kk_dispatcher_is_unconfined")

@@ -362,9 +362,7 @@ extension CallLowerer {
         }
         var implicitReceiverDispatch: (receiver: KIRExprID, kind: KIRDispatchKind)?
         var implicitReceiverRuntimeCallee: InternedString?
-        let isAtomicFactory = chosen.map {
-            isAtomicScalarConstructor($0, sema: sema, knownNames: knownNames)
-        } ?? false
+        let isAtomicFactory = isAtomicScalarConstructor(chosen, sema: sema, knownNames: knownNames)
         if callableInvokeCallee == nil,
            loweredCallable == nil,
            let chosen,
@@ -418,6 +416,13 @@ extension CallLowerer {
             }
         }
 
+        func resolvedExtensionReceiverArgument() -> KIRExprID? {
+            explicitReceiverOverride
+                ?? sema.bindings.implicitExtensionReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
+                ?? sema.bindings.implicitReceiverOuterReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
+                ?? driver.ctx.activeImplicitReceiverExprID()
+        }
+
         if callableInvokeCallee != nil, let loweredCalleeExprID {
             finalArgIDs.insert(loweredCalleeExprID, at: 0)
             if let callableValueCallBinding,
@@ -458,10 +463,7 @@ extension CallLowerer {
             } else if let chosen,
                       let signature = sema.symbols.functionSignature(for: chosen),
                       signature.receiverType != nil {
-                implicitReceiverArgument = explicitReceiverOverride
-                    ?? sema.bindings.implicitExtensionReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
-                    ?? sema.bindings.implicitReceiverOuterReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
-                    ?? driver.ctx.activeImplicitReceiverExprID()
+                implicitReceiverArgument = resolvedExtensionReceiverArgument()
             }
             let contextArguments: [KIRExprID] = if let callableValueCallBinding,
                                                    callableValueCallBinding.contextArgumentCount == 0,
@@ -489,10 +491,7 @@ extension CallLowerer {
         {
             if let signature = sema.symbols.functionSignature(for: chosen),
                signature.receiverType != nil {
-                let implicitReceiverArgument = explicitReceiverOverride
-                    ?? sema.bindings.implicitExtensionReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
-                    ?? sema.bindings.implicitReceiverOuterReceiver(for: exprID).flatMap { driver.ctx.localValue(for: $0) }
-                    ?? driver.ctx.activeImplicitReceiverExprID()
+                let implicitReceiverArgument = resolvedExtensionReceiverArgument()
                 if let implicitReceiverArgument {
                     finalArgIDs.insert(implicitReceiverArgument, at: 0)
                 }

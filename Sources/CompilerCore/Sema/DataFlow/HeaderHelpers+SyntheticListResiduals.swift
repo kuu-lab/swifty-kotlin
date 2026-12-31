@@ -330,32 +330,11 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let initName = interner.intern("<init>")
-        let initFQName = abstractListFQName + [initName]
-        if symbols.lookup(fqName: initFQName) == nil {
-            let initSymbol = symbols.define(
-                kind: .constructor,
-                name: initName,
-                fqName: initFQName,
-                declSite: nil,
-                visibility: .protected,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(abstractListSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: nil,
-                    parameterTypes: [],
-                    returnType: abstractListType,
-                    valueParameterSymbols: [],
-                    valueParameterHasDefaultValues: [],
-                    valueParameterIsVararg: [],
-                    typeParameterSymbols: [typeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: initSymbol
-            )
-        }
+        registerSyntheticAbstractCollectionConstructor(
+            ownerSymbol: abstractListSymbol, ownerFQName: abstractListFQName,
+            ownerType: abstractListType, typeParameterSymbol: typeParamSymbol,
+            symbols: symbols, interner: interner
+        )
 
         return abstractListSymbol
     }

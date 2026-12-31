@@ -141,12 +141,11 @@ extension CallLowerer {
                 let spec = RuntimeABISpec.byName[interner.resolve(runtimeCallee)]
                 let canThrow = spec?.isThrowing == true
                     && spec?.parameters.last?.isThrownResult == true
-                if runtimeCallee == interner.intern("__kk_collection_toList") {
-                    let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
-                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: true, thrownResult: thrown))
+                let isCollectionToList = runtimeCallee == interner.intern("__kk_collection_toList")
+                let thrown = isCollectionToList ? arena.appendTemporary(type: sema.types.nullableAnyType) : nil
+                instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: isCollectionToList || canThrow, thrownResult: thrown))
+                if let thrown {
                     driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
-                } else {
-                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
                 }
                 return result
             }

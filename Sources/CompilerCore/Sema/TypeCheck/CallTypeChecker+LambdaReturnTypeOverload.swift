@@ -1189,13 +1189,19 @@ extension CallTypeChecker {
         }
         let viableSymbols = probe.viableCandidates.map(\.symbol)
         let lambdaIndex = lambdaLiteralIndices.first
+        let viableCount = viableSymbols.count
+        let literalCount = lambdaLiteralIndices.count
+        let literalIsInputOnly = lambdaIndex.map { inputOnlyLambdaIndices.contains($0) } ?? false
+        // The retired empty link set matched no candidate. Preserve the
+        // original first lookup's lazy metadata demand before annotation reads.
+        if let first = viableSymbols.first {
+            _ = ctx.sema.symbols.externalLinkName(for: first)
+        }
         switch LeanParser.lambdaReturnTypeAfterProbe(
-            viableCount: viableSymbols.count,
-            literalCount: lambdaLiteralIndices.count,
-            literalIsInputOnly: lambdaIndex.map { inputOnlyLambdaIndices.contains($0) } ?? false,
-            allExternal: viableSymbols.allSatisfy {
-                Self.inputOnlyExternalLinkNames.contains(ctx.sema.symbols.externalLinkName(for: $0) ?? "")
-            },
+            viableCount: viableCount,
+            literalCount: literalCount,
+            literalIsInputOnly: literalIsInputOnly,
+            allExternal: viableSymbols.isEmpty,
             annotated: viableSymbols.contains {
                 hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
             }

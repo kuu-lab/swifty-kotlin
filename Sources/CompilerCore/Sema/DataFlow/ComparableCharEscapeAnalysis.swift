@@ -238,15 +238,9 @@ final class ComparableCharEscapeAnalyzer {
                   case let .objectDecl(objectDecl) = decl
             else { break }
             eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth + 1, visit)
-            eachNestedNominal(
-                memberFunctions: objectDecl.memberFunctions,
-                memberProperties: objectDecl.memberProperties,
-                nestedClasses: objectDecl.nestedClasses,
-                nestedObjects: objectDecl.nestedObjects,
-                companion: nil,
-                depth: depth + 1,
-                visit
-            )
+            decl.forEachNominalMember { member in
+                eachDeclChild(of: member, depth: depth + 1, visit)
+            }
         case let .localNominalDecl(declID, _):
             eachDeclChild(of: declID, depth: depth + 1, visit)
         case .nullLiteral, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
@@ -302,36 +296,18 @@ final class ComparableCharEscapeAnalyzer {
                     eachDeclChild(of: member, depth: depth, visit)
                 }
             }
-            eachNestedNominal(
-                memberFunctions: classDecl.memberFunctions,
-                memberProperties: classDecl.memberProperties,
-                nestedClasses: classDecl.nestedClasses,
-                nestedObjects: classDecl.nestedObjects,
-                companion: classDecl.companionObject,
-                depth: depth,
-                visit
-            )
+            decl.forEachNominalMember { member in
+                eachDeclChild(of: member, depth: depth, visit)
+            }
         case let .objectDecl(objectDecl):
             eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth, visit)
-            eachNestedNominal(
-                memberFunctions: objectDecl.memberFunctions,
-                memberProperties: objectDecl.memberProperties,
-                nestedClasses: objectDecl.nestedClasses,
-                nestedObjects: objectDecl.nestedObjects,
-                companion: nil,
-                depth: depth,
-                visit
-            )
-        case let .interfaceDecl(interfaceDecl):
-            eachNestedNominal(
-                memberFunctions: interfaceDecl.memberFunctions,
-                memberProperties: interfaceDecl.memberProperties,
-                nestedClasses: interfaceDecl.nestedClasses,
-                nestedObjects: interfaceDecl.nestedObjects,
-                companion: interfaceDecl.companionObject,
-                depth: depth,
-                visit
-            )
+            decl.forEachNominalMember { member in
+                eachDeclChild(of: member, depth: depth, visit)
+            }
+        case .interfaceDecl:
+            decl.forEachNominalMember { member in
+                eachDeclChild(of: member, depth: depth, visit)
+            }
         case let .enumEntryDecl(entry):
             for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
             for member in entry.memberFunctions + entry.memberProperties + entry.nestedClasses {
@@ -339,32 +315,6 @@ final class ComparableCharEscapeAnalyzer {
             }
         case .typeAliasDecl:
             break
-        }
-    }
-
-    private func eachNestedNominal(
-        memberFunctions: [DeclID],
-        memberProperties: [DeclID],
-        nestedClasses: [DeclID],
-        nestedObjects: [DeclID],
-        companion: DeclID?,
-        depth: Int,
-        _ visit: @escaping (ExprID, Int, Bool) -> Void
-    ) {
-        for member in memberFunctions {
-            eachDeclChild(of: member, depth: depth, visit)
-        }
-        for member in memberProperties {
-            eachDeclChild(of: member, depth: depth, visit)
-        }
-        for nested in nestedClasses {
-            eachDeclChild(of: nested, depth: depth, visit)
-        }
-        for nested in nestedObjects {
-            eachDeclChild(of: nested, depth: depth, visit)
-        }
-        if let companion {
-            eachDeclChild(of: companion, depth: depth, visit)
         }
     }
 

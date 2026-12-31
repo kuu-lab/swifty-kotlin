@@ -490,17 +490,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID? {
-        let kSerializerFQName = [
-            interner.intern("kotlinx"),
-            interner.intern("serialization"),
-            interner.intern("KSerializer"),
-        ]
-        if let sym = symbols.lookup(fqName: kSerializerFQName) { return sym }
-        if let sym = symbols.lookup(fqName: [interner.intern("KSerializer")]) { return sym }
-        return symbols.lookupByShortName(interner.intern("KSerializer")).first(where: {
-            let k = symbols.symbol($0)?.kind
-            return k == .interface || k == .class
-        })
+        CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: ["kotlinx", "serialization", "KSerializer"], shortName: "KSerializer",
+            symbols: symbols, interner: interner
+        )
     }
 
     private static func resolveSerializationType(
@@ -510,14 +503,9 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         types: TypeSystem,
         interner: StringInterner
     ) -> TypeID {
-        let internedFQ = fqName.map { interner.intern($0) }
-        if let sym = symbols.lookup(fqName: internedFQ)
-            ?? symbols.lookup(fqName: [interner.intern(shortName)])
-            ?? symbols.lookupByShortName(interner.intern(shortName)).first(where: {
-                let k = symbols.symbol($0)?.kind
-                return k == .interface || k == .class
-            })
-        {
+        if let sym = CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: fqName, shortName: shortName, symbols: symbols, interner: interner
+        ) {
             return types.make(.classType(ClassType(
                 classSymbol: sym,
                 args: [],

@@ -849,9 +849,6 @@ extension CallTypeChecker {
         return allSame ? firstType : nil
     }
 
-    static let inputOnlyExternalLinkNames: Set<String> = [
-    ]
-
     func lambdaParameterTypeForArgument(
         at index: Int,
         args: [CallArgument],
@@ -890,28 +887,10 @@ extension CallTypeChecker {
         let effectiveReceiverType = receiverType ?? ctx.implicitReceiverType
         let lambdaInputAnnotations = explicitLambdaInputAnnotations(at: index, args: args, ctx: ctx)
 
-        if !candidates.isEmpty,
-           candidates.allSatisfy({
-               Self.inputOnlyExternalLinkNames.contains(sema.symbols.externalLinkName(for: $0) ?? "")
-           }),
-           let signature = sema.symbols.functionSignature(for: candidates[0]),
-           let rawType = lambdaParameterTypeForArgument(
-               at: index,
-               args: args,
-               callRange: callRange,
-               in: signature,
-               ctx: ctx
-           )
-        {
-            let substituted = contextualCallableParameterType(
-                rawType,
-                signature: signature,
-                candidate: candidates[0],
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: effectiveReceiverType,
-                sema: sema
-            )
-            return (substituted, true, false, false)
+        // The empty input-only link set cannot match a nonempty candidate
+        // list. Preserve the original first lookup's lazy metadata demand.
+        if let first = candidates.first {
+            _ = sema.symbols.externalLinkName(for: first)
         }
 
         if candidates.count == 1,

@@ -70,21 +70,17 @@ extension CallTypeChecker {
         }
 
         if let externalLinkName = sema.symbols.externalLinkName(for: chosen) {
-            if externalLinkName == "__kk_uint_rangeTo"
-                || externalLinkName == "__kk_uint_progression_fromClosedRange"
-                || (externalLinkName == "__kk_op_rangeUntil" && returnType == sema.types.uintType)
-            {
+            switch externalLinkName {
+            case "__kk_uint_rangeTo", "__kk_uint_progression_fromClosedRange":
                 sema.bindings.markUIntRangeExpr(id)
-            }
-            if externalLinkName == "__kk_char_rangeTo" {
+            case "__kk_op_rangeUntil" where returnType == sema.types.uintType:
+                sema.bindings.markUIntRangeExpr(id)
+            case "__kk_char_rangeTo":
                 sema.bindings.markCharRangeExpr(id)
-            }
-            if externalLinkName == "__kk_ulong_rangeTo"
-                || externalLinkName == "__kk_ulong_progression_fromClosedRange"
-                || externalLinkName == "__kk_op_ulong_rangeUntil"
-                || externalLinkName == "__kk_ulong_rangeTo"
-            {
+            case "__kk_ulong_rangeTo", "__kk_ulong_progression_fromClosedRange", "__kk_op_ulong_rangeUntil":
                 sema.bindings.markULongRangeExpr(id)
+            default:
+                break
             }
         }
     }

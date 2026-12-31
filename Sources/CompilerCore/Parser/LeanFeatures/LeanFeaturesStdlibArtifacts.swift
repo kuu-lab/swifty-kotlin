@@ -291,8 +291,18 @@ public enum LeanManifestWrap {
     }
 }
 
-extension LeanParser {
-    static func stdlibArtifactCompatibility(
+public enum LeanStdlibArtifactCompatibility {
+    public struct Outcome: Sendable {
+        public let formatVersion: Int?
+        public let reason: String?
+
+        fileprivate init(formatVersion: Int?, reason: String?) {
+            self.formatVersion = formatVersion
+            self.reason = reason
+        }
+    }
+
+    public static func evaluate(
         formatVersion: Int?,
         moduleName: String?,
         libraryKind: String?,
@@ -306,7 +316,7 @@ extension LeanParser {
         requestedProfile: String,
         stdlibManifestHash: String?,
         expectedManifestHash: String
-    ) -> LeanStdlibArtifactCompatibility.Outcome {
+    ) -> Outcome {
         var input: [UInt64] = []
         if let formatVersion {
             input.append(1)
@@ -327,7 +337,7 @@ extension LeanParser {
         LeanParser.appendManifestString(requestedProfile, to: &input)
         LeanParser.appendManifestString(stdlibManifestHash, to: &input)
         LeanParser.appendManifestString(expectedManifestHash, to: &input)
-        guard let result = runScan(StdlibArtifactCompatibilityFFIInput(words: input)),
+        guard let result = LeanParser.runScan(StdlibArtifactCompatibilityFFIInput(words: input)),
               result.valid else {
             preconditionFailure("Lean stdlib artifact compatibility evaluation did not return a valid result")
         }
@@ -362,50 +372,6 @@ extension LeanParser {
             preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid decision")
         }
         return LeanStdlibArtifactCompatibility.Outcome(formatVersion: nil, reason: reason)
-    }
-}
-
-public enum LeanStdlibArtifactCompatibility {
-    public struct Outcome: Sendable {
-        public let formatVersion: Int?
-        public let reason: String?
-
-        fileprivate init(formatVersion: Int?, reason: String?) {
-            self.formatVersion = formatVersion
-            self.reason = reason
-        }
-    }
-
-    public static func evaluate(
-        formatVersion: Int?,
-        moduleName: String?,
-        libraryKind: String?,
-        kotlinLanguageVersion: String?,
-        expectedKotlinLanguageVersion: String,
-        compilerVersion: String?,
-        expectedCompilerVersion: String,
-        target: String?,
-        expectedTarget: String,
-        profile: String?,
-        requestedProfile: String,
-        stdlibManifestHash: String?,
-        expectedManifestHash: String
-    ) -> Outcome {
-        LeanParser.stdlibArtifactCompatibility(
-            formatVersion: formatVersion,
-            moduleName: moduleName,
-            libraryKind: libraryKind,
-            kotlinLanguageVersion: kotlinLanguageVersion,
-            expectedKotlinLanguageVersion: expectedKotlinLanguageVersion,
-            compilerVersion: compilerVersion,
-            expectedCompilerVersion: expectedCompilerVersion,
-            target: target,
-            expectedTarget: expectedTarget,
-            profile: profile,
-            requestedProfile: requestedProfile,
-            stdlibManifestHash: stdlibManifestHash,
-            expectedManifestHash: expectedManifestHash
-        )
     }
 }
 

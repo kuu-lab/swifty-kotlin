@@ -89,7 +89,6 @@ final class ExprTypeChecker {
         }
 
         let boolType = sema.types.booleanType
-        let intType = sema.types.intType
         let longType = sema.types.longType
         let floatType = sema.types.floatType
         let doubleType = sema.types.doubleType
@@ -98,7 +97,7 @@ final class ExprTypeChecker {
 
         switch expr {
         case let .intLiteral(value, _):
-            let literalType = intLiteralType(expectedType: expectedType, sema: sema, defaultType: intType, literalValue: value)
+            let literalType = Self.intLiteralType(expectedType: expectedType, sema: sema, literalValue: value)
             sema.bindings.bindExprType(id, type: literalType)
             return literalType
 
@@ -464,10 +463,9 @@ final class ExprTypeChecker {
             case .unaryPlus, .unaryMinus:
                 if case let .intLiteral(literalValue, _) = ast.arena.expr(operandID) {
                     let foldedValue = op == .unaryMinus ? -literalValue : literalValue
-                    type = intLiteralType(
+                    type = Self.intLiteralType(
                         expectedType: expectedType,
                         sema: sema,
-                        defaultType: intType,
                         literalValue: foldedValue
                     )
                     _ = driver.inferExpr(
@@ -640,7 +638,6 @@ final class ExprTypeChecker {
                 }
             }
             sema.bindings.bindIsCheckTargetType(id, type: targetType)
-            _ = targetType
             sema.bindings.bindExprType(id, type: boolType)
             return boolType
 
@@ -1709,22 +1706,8 @@ final class ExprTypeChecker {
         call: CallExpr,
         locals: LocalBindings,
         ctx: TypeInferenceContext,
-        allowsImplicitReceiverMemberExtensionOperators: Bool = true
-    ) -> [SymbolID] {
-        collectOperatorCandidates(
-            names: names, receiverType: receiverType, call: call, locals: locals, ctx: ctx, allowsImplicitReceiverMemberExtensionOperators: allowsImplicitReceiverMemberExtensionOperators,
-            requiredModifier: .operatorFunction
-        )
-    }
-
-    func collectOperatorCandidates(
-        names: [InternedString],
-        receiverType: TypeID,
-        call: CallExpr,
-        locals: LocalBindings,
-        ctx: TypeInferenceContext,
         allowsImplicitReceiverMemberExtensionOperators: Bool = true,
-        requiredModifier: SymbolFlags
+        requiredModifier: SymbolFlags = .operatorFunction
     ) -> [SymbolID] {
         let sema = ctx.sema
         let interner = ctx.interner
@@ -2011,7 +1994,7 @@ final class ExprTypeChecker {
         _ id: ExprID,
         op: UnaryOp,
         operandType: TypeID,
-        hasCapturedOperand: Bool = false,
+        hasCapturedOperand: Bool,
         range: SourceRange,
         ctx: TypeInferenceContext,
         locals: LocalBindings,
@@ -2149,8 +2132,8 @@ final class ExprTypeChecker {
               primitive == .long || primitive == .byte || primitive == .short,
               let value = driver.callChecker.integerConstantExpressionValue(id, ast: ctx.ast)
         else { return nil }
-        let widenedType = intLiteralType(
-            expectedType: expectedType, sema: sema, defaultType: sema.types.intType, literalValue: value
+        let widenedType = Self.intLiteralType(
+            expectedType: expectedType, sema: sema, literalValue: value
         )
         guard widenedType != sema.types.intType else { return nil }
         _ = driver.inferExpr(id, ctx: ctx, locals: &locals, expectedType: nil)
@@ -2169,9 +2152,9 @@ final class ExprTypeChecker {
         return widenedType
     }
 
-    private func intLiteralType(expectedType: TypeID?, sema: SemaModule, defaultType: TypeID, literalValue: Int64 = 0) -> TypeID {
+    static func intLiteralType(expectedType: TypeID?, sema: SemaModule, literalValue: Int64) -> TypeID {
         let inferredType = literalValue >= Int64(Int32.min) && literalValue <= Int64(Int32.max)
-            ? defaultType
+            ? sema.types.intType
             : sema.types.longType
         guard let expectedType else { return inferredType }
         guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(expectedType) else {

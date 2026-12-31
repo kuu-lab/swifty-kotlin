@@ -1,3 +1,75 @@
+import RuntimeABI
+
+/// One declaration inventory for OutputStream virtual slots, bootstrap/source
+/// ownership, and the KIR bridge gate. Buffered members are not virtual slots.
+enum OutputStreamMemberContract {
+    enum MemberType {
+        case int, unit, string, bytes, list, output
+    }
+
+    typealias Row = (name: String, link: String, parameters: [(String, MemberType)],
+                     result: MemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+
+    static func virtual(_ slot: RuntimeOutputStreamVTableSlot) -> Row {
+        let link = slot.rootBridgeLinkName
+        switch slot {
+        case .description:
+            return ("toString", link, [], .string, true, true, false)
+        case .writeByte:
+            return ("write", link, [("value", .int)], .unit, true, false, false)
+        case .writeList:
+            return ("write", link, [("buffer", .list)], .unit, true, false, false)
+        case .writeByteArray:
+            return ("write", link, [("buffer", .bytes)], .unit, true, false, false)
+        case .writeRange:
+            return ("write", link, [("buffer", .bytes), ("offset", .int), ("length", .int)], .unit, true, false, false)
+        case .flush:
+            return ("flush", link, [], .unit, true, false, false)
+        case .close:
+            return ("close", link, [], .unit, true, true, false)
+        }
+    }
+}
+
+/// One declaration inventory for InputStream virtual slots, bootstrap/source
+/// ownership, and the KIR bridge gate. Description and buffering are final.
+enum InputStreamMemberContract {
+    enum MemberType {
+        case int, unit, boolean, string, bytes, list, buffered
+    }
+
+    typealias Row = (name: String, link: String, parameters: [(String, MemberType)],
+                     result: MemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+
+    static func virtual(_ slot: RuntimeInputStreamVTableSlot) -> Row {
+        let link = slot.bridgeLinkName
+        switch slot {
+        case .read:
+            return ("read", link, [], .int, true, false, false)
+        case .available:
+            return ("available", link, [], .int, true, false, false)
+        case .skip:
+            return ("skip", link, [("count", .int)], .int, true, false, false)
+        case .readList:
+            return ("read", link, [("buffer", .list)], .int, true, false, false)
+        case .readByteArray:
+            return ("read", link, [("buffer", .bytes)], .int, true, false, false)
+        case .readRange:
+            return ("read", link, [("buffer", .bytes), ("offset", .int), ("length", .int)], .int, true, false, false)
+        case .readAllBytes:
+            return ("readBytes", link, [], .bytes, true, false, false)
+        case .mark:
+            return ("mark", link, [("readLimit", .int)], .unit, true, false, false)
+        case .reset:
+            return ("reset", link, [], .unit, true, false, false)
+        case .markSupported:
+            return ("markSupported", link, [], .boolean, true, false, false)
+        case .close:
+            return ("close", link, [], .unit, true, true, false)
+        }
+    }
+}
+
 extension DataFlowSemaPhase {
 
     func registerSyntheticSystemMember(
@@ -557,11 +629,8 @@ extension DataFlowSemaPhase {
         }
 
         let outputStreamFQName = javaIOPkg + [interner.intern("OutputStream")]
-        enum OutputMemberType {
-            case int, unit, string, bytes, list, output
-        }
-        typealias OutputMember = (name: String, link: String, parameters: [(String, OutputMemberType)],
-                                  result: OutputMemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+        typealias OutputMemberType = OutputStreamMemberContract.MemberType
+        typealias OutputMember = OutputStreamMemberContract.Row
         func outputMember(_ name: String, _ link: String, _ parameters: [(String, OutputMemberType)] = [],
                           result: OutputMemberType = .unit, open: Bool = true,
                           override: Bool = false, final: Bool = false) -> OutputMember {
@@ -570,19 +639,18 @@ extension DataFlowSemaPhase {
         // One ordered inventory supplies both exact source ownership and
         // bootstrap registration. Preserve the original description position,
         // before the InputStream rows, and the remaining OutputStream phases.
-        let outputDescription = outputMember("toString", "__kk_io_stream_to_string", result: .string,
-                                              open: true, override: true)
+        let outputDescription = OutputStreamMemberContract.virtual(.description)
         let initialOutputRows = [
-            outputMember("write", "__kk_output_stream_write_byte", [("value", .int)]),
-            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .list)]),
+            OutputStreamMemberContract.virtual(.writeByte),
+            OutputStreamMemberContract.virtual(.writeList),
         ]
         let arrayOutputRows = [
-            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .bytes)]),
-            outputMember("write", "__kk_output_stream_write_range", [("buffer", .bytes), ("offset", .int), ("length", .int)]),
+            OutputStreamMemberContract.virtual(.writeByteArray),
+            OutputStreamMemberContract.virtual(.writeRange),
         ]
         let lifecycleOutputRows = [
-            outputMember("flush", "__kk_output_stream_flush"),
-            outputMember("close", "__kk_output_stream_close_throwing", override: true),
+            OutputStreamMemberContract.virtual(.flush),
+            OutputStreamMemberContract.virtual(.close),
         ]
         let bufferedOutputRows = [
             outputMember("buffered", "__kk_output_stream_buffered", result: .output, open: false),
@@ -645,11 +713,8 @@ extension DataFlowSemaPhase {
             }
         }
         let inputStreamOwner = javaIOPkg + [interner.intern("InputStream")]
-        enum InputMemberType {
-            case int, unit, boolean, string, bytes, list, buffered
-        }
-        typealias InputMember = (name: String, link: String, parameters: [(String, InputMemberType)],
-                                 result: InputMemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+        typealias InputMemberType = InputStreamMemberContract.MemberType
+        typealias InputMember = InputStreamMemberContract.Row
         func inputMember(_ name: String, _ link: String, _ parameters: [(String, InputMemberType)] = [],
                          result: InputMemberType, open: Bool = true, override: Bool = false,
                          final: Bool = false) -> InputMember {
@@ -660,21 +725,21 @@ extension DataFlowSemaPhase {
         // BufferedInputStream shell; symbol IDs and inherited slots are ordered.
         let description = inputMember("toString", "__kk_io_stream_to_string", result: .string, open: false, override: true, final: true)
         let initialRows = [
-            inputMember("read", "__kk_input_stream_read", result: .int),
-            inputMember("available", "__kk_input_stream_available_throwing", result: .int),
-            inputMember("skip", "__kk_input_stream_skip", [("count", .int)], result: .int),
-            inputMember("read", "__kk_input_stream_read_bytes", [("buffer", .list)], result: .int),
+            InputStreamMemberContract.virtual(.read),
+            InputStreamMemberContract.virtual(.available),
+            InputStreamMemberContract.virtual(.skip),
+            InputStreamMemberContract.virtual(.readList),
         ]
         let arrayRows = [
-            inputMember("read", "__kk_input_stream_read_bytes", [("buffer", .bytes)], result: .int),
-            inputMember("read", "__kk_input_stream_read_range", [("buffer", .bytes), ("offset", .int), ("length", .int)], result: .int),
+            InputStreamMemberContract.virtual(.readByteArray),
+            InputStreamMemberContract.virtual(.readRange),
         ]
-        let readBytes = inputMember("readBytes", "__kk_input_stream_readAllBytes", result: .bytes)
+        let readBytes = InputStreamMemberContract.virtual(.readAllBytes)
         let lifecycleRows = [
-            inputMember("mark", "__kk_input_stream_mark", [("readLimit", .int)], result: .unit),
-            inputMember("reset", "__kk_input_stream_reset", result: .unit),
-            inputMember("markSupported", "__kk_input_stream_mark_supported", result: .boolean),
-            inputMember("close", "__kk_input_stream_close_throwing", result: .unit, override: true),
+            InputStreamMemberContract.virtual(.mark),
+            InputStreamMemberContract.virtual(.reset),
+            InputStreamMemberContract.virtual(.markSupported),
+            InputStreamMemberContract.virtual(.close),
         ]
         let bufferedRows = [
             inputMember("buffered", "__kk_input_stream_buffered_default", result: .buffered, open: false, final: true),

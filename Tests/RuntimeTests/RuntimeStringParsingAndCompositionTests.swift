@@ -139,6 +139,31 @@ struct RuntimeStringJVMEdgeCaseTests {
         }
     }
 
+    @Test func radixGuardPreservesCheckedAndNullableFailures() {
+        let valid = makeString("1")
+        let malformed = makeString("+")
+        for radix in [Int.min, 0, 1, 37, Int.max] {
+            for raw in [valid, malformed] {
+                var thrown = -1
+                #expect(__kk_string_toByte_radix(raw, radix, &thrown) == 0)
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+                thrown = -1
+                #expect(__kk_string_toIntOrNull_radix(raw, radix, &thrown) == runtimeNullSentinelInt)
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+            }
+        }
+        for radix in [2, 10, 36] {
+            var thrown = -1
+            #expect(__kk_string_toByte_radix(valid, radix, &thrown) == 1)
+            #expect(thrown == 0)
+            thrown = -1
+            #expect(__kk_string_toIntOrNull_radix(malformed, radix, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == 0)
+        }
+    }
+
     // MARK: floating parsing
 
     private func doubleOrNull(_ text: String) -> Double? {
