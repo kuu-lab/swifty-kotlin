@@ -89,6 +89,12 @@ private func runtimeStringIntegerOrNull<T: FixedWidthInteger>(
     return box(value)
 }
 
+private func runtimeCheckRadix(_ radix: Int) throws {
+    guard (2 ... 36).contains(radix) else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
+    }
+}
+
 private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     _ strRaw: Int,
     _ radix: Int,
@@ -99,9 +105,7 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             return runtimeNullSentinelInt
         }
@@ -118,9 +122,7 @@ private func runtimeStringToSignedInteger<T: FixedWidthInteger & SignedInteger>(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: runtimeNumberFormatInputMessage(source, radix: radix)
@@ -389,9 +391,7 @@ public func __kk_string_toByte_radix(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         return try runtimeParseNarrowKotlinInteger(source, radix: radix, as: Int8.self)
     }
 }
