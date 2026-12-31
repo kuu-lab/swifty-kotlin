@@ -634,6 +634,7 @@ public final class SymbolTable {
         precondition(lazyImportedMetadataLoader == nil)
         let worker = SymbolTable()
         worker.symbolsStorage = symbolsStorage
+        worker.rangeCarrierSymbols = rangeCarrierSymbols
         worker.byFQName = byFQName
         worker.byShortName = byShortName
         worker.byKind = byKind
@@ -2084,6 +2085,27 @@ public final class SymbolTable {
 
     public func classDelegationForwardingPropertyInfo(for forwardingSymbol: SymbolID) -> (interfaceSymbol: SymbolID, interfacePropertySymbol: SymbolID, fieldSymbol: SymbolID)? {
         classDelegationForwardingPropertyInfo[forwardingSymbol]
+    }
+
+    private var rangeCarrierSymbols: [InternedString: SymbolID] = [:]
+
+    func rangeCarrierSymbol(named name: InternedString, knownNames: KnownCompilerNames) -> SymbolID {
+        lock.lock()
+        defer { lock.unlock() }
+        if let symbol = rangeCarrierSymbols[name] { return symbol }
+        let id = SymbolID(rawValue: Int32(symbolsStorage.count))
+        symbolsStorage.append(SemanticSymbol(
+            id: id, kind: .class, name: name, fqName: knownNames.kotlinRangesPackage + [name],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        ))
+        rangeCarrierSymbols[name] = id
+        return id
+    }
+
+    func isRangeCarrier(_ symbol: SymbolID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return rangeCarrierSymbols.values.contains(symbol)
     }
 
     public func setNominalLayout(_ layout: NominalLayout, for symbol: SymbolID) {
