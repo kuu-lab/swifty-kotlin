@@ -2903,13 +2903,20 @@ public final class SymbolTable {
     /// A runtime-spelled call can still name an ordinary Kotlin declaration.
     /// Do not treat imported, synthetic, suspend, or linked declarations as
     /// this narrow source-call case.
-    package func isUnlinkedOrdinaryTopLevelSourceFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+    package func isUnlinkedOrdinaryTopLevelSourceFunction(
+        _ symbolID: SymbolID, named name: InternedString,
+        allowNonReifiedGenericSignature: Bool = false
+    ) -> Bool {
         guard let declaration = symbol(symbolID), declaration.kind == .function,
               declaration.name == name, declaration.declSite != nil,
               declaration.flags.intersection([.synthetic, .importedLibrary, .localFunction, .suspendFunction, .expectDeclaration, .abstractType]).isEmpty,
               let signature = functionSignature(for: symbolID), !signature.isSuspend,
               signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
-              signature.contextParameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              (signature.typeParameterSymbols.isEmpty
+                  || (allowNonReifiedGenericSignature
+                      && signature.reifiedTypeParameterIndices.isEmpty
+                      && !declaration.flags.contains(.inlineFunction))),
               externalLinkName(for: symbolID)?.isEmpty ?? true
         else { return false }
         if let parent = parentSymbol(for: symbolID) {
