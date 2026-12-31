@@ -6295,6 +6295,45 @@ private fun case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n() {
     println(entry.toString())
 }
 
+private fun indexedText(x: IndexedValue<String>) {
+    println(x.component1())
+    println(x.component2().length)
+    println(x.value[0].code)
+    println(x.value[2].code)
+    println(x.value == x.component2())
+    println(x.hashCode())
+}
+
+private fun indexedAny(x: IndexedValue<*>) {
+    println(x)
+    println(x.value is Char)
+    println(x.component2() is Int)
+}
+
+private fun caseIndexedPayloads() {
+    val text = "\uD800A\uDC00\u0000"
+    indexedText(listOf(text).withIndex().iterator().next())
+    indexedText(sequenceOf(text).withIndex().iterator().next())
+    val letter = listOf('A').withIndex().iterator().next()
+    val number = listOf(65).withIndex().iterator().next()
+    indexedAny(letter)
+    indexedAny(number)
+    println((letter as Any) == number)
+    println(letter == IndexedValue(0, 'A'))
+    println(letter.value.code)
+    println(letter.component2().code)
+    val signed = sequenceOf(-0.0).withIndex().iterator().next()
+    println(signed)
+    println(signed.hashCode())
+    println(signed == IndexedValue(0, 0.0))
+    val minimum = listOf(Long.MIN_VALUE).withIndex().iterator().next()
+    println(minimum)
+    println(minimum.hashCode())
+    val absent = listOf<String?>(null).withIndex().iterator().next()
+    println(absent)
+    println(absent.component2() == null)
+}
+
 private fun caseBundledIterableIndexedZip() {
     println("[bundled_iterable_indexed_zip]")
     val values = listOf("a", "b").withIndex()
@@ -11868,6 +11907,7 @@ fun main() {
     caseCodegenSetSortedByInsideSafeCallLet()
     println("[stdlib_kotlin_collections_IndexedValue_IndexedValue_n]")
     case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n()
+    caseIndexedPayloads()
     caseBundledIterableIndexedZip()
     caseBundledIterableZipPullOrder()
     println("[stdlib_kotlin_collections_Iterable_minus]")
