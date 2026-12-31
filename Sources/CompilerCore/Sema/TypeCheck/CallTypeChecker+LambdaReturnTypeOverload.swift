@@ -624,9 +624,11 @@ extension CallTypeChecker {
                     if contextualExpectedType == nil, receiverType == nil, ctx.implicitReceiverType == nil,
                        lambdaLiteralIndices.isEmpty, inferredNonLambdaArgTypes[index] == sema.types.intType
                     {
-                        contextualExpectedType = uniformExplicitNumericConditionalParameterType(
+                        contextualExpectedType = uniformNumericConditionalParameterType(
                             at: index, args: args, candidates: candidates,
-                            explicitTypeArgs: explicitTypeArgs, callRange: callRange, ctx: ctx
+                            explicitTypeArgs: explicitTypeArgs,
+                            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes, locals: locals,
+                            callRange: callRange, ctx: ctx
                         )
                     }
                 case let .lambdaLiteral(lambdaParams, _, _, _):
