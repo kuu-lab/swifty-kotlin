@@ -130,6 +130,114 @@ extension CallLowerer {
         return interner.intern(linkName)
     }
 
+    /// An OpenEndRange<Float/Double> value can be either a native range
+    /// handle or an ordinary Kotlin implementation. For the selected linked
+    /// canonical member only, test its actual representation before virtual
+    /// dispatch. No classifier alone authorizes the native range ABI.
+    func emitLinkedFloatingOpenRangeDispatch<C: RangeReplaceableCollection>(
+        chosenCallee: SymbolID?,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        receiverID: KIRExprID,
+        ast: ASTModule?,
+        arguments: [KIRExprID],
+        result: KIRExprID,
+        isSuperCall: Bool = false,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout C
+    ) -> Bool where C.Element == KIRInstruction {
+        let bindings = sema.bindings
+        let types = sema.types
+        let symbols = sema.symbols
+        guard !isSuperCall,
+              case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
+              receiver.args.count == 1,
+              case let .invariant(element)? = receiver.args.first,
+              element == types.floatType || element == types.doubleType,
+              let chosenCallee, let callee = symbols.symbol(chosenCallee), callee.kind == .function,
+              let ownerID = symbols.parentSymbol(for: chosenCallee),
+              ownerID == receiver.classSymbol,
+              let owner = symbols.symbol(ownerID), owner.kind == .interface,
+              owner.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName,
+              Self.isNominalRangeMember(callee, owner: owner),
+              isBundledOpenRangeDeclaration(callee, sema: sema),
+              isBundledOpenRangeDeclaration(owner, sema: sema),
+              let signature = symbols.functionSignature(for: chosenCallee),
+              signature.receiverType != nil, !signature.isSuspend, signature.returnType == types.booleanType,
+              let link = symbols.externalLinkName(for: chosenCallee),
+              arguments.first == receiverID
+        else { return false }
+        let member = interner.resolve(callee.name)
+        guard (member == "contains" && link == "__kk_range_contains" && signature.parameterTypes.count == 1 && arguments.count == 2)
+                || (member == "isEmpty" && link == "__kk_range_isEmpty" && signature.parameterTypes.isEmpty && arguments.count == 1),
+              let dispatch = resolveVirtualDispatch(
+                  callee: chosenCallee, receiverTypeID: receiverType, sema: sema, interner: interner
+              ),
+              case .itableDynamic = dispatch
+        else { return false }
+        // A range mark on a parameter, receiver, local or returned value is
+        // semantic classification, not a native-box guarantee. Keep the
+        // direct ABI only for the immediate builtin factory expression when
+        // its actual emitted unbound call produced this very receiver.
+        if case .binary(.rangeUntil, _, _, _)? = ast?.arena.expr(receiverExpr),
+           bindings.isOpenFloatingPointRangeExpr(receiverExpr),
+           bindings.floatingPointRangeElementType(forExpr: receiverExpr) == element
+        {
+            let factory = element == types.floatType
+                ? KIRRuntimeRangeFactory.floatOpen : KIRRuntimeRangeFactory.doubleOpen
+            let factoryName = interner.intern(factory.rawValue)
+            var producerCount = 0
+            var isFactory = false
+            for instruction in instructions {
+                InlineDefinedExprIndex.forEachDefinedExpr(of: instruction) {
+                    if $0 == receiverID { producerCount += 1 }
+                }
+                if case let .call(symbol, callee, values, destination, canThrow, thrown, _, _) = instruction,
+                   symbol == nil, callee == factoryName, values.count == 2,
+                   destination == receiverID, !canThrow, thrown == nil
+                {
+                    isFactory = true
+                }
+            }
+            if producerCount == 1 && isFactory { return false }
+        }
+        let valueType = arguments.dropFirst().first.flatMap(arena.exprType)
+        guard member != "contains" || valueType != nil else { return false }
+        guard let probeEndLabel = emitFloatingPointRangeMemberProbe(
+            chosenCallee: chosenCallee, receiverID: receiverID,
+            arguments: arguments, result: result, sema: sema, arena: arena, interner: interner,
+            linkedOpenEndRange: true, instructions: &instructions
+        ) else { return false }
+        var virtualArguments = Array(arguments.dropFirst())
+        if let valueType, let value = virtualArguments.first {
+            // The external declaration's direct ABI is not the erased
+            // Kotlin interface ABI. Box the value only on the virtual arm.
+            virtualArguments[0] = boxValueForAnySlot(
+                value, sourceType: valueType, types: types, symbols: symbols,
+                interner: interner, arena: arena, requireNonNull: true,
+                sema: sema, into: &instructions
+            )
+        }
+        instructions.append(.virtualCall(
+            symbol: chosenCallee, callee: callee.name, receiver: receiverID,
+            arguments: virtualArguments, result: result,
+            canThrow: true, dispatch: dispatch
+        ))
+        instructions.append(.label(probeEndLabel))
+        return true
+    }
+
+    private func isBundledOpenRangeDeclaration(_ declaration: SemanticSymbol, sema: SemaModule) -> Bool {
+        if declaration.flags.contains(.importedLibrary) {
+            return sema.symbols.isImportedStdlibSymbol(declaration.id)
+        }
+        guard let source = sema.symbols.sourceFileID(for: declaration.id) ?? declaration.declSite?.start.file
+        else { return false }
+        return driver.ctx.sourceManager?.origin(of: source)?.isBundledStdlib == true
+    }
+
     private static func rangeTypeHandle(_ type: TypeID?) -> UInt64 {
         type.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
     }
