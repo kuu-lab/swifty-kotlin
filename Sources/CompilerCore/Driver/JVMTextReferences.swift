@@ -3,18 +3,64 @@ import Foundation
 private enum JVMTextReferenceTarget {
     case operation(JVMTextOperation)
     case facade(JVMForeignMethod, [ValueParamDecl])
+    case regexExtension(JVMForeignMethod, [ValueParamDecl], member: JVMForeignMethod)
     case charIteratorNext(JVMForeignMethod)
 
     var parameters: [JVMTextParameter] {
         switch self {
         case let .operation(op): op.parameters
-        case let .facade(method, _): method.parameters.dropFirst().enumerated().map { JVMTextParameter(name: "p\($0.offset)", type: $0.element) }
+        case let .facade(method, _), let .regexExtension(method, _, _):
+            method.parameters.dropFirst().enumerated().map { JVMTextParameter(name: "p\($0.offset)", type: $0.element) }
         case .charIteratorNext: []
+        }
+    }
+
+    var defaultableDeclarations: [ValueParamDecl] {
+        switch self {
+        case let .facade(_, declarations), let .regexExtension(_, declarations, _): declarations
+        case .operation, .charIteratorNext: []
         }
     }
 }
 
 extension JVMFunctionBuilder {
+    private func verifiedRegexReferenceMember(_ entry: JVMTextLibraryMethod, symbol: SemanticSymbol) -> JVMForeignMethod? {
+        let method = entry.method
+        let sequence = JVMTextOperation.sequence
+        let regex = JVMValueType.reference("kotlin/text/Regex", nullable: false)
+        guard entry.adaptation == "regexExtension", let file = symbol.declSite?.start.file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              context.jvmTextLibraryBindings[file]?.legacyTextLibraryBinding == .regex,
+              method.owner == "kotlin/text/StringsKt", method.isStatic, !method.isConstructor,
+              !method.isSuspend, !method.isInterface, entry.extensionReceiver == sequence,
+              method.parameters.count >= 2, method.parameters.count == entry.declarations.count + 1,
+              method.parameters[0] == sequence, method.parameters[1] == regex,
+              !entry.declarations.contains(where: \.isVararg) else { return nil }
+        let defaults = entry.declarations.map(\.hasDefaultValue)
+        // The existing adapter has exactly one default contract: a trailing
+        // Int limit replaced by zero. Do not admit another omission shape.
+        guard !defaults.dropLast().contains(true),
+              defaults.last != true || (defaults.count > 1 && method.parameters.last == .int)
+        else { return nil }
+        let shape = entry.regexExtensionMember
+        let symbols = program.sema.symbols
+        let fqName = ["kotlin", "text", "Regex", shape.name].map(context.interner.intern)
+        let candidates = symbols.lookupAll(fqName: fqName).compactMap { candidate -> JVMForeignMethod? in
+            guard symbols.symbol(candidate)?.declSite?.start.file == file,
+                  let member = program.textLibraryMethods[candidate], member.adaptation == nil,
+                  member.extensionReceiver == nil, member.method.owner == shape.owner,
+                  member.method.name == shape.name, member.method.descriptor == shape.descriptor,
+                  member.method.parameters == shape.parameters, member.method.result == shape.result,
+                  !member.method.isStatic, !member.method.isConstructor, !member.method.isSuspend,
+                  !member.method.isInterface, !member.declarations.contains(where: \.isVararg),
+                  member.declarations.map(\.hasDefaultValue) == [false] + Array(defaults.dropFirst())
+            else { return nil }
+            return member.method
+        }
+        return candidates.count == 1 ? candidates[0] : nil
+    }
+
+
     private func isExactPackedVarargReference(_ id: ExprID, entry: JVMTextLibraryMethod, unbound: Bool) throws -> Bool {
         // A callable reference supplying the declared array is a regular ABI
         // call, not scalar-vararg packing or any other callable adaptation.
@@ -78,8 +124,9 @@ extension JVMFunctionBuilder {
             }
             let requiresVarargAdaptation = try entry.declarations.contains(where: \.isVararg)
                 && !isExactPackedVarargReference(id, entry: entry, unbound: unbound)
+            let regexMember = verifiedRegexReferenceMember(entry, symbol: declared)
             let facts = LeanTextReferenceTargetPlanner.LibraryFacts(
-                adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : 2),
+                adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : (regexMember == nil ? 2 : 3)),
                 hasExtensionReceiver: entry.extensionReceiver != nil,
                 methodIsStatic: method.isStatic,
                 methodIsConstructor: method.isConstructor,
@@ -95,6 +142,8 @@ extension JVMFunctionBuilder {
             switch LeanTextReferenceTargetPlanner.authoritativeSelect(library: facts, query: query) {
             case .charIteratorNext: return .charIteratorNext(method)
             case .facade: return .facade(method, entry.declarations)
+            case .regexExtension:
+                return regexMember.map { .regexExtension(method, entry.declarations, member: $0) }
             case .none, .operation: return nil
             }
         }
@@ -115,7 +164,7 @@ extension JVMFunctionBuilder {
         )
         switch LeanTextReferenceTargetPlanner.authoritativeSelect(library: nil, query: query) {
         case .operation(let index): return .operation(JVMTextOperation.operations[index])
-        case .none, .charIteratorNext, .facade: return nil
+        case .none, .charIteratorNext, .facade, .regexExtension: return nil
         }
     }
 
@@ -161,7 +210,8 @@ extension JVMFunctionBuilder {
             } else if provided.count == 1 {
                 values.append(try helper.convert(provided[0], to: parameter.type))
             } else if provided.isEmpty {
-                if case let .facade(_, declarations) = target, declarations.indices.contains(index), declarations[index].hasDefaultValue {
+                let declarations = target.defaultableDeclarations
+                if declarations.indices.contains(index), declarations[index].hasDefaultValue {
                     masks[index / 32] |= UInt32(1) << UInt32(index % 32)
                     values.append(try helper.zero(parameter.type))
                 } else { values.append(try helper.textFallback(parameter, source: source, id: id)) }
@@ -200,6 +250,13 @@ extension JVMFunctionBuilder {
             }
             helper.instructions.append(.foreignCall(target, receiver: nil, arguments: arguments, result: output))
             returned = output
+        case let .regexExtension(method, _, member):
+            physicalResult = method.result
+            sourceOwner = method.owner
+            signatureName = method.name
+            sourceDescriptor = method.descriptor
+            returned = try helper.emitRegexExtension(member: member, source: source, values: values,
+                usesDefault: masks.contains(where: { $0 != 0 }), resolved: nil)
         case let .charIteratorNext(method):
             physicalResult = method.result
             sourceOwner = "kotlin/collections/CharIterator"
