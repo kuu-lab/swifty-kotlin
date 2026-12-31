@@ -1,5 +1,5 @@
-struct LeanJVMJavaToKotlinClassMap {
-    struct Tags: OptionSet {
+package struct LeanJVMJavaToKotlinClassMap {
+    private struct Tags: OptionSet {
         let rawValue: UInt64
         static let mapped = Tags(rawValue: 1)
         static let javaLangException = Tags(rawValue: 2)
@@ -8,7 +8,7 @@ struct LeanJVMJavaToKotlinClassMap {
         static let void = Tags(rawValue: 16)
     }
 
-    enum Column: UInt64 {
+    private enum Column: UInt64 {
         case mappedType = 0
         case reference = 1
         case supertype = 2
@@ -18,38 +18,42 @@ struct LeanJVMJavaToKotlinClassMap {
         case primitiveArray = 6
     }
 
-    struct Row {
+    private struct Row {
         let tags: Tags
         fileprivate let columns: [UInt64: String]
 
         subscript(column: Column) -> String? { columns[column.rawValue] }
     }
 
-    enum Supertype: Equatable {
+    package enum Supertype: Equatable {
         case blocked
         case fixed(String)
         case whenCovered(String)
     }
 
-    let classes: [String: Row]
-    let descriptors: [String: Row]
-    let mappedTypes: [String: String]
-    let referenceTypes: [String: String]
-    let mappedExceptions: [String: String]
-    let javaLangExceptions: Set<String>
-    let supertypes: [String: Supertype]
-    let signatureBases: [String: String]
-    let annotationTypes: [String: String]
-    let primitiveTypes: [String: String]
-    let primitiveArrayTypes: [String: String]
-    let primitiveArraysOfKotlinTypes: [String: String]
-    let primitiveArrayElements: [String: JVMValueType]
+    package struct Descriptor {
+        package let isVoid: Bool
+        package let primitive: String?
+    }
 
-    static let shared = LeanJVMJavaToKotlinClassMap(
+    package let descriptors: [String: Descriptor]
+    package let mappedTypes: [String: String]
+    package let referenceTypes: [String: String]
+    package let mappedExceptions: [String: String]
+    package let javaLangExceptions: Set<String>
+    package let supertypes: [String: Supertype]
+    package let signatureBases: [String: String]
+    package let annotationTypes: [String: String]
+    package let primitiveTypes: [String: String]
+    package let primitiveArrayTypes: [String: String]
+    package let primitiveArraysOfKotlinTypes: [String: String]
+    package let primitiveArrayElements: [String: JVMValueType]
+
+    package static let shared = LeanJVMJavaToKotlinClassMap(
         words: requireLeanResult(LeanParser.runScan(JVMJavaToKotlinClassMapInput(bytes: []), capacityBoost: 1 << 14)).words
     )
 
-    init(words: [UInt64]) {
+    private init(words: [UInt64]) {
         var reader = Reader(bytes: Self.unpack(words))
         var classes: [String: Row] = [:]
         var descriptors: [String: Row] = [:]
@@ -70,8 +74,9 @@ struct LeanJVMJavaToKotlinClassMap {
             }
         }
         precondition(reader.isAtEnd, "Trailing bytes in the Java-to-Kotlin class map")
-        self.classes = classes
-        self.descriptors = descriptors
+        self.descriptors = descriptors.mapValues { row in
+            Descriptor(isVoid: row.tags.contains(.void), primitive: row[.primitive])
+        }
         mappedTypes = classes.compactMapValues { $0[.mappedType] }
         referenceTypes = classes.compactMapValues { $0[.reference] }
         mappedExceptions = classes.compactMapValues { $0.tags.contains(.javaLangException) ? $0[.mappedType] : nil }
