@@ -309,7 +309,6 @@ private let cinteropNativePlacementTypeID = runtimeStableNominalTypeID(fqName: "
 private let cinteropNativeFreeablePlacementTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativeFreeablePlacement")
 private let cinteropNativeHeapObjectTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.nativeHeap")
 private let cinteropNativePtrTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativePtr")
-private let cinteropCPointerTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointer")
 private let cinteropCVariableTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CVariable")
 private let cinteropCPrimitiveVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPrimitiveVar")
 private let cinteropCPointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointed")
@@ -522,9 +521,8 @@ public func kk_arena_alloc_array(_ scope: Int, _ count: Int, _ typeToken: Int) -
     } else {
         return 0
     }
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: typeID, owner: owner, allocation: allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: typeID, owner: owner, allocation: allocation)
     )
 }
 
@@ -580,9 +578,8 @@ public func kk_arena_clear(_ scope: Int, _ outThrown: UnsafeMutablePointer<Int>?
 @_cdecl("kk_cvar_ptr")
 public func kk_cvar_ptr(_ varHandle: Int) -> Int {
     guard let box = resolveCInteropVarBox(from: varHandle) else { return 0 }
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: box.pointeeTypeID, owner: box.owner, allocation: box.allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: box.pointeeTypeID, owner: box.owner, allocation: box.allocation)
     )
 }
 
@@ -771,12 +768,11 @@ public func kk_cvar_cpointer_load(_ varHandle: Int, _ pointeeTypeToken: Int) -> 
     cinteropLoadValue(varHandle) { ptr in
         let address = ptr.load(as: UInt.self)
         guard address != 0 else { return runtimeNullSentinelInt }
-        return registerRuntimeObject(
+        return registerRuntimeCPointer(
             RuntimeCPointerBox(
                 address: address,
                 pointeeTypeID: runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
-            ),
-            typeID: cinteropCPointerTypeID
+            )
         )
     }
 }
@@ -828,9 +824,8 @@ public func kk_cpointer_get(_ handle: Int, _ index: Int) -> Int {
 public func kk_cpointer_reinterpret(_ handle: Int, _ typeToken: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation)
     )
 }
 
@@ -869,14 +864,13 @@ public func kk_cpointer_plus(_ handle: Int, _ index: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
     let stride = runtimeCInteropVarKind(forNominalTypeID: box.pointeeTypeID)?.size ?? 0
     let offset = cinteropIndexValue(index) &* stride
-    return registerRuntimeObject(
+    return registerRuntimeCPointer(
         RuntimeCPointerBox(
             address: box.address &+ UInt(bitPattern: offset),
             pointeeTypeID: box.pointeeTypeID,
             owner: box.owner,
             allocation: box.allocation
-        ),
-        typeID: cinteropCPointerTypeID
+        )
     )
 }
 
@@ -1002,9 +996,8 @@ public func kk_interpret_cpointer(_ nativePtrHandle: Int, _ typeToken: Int) -> I
         return runtimeNullSentinelInt
     }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation)
     )
 }
 
@@ -1019,9 +1012,8 @@ public func kk_long_to_cpointer(_ value: Int, _ pointeeTypeToken: Int) -> Int {
     }
     guard address != 0 else { return runtimeNullSentinelInt }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation)
     )
 }
 
@@ -1073,9 +1065,8 @@ public func kk_string_to_cptr(_ scope: Int, _ stringHandle: Int) -> Int {
         }
         return true
     }) == true else { return runtimeNullSentinelInt }
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation)
     )
 }
 
@@ -1107,9 +1098,8 @@ public func kk_cvalues_get_pointer(_ cvaluesHandle: Int, _ scope: Int) -> Int {
         UnsafeMutableRawPointer(bitPattern: allocation.address)?.copyMemory(from: base, byteCount: byteCount)
         return true
     }) == true else { return runtimeNullSentinelInt }
-    return registerRuntimeObject(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation),
-        typeID: cinteropCPointerTypeID
+    return registerRuntimeCPointer(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation)
     )
 }
 
