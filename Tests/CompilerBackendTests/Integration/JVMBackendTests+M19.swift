@@ -23,6 +23,47 @@ extension JVMBackendTests {
         try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func charSequencePackedSplitReferencesKeepDeclaredReceiver(mode: EmitMode, official: Bool) throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let result = try compile(#"""
+            fun main() {
+                val cs: CharSequence = StringBuilder("a,b;c")
+                val s: String = "a,b;c"
+                val chars: (CharSequence, CharArray, Boolean, Int) -> List<String> = CharSequence::split
+                val strings: (CharSequence, Array<out String>, Boolean, Int) -> List<String> = CharSequence::split
+                val boundChars: (CharArray, Boolean, Int) -> List<String> = cs::split
+                val boundStrings: (Array<out String>, Boolean, Int) -> List<String> = cs::split
+                val stringChars: (String, CharArray, Boolean, Int) -> List<String> = String::split
+                val stringStrings: (String, Array<out String>, Boolean, Int) -> List<String> = String::split
+                val boundStringChars: (CharArray, Boolean, Int) -> List<String> = s::split
+                val boundStringStrings: (Array<out String>, Boolean, Int) -> List<String> = s::split
+                val regex: (CharSequence, Regex, Int) -> List<String> = CharSequence::split
+                println(chars(cs, charArrayOf(',', ';'), false, 0))
+                println(strings(cs, arrayOf(",", ";"), false, 2))
+                println(boundChars(charArrayOf(',', ';'), false, 0))
+                println(boundStrings(arrayOf(",", ";"), false, 2))
+                println(stringChars(s, charArrayOf(','), false, 0))
+                println(stringStrings(s, arrayOf(";"), false, 0))
+                println(boundStringChars(charArrayOf(','), false, 0))
+                println(boundStringStrings(arrayOf(";"), false, 0))
+                println(cs.split(',', ';'))
+                println(cs.split(",", ";", limit = 2))
+                println(s.split(',', ';'))
+                println(s.split(",", ";", limit = 2))
+                println(regex(cs, Regex("[,;]"), 0))
+            }
+            """#, root: root, mode: mode, classpath: official ? runtime.components(separatedBy: ":") : [])
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let output = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "[a, b, c]\n[a, b;c]\n[a, b, c]\n[a, b;c]\n[a, b;c]\n[a,b, c]\n[a, b;c]\n[a,b, c]\n[a, b, c]\n[a, b;c]\n[a, b, c]\n[a, b;c]\n[a, b, c]\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
     @Test
     func m19JavaAndOfficialKotlinTextConsumers() throws {
         try withWorkspace { root in
