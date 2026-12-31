@@ -113,7 +113,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerSyntheticMapEntryResiduals(
+        let importedMapParameters = registerSyntheticMapEntryResiduals(
             symbols: symbols,
             types: types,
             interner: interner,
@@ -125,7 +125,8 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
-            bundledIndex: bundledIndex
+            bundledIndex: bundledIndex,
+            importedMapParameters: importedMapParameters
         )
 
 
