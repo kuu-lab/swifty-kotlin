@@ -113,7 +113,24 @@ extension JVMProgramBuilder {
             guard allowComposable, function.receiverType == nil, !function.isSuspend, !function.isInline, !function.isTailrec,
                   parameters.count <= 10, !unsigned,
                   !function.valueParams.contains(where: \.isVararg),
-                  !signature.valueParameterSymbols.contains(where: sema.composableFunctionParameters.contains)
+                  (
+                    !signature.valueParameterSymbols.contains(where: sema.composableFunctionParameters.contains)
+                    || (
+                        !member && function.contextReceivers.isEmpty && signature.contextParameterTypes.isEmpty &&
+                        signature.receiverType == nil && signature.typeParameterSymbols.isEmpty &&
+                        !function.valueParams.contains(where: \.hasDefaultValue) &&
+                        signature.valueParameterSymbols.enumerated().allSatisfy { index, symbol in
+                            guard sema.composableFunctionParameters.contains(symbol) else { return true }
+                            guard signature.parameterTypes.indices.contains(index),
+                                  case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[index]),
+                                  callback.params.isEmpty, callback.receiver == nil,
+                                  callback.nullability == .nonNull, !callback.isSuspend,
+                                  callback.contextReceivers.isEmpty,
+                                  case .unit = sema.types.kind(of: callback.returnType) else { return false }
+                            return composeCallbackCarrier(signature.parameterTypes[index]) != nil
+                        }
+                    )
+                  )
             else {
                 throw JVMFrontendError(message: "JVM @Composable supports ordinary top-level functions with at most ten parameters and without vararg parameters.", range: function.range)
             }
