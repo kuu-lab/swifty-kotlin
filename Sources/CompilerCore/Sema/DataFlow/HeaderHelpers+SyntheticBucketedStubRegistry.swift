@@ -53,8 +53,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
-        },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
             if types.comparableInterfaceSymbol == nil {
                 phase.registerSyntheticComparableStub(symbols: symbols, types: types, interner: interner)
