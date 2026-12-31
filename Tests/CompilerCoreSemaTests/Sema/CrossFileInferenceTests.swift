@@ -118,36 +118,17 @@ import Testing
                     includeStdlib: false
                 ).make(sources: sources)
 
-                try expectPropertyType(
+                for propertyName in [
                     ["sample", "topLevelCallValue"],
-                    equals: sema.types.intType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "defaultWinner"],
-                    equals: sema.types.intType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "varargWinner"],
-                    equals: sema.types.intType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "Holder", "memberCallValue"],
-                    equals: sema.types.intType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "Holder", "memberReadValue"],
-                    equals: sema.types.intType,
-                    in: sema,
-                    interner: interner
-                )
+                ] {
+                    try expectPropertyType(
+                        propertyName, equals: sema.types.intType, in: sema, interner: interner
+                    )
+                }
             }
         }
 
@@ -316,24 +297,15 @@ import Testing
                     in: sema,
                     interner: interner
                 )
-                try expectPropertyType(
+                for propertyName in [
                     ["sample", "earlyBox"],
-                    equals: boxType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "box"],
-                    equals: boxType,
-                    in: sema,
-                    interner: interner
-                )
-                try expectPropertyType(
                     ["sample", "explicitBox"],
-                    equals: boxType,
-                    in: sema,
-                    interner: interner
-                )
+                ] {
+                    try expectPropertyType(
+                        propertyName, equals: boxType, in: sema, interner: interner
+                    )
+                }
                 for functionName in ["readBox", "readExplicitBox"] {
                     let function = try #require(sema.symbols.lookup(
                         fqName: ["sample", functionName].map(interner.intern)
