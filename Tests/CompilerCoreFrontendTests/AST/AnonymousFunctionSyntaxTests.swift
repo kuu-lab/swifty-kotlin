@@ -225,6 +225,39 @@ struct AnonymousFunctionBodyParsingTests {
         ], in: context)
     }
 
+    @Test(arguments: [
+        "context() fun f(): String = \"ok\"",
+        "context() val p: String get() = \"ok\"",
+    ])
+    func rejectsEmptyNamedContextDeclarations(source: String) throws {
+        let (_, context) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(context.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-PARSE-0001"
+                && $0.message.contains("Empty context parameter list.")
+        })
+    }
+
+    @Test(arguments: [
+        ("context() fun f() {}", false),
+        ("context() val p: String get() = \"ok\"", false),
+        ("@Suppress(\"x\") context() fun f() {}", false),
+        ("val f = context() fun(): String = \"ok\"", false),
+        ("fun demo() { val f = context() fun(): String = \"ok\" }", false),
+        ("fun context(): String = \"ok\"\nfun demo() { val f = context() fun(): String = \"ignored\" }", false),
+        ("context(a: String) fun f(): String = a", true),
+        ("context(a: String,) fun f(): String = a", true),
+        ("val f = context(a: String,) fun(): String = a", true),
+        ("fun context(): String = \"ok\"\nfun demo() { println(context()) }", true),
+        ("fun context(): String = \"ok\"\nfun demo() { context()\nfun(): String = \"ignored\" }", true),
+        ("fun context(): String = \"ok\"\nfun demo() { val f = context()\nfun(): String = \"ignored\"\nprintln(f) }", true),
+    ])
+    func validatesNonemptyNamedContextPrefix(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+
     @Test
     func trailingCommaInContextPrefixStillParsesAnonymousFunction() throws {
         let (ast, context) = try buildASTModule(from: """

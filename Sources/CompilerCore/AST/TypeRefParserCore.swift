@@ -758,6 +758,8 @@ enum TypeRefParserCore {
         case .symbol(.rBrace): return 8
         case .templateExprStart: return 9
         case .templateExprEnd: return 10
+        case .symbol(.lessThan): return 11
+        case .symbol(.greaterThan): return 12
         default: return 0
         }
     }
@@ -784,7 +786,10 @@ enum TypeRefParserCore {
         guard let outcome = scanOutcome else { return nil }
         var refs: [TypeRefID] = []
         var segStart = 2
-        let boundaries = outcome.commas + [outcome.closeIndex]
+        // A final comma is an actual boundary, but the empty final segment
+        // after it is not another context type.
+        let boundaries = outcome.commas.last == outcome.closeIndex - 1
+            ? outcome.commas : outcome.commas + [outcome.closeIndex]
         for boundary in boundaries {
             let absStart = start + segStart
             let absEnd = start + boundary

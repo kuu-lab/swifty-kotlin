@@ -9,7 +9,7 @@ interface KCallable<out R>: KAnnotatedElement {
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; override val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean
@@ -32,6 +32,12 @@ interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
     override val getter: Getter<T, V>
     interface Getter<T, out V>: KProperty.Getter<V>, (T) -> V
+}
+interface KProperty2<D, E, out V>: KProperty<V>, (D, E) -> V {
+    fun get(receiver1: D, receiver2: E): V
+    fun getDelegate(receiver1: D, receiver2: E): Any?
+    override val getter: Getter<D, E, V>
+    interface Getter<D, E, out V>: KProperty.Getter<V>, (D, E) -> V
 }
 interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     fun set(value: V)
