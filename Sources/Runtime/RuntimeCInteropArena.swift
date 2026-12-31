@@ -825,9 +825,9 @@ public func kk_cpointer_get(_ handle: Int, _ index: Int) -> Int {
 }
 
 @_cdecl("kk_cpointer_reinterpret")
-public func kk_cpointer_reinterpret(_ handle: Int, _ typeToken: Int) -> Int {
+public func kk_cpointer_reinterpret(_ handle: Int, _ pointeeTypeToken: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
-    let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
+    let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
     return registerRuntimeObject(
         RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation),
         typeID: cinteropCPointerTypeID

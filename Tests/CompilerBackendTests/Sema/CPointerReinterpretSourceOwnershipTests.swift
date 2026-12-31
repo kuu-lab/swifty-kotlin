@@ -4,67 +4,82 @@
 import Foundation
 import Testing
 
-@Suite
+@Suite(.serialized)
 struct CPointerReinterpretSourceOwnershipTests {
+    enum Mode: CaseIterable {
+        case bare, source, artifact, legacyArtifact, memberArtifact
+
+        var imported: Bool {
+            self == .artifact || self == .legacyArtifact || self == .memberArtifact
+        }
+    }
+
     private let usage = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.CPointer
         import kotlinx.cinterop.CPointed
         import kotlinx.cinterop.IntVar
         import kotlinx.cinterop.LongVar
+        import kotlinx.cinterop.reinterpret
+        import kotlinx.cinterop.reinterpret as viewAs
         typealias LongAlias = LongVar
         fun cast(p: CPointer<IntVar>): CPointer<LongVar> = p.reinterpret<LongVar>()
-        fun alias(p: CPointer<IntVar>): CPointer<LongAlias> = p.reinterpret<LongAlias>()
+        fun alias(p: CPointer<IntVar>): CPointer<LongAlias> = p.viewAs<LongAlias>()
         fun inferred(p: CPointer<LongVar>): CPointer<IntVar> = p.reinterpret()
         fun safe(p: CPointer<IntVar>?): CPointer<LongVar>? = p?.reinterpret<LongVar>()
         fun CPointer<IntVar>.implicitCast(): CPointer<LongVar> = reinterpret<LongVar>()
         inline fun <reified R : CPointed> forward(p: CPointer<IntVar>): CPointer<R> = p.reinterpret<R>()
         """
 
-    private func addFixture(to ctx: CompilationContext, legacy: Bool = false) throws {
+    private func addFixture(to ctx: CompilationContext, mode: Mode = .source) throws {
         let sources = try BundledStdlib.collectBundledStdlibSources()
         for suffix in ["/internal/Annotations.kt", "/cinterop/CPointer.kt"] {
             let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
             var contents = source.contents
-            if legacy && suffix.hasSuffix("/CPointer.kt") {
-                // Exact earlier source, before the linked reinterpret declaration.
+            if (mode == .legacyArtifact || mode == .memberArtifact) && suffix.hasSuffix("/CPointer.kt") {
                 let current = try #require(String(data: contents, encoding: .utf8))
-                let member = """
+                let currentTail = """
+                }
+
+                @KsSymbolName("kk_cpointer_reinterpret")
+                public external fun <T : CPointed> CPointer<*>.reinterpret(): CPointer<T>
+                """
+                let oldTail = """
 
                     @KsSymbolName("kk_cpointer_reinterpret")
                     public external inline fun <reified R : CPointed> reinterpret(): CPointer<R>
-
+                }
                 """
-                try #require(current.contains(member))
-                contents = Data(current.replacingOccurrences(of: member, with: "").utf8)
+                try #require(current.contains(currentTail))
+                let replacement = mode == .memberArtifact ? oldTail : "}"
+                contents = Data(current.replacingOccurrences(of: currentTail, with: replacement).utf8)
             }
             _ = ctx.sourceManager.addFile(path: source.path, contents: contents, origin: .bundledStdlib)
         }
     }
 
-    @Test(arguments: ["bare", "source", "artifact", "legacyArtifact"])
-    func reinterpretHasExactOrdinaryOwnerAndToken(mode: String) throws {
+    @Test(arguments: Mode.allCases)
+    func reinterpretHasExactOrdinaryOwnerAndToken(mode: Mode) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("Reinterpret.kklib")
-        let imported = mode == "artifact" || mode == "legacyArtifact"
-        if imported {
+        if mode.imported {
             let producer = makeCompilationContext(
                 inputs: [], moduleName: "Reinterpret", emit: .library,
                 outputPath: library.path, includeStdlib: false, stdlibOnly: true
             )
-            try addFixture(to: producer, legacy: mode == "legacyArtifact")
+            try addFixture(to: producer, mode: mode)
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
             let producerSema = try #require(producer.sema)
-            let name = ["kotlinx", "cinterop", "CPointer", "reinterpret"].map(producer.interner.intern)
+            let name = ["kotlinx", "cinterop", "reinterpret"].map(producer.interner.intern)
             let linked = producerSema.symbols.lookupAll(fqName: name).filter {
                 producerSema.symbols.externalLinkName(for: $0) == "kk_cpointer_reinterpret"
             }
             try #require(linked.count == 1)
             let linkedID = try #require(linked.first)
             let declaration = try #require(producerSema.symbols.symbol(linkedID))
-            #expect((declaration.declSite != nil) == (mode == "artifact"))
+            #expect((declaration.declSite != nil) == (mode == .artifact))
             try CodegenPhase().run(producer)
             let manifest = try #require(JSONSerialization.jsonObject(
                 with: Data(contentsOf: library.appendingPathComponent("manifest.json"))
@@ -72,29 +87,43 @@ struct CPointerReinterpretSourceOwnershipTests {
             let metadataPath = try #require(manifest["metadata"] as? String)
             let records = MetadataDecoder().decode(try Data(contentsOf: library.appendingPathComponent(metadataPath)))
             let members = records.filter { $0.fqName == "kotlinx.cinterop.CPointer.reinterpret" && $0.kind == .function }
-            if mode == "artifact" {
-                try #require(members.count == 1)
-                let record = try #require(members.first)
+            let extensions = records.filter { $0.fqName == "kotlinx.cinterop.reinterpret" && $0.kind == .function }
+            #expect(members.count == (mode == .memberArtifact ? 1 : 0))
+            #expect(extensions.count == (mode == .artifact ? 1 : 0))
+            if mode != .legacyArtifact {
+                let record = try #require((mode == .artifact ? extensions : members).first)
                 #expect((record.externalLinkName ?? record.mangledName) == "kk_cpointer_reinterpret")
                 #expect(record.arity == 0)
-                #expect(!record.isInline) // Runtime-linked external has no emitted Kotlin inline body.
+                #expect(!record.isInline)
                 #expect(record.callableBodyOrigin == .noSourceBody)
-                #expect(record.callableTypeParameterSignatures.count == 2)
-                #expect(record.reifiedTypeParameterIndices == [1])
+                #expect(record.callableTypeParameterSignatures.count == (mode == .artifact ? 1 : 2))
+                #expect(record.reifiedTypeParameterIndices == (mode == .artifact ? [] : [1]))
                 #expect(!record.canThrow)
-            } else {
-                // Late bootstrap declarations are not exported as precomputed
-                // members. This source-absent artifact must demand the fallback.
-                #expect(members.isEmpty)
             }
         }
         let path = "/virtual/cpointer-reinterpret.kt"
+        let wildcard = "/virtual/cpointer-wildcard.kt"
+        let user = "/virtual/cpointer-user.kt"
         let ctx = makeCompilationContext(
-            inputs: [path], emit: .llvmIR, outputPath: directory.appendingPathComponent("Consumer.ll").path,
-            includeStdlib: false, stdlibLibraryPath: imported ? library.path : nil
+            inputs: [path, wildcard, user], emit: .llvmIR, outputPath: directory.appendingPathComponent("Consumer.ll").path,
+            includeStdlib: false, stdlibLibraryPath: mode.imported ? library.path : nil,
+            allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(usage.utf8))
-        if mode == "source" { try addFixture(to: ctx) }
+        _ = ctx.sourceManager.addFile(path: wildcard, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package wildcard
+            import kotlinx.cinterop.*
+            fun wildcardCast(p: CPointer<*>): CPointer<LongVar> = p.reinterpret()
+            """.utf8))
+        _ = ctx.sourceManager.addFile(path: user, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package custom
+            import kotlinx.cinterop.*
+            fun CPointer<IntVar>.reinterpret(): Int = 17
+            fun chooseLocal(p: CPointer<IntVar>): Int = p.reinterpret()
+            """.utf8))
+        if mode == .source { try addFixture(to: ctx) }
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -102,7 +131,7 @@ struct CPointerReinterpretSourceOwnershipTests {
         let owner = try #require(ctx.symbol("kotlinx.cinterop.CPointer"))
         let pointed = try #require(ctx.symbol("kotlinx.cinterop.CPointed"))
         let bound = sema.types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
-        let fqName = ["kotlinx", "cinterop", "CPointer", "reinterpret"].map(ctx.interner.intern)
+        let fqName = ["kotlinx", "cinterop", "reinterpret"].map(ctx.interner.intern)
         let declarations = sema.symbols.lookupAll(fqName: fqName).filter {
             sema.symbols.symbol($0)?.kind == .function
         }
@@ -110,20 +139,22 @@ struct CPointerReinterpretSourceOwnershipTests {
         let chosen = try #require(declarations.first)
         let declaration = try #require(sema.symbols.symbol(chosen))
         let signature = try #require(sema.symbols.functionSignature(for: chosen))
-        #expect(sema.symbols.parentSymbol(for: chosen) == owner)
+        #expect(sema.symbols.parentSymbol(for: chosen) != owner)
+        #expect(signature.receiverType == sema.types.make(.classType(ClassType(classSymbol: owner, args: [.star]))))
         #expect(sema.symbols.externalLinkName(for: chosen) == "kk_cpointer_reinterpret")
         #expect(signature.parameterTypes.isEmpty)
-        #expect(signature.typeParameterSymbols.count == 2)
-        #expect(signature.typeParameterSymbols.first == sema.types.nominalTypeParameterSymbols(for: owner).first)
-        #expect(signature.classTypeParameterCount == 1)
-        #expect(signature.reifiedTypeParameterIndices == [1])
-        #expect(signature.typeParameterUpperBoundsList == [[bound], [bound]])
+        try #require(signature.typeParameterSymbols.count == 1)
+        #expect(signature.classTypeParameterCount == 0)
+        #expect(signature.reifiedTypeParameterIndices.isEmpty)
+        #expect(signature.typeParameterUpperBoundsList == [[bound]])
+        let result = sema.types.make(.typeParam(TypeParamType(symbol: signature.typeParameterSymbols[0], nullability: .nonNull)))
+        #expect(signature.returnType == sema.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(result)]))))
         #expect(!signature.canThrow)
         #expect(!signature.isSuspend)
-        if mode == "source" {
+        if mode == .source {
             #expect(declaration.declSite != nil)
             #expect(!declaration.flags.contains(.synthetic))
-        } else if mode == "bare" || mode == "legacyArtifact" {
+        } else if mode != .artifact {
             #expect(declaration.declSite == nil)
             #expect(declaration.flags.contains(.synthetic))
             let isImported = sema.symbols.isImportedStdlibSymbol(chosen)
@@ -133,12 +164,18 @@ struct CPointerReinterpretSourceOwnershipTests {
             #expect(isImported)
         }
 
+        let local = try #require(ctx.symbol("custom.reinterpret"))
+        let chooseLocal = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "chooseLocal" })
+        #expect(chooseLocal.body.contains { instruction in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbol == local && arguments.count == 1
+        })
         var tokens: [String: Int64] = [:]
-        for name in ["cast", "alias", "inferred", "safe", "implicitCast", "forward"] {
+        for name in ["cast", "alias", "inferred", "safe", "implicitCast", "forward", "wildcardCast"] {
             let function = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == name })
             let calls = function.body.compactMap { instruction -> [KIRExprID]? in
                 guard case let .call(symbol, callee, arguments, _, throwing, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "kk_cpointer_reinterpret"
+                      (symbol.flatMap { sema.symbols.externalLinkName(for: $0) } ?? ctx.interner.resolve(callee)) == "kk_cpointer_reinterpret"
                 else { return nil }
                 #expect(symbol == chosen)
                 #expect(!throwing)
@@ -166,16 +203,31 @@ struct CPointerReinterpretSourceOwnershipTests {
         }
         #expect(tokens["cast"] == tokens["alias"])
         #expect(tokens["cast"] == tokens["safe"])
+        #expect(tokens["cast"] == tokens["wildcardCast"])
         #expect(tokens["cast"] == tokens["implicitCast"])
         #expect(tokens["cast"] != tokens["inferred"])
         try LoweringPhase().run(ctx)
         try CodegenPhase().run(ctx)
         let llvm = try String(contentsOfFile: try #require(ctx.generatedLLVMIRPath), encoding: .utf8)
         #expect(llvm.split(separator: "\n").contains { $0.contains("call ") && $0.contains("@kk_cpointer_reinterpret(") })
+
+        let missing = makeCompilationContext(
+            inputs: [path], includeStdlib: false, stdlibLibraryPath: mode.imported ? library.path : nil,
+            allowDefaultStdlibLibrary: false
+        )
+        if mode == .source { try addFixture(to: missing) }
+        _ = missing.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.IntVar
+            fun missingImport(p: CPointer<IntVar>): CPointer<IntVar> = p.reinterpret<IntVar>()
+            """.utf8))
+        try runSema(missing)
+        #expect(missing.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 
     @Test(arguments: [false, true])
-    func typedCallableReferenceRetainsReifiedPointee(bundled: Bool) throws {
+    func typedCallableReferenceRetainsConcretePointee(bundled: Bool) throws {
         let path = "/virtual/cpointer-reinterpret-reference.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         if bundled { try addFixture(to: ctx) }
@@ -184,6 +236,7 @@ struct CPointerReinterpretSourceOwnershipTests {
             import kotlinx.cinterop.CPointer
             import kotlinx.cinterop.IntVar
             import kotlinx.cinterop.LongVar
+            import kotlinx.cinterop.reinterpret
             fun reference(p: CPointer<IntVar>): () -> CPointer<LongVar> = p::reinterpret
             """.utf8))
         try runToKIR(ctx)
@@ -200,11 +253,11 @@ struct CPointerReinterpretSourceOwnershipTests {
         let binding = try #require(sema.bindings.callableReferenceBinding(for: ref))
         let chosen = binding.chosenCallee
         #expect(sema.symbols.externalLinkName(for: chosen) == "kk_cpointer_reinterpret")
-        #expect(sema.symbols.functionSignature(for: chosen)?.reifiedTypeParameterIndices == [1])
-        try #require(binding.substitutedTypeArguments.count == 2)
+        #expect(sema.symbols.functionSignature(for: chosen)?.reifiedTypeParameterIndices.isEmpty == true)
+        try #require(binding.substitutedTypeArguments.count == 1)
         let pointee = try #require(ctx.symbol("kotlinx.cinterop.LongVar"))
         let pointeeType = sema.types.make(.classType(ClassType(classSymbol: pointee, args: [], nullability: .nonNull)))
-        #expect(binding.substitutedTypeArguments[1] == pointeeType)
+        #expect(binding.substitutedTypeArguments[0] == pointeeType)
         let token = RuntimeTypeCheckToken.encode(type: pointeeType, sema: sema, interner: ctx.interner)
         #expect(token != 0)
         let reference = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "reference" })
@@ -221,7 +274,7 @@ struct CPointerReinterpretSourceOwnershipTests {
     }
 
     @Test(arguments: [false, true])
-    func rejectsNonPointedReifiedArgument(bundled: Bool) throws {
+    func rejectsNonPointedArgumentAndNullableReceiver(bundled: Bool) throws {
         let path = "/virtual/cpointer-reinterpret-invalid.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         if bundled { try addFixture(to: ctx) }
@@ -229,9 +282,27 @@ struct CPointerReinterpretSourceOwnershipTests {
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
             import kotlinx.cinterop.CPointer
             import kotlinx.cinterop.IntVar
+            import kotlinx.cinterop.reinterpret
             fun invalid(p: CPointer<IntVar>) = p.reinterpret<String>()
+            fun unsafe(p: CPointer<IntVar>?) = p.reinterpret<IntVar>()
             """.utf8))
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-BOUND" })
+        #expect(ctx.errorDiagnostics.map(\.code).sorted() == ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-BOUND"])
+    }
+
+    @Test(arguments: [false, true])
+    func nonReifiedTypeParameterRequiresAConcreteRuntimeToken(bundled: Bool) throws {
+        let path = "/virtual/cpointer-reinterpret-erased.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        if bundled { try addFixture(to: ctx) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun <T : CPointed> erased(p: CPointer<*>): CPointer<T> = p.reinterpret<T>()
+            """.utf8))
+        try runSema(ctx)
+        try #require(ctx.errorDiagnostics.isEmpty)
+        try BuildKIRPhase().run(ctx)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-KIR-RESULT-TOKEN"])
     }
 }
