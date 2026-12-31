@@ -203,11 +203,11 @@ final class RuntimeSetBox {
         }
     }
 
-    init(elements: [Int]) {
-        self.storage = elements.map { RuntimeValue(raw: $0) }
+    private init(storage: [RuntimeValue], backingMapRaw: Int? = nil, backingMapViewKind: MapViewKind = .entries) {
+        self.storage = storage
         self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
+        self.backingMapRaw = backingMapRaw
+        self.backingMapViewKind = backingMapViewKind
         self.viewParent = nil
         self.rangeView = nil
         self.rangeBounds = nil
@@ -215,50 +215,23 @@ final class RuntimeSetBox {
         self.sorted = false
         self.comparatorRaw = 0
         self.invertCompare = false
+    }
+
+    convenience init(elements: [Int]) {
+        self.init(values: elements.map { RuntimeValue(raw: $0) })
+    }
+
+    convenience init(values: [RuntimeValue]) {
+        self.init(storage: values)
         rebuildIndex()
     }
 
-    init(values: [RuntimeValue]) {
-        self.storage = values
-        self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
-        rebuildIndex()
+    convenience init(mapEntriesOf mapRaw: Int) {
+        self.init(storage: [], backingMapRaw: mapRaw)
     }
 
-    init(mapEntriesOf mapRaw: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = mapRaw
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
-    }
-
-    init(mapKeysOf mapRaw: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = mapRaw
-        self.backingMapViewKind = .keys
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
+    convenience init(mapKeysOf mapRaw: Int) {
+        self.init(storage: [], backingMapRaw: mapRaw, backingMapViewKind: .keys)
     }
 
     init(descendingViewOf parent: RuntimeSetBox) {
@@ -695,18 +668,8 @@ final class RuntimeSetBox {
         }
     }
 
-    init(capacity: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
+    convenience init(capacity: Int) {
+        self.init(storage: [])
         self.storage.reserveCapacity(max(0, capacity))
         self.index.reserveCapacity(max(0, capacity))
     }
