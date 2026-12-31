@@ -20,13 +20,11 @@ extension KIRLoweringDriver {
         instructions: inout C
     ) -> (object: KIRExprID, classIDValue: Int64, classIDExpr: KIRExprID) where C.Element == KIRInstruction {
         let slotCount = Int64(max(sema.symbols.nominalLayout(for: symbol)?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
         let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: symbol, sema: sema, interner: interner
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
         let allocatedObj = arena.appendTemporary(type: type)
         instructions.append(.call(
             callee: interner.intern("kk_object_new"),
@@ -56,8 +54,7 @@ extension KIRLoweringDriver {
                 sema: sema,
                 interner: interner
             )
-            let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: intType)
-            instructions.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+            let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let regCallee = sema.symbols.symbol(superSymbol)?.kind == .interface
                 ? interner.intern("kk_type_register_iface")
                 : interner.intern("kk_type_register_super")
@@ -125,8 +122,7 @@ extension KIRLoweringDriver {
         from object: KIRExprID, offset: Int, offsetType: TypeID, type: TypeID,
         arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: offsetType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: type)
         instructions.append(.call(
             callee: interner.intern("kk_array_get_inbounds"),
@@ -139,8 +135,7 @@ extension KIRLoweringDriver {
         to object: KIRExprID, offset: Int, offsetType: TypeID, value: KIRExprID,
         resultType: TypeID, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
     ) {
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: offsetType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: resultType)
         instructions.append(.call(
             callee: interner.intern("kk_array_set"),
