@@ -256,6 +256,10 @@ extension CallTypeChecker {
                     type = sema.types.booleanType
                 case .stringLiteral:
                     type = sema.types.stringType
+                case .longLiteral where !explicitTypeArgs.isEmpty:
+                    // A parsed Long is already fixed (including wide
+                    // unsuffixed literals); do not give it narrowing evidence.
+                    type = sema.types.longType
                 case let .nameRef(localName, _):
                     guard let known = locals[localName]?.type else { return nil }
                     if known != sema.types.booleanType, known != sema.types.stringType {

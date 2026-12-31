@@ -31,8 +31,12 @@ struct ImplicitExplicitGenericLiteralTierTests {
             let compatible = [
                 ("Int", "1"), ("Long", "1"), ("Byte", "127"),
                 ("Short", "32767"), ("Long", "2147483648"), ("Byte", "-128"),
+                ("Long", "1L"), ("Long", "2147483648L"),
             ]
-            let overflow = [("Byte", "128"), ("Short", "32768"), ("Int", "2147483648")]
+            let overflow = [
+                ("Byte", "128"), ("Short", "32768"), ("Int", "2147483648"),
+                ("Int", "1L"), ("Byte", "1L"), ("Int", "2147483648L"),
+            ]
             for (type, literal, invalidInput) in compatible.map({ ($0.0, $0.1, false) })
                 + overflow.map({ ($0.0, $0.1, true) }) {
                 for wrongResult in invalidInput ? [false] : [false, true] {
