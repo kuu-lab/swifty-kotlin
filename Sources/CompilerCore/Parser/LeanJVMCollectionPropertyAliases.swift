@@ -1,8 +1,8 @@
-enum LeanJVMCollectionPropertyAliases {
+package enum LeanJVMCollectionPropertyAliases {
     private static let names = ["", "getSize", "size", "keySet", "getKeys", "values", "getValues", "entrySet", "getEntries"]
     private static let nameTags = Dictionary(uniqueKeysWithValues: names.enumerated().map { (name: $0.element, tag: UInt64($0.offset)) })
 
-    static func plan(
+    package static func plan(
         owner: String,
         stdlibOnly: Bool,
         hasDelegate: Bool,
