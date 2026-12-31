@@ -246,21 +246,30 @@ private func runtimeParseFloating<T: BinaryFloatingPoint & LosslessStringConvert
     return T(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
-@_cdecl("__kk_string_toDouble")
-public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+private func runtimeStringToFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ source: String, as _: T.Type, _ outThrown: UnsafeMutablePointer<Int>?,
+    bits: (T) -> Int
+) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let trimmed = runtimeTrimJavaWhitespace(source)
         if trimmed.isEmpty {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
         }
-        return Int(bitPattern: UInt(truncatingIfNeeded: parsed.bitPattern))
+        return bits(parsed)
+    }
+}
+
+@_cdecl("__kk_string_toDouble")
+public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+    return runtimeStringToFloating(source, as: Double.self, outThrown) { parsed in
+        Int(bitPattern: UInt(truncatingIfNeeded: parsed.bitPattern))
     }
 }
 
@@ -335,18 +344,8 @@ public func __kk_string_toLongOrNull_radix(
 @_cdecl("__kk_string_toFloat")
 public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        let trimmed = runtimeTrimJavaWhitespace(source)
-        if trimmed.isEmpty {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
-        }
-
-        guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(trimmed)\""
-            ))
-        }
-        return kk_float_to_bits(parsed)
+    return runtimeStringToFloating(source, as: Float.self, outThrown) { parsed in
+        kk_float_to_bits(parsed)
     }
 }
 
