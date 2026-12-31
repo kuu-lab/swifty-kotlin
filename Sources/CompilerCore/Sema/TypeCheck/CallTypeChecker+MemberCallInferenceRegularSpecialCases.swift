@@ -88,6 +88,22 @@ extension CallTypeChecker {
             return bindMemberCallType(result, for: request)
         }
 
+        // Ordinary project properties own ambiguity before the package
+        // compatibility preference. Keep the structural and nominal member
+        // paths, atomic alias preference and contextual reads unchanged.
+        if !isSuperCall, memberProperty == nil, callableReferenceFunctionType == nil,
+           request.ctx.enclosingClassSymbol == nil,
+           request.ctx.implicitReceiverMemberLookupEntries().isEmpty,
+           request.ctx.builderInference == nil,
+           !isAtomicMigrationReceiver(extensionPropertyReceiverType, sema: request.sema, interner: request.interner),
+           let ambiguity = ordinaryTopLevelExtensionPropertyAmbiguity(
+               named: request.calleeName, receiverType: extensionPropertyReceiverType,
+               range: request.range, ctx: request.ctx
+           )
+        {
+            request.sema.diagnostics.emit(ambiguity)
+            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        }
         if memberProperty == nil,
            let sourceFile = request.ctx.currentASTFile,
            let preferredSourcePackage = preferredBundledStdlibPackage(
