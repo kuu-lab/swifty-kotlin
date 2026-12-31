@@ -603,6 +603,7 @@ enum WasmRuntimeHelpers {
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_ktypeprojection_create_checked": 2,
+        "__kk_kcallable_set_visibility": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
