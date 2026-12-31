@@ -46,11 +46,9 @@ extension DataFlowSemaPhase {
         let constructorType = types.make(.classType(ClassType(
             classSymbol: kFunction, args: [.invariant(classTypeArgument)]
         )))
-        let property = symbols.define(
-            kind: .property, name: name, fqName: fqName,
-            declSite: nil, visibility: .public, flags: [.synthetic]
+        let property = defineSyntheticReflectProperty(
+            name: name, fqName: fqName, owner: kClass, symbols: symbols
         )
-        symbols.setParentSymbol(kClass, for: property)
         symbols.setPropertyType(
             types.make(.classType(ClassType(classSymbol: collection, args: [.invariant(constructorType)]))),
             for: property
@@ -325,15 +323,10 @@ extension DataFlowSemaPhase {
         let setterPropName = interner.intern("setter")
         let setterPropFQ = kMutablePropertyInfo.fqName + [setterPropName]
         if symbols.lookup(fqName: setterPropFQ) == nil {
-            let setterPropSymbol = symbols.define(
-                kind: .property,
-                name: setterPropName,
-                fqName: setterPropFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let setterPropSymbol = defineSyntheticReflectProperty(
+                name: setterPropName, fqName: setterPropFQ,
+                owner: kMutablePropertySymbol, symbols: symbols
             )
-            symbols.setParentSymbol(kMutablePropertySymbol, for: setterPropSymbol)
             let setterType = types.make(.classType(ClassType(
                 classSymbol: setterSymbol,
                 args: [.invariant(valueType)],
