@@ -339,14 +339,18 @@ extension CallTypeChecker {
                 sema: sema
             ) {
                 sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
-            } else if let receiverType,
-                      let owner = resolveClassTypeSymbol(receiverType, sema: sema),
-                      sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
-            {
-                // A nominal source/artifact receiver has declared members.
-                // Do not synthesize an endpoint that its declaration lacks.
-                // Untyped bootstrap range expressions still use the fallback.
-                return nil
+            } else if let receiverType {
+                let lookupType = sourceLevelRangeMemberLookupType(
+                    receiverExpr: receiverID, receiverType: receiverType,
+                    sema: sema, interner: interner, allowSyntacticRangeExpression: true
+                ) ?? receiverType
+                if let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+                   sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+                {
+                    // A nominal source/artifact receiver, including the
+                    // normalized view of a range literal, owns its endpoints.
+                    return nil
+                }
             }
         }
 
