@@ -37,6 +37,8 @@
     "kotlin/sequences/SequenceDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceComparatorExtrema.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
+    "kotlin/sequences/SequenceAggregateHOF.kt.tmpl",
+    "kotlin/sequences/SequenceConversionsAndSetOps.kt.tmpl",
     "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/ArrayPredicateQuantifiers.kt",
@@ -1348,9 +1350,17 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
-      "path": "kotlin/sequences/SequenceSignedSums.kt",
+      "path": "kotlin/sequences/SequenceAggregateHOF.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/sequence-int-sum.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceConversionsAndSetOps.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/sequence-signed-sums.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {

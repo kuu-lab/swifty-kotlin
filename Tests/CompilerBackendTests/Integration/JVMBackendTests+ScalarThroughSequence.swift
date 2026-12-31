@@ -51,8 +51,10 @@ extension JVMBackendTests {
             let source = #"""
             fun main() {
                 println(sequenceOf(1.toByte(), 2.toByte()).sum())
+                println(sequenceOf(4.toShort(), 5.toShort()).sum())
                 println(sequenceOf(10, 20).sum())
                 println(sequenceOf(30L, 40L).sum())
+                println(sequenceOf(1.25f, 4.25f).sum())
                 println(sequenceOf(1.25, 2.75).sum())
                 println(sequenceOf(2L, 4L).average())
                 println(sequenceOf<Int>().sum())
@@ -68,7 +70,7 @@ extension JVMBackendTests {
 
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(candidate.stdout == "3\n30\n70\n4.0\n3.0\n0\ntrue\n")
+            #expect(candidate.stdout == "3\n9\n30\n70\n5.5\n4.0\n3.0\n0\ntrue\n")
             #expect(candidate.stderr.isEmpty)
 
             let referenceCompile = try jvmTool(
