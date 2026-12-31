@@ -379,6 +379,14 @@ package enum JVMStdlibCoverage {
 
 extension JVMPreparationPhase {
     func injectJVMStdlibSources(_ ctx: CompilationContext) throws {
+        if ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1" {
+            ctx.diagnostics.error(
+                "KSWIFTK-SOURCE-0104",
+                "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids bundled JVM stdlib source injection.",
+                range: nil
+            )
+            throw CompilerPipelineError.loadError
+        }
         let base = try JVMStdlibCatalog.resourceRoot()
         let directory = base.appendingPathComponent("jvm/kotlin")
         let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
