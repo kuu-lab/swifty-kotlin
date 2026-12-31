@@ -154,6 +154,7 @@
     "kotlin/collections/ArrayDistinctQuantifiers.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/StringsParsingBoolean.kt",
+    "kotlin/text/StringsNullableFloatingParsers.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceAllEqual.kt",
@@ -451,6 +452,7 @@
       "path": "kotlin/text/StringsNullableFloatingParsers.kt",
       "virtualPath": "<kswiftk-jvm>/string-nullable-floating-parsers.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
