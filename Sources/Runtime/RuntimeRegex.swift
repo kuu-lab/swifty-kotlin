@@ -76,7 +76,6 @@ final class RuntimeMatchResultBox {
     let namedGroups: [String: Int]
     let namedGroupNames: Set<String>
     let inputString: String?
-    let inputUTF16Count: Int
     let matchEndOffset: Int
     weak var regexBox: RuntimeRegexBox?
 
@@ -87,7 +86,6 @@ final class RuntimeMatchResultBox {
         namedGroups: [String: Int] = [:],
         namedGroupNames: Set<String> = [],
         inputString: String? = nil,
-        inputUTF16Count: Int? = nil,
         matchEndOffset: Int = 0,
         regexBox: RuntimeRegexBox? = nil
     ) {
@@ -97,7 +95,6 @@ final class RuntimeMatchResultBox {
         self.namedGroups = namedGroups
         self.namedGroupNames = namedGroupNames
         self.inputString = inputString
-        self.inputUTF16Count = inputUTF16Count ?? inputString?.utf16.count ?? 0
         self.matchEndOffset = matchEndOffset
         self.regexBox = regexBox
     }
@@ -280,8 +277,7 @@ struct RegexSubject {
         guard icuRange.location != NSNotFound, icuRange.location >= 0, icuRange.length >= 0,
               icuRange.location + icuRange.length <= icuUnits.count else { return nil }
         let start = icuToUnit[icuRange.location]
-        var end = icuToUnit[icuRange.location + icuRange.length]
-        if end < start { end = start }
+        let end = icuToUnit[icuRange.location + icuRange.length]
         return start ..< end
     }
 
@@ -932,7 +928,7 @@ private func applyRegexReplacementTemplate(
     return result
 }
 
-private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
+private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox) -> RuntimeMatchResultBox {
     func groupString(_ unitRange: Range<Int>) -> String {
         runtimeKotlinStringFromUTF16CodeUnits(
             Array(subject.units[unitRange])
@@ -942,7 +938,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         return RuntimeMatchResultBox(value: "", groupValues: [])
     }
     let value = groupString(matchUnitRange)
-    let utf16Count = inputUTF16Count ?? subject.units.count
 
     var groupValues: [String] = []
     var groups: [RuntimeMatchGroupBox?] = []
@@ -959,12 +954,8 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         }
     }
 
-    var namedGroups: [String: Int] = [:]
-    var namedGroupNames: Set<String> = []
-    if let regexBox = regexBox {
-        namedGroupNames = Set(regexBox.namedGroupNames)
-        namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
-    }
+    let namedGroupNames = Set(regexBox.namedGroupNames)
+    let namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
 
     return RuntimeMatchResultBox(
         value: value,
@@ -973,7 +964,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroups: namedGroups,
         namedGroupNames: namedGroupNames,
         inputString: subject.icu,
-        inputUTF16Count: utf16Count,
         matchEndOffset: matchUnitRange.upperBound,
         regexBox: regexBox
     )
@@ -1146,7 +1136,7 @@ private func runtimeRegexSearch(
     ) else {
         return runtimeNullSentinelInt
     }
-    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count))
+    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox))
 }
 
 @_cdecl("__kk_regex_findAll_flat")
@@ -1169,9 +1159,8 @@ private func runtimeRegexFindAll(_ regexRaw: Int, input rawStr: String) -> Int {
     let range = NSRange(location: 0, length: subject.icuUnits.count)
     let results = boundedMatches(regexBox.regex, in: subject.icu, options: [], range: range)
     guard let results else { return regexMakeListRaw([]) }
-    let utf16Count = subject.units.count
     let matchResults = results.map { result -> Int in
-        let matchResult = makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count)
+        let matchResult = makeMatchResult(from: result, in: subject, regexBox: regexBox)
         return registerRuntimeMatchResult(matchResult)
     }
     return regexMakeListRaw(matchResults)
@@ -1294,14 +1283,13 @@ public func kk_regex_replace_lambda(
         var resultUnits: [UInt16] = []
         resultUnits.reserveCapacity(subject.units.count)
         var cursor = 0
-        let utf16Count = subject.units.count
         for match in matches {
             guard let unitRange = subject.unitRange(match.range),
                   unitRange.lowerBound >= cursor else { continue }
             let location = unitRange.lowerBound
             let length = unitRange.count
             resultUnits.append(contentsOf: subject.units[cursor ..< location])
-            let matchResult = makeMatchResult(from: match, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count)
+            let matchResult = makeMatchResult(from: match, in: subject, regexBox: regexBox)
             let matchResultRaw = registerRuntimeMatchResult(matchResult)
             var thrown = 0
             let replacementRaw = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: matchResultRaw, outThrown: &thrown)
