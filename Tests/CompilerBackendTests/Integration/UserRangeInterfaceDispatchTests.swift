@@ -113,11 +113,34 @@ struct UserRangeInterfaceDispatchTests {
             #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == selected })
             let function = try #require(functions.first { interner.resolve($0.name) == name })
-            let calls = function.body.filter {
-                guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = $0 else { return false }
-                return symbol == nil && interner.resolve(callee) == link && arguments.count == arity && !canThrow
+            // The selected interface parameter can contain an ordinary
+            // implementation, not just a native range box. Keep its typed
+            // carrier ABI behind the actual runtime representation probe.
+            let calls = function.body.enumerated().filter { _, instruction in
+                guard case let .call(symbol, callee, arguments, result, canThrow, thrown, _, _) = instruction
+                else { return false }
+                return symbol == nil && interner.resolve(callee) == "__kk_floating_range_" + member + "_or_null"
+                    && arguments.count == arity && result != nil && !canThrow && thrown == nil
+            }
+            let virtuals = function.body.enumerated().filter { _, instruction in
+                guard case let .virtualCall(symbol, _, _, arguments, result, canThrow, _, dispatch) = instruction,
+                      case .itableDynamic = dispatch else { return false }
+                return symbol == selected && arguments.count == arity - 1 && result != nil && canThrow
             }
             #expect(calls.count == 1, "\(name)")
+            #expect(virtuals.count == 1, "\(name)")
+            let call = try #require(calls.first)
+            let virtual = try #require(virtuals.first)
+            #expect(call.offset < virtual.offset)
+            if call.offset < virtual.offset {
+                #expect(function.body[(call.offset + 1)..<virtual.offset].contains {
+                    if case .jumpIfEqual = $0 { return true }; return false
+                })
+            }
+            #expect(!function.body.contains {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return interner.resolve(callee) == link
+            }, "\(name)")
         }
         #expect(!ctx.diagnostics.hasError)
     }

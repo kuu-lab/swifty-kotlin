@@ -1362,6 +1362,20 @@ extension CallLowerer {
                 isSuperCall: isSuperCall
             ))
         } else {
+            if dispatchReceiver == nil,
+               let linkedName = chosen.flatMap(sema.symbols.externalLinkName(for:)),
+               linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+               emitLinkedFloatingOpenRangeDispatch(
+                   chosenCallee: chosen, receiverExpr: receiverExpr,
+                   receiverType: nonNullSafeReceiverType, receiverID: loweredReceiverID, ast: ast,
+                   arguments: finalArguments, result: memberResult, isSuperCall: isSuperCall,
+                   sema: sema, arena: arena, interner: interner, instructions: &instructions
+               )
+            {
+                // This selected member returns Boolean, not Nothing, and the
+                // receiver null guard has already run before argument evaluation.
+                return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
+            }
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
             // is a narrow Sema-set flag for collection HOFs, not a general "is this

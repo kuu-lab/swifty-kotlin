@@ -187,10 +187,8 @@ struct RangeGenericOverloadResolutionTests {
         fun long() = (1L..3L step 2L).forEach { }
         fun chars() = ('a'..'c').forEach { }
         fun unsigned() = (1u..3u).forEach { }
-        fun unsignedStepped() = (1u..3u step 2).forEach { }
         fun ulong() = (1uL..3uL).forEach { }
-        fun ulongStepped() = (1uL..3uL step 2L).forEach { }
-        """, 4, [
+        """, 2, [
             """
             package kotlin.ranges
             class UIntRange

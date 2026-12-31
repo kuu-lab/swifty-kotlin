@@ -1026,9 +1026,6 @@ extension CallLowerer {
         case .rangeTo, .rangeUntil:
             let rangeCallee: InternedString
             if op == .rangeTo {
-                // Range expressions are duck-typed to their scalar element type,
-                // but the runtime needs the exact nominal range class for equality
-                // and hashCode semantics.
                 let lhsType = sema.bindings.exprTypes[lhs] ?? sema.types.anyType
                 let rhsType = sema.bindings.exprTypes[rhs] ?? sema.types.anyType
                 if sema.bindings.isCharRangeExpr(exprID)

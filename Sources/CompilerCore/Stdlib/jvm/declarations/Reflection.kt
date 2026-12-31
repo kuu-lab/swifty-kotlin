@@ -24,7 +24,6 @@ interface KMutableProperty<V>: KProperty<V> {
 interface KProperty0<out V>: KProperty<V>, () -> V {
     fun get(): V
     fun getDelegate(): Any?
-    override operator fun invoke(): V
     override val getter: Getter<V>
     interface Getter<out V>: KProperty.Getter<V>, () -> V
 }
