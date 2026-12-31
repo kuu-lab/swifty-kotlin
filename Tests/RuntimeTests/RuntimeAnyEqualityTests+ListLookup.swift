@@ -24,6 +24,57 @@ private let arrayLookupStableHash: @convention(c) (Int, UnsafeMutablePointer<Int
 }
 
 extension RuntimeAnyEqualityTests {
+    @Test(arguments: [2, 3])
+    func mapContainsValueUsesTheNeedleAsEqualsReceiver(needleValue: Int) throws {
+        func key(_ value: Int) -> Int {
+            let raw = kk_object_new(2, 0x51_81)
+            _ = kk_array_set(raw, 0, value, nil)
+            _ = kk_array_set(raw, 1, 0, nil)
+            _ = kk_object_register_equals_override(raw, unsafeBitCast(arrayLookupCountingEquals, to: Int.self))
+            _ = kk_object_register_hashcode_override(raw, unsafeBitCast(arrayLookupStableHash, to: Int.self))
+            return raw
+        }
+        for kind in ["hash", "linked", "tree", "identity"] {
+            let first = key(1), second = key(2), duplicate = key(2), needle = key(needleValue)
+            let items = [first, second, duplicate]
+            let keys = runtimeMakeArrayRaw([1, 2, 3])
+            let values = runtimeMakeArrayRaw(items)
+            let map: Int
+            switch kind {
+            case "hash":
+                map = kk_hash_map_of(keys, values, 3)
+            case "linked":
+                map = kk_linked_hash_map_of(keys, values, 3)
+            case "tree":
+                map = kk_tree_map_new(0)
+                for (index, item) in items.enumerated() {
+                    var thrown = 0
+                    _ = kk_mutable_map_put(map, index + 1, item, &thrown)
+                    try #require(thrown == 0)
+                }
+            default:
+                map = registerRuntimeObject(RuntimeMapBox(keys: [1, 2, 3], values: items, usesReferenceEquality: true))
+            }
+            let identity = kind == "identity"
+            #expect(kk_map_contains_value(map, needle) == (!identity && needleValue == 2 ? 1 : 0))
+            #expect(kk_array_get(needle, 1, nil) == (identity ? 0 : needleValue == 2 ? 2 : 3))
+            #expect(items.map { kk_array_get($0, 1, nil) } == [0, 0, 0])
+            #expect(kk_map_contains_value(map, first) == 1)
+            #expect(kk_array_get(first, 1, nil) == 0)
+        }
+
+        let first = key(1), needle = key(needleValue)
+        let null = runtimeNullSentinelInt
+        let controls = registerRuntimeObject(RuntimeMapBox(keys: [1, 2], values: [first, null]))
+        #expect(kk_map_contains_value(controls, null) == 1)
+        #expect(kk_map_contains_value(controls, first) == 1)
+        #expect(kk_array_get(first, 1, nil) == 0)
+        #expect(kk_map_contains_value(registerRuntimeObject(RuntimeMapBox(keys: [], values: [])), needle) == 0)
+        let entry = kk_enum_box_ordinal(1, runtimeMakeStringRaw("ONE"), Int(runtimeStableNominalTypeID(fqName: "test.MapValueLookupEnum")))
+        #expect(kk_map_contains_value(registerRuntimeObject(RuntimeMapBox(keys: [1], values: [entry])), 1) == 1)
+        #expect(kk_map_contains_value(registerRuntimeObject(RuntimeMapBox(keys: [1], values: [1])), entry) == 1)
+    }
+
     @Test
     func listLookupUsesTheProbeAsEqualsReceiver() {
         let stored = kk_object_new(1, 0x51_78)
