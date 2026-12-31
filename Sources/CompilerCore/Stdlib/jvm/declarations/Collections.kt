@@ -119,6 +119,7 @@ interface MutableMap<K, V>: Map<K, V> {
     operator fun set(key: K, value: V)
     fun putAll(from: Map<out K, V>)
     fun remove(key: K): V?
+    @KsJdkEnhancedMember
     fun remove(key: K, value: V): Boolean {
         val current = get(key)
         if (current != value || (current == null && !containsKey(key))) return false

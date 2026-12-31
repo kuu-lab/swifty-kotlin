@@ -17,6 +17,10 @@ extension StdlibArtifactRegressionTests {
             fun update(value: Int) {}
 
             fun update(value: String) {}
+            fun remove(key: String): Int? = null
+
+            @KsJdkEnhancedMember
+            fun remove(key: String, value: Int): Boolean = false
         }
         """
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -29,22 +33,32 @@ extension StdlibArtifactRegressionTests {
         interface Own : Enhanced {
             fun update(value: Int)
             fun update(value: String)
+            fun remove(key: String): Int?
+            fun remove(key: String, value: Int): Boolean
         }
         interface Explicit : Enhanced {
             override fun update(value: Int)
+            override fun remove(key: String): Int?
+            override fun remove(key: String, value: Int): Boolean
         }
         """
 
         _ = try semaContext(
             from: [declaration, consumer],
-            expecting: [.error("KSWIFTK-SEMA-OVERRIDE", containing: "update", count: 2)]
+            expecting: [
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "update", count: 2),
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "remove", count: 2),
+            ]
         )
         for (surface, library) in [("source", nil), ("fresh .kklib", artifact)] {
             try runJavaMemberSema(
                 source: consumer, surface: surface, libraryPath: library,
                 declaration: declaration, expectErrors: true
             ) { diagnostics in
-                assertExpectedDiagnostics([.error("KSWIFTK-SEMA-OVERRIDE", containing: "update")], in: diagnostics.diagnostics)
+                assertExpectedDiagnostics([
+                    .error("KSWIFTK-SEMA-OVERRIDE", containing: "update"),
+                    .error("KSWIFTK-SEMA-OVERRIDE", containing: "remove"),
+                ], in: diagnostics.diagnostics)
             }
         }
     }
