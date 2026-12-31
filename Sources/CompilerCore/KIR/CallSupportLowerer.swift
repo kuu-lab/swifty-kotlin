@@ -1268,6 +1268,28 @@ final class CallSupportLowerer {
             return typed
         }
 
+        func nonSpreadElement(at index: Int) -> KIRExprID {
+            if boxPrimitiveElements {
+                return boxVarargElementIfNeeded(
+                    providedArguments[index],
+                    types: types,
+                    symbols: symbols,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    anyType: anyType,
+                    instructions: &instructions
+                )
+            }
+            if let sema {
+                return UnsignedElementStore.convert(
+                    providedArguments[index], arrayType: resultType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            }
+            return providedArguments[index]
+        }
+
         if argIndices.count == 1, allSpread, forceSpreadPacking, !listifyResult {
             let copied = arena.appendTemporary(type: resultType ?? anyType)
             instructions.append(.call(
@@ -1306,27 +1328,7 @@ final class CallSupportLowerer {
                     canThrow: false
                 ))
                 let valueIdxExpr = emitConstant(.intLiteral(Int64(pairIdx * 2 + 1)), type: intType, arena: arena, into: &instructions)
-                let elementValue: KIRExprID = if isSpread {
-                    providedArguments[idx]
-                } else if boxPrimitiveElements {
-                    boxVarargElementIfNeeded(
-                        providedArguments[idx],
-                        types: types,
-                        symbols: symbols,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        anyType: anyType,
-                        instructions: &instructions
-                    )
-                } else if let sema {
-                    UnsignedElementStore.convert(
-                        providedArguments[idx], arrayType: resultType,
-                        sema: sema, arena: arena, interner: interner, instructions: &instructions
-                    )
-                } else {
-                    providedArguments[idx]
-                }
+                let elementValue = isSpread ? providedArguments[idx] : nonSpreadElement(at: idx)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_set"),
                     arguments: [pairsArray, valueIdxExpr, elementValue],
@@ -1357,25 +1359,7 @@ final class CallSupportLowerer {
         )
         for (slotIndex, argIndex) in argIndices.enumerated() {
             let indexExpr = emitConstant(.intLiteral(Int64(slotIndex)), type: intType, arena: arena, into: &instructions)
-            let elementValue: KIRExprID = if boxPrimitiveElements {
-                boxVarargElementIfNeeded(
-                    providedArguments[argIndex],
-                    types: types,
-                    symbols: symbols,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    anyType: anyType,
-                    instructions: &instructions
-                )
-            } else if let sema {
-                UnsignedElementStore.convert(
-                    providedArguments[argIndex], arrayType: resultType,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            } else {
-                providedArguments[argIndex]
-            }
+            let elementValue = nonSpreadElement(at: argIndex)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
                 arguments: [arrayID, indexExpr, elementValue],
