@@ -1167,15 +1167,6 @@ package struct BundledDeclarationIndex: Sendable {
         return parameterSymbol.fqName == collectionFQName
     }
 
-    /// Array-indexed access probes real members before lexical extensions.
-    /// Keep CPointer.get overloads in their package so the specialized Byte
-    /// extension and user-scoped operator can compete before a generic bridge.
-    static func keepsCPointerGetInExtensionScope(_ key: BundledMemberKey, interner: StringInterner) -> Bool {
-        key.arity == 1
-            && interner.resolve(key.name) == "get"
-            && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
-    }
-
     private static func buildKeys(
         ast: ASTModule,
         sourceManager: SourceManager,

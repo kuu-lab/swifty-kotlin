@@ -791,7 +791,7 @@ extension DataFlowSemaPhase {
                        receiverFQName, forMember: symbol, symbols: symbols
                    )
                 {
-                    symbols.setParentSymbol(receiver, for: symbol)
+                    self.attachReceiverForMemberLookup(receiver, to: symbol, symbols: symbols, interner: interner)
                 }
                 self.restoreImportedCompanionEdge(
                     shell.companionObjectFQName, symbol: symbol,
@@ -939,7 +939,7 @@ extension DataFlowSemaPhase {
                let receiver = importedReceiverOwnerCandidate(
                    receiverFQName, forMember: binding.symbol, symbols: symbols
                ) {
-                symbols.setParentSymbol(receiver, for: binding.symbol)
+                attachReceiverForMemberLookup(receiver, to: binding.symbol, symbols: symbols, interner: interner)
             }
         }
         endImportTailSubPhase("importTailRouting", startedAt: tailRoutingStartedAt)
