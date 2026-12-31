@@ -1,10 +1,18 @@
-enum LeanJVMValueSemanticsPlanner {
-    enum Method: UInt8, CaseIterable {
-        case equals = 0
-        case hashCode = 1
-        case toString = 2
+package enum LeanJVMValueSemanticsPlanner {
+    package enum Method: CaseIterable {
+        case equals
+        case hashCode
+        case toString
 
-        var name: String {
+        fileprivate var wireCode: UInt8 {
+            switch self {
+            case .equals: 0
+            case .hashCode: 1
+            case .toString: 2
+            }
+        }
+
+        package var name: String {
             switch self {
             case .equals: "equals"
             case .hashCode: "hashCode"
@@ -13,12 +21,21 @@ enum LeanJVMValueSemanticsPlanner {
         }
     }
 
-    enum ResultKind: UInt8 {
-        case boolean = 0
-        case int = 1
-        case string = 2
+    package enum ResultKind: Equatable {
+        case boolean
+        case int
+        case string
 
-        var valueType: JVMValueType {
+        fileprivate init?(wireCode: UInt8) {
+            switch wireCode {
+            case 0: self = .boolean
+            case 1: self = .int
+            case 2: self = .string
+            default: return nil
+            }
+        }
+
+        package var valueType: JVMValueType {
             switch self {
             case .boolean: .boolean
             case .int: .int
@@ -26,7 +43,7 @@ enum LeanJVMValueSemanticsPlanner {
             }
         }
 
-        var kotlinName: String {
+        package var kotlinName: String {
             switch self {
             case .boolean: "Boolean"
             case .int: "Int"
@@ -35,33 +52,69 @@ enum LeanJVMValueSemanticsPlanner {
         }
     }
 
-    enum EqualityPolicy: UInt8 {
-        case direct = 1
-        case floatCompare = 2
-        case doubleCompare = 3
+    package enum EqualityPolicy: Equatable {
+        case direct
+        case floatCompare
+        case doubleCompare
+
+        fileprivate init?(wireCode: UInt8) {
+            switch wireCode {
+            case 1: self = .direct
+            case 2: self = .floatCompare
+            case 3: self = .doubleCompare
+            default: return nil
+            }
+        }
     }
 
-    enum HashPolicy: UInt8 {
-        case primitiveArray = 1
-        case objectArray = 2
-        case primitiveSigned = 3
-        case primitiveUnsigned = 4
-        case objects = 5
+    package enum HashPolicy: Equatable {
+        case primitiveArray
+        case objectArray
+        case primitiveSigned
+        case primitiveUnsigned
+        case objects
+
+        fileprivate init?(wireCode: UInt8) {
+            switch wireCode {
+            case 1: self = .primitiveArray
+            case 2: self = .objectArray
+            case 3: self = .primitiveSigned
+            case 4: self = .primitiveUnsigned
+            case 5: self = .objects
+            default: return nil
+            }
+        }
     }
 
-    enum RenderPolicy: UInt8 {
-        case primitiveArray = 1
-        case objectArray = 2
-        case appendBoolean = 3
-        case appendInt = 4
-        case appendLong = 5
-        case appendFloat = 6
-        case appendDouble = 7
-        case appendChar = 8
-        case appendString = 9
-        case appendObject = 10
+    package enum RenderPolicy: Equatable {
+        case primitiveArray
+        case objectArray
+        case appendBoolean
+        case appendInt
+        case appendLong
+        case appendFloat
+        case appendDouble
+        case appendChar
+        case appendString
+        case appendObject
 
-        var appendParameter: JVMValueType? {
+        fileprivate init?(wireCode: UInt8) {
+            switch wireCode {
+            case 1: self = .primitiveArray
+            case 2: self = .objectArray
+            case 3: self = .appendBoolean
+            case 4: self = .appendInt
+            case 5: self = .appendLong
+            case 6: self = .appendFloat
+            case 7: self = .appendDouble
+            case 8: self = .appendChar
+            case 9: self = .appendString
+            case 10: self = .appendObject
+            default: return nil
+            }
+        }
+
+        package var appendParameter: JVMValueType? {
             switch self {
             case .primitiveArray, .objectArray: nil
             case .appendBoolean: .boolean
@@ -76,34 +129,34 @@ enum LeanJVMValueSemanticsPlanner {
         }
     }
 
-    enum Policy: Equatable {
+    package enum Policy: Equatable {
         case equality(EqualityPolicy)
         case hash(HashPolicy)
         case render(RenderPolicy)
     }
 
-    struct Plan {
-        let method: Method
+    package struct Plan {
+        package let method: Method
         let order: UInt8
-        let resultKind: ResultKind
-        let hasAnyParameter: Bool
-        let parameterNamedOther: Bool
-        let kotlinParameterNullable: Bool
-        let isOperator: Bool
-        let nonSynthetic: Bool
-        let javaParameterMetadata: Bool
-        let access: UInt16
-        let policy: Policy
+        package let resultKind: ResultKind
+        package let hasAnyParameter: Bool
+        package let parameterNamedOther: Bool
+        package let kotlinParameterNullable: Bool
+        package let isOperator: Bool
+        package let nonSynthetic: Bool
+        package let javaParameterMetadata: Bool
+        package let access: UInt16
+        package let policy: Policy
     }
 
     private static let binding = JVMValueSemanticsScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    static func plans(existing: [JVMFunction], fieldType: JVMValueType) -> [Plan] {
+    package static func plans(existing: [(name: String, isSynthetic: Bool)], fieldType: JVMValueType) -> [Plan] {
         var planned: [Plan] = []
         for method in Method.allCases {
             let input = JVMValueSemanticsInput(
-                method: method.rawValue,
-                existingNonSynthetic: existing.contains { $0.reference.name == method.name && !$0.isSynthetic } ? 1 : 0,
+                method: method.wireCode,
+                existingNonSynthetic: existing.contains { $0.name == method.name && !$0.isSynthetic } ? 1 : 0,
                 carrier: carrierCode(of: fieldType),
                 unsignedArray: fieldType.unsignedName != nil ? 1 : 0
             )
@@ -118,7 +171,7 @@ enum LeanJVMValueSemanticsPlanner {
     }
 
     private static func decode(method: Method, result: JVMValueSemanticsResult) -> Plan {
-        guard let resultKind = ResultKind(rawValue: result.signature & 3) else {
+        guard let resultKind = ResultKind(wireCode: result.signature & 3) else {
             preconditionFailure("Lean returned an invalid JVM value semantics result kind.")
         }
         return Plan(
@@ -139,17 +192,17 @@ enum LeanJVMValueSemanticsPlanner {
     private static func decodePolicy(method: Method, code: UInt8) -> Policy {
         switch method {
         case .equals:
-            guard let policy = EqualityPolicy(rawValue: code) else {
+            guard let policy = EqualityPolicy(wireCode: code) else {
                 preconditionFailure("Lean returned an invalid JVM value equality policy.")
             }
             return .equality(policy)
         case .hashCode:
-            guard let policy = HashPolicy(rawValue: code) else {
+            guard let policy = HashPolicy(wireCode: code) else {
                 preconditionFailure("Lean returned an invalid JVM value hash policy.")
             }
             return .hash(policy)
         case .toString:
-            guard let policy = RenderPolicy(rawValue: code) else {
+            guard let policy = RenderPolicy(wireCode: code) else {
                 preconditionFailure("Lean returned an invalid JVM value render policy.")
             }
             return .render(policy)
