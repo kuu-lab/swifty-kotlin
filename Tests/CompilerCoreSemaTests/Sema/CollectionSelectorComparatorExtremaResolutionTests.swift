@@ -279,10 +279,18 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ["badValues", "badMutableValues"].contains(ctx.interner.resolve(receiverName)) {
                 invalidRanges.append(range)
-                #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
-                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
-                })
+                let expectedCode: String
+                switch arguments.count {
+                case 0: expectedCode = "KSWIFTK-SEMA-0480" // Missing required parameter.
+                case 1: expectedCode = "KSWIFTK-SEMA-0473" // Incompatible Comparator.
+                case 2: expectedCode = "KSWIFTK-TYPE-0001" // Incompatible selector/comparator bounds.
+                case 3, 4: expectedCode = "KSWIFTK-SEMA-0002" // Extra arguments.
+                default:
+                    Issue.record("Unexpected invalid-call shape at \(range)")
+                    continue
+                }
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 continue
             }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
@@ -381,6 +389,7 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
         #expect(lexicalContextualMutableCalls == 6)
         #expect(typedContextualMutableCalls == 6)
         #expect(invalidRanges.count == 32)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
