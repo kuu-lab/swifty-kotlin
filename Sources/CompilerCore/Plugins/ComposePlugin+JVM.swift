@@ -244,7 +244,7 @@ extension ComposePlugin {
             sourceName: "setContent",
             source: "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n",
             method: method,
-            recordBinding: { $0.composeContentSymbols.insert($1) }
+            recordBinding: { $0.pluginBindings.recordContentBinding(for: $1) }
         )
     }
 
