@@ -699,6 +699,61 @@ extension CallTypeChecker {
                     let perCandidateResultType = ctx.isElvisBranchExpectedTypeHint
                         ? contextualCallResultType.map { sema.types.makeNullable($0) }
                         : contextualCallResultType
+                    // A unique ordinary generic call can still need a
+                    // concrete result context to fix its callback input.
+                    // Reuse the same mapped sibling/result constraints used
+                    // by the multi-candidate specialization; never pin the
+                    // callback's return-only variable to the result hint.
+                    if expectedTypeCandidates.count == 1,
+                       let candidate = expectedTypeCandidates.first,
+                       explicitTypeArgs.isEmpty, lambdaParams.isEmpty,
+                       !expectation.isInputOnly, !expectation.blocksRefinement,
+                       !ctx.isElvisBranchExpectedTypeHint, ctx.builderInference == nil,
+                       receiverType == nil, ctx.implicitReceiverType == nil,
+                       let resultContext = perCandidateResultType,
+                       case let .classType(resultNominal) = sema.types.kind(of: resultContext),
+                       resultNominal.nullability == .nonNull,
+                       !typeContainsErrorType(resultContext, sema: sema),
+                       !sema.types.typeContainsAnyTypeParam(resultContext),
+                       resultNominal.args.allSatisfy({ if case .invariant = $0 { return true }; return false }),
+                       let signature = sema.symbols.functionSignature(for: candidate),
+                       signature.receiverType == nil, signature.classTypeParameterCount == 0,
+                       let mapping = parameterMappingForCallArguments(
+                           args, in: signature, callRange: callRange, ctx: ctx
+                       ),
+                       mapping.count == args.count,
+                       inferredNonLambdaArgTypes.keys.contains(where: { sibling in
+                           sibling != index
+                               && mapping[sibling] != nil
+                               && inferredNonLambdaArgTypes[sibling].map {
+                                   !typeContainsErrorType($0, sema: sema)
+                                       && !sema.types.typeContainsAnyTypeParam($0)
+                               } == true
+                       }),
+                       let ordinaryType = contextualExpectedType,
+                       case let .functionType(ordinary) = sema.types.kind(of: ordinaryType),
+                       ordinary.receiver == nil, ordinary.contextReceivers.isEmpty,
+                       ordinary.params.count == 1,
+                       case let .typeParam(input) = sema.types.kind(of: ordinary.params[0]),
+                       signature.typeParameterSymbols.contains(input.symbol),
+                       let specializedType = contextualLambdaExpectedTypeForCandidate(
+                           signature: signature, argumentIndex: index, argumentLabel: argument.label,
+                           args: args, inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                           callResultType: resultContext, receiverType: nil, ctx: ctx
+                       ),
+                       case let .functionType(specialized) = sema.types.kind(of: specializedType),
+                       specialized.receiver == nil, specialized.contextReceivers.isEmpty,
+                       specialized.params.count == 1,
+                       !typeContainsErrorType(specialized.params[0], sema: sema),
+                       !sema.types.typeContainsAnyTypeParam(specialized.params[0])
+                    {
+                        contextualExpectedType = sema.types.make(.functionType(FunctionType(
+                            contextReceivers: ordinary.contextReceivers, receiver: ordinary.receiver,
+                            params: specialized.params, returnType: ordinary.returnType,
+                            isSuspend: ordinary.isSuspend, isCallableReference: ordinary.isCallableReference,
+                            nullability: ordinary.nullability, throws: ordinary.throws
+                        )))
+                    }
                     if expectedTypeCandidates.count > 1,
                        let perCandidateResultType
                     {
