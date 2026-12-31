@@ -823,17 +823,29 @@ extension CallTypeChecker {
                     knownParameterTypes[parameterIndex] = type
                 }
             }
-            let parameterType = contextualCallableParameterType(
-                signature.parameterTypes[parameterIndex],
-                signature: signature,
-                candidate: candidate,
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: receiverType,
-                inferredNonLambdaArgTypes: knownParameterTypes,
-                resolver: resolver,
-                sema: sema
-            )
+            func contextualType() -> TypeID {
+                contextualCallableParameterType(
+                    signature.parameterTypes[parameterIndex],
+                    signature: signature,
+                    candidate: candidate,
+                    explicitTypeArgs: explicitTypeArgs,
+                    receiverType: receiverType,
+                    inferredNonLambdaArgTypes: knownParameterTypes,
+                    resolver: resolver,
+                    sema: sema
+                )
+            }
+            let parameterType = contextualType()
             if candidates.count == 1 {
+                if explicitTypeArgs.isEmpty, args.indices.contains(index),
+                   let witness = callableReferenceWitness(
+                       for: args[index].expr, parameter: signature.parameterTypes[parameterIndex],
+                       provisionalType: parameterType, signature: signature,
+                       knownArguments: knownParameterTypes, ctx: ctx
+                   ) {
+                    knownParameterTypes[parameterIndex] = witness
+                    return contextualType()
+                }
                 return parameterType
             }
             if case .functionType = sema.types.kind(of: parameterType) {

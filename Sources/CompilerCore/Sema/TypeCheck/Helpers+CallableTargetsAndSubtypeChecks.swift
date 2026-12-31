@@ -461,12 +461,11 @@ extension TypeCheckHelpers {
                     enclosingInferenceParameters: deferredInferenceParameters,
                     sema: sema
                 ) else { return .none }
-                switch (binding.requiresAdapter, signature.typeParameterSymbols.isEmpty) {
+                switch (binding.isSignatureAdapted, signature.typeParameterSymbols.isEmpty) {
                 case (false, true):
                     if probe == .exactFunction {
                         exactConcrete.insert(symbolID)
-                        if !binding.isSignatureAdapted,
-                           let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
+                        if let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
                            !symbol.flags.contains(.localFunction),
                            sema.symbols.isSourceBackedSymbol(symbolID),
                            !sema.symbols.isSyntheticStubSymbol(symbolID),
