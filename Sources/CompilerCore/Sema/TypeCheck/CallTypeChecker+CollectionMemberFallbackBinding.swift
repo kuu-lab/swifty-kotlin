@@ -531,7 +531,6 @@ extension CallTypeChecker {
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
             isSequenceReceiver: isSequenceReceiver,
-            isListReceiver: isListReceiver,
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
