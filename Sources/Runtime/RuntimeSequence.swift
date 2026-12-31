@@ -1009,6 +1009,24 @@ private func runtimeSequenceTransformElement(
         return checked(result, thrown: thrown)
     }
 
+    func forwardNestedResult(_ subRaw: Int, caller: StaticString) {
+        if runtimeSequenceTransformNestedSource(
+            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
+        ) {
+            return
+        }
+        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: caller, outThrown: outThrown),
+              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
+        else {
+            state.stop = true
+            return
+        }
+        for subElem in subElements {
+            forward(subElem)
+            if state.stop { return }
+        }
+    }
+
     switch steps[stepIndex] {
     case let .mapStep(fnPtr, closureRaw):
         guard let mapped = call(fnPtr, closureRaw) else { return }
@@ -1137,38 +1155,10 @@ private func runtimeSequenceTransformElement(
         forward(runtimeIndexedValueNew(index: index, value: element))
     case let .flatMapStep(fnPtr, closureRaw):
         guard let subRaw = call(fnPtr, closureRaw) else { return }
-        if runtimeSequenceTransformNestedSource(
-            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
-        ) {
-            return
-        }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
-              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
-        else {
-            state.stop = true
-            return
-        }
-        for subElem in subElements {
-            forward(subElem)
-            if state.stop { return }
-        }
+        forwardNestedResult(subRaw, caller: #function)
     case let .flatMapIndexedStep(fnPtr, closureRaw):
         guard let subRaw = callIndexed(fnPtr, closureRaw) else { return }
-        if runtimeSequenceTransformNestedSource(
-            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
-        ) {
-            return
-        }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
-              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
-        else {
-            state.stop = true
-            return
-        }
-        for subElem in subElements {
-            forward(subElem)
-            if state.stop { return }
-        }
+        forwardNestedResult(subRaw, caller: #function)
     case .shuffledStep:
         return
     case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
