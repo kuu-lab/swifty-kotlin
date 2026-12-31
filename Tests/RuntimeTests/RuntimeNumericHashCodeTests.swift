@@ -202,6 +202,24 @@ struct RuntimeNumericHashCodeTests {
         #expect(kk_any_hashCode(object, 0) == 2_031_116_288)
     }
 
+    @Test
+    func testCanonicalIntHashAndDataClassFoldBoundaries() {
+        let rawValues = [0, -1, Int(Int32.min), Int(Int32.max), 1 << 32, (1 << 32) + 7, runtimeNullSentinelInt]
+        for raw in rawValues {
+            #expect(kk_any_hashCode(raw, 14) == Int(Int32(truncatingIfNeeded: raw)))
+            let box = registerRuntimeObject(RuntimeIntBox(raw))
+            #expect(kk_any_hashCode(box, 14) == Int(Int32(truncatingIfNeeded: raw)))
+        }
+        let wrongBox = registerRuntimeObject(RuntimeLongBox(42))
+        #expect(kk_any_hashCode(wrongBox, 14) == Int(Int32(truncatingIfNeeded: wrongBox)))
+        let classID = 0x51_233
+        _ = kk_runtime_register_data_class(classID)
+        #expect(kk_any_hashCode(kk_object_new(2, classID), 0) == 0)
+        let single = kk_object_new(3, classID)
+        _ = kk_array_set_typed(single, 2, -7, 14)
+        #expect(kk_any_hashCode(single, 0) == -7)
+    }
+
     // MARK: - List/Set/Map (structural hash over boxed elements)
 
     @Test

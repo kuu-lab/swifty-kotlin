@@ -59,7 +59,8 @@ final class ExprTypeChecker {
         locals: inout LocalBindings,
         expectedType: TypeID? = nil,
         isStatementContext: Bool = false,
-        inferLambdaResultType: Bool = false
+        inferLambdaResultType: Bool = false,
+        isExplicitSamConstructorArgument: Bool = false
     ) -> TypeID {
         let ast = ctx.ast
         let sema = ctx.sema
@@ -835,7 +836,10 @@ final class ExprTypeChecker {
             return inferObjectLiteralExpr(id, superTypes: superTypes, declID: declID, ctx: ctx, locals: &locals)
 
         case let .callableRef(receiver, member, range):
-            return inferCallableRefExpr(id, receiver: receiver, member: member, range: range, ctx: ctx, locals: &locals, expectedType: expectedType)
+            return inferCallableRefExpr(
+                id, receiver: receiver, member: member, range: range, ctx: ctx, locals: &locals,
+                expectedType: expectedType, isExplicitSamConstructorArgument: isExplicitSamConstructorArgument
+            )
 
         case let .blockExpr(statements, trailingExpr, _):
             let containsIncrementDecrementAssignment = statements.contains {

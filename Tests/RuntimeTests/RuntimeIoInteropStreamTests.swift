@@ -126,6 +126,41 @@ struct RuntimeIoInteropStreamTests {
             unsafeBitCast(ioDescriptionThunk, to: Int.self), state)
     }
 
+    @Test func closeableRegistrationKeepsDistinctReaderWriterSlotsAndSharedStreamSlot() throws {
+        let stateRaw = array([0, 0, 0, 0, 0, 0])
+        let source = input(stateRaw)
+        let sink = output(stateRaw)
+        let reader = __kk_input_stream_reader_new(source)
+        let writer = __kk_string_writer_new_default()
+        let interfaces = [
+            "kotlin.AutoCloseable", "kotlin.io.Closeable", "java.io.Closeable", "java.lang.AutoCloseable",
+        ].map { runtimeStableNominalTypeID(fqName: $0) }
+
+        for (raw, base, distinct) in [
+            (source, "java.io.InputStream", false), (sink, "java.io.OutputStream", false),
+            (reader, "java.io.Reader", true), (writer, "java.io.Writer", true),
+        ] {
+            let baseID = runtimeStableNominalTypeID(fqName: base)
+            let nominalID = try #require(runtimeObjectTypeID(rawValue: raw))
+            let (parents, interfaceSlots) = runtimeStorage.withMetadataLock { state in
+                (state.typeParents, state.objectInterfaceSlots[UInt(bitPattern: raw)] ?? [:])
+            }
+            #expect((nominalID != baseID) == distinct)
+            if distinct {
+                #expect(parents[nominalID]?.contains(baseID) == true)
+            } else {
+                #expect(parents[baseID]?.contains(baseID) == false)
+            }
+            #expect(Set(interfaces).isSubset(of: parents[baseID] ?? []))
+            #expect(interfaceSlots == Dictionary(uniqueKeysWithValues: interfaces.enumerated().map {
+                ($0.element, distinct ? $0.offset : 0)
+            }))
+            let entries = interfaces.map { kk_itable_lookup_dynamic(raw, Int($0), 0) }
+            #expect(entries.allSatisfy { $0 != 0 })
+            #expect(Set(entries).count == 1)
+        }
+    }
+
     @Test func outputCallbacksReceiveTypedByteArrays() throws {
         let stateRaw = array([0, 0, 0, 0, 0, 0])
         let state = try #require(runtimeArrayBox(from: stateRaw))

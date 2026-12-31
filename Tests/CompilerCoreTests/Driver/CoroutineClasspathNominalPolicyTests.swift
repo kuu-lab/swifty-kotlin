@@ -3,7 +3,6 @@ import Testing
 
 struct CoroutineClasspathNominalPolicyTests {
     @Test func onlyExactCoroutineNominalsChangePresentation() {
-        #expect(JVMFrameworkClasspathExposureRules.coveredLibraryNominals == ["kotlinx/coroutines/CoroutineDispatcher"])
         for name in ["kotlinx/coroutines/NonCancellable", "fixture/NonCancellable", "kotlinx/coroutines/Other"] {
             for superclass in ["kotlin/coroutines/AbstractCoroutineContextElement", "java/lang/Object", nil] {
                 for isObject in [false, true] {

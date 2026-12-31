@@ -309,6 +309,62 @@ struct RuntimeJvmClassMappingTests {
         _ = runtimeReleaseObject(functionValue)
     }
 
+    @Test func qualifiedNameClassRoutesPreserveCachedIdentityAndLazyNameAllocation() throws {
+        let enclosingName = "fixture.EnclosingOwner"
+        let declaringName = "fixture.DeclaringOwner"
+        let parentName = "fixture.BaseOwner"
+        let childName = "fixture.NestedClass"
+        let childToken = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: childName))
+        runtimeKClassMetadataRegistry.register(typeToken: childToken, entry: RuntimeKClassMetadataEntry(
+            qualifiedName: childName, simpleName: "NestedClass",
+            supertypeDisplayNames: [parentName], isDataClass: false,
+            isSealedClass: false, isValueClass: false, isInterface: false,
+            isObject: false, isEnumClass: false, isAbstract: false,
+            fieldCount: 0, memberCount: 0, constructorCount: 0,
+            isFinal: true, isOpen: false, visibility: "public",
+            enclosingClassName: enclosingName, declaringClassName: declaringName
+        ))
+        let child = runtimeJavaClassHandle(typeToken: childToken, nameHint: runtimeMakeStringRaw(childName))
+
+        func verifyRoute(_ kotlinName: String, javaName: String? = nil,
+                         make: () -> Int) throws {
+            let token = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: kotlinName))
+            let lookupName = runtimeMakeStringRaw(javaName ?? kotlinName)
+            let first = make()
+            let box = try #require(resolveRuntimeHandle(first, as: RuntimeJavaClassBox.self))
+            #expect(box.typeToken == token)
+            #expect(runtimeStorage.withMetadataLock { $0.javaClassCache[JavaClassCacheKey(typeToken: token)] } == first)
+            #expect(runtimeStringFromRaw(box.nameHint) == kotlinName)
+            let registered = runtimeStorage.withGCLock { $0.objectPointers.count }
+            for _ in 0..<3 {
+                #expect(make() == first)
+                #expect(__kk_class_for_name(lookupName) == first)
+            }
+            // Neither a second reflection lookup nor Class.forName may allocate
+            // a throwaway name String on a cache hit.
+            #expect(runtimeStorage.withGCLock { $0.objectPointers.count } == registered)
+        }
+
+        try verifyRoute(enclosingName) { __kk_class_get_enclosing_class(child) }
+        try verifyRoute(declaringName) { __kk_class_get_declaring_class(child) }
+        try verifyRoute(parentName) { __kk_class_superclass(child) }
+        let newName = "fixture.LookupOnly"
+        let newNameRaw = runtimeMakeStringRaw(newName)
+        try verifyRoute(newName) { __kk_class_for_name(newNameRaw) }
+
+        // Exercise the real reference-array component descriptor path, not a
+        // manually invented JavaClass wrapper.
+        let array = kk_array_new(1)
+        _ = kk_array_tag_type(array, Int(truncatingIfNeeded: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+        _ = __kk_array_tag_component(array, __kk_array_component_type(Int(RuntimeTypeTokenEncoding.stringBase), 0))
+        let arrayClass = __kk_any_javaClass(array)
+        #expect(runtimeJavaClassToStringText(arrayClass) == "class [Ljava.lang.String;")
+        try verifyRoute("kotlin.String", javaName: "java.lang.String") { __kk_class_component_type(arrayClass) }
+        #expect(__kk_class_component_type(child) == runtimeNullSentinelInt)
+        #expect(__kk_class_get_enclosing_class(__kk_class_get_enclosing_class(child)) == runtimeNullSentinelInt)
+        #expect(__kk_class_get_declaring_class(__kk_class_get_declaring_class(child)) == runtimeNullSentinelInt)
+    }
+
     @Test func javaClassToStringUsesJvmNameAndKeepsKClassRendering() {
         let value = runtimeMakeStringRaw("value")
         let javaClass = __kk_any_javaClass(value)

@@ -185,7 +185,7 @@ struct RuntimeMetadataAPITests {
         let box = RuntimeKConstructorBox(
             nameRaw: makeRuntimeString("<init>"),
             arity: 2,
-            returnTypeRaw: makeRuntimeString("sample.Person"),
+            returnTypeRaw: makeRuntimeString("sample.Fallback"),
             isPrimary: true,
             visibilityRaw: makeRuntimeString("PUBLIC"),
             declaringClassRaw: kclassRaw,
@@ -199,6 +199,36 @@ struct RuntimeMetadataAPITests {
         #expect(metadata.visibility == "PUBLIC")
         #expect(metadata.isPrimary)
         #expect(metadata.annotations.map(\.className) == ["sample.Inject"])
+    }
+
+    @Test func metadataStringsPreserveNullAndMissingDeclaringClassFallback() {
+        let unicode = makeRuntimeString("sample.人🧪")
+        let empty = makeRuntimeString("")
+        let wrongType = registerRuntimeObject(RuntimeListBox(elements: []))
+        for raw in [0, runtimeNullSentinelInt, empty, wrongType] {
+            let parameter = KmValueParameter(RuntimeKParameterBox(index: 0, nameRaw: raw, typeRaw: raw))
+            #expect(parameter.name == nil)
+            #expect(parameter.type == nil)
+        }
+        let named = KmValueParameter(RuntimeKParameterBox(index: 0, nameRaw: unicode, typeRaw: unicode))
+        #expect(named.name == "sample.人🧪")
+        #expect(named.type == "sample.人🧪")
+
+        let unknown = RuntimeKClassBox(typeToken: 987654321, nameHint: unicode)
+        #expect(unknown.metadata == nil)
+        let unknownClass = registerRuntimeObject(unknown)
+        for declaring in [0, runtimeNullSentinelInt, wrongType, unknownClass] {
+            let box = RuntimeKConstructorBox(
+                nameRaw: runtimeNullSentinelInt, arity: 3,
+                returnTypeRaw: unicode, isPrimary: false, visibilityRaw: 0,
+                declaringClassRaw: declaring, parameterNameRaws: [0, empty, unicode]
+            )
+            let metadata = KmConstructor(box)
+            #expect(metadata.name == "<init>")
+            #expect(metadata.declaringClassName == "sample.人🧪")
+            #expect(metadata.visibility == nil)
+            #expect(metadata.valueParameters.map(\.name) == [nil, "", "sample.人🧪"])
+        }
     }
 
     @Test func findAssociatedObjectReturnsNullWhenNoRuntimeHandleIsRecorded() {
@@ -239,4 +269,26 @@ struct RuntimeMetadataAPITests {
         }
         return tryCast(ptr, to: type)
     }
+    @Test func primaryConstructorRegistryPreservesFirstRegisteredPrimary() {
+        let registry = RuntimeKConstructorRegistry()
+        let owner = __kk_kclass_create(12341, makeRuntimeString("fixture.Owner"))
+        let other = __kk_kclass_create(12342, makeRuntimeString("fixture.Other"))
+        let name = makeRuntimeString("<init>")
+        let secondary = __kk_kconstructor_create(name, 0, 0, 0, 0, 0, owner)
+        let primary = __kk_kconstructor_create(name, 0, 0, 0, 1, 0, owner)
+        let later = __kk_kconstructor_create(name, 1, 0, 0, 1, 0, owner)
+        let nonConstructor = makeRuntimeString("not a constructor")
+        #expect(registry.primaryConstructor(for: owner) == nil)
+        registry.register(classRaw: owner, constructorRaw: nonConstructor)
+        registry.register(classRaw: owner, constructorRaw: secondary)
+        #expect(registry.primaryConstructor(for: owner) == nil)
+        registry.register(classRaw: owner, constructorRaw: primary)
+        registry.register(classRaw: owner, constructorRaw: later)
+        registry.register(classRaw: owner, constructorRaw: primary)
+        registry.register(classRaw: other, constructorRaw: later)
+        #expect(registry.primaryConstructor(for: owner) == primary)
+        #expect(registry.primaryConstructor(for: other) == later)
+        #expect(registry.constructors(for: owner) == [nonConstructor, secondary, primary, later, primary])
+    }
+
 }

@@ -25,7 +25,7 @@ struct CollectionFallbackElementTypeTests {
             let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
                 memberName: memberName, argCount: args.count,
                 receiverElementType: elementType, isMapReceiver: false, isSetReceiver: false,
-                isMutableMapReceiver: false, args: args, ctx: ctx,
+                args: args, ctx: ctx,
                 interner: fixture.interner, sema: fixture.sema
             ))
             let functionType = types.make(.functionType(FunctionType(
@@ -228,7 +228,6 @@ struct CollectionFallbackElementTypeTests {
                 isSetReceiver: false,
                 isMutableCollectionReceiver: mutable,
                 isMutableListReceiver: mutable && list,
-                isMutableMapReceiver: mutable && map,
                 interner: fixture.interner
             )
         }

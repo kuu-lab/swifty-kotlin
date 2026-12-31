@@ -338,13 +338,21 @@ extension MapTransformDeclarationTests {
         fun wrongArity(v: Map<Int, String>) = v.onEachIndexed { entry -> }
         fun wrongRef(v: MutableMap<Int, String>) = v.onEach(::badEntry)
         fun wrongIndexedRef(v: Dict<Int, String>) = v.onEachIndexed(::badIndex)
-        """], expecting: [.error(count: 4)], includeStdlib: false)
+        fun wrongSafe(v: Map<Int, String>?, f: (String) -> Unit) = v?.onEach(f)
+        fun wrongSafeArity(v: Map<Int, String>?, f: (Map.Entry<Int, String>, Int) -> Unit) = v?.onEach(f)
+        fun wrongLabel(v: Map<Int, String>?, f: (Map.Entry<Int, String>) -> Unit) = v?.onEach(wrong = f)
+        fun badFactory(f: (String) -> Unit): (String) -> Unit = f
+        fun wrongFactory(v: Map<Int, String>, f: (String) -> Unit) = v.onEach(badFactory(f))
+        """], expecting: [.error(count: 8)], includeStdlib: false)
     }
     @Test func safeObservationKeepsNullableReceiverBinding() throws {
         _ = try semaContext(from: [namedObservationDeclarations, """
         fun safe(v: Map<Int, String>?): Map<Int, String>? = v?.onEach { x -> val n: Int = x.key }
         fun indexed(v: MutableMap<Int, String>?): MutableMap<Int, String>? =
             v?.onEachIndexed { i, x -> val n: Int = i + x.key }
+        fun factory(f: (Map.Entry<Int, String>) -> Unit): (Map.Entry<Int, String>) -> Unit = f
+        fun safeFactory(v: Map<Int, String>?, f: (Map.Entry<Int, String>) -> Unit): Map<Int, String>? =
+            v?.onEach(factory(f))
         """], includeStdlib: false)
     }
 

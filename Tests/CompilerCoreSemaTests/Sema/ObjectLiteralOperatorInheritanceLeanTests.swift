@@ -86,22 +86,9 @@ struct ObjectLiteralOperatorInheritanceLeanTests {
 
 @Suite
 struct ObjectLiteralOverrideValidationTests {
-    private func diagnosticsFor(_ source: String) throws -> [Diagnostic] {
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
-        try runSema(ctx)
-        return ctx.diagnostics.diagnostics
-    }
-
     @Test
     func rejectsOverrideOfNonexistentMember() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         val o = object : A() { override var y: String = "s" }
         """)
@@ -110,7 +97,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsOverrideOfNonexistentFunction() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open fun f() = 1 }
         val o = object : A() { override fun g() = 2 }
         """)
@@ -119,7 +106,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsValOverridingVar() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         val o = object : A() { override val x: Any = 1 }
         """)
@@ -128,7 +115,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsVarTypeMismatch() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         val o = object : A() { override var x: String = "s" }
         """)
@@ -137,7 +124,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsMemberHidingInheritedMember() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         val o = object : A() { var x: Any = 1 }
         """)
@@ -146,7 +133,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func acceptsValidOverrides() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A {
             open var x: Any = 1
             open fun f(): Any = 1
@@ -163,7 +150,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsOverrideInsideNestedObjectLiteral() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         val outer = object {
             val inner = object : A() { override var y: String = "s" }
@@ -174,7 +161,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsOverrideInsideLocalObjectLiteral() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun make() = object : A() { override var y: String = "s" }
         """)
@@ -186,7 +173,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsOverrideOfNonexistentMemberInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun f() { class L : A() { override var y: String = "s" } }
         """)
@@ -195,7 +182,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsVarTypeMismatchInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun f() { class L : A() { override var x: String = "s" } }
         """)
@@ -204,7 +191,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsValOverridingVarInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun f() { class L : A() { override val x: Any = 1 } }
         """)
@@ -213,7 +200,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsMemberHidingInheritedMemberInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun f() { class L : A() { var x: Any = 1 } }
         """)
@@ -222,7 +209,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func acceptsValidOverridesInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A {
             open var x: Any = 1
             open fun f(): Any = 1
@@ -241,7 +228,7 @@ struct ObjectLiteralOverrideValidationTests {
 
     @Test
     func rejectsOverrideInLocalClassNestedInLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = 1 }
         fun f() {
             class Outer {
@@ -261,7 +248,7 @@ struct ObjectLiteralOverrideValidationTests {
     // of reporting the redeclaration.
     @Test
     func reportsRedeclarationInsteadOfTrappingOnDedupSymbol() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I { fun f() }
         class Dup {}
         class Dup {}
@@ -278,7 +265,7 @@ struct ObjectLiteralOverrideValidationTests {
     // declBySymbol map.
     @Test
     func reportsRedeclarationInsteadOfTrappingOnDedupSymbolForProperty() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I { var x: Int }
         class Dup {}
         class Dup {}
@@ -297,7 +284,7 @@ struct ObjectLiteralOverrideValidationTests {
     // SEMA-0001.
     @Test
     func reportsRedeclarationInsteadOfTrappingOnDedupPropertySymbol() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         val Symbol = 1
         val Symbol = 2
         interface I { fun f() }

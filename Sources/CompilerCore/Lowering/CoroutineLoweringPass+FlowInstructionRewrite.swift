@@ -393,7 +393,7 @@ extension CoroutineLoweringPass {
                 // Collector failures must use the original exception slot so
                 // upstream catch/finally blocks run before collection aborts.
                 if callee == names.emit, arguments.count == 1, isFlowScopeFunction,
-                   !hasRealDeclaration(symbol, in: ctx) {
+                   !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx) {
                     loweredBody.append(.call(
                         callee: names.kkFlowEmit,
                         arguments: [
@@ -412,7 +412,7 @@ extension CoroutineLoweringPass {
                 if let handleExpr = arguments.first,
                    rewriteFlowOperators(
                        callee: callee, handleExpr: handleExpr, operands: arguments.dropFirst(),
-                       hasRealDeclaration: { hasRealDeclaration(symbol, in: ctx) },
+                       hasRealDeclaration: { FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx) },
                        result: result, isSuperCall: isSuperCall
                    )
                 {
@@ -426,7 +426,7 @@ extension CoroutineLoweringPass {
                         kind: kind,
                         argumentCount: arguments.count,
                         hasFlowHandle: handleExpr.map { flowExprIDs.contains($0.rawValue) } ?? false,
-                        hasRealDeclaration: hasRealDeclaration(symbol, in: ctx)
+                        hasRealDeclaration: FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx)
                     )
                     if let handleExpr, emitPlannedFlowCollectCall(
                         plan, symbol: nil, handleExpr: handleExpr, arguments: arguments,
@@ -437,7 +437,7 @@ extension CoroutineLoweringPass {
                     }
                 }
 
-                if callee == names.toList, !hasRealDeclaration(symbol, in: ctx),
+                if callee == names.toList, !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx),
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
@@ -448,7 +448,7 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.first, !hasRealDeclaration(symbol, in: ctx),
+                if callee == names.first, !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx),
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
@@ -459,7 +459,7 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                if callee == names.single, !hasRealDeclaration(symbol, in: ctx),
+                if callee == names.single, !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx),
                    arguments.count == 1,
                    flowExprIDs.contains(arguments[0].rawValue)
                 {
@@ -513,7 +513,7 @@ extension CoroutineLoweringPass {
                 loweredBody.append(instruction)
 
             case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-                let sourceHasRealDeclaration = hasRealDeclaration(symbol, in: ctx)
+                let sourceHasRealDeclaration = FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx)
                 if callee == names.collect || callee == names.collectLatest {
                     let kind: FlowCollectInvocationKind = callee == names.collect ? .memberCollect : .memberCollectLatest
                     let plan = LeanFlowCollectRoutingPlanner.plan(

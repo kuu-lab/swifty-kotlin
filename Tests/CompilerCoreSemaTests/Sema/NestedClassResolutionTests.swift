@@ -190,24 +190,11 @@ struct NestedClassReferenceTests {
 /// `kotlin.Enum` shell's incomplete member index (KUU-4170).
 @Suite
 struct NestedContainerOverrideValidationTests {
-    private func diagnosticsFor(_ source: String) throws -> [Diagnostic] {
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
-        try runSema(ctx)
-        return ctx.diagnostics.diagnostics
-    }
-
     // MARK: - Nested named objects
 
     @Test
     func rejectsMissingOverrideInNestedObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         class C { object O : B() { fun f() = 1 } }
         """)
@@ -216,7 +203,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsOverrideOfNonexistentMemberInNestedObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         class C { object O : B() { override fun g() = 1 } }
         """)
@@ -225,7 +212,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsValOverridingVarInNestedObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open var x: Any = 1 }
         class C { object O : B() { override val x: Any = 1 } }
         """)
@@ -234,7 +221,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInObjectNestedInObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         object Outer { object Inner : B() { fun f() = 1 } }
         """)
@@ -243,7 +230,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInDeeplyNestedObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         class A { class D { object O : B() { fun f() = 1 } } }
         """)
@@ -252,7 +239,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func acceptsValidOverridesInNestedObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B {
             open var x: Any = 1
             open fun f(): Any = 1
@@ -274,7 +261,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInCompanionObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         class C { companion object : B() { fun f() = 1 } }
         """)
@@ -283,7 +270,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInNamedCompanionObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         class C { companion object Named : B() { fun f() = 1 } }
         """)
@@ -292,7 +279,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInInterfaceCompanionObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         interface I { companion object : B() { fun f() = 1 } }
         """)
@@ -301,7 +288,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsValOverridingVarInCompanionObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open var x: Any = 1 }
         class C { companion object : B() { override val x: Any = 1 } }
         """)
@@ -310,7 +297,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func acceptsValidOverridesInCompanionObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B {
             open var x: Any = 1
             open fun f(): Any = 1
@@ -332,7 +319,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInTopLevelObject() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class B { open fun f() = 0 }
         object Top : B() { fun f() = 1 }
         """)
@@ -341,7 +328,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInTopLevelObjectImplementingInterface() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I { fun g(): Int }
         object Top : I { fun g() = 1 }
         """)
@@ -375,7 +362,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInEnumEntryBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class E { A { fun h() = 1 }; open fun h() = 0 }
         """)
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: diagnostics)
@@ -383,7 +370,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInEnumEntryBodyHidingEnumMember() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I { fun g(): Int }
         enum class E : I {
             A { fun g() = 1 }
@@ -396,7 +383,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsMissingOverrideInSecondEnumEntryBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class E {
             A
             B { fun h() = 1 }
@@ -408,7 +395,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsValOverridingVarInEnumEntryBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class E {
             A { override val x: Any = 1 }
             ; open var x: Any = 2
@@ -419,7 +406,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func rejectsVarTypeMismatchInEnumEntryBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class E {
             A { override var x: String = "s" }
             ; open var x: Any = 1
@@ -430,7 +417,7 @@ struct NestedContainerOverrideValidationTests {
 
     @Test
     func acceptsValidOverridesInEnumEntryBody() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         enum class E {
             A {
                 override fun h() = 1

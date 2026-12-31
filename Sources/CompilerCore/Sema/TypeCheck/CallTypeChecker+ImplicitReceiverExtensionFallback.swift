@@ -169,6 +169,8 @@ extension CallTypeChecker {
     }
     func scopeCallCandidatesConsideringImplicitReceivers(
         named name: InternedString,
+        args: [CallArgument],
+        range: SourceRange,
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
         let samePackage = ctx.currentASTFile?.packageFQName
@@ -215,8 +217,35 @@ extension CallTypeChecker {
             return candidates
         }
         let scopeExtensionsOnly = candidates.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
+        let lambdaIndices = args.indices.filter {
+            if case .lambdaLiteral = ctx.ast.arena.expr(args[$0].expr) { return true }
+            return false
+        }
+        func permitsContextualLambda(_ candidate: SymbolID) -> Bool {
+            guard scopeExtensionsOnly, !lambdaIndices.isEmpty,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
+            else { return true }
+            // A lambda literal cannot have a scalar argument type. Reject
+            // only this closed impossibility before choosing a receiver tier;
+            // leave Any, function, SAM and unresolved/generic contexts to the
+            // ordinary inference and applicability machinery.
+            return !lambdaIndices.contains { index in
+                guard let parameter = mapping[index], signature.parameterTypes.indices.contains(parameter),
+                      !args[index].isSpread,
+                      !(signature.valueParameterIsVararg.indices.contains(parameter)
+                        && signature.valueParameterIsVararg[parameter])
+                else { return false }
+                switch ctx.sema.types.kind(of: signature.parameterTypes[parameter]) {
+                case .primitive, .stringStruct: return true
+                default: return false
+                }
+            }
+        }
         for entry in ctx.implicitReceiverMemberLookupEntries() {
-            let applicable = candidates.filter { matchesReceiver($0, receiverType: entry.type) }
+            let applicable = candidates.filter {
+                matchesReceiver($0, receiverType: entry.type) && permitsContextualLambda($0)
+            }
             if !applicable.isEmpty {
                 return applicable
             }
@@ -224,6 +253,7 @@ extension CallTypeChecker {
                 let matchingScopeCandidates = ctx.scope.lookup(name, matching: { candidate in
                     isScopeExtensionCandidate(candidate, ctx: ctx)
                         && matchesReceiver(candidate, receiverType: entry.type)
+                        && permitsContextualLambda(candidate)
                 })
                 if !matchingScopeCandidates.isEmpty {
                     return matchingScopeCandidates

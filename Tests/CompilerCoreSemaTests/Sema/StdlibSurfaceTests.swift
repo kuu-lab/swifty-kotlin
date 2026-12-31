@@ -377,10 +377,10 @@ struct StdlibSurfaceSpecTests {
         let names = KnownCompilerNames(interner: interner)
         for spec in StdlibSurfaceSpec.collectionHOFMembers where spec.ownerKind != .sequence {
             let surfaceCollectionReturning: Bool = switch spec.returnStrategy {
-            case .destinationArgument, .list, .set, .map, .sequence, .receiver:
+            case .sequence, .receiver:
                 true
             case .any, .nullableAny, .receiverElement, .nullableReceiverElement,
-                 .unit, .boolean, .int, .double:
+                 .unit, .boolean, .int:
                 false
             }
             let name = interner.intern(spec.memberName)

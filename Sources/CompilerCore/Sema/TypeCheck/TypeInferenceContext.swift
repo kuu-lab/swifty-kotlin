@@ -856,7 +856,20 @@ struct TypeInferenceContext: CustomStringConvertible {
                 {
                     return false
                 }
-                return hasSameSourceErasedSignature(signature, otherSignature)
+                guard hasSameSourceErasedSignature(signature, otherSignature) else { return false }
+                // Only an actual erased shadow candidate needs the narrower
+                // nullable/non-null exception. Reuse the symbols/signatures
+                // already loaded above instead of another overload lookup.
+                if (isSyntheticStandIn && areDistinctLinkedConcreteNullableOperatorOverloads(
+                    fallback: symbol, fallbackSignature: signature, ordinary: otherSymbol, ordinarySignature: otherSignature,
+                    symbols: sema.symbols, types: sema.types, sourceManager: visibilityChecker.sourceManager
+                )) || (!isSyntheticStandIn && areDistinctLinkedConcreteNullableOperatorOverloads(
+                    fallback: otherSymbol, fallbackSignature: otherSignature, ordinary: symbol, ordinarySignature: signature,
+                    symbols: sema.symbols, types: sema.types, sourceManager: visibilityChecker.sourceManager
+                )) {
+                    return false
+                }
+                return true
             }
         case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
             return sema.symbols.lookupAll(fqName: symbol.fqName).contains { other in

@@ -585,7 +585,8 @@ extension KIRLoweringDriver {
                    interfaceProperty: info.interfacePropertySymbol,
                    interfaceSymbol: info.interfaceSymbol,
                    sema: sema,
-                   interner: interner
+                   interner: interner,
+                   cache: ctx.nominalDispatchCache
                )
             {
                 // A delegate whose runtime type is not among the compile-time

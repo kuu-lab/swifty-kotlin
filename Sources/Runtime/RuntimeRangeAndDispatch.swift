@@ -1158,15 +1158,9 @@ public func kk_range_count(_ rangeRaw: Int) -> Int {
 
 @_cdecl("__kk_range_isEmpty")
 public func kk_range_isEmpty(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_isEmpty")
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_isEmpty") {
+        runtimeSignedRangeIsEmpty($0) ? 1 : 0
     }
-    if range.step > 0 {
-        return range.first > range.last ? 1 : 0
-    } else if range.step < 0 {
-        return range.first < range.last ? 1 : 0
-    }
-    return 1
 }
 
 @_cdecl("__kk_range_sum")
@@ -1235,52 +1229,37 @@ public func kk_range_endExclusive(_ rangeRaw: Int, _ outThrown: UnsafeMutablePoi
 }
 
 
+// Int range take/drop historically validate the handle before checking n.
 @_cdecl("__kk_range_take")
 public func kk_range_take(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_take")
+        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_take") { range in
+            runtimeRangeCheckedCount(n, outThrown) {
+                RuntimeSignedRangeHOFKind.take(range, n)
+            }
         }
-        if n < 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Requested element count \(n) is less than zero."
-            )
-            return registerRuntimeObject(RuntimeListBox(elements: []))
-        }
-        return RuntimeSignedRangeHOFKind.take(range, n)
-        }
+    }
 }
 
 @_cdecl("__kk_range_drop")
 public func kk_range_drop(_ rangeRaw: Int, _ n: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_drop")
+        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_drop") { range in
+            runtimeRangeCheckedCount(n, outThrown) {
+                RuntimeSignedRangeHOFKind.drop(range, n)
+            }
         }
-        if n < 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Requested element count \(n) is less than zero."
-            )
-            return registerRuntimeObject(RuntimeListBox(elements: []))
-        }
-        return RuntimeSignedRangeHOFKind.drop(range, n)
-        }
+    }
 }
 
 @_cdecl("__kk_range_average")
 public func kk_range_average(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_average")
-    }
-    return RuntimeSignedRangeHOFKind.average(range)
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_average", RuntimeSignedRangeHOFKind.average)
 }
 
 @_cdecl("__kk_range_sorted")
 public func kk_range_sorted(_ rangeRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_sorted")
-    }
-    return RuntimeSignedRangeHOFKind.sorted(range)
+    runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_range_sorted", RuntimeSignedRangeHOFKind.sorted)
 }
 
 

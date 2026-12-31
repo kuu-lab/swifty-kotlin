@@ -781,10 +781,12 @@ extension CompilerCoreTests {
         assertHasDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
-            if case .callableRef = expr { return true }
-            return false
+        let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
+            String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
+        #expect(refs.count == 1)
+        let ref = try #require(refs.first)
         #expect(sema.bindings.exprTypes[ref] == sema.types.errorType)
         #expect(sema.bindings.primitiveOperatorCallableRef(for: ref) == nil)
         #expect(sema.bindings.callableRefKind(for: ref) == nil)
