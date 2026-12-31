@@ -84,6 +84,8 @@ final class LinkPhase: CompilerPhase {
                 target: ctx.options.target
             )
         }
+        let backendSession = session ?? LLVMBackendSession()
+        _ = try libraryInputs.dependencies.validate(emitted: [], ctx: ctx, bindings: backendSession.loadBindings())
         do {
             let runtimeObjects: [String]
             let linkerCacheDirectory: URL
@@ -102,7 +104,7 @@ final class LinkPhase: CompilerPhase {
                 linkerCacheDirectory = runtimeInputs.linkerCacheDirectory
             }
             let entryWrapperObjectPath = try withSubPhaseTiming("entryWrapper", timer: ctx.phaseTimer) {
-                try LLVMEntryPointObjectEmitter(target: ctx.options.target, takesArguments: takesArguments, assertionsMode: ctx.options.assertionsMode, phaseTimer: ctx.phaseTimer, session: session ?? LLVMBackendSession())
+                try LLVMEntryPointObjectEmitter(target: ctx.options.target, takesArguments: takesArguments, assertionsMode: ctx.options.assertionsMode, phaseTimer: ctx.phaseTimer, session: backendSession)
                     .emit(entrySymbol: entrySymbol)
             }
             let entryWrapperDirectoryPath = URL(fileURLWithPath: entryWrapperObjectPath)
@@ -328,8 +330,9 @@ final class LinkPhase: CompilerPhase {
     func discoverLibraryLinkInputs(
         searchPaths: [String],
         target: TargetTriple?
-    ) -> (objects: [String], includesRuntime: Bool) {
+    ) -> (objects: [String], includesRuntime: Bool, dependencies: NativeObjectDependencies) {
         let fileManager = FileManager.default
+        var dependencies = NativeObjectDependencies()
         var libraryDirs: [String] = []
         var libraryDirSeen: Set<String> = []
         for rawPath in searchPaths {
@@ -383,7 +386,8 @@ final class LinkPhase: CompilerPhase {
                 from: libraryDir,
                 target: target,
                 runtimeFingerprint: runtimeFingerprint,
-                linkPlanKey: linkPlanKey
+                linkPlanKey: linkPlanKey,
+                dependencies: &dependencies
             )
             includesRuntime = includesRuntime || libraryObjects.includesRuntime
             for objectPath in libraryObjects.objects {
@@ -392,7 +396,7 @@ final class LinkPhase: CompilerPhase {
                 }
             }
         }
-        return (collected, includesRuntime)
+        return (collected, includesRuntime, dependencies)
     }
 
     private func libraryManifest(in root: URL, fileManager: FileManager) -> LibraryManifest? {
@@ -415,7 +419,8 @@ final class LinkPhase: CompilerPhase {
         from libraryDir: String,
         target: TargetTriple?,
         runtimeFingerprint: String?,
-        linkPlanKey: String?
+        linkPlanKey: String?,
+        dependencies: inout NativeObjectDependencies
     ) -> (objects: [String], includesRuntime: Bool) {
         let fileManager = FileManager.default
         let libraryRoot = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
@@ -487,8 +492,14 @@ final class LinkPhase: CompilerPhase {
         switch source {
         case .prelinkedRuntime:
             guard let prelinkedObjectPath else { return ([], false) }
+            if let manifest {
+                dependencies.include(manifest, root: libraryRoot, partitions: mappedManifestObjects, prelinkedObject: prelinkedObjectPath)
+            }
             return ([prelinkedObjectPath], true)
         case .manifestObjects:
+            if let manifest {
+                dependencies.include(manifest, root: libraryRoot, partitions: mappedManifestObjects)
+            }
             return (mappedManifestObjects, false)
         case .directoryObjects:
             return (directoryObjects, false)

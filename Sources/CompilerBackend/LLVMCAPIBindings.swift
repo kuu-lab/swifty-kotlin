@@ -265,6 +265,18 @@ final class LLVMCAPIBindings {
     ) -> LLVMMetadataRef?
     private let handle: UnsafeMutableRawPointer
     let libraryPath: String
+
+    var llvmVersion: String? {
+        typealias GetVersion = @convention(c) (
+            UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<UInt32>
+        ) -> Void
+        guard let address = dlsym(handle, "LLVMGetVersion") else { return nil }
+        let version = unsafeBitCast(address, to: GetVersion.self)
+        var major: UInt32 = 0, minor: UInt32 = 0, patch: UInt32 = 0
+        version(&major, &minor, &patch)
+        return "\(major).\(minor).\(patch)"
+    }
+
     // The loader returns the same handle for repeated opens of the same image.
     // The registration owner retains the first usable binding for that image,
     // so its handle cannot be recycled after dlclose while the key is recorded.
