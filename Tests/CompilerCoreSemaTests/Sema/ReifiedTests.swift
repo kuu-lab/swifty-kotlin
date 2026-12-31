@@ -227,7 +227,7 @@ struct ReifiedCallableReferenceTests {
             """
         }
         let context = try frontend(sources, fromSource: false)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == rejected.count, "\(errors)")
         for index in rejected.indices {
             let file = try #require(context.sourceManager.fileID(forPath: "/tmp/reified-callable-reference-\(index + 1).kt"))
