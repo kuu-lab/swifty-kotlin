@@ -106,8 +106,15 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "resumeWith", [object], .unit, receiver: source, arguments: [result], interface: true))
         case .resultGetOrThrow, .resultIsSuccess, .resultIsFailure, .resultExceptionOrNull:
             guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            let payload: JVMValue
+            if source.type.referenceName == "kotlin/Result", !source.type.isNullable {
+                let carrier = try resultPayloadType(source.type, at: id)
+                payload = try jdkCall("kotlin/Result", "unbox-impl", [], carrier, receiver: source)!
+            } else {
+                payload = source
+            }
             return JVMIntrinsicResult(value: try emitResultMember(
-                decision.lowering, source: source,
+                decision.lowering, source: payload,
                 resultType: { try program.expressionType(id) }, id: id
             ))
         }
