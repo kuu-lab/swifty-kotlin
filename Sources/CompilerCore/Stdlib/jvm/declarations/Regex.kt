@@ -60,6 +60,9 @@ interface MatchGroupCollection: Collection<MatchGroup?> {
     override fun isEmpty(): Boolean
     operator fun get(index: Int): MatchGroup?
 }
+public interface MatchNamedGroupCollection : MatchGroupCollection {
+    public operator fun get(name: String): MatchGroup?
+}
 operator fun MatchGroupCollection.get(name: String): MatchGroup? = null!!
 fun String.toRegex(): Regex = null!!
 fun String.toRegex(option: RegexOption): Regex = null!!
