@@ -257,7 +257,6 @@ extension CallTypeChecker {
         isMapReceiver: Bool,
         isSetReceiver: Bool,
         isSequenceReceiver: Bool,
-        isListReceiver: Bool,
         isMutableCollectionReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableListReceiver: Bool,

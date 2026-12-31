@@ -179,7 +179,7 @@ extension JVMFunctionBuilder {
         let encodedDimensions = UInt8(min(dimensions, Int(UInt8.max)))
         let hasTypeArgument = type != nil
         let typeNullable = type.map { program.sema.types.nullability(of: $0) != .nonNull } ?? false
-        let action = requireLeanResult(LeanParser.reifiedPatchPlanAction(ReifiedPatchPlanInput(
+        let action = requireLeanResult(LeanJVMReifiedPatchPlan.action(
             operation: operation,
             placeholderOpcode: placeholderOpcode,
             dimensions: encodedDimensions,
@@ -188,7 +188,7 @@ extension JVMFunctionBuilder {
             markerNullable: markerNullable,
             classCheckSupported: type.map(supportsReifiedClassCheck) ?? false,
             stackMapHasNull: analysis.code.stackMapHasNull
-        )))
+        ))
         let nullable = markerNullable || (encodedDimensions == 0 && typeNullable)
         func patch(_ operation: JVMReifiedClone.Operation) -> JVMReifiedClone.Patch {
             JVMReifiedClone.Patch(start: site.start, end: site.end, operation: operation)

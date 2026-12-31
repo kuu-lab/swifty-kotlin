@@ -865,8 +865,12 @@ extension DataFlowSemaPhase {
             named: "BufferedInputStream", in: javaIOPkg, parent: javaIOPkgSymbol
         )
 
-        symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
-        types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+        let importedBufferedInputStreamOwner = isJVMTarget
+            && symbols.sourceFileID(for: bufferedInputStreamSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
+        if !importedBufferedInputStreamOwner {
+            symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+            types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+        }
 
         let bufferedInputStreamMembers = fileMemberRows(of: bufferedInputStreamSymbol, type: bufferedInputStreamType, symbols: symbols, interner: interner)
         if !isJVMTarget {

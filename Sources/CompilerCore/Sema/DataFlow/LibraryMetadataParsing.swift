@@ -534,9 +534,7 @@ extension DataFlowSemaPhase {
                 interner: interner
             ) : functionType.params,
             returnType: isStdlibArtifact ? javaCollectionsReturnType(
-                javaThreadLocalReturnType(
-                    functionType.returnType, fqName: record.fqName, types: types, interner: interner
-                ), fqName: record.fqName, types: types, interner: interner
+                functionType.returnType, fqName: record.fqName, types: types, interner: interner
             ) : functionType.returnType,
             isSuspend: functionType.isSuspend,
             canThrow: record.canThrow,
@@ -1071,6 +1069,13 @@ extension DataFlowSemaPhase {
                 }
                 .sorted(by: { $0.id.rawValue < $1.id.rawValue })
             guard let classSymbol = candidates.first?.id else {
+                let names = KnownCompilerNames(interner: interner)
+                if args.isEmpty, let name = fqName.last, names.isRangeLikeClassName(name),
+                   fqName.dropLast().elementsEqual(names.kotlinRangesPackage)
+                {
+                    let carrier = symbols.rangeCarrierSymbol(named: name, knownNames: names, types: types)
+                    return types.make(.classType(ClassType(classSymbol: carrier)))
+                }
                 if allowPlaceholders, fqName.count >= 2 {
                     let placeholder = symbols.define(
                         kind: .class,

@@ -1693,7 +1693,7 @@ extension LambdaLowerer {
             let interfaceID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: interfaceSymbol, sema: sema, interner: interner)
             let interfaceExpr = emitConstant(.intLiteral(interfaceID), type: intType, arena: arena, into: &instructions)
             let edgeResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(callee: interner.intern("kk_type_register_iface"), arguments: [classIDExpr, interfaceExpr], result: edgeResult, canThrow: false))
+            instructions.append(.call(callee: interner.intern("__kk_type_register_iface"), arguments: [classIDExpr, interfaceExpr], result: edgeResult, canThrow: false))
 
             guard let ifaceSlot = layout?.itableSlots[interfaceSymbol] else { continue }
             let ifaceSlotExpr = emitConstant(.intLiteral(Int64(ifaceSlot)), type: intType, arena: arena, into: &instructions)

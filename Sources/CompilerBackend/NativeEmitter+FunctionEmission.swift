@@ -120,6 +120,52 @@ extension NativeEmitter.FunctionEmissionContext {
         }
     }
 
+    private func unusedCallResults(iteratorNext: InternedString) -> (
+        iteratorResults: Set<KIRExprID>, intConversions: Set<Int>
+    ) {
+        let boxInt = interner.intern("kk_box_int")
+        let unboxInt = interner.intern("kk_unbox_int")
+        var iteratorResults: Set<KIRExprID> = []
+        var pairs: [(index: Int, box: KIRExprID, value: KIRExprID)] = []
+        var reads: [KIRExprID: Int] = [:]
+        for (index, instruction) in function.body.enumerated() {
+            if case let .call(_, callee, arguments, result?, true, _, false, _) = instruction,
+               callee == iteratorNext, arguments.count == 1
+            {
+                iteratorResults.insert(result)
+            }
+            // Inlining an erased lambda can leave a box immediately consumed by
+            // an unused parameter conversion. Neither call may bind to user code.
+            guard case let .call(nil, unbox, arguments, value?, false, nil, false, nil) = instruction,
+                  unbox == unboxInt, arguments.count == 1, index > 0,
+                  case let .call(nil, box, inputs, boxed?, false, nil, false, nil) = function.body[index - 1],
+                  box == boxInt, inputs.count == 1, arguments[0] == boxed,
+                  internalFunctionsByLookupKey[.init(name: interner.resolve(box), parameterCount: 1)] == nil,
+                  internalFunctionsByLookupKey[.init(name: interner.resolve(unbox), parameterCount: 1)] == nil
+            else { continue }
+            pairs.append((index, boxed, value))
+            reads[boxed] = 0
+            reads[value] = 0
+        }
+        // Ignore the emitter's root bookkeeping, but count application reads
+        // anywhere in the original body, including dead tails.
+        for instruction in function.body {
+            if iteratorResults.isEmpty, pairs.isEmpty { break }
+            let uses = useExpressions(for: instruction)
+            iteratorResults.subtract(uses)
+            if !pairs.isEmpty {
+                for use in uses { reads[use]? += 1 }
+            }
+        }
+
+        var intConversions: Set<Int> = []
+        for pair in pairs where reads[pair.box] == 1 && reads[pair.value] == 0 {
+            intConversions.insert(pair.index - 1)
+            intConversions.insert(pair.index)
+        }
+        return (iteratorResults, intConversions)
+    }
+
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func emitBody() throws {
         guard let builder = bindings.createBuilder(context: context) else {
@@ -335,23 +381,7 @@ extension NativeEmitter.FunctionEmissionContext {
         var pendingEnvironment: (result: KIRExprID, value: LLVMCAPIBindings.LLVMValueRef)?
         let iteratorNext = interner.intern("kk_iterator_next")
         let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
-        var unreadIteratorResults: Set<KIRExprID> = []
-        for instruction in function.body {
-            if case let .call(_, callee, arguments, result?, true, _, false, _) = instruction,
-               callee == iteratorNext, arguments.count == 1
-            {
-                unreadIteratorResults.insert(result)
-            }
-        }
-        // Only application-level uses count. The emitter's own root bookkeeping
-        // is not an observable use of the element. Track only results that can
-        // actually be discarded, including reads in the original dead tails.
-        if !unreadIteratorResults.isEmpty {
-            for instruction in function.body {
-                unreadIteratorResults.subtract(useExpressions(for: instruction))
-                if unreadIteratorResults.isEmpty { break }
-            }
-        }
+        let unused = unusedCallResults(iteratorNext: iteratorNext)
 
         for (instructionIndex, instruction) in function.body.enumerated() {
             // Lowering may leave dead expression tails after an unconditional
@@ -627,6 +657,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
+                if unused.intConversions.contains(instructionIndex) { break }
                 if let pending = pendingEnvironment, pending.result == result {
                     pendingEnvironment = nil
                     rawResultValues[pending.result.rawValue] = pending.value
@@ -648,7 +679,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 let discardIteratorValue = callee == iteratorNext && usesThrownChannel
                     && !isSuperCall && arguments.count == 1
-                    && (result.map { unreadIteratorResults.contains($0) } ?? true)
+                    && (result.map { unused.iteratorResults.contains($0) } ?? true)
                 emitDirectCall(
                     symbol: discardIteratorValue ? nil : symbol,
                     callee: discardIteratorValue ? iteratorNextDiscard : callee,

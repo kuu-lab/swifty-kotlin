@@ -1347,7 +1347,11 @@ private fun sharedCollectionOrEmptyProbe() {
 
 private class NativeJoinMarkedText(val label: String) : CharSequence {
     override val length: Int get() = label.length
-    override fun get(index: Int): Char = label[index]
+    var reads = 0
+    override fun get(index: Int): Char {
+        reads++
+        return label[index]
+    }
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = label.subSequence(startIndex, endIndex)
     override fun toString(): String = "converted:$label"
 }
@@ -2644,6 +2648,19 @@ private fun case_list_indexed_foreach_map_filter() {
     }
     println(values.mapIndexed { index, value -> index + value.length })
     println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+
+    var consumed = 0
+    val bounded = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            override fun hasNext(): Boolean = consumed < 512
+            override fun next(): Int { consumed++; return 0 }
+        }
+    }
+    val empty = bounded.filterIndexedTo(mutableListOf<Int>()) { _, _ -> false }
+    println(empty.size)
+    println(consumed)
+    consumed = 0
+    println(bounded.filterIndexedTo(mutableListOf<Int>()) { index, _ -> index == 128 }.size)
 }
 
 private fun case_list_filter_is_instance() {
@@ -3742,6 +3759,8 @@ private fun case_list_ksp429_surface() {
         val events = mutableListOf<String>()
         val source = object : Iterable<Int?> {
             override fun iterator(): Iterator<Int?> {
+                events.add("iterator")
+                if (failOn == "iterator" || failOn == "<") throw IllegalStateException("iterator")
                 val values = listOf<Int?>(1, null, 3)
                 var index = 0
                 return object : Iterator<Int?> {
@@ -3790,6 +3809,18 @@ private fun case_list_ksp429_surface() {
     observeJoin(1, false, "|")
     observeJoin(0, true, "..")
     observeJoin(2, true, "transform-null")
+    observeJoin(-1, false, "iterator")
+    observeJoin(-1, true, "<")
+    val prefix = NativeJoinMarkedText("<")
+    val observed = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            println("iterator after " + prefix.reads + " prefix reads")
+            return values.iterator()
+        }
+    }
+    println(observed.joinToString("|", prefix, ">"))
+    println(observed.joinToString("|", prefix, ">") { "t:$it" })
+    println(prefix.reads)
 }
 
 private fun caseDeclaredMapCollectionDestinations() {
