@@ -473,8 +473,7 @@ extension ExprTypeChecker {
                 "Val cannot be reassigned.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
 
         let operatorName = operatorFunctionNames(for: driver.helpers.compoundAssignToBinaryOp(op), interner: interner)[0]
@@ -483,8 +482,7 @@ extension ExprTypeChecker {
             "No viable overload found for operator '\(interner.resolve(operatorName))'.",
             range: range
         )
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
+        return driver.helpers.bindAndReturnErrorType(id, sema: sema)
     }
 
     private func isStableMutableLocalDeclaration(_ id: ExprID, ast: ASTModule) -> Bool {
@@ -559,8 +557,7 @@ extension ExprTypeChecker {
                     "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
                     range: range
                 )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             return resolvedType
         }
@@ -685,8 +682,7 @@ extension ExprTypeChecker {
                         "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
                         range: range
                     )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
                 if resolvedType != sema.types.errorType,
                    let declaration = ctx.dataFlow.localDeclarations[local.symbol]
@@ -844,8 +840,7 @@ extension ExprTypeChecker {
                 range: range
             )
         }
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
+        return driver.helpers.bindAndReturnErrorType(id, sema: sema)
     }
 
     private func resolveExtensionPropertyForCompoundAssignment(
@@ -969,8 +964,7 @@ extension ExprTypeChecker {
                 "Unresolved reference '\(interner.resolve(calleeName))'.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
 
         let writeSymbol = propResult.writeSymbol ?? propResult.symbol
