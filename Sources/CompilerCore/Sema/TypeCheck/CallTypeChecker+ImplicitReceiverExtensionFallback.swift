@@ -325,6 +325,38 @@ extension CallTypeChecker {
         return true
     }
 
+    func implicitReceiverLambdaContextCandidates(
+        _ candidates: [SymbolID],
+        args: [CallArgument],
+        explicitTypeArgs: [TypeID],
+        receiverType: TypeID?,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        guard let receiverType, args.count == 1,
+              case let .lambdaLiteral(params, _, _, _) = ctx.ast.arena.expr(args[0].expr),
+              ctx.ast.arena.lambdaParamTypeRefs(for: args[0].expr)?.contains(where: { $0 != nil }) != true
+        else { return candidates }
+        let sema = ctx.sema
+        var extensions: [SymbolID] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate) else { return candidates }
+            if signature.receiverType == nil {
+                continue
+            }
+            guard callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: receiverType, ctx: ctx),
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(function) = sema.types.kind(of: signature.parameterTypes[0]),
+                  params.isEmpty ? function.params.count <= 1 : function.params.count == params.count,
+                  explicitTypeArgs.isEmpty || explicitTypeArgs.count == signature.typeParameterSymbols.count,
+                  args[0].label == nil || signature.valueParameterSymbols.first.flatMap({
+                      sema.symbols.symbol($0)?.name
+                  }) == args[0].label
+            else { return candidates }
+            extensions.append(candidate)
+        }
+        return extensions.isEmpty ? candidates : extensions
+    }
+
     func callCandidateDeclaredReceiver(
         _ candidate: SymbolID,
         matchesTowerEntryType entryType: TypeID,
