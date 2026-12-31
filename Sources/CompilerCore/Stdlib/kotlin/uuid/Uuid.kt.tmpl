@@ -10,8 +10,8 @@
 package kotlin.uuid
 
 //@ body
-//@ only @bundled
 import java.nio.ByteBuffer
+//@ only @bundled
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.load
@@ -19,8 +19,11 @@ import kotlin.internal.KsSymbolName
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.toEpochMilliseconds
-//@ end
 
+//@ else
+import java.nio.BufferOverflowException
+
+//@ end
 private const val UUID_HEX_DIGITS: String = "0123456789abcdef"
 
 @SinceKotlin("2.4")
@@ -465,13 +468,22 @@ public fun java.util.UUID.toKotlinUuid(): Uuid =
 public inline fun Uuid.toJavaUuid(): java.util.UUID = toLongs { mostSignificantBits, leastSignificantBits ->
     java.util.UUID(mostSignificantBits, leastSignificantBits)
 }
+//@ end
 
 private fun readUuidFromByteBuffer(buffer: ByteBuffer, offset: Int): Uuid {
+//@ only @bundled
     if (offset < 0 || offset + 15 >= buffer.limit()) {
         throw IndexOutOfBoundsException(
             "offset $offset is out of bounds for buffer of limit ${buffer.limit()}"
         )
     }
+//@ else
+    if (offset < 0) throw IndexOutOfBoundsException("Negative index: $offset")
+    if (offset > Int.MAX_VALUE - Uuid.SIZE_BYTES) throw IndexOutOfBoundsException()
+    if (offset + Uuid.SIZE_BYTES > buffer.limit()) {
+        throw IndexOutOfBoundsException("Not enough bytes to read a uuid at index: $offset, with limit: ${buffer.limit()} ")
+    }
+//@ end
     var msb = 0L
     var i = 0
     while (i < 8) {
@@ -499,6 +511,7 @@ private fun writeUuidToByteBuffer(buffer: ByteBuffer, offset: Int, uuid: Uuid) {
 @SinceKotlin("2.4")
 @WasExperimental(ExperimentalUuidApi::class)
 public fun ByteBuffer.getUuid(): Uuid {
+//@ only @bundled
     val p = position()
     if (p + 15 >= limit()) {
         throw IndexOutOfBoundsException(
@@ -508,6 +521,11 @@ public fun ByteBuffer.getUuid(): Uuid {
     val uuid = readUuidFromByteBuffer(this, p)
     position(p + 16)
     return uuid
+//@ else
+    val bytes = ByteArray(Uuid.SIZE_BYTES)
+    get(bytes)
+    return Uuid.fromByteArray(bytes)
+//@ end
 }
 
 @SinceKotlin("2.4")
@@ -518,6 +536,7 @@ public fun ByteBuffer.getUuid(index: Int): Uuid = readUuidFromByteBuffer(this, i
 @WasExperimental(ExperimentalUuidApi::class)
 @IgnorableReturnValue
 public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
+//@ only @bundled
     val p = position()
     if (p + 15 >= limit()) {
         throw IndexOutOfBoundsException(
@@ -526,6 +545,10 @@ public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
     }
     writeUuidToByteBuffer(this, p, uuid)
     position(p + 16)
+//@ else
+    if (remaining() < Uuid.SIZE_BYTES) throw BufferOverflowException()
+    put(uuid.toByteArray())
+//@ end
     return this
 }
 
@@ -533,7 +556,13 @@ public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
 @WasExperimental(ExperimentalUuidApi::class)
 @IgnorableReturnValue
 public fun ByteBuffer.putUuid(index: Int, uuid: Uuid): ByteBuffer {
+//@ only @jvm
+    if (index < 0) throw IndexOutOfBoundsException("Negative index: $index")
+    if (index > Int.MAX_VALUE - Uuid.SIZE_BYTES) throw IndexOutOfBoundsException()
+    if (index + Uuid.SIZE_BYTES > limit()) {
+        throw IndexOutOfBoundsException("Not enough capacity to write a uuid at index: $index, with limit: ${limit()} ")
+    }
+//@ end
     writeUuidToByteBuffer(this, index, uuid)
     return this
 }
-//@ end
