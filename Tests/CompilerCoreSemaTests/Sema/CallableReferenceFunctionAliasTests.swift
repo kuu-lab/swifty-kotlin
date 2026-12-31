@@ -54,7 +54,7 @@ struct CallableReferenceFunctionAliasTests {
         val String.wrong: String get() = "bad"
         fun missing() = Receiver::absent
         fun inapplicable() = Receiver::wrong
-        """, includeStdlib: false)
+        """, expecting: [.error("KSWIFTK-SEMA-0022", count: 2)], includeStdlib: false)
         #expect(ctx.errorDiagnostics.count == 2)
         #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0022" })
     }
