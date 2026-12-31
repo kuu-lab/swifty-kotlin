@@ -134,6 +134,12 @@ def scan (inspect : UInt32 → IO (Shape × Bool)) (binds : UInt32 → IO Bool)
     pending := children.foldr List.cons rest
   return false
 
+end AccessorBackingField
+
+namespace ParserProofs.Runtime.AccessorBackingFieldFFI
+
+open AccessorBackingField
+
 @[extern "kswiftk_lean_accessor_inspect"]
 opaque inspectRaw (context : USize) (id : UInt32) : IO UInt8
 
@@ -143,6 +149,7 @@ opaque bindRaw (context : USize) (id : UInt32) : IO Bool
 @[extern "kswiftk_lean_accessor_read"]
 opaque readRaw (context : USize) (slot : UInt8) (branch index : USize) : IO UInt64
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.AccessorBackingFieldFFI.scanFrom ParserProofs.Runtime.AccessorBackingFieldFFI.inspectRaw ParserProofs.Runtime.AccessorBackingFieldFFI.bindRaw ParserProofs.Runtime.AccessorBackingFieldFFI.readRaw
 @[export kswiftk_lean_scan_accessor_backing_field]
 def scanFrom (context : USize) : IO UInt64 := do
   let found ← scan
@@ -155,7 +162,7 @@ def scanFrom (context : USize) : IO UInt64 := do
       return if raw > 0xFFFFFFFF then none else some raw.toUInt32)
   return if found then 1 else 0
 
-end AccessorBackingField
+end ParserProofs.Runtime.AccessorBackingFieldFFI
 
 -- Original module: ParserProofs.Runtime.AccessorVisibility
 

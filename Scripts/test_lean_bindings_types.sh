@@ -877,6 +877,48 @@ for index, field, value in (
     else:
         raise AssertionError("accepted wrong inherited property visibility query ABI")
 
+accessor_prefix = "ParserProofs.Runtime.AccessorBackingFieldFFI."
+accessor_op = {
+    "module": "ParserProofs.Runtime.SemaPropertiesDelegatesRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": accessor_prefix + "scanFrom",
+                  "parameters": ["USize"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": accessor_prefix + "inspectRaw",
+                       "parameters": ["USize", "UInt32"], "result": "IO UInt8"},
+                      {"function": accessor_prefix + "bindRaw",
+                       "parameters": ["USize", "UInt32"], "result": "IO Bool"},
+                      {"function": accessor_prefix + "readRaw",
+                       "parameters": ["USize", "UInt8", "USize", "USize"], "result": "IO UInt64"},
+                  ]},
+}
+Generate.generate([accessor_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+for index in range(3):
+    assert f"if (!callbacks->query{index}) return lean_io_result_mk_error" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_scan_accessor_backing_field((size_t)&callbacks))" in dispatch
+assert "struct AccessorBackingFieldBorrowedMultiQueryScan: Sendable" in swift
+assert "typealias Query0 = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt8" in swift
+assert "typealias Query1 = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt8" in swift
+assert "typealias Query2 = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt64" in swift
+assert "(UnsafeMutableRawPointer, Query0, Query1, Query2) -> UInt64" in swift
+for index, field, value in (
+    (0, "result", "IO Bool"),
+    (1, "result", "IO UInt8"),
+    (2, "parameters", ["USize", "UInt32", "USize", "USize"]),
+    (2, "parameters", ["USize", "UInt8", "USize", "UInt32"]),
+    (2, "result", "IO UInt32"),
+):
+    bad = json.loads(json.dumps(accessor_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong accessor backing-field ABI")
+
 variance_prefix = "ParserProofs.Runtime.AliasParameterVariance."
 variance_op = {
     "module": "ParserProofs.Runtime.TypeVarianceBoundsRuntime",
