@@ -633,7 +633,6 @@ package struct KnownCompilerNames {
     let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
     let javaLangSystemCompanionArraycopyFQName: [InternedString]
-    let javaLangThreadLocalFQName: [InternedString]
     let kotlinReflectKClassFQName: [InternedString]
     let kotlinReflectKDeclarationContainerFQName: [InternedString]
 
@@ -1295,7 +1294,6 @@ package struct KnownCompilerNames {
         javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
-        javaLangThreadLocalFQName = ["java", "lang", "ThreadLocal"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
         reusableSyntheticSourceBackedFQNames = Set([

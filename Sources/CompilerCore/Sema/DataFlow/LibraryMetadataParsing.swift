@@ -534,9 +534,7 @@ extension DataFlowSemaPhase {
                 interner: interner
             ) : functionType.params,
             returnType: isStdlibArtifact ? javaCollectionsReturnType(
-                javaThreadLocalReturnType(
-                    functionType.returnType, fqName: record.fqName, types: types, interner: interner
-                ), fqName: record.fqName, types: types, interner: interner
+                functionType.returnType, fqName: record.fqName, types: types, interner: interner
             ) : functionType.returnType,
             isSuspend: functionType.isSuspend,
             canThrow: record.canThrow,
