@@ -1936,6 +1936,12 @@ def secondary_constructor_result():
 
 
 BORROWED_TOKEN_CALLBACKS = {
+    "ParserProofs.Runtime.AnnotationHead.scanFrom": TokenCallback(
+        "AnnotationHeadBorrowedScan", "kswiftk_lean_parser_annotation_head", "kswiftk_lean_annotation_head",
+        (("USize", "start"), ("UInt8", "allowUseSiteTarget")),
+        "ParserProofs.Runtime.AnnotationHead.emitHead", "kswiftk_lean_emit_annotation_head",
+        (("USize", "name_start"), ("USize", "name_end"), ("USize", "target"), ("USize", "invalid_target")),
+    ),
     "ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom": TokenCallback(
         "PrimaryConstructorHeaderBorrowedScan", "kswiftk_lean_parser_primary_constructor_header",
         "kswiftk_lean_primary_constructor_header", (("USize", "start"),),

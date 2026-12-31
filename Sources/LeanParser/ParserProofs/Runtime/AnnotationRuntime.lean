@@ -83,6 +83,7 @@ theorem missingNameRejectsHead
 @[extern "kswiftk_lean_emit_annotation_head"]
 opaque emitHead (context nameStart nameEnd targetIndex invalidTargetIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.AnnotationHead.scanFrom ParserProofs.Runtime.AnnotationHead.emitHead
 @[export kswiftk_lean_annotation_head]
 def scanFrom (context count start : USize) (allowUseSiteTarget : UInt8) : IO UInt64 := do
   if let some head := scan (callbackInput context count) start.toNat (allowUseSiteTarget != 0) then
