@@ -267,6 +267,8 @@ struct ImplicitPrimitiveConversionTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
+        let code = try #require(ctx.symbol("kotlin.code"))
+        let codeGetter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: code))
         let propertySymbol = try #require(ctx.symbol("codeProperty"))
         let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
             ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
@@ -279,12 +281,12 @@ struct ImplicitPrimitiveConversionTests {
         for function in functions {
             let name = ctx.interner.resolve(function.name)
             let reads = function.body.compactMap { instruction -> [KIRExprID]? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == LoweringTestRuntime.callee("char_code", interner: ctx.interner)
+                guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                      symbol == codeGetter
                 else { return nil }
                 return arguments
             }
-            #expect(reads.count == 1, "\(name) must unbox Char.code exactly once")
+            #expect(reads.count == 1, "\(name) must read the selected Char.code getter exactly once")
             let arguments = try #require(reads.first)
             #expect(arguments.count == 1)
             let receiver = try #require(arguments.first)
@@ -294,8 +296,8 @@ struct ImplicitPrimitiveConversionTests {
         for name in ["parameterCode", "localCode", "memberCode"] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             #expect(!body.contains {
-                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
-                    return callee == LoweringTestRuntime.callee("char_code", interner: ctx.interner)
+                if case let .call(symbol, callee, _, _, _, _, _, _) = $0 {
+                    return symbol == codeGetter || callee == LoweringTestRuntime.callee("char_code", interner: ctx.interner)
                 }
                 return false
             }, "\(name) must preserve the shadowing declaration")

@@ -123,8 +123,11 @@ extension JVMFunctionBuilder {
                 field = JVMField(owner: "kotlin/coroutines/ContinuationInterceptor", name: "Key", type: .reference("kotlin/coroutines/ContinuationInterceptor$Key", nullable: false), access: 0x19)
             } else if entry.kind == .field && fqName.count == 4 && fqName.starts(with: knownNames.kotlinTextRegexOptionFQName) {
                 field = JVMField(owner: "kotlin/text/RegexOption", name: context.interner.resolve(fqName[3]), type: .reference("kotlin/text/RegexOption", nullable: false), access: 0x4019)
-            } else if entry.kind == .field && fqName.count == 4 && fqName.starts(with: knownNames.kotlinTextCharDirectionalityFQName) {
-                field = JVMField(owner: "kotlin/text/CharDirectionality", name: context.interner.resolve(fqName[3]), type: .reference("kotlin/text/CharDirectionality", nullable: false), access: 0x4019)
+            } else if let parent = program.sema.symbols.enumOwnerSymbol(for: entry),
+                      let file = program.sema.symbols.symbol(parent)?.declSite?.start.file,
+                      context.jvmStdlibDeclarationFiles.contains(file),
+                      let name = try? program.className(parent) {
+                field = JVMField(owner: name, name: context.interner.resolve(entry.name), type: .reference(name, nullable: false), access: 0x4019)
             } else if entry.kind == .field && fqName.count == 4 && fqName.starts(with: knownNames.kotlinTimeDurationUnitFQName) {
                 field = JVMField(owner: "kotlin/time/DurationUnit", name: context.interner.resolve(fqName[3]), type: .reference("kotlin/time/DurationUnit", nullable: false), access: 0x4019)
             } else { field = nil }

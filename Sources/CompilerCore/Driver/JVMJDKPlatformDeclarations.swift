@@ -267,6 +267,7 @@ extension JVMClasspathIndex {
             package java.lang
             class Character private constructor() {
                 companion object {
+                    external fun getType(value: Char): Int
                     external fun isDigit(value: Char): Boolean
                     external fun isDigit(value: Int): Boolean
                     external fun isDefined(value: Char): Boolean
@@ -277,6 +278,7 @@ extension JVMClasspathIndex {
                     external fun isLowerCase(value: Char): Boolean
                     external fun isLowerCase(value: Int): Boolean
                     external fun isSurrogate(value: Char): Boolean
+                    external fun isTitleCase(value: Char): Boolean
                     external fun isUpperCase(value: Char): Boolean
                     external fun isUpperCase(value: Int): Boolean
                     external fun toLowerCase(value: Char): Char
@@ -286,6 +288,7 @@ extension JVMClasspathIndex {
                 }
             }
             """, 0x0011, "java/lang/Object", [
+                method("java/lang/Character", "getType", [.char], .int, staticMember: true),
                 method("java/lang/Character", "isDigit", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isDigit", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "isDefined", [.char], .boolean, staticMember: true),
@@ -296,6 +299,7 @@ extension JVMClasspathIndex {
                 method("java/lang/Character", "isLowerCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLowerCase", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "isSurrogate", [.char], .boolean, staticMember: true),
+                method("java/lang/Character", "isTitleCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "toLowerCase", [.char], .char, staticMember: true),
