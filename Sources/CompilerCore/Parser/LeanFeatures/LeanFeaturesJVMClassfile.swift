@@ -344,6 +344,27 @@ package func jvmMetadataContractEffects<Kind>(
 // MARK: - LeanJVMMetadataFlags
 
 package enum LeanJVMMetadataFlags {
+    package enum MemberSignatureEligibility: Equatable {
+        case hidden
+        case explicitOnly
+        case explicitOrInferred
+    }
+
+    private static let memberSignatureBinding = JVMMetadataMemberSignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    package static func memberSignatureEligibility(
+        flags: UInt32, hasReceiver: Bool
+    ) -> MemberSignatureEligibility? {
+        guard let result = memberSignatureBinding?.call(JVMMetadataMemberSignatureInput(
+            flags: flags, hasReceiver: hasReceiver
+        )) else { return nil }
+        return switch result.eligibility {
+        case .hidden: .hidden
+        case .explicitOnly: .explicitOnly
+        case .explicitOrInferred: .explicitOrInferred
+        }
+    }
+
     private static let methodBinding = JVMMetadataMethodFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
     private static let propertyBinding = JVMMetadataPropertyFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
     private static let classBinding = JVMMetadataClassFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
