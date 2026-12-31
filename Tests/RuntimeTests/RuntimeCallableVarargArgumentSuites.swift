@@ -334,6 +334,33 @@ struct RuntimeLegacyKFunctionCallGuardTests {
         #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "Invalid KFunction handle.")
     }
 
+    @Test func fullCreationAndVarargKeepListAdmissionAndFallbacks() throws {
+        let parameter = __kk_kparameter_create(0, 0, 0, 0, 2)
+        let parameters = registerRuntimeObject(RuntimeListBox(elements: [parameter]))
+        let empty = registerRuntimeObject(RuntimeListBox(elements: []))
+        let wrong = runtimeMakeStringRaw("not a list")
+        let tagged = kk_box_int(12_346)
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        let withParameter = __kk_kfunction_create_full(0, 1, 0, 0, entryPoint(arity: 1, closure: false), 0, parameters, 0)
+        #expect(runtimeReflectionObject(from: withParameter, as: RuntimeKFunctionBox.self)?.parameterRaws == [parameter])
+        let function = __kk_kfunction_create_full(0, 0, 0, 0, entryPoint(arity: 0, closure: false), 0, empty, 0)
+        for raw in [0, runtimeNullSentinelInt, empty, wrong, tagged] {
+            let created = __kk_kfunction_create_full(0, 0, 0, 0, 0, 0, raw, 0)
+            #expect(runtimeReflectionObject(from: created, as: RuntimeKFunctionBox.self)?.parameterRaws == [])
+        }
+        for raw in [0, runtimeNullSentinelInt, empty] {
+            var thrown = 0
+            #expect(__kk_kfunction_call_vararg(function, raw, &thrown) == 10)
+            #expect(thrown == 0)
+        }
+        for raw in [wrong, tagged] {
+            var thrown = 0
+            #expect(__kk_kfunction_call_vararg(function, raw, &thrown) == runtimeNullSentinelInt)
+            #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "Invalid argument list handle in KFunction.call().")
+            #expect(__kk_kfunction_call_vararg(function, raw, nil) == runtimeNullSentinelInt)
+        }
+    }
+
     @Test func successfulValidationDoesNotClearCallbackThrownSlot() {
         let fn: KKFunctionEntryPoint1 = { _, thrown in
             thrown?.pointee = runtimeAllocateIllegalStateException(message: "call guard probe")

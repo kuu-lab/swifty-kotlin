@@ -605,13 +605,7 @@ public func __kk_kfunction_create_full(
 ) -> Int {
     var paramRaws: [Int] = []
     if paramListRaw != 0, paramListRaw != runtimeNullSentinelInt {
-        let isValidPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: paramListRaw))
-        }
-        if isValidPtr,
-           let ptr = UnsafeMutableRawPointer(bitPattern: paramListRaw),
-           let listBox = tryCast(ptr, to: RuntimeListBox.self)
-        {
+        if let listBox = runtimeReflectionObject(from: paramListRaw, as: RuntimeListBox.self) {
             paramRaws = listBox.elements
         }
     }
@@ -814,13 +808,7 @@ func __kk_kfunction_call_vararg(
     }
     var args: [Int] = []
     if argsListRaw != 0, argsListRaw != runtimeNullSentinelInt {
-        let isValidPtr = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: argsListRaw))
-        }
-        guard isValidPtr,
-              let listPtr = UnsafeMutableRawPointer(bitPattern: argsListRaw),
-              let listBox = tryCast(listPtr, to: RuntimeListBox.self)
-        else {
+        guard let listBox = runtimeReflectionObject(from: argsListRaw, as: RuntimeListBox.self) else {
             outThrown?.pointee = runtimeAllocateIllegalArgumentException(
                 message: "Invalid argument list handle in KFunction.call().")
             return runtimeNullSentinelInt
@@ -868,10 +856,7 @@ func runtimeKTypeProjectionToString(_ box: RuntimeKTypeProjectionBox) -> String 
 }
 
 private func runtimeKTypeProjectionRendered(_ raw: Int) -> String {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw),
-          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) }),
-          let box = tryCast(ptr, to: RuntimeKTypeProjectionBox.self)
-    else {
+    guard let box = runtimeReflectionObject(from: raw, as: RuntimeKTypeProjectionBox.self) else {
         return "*"
     }
     return runtimeKTypeProjectionToString(box)
@@ -910,10 +895,7 @@ private func runtimeFunctionKTypeToString(_ box: RuntimeKTypeBox, classifier kcl
 }
 
 private func runtimeKTypeToString(raw ktypeRaw: Int) -> String {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: ktypeRaw),
-          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) }),
-          let box = tryCast(ptr, to: RuntimeKTypeBox.self)
-    else {
+    guard let box = runtimeReflectionObject(from: ktypeRaw, as: RuntimeKTypeBox.self) else {
         return "kotlin.Any"
     }
     return runtimeKTypeToString(box)
@@ -954,9 +936,7 @@ func runtimeKTypeToString(_ box: RuntimeKTypeBox) -> String {
     }
     if box.classifierRaw != 0,
        box.classifierRaw != runtimeNullSentinelInt,
-       let classifierPtr = UnsafeMutableRawPointer(bitPattern: box.classifierRaw),
-       runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: classifierPtr)) }),
-       let kclassBox = tryCast(classifierPtr, to: RuntimeKClassBox.self)
+       let kclassBox = runtimeReflectionObject(from: box.classifierRaw, as: RuntimeKClassBox.self)
     {
         if (Int64(truncatingIfNeeded: kclassBox.typeToken) & RuntimeTypeTokenEncoding.baseMask)
             == RuntimeTypeTokenEncoding.functionBase {
