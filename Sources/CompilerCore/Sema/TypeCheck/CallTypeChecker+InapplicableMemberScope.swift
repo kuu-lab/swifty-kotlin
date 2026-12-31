@@ -244,7 +244,8 @@ extension CallTypeChecker {
         func fixedInputCall() -> CallExpr? {
             // Boolean and String inputs have a fixed final type. The
             // package-function case can also probe known nonnull primitive
-            // locals. Leave contextual arguments and numeric literals (which
+            // locals. Explicit generic calls may additionally use a fixed
+            // nongeneric nominal local. Leave contextual arguments and numeric literals (which
             // may acquire their width from a candidate) to ordinary inference.
             var callArgs: [CallArg] = []
             for argument in args {
@@ -256,11 +257,31 @@ extension CallTypeChecker {
                 case .stringLiteral:
                     type = sema.types.stringType
                 case let .nameRef(localName, _):
-                    guard let known = locals[localName]?.type else { return nil }
+                    guard let local = locals[localName] else { return nil }
+                    let known = local.type
                     if known != sema.types.booleanType, known != sema.types.stringType {
-                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty,
-                              case .primitive(_, .nonNull) = sema.types.kind(of: known)
-                        else { return nil }
+                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty else { return nil }
+                        switch sema.types.kind(of: known) {
+                        case .primitive(_, .nonNull):
+                            break
+                        case let .classType(nominal) where !explicitTypeArgs.isEmpty:
+                            // Ordinary initialized values carry their current
+                            // (possibly smart-cast) local type. No contextual
+                            // invocation, classifier value or open generic
+                            // carrier should participate in this probe.
+                            guard local.isInitialized,
+                                  ctx.whenSubjectTypes[argument.expr] == nil,
+                                  localName != ctx.interner.intern("this"),
+                                  let symbol = ctx.cachedSymbol(local.symbol),
+                                  symbol.kind == .local || symbol.kind == .valueParameter,
+                                  nominal.nullability == .nonNull,
+                                  sema.types.allTypeArguments(for: nominal).isEmpty,
+                                  isClosedMemberInputType(known, sema: sema),
+                                  sema.types.allTypeParameterSymbols(for: nominal.classSymbol).isEmpty
+                            else { return nil }
+                        default:
+                            return nil
+                        }
                     }
                     type = known
                 default:
