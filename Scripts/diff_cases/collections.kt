@@ -10861,6 +10861,51 @@ private fun caseExplicitIteratorArguments() {
     println(values.next())
 }
 
+private class MapValueLookupKey(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is MapValueLookupKey && value == other.value
+    }
+}
+
+private class MapValueLookupAbstract(private val backing: Map<Int, MapValueLookupKey>) :
+    AbstractMap<Int, MapValueLookupKey>() {
+    override val entries: Set<Map.Entry<Int, MapValueLookupKey>>
+        get() = backing.entries
+}
+
+private fun caseMapContainsValueEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (kind in listOf("hash", "linked", "tree", "abstract", "identity")) {
+            val first = MapValueLookupKey(1)
+            val second = MapValueLookupKey(2)
+            val duplicate = MapValueLookupKey(2)
+            val needle = MapValueLookupKey(needleValue)
+            val seed = linkedMapOf(1 to first, 2 to second, 3 to duplicate)
+            fun resetCalls() {
+                first.calls = 0
+                second.calls = 0
+                duplicate.calls = 0
+                needle.calls = 0
+            }
+            // Use each concrete authored member, not a generic Map-only call.
+            val found = when (kind) {
+                "hash" -> HashMap(seed).also { resetCalls() }.containsValue(needle)
+                "linked" -> LinkedHashMap(seed).also { resetCalls() }.containsValue(needle)
+                "tree" -> java.util.TreeMap(seed).also { resetCalls() }.containsValue(needle)
+                "abstract" -> MapValueLookupAbstract(seed).also { resetCalls() }.containsValue(needle)
+                else -> java.util.IdentityHashMap(seed).also { resetCalls() }.containsValue(needle)
+            }
+            println("$kind|$needleValue|$found|${needle.calls},${first.calls},${second.calls},${duplicate.calls}")
+        }
+    }
+    val nullable = HashMap<Int, MapValueLookupKey?>()
+    nullable[1] = null
+    println(nullable.containsValue(null))
+}
+
 private fun caseMapContainsValueThroughDeclaration() {
     val seven: Number = 7
     val eight: Number = 8L
@@ -11958,6 +12003,8 @@ fun main() {
     case_stdlib_kotlin_collections_Map_get()
     println("[map_contains_value_declared_member]")
     caseMapContainsValueThroughDeclaration()
+    println("[map_contains_value_equality_receiver]")
+    caseMapContainsValueEqualityReceiver()
     println("[stdlib_kotlin_collections_Map_none]")
     case_stdlib_kotlin_collections_Map_none()
     caseBundledIterableFactoryLaziness()
