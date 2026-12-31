@@ -390,7 +390,7 @@
       "runtimeFacade": "kotlin/NumbersKt"
     },
     {
-      "path": "declarations/EnumValues.kt",
+      "path": "kotlin/Enum.kt",
       "virtualPath": "<kswiftk-jvm>/enum-values.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/EnumKt"
@@ -553,7 +553,7 @@
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/ReflectionPropertyException.kt",
+      "path": "kotlin/reflect/full/IllegalPropertyDelegateAccessException.kt",
       "virtualPath": "<kswiftk-jvm>/reflectionPropertyException.kt",
       "excludeFromStdlibBuild": true
     },
@@ -811,7 +811,7 @@
       "legacyTextLibraryBinding": "nominalMembers"
     },
     {
-      "path": "declarations/Sequence.kt",
+      "path": "kotlin/sequences/Sequence.kt",
       "virtualPath": "<kswiftk-jvm>/m19-sequence.kt",
       "excludeFromStdlibBuild": true,
       "legacyTextLibraryBinding": "nominalMembers"
@@ -1306,7 +1306,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayIsEmptyInline.kt",
+      "path": "declarations/ArrayIsEmptyInline.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/m20-array-is-empty-inline.kt",
       "excludeFromStdlibBuild": true,
       "legacyInlineBodyOnly": true,
@@ -1549,7 +1549,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayUtilities.kt",
+      "path": "declarations/ArrayUtilities.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -1808,7 +1808,7 @@
       "publicInlineFacadeReferences": true
     },
     {
-      "path": "declarations/ArrayComponents.kt",
+      "path": "declarations/ArrayComponents.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-components.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -1844,7 +1844,7 @@
       "publicInlineFacadeReferences": true
     },
     {
-      "path": "declarations/ArrayElementAtOrNull.kt",
+      "path": "declarations/ArrayElementAtOrNull.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-element-at-or-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
