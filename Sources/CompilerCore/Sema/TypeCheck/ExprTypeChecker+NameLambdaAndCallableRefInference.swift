@@ -216,6 +216,7 @@ extension ExprTypeChecker {
             var sawUnsafeReceiverMember = false
             for (index, receiver) in implicitReceiverLookupEntries.enumerated() {
                 let receiverIsHiddenByDslMarker = canonicalHiddenReceivers.contains(receiver.type)
+                var terminalOrdinaryGetterAmbiguity = false
                 memberType = resolveImplicitReceiverMember(
                     id: id,
                     name: name,
@@ -226,12 +227,14 @@ extension ExprTypeChecker {
                     nameRange: nameRange,
                     receiverIsHiddenByDslMarker: receiverIsHiddenByDslMarker,
                     isOnlyImplicitReceiver: implicitReceiverLookupEntries.count == 1,
+                    terminalOrdinaryGetterAmbiguity: &terminalOrdinaryGetterAmbiguity,
                     emitDiagnosticOnFailure: index == implicitReceiverLookupEntries.count - 1
                         && candidates.isEmpty && invisibleSyms.isEmpty && dslBlockedIDs.isEmpty,
                     sawUnsafeMember: &sawUnsafeReceiverMember
                 )
                 if memberType != nil {
-                    if receiverIsHiddenByDslMarker, memberType == sema.types.errorType {
+                    if receiverIsHiddenByDslMarker || terminalOrdinaryGetterAmbiguity,
+                       memberType == sema.types.errorType {
                         return sema.types.errorType
                     }
                     if memberType != sema.types.errorType, let receiverSymbol = receiver.symbol {
@@ -634,6 +637,7 @@ extension ExprTypeChecker {
         nameRange: SourceRange?,
         receiverIsHiddenByDslMarker: Bool,
         isOnlyImplicitReceiver: Bool,
+        terminalOrdinaryGetterAmbiguity: inout Bool,
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
@@ -655,6 +659,7 @@ extension ExprTypeChecker {
                 )
                 if let ambiguity = selection.ambiguity {
                     sema.diagnostics.emit(ambiguity)
+                    terminalOrdinaryGetterAmbiguity = true
                     return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
                 if let property = selection.property,
