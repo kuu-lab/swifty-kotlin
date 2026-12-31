@@ -517,6 +517,76 @@ extension JVMBackendTests {
     }
 
     @Test
+    func importedMutableJvmFieldsWriteToTheirPhysicalOwners() throws {
+        let library = """
+        package fields
+        class Holder {
+            @JvmField var actual: Int = 3
+            @JvmField val fixed: Int = 4
+        }
+        object Factory { fun make(): Holder = Holder() }
+        object Obj {
+            @JvmField var mutable: Int = 7
+            @JvmField val value: Int = 42
+        }
+        class Outer {
+            companion object {
+                @JvmField var exposed: Int = 8
+                @JvmField val fixed: Int = 11
+            }
+        }
+        """
+        let consumer = """
+        import fields.Factory
+        import fields.Obj
+        import fields.Outer
+        fun main() {
+            val h = Factory.make()
+            h.actual += 11
+            Obj.mutable += 12
+            Outer.exposed += 13
+            println(h.actual)
+            println(h.fixed)
+            println(Obj.mutable)
+            println(Obj.value)
+            println(Outer.exposed)
+            println(Outer.fixed)
+        }
+        """
+        let invalid = """
+        import fields.Factory
+        import fields.Obj
+        import fields.Outer
+        fun invalid() {
+            Factory.make().fixed = 42
+            Obj.value = 42
+            Outer.fixed = 42
+        }
+        """
+
+        try withWorkspace { root in
+            try library.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let build = try jvmTool("kotlinc", ["Provider.kt", "-d", "fields.jar"], root: root)
+            try #require(build.exitCode == 0, "\(build.stderr)")
+            let artifact = root.appendingPathComponent("fields.jar").path
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            try assertJVMOutputInWorkspace(
+                consumer, root: root, expected: "14\n4\n19\n42\n21\n11\n",
+                classpath: [artifact], runtimeClasspath: runtime
+            )
+            let bytecode = try javap(["-c", "-classpath", root.appendingPathComponent("classes").path, "HelloKt"])
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            let instructions = bytecode.stdout.split(separator: "\n")
+            #expect(instructions.contains { $0.contains("putfield") && $0.contains("Field fields/Holder.actual:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field fields/Obj.mutable:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field fields/Outer.exposed:I") })
+            let rejected = try compile(invalid, root: root, inputName: "Reject.kt", classpath: [artifact])
+            #expect(rejected.0 != 0)
+            #expect(rejected.1.filter { $0.code == "KSWIFTK-SEMA-0014" }.count == 3)
+        }
+    }
+
+    @Test
     func interfaceCompanionMovedMetadataIsScopedToInterfaceCompanions() throws {
         let source = """
         interface InterfaceHolder {

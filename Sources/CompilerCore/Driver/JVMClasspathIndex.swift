@@ -2414,6 +2414,16 @@ final class JVMClasspathIndex {
                 source += modifiers + "val `\(propertyName)`: \(propertyType) get() = null!!\n"
             }
         }
+        func isMutableField(_ name: String, getter: JVMForeignMethod) -> Bool {
+            guard getter.isAccessorlessField, info.kotlinFieldProperties[name]?.isVar == true else { return false }
+            if info.fields.contains(where: { $0.name == name && $0.descriptor == getter.result.descriptor }) { return true }
+            guard metadata?.isCompanion == true, let outer = innerClassMetadata[info.name]?.outerName.flatMap({ classes[$0] }),
+                  kotlinCompanion(of: outer)?.name == info.name else { return false }
+            return outer.fields.contains {
+                $0.name == name && $0.descriptor == getter.result.descriptor && $0.isStatic
+                    && $0.isPublic && !$0.isFinal && $0.constantValue == nil
+            }
+        }
         for (name, property) in exposedKotlinProperties.sorted(by: { $0.key < $1.key }) {
             let getter = property.getter
             if property.hiddenSetter != nil {
@@ -2432,7 +2442,7 @@ final class JVMClasspathIndex {
             let readonly = composable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
             let annotations = ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
-                || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
+                || isMutableField(name, getter: getter)
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
             if !info.isInterface || composable
                 || hasLegacyDefaultGetter(for: name, getter: getter, in: info, properties: kotlinProperties) {
