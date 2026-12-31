@@ -86,8 +86,8 @@ final class RuntimeLinkInputPrefetch: @unchecked Sendable {
 
 /// Read-only by design — it must never trigger a runtime build.
 public func incrementalEnvironmentFingerprint(for options: CompilerOptions) -> [String] {
-    guard options.emit == .executable else { return [] }
-    var parts: [String] = []
+    var parts = NativeObjectDependencies.incrementalFingerprint(for: options)
+    guard options.emit == .executable else { return parts }
     let configuration = RuntimeBuildConfiguration.release
     do {
         let cacheKey = try CodegenRuntimeSupport.runtimeBuildCacheKey(
