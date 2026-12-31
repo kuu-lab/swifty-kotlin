@@ -238,14 +238,6 @@ extension CallTypeChecker {
                 var companionCandidates = directMembers.candidates
                 var selectedCompanionReceiverType = directMembers.receiverType
                 if companionCandidates.isEmpty {
-                    companionCandidates = collectWorkerMemberCandidates(
-                        named: request.calleeName,
-                        receiverType: companionTypeForExtensionLookup,
-                        sema: request.sema,
-                        interner: request.interner
-                    )
-                }
-                if companionCandidates.isEmpty {
                     companionCandidates = collectDispatchReceiverMemberExtensionCandidates(
                         named: request.calleeName,
                         extensionReceiverType: companionTypeForExtensionLookup,
@@ -592,9 +584,6 @@ extension CallTypeChecker {
                     return parameterInfo.fqName == request.knownNames.kotlinCollectionsIterableFQName
                 }
             }
-            let workerMemberCandidates = collectWorkerMemberCandidates(
-                named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
-            )
             func nonEmpty(_ group: [SymbolID]) -> [SymbolID]? {
                 group.isEmpty ? nil : group
             }
@@ -602,8 +591,7 @@ extension CallTypeChecker {
                 // Contextualized wide literals consider the actual receiver
                 // member before the package's narrower extensions.
                 if let wideRangeLiteralMember { return [wideRangeLiteralMember] }
-                if let preferred = nonEmpty(workerMemberCandidates)
-                    ?? nonEmpty(arrayConversionSourceCandidates)
+                if let preferred = nonEmpty(arrayConversionSourceCandidates)
                     ?? nonEmpty(mutableMapPutAllSourceCandidates)
                     ?? nonEmpty(primitiveArraySourceCandidates)
                     ?? nonEmpty(scopedRangeUserCandidates)

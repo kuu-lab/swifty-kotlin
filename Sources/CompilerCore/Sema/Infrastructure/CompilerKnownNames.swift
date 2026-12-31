@@ -671,7 +671,6 @@ package struct KnownCompilerNames {
     let forEachBlock: InternedString
     let forEachLine: InternedString
     let useLines: InternedString
-    let workerExtensionMemberNames: Set<InternedString>
     let rangeTypeNames: Set<InternedString>
     let stdlibCollectionFactoryNames: Set<InternedString>
     /// The subset of `stdlibCollectionFactoryNames` that produce
@@ -1746,14 +1745,6 @@ package struct KnownCompilerNames {
         arrayList = interner.intern("ArrayList")
         hashMap = interner.intern("HashMap")
         emptyArray = interner.intern("emptyArray")
-        workerExtensionMemberNames = Set([
-            "asCPointer",
-            "execute",
-            "executeAfter",
-            "park",
-            "processQueue",
-            "requestTermination",
-        ].map { interner.intern($0) })
         times = interner.intern("times")
         div = interner.intern("div")
         rem = interner.intern("rem")

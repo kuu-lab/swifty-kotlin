@@ -459,28 +459,6 @@ extension CallLowerer {
         }
 
         if let chosenCallee {
-            if sema.symbols.isSourceBackedSymbol(chosenCallee),
-               let declaration = sema.symbols.symbol(chosenCallee),
-               declaration.fqName == Array(knownNames.kotlinNativeConcurrentWorkerFQName.dropLast()) + [fallback],
-               let signature = sema.symbols.functionSignature(for: chosenCallee),
-               let receiverType = signature.receiverType,
-               let (_, receiverSymbol) = resolveClassTypeSymbol(
-                   sema.types.makeNonNullable(receiverType),
-                   sema: sema
-               ),
-               receiverSymbol.fqName == knownNames.kotlinNativeConcurrentWorkerFQName
-            {
-                switch fallbackName {
-                case "execute":
-                    return interner.intern("kk_worker_execute")
-                // executeAfter is a Kotlin wrapper: its negative-delay
-                // validation must run before the private external call.
-                case "requestTermination":
-                    return interner.intern("kk_worker_request_termination")
-                default:
-                    break
-                }
-            }
             if let setMember = runtimeBackedSetMemberCallee(
                 memberName: fallback,
                 receiverType: receiverType,

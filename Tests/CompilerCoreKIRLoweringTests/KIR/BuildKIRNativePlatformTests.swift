@@ -5,40 +5,68 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
-    func testWorkerCompatibilityBridgesRespectSelectedExtensionOverloads() throws {
+    func testWorkerMemberLoweringRespectsSelectedExtensionOverloads() throws {
         let ctx = try kirContext(from: """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
         package sample
         import kotlin.native.concurrent.Worker
         import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Future
-        import kotlin.native.concurrent.execute
-        import kotlin.native.concurrent.requestTermination
         fun Worker.execute(marker: String): String = marker
         fun Worker.requestTermination(marker: String): String = marker
         fun customExecute(w: Worker): String = w.execute("local")
         fun customTermination(w: Worker): String = w.requestTermination("local")
-        fun normalExecute(w: Worker): Future<Int> = w.execute(TransferMode.SAFE, { 1 }) { it + 1 }
+        fun normalExecute(w: Worker, seed: Int): Future<Int> =
+            w.execute<Int, Int>(job = { it + 1 }, mode = TransferMode.SAFE, producer = { seed })
+        fun increment(value: Int): Int = value + 1
+        fun reference(w: Worker): Future<Int> = w.execute(TransferMode.SAFE, { 41 }, ::increment)
+        fun Worker.currentId(): Future<Boolean> =
+            execute(TransferMode.SAFE, { id }) { input -> Worker.current.id != input }
         fun normalTermination(w: Worker): Future<Unit> = w.requestTermination(false)
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let sema = try #require(ctx.sema)
-        for (custom, normal, name, runtime) in [
-            ("customExecute", "normalExecute", "execute", "kk_worker_execute"),
-            ("customTermination", "normalTermination", "requestTermination", "kk_worker_request_termination"),
+        for (custom, probes, name, callee, arity) in [
+            ("customExecute", ["normalExecute", "reference", "currentId"], "execute", "kk_worker_execute", 6),
+            ("customTermination", ["normalTermination"], "requestTermination", "requestTermination", 2),
         ] {
-            let extensionSymbol = try #require(sema.symbols.lookup(
-                fqName: ["sample", name].map(ctx.interner.intern)
-            ))
+            let extensionSymbol = try #require(ctx.symbol("sample.\(name)"))
             let customBody = try findKIRFunctionBody(named: custom, in: module, interner: ctx.interner)
             #expect(kirCalls(in: customBody).contains {
                 $0.symbol == extensionSymbol && ctx.interner.resolve($0.callee) == name
             })
-            #expect(!kirCalls(in: customBody).contains { ctx.interner.resolve($0.callee) == runtime })
-            let normalBody = try findKIRFunctionBody(named: normal, in: module, interner: ctx.interner)
-            #expect(kirCalls(in: normalBody).contains { ctx.interner.resolve($0.callee) == runtime })
+            let member = try #require(ctx.symbol("kotlin.native.concurrent.Worker.\(name)"))
+            #expect(kirCalls(to: member, in: customBody).isEmpty)
+            for probe in probes {
+                let body = try findKIRFunctionBody(named: probe, in: module, interner: ctx.interner)
+                let call = try #require(kirCalls(to: member, in: body).first, "\(probe)")
+                #expect(ctx.interner.resolve(call.callee) == callee)
+                #expect(call.arguments.count == arity)
+            }
         }
+    }
+
+    @Test
+    func testWorkerJobsStillRejectImplicitReceiverCaptures() throws {
+        _ = try kirContext(
+            from: """
+            @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
+            import kotlin.native.concurrent.TransferMode
+            import kotlin.native.concurrent.Worker
+
+            fun Worker.implicit() {
+                execute(TransferMode.SAFE, { 7 }) { it + id }
+            }
+            class Owner(val delta: Int) {
+                val Int.applyDelta: Int get() = this + delta
+                fun memberExtension(worker: Worker) {
+                    worker.execute(TransferMode.SAFE, { 7 }) { it.applyDelta }
+                }
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0430", count: 2)],
+            includeStdlib: true
+        )
     }
 
     @Test
