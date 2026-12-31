@@ -35,12 +35,28 @@ struct KClassNominalConstraintTests {
         let nullableIdentify = try #require(sema.symbols.lookup(fqName: [context.interner.intern("nullableIdentify")]))
         let bindings = sema.bindings.callBindings.values.filter { $0.chosenCallee == identify }
         #expect(bindings.count == 9)
-        #expect(bindings.filter { $0.substitutedTypeArguments == [types.stringType] }.count == 5)
-        // String::class preserves the nominal builtin spelling on its
-        // unbound class reference. Ordinary inferred calls use canonical String.
+        #expect(bindings.filter { $0.substitutedTypeArguments == [types.stringType] }.count == 6)
+        // String::class retains its nominal declaration target, but its KClass
+        // argument and the enclosing identify substitution use canonical String.
         let stringClass = try #require(types.stringClassSymbol)
         let nominalString = types.make(.classType(ClassType(classSymbol: stringClass, args: [])))
-        #expect(bindings.filter { $0.substitutedTypeArguments == [nominalString] }.count == 1)
+        let ast = try #require(context.ast)
+        let literalCalls = ast.arena.exprs.indices.compactMap { index -> (ExprID, ExprID)? in
+            let call = ExprID(rawValue: Int32(index))
+            guard sema.bindings.callBinding(for: call)?.chosenCallee == identify,
+                  case let .call(_, _, arguments, _) = ast.arena.expr(call),
+                  arguments.count == 1,
+                  let literal = arguments.first?.expr,
+                  sema.bindings.classRefTargetType(for: literal) != nil
+            else { return nil }
+            return (call, literal)
+        }
+        #expect(literalCalls.count == 1)
+        let (literalCall, literal) = try #require(literalCalls.first)
+        #expect(sema.bindings.classRefTargetType(for: literal) == nominalString)
+        #expect(!sema.bindings.boundClassRefExprs.contains(literal))
+        #expect(sema.bindings.exprType(for: literal) == types.makeKClassType(argument: types.stringType))
+        #expect(sema.bindings.callBinding(for: literalCall)?.substitutedTypeArguments == [types.stringType])
         let captures = bindings.compactMap { binding -> CapturedTypeBounds? in
             guard let argument = binding.substitutedTypeArguments.first,
                   case let .typeParam(parameter) = types.kind(of: argument)
