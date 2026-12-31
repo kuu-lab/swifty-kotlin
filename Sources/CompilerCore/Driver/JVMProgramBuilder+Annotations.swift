@@ -379,10 +379,7 @@ extension JVMProgramBuilder {
     func applyDeprecation(_ annotations: [JVMAnnotation], to function: inout JVMFunction) {
         guard let annotation = annotations.first(where: { $0.descriptor == "Lkotlin/Deprecated;" }) else { return }
         function.isDeprecated = true
-        function.isHiddenByDeprecation = annotation.values.contains { name, value in
-            if name == "level", case .enumEntry("Lkotlin/DeprecationLevel;", "HIDDEN") = value { return true }
-            return false
-        }
+        function.isHiddenByDeprecation = annotation.hasHiddenDeprecationLevel
     }
 
     private func isThrowsAnnotation(_ name: String) -> Bool {
