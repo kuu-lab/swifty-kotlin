@@ -37,6 +37,7 @@ struct RuntimeTestSchedulerABITests {
         let schedulerTime: (Int) -> Int = kk_test_scheduler_current_time
         let scopeTime: (Int) -> Int = kk_test_scope_current_time
         let scope = kk_coroutine_scope_new()
+        defer { #expect(kk_coroutine_scope_wait(scope) == runtimeNullSentinelInt) }
         let scheduler = kk_test_scope_scheduler(scope)
 
         #expect(schedulerTime(scheduler) == 0)
