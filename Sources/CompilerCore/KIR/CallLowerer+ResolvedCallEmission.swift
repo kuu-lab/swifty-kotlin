@@ -762,8 +762,7 @@ extension CallLowerer {
                         into: &instructions
                     )
                     let tag = anyFallbackTag(for: receiverType, sema: sema)
-                    let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-                    instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+                    let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
                     instructions.append(.call(
                         callee: interner.intern("kk_any_hashCode"),
                         arguments: [hashReceiverID, tagID],
@@ -796,10 +795,8 @@ extension CallLowerer {
                         arena: arena,
                         into: &instructions
                     )
-                    let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-                    instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-                    let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-                    instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
+                    let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
+                    let argTagID = emitConstant(.intLiteral(argTag), type: intType, arena: arena, into: &instructions)
                     let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
                     instructions.append(.call(
                         callee: interner.intern("kk_any_equals"),
