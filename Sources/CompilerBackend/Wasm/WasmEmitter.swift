@@ -371,8 +371,22 @@ final class WasmModuleContext {
             // not displace a hand-written wasm helper for the same stdlib
             // function (`downTo`, `step`, range iterators, ...): those bodies
             // are only the fallback for callees that would otherwise stub.
+            let shimName: String
+            if !name.hasPrefix("kk_fn_"),
+               let declaration = symbols?.symbol(symbol),
+               declaration.kind == .function, declaration.flags.contains(.importedLibrary),
+               declaration.fqName.first == interner.intern("kotlin"),
+               declaration.name == interner.intern(name),
+               let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
+               functionIndexByNameArity["\(linkName)/\(argumentCount)"] == index,
+               Self.demangleKkFnName(linkName) == name
+            {
+                shimName = linkName
+            } else {
+                shimName = name
+            }
             if let helper = preferredShimOverMaterializedBody(
-                name: name, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
+                name: shimName, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
             ) {
                 return helper
             }
