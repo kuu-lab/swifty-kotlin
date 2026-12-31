@@ -476,10 +476,23 @@ private func runtimeFlowApplySample(_ events: [RuntimeFlowEvent], intervalMs: In
     return sampled
 }
 
+private func runtimeFlowDrainChannel(_ handle: Int) -> (events: [RuntimeFlowEvent], failure: Int) {
+    var events: [RuntimeFlowEvent] = []
+    while true {
+        var value = 0
+        var thrown = 0
+        let status = kk_channel_receive(handle, 0, &value, &thrown)
+        guard status == kChannelResultSuccess else {
+            return (events, status == kChannelResultCancelled ? thrown : 0)
+        }
+        events.append(RuntimeFlowEvent(value: value, timestamp: DispatchTime.now().uptimeNanoseconds))
+    }
+}
+
 private func runtimeFlowApplyStreamOps(
     _ events: [RuntimeFlowEvent],
     ops: [RuntimeFlowOp]
-) -> [RuntimeFlowEvent]? {
+) -> [RuntimeFlowEvent] {
     var currentEvents = runtimeFlowSortEvents(events)
     for op in ops {
         switch op.kind {
@@ -802,6 +815,16 @@ private func runtimeFlowRunNormalStage(
     return RuntimeFlowExecutionResult(values: emitted, failure: input.failure)
 }
 
+private func runtimeFlowRunEmitter(_ flow: RuntimeFlowHandle, in context: RuntimeFlowCollectContext) -> Int {
+    runtimeFlowPushCollectContext(context)
+    defer { runtimeFlowPopCollectContext(context) }
+    var outThrown = 0
+    runtimeFlowWithContinuationContext(context) {
+        runtimeFlowInvokeEmitter(flow, outThrown: &outThrown)
+    }
+    return outThrown
+}
+
 private func runtimeFlowRunSourceStage(
     _ flow: RuntimeFlowHandle,
     ops: [RuntimeFlowOp]
@@ -849,22 +872,9 @@ private func runtimeFlowRunSourceStage(
         var stopped = false
         var receiveFailure = 0
         if runtimeFlowChannelNeedsEventBatch(ops) {
-            var events: [RuntimeFlowEvent] = []
-            while true {
-                var value = 0
-                var thrown = 0
-                let status = kk_channel_receive(channelHandle, 0, &value, &thrown)
-                guard status == kChannelResultSuccess else {
-                    if status == kChannelResultCancelled { receiveFailure = thrown }
-                    break
-                }
-                events.append(RuntimeFlowEvent(
-                    value: value,
-                    timestamp: DispatchTime.now().uptimeNanoseconds
-                ))
-            }
-            let processedEvents = runtimeFlowApplyStreamOps(events, ops: ops) ?? events
-            for event in processedEvents {
+            let batch = runtimeFlowDrainChannel(channelHandle)
+            receiveFailure = batch.failure
+            for event in runtimeFlowApplyStreamOps(batch.events, ops: ops) {
                 if processValue(event.value) == runtimeFlowStopSentinel {
                     stopped = true
                     break
@@ -897,13 +907,7 @@ private func runtimeFlowRunSourceStage(
 
     let context = RuntimeFlowCollectContext()
     context.emitHandler = processValue
-    runtimeFlowPushCollectContext(context)
-
-    var outThrown = 0
-    runtimeFlowWithContinuationContext(context) {
-        runtimeFlowInvokeEmitter(flow, outThrown: &outThrown)
-    }
-    runtimeFlowPopCollectContext(context)
+    let outThrown = runtimeFlowRunEmitter(flow, in: context)
 
     if failure == nil, outThrown != 0 {
         failureRoot = RuntimeGCRootedValue(outThrown)
@@ -1473,74 +1477,31 @@ private func runtimeFlowCollectStreaming(
         return delivered && !runtimeFlowTakeExhausted(ops: ops, takeCounters: takeCounters)
     }
 
-    if case let .channelProducer(producer) = flow.source {
-        let channelHandle = producer.start()
-        let finish: (Bool, Int) -> Int = { stopped, failure in
-            runtimeFlowFinishChannelProducer(channelHandle, stopped: stopped, downstreamFailure: failure)
-        }
-        var receiveFailure = 0
-        if runtimeFlowChannelNeedsEventBatch(ops) {
-            var events: [RuntimeFlowEvent] = []
-            while true {
-                var value = 0
-                var thrown = 0
-                let status = kk_channel_receive(channelHandle, 0, &value, &thrown)
-                guard status == kChannelResultSuccess else {
-                    if status == kChannelResultCancelled { receiveFailure = thrown }
-                    break
-                }
-                events.append(RuntimeFlowEvent(
-                    value: value,
-                    timestamp: DispatchTime.now().uptimeNanoseconds
-                ))
-            }
-            let processedEvents = runtimeFlowApplyStreamOps(events, ops: ops) ?? events
-            for event in processedEvents {
-                let result = runtimeFlowApplyOpsLazy(
-                    event.value,
-                    ops: ops,
-                    takeCounters: &takeCounters,
-                    lastValues: &lastValues
-                )
-                switch result {
-                case .emit(let value):
-                    if !deliverValue(value) { return finish(true, context.rootedFailure()) }
-                case .filtered:
-                    continue
-                case let .thrown(failure):
-                    return finish(true, failure)
-                case .done:
-                    return finish(true, 0)
-                }
-            }
-            return finish(false, receiveFailure)
-        }
-
-        while true {
-            var value = 0
-            var thrown = 0
-            let status = kk_channel_receive(channelHandle, 0, &value, &thrown)
-            guard status == kChannelResultSuccess else {
-                if status == kChannelResultCancelled { receiveFailure = thrown }
-                break
-            }
+    func deliver(_ events: [RuntimeFlowEvent]) -> Int? {
+        for event in runtimeFlowApplyStreamOps(events, ops: ops) {
             switch runtimeFlowApplyOpsLazy(
-                value,
-                ops: ops,
-                takeCounters: &takeCounters,
-                lastValues: &lastValues
+                event.value, ops: ops, takeCounters: &takeCounters, lastValues: &lastValues
             ) {
             case .emit(let value):
-                if !deliverValue(value) { return finish(true, context.rootedFailure()) }
+                if !deliverValue(value) { return context.rootedFailure() }
             case .filtered:
                 continue
-            case let .thrown(failure):
-                return finish(true, failure)
+            case .thrown(let failure):
+                return failure
             case .done:
-                return finish(true, 0)
+                return 0
             }
         }
-        return finish(false, receiveFailure)
+        return nil
+    }
+
+    if case let .channelProducer(producer) = flow.source {
+        let channelHandle = producer.start()
+        let batch = runtimeFlowDrainChannel(channelHandle)
+        let stopCause = deliver(batch.events)
+        return runtimeFlowFinishChannelProducer(
+            channelHandle, stopped: stopCause != nil, downstreamFailure: stopCause ?? batch.failure
+        )
     }
 
     guard flow.emitterFnPtr != 0 else {
@@ -1548,38 +1509,9 @@ private func runtimeFlowCollectStreaming(
     }
 
     if hasStreamLevelOps {
-        runtimeFlowPushCollectContext(context)
-
-        var outThrown = 0
-        runtimeFlowWithContinuationContext(context) {
-            runtimeFlowInvokeEmitter(flow, outThrown: &outThrown)
-        }
-        runtimeFlowPopCollectContext(context)
-
-        if outThrown == 0 {
-            let processedEvents = runtimeFlowApplyStreamOps(context.emittedEvents, ops: ops) ?? context.emittedEvents
-            for event in processedEvents {
-                let result = runtimeFlowApplyOpsLazy(
-                    event.value,
-                    ops: ops,
-                    takeCounters: &takeCounters,
-                    lastValues: &lastValues
-                )
-                switch result {
-                case .emit(let value):
-                    if !deliverValue(value) {
-                        return context.rootedFailure()
-                    }
-                case .filtered:
-                    continue
-                case let .thrown(failure):
-                    return failure
-                case .done:
-                    return 0
-                }
-            }
-        }
-        return outThrown
+        let outThrown = runtimeFlowRunEmitter(flow, in: context)
+        guard outThrown == 0 else { return outThrown }
+        return deliver(context.emittedEvents) ?? 0
     }
 
     let transformIndex = ops.firstIndex(where: { $0.kind == .transform })
@@ -1677,18 +1609,7 @@ private func runtimeFlowCollectStreaming(
 
         switch result {
         case .emit(let value):
-            let deliveredValue = ops.contains(where: { $0.kind == .map }) ? value : emittedValue
-            let delivered = runtimeFlowDeliverValue(
-                deliveredValue,
-                collectorFnPtr: collectorFnPtr,
-                collectorEnvPtr: collectorEnvPtr,
-                continuation: continuation,
-                owningContext: context
-            )
-            if !delivered || runtimeFlowTakeExhausted(ops: ops, takeCounters: takeCounters) {
-                return runtimeFlowStopSentinel
-            }
-            return deliveredValue
+            return deliverValue(value) ? value : runtimeFlowStopSentinel
         case .filtered:
             return rawValue
         case let .thrown(failure):
@@ -1698,13 +1619,7 @@ private func runtimeFlowCollectStreaming(
             return runtimeFlowStopSentinel
         }
     }
-    runtimeFlowPushCollectContext(context)
-
-    var outThrown = 0
-    runtimeFlowWithContinuationContext(context) {
-        runtimeFlowInvokeEmitter(flow, outThrown: &outThrown)
-    }
-    runtimeFlowPopCollectContext(context)
+    let outThrown = runtimeFlowRunEmitter(flow, in: context)
     let failure = outThrown != 0 ? outThrown : context.rootedFailure()
     context.emitHandler = nil
     return failure
@@ -1893,29 +1808,20 @@ private func runtimeFlowDeliverValue(
     collectorFnPtr: Int,
     collectorEnvPtr: Int,
     continuation: Int,
-    owningContext: RuntimeFlowCollectContext? = nil
+    owningContext: RuntimeFlowCollectContext
 ) -> Bool {
     guard collectorFnPtr != 0 else {
         return true
     }
-    let currentContext = owningContext ?? runtimeFlowCurrentCollectContext()
-    let wasInvokingCollector = currentContext?.invokingCollector ?? false
-    currentContext?.invokingCollector = true
-    defer { currentContext?.invokingCollector = wasInvokingCollector }
+    let wasInvokingCollector = owningContext.invokingCollector
+    owningContext.invokingCollector = true
+    defer { owningContext.invokingCollector = wasInvokingCollector }
 
+    var thrown = 0
     if continuation == 0 {
         // Non-suspend collector ABI: (closureRaw, value, outThrown)
-        let collector = unsafeBitCast(
-            collectorFnPtr,
-            to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        var thrown = 0
+        let collector = unsafeBitCast(collectorFnPtr, to: KKClosureFunctionEntryPoint1.self)
         _ = collector(collectorEnvPtr, value, &thrown)
-        if thrown != 0 {
-            currentContext?.failure = thrown
-            currentContext?.cancelled = true
-        }
-        return thrown == 0
     } else {
         let cont = kk_coroutine_continuation_new(continuation)
         if let state = runtimeContinuationState(from: cont) {
@@ -1926,28 +1832,18 @@ private func runtimeFlowDeliverValue(
         }
         // Install the collector's continuation during every burst so nested
         // suspend wrappers resume the collector, not its enclosing emitter.
-        let entry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, outThrown in
-            guard let state = runtimeContinuationState(from: continuation) else { return 0 }
-            return state.withRetainedLauncherArgs { args in
-                let collector = unsafeBitCast(
-                    Int(args[0] ?? 0),
-                    to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-                )
-                return collector(Int(args[1] ?? 0), Int(args[2] ?? 0), continuation, outThrown)
-            }
-        }
-        var thrown = 0
+        let entry: KKFunctionEntryPoint1 = runtimeFlowLatestCollectorBody
         _ = runSuspendEntryLoopWithContinuation(
             entryPointRaw: unsafeBitCast(entry, to: Int.self),
             continuation: cont,
             outThrown: &thrown
         )
-        if thrown != 0 {
-            currentContext?.failure = thrown
-            currentContext?.cancelled = true
-        }
-        return thrown == 0
     }
+    if thrown != 0 {
+        owningContext.failure = thrown
+        owningContext.cancelled = true
+    }
+    return thrown == 0
 }
 
 @_cdecl("kk_flow_create")
