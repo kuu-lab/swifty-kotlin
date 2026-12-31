@@ -219,7 +219,6 @@ package struct KnownCompilerNames {
     let javaClass: InternedString
     let objectInstance: InternedString
     let sealedSubclasses: InternedString
-    let constructors: InternedString
     let isInstance: InternedString
     let size: InternedString
     let isEmpty: InternedString
@@ -1878,7 +1877,6 @@ package struct KnownCompilerNames {
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
         sealedSubclasses = interner.intern("sealedSubclasses")
-        constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
         coroutineContextLikeFQNames = [
             kotlinCoroutinesCoroutineContextFQName,

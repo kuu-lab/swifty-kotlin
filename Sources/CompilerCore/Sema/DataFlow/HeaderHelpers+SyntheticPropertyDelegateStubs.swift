@@ -49,6 +49,7 @@ extension DataFlowSemaPhase {
         let property = defineSyntheticReflectProperty(
             name: name, fqName: fqName, owner: kClass, symbols: symbols
         )
+        symbols.setExternalLinkName("__kk_kclass_constructors", for: property)
         symbols.setPropertyType(
             types.make(.classType(ClassType(classSymbol: collection, args: [.invariant(constructorType)]))),
             for: property
