@@ -199,11 +199,31 @@ extension CallTypeChecker {
         }
         guard originalExtensions || originalPackageFunctions else { return nil }
         let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
-        guard !explicitImports.isEmpty else { return nil }
         let sema = ctx.sema
-        let imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
-        guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
-            return nil
+        let usesDefaultImportTier = explicitImports.isEmpty
+        let imported: [SymbolID]
+        let defaultReceiverTower: ImplicitReceiverLookupTower?
+        if usesDefaultImportTier {
+            // A package nonreceiver function must not conceal an applicable
+            // extension supplied by an implicit receiver's default imports.
+            // Keep the actual scope authority; do not search global names.
+            guard originalPackageFunctions else { return nil }
+            let tower = ctx.implicitReceiverLookupTower()
+            guard !tower.entries.isEmpty else { return nil }
+            defaultReceiverTower = tower
+            var scope: Scope? = ctx.scope
+            while let current = scope as? BaseScope, !(current is DefaultImportScope) {
+                scope = current.parent
+            }
+            guard let defaultScope = scope as? DefaultImportScope else { return nil }
+            imported = defaultScope.candidates(for: name).filter { isScopeExtensionCandidate($0, ctx: ctx) }
+            guard !imported.isEmpty else { return nil }
+        } else {
+            defaultReceiverTower = nil
+            imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
+            guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
+                return nil
+            }
         }
 
         func visibleExtension(_ candidate: SymbolID) -> Bool {
@@ -256,13 +276,14 @@ extension CallTypeChecker {
                     && Array(symbol.fqName.dropLast()) == file.packageFQName
             }
         if originalPackageFunctions || closedPackageExtensions {
-            // Nonreceiver package functions sit below an applicable explicitly
-            // imported extension of an implicit receiver. A truly local
+            // Nonreceiver package functions sit below an applicable imported
+            // extension of an implicit receiver. A truly local
             // function is not in this package-only group. Use the normal
             // closed-input overload probe, including literal and default
             // argument mapping; do not guess deferred/contextual arguments.
             let importedSet = Set(imported)
-            for entry in ctx.implicitReceiverMemberLookupEntries() {
+            for entry in defaultReceiverTower?.entries ?? ctx.implicitReceiverMemberLookupEntries() {
+                if defaultReceiverTower?.hiddenReceiverTypes.contains(entry.type) == true { continue }
                 // For competing package extensions, preserve the receiver
                 // already chosen by ordinary scope lookup. An outer imported
                 // extension must not displace a nearer local/package extension.
@@ -272,10 +293,15 @@ extension CallTypeChecker {
                     continue
                 }
                 let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                    guard (closedPackageExtensions || importedSet.contains(candidate)),
+                    guard (usesDefaultImportTier || closedPackageExtensions || importedSet.contains(candidate)),
                           visibleExtension(candidate) else { return false }
                     return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                 }).matches
+                if usesDefaultImportTier, !tier.isEmpty, !tier.allSatisfy(importedSet.contains) {
+                    // Do not bypass another lexical/import tier or alter its
+                    // deferred resolution in this default-import recovery.
+                    return nil
+                }
                 if closedPackageExtensions {
                     // Only promote the genuinely visible explicit tier over
                     // the same receiver's package tier. Unknown applicability
@@ -293,6 +319,9 @@ extension CallTypeChecker {
                     if closedPackageExtensions { return nil }
                     continue
                 case .deferred:
+                    // Default-import promotion needs proven closed inputs.
+                    // Leave generic/contextual cases on the existing path.
+                    guard !usesDefaultImportTier else { return nil }
                     // A generic declaration may have a deferred signature even
                     // though its actual inputs are fixed. Probe the same
                     // ordinary tier without inventing an input type, then let
