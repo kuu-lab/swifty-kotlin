@@ -414,5 +414,114 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func byteArrayOutputStreamUsesPhysicalConstructorsAndVirtualLifecycle(mode: EmitMode) throws {
+        let consumer = #"""
+            package baosprobe
+            import java.io.OutputStream
+            import java.io.ByteArrayOutputStream
+            fun empty(): ByteArrayOutputStream = ByteArrayOutputStream()
+            fun sized(size: Int): ByteArrayOutputStream = ByteArrayOutputStream(size)
+            fun write(out: OutputStream, value: Int) { out.write(value) }
+            fun range(out: OutputStream, bytes: ByteArray, off: Int, len: Int) { out.write(bytes, off, len) }
+            fun snapshot(out: ByteArrayOutputStream): ByteArray = out.toByteArray()
+            fun size(out: ByteArrayOutputStream): Int = out.size()
+            fun reset(out: ByteArrayOutputStream) { out.reset() }
+            fun description(out: ByteArrayOutputStream): String = out.toString()
+            """#
+        let driver = #"""
+            package baosprobe;
+            import java.io.ByteArrayOutputStream;
+            import java.util.Arrays;
+            public final class Probe {
+                public static void main(String[] args) {
+                    ByteArrayOutputStream a=ByteArrayOutputProbeKt.empty();
+                    ByteArrayOutputStream b=ByteArrayOutputProbeKt.sized(1);
+                    System.out.println(ByteArrayOutputProbeKt.size(a)+":"+ByteArrayOutputProbeKt.size(b));
+                    ByteArrayOutputProbeKt.write(a,65); ByteArrayOutputProbeKt.range(a,new byte[]{66,67,68},0,2);
+                    byte[] first=ByteArrayOutputProbeKt.snapshot(a);
+                    ByteArrayOutputProbeKt.write(a,68);
+                    System.out.println(Arrays.toString(first)+":"+Arrays.toString(ByteArrayOutputProbeKt.snapshot(a)));
+                    System.out.println(ByteArrayOutputProbeKt.description(a)+":"+ByteArrayOutputProbeKt.size(a));
+                    ByteArrayOutputProbeKt.reset(a);
+                    System.out.println(Arrays.toString(first)+":"+ByteArrayOutputProbeKt.size(a)+":"+ByteArrayOutputProbeKt.description(a));
+                    ByteArrayOutputProbeKt.write(a,69);
+                    System.out.println(ByteArrayOutputProbeKt.description(a));
+                    try { ByteArrayOutputProbeKt.sized(-1); throw new AssertionError(); }
+                    catch (IllegalArgumentException expected) { System.out.println("negative"); }
+                }
+            }
+            """#
+        let authored = #"""
+            package baosprobe
+            import java.io.ByteArrayOutputStream
+            import java.io.OutputStream
+            class LocalBytes : ByteArrayOutputStream(1) {
+                override fun toString(): String = "authored"
+            }
+            fun authoredCreate(): ByteArrayOutputStream = LocalBytes()
+            fun authoredDescription(out: ByteArrayOutputStream): String = out.toString()
+            fun baseDescription(out: OutputStream): String = out.toString()
+            """#
+        let authoredDriver = #"""
+            package baosprobe;
+            import java.io.ByteArrayOutputStream;
+            public final class AuthoredProbe {
+                public static void main(String[] args) {
+                    ByteArrayOutputStream out=AuthoredKt.authoredCreate();
+                    System.out.println(AuthoredKt.authoredDescription(out)+":"+AuthoredKt.baseDescription(out));
+                }
+            }
+            """#
+        let fixtures = [
+            ("ByteArrayOutputProbe", consumer, "Probe", driver,
+             "0:0\n[65, 66, 67]:[65, 66, 67, 68]\nABCD:4\n[65, 66, 67]:0:\nE\nnegative\n"),
+            ("Authored", authored, "AuthoredProbe", authoredDriver, "authored:authored\n"),
+        ]
+        for (name, source, javaName, javaSource, expected) in fixtures {
+            try withWorkspace { root in
+                let runtime = try m11Runtime().components(separatedBy: ":")
+                let sourceName = name + ".kt"
+                try source.write(to: root.appendingPathComponent(sourceName), atomically: true, encoding: .utf8)
+                let reference = root.appendingPathComponent("reference.jar")
+                let referenceBuild = try jvmTool("kotlinc", [sourceName, "-d", reference.path], root: root)
+                try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+                let driverFile = root.appendingPathComponent(javaName + ".java")
+                try javaSource.write(to: driverFile, atomically: true, encoding: .utf8)
+                let javaOutput = root.appendingPathComponent("java")
+                try FileManager.default.createDirectory(at: javaOutput, withIntermediateDirectories: true)
+                let javaBuild = try javac(["-cp", ([reference.path] + runtime).joined(separator: ":"),
+                                          "-d", javaOutput.path, driverFile.path])
+                try #require(javaBuild.exitCode == 0, "\(javaBuild.stderr)")
+                let referenceRun = try java(["-cp", ([reference.path, javaOutput.path] + runtime).joined(separator: ":"),
+                                             "baosprobe." + javaName])
+                #expect(referenceRun.stdout == expected)
+                let (artifact, exit, diagnostics) = try m22Build(root: root, sources: [(sourceName, source)],
+                    name: mode == .jvmJar ? "baos.jar" : "baos-classes", mode: mode, classpath: runtime)
+                try #require(exit == 0, "\(diagnostics.map(\.message))")
+                #expect(!diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+                let run = try java(["-cp", ([artifact.path, javaOutput.path] + runtime).joined(separator: ":"),
+                                    "baosprobe." + javaName])
+                #expect(run.stdout == referenceRun.stdout)
+                #expect(run.stderr.isEmpty)
+                let listing = try javap(["-p", "-c", "-classpath", artifact.path, "baosprobe." + name + "Kt"])
+                try #require(listing.exitCode == 0, "\(listing.stderr)")
+                if name == "ByteArrayOutputProbe" {
+                    for descriptor in ["ByteArrayOutputStream.\"<init>\":()V", "ByteArrayOutputStream.\"<init>\":(I)V",
+                                       "ByteArrayOutputStream.toByteArray:()[B", "ByteArrayOutputStream.size:()I",
+                                       "ByteArrayOutputStream.reset:()V", "ByteArrayOutputStream.toString:()Ljava/lang/String;",
+                                       "OutputStream.write:(I)V", "OutputStream.write:([BII)V"] {
+                        #expect(listing.stdout.contains("java/io/" + descriptor))
+                    }
+                } else {
+                    let subclassListing = try javap(["-p", "-c", "-classpath", artifact.path, "baosprobe.LocalBytes"])
+                    #expect(subclassListing.stdout.contains("extends java.io.ByteArrayOutputStream"))
+                    #expect(subclassListing.stdout.contains("java/io/ByteArrayOutputStream.\"<init>\":(I)V"))
+                    #expect(subclassListing.stdout.contains("public java.lang.String toString()"))
+                }
+            }
+        }
+    }
+
 }
 #endif
