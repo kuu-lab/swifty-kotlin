@@ -8,7 +8,7 @@ import platform.Foundation.NSThread
 import kotlin.internal.KsSymbolName
 
 @KsSymbolName("__kk_thread_report_uncaught")
-private external fun threadReportUncaught(exception: Throwable): Unit
+internal external fun threadReportUncaught(exception: Throwable): Unit
 
 @KsSymbolName("__kk_thread_non_daemon_start")
 private external fun threadNonDaemonStart(): Unit
