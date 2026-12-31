@@ -90,7 +90,7 @@ def discover(runtime_dir: Path):
             callbacks = fields[2:]
             if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan"):
                 counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4),
-                          "borrowedByteScan": (2,)}[abi]
+                          "borrowedByteScan": (1, 2)}[abi]
                 if len(callbacks) not in counts or not FUNCTION.fullmatch(fn) or not all(FUNCTION.fullmatch(callback) for callback in callbacks):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
