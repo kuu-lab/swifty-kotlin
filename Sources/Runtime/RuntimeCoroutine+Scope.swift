@@ -710,12 +710,7 @@ private func runtimeScopeReceiverBlock(_ entry: Int, _ closure: Int) -> (entry: 
     if let object = runtimeCallableObjectPair(from: entry) {
         return (object.fnPtr, [object.closureRaw])
     }
-    if closure == 0 { return (entry, []) }
-    if let env = resolveRuntimeHandle(closure, as: RuntimeObjectBox.self),
-       env.classID == 0, env.elements.count > 2 {
-        return (entry, Array(env.elements.dropFirst(2)))
-    }
-    return (entry, [closure])
+    return (entry, runtimeExpandPackedCaptures(closure))
 }
 
 private func runtimeScopeChildContextPlan(
