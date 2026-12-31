@@ -436,7 +436,7 @@ extension CallTypeChecker {
     // prove the very same type variable supplies implicit numeric context.
     // Unrelated slots do not establish that variable and remain the final
     // resolver's responsibility; we do not remove any candidate.
-    private func fixedSiblingNumericConditionalType(
+    func fixedSiblingNumericConditionalType(
         index: Int,
         args: [CallArgument],
         signature: FunctionSignature,
