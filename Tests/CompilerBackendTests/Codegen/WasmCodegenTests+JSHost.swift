@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension WasmCodegenTests {
-    private func emitClockModule(
-        _ wrappers: [(String, String, Int)], clocks: Set<WasmJSClock>,
+    private func emitHostModule(
+        _ wrappers: [(String, String, Int)], clocks: Set<WasmJSClock> = [], randomSeed: Bool = false,
         target: TargetTriple = .wasmJS, diagnostics: DiagnosticEngine? = nil
     ) throws -> WasmEmissionResult {
         let arena = KIRArena()
@@ -19,20 +19,22 @@ extension WasmCodegenTests {
         )
         return try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
-            entrySymbol: nil, target: target, diagnostics: diagnostics, jsClocks: clocks
+            entrySymbol: nil, target: target, diagnostics: diagnostics, jsClocks: clocks, jsRandomSeed: randomSeed
         )
     }
 
-    private func checkJSClocks(_ bytes: [UInt8], body: String) throws {
+    private func checkJSHost(_ bytes: [UInt8], body: String) throws {
         guard nodePath() != nil else { return }
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let host = root.appendingPathComponent("Scripts/wasm_js_clocks.mjs")
+        let random = root.appendingPathComponent("Scripts/wasm_js_random.mjs")
         let script = """
         import fs from "node:fs";
         import assert from "node:assert/strict";
         import { setTimeout } from "node:timers/promises";
         import * as clocks from "\(host.absoluteString)";
+        import { random_seed } from "\(random.absoluteString)";
         const module = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
         const load = kswiftk => new WebAssembly.Instance(module, {kswiftk}).exports;
         \(body)
@@ -48,21 +50,21 @@ extension WasmCodegenTests {
     func jsMonotonicClockRequiresExplicitOptInAndAValidCall() throws {
         let name = "__kk_time_mark_now_reading_nanos"
         let diagnostics = DiagnosticEngine()
-        let disabled = try emitClockModule([("read", name, 0)], clocks: [], diagnostics: diagnostics)
+        let disabled = try emitHostModule([("read", name, 0)], clocks: [], diagnostics: diagnostics)
         #expect(disabled.unresolvedCallees == [
             WasmStubRecord(callee: name, argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
         ])
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-WASM-0001" })
-        let invalid = try emitClockModule([("read", name, 1)], clocks: [.monotonic])
+        let invalid = try emitHostModule([("read", name, 1)], clocks: [.monotonic])
         #expect(invalid.unresolvedCallees == [
             WasmStubRecord(callee: name, argumentCount: 1, target: .wasmJS, reason: .invalidArity),
         ])
-        let unused = try emitClockModule([("size", "kk_array_size", 1)], clocks: [.monotonic])
+        let unused = try emitHostModule([("size", "kk_array_size", 1)], clocks: [.monotonic])
         #expect(unused.unresolvedCallees.isEmpty)
         for result in [disabled, invalid, unused] {
             #expect(!String(decoding: result.bytes, as: UTF8.self).contains("monotonic_nanos"))
         }
-        let wasi = try emitClockModule([("read", name, 0)], clocks: [.monotonic], target: .wasmWASI)
+        let wasi = try emitHostModule([("read", name, 0)], clocks: [.monotonic], target: .wasmWASI)
         #expect(wasi.unresolvedCallees.isEmpty)
         #expect(String(decoding: wasi.bytes, as: UTF8.self).contains("clock_time_get"))
         #expect(!String(decoding: wasi.bytes, as: UTF8.self).contains("monotonic_nanos"))
@@ -70,12 +72,12 @@ extension WasmCodegenTests {
 
     @Test
     func jsMonotonicClockUsesOneUnsignedHostReadingPerCall() throws {
-        let module = try emitClockModule([
+        let module = try emitHostModule([
             ("mark", "__kk_time_source_monotonic_mark_now", 1),
             ("read", "__kk_time_mark_now_reading_nanos", 0),
         ], clocks: [.monotonic])
         #expect(module.unresolvedCallees.isEmpty)
-        try checkJSClocks(module.bytes, body: """
+        try checkJSHost(module.bytes, body: """
         assert.deepEqual(WebAssembly.Module.imports(module), [
           {module: "kswiftk", name: "monotonic_nanos", kind: "function"},
         ]);
@@ -114,9 +116,9 @@ extension WasmCodegenTests {
         let elapsed = ("nanos", "__kk_system_nanoTime", 0)
         let both: Set<WasmJSClock> = [.monotonic, .realtime]
         for (enabled, disabled, clock) in [(wall, elapsed, WasmJSClock.realtime), (elapsed, wall, .monotonic)] {
-            let single = try emitClockModule([enabled], clocks: both)
+            let single = try emitHostModule([enabled], clocks: both)
             #expect(single.unresolvedCallees.isEmpty)
-            let partial = try emitClockModule([enabled, disabled], clocks: [clock])
+            let partial = try emitHostModule([enabled, disabled], clocks: [clock])
             #expect(partial.unresolvedCallees == [
                 WasmStubRecord(callee: disabled.1, argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
             ])
@@ -126,12 +128,12 @@ extension WasmCodegenTests {
                 #expect(bytes.contains("realtime_nanos") == (clock == .realtime))
             }
         }
-        let instant = try emitClockModule([("now", "kk_clock_system_now", 0)], clocks: [.monotonic])
+        let instant = try emitHostModule([("now", "kk_clock_system_now", 0)], clocks: [.monotonic])
         #expect(instant.unresolvedCallees == [
             WasmStubRecord(callee: "kk_clock_system_now", argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
         ])
         #expect(!String(decoding: instant.bytes, as: UTF8.self).contains("realtime_instant"))
-        let invalid = try emitClockModule([("now", "kk_clock_system_now", 1)], clocks: [.realtime])
+        let invalid = try emitHostModule([("now", "kk_clock_system_now", 1)], clocks: [.realtime])
         #expect(invalid.unresolvedCallees == [
             WasmStubRecord(callee: "kk_clock_system_now", argumentCount: 1, target: .wasmJS, reason: .invalidArity),
         ])
@@ -140,7 +142,7 @@ extension WasmCodegenTests {
 
     @Test
     func jsSystemClocksPreserveUnitsAndUnsignedBounds() throws {
-        let module = try emitClockModule([
+        let module = try emitHostModule([
             ("millis", "__kk_system_getTimeMillis", 0),
             ("currentMillis", "__kk_system_currentTimeMillis", 0),
             ("nanos", "__kk_system_getTimeNanos", 0),
@@ -149,7 +151,7 @@ extension WasmCodegenTests {
             ("read", "__kk_time_mark_now_reading_nanos", 0),
         ], clocks: [.monotonic, .realtime])
         #expect(module.unresolvedCallees.isEmpty)
-        try checkJSClocks(module.bytes, body: """
+        try checkJSHost(module.bytes, body: """
         assert.deepEqual(WebAssembly.Module.imports(module), [
           {module: "kswiftk", name: "monotonic_nanos", kind: "function"},
           {module: "kswiftk", name: "realtime_nanos", kind: "function"},
@@ -196,7 +198,7 @@ extension WasmCodegenTests {
 
     @Test
     func jsRealtimeInstantNormalizesOneSignedHostReading() throws {
-        let module = try emitClockModule([
+        let module = try emitHostModule([
             ("now", "kk_clock_system_now", 0),
             ("seconds", "kk_instant_epoch_seconds", 1),
             ("nanos", "kk_instant_nano_of_second", 1),
@@ -205,7 +207,7 @@ extension WasmCodegenTests {
         ], clocks: [.realtime])
         #expect(module.unresolvedCallees.isEmpty)
         let instant = WasmRuntimeHelpers.stableNominalTypeID("kotlin.time.Instant")
-        try checkJSClocks(module.bytes, body: """
+        try checkJSHost(module.bytes, body: """
         assert.deepEqual(WebAssembly.Module.imports(module), [
           {module: "kswiftk", name: "realtime_instant", kind: "function"},
         ]);
@@ -246,6 +248,77 @@ extension WasmCodegenTests {
         assert.deepEqual(read(at(1234)), [1n, 234000000n]);
         for (const bad of [1.5, NaN, 2 ** 53]) assert.throws(() => at(bad).now(), RangeError);
         assert.throws(() => load({realtime_instant: () => [0n]}).now(), TypeError);
+        """)
+    }
+
+    @Test
+    func jsRandomSeedRequiresItsOwnFlagAndAValidCall() throws {
+        let name = "__kk_random_seed_entropy"
+        let diagnostics = DiagnosticEngine()
+        let disabled = try emitHostModule(
+            [("seed", name, 0)], clocks: [.monotonic, .realtime], diagnostics: diagnostics
+        )
+        #expect(disabled.unresolvedCallees == [
+            WasmStubRecord(callee: name, argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
+        ])
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-WASM-0001" })
+        let invalid = try emitHostModule([("seed", name, 1)], randomSeed: true)
+        #expect(invalid.unresolvedCallees == [
+            WasmStubRecord(callee: name, argumentCount: 1, target: .wasmJS, reason: .invalidArity),
+        ])
+        let unused = try emitHostModule([("size", "kk_array_size", 1)], randomSeed: true)
+        #expect(unused.unresolvedCallees.isEmpty)
+        for result in [disabled, invalid, unused] {
+            try checkJSHost(result.bytes, body: "assert.deepEqual(WebAssembly.Module.imports(module), []);")
+        }
+        let wasi = try emitHostModule([("seed", name, 0)], randomSeed: true, target: .wasmWASI)
+        #expect(wasi.unresolvedCallees.isEmpty)
+        #expect(String(decoding: wasi.bytes, as: UTF8.self).contains("random_get"))
+        #expect(!String(decoding: wasi.bytes, as: UTF8.self).contains("kswiftk"))
+    }
+
+    @Test
+    func jsRandomSeedUsesAllWebCryptoBytesAndPropagatesErrors() throws {
+        let module = try emitHostModule([("seed", "__kk_random_seed_entropy", 0)], randomSeed: true)
+        #expect(module.unresolvedCallees.isEmpty)
+        try checkJSHost(module.bytes, body: """
+        const {webcrypto} = await import("node:crypto");
+        assert.deepEqual(WebAssembly.Module.imports(module), [
+          {module: "kswiftk", name: "random_seed", kind: "function"},
+        ]);
+        assert.throws(() => load({}), WebAssembly.LinkError);
+        let buffer, expected, calls = 0;
+        const from = getRandomValues => load({random_seed: () => random_seed({crypto: {getRandomValues}})});
+        const real = from(bytes => {
+          calls++;
+          buffer = webcrypto.getRandomValues(bytes);
+          assert.equal(buffer.length, 8);
+          expected = new DataView(buffer.buffer).getBigInt64(0, true);
+          return buffer;
+        });
+        for (let i = 0; i < 2; i++) {
+          assert.equal(real.seed(), expected);
+          assert.deepEqual(buffer, new Uint8Array(8));
+        }
+        assert.equal(calls, 2);
+        const values = [0n, 0x0123456789abcdefn, 0x8000000000000000n, 0xffffffffffffffffn];
+        const failure = new Error("entropy unavailable");
+        let index = 0;
+        const fake = from(bytes => {
+          buffer = bytes;
+          bytes.fill(255);
+          const value = values[index++];
+          if (value === undefined) throw failure;
+          new DataView(bytes.buffer).setBigUint64(0, value, true);
+          return bytes;
+        });
+        for (const value of values) assert.equal(fake.seed(), BigInt.asIntN(64, value));
+        assert.throws(() => fake.seed(), error => error === failure);
+        assert.deepEqual(buffer, new Uint8Array(8));
+        assert.equal(index, values.length + 1);
+        assert.throws(() => from(undefined).seed(), /unavailable/);
+        assert.throws(() => from(() => null).seed(), /Invalid/);
+        assert.throws(() => load({random_seed: () => 0}).seed(), TypeError);
         """)
     }
 }
