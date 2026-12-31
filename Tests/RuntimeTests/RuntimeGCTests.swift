@@ -3234,6 +3234,7 @@ struct RuntimeGCTests {
         state.enumValuesByTypeToken = [7: [RuntimeEnumValueDescriptor(ordinal: 0, name: "EnumEntry", classID: 9)]]
         state.enumClassifierIDs = [7]
         state.objectTypeByPointer = [1: 10]
+        state.emptyCoroutineContextRaw = 23
         state.valueClassTypeIDs = [11]
         state.arrayTypeIDsByPointer = [1: [12]]
         state.typeParents = [1: [13]]
@@ -3261,7 +3262,7 @@ struct RuntimeGCTests {
         let classifiedFields: Set<String> = [
             "kClassBoxCache", "javaClassCache", "primitiveJavaClassCache", "delegatedPropertyStubCache",
             "kTypeProjectionStarRaw", "kTypeParameterCache", "enumEntriesCache", "enumValuesByTypeToken",
-            "enumClassifierIDs", "objectTypeByPointer", "valueClassTypeIDs", "arrayTypeIDsByPointer",
+            "enumClassifierIDs", "objectTypeByPointer", "emptyCoroutineContextRaw", "valueClassTypeIDs", "arrayTypeIDsByPointer",
             "typeParents", "reflectionTypeEdgesRegistered", "primitiveTypeEdgesRegistered",
             "bigDecimalTypeEdgesRegistered", "rangeTypeEdgesRegistered", "jobFamilyTypeEdgesRegistered",
             "channelFamilyTypeEdgesRegistered", "coroutineDispatcherTypeEdgesRegistered",
@@ -3288,6 +3289,7 @@ struct RuntimeGCTests {
             #expect(state.enumValuesByTypeToken[7]?.first?.classID == 9)
             #expect(state.enumClassifierIDs == [7])
             #expect(state.objectTypeByPointer.isEmpty)
+            #expect(state.emptyCoroutineContextRaw == nil)
             #expect(state.valueClassTypeIDs == [11])
             #expect(state.arrayTypeIDsByPointer.isEmpty)
             #expect(state.typeParents.isEmpty)
