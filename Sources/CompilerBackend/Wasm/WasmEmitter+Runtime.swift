@@ -319,10 +319,10 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register_annotation_factory",
         "__kk_kcallable_set_visibility",
         "kk_enum_box_ordinal",
-        "kk_enum_register_values",
-        "kk_enum_values_for_token",
-        "kk_enum_make_values_array",
-        "kk_enum_make_entries_list_cached",
+        "__kk_enum_register_values",
+        "__kk_enum_values_for_token",
+        "__kk_enum_make_values_array",
+        "__kk_enum_make_entries_list_cached",
         "kk_enum_valueOf_throw",
         "__kk_kproperty_stub_create_local",
         "__kk_kproperty_stub_create_member",
@@ -2430,19 +2430,19 @@ enum WasmRuntimeHelpers {
         case "kk_enum_box_ordinal":
             extraLocals = 3
             emitEnumBoxOrdinalBody(&code, ctx: ctx)
-        case "kk_enum_register_values":
+        case "__kk_enum_register_values":
             extraLocals = 1
             emitEnumRegisterValuesBody(&code, ctx: ctx)
-        case "kk_enum_values_for_token":
+        case "__kk_enum_values_for_token":
             extraLocals = 1
             emitEnumValuesForTokenBody(&code, ctx: ctx)
-        case "kk_enum_make_values_array":
+        case "__kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
         case "__kk_enum_entries_from_array":
             extraLocals = 2
             emitEnumEntriesFromArrayBody(&code, ctx: ctx)
-        case "kk_enum_make_entries_list_cached":
+        case "__kk_enum_make_entries_list_cached":
             extraLocals = 4
             emitEnumMakeEntriesListCachedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_enum_valueOf_throw":

@@ -1014,7 +1014,7 @@ extension WasmRuntimeHelpers {
         // nine kind/nullability bits (same encoding as the Wasm is check).
         code.i64Const(9)
         code.op(WasmOpcode.i64ShrU)
-        emitHelperCall(&code, ctx: ctx, "kk_enum_make_values_array", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_enum_make_values_array", 3)
     }
 
     private static func emitEnumSafeCount(_ code: inout WasmCode, safeLocal: Int) {

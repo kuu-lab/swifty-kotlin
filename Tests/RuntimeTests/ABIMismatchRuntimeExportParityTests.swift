@@ -813,6 +813,34 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func enumArraysAndEntriesHaveInternalWordSignatures() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let entries = [
+            ("__kk_enum_make_values_array", ["valuesRaw", "count", "classID"]),
+            ("__kk_enum_register_values", ["typeToken", "valuesRaw", "count"]),
+            ("__kk_enum_values_for_token", ["typeToken"]),
+            ("__kk_enum_make_entries_list", ["valuesRaw", "count"]),
+            ("__kk_enum_make_entries_list_cached", ["valuesRaw", "count", "classID"]),
+        ]
+        for (name, parameters) in entries {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(spec.parameters.map(\.name) == parameters)
+            #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: parameters.count))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
+        }
+        #expect(RuntimeABISpec.byName["kk_enum_compareTo"] != nil)
+        #expect(exports["kk_enum_compareTo"] != nil)
+    }
+
+    @Test
     func testArrayBackedListViewFactoriesHaveNoThrownResultChannel() throws {
         let names = [
             "__kk_array_asList", "__kk_intArray_asList", "__kk_longArray_asList",

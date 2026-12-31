@@ -399,7 +399,7 @@ final class ReifiedEnumValuesLoweringPass: LoweringPass {
                         preconditionFailure("Lean selected runtime enumValues lowering for a non-call instruction")
                     }
                     body.append(.call(
-                        callee: ctx.interner.intern("kk_enum_values_for_token"),
+                        callee: ctx.interner.intern("__kk_enum_values_for_token"),
                         arguments: [arguments[0]],
                         result: result,
                         canThrow: false
@@ -419,7 +419,7 @@ final class ReifiedEnumValuesLoweringPass: LoweringPass {
                         sema.types.make(.classType(ClassType(classSymbol: $0, args: [.invariant(enumType)], nullability: .nonNull)))
                     } ?? sema.types.anyType
                     let values = emitEnumEntryCollection(
-                        nominalSymbol: nominalSymbol, boundType: arrayType, runtimeCalleeName: "kk_enum_make_values_array",
+                        nominalSymbol: nominalSymbol, boundType: arrayType, runtimeCalleeName: "__kk_enum_make_values_array",
                         sema: sema, arena: module.arena, interner: ctx.interner, instructions: &generated
                     )
                     for generatedInstruction in generated { body.append(generatedInstruction) }
