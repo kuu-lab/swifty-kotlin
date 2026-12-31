@@ -1455,6 +1455,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.CatchTypeResolutionFFI.query",
         "kswiftk_lean_catch_type_lookup", "catchType",
     ),
+    "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.resolveAt": (
+        "AnnotationSymbolBorrowedQueryScan", "kswiftk_lean_parser_resolve_annotation_symbol",
+        "kswiftk_lean_annotation_symbol_resolve", "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.query",
+        "kswiftk_lean_annotation_symbol_query", "annotationSymbol",
+    ),
     "ParserProofs.Runtime.MethodIdentity.compute": (
         "MethodIdentityBorrowedQueryScan", "kswiftk_lean_method_identity",
         "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
@@ -1624,6 +1629,8 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "catchType": (["USize", "USize", "UInt8", "UInt8"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "annotationSymbol": (["USize", "USize", "USize", "USize", "Bool", "Bool"], "IO UInt64",
+                             ["USize", "UInt8", "USize", "USize"], "IO UInt64"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
         "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
         "aliasTarget": (["USize", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
@@ -1634,7 +1641,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember")
+    mutable = shape in ("status", "match", "context", "annotationSymbol", "identity", "aliasTarget", "aliasMember")
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1648,6 +1655,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
         "catchType": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "annotationSymbol": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
         "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
         "aliasTarget": ("uint64_t", "UInt64", "UINT64_MAX"),
