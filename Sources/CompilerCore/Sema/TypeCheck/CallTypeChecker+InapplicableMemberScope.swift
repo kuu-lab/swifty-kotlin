@@ -271,7 +271,7 @@ extension CallTypeChecker {
                             // carrier should participate in this probe.
                             guard local.isInitialized,
                                   ctx.whenSubjectTypes[argument.expr] == nil,
-                                  localName != ctx.interner.intern("this"),
+                                  localName != KnownCompilerNames(interner: ctx.interner).thisName,
                                   let symbol = ctx.cachedSymbol(local.symbol),
                                   symbol.kind == .local || symbol.kind == .valueParameter,
                                   nominal.nullability == .nonNull,
