@@ -745,17 +745,7 @@ public func kk_unpin_object(_ pinnedHandle: Int) -> Int {
 
 @_cdecl("kk_pinned_get")
 public func kk_pinned_get(_ pinnedHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: pinnedHandle) else {
-        return 0
-    }
-    return runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)),
-              let box = tryCast(ptr, to: RuntimePinnedBox.self)
-        else {
-            return 0
-        }
-        return box.objectRaw
-    }
+    resolveRuntimeHandle(pinnedHandle, as: RuntimePinnedBox.self)?.objectRaw ?? 0
 }
 
 
