@@ -27,7 +27,6 @@ public struct ASTArenaSnapshot: Codable {
     public let labeledAnonymousFunctionExpressions: Set<ExprID>
     public let parenthesizedExpressions: Set<ExprID>
     public let localFunContextReceivers: [ExprID: [ContextReceiverDecl]]
-    public let localTailrecFunctionExpressions: Set<ExprID>
     public let localInlineFunctionExpressions: Set<ExprID>
     public let localBodilessExemptFunctionExpressions: Set<ExprID>
     public let localAbstractFunctionExpressions: Set<ExprID>
@@ -60,7 +59,6 @@ public struct ASTArenaSnapshot: Codable {
         case labeledAnonymousFunctionExpressions
         case parenthesizedExpressions
         case localFunContextReceivers
-        case localTailrecFunctionExpressions
         case localInlineFunctionExpressions
         case localBodilessExemptFunctionExpressions
         case localAbstractFunctionExpressions
@@ -94,7 +92,6 @@ public struct ASTArenaSnapshot: Codable {
         labeledAnonymousFunctionExpressions: Set<ExprID> = [],
         parenthesizedExpressions: Set<ExprID> = [],
         localFunContextReceivers: [ExprID: [ContextReceiverDecl]] = [:],
-        localTailrecFunctionExpressions: Set<ExprID> = [],
         localInlineFunctionExpressions: Set<ExprID> = [],
         localBodilessExemptFunctionExpressions: Set<ExprID> = [],
         localAbstractFunctionExpressions: Set<ExprID> = [],
@@ -126,7 +123,6 @@ public struct ASTArenaSnapshot: Codable {
         self.labeledAnonymousFunctionExpressions = labeledAnonymousFunctionExpressions
         self.parenthesizedExpressions = parenthesizedExpressions
         self.localFunContextReceivers = localFunContextReceivers
-        self.localTailrecFunctionExpressions = localTailrecFunctionExpressions
         self.localInlineFunctionExpressions = localInlineFunctionExpressions
         self.localBodilessExemptFunctionExpressions = localBodilessExemptFunctionExpressions
         self.localAbstractFunctionExpressions = localAbstractFunctionExpressions
@@ -200,9 +196,6 @@ public struct ASTArenaSnapshot: Codable {
         localFunContextReceivers = try container.decodeIfPresent(
             [ExprID: [ContextReceiverDecl]].self, forKey: .localFunContextReceivers
         ) ?? [:]
-        localTailrecFunctionExpressions = try container.decodeIfPresent(
-            Set<ExprID>.self, forKey: .localTailrecFunctionExpressions
-        ) ?? []
         localInlineFunctionExpressions = try container.decodeIfPresent(
             Set<ExprID>.self, forKey: .localInlineFunctionExpressions
         ) ?? []
@@ -298,7 +291,6 @@ public final class ASTArena: @unchecked Sendable {
     private var _labeledAnonymousFunctionExpressions: Set<ExprID> = []
     private var _parenthesizedExpressions: Set<ExprID> = []
     private var _localFunContextReceivers: [ExprID: [ContextReceiverDecl]] = [:]
-    private var _localTailrecFunctionExpressions: Set<ExprID> = []
     private var _localInlineFunctionExpressions: Set<ExprID> = []
     private var _localBodilessExemptFunctionExpressions: Set<ExprID> = []
     private var _localAbstractFunctionExpressions: Set<ExprID> = []
@@ -345,7 +337,6 @@ public final class ASTArena: @unchecked Sendable {
         _labeledAnonymousFunctionExpressions = snapshot.labeledAnonymousFunctionExpressions
         _parenthesizedExpressions = snapshot.parenthesizedExpressions
         _localFunContextReceivers = snapshot.localFunContextReceivers
-        _localTailrecFunctionExpressions = snapshot.localTailrecFunctionExpressions
         _localInlineFunctionExpressions = snapshot.localInlineFunctionExpressions
         _localBodilessExemptFunctionExpressions = snapshot.localBodilessExemptFunctionExpressions
         _localAbstractFunctionExpressions = snapshot.localAbstractFunctionExpressions
@@ -382,7 +373,6 @@ public final class ASTArena: @unchecked Sendable {
             labeledAnonymousFunctionExpressions: _labeledAnonymousFunctionExpressions,
             parenthesizedExpressions: _parenthesizedExpressions,
             localFunContextReceivers: _localFunContextReceivers,
-            localTailrecFunctionExpressions: _localTailrecFunctionExpressions,
             localInlineFunctionExpressions: _localInlineFunctionExpressions,
             localBodilessExemptFunctionExpressions: _localBodilessExemptFunctionExpressions,
             localAbstractFunctionExpressions: _localAbstractFunctionExpressions,
@@ -439,9 +429,6 @@ public final class ASTArena: @unchecked Sendable {
         for (key, value) in snapshot.localFunContextReceivers {
             _localFunContextReceivers[remapper.remap(key)] = value.map { remapper.remap($0) }
         }
-        _localTailrecFunctionExpressions.formUnion(
-            snapshot.localTailrecFunctionExpressions.map { remapper.remap($0) }
-        )
         _localInlineFunctionExpressions.formUnion(
             snapshot.localInlineFunctionExpressions.map { remapper.remap($0) }
         )
@@ -846,18 +833,6 @@ public final class ASTArena: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return _operatorFunctionExpressions.sorted { $0.rawValue < $1.rawValue }
-    }
-
-    public func markLocalTailrecFunction(_ exprID: ExprID) {
-        lock.lock()
-        defer { lock.unlock() }
-        _localTailrecFunctionExpressions.insert(exprID)
-    }
-
-    public func isLocalTailrecFunction(_ exprID: ExprID) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return _localTailrecFunctionExpressions.contains(exprID)
     }
 
     public func markLocalInlineFunction(_ exprID: ExprID) {
