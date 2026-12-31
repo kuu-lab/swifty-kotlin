@@ -303,6 +303,8 @@ private def describeBorrowedByteOperation (abi : String) (fn : Syntax) (callback
   let shapes := if abi == "borrowedByteScan" then
     if callbacks.size == 1 && parameters == ["USize", "USize", "USize"] && result == "UInt64" then
       #[ (["USize", "USize", "USize"], "UInt8") ]
+    else if callbacks.size == 2 && parameters == List.replicate 5 "USize" && result == "IO UInt64" then
+      #[ (["USize", "USize"], "UInt8"), (["USize", "USize", "UInt64"], "IO Unit") ]
     else if callbacks.size == 2 && parameters == ["USize", "USize"] && result == "ByteArray" then
       #[ (["USize", "USize"], "UInt8"), (["USize", "USize"], "UInt32") ]
     else #[]

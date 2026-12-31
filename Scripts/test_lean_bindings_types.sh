@@ -365,6 +365,37 @@ except ValueError as error:
 else:
     raise AssertionError("trivia accepted the identifier reader")
 
+literal_ns = "ParserProofs.Runtime.CharacterLiteralScan"
+literal_op = {
+    "module": "ParserProofs.Runtime.FrontendLiteralsRuntime",
+    "signature": {
+        "abi": "borrowedByteScan", "function": literal_ns + ".scanBuffer",
+        "parameters": ["USize"] * 5, "result": "IO UInt64",
+        "callbacks": [
+            {"function": literal_ns + ".readByte", "parameters": ["USize", "USize"], "result": "UInt8"},
+            {"function": literal_ns + ".writeWord", "parameters": ["USize", "USize", "UInt64"], "result": "IO Unit"},
+        ],
+    },
+}
+Generate.generate([literal_op, trivia_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "start >= count || capacity < 3" in dispatch
+assert "if (index < io->capacity)" in dispatch
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch
+assert "struct CharacterLiteralByteScan: Sendable" in swift
+assert "withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 9)" in swift
+for key, value in [("parameters", ["USize"] * 4), ("result", "UInt64"),
+                   ("callbacks", literal_op["signature"]["callbacks"][::-1])]:
+    bad = json.loads(json.dumps(literal_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted malformed character literal {key}")
+
 window_op = {
     "module": "ParserProofs.Runtime.FrontendLexerRuntime",
     "signature": {

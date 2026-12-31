@@ -2655,8 +2655,108 @@ PACKED_BYTE_SCANS = {
 }
 
 
+def character_literal_scan(op):
+    namespace = "ParserProofs.Runtime.CharacterLiteralScan"
+    if (set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+            or op["parameters"] != ["USize"] * 5 or op["result"] != "IO UInt64"
+            or op["callbacks"] != [
+                {"function": namespace + ".readByte", "parameters": ["USize", "USize"], "result": "UInt8"},
+                {"function": namespace + ".writeWord", "parameters": ["USize", "USize", "UInt64"], "result": "IO Unit"},
+            ]):
+        raise ValueError("unsupported borrowedByteScan character literal signature")
+    c = """
+typedef struct {
+    const uint8_t *bytes;
+    size_t count;
+    uint64_t *words;
+    size_t capacity;
+    bool invalid;
+} kswiftk_char_literal_io;
+
+uint8_t kswiftk_lean_char_literal_read_byte(size_t context, size_t index) {
+    kswiftk_char_literal_io *io = (kswiftk_char_literal_io *)context;
+    return kswiftk_borrowed_byte_at(io->bytes, io->count, index, &io->invalid);
+}
+
+lean_object *kswiftk_lean_char_literal_write_word(size_t context, size_t index, uint64_t word) {
+    kswiftk_char_literal_io *io = (kswiftk_char_literal_io *)context;
+    if (index < io->capacity) io->words[index] = word;
+    else io->invalid = true;
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+uint64_t kswiftk_lean_parser_char_literal_scan(const uint8_t *bytes, size_t count, size_t start,
+                                                uint64_t *output, size_t capacity) {
+    if (!bytes || !output || start >= count || capacity < 3 || !kswiftk_lean_bridge_prepare_thread()) return 0;
+    kswiftk_char_literal_io io = { bytes, count, output, capacity < 9 ? capacity : 9, false };
+    uint64_t written = kswiftk_lean_bridge_unpack_uint64(
+        kswiftk_lean_char_literal_scan((size_t)&io, count, start, (size_t)&io, io.capacity));
+    return io.invalid || written > io.capacity ? 0 : written;
+}
+""".splitlines()
+    swift = """struct CharacterLiteralByteScan: Sendable {
+    enum Problem: UInt64 {
+        case unterminated = 1
+        case empty = 2
+        case incompleteEscape = 3
+        case invalidEscape = 4
+        case invalidUnicode = 5
+        case invalidUTF8 = 6
+        case nonBMP = 7
+        case surplus = 8
+    }
+
+    struct Output {
+        let value: UInt32
+        let tokenEnd: Int
+        let cursor: Int
+        let diagnostics: [(problem: Problem, start: Int, end: Int)]
+    }
+
+    private typealias Entry = @convention(c) (
+        UnsafeRawPointer, Int, Int, UnsafeMutablePointer<UInt64>, Int
+    ) -> UInt64
+
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_char_literal_scan") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+
+    func call(_ buffer: UnsafeRawBufferPointer, at start: Int) -> Output? {
+        guard start >= 0, start < buffer.count, let base = buffer.baseAddress else { return nil }
+        // Three result words followed by up to two ordered (problem, start, end) triples.
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 9) { output in
+            guard let result = output.baseAddress else { return nil }
+            let written = entry(base, buffer.count, start, result, output.count)
+            guard (3 ... 9).contains(written), written.isMultiple(of: 3),
+                  let value = UInt16(exactly: result[0]),
+                  result[2] > UInt64(start), result[2] <= result[1], result[1] <= UInt64(buffer.count)
+            else { return nil }
+
+            var diagnostics: [(Problem, Int, Int)] = []
+            for index in stride(from: 3, to: Int(written), by: 3) {
+                guard let problem = Problem(rawValue: result[index]),
+                      result[index + 1] >= UInt64(start),
+                      result[index + 1] <= result[index + 2],
+                      result[index + 2] <= UInt64(buffer.count)
+                else { return nil }
+                diagnostics.append((problem, Int(result[index + 1]), Int(result[index + 2])))
+            }
+            return Output(
+                value: UInt32(value), tokenEnd: Int(result[1]), cursor: Int(result[2]), diagnostics: diagnostics
+            )
+        }
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_byte_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.CharacterLiteralScan.scanBuffer":
+        return character_literal_scan(op)
     if function not in PACKED_BYTE_SCANS:
         return borrowed_byte_digest(op)
     inputs = ["USize", "USize", "USize"]
