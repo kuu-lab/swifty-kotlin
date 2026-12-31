@@ -423,8 +423,7 @@ enum UnsignedElementRead {
             instructions.append(.call(callee: interner.intern("kk_uint_narrow"), arguments: [raw], result: result, canThrow: false))
             return
         }
-        let maskID = arena.appendExpr(.intLiteral(mask), type: sema.types.intType)
-        instructions.append(.constValue(result: maskID, value: .intLiteral(mask)))
+        let maskID = emitConstant(.intLiteral(mask), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_bitwise_and"), arguments: [raw, maskID], result: result, canThrow: false))
     }
 }
@@ -449,9 +448,7 @@ enum UnsignedElementStore {
             return result
         }
         func literal(_ number: Int64) -> KIRExprID {
-            let id = arena.appendExpr(.intLiteral(number), type: sema.types.intType)
-            instructions.append(.constValue(result: id, value: .intLiteral(number)))
-            return id
+            emitConstant(.intLiteral(number), type: sema.types.intType, arena: arena, into: &instructions)
         }
         // The mask makes the result independent of how `value` was extended.
         func signExtend(mask: Int64, signBit: Int64) -> KIRExprID {
