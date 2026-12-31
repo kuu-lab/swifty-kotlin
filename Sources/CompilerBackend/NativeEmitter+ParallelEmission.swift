@@ -93,7 +93,8 @@ extension NativeEmitter {
         moduleName: String,
         serial: Bool = false,
         reportPlan: Bool = false,
-        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil,
+        providerABI: NativeProviderABIRecorder? = nil
     ) throws -> [String] {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
@@ -129,7 +130,10 @@ extension NativeEmitter {
             let objectPath = try NativeArtifactOutputPath.checked(
                 moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
             )
-            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil, reportLibraryRawSymbols: reportLibraryRawSymbols)
+            try emitObject(
+                outputPath: objectPath, bitcodeOutputPath: nil,
+                reportLibraryRawSymbols: reportLibraryRawSymbols, providerABI: providerABI
+            )
             return [relPath]
         }
 
@@ -190,7 +194,8 @@ extension NativeEmitter {
             globalPlan: globalPlan,
             optimizationLevels: plan.map(\.1),
             outputPaths: partitionOutPaths,
-            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            providerABI: providerABI
         )
 
         if serial {
@@ -268,7 +273,8 @@ extension NativeEmitter {
 
     fileprivate func emitPrimaryGlobalsObject(
         outputPath: String, globalPlan: GlobalDeclarationPlan,
-        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int
+        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int,
+        providerABI: NativeProviderABIRecorder?
     ) throws {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -308,7 +314,7 @@ extension NativeEmitter {
         )
         try emitModuleToObjectFile(
             llvmModule: llvmModule, outputPath: outputPath,
-            lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: 0
+            lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: 0, providerABI: providerABI
         )
     }
 
@@ -316,7 +322,8 @@ extension NativeEmitter {
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         outputPath: String,
         optLevel moduleOptLevel: OptimizationLevel? = nil,
-        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int, partitionIndex: Int
+        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int, partitionIndex: Int,
+        providerABI: NativeProviderABIRecorder?
     ) throws {
         let level = moduleOptLevel ?? optLevel
         try CodegenCriticalSection.withLinuxLLVMProcessLock(
@@ -328,6 +335,7 @@ extension NativeEmitter {
             if let error = bindings.optimizeModule(llvmModule, targetMachine: targetMachine, optLevel: level) {
                 throw LLVMBackendError.nativeEmissionFailed(error)
             }
+            providerABI?.record(module: llvmModule, bindings: bindings, outputPath: outputPath)
             if let errorMessage = bindings.emitObject(targetMachine: targetMachine, module: llvmModule, outputPath: outputPath) {
                 throw LLVMBackendError.nativeEmissionFailed(errorMessage)
             }
@@ -556,6 +564,7 @@ extension NativeEmitter {
         let optimizationLevels: [OptimizationLevel]
         let outputPaths: [String]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
+        let providerABI: NativeProviderABIRecorder?
         private let lock = NSLock()
         private var errors: [any Error] = []
         private var nextPartitionIndex = 0
@@ -568,7 +577,8 @@ extension NativeEmitter {
             globalPlan: GlobalDeclarationPlan,
             optimizationLevels: [OptimizationLevel],
             outputPaths: [String],
-            runtimeCallbackRawABISymbols: Set<SymbolID>
+            runtimeCallbackRawABISymbols: Set<SymbolID>,
+            providerABI: NativeProviderABIRecorder?
         ) {
             self.emitter = emitter
             self.lockProfile = lockProfile
@@ -578,6 +588,7 @@ extension NativeEmitter {
             self.optimizationLevels = optimizationLevels
             self.outputPaths = outputPaths
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
+            self.providerABI = providerABI
         }
 
         func claimNextPartition() -> Int? {
@@ -593,7 +604,7 @@ extension NativeEmitter {
             do {
                 try emitter.emitPrimaryGlobalsObject(
                     outputPath: outputPath, globalPlan: globalPlan,
-                    lockProfile: lockProfile, workerIndex: workerIndex
+                    lockProfile: lockProfile, workerIndex: workerIndex, providerABI: providerABI
                 )
             } catch {
                 recordError(error)
@@ -617,7 +628,8 @@ extension NativeEmitter {
                     llvmModule: partition.module,
                     outputPath: outputPaths[index],
                     optLevel: optimizationLevels[index],
-                    lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: index + 1
+                    lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: index + 1,
+                    providerABI: providerABI
                 )
             } catch {
                 recordError(error)

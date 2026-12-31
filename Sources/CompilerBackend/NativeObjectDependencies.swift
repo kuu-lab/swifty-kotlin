@@ -4,57 +4,99 @@ import Foundation
 struct NativeObjectDependencies {
     enum Check: Equatable {
         case unverified(NativeObjectInventory.Unverified)
-        case verified([String])
+        case verified([String], abi: NativeStdlibABI? = nil)
         case missing(library: String, symbol: String)
+        case incompatible(library: String, symbol: String)
+        case invalidReceipt(library: String)
     }
 
-    private struct Consumer {
-        let library: String
+    private struct Artifact {
+        let root: URL
+        let manifest: LibraryManifest
         let objects: [String]
-        let symbols: [String]
+        var library: String { root.lastPathComponent }
+
+        func abi() throws -> NativeStdlibABI? {
+            guard manifest.hasNativeStdlibABI else { return nil }
+            return try NativeStdlibABI.read(
+                in: root, digest: manifest.nativeStdlibABIDigest, paths: objects, inlineDir: manifest.inlineKIRDir
+            )
+        }
     }
 
-    private var providers: [[String]] = []
+    private var providers: [Artifact] = []
     private var prelinked: [String] = []
-    private var consumers: [Consumer] = []
+    private var consumers: [Artifact] = []
 
     mutating func include(_ manifest: LibraryManifest, root: URL, partitions: [String], prelinkedObject: String? = nil) {
         guard manifest.formatVersion == 2, !partitions.isEmpty, manifest.objects?.count == partitions.count else {
             return
         }
+        let entry = Artifact(root: root, manifest: manifest, objects: partitions)
         if manifest.libraryKind == "stdlib" {
-            providers.append(partitions)
+            providers.append(entry)
             if let prelinkedObject { prelinked.append(prelinkedObject) }
-        } else if let symbols = manifest.requiredNativeStdlibSymbols, !symbols.isEmpty {
-            consumers.append(Consumer(library: root.lastPathComponent, objects: partitions, symbols: symbols))
+        } else if manifest.isCurrentProjectArtifact,
+                  manifest.hasNativeStdlibABI || manifest.requiredNativeStdlibSymbols?.isEmpty == false {
+            consumers.append(entry)
         }
     }
 
     func check(
         emitted: [String],
+        inline: NativeInlineReferences? = nil,
         inventory: ([String]) throws -> NativeObjectInventory
     ) -> Check {
         guard providers.count == 1, let provider = providers.first else { return .unverified(.noSingleProvider) }
         guard !emitted.isEmpty || !consumers.isEmpty else { return .unverified(.noReceipt) }
         do {
-            let paths = provider + prelinked + consumers.flatMap(\.objects) + emitted
+            let paths = provider.objects + prelinked + consumers.flatMap(\.objects) + emitted
             let scan = try inventory(paths)
-            var available = try scan.summary(of: provider).definitions
-            if !prelinked.isEmpty {
+            var available = try scan.summary(of: provider.objects).definitions
+            let abi: NativeStdlibABI?
+            do { abi = try provider.abi() } catch { return .invalidReceipt(library: provider.library) }
+            if let abi, !abi.inlineDependencies.isEmpty || !abi.unavailable.isEmpty
+                || !abi.signatures.keys.allSatisfy({ available[Data($0.utf8)] != nil }) {
+                return .invalidReceipt(library: provider.library)
+            }
+            if let path = prelinked.first {
+                if abi != nil {
+                    guard let digest = provider.manifest.nativePrelinkedObjectDigest,
+                          (try? NativeStdlibABI.hash(path)) == digest else {
+                        return .invalidReceipt(library: provider.library)
+                    }
+                }
                 let selected = try scan.summary(of: prelinked)
                 available = available.filter { selected.definitions[$0.key] != nil }
             }
+            var inconsistentReceipt = false
             for consumer in consumers.sorted(by: { $0.library < $1.library }) {
                 let actual = try scan.summary(of: consumer.objects).required
-                let recorded = Set(consumer.symbols.map { Data($0.utf8) })
-                guard recorded.isSubset(of: actual) else { return .unverified(.inconsistentReceipt) }
-                let missing = recorded.filter { available[$0] == nil }
-                if let symbol = missing.min(by: { $0.lexicographicallyPrecedes($1) }) {
-                    return .missing(library: consumer.library, symbol: String(decoding: symbol, as: UTF8.self))
+                guard let failure = verify(consumer, actual: actual, available: available, provider: abi) else { continue }
+                if case .unverified(.inconsistentReceipt) = failure {
+                    inconsistentReceipt = true
+                } else {
+                    return failure
                 }
             }
-            let required = try scan.summary(of: emitted).required.filter { available[$0] != nil }
-            return .verified(required.sorted { $0.lexicographicallyPrecedes($1) }.map { String(decoding: $0, as: UTF8.self) })
+            if inconsistentReceipt { return .unverified(.inconsistentReceipt) }
+            let summary = try scan.summary(of: emitted)
+            let direct = summary.required.filter { available[$0] != nil }
+                .sorted { $0.lexicographicallyPrecedes($1) }.map { String(decoding: $0, as: UTF8.self) }
+            guard let abi, !emitted.isEmpty else { return .verified(direct) }
+            let deferred = inline?.selected(layout: abi.layout) { name in
+                available[name] != nil && summary.definitions[name] == nil
+            }
+            let required = Set(direct).union(deferred?.names ?? [])
+            guard !required.isEmpty else { return .verified(direct) }
+            let signatures = Dictionary(uniqueKeysWithValues: required.compactMap { name in
+                abi.signatures[name].map { (name, $0) }
+            })
+            return .verified(direct, abi: try NativeStdlibABI(
+                layout: abi.layout, paths: emitted, signatures: signatures,
+                inlineDependencies: Array(deferred?.names ?? []), inlineFiles: deferred?.hashes ?? [:],
+                unavailable: Array(required.subtracting(signatures.keys))
+            ))
         } catch let reason as NativeObjectInventory.Unverified {
             return .unverified(reason)
         } catch {
@@ -62,16 +104,46 @@ struct NativeObjectDependencies {
         }
     }
 
+    private func verify(
+        _ consumer: Artifact, actual: Set<Data>, available: [Data: NativeObjectInventory.Linkage],
+        provider: NativeStdlibABI?
+    ) -> Check? {
+        let invalid = Check.invalidReceipt(library: consumer.library)
+        guard let symbols = consumer.manifest.requiredNativeStdlibSymbols else { return invalid }
+        let recorded = Set(symbols.map { Data($0.utf8) })
+        guard recorded.isSubset(of: actual) else {
+            return consumer.manifest.hasNativeStdlibABI ? invalid : .unverified(.inconsistentReceipt)
+        }
+        let abi: NativeStdlibABI?
+        do { abi = try consumer.abi() } catch { return invalid }
+        let required = recorded.union((abi?.inlineDependencies ?? []).map { Data($0.utf8) })
+        if let abi {
+            let names = Set(abi.signatures.keys.map { Data($0.utf8) }).union(abi.unavailable.map { Data($0.utf8) })
+            guard names == required, recorded == actual.intersection(required),
+                  recorded.count == symbols.count, !required.isEmpty else { return invalid }
+        }
+        for key in required.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+            let name = String(decoding: key, as: UTF8.self)
+            guard available[key] != nil else { return .missing(library: consumer.library, symbol: name) }
+            if let abi, let provider, let expected = abi.signatures[name],
+               abi.layout != provider.layout || expected != provider.signatures[name] {
+                return .incompatible(library: consumer.library, symbol: name)
+            }
+        }
+        return nil
+    }
+
     func validate(
-        emitted: [String], ctx: CompilationContext, bindings: @autoclosure () -> LLVMCAPIBindings?
-    ) throws -> [String]? {
-        let result = check(emitted: emitted) { paths in
+        emitted: [String], inline: NativeInlineReferences? = nil, ctx: CompilationContext,
+        bindings: @autoclosure () -> LLVMCAPIBindings?
+    ) throws -> (symbols: [String], abi: NativeStdlibABI?)? {
+        let result = check(emitted: emitted, inline: inline) { paths in
             guard let bindings = bindings() else { throw NativeObjectInventory.Unverified.toolUnavailable }
             return try NativeObjectInventory.inspect(paths, target: ctx.options.target, bindings: bindings)
         }
         switch result {
-        case .verified(let symbols):
-            return symbols
+        case let .verified(symbols, abi):
+            return (symbols, abi)
         case .unverified:
             return nil
         case let .missing(library, symbol):
@@ -80,8 +152,20 @@ struct NativeObjectDependencies {
                 "The selected Native stdlib does not define '\(symbol)' required by '\(library)'. Rebuild '\(library)' against this stdlib.",
                 range: nil
             )
-            throw CompilerPipelineError.outputUnavailable
+        case let .incompatible(library, symbol):
+            ctx.diagnostics.error(
+                "KSWIFTK-LIB-0042",
+                "The Native stdlib ABI for '\(symbol)' has changed. Rebuild '\(library)' against the selected stdlib.",
+                range: nil
+            )
+        case let .invalidReceipt(library):
+            ctx.diagnostics.error(
+                "KSWIFTK-LIB-0043",
+                "The Native ABI receipt for '\(library)' is missing, invalid, or stale. Rebuild '\(library)'.",
+                range: nil
+            )
         }
+        throw CompilerPipelineError.outputUnavailable
     }
 }
 

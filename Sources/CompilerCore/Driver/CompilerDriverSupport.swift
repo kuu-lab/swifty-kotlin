@@ -314,7 +314,7 @@ public struct FileFingerprint: Equatable, Codable {
     }
 
     /// Hash the already-opened file without reopening or retaining its bytes.
-    static func sha256Hex(fileDescriptor: Int32, chunkSize: Int = 64 * 1024) -> String? {
+    package static func sha256Hex(fileDescriptor: Int32, chunkSize: Int = 64 * 1024) -> String? {
         guard let bytes = CSHA256Support.digest(fileDescriptor: fileDescriptor, chunkSize: chunkSize) else { return nil }
         return sha256HexBytes(bytes)
     }

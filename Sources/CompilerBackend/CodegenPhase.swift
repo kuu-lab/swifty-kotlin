@@ -211,6 +211,11 @@ public final class CodegenPhase: CompilerPhase {
         } else {
             bitcodePath = nil
         }
+        let nativeTool = !ctx.options.target.isWasm
+            && NativeObjectInventory.selectedTool(library: backend.bindings.libraryPath) != nil
+        let providerABI = nativeTool && ctx.options.stdlibOnly ? NativeProviderABIRecorder() : nil
+        let inlineReferences = nativeTool && !ctx.options.stdlibOnly && !ctx.options.effectiveLibrarySearchPaths.isEmpty
+            ? NativeInlineReferences() : nil
         let relativeObjectPaths: [String]
         let runtimeCallbackRawSymbols: Set<SymbolID>?
         if ctx.options.target.isWasm {
@@ -238,7 +243,8 @@ public final class CodegenPhase: CompilerPhase {
                 ),
                 serialPartitions: NativeLibraryPartitionConfiguration.isEnabled(ctx.options),
                 reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
-                bitcodeOutputPath: bitcodePath
+                bitcodeOutputPath: bitcodePath,
+                providerABI: providerABI
             )
             relativeObjectPaths = emission.paths
             runtimeCallbackRawSymbols = emission.runtimeCallbackRawSymbols
@@ -246,7 +252,10 @@ public final class CodegenPhase: CompilerPhase {
         }
 
         try withSubPhaseTiming("inlineKIRArtifacts", timer: ctx.phaseTimer) {
-            try emitInlineKIRArtifacts(module: module, outputDir: inlineDir, ctx: ctx, functionLinkInfo: functionLinkInfo)
+            try emitInlineKIRArtifacts(
+                module: module, outputDir: inlineDir, ctx: ctx, functionLinkInfo: functionLinkInfo,
+                nativeReferences: inlineReferences
+            )
         }
 
         let manifestPath = outputDir + "/manifest.json"
@@ -268,6 +277,8 @@ public final class CodegenPhase: CompilerPhase {
                 : "public",
             "precomputedReflectionRecords": true
         ]
+        let root = URL(fileURLWithPath: outputDir).resolvingSymlinksInPath().standardizedFileURL
+        let objectPaths = relativeObjectPaths.map { root.appendingPathComponent($0).path }
         if ctx.options.stdlibOnly {
             manifestDict["libraryKind"] = "stdlib"
             if bitcodePath != nil {
@@ -279,18 +290,19 @@ public final class CodegenPhase: CompilerPhase {
             }
             manifestDict["bundledMemberIndex"] = "bundled-members.bin"
             manifestDict["precomputedSyntheticStubs"] = true
-        } else if !relativeObjectPaths.isEmpty, !ctx.options.effectiveLibrarySearchPaths.isEmpty,
-                  NativeObjectInventory.selectedTool(library: backend.bindings.libraryPath) != nil {
+            if let abi = providerABI?.finish(paths: objectPaths, target: ctx.options.target, bindings: backend.bindings) {
+                manifestDict["nativeStdlibABI"] = try abi.write(in: root)
+            }
+        } else if let inlineReferences, !objectPaths.isEmpty {
             let inputs = LinkPhase().discoverLibraryLinkInputs(
                 searchPaths: ctx.options.effectiveLibrarySearchPaths,
                 target: ctx.options.target
             )
-            let root = URL(fileURLWithPath: outputDir).resolvingSymlinksInPath().standardizedFileURL
-            manifestDict["requiredNativeStdlibSymbols"] = try inputs.dependencies.validate(
-                emitted: relativeObjectPaths.map { root.appendingPathComponent($0).path },
-                ctx: ctx,
-                bindings: backend.bindings
+            let receipt = try inputs.dependencies.validate(
+                emitted: objectPaths, inline: inlineReferences, ctx: ctx, bindings: backend.bindings
             )
+            manifestDict["requiredNativeStdlibSymbols"] = receipt?.symbols
+            manifestDict["nativeStdlibABI"] = try receipt?.abi?.write(in: root)
         }
         if let topLevelInitializer = module.arena.declarations.lazy.compactMap({ declaration -> KIRFunction? in
             guard case let .function(function) = declaration,
@@ -440,7 +452,8 @@ public final class CodegenPhase: CompilerPhase {
         module: KIRModule,
         outputDir: String,
         ctx: CompilationContext,
-        functionLinkInfo: FunctionLinkInfo
+        functionLinkInfo: FunctionLinkInfo,
+        nativeReferences: NativeInlineReferences?
     ) throws {
         guard let sema = ctx.sema else {
             return
@@ -468,7 +481,8 @@ public final class CodegenPhase: CompilerPhase {
                 functionLinkNames: functionLinkNamesBySymbol,
                 unemittedFunctionSymbols: functionLinkInfo.unemittedFunctionSymbols,
                 parameterSymbols: parameterSymbols,
-                symbols: sema.symbols
+                symbols: sema.symbols,
+                nativeReferences: nativeReferences
             )
             var content = ""
             var needsSeparator = false
@@ -493,6 +507,7 @@ public final class CodegenPhase: CompilerPhase {
             body:
             """
             content.insert(contentsOf: header + "\n", at: content.startIndex)
+            nativeReferences?.finishFile(fileName, path: filePath, content: content)
             // emitLibrary recreated this directory and has not published its
             // manifest. Each body need not create and rename a temporary file.
             if payloadWriter != nil {
@@ -752,6 +767,7 @@ public final class CodegenPhase: CompilerPhase {
         let unemittedFunctionSymbols: Set<SymbolID>
         let parameterSymbols: Set<SymbolID>
         let symbols: SymbolTable
+        let nativeReferences: NativeInlineReferences?
 
         private func resolvedLinkName(for symbol: SymbolID) -> String? {
             functionLinkNames[symbol] ?? symbols.externalLinkName(for: symbol)
@@ -809,6 +825,7 @@ public final class CodegenPhase: CompilerPhase {
                     arguments: arguments,
                     result: result,
                     thrownResult: thrownResult,
+                    isVirtual: true,
                     calleeEncodingCache: &calleeEncodingCache
                 )
                 let dispatchStr = switch dispatch {
@@ -829,9 +846,11 @@ public final class CodegenPhase: CompilerPhase {
             case let .copy(from, to):
                 return "copy from=\(from.rawValue) to=\(to.rawValue)"
             case let .storeGlobal(value, symbol):
+                collectGlobalReference(symbol)
                 return "storeGlobal value=\(value.rawValue) symbol=\(symbol.rawValue)"
                     + inlineSymbolFQNameField(symbol)
             case let .loadGlobal(result, symbol):
+                collectGlobalReference(symbol)
                 return "loadGlobal result=\(result.rawValue) symbol=\(symbol.rawValue)"
                     + inlineSymbolFQNameField(symbol)
             case let .rethrow(value):
@@ -871,9 +890,13 @@ public final class CodegenPhase: CompilerPhase {
             arguments: [KIRExprID],
             result: KIRExprID?,
             thrownResult: KIRExprID?,
+            isVirtual: Bool = false,
             calleeEncodingCache: inout InlineCalleeEncodingCache
         ) -> (args: String, symbolValue: String, resultValue: String, thrownResultValue: String, calleeName: String, linkField: String, symbolFQNameField: String) {
             let linkName = symbol.flatMap { resolvedLinkName(for: $0) } ?? ""
+            if !isVirtual, !linkName.isEmpty || symbol == nil {
+                nativeReferences?.collect(linkName.isEmpty ? interner.resolve(callee) : linkName)
+            }
             let linkField = linkName.isEmpty ? "" : " linkB64=\(CodegenPhase.base64Encode(linkName))"
             return (
                 args: arguments.map { String($0.rawValue) }.joined(separator: ","),
@@ -898,6 +921,23 @@ public final class CodegenPhase: CompilerPhase {
             case let .importedFunction(link):
                 interner.resolve(link)
             }
+        }
+
+        private func collectGlobalReference(_ symbol: SymbolID) {
+            guard let nativeReferences,
+                  let name = NativeEmitter.requiredImportedSlotName(for: symbol, symbols: symbols, interner: interner)
+            else { return }
+            nativeReferences.collect(name)
+        }
+
+        private func serializedSymbol(_ symbol: SymbolID, fQName: String) -> String {
+            collectGlobalReference(symbol)
+            return "symbolFQNameB64:\(CodegenPhase.base64Encode(fQName))"
+        }
+
+        private func serializedExternal(_ name: String) -> String {
+            nativeReferences?.collect(name)
+            return "externB64:\(CodegenPhase.base64Encode(name))"
         }
 
         private func serializeInlineExprKind(_ value: KIRExprKind) -> String {
@@ -929,14 +969,14 @@ public final class CodegenPhase: CompilerPhase {
                     // codegen, which resolves the same `.symbolRef` to zero.
                     "temp:0"
                 } else if let linkName = resolvedLinkName(for: symbol), !linkName.isEmpty {
-                    "externB64:\(CodegenPhase.base64Encode(linkName))"
+                    serializedExternal(linkName)
                 } else if let fQName = inlineSymbolFQName(symbol) {
-                    "symbolFQNameB64:\(CodegenPhase.base64Encode(fQName))"
+                    serializedSymbol(symbol, fQName: fQName)
                 } else {
                     "symbol:\(symbol.rawValue)"
                 }
             case let .externSymbolAddress(name):
-                "externB64:\(CodegenPhase.base64Encode(interner.resolve(name)))"
+                serializedExternal(interner.resolve(name))
             case let .temporary(raw):
                 "temp:\(raw)"
             case .null:

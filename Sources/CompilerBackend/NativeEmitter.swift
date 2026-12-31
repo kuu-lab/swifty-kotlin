@@ -617,7 +617,8 @@ final class NativeEmitter {
 
     func emitObject(
         outputPath: String, bitcodeOutputPath: String? = nil,
-        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil,
+        providerABI: NativeProviderABIRecorder? = nil
     ) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule(reportLibraryRawSymbols: reportLibraryRawSymbols)
@@ -643,6 +644,7 @@ final class NativeEmitter {
                     throw LLVMBackendError.nativeEmissionFailed(error)
                 }
             }
+            providerABI?.record(module: built.module, bindings: bindings, outputPath: outputPath)
             if let bitcodeOutputPath {
                 try withSubPhaseTiming("writeBitcode", timer: phaseTimer) {
                     if let errorMessage = bindings.writeBitcode(built.module, to: bitcodeOutputPath) {
@@ -678,6 +680,21 @@ final class NativeEmitter {
     }
 
     fileprivate func stableGlobalSlotName(for symbol: SymbolID) -> String {
+        Self.stableGlobalSlotName(for: symbol, symbols: symbols, interner: interner)
+    }
+
+    static func requiredImportedSlotName(
+        for symbol: SymbolID, symbols: SymbolTable, interner: StringInterner
+    ) -> String? {
+        guard shouldEmitImportedGlobalReference(for: symbol, symbols: symbols),
+              !shouldUseWeakImportedGlobalReference(for: symbol, symbols: symbols),
+              symbols.symbol(symbol)?.fqName.isEmpty == false else { return nil }
+        return stableGlobalSlotName(for: symbol, symbols: symbols, interner: interner)
+    }
+
+    private static func stableGlobalSlotName(
+        for symbol: SymbolID, symbols: SymbolTable?, interner: StringInterner
+    ) -> String {
         if let sym = symbols?.symbol(symbol) {
             let fqn = sym.fqName.compactMap { interner.resolve($0) }.joined(separator: ".")
             if !fqn.isEmpty {
@@ -698,7 +715,7 @@ final class NativeEmitter {
         return "kk_global_root_slot_\(max(0, Int(symbol.rawValue)))"
     }
 
-    private func shouldEmitImportedGlobalReference(for symbol: SymbolID) -> Bool {
+    private static func shouldEmitImportedGlobalReference(for symbol: SymbolID, symbols: SymbolTable?) -> Bool {
         guard let sym = symbols?.symbol(symbol),
               sym.flags.contains(.importedLibrary)
         else {
@@ -725,7 +742,7 @@ final class NativeEmitter {
         }
     }
 
-    private func shouldUseWeakImportedGlobalReference(for symbol: SymbolID) -> Bool {
+    private static func shouldUseWeakImportedGlobalReference(for symbol: SymbolID, symbols: SymbolTable?) -> Bool {
         guard let symbols else { return false }
         return Self.shouldUseWeakImportedObjectGlobalReference(for: symbol, symbols: symbols)
             || Self.shouldUseWeakImportedEnumEntryGlobalReference(for: symbol, symbols: symbols)
@@ -833,7 +850,7 @@ final class NativeEmitter {
         _ llvmGlobal: LLVMCAPIBindings.LLVMValueRef,
         for symbol: SymbolID, int64Type: LLVMCAPIBindings.LLVMTypeRef
     ) {
-        if shouldUseWeakImportedGlobalReference(for: symbol) {
+        if Self.shouldUseWeakImportedGlobalReference(for: symbol, symbols: symbols) {
             bindings.setWeakAnyLinkage(llvmGlobal)
             if let zero = bindings.constInt(int64Type, value: 0) {
                 bindings.setInitializer(llvmGlobal, value: zero)
@@ -844,7 +861,8 @@ final class NativeEmitter {
     }
 
     private func isEligibleImportedGlobalReference(_ symbol: SymbolID) -> Bool {
-        shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+        Self.shouldEmitImportedGlobalReference(for: symbol, symbols: symbols)
+            || Self.shouldUseWeakImportedGlobalReference(for: symbol, symbols: symbols)
     }
 
     private func sortedImportedGlobalReferences(onlyEligible: Bool = false) -> [(slotName: String, symbol: SymbolID)] {
