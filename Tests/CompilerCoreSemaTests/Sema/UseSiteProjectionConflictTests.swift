@@ -35,7 +35,7 @@ struct UseSiteProjectionConflictTests {
     func rejectsConflictingProjection(type: String, local: Bool) throws {
         let use = local ? "fun use() { val value: \(type)? = null }" : "fun use(value: \(type)) {}"
         // Put the use first to exercise variance metadata for forward classes.
-        let diagnostics = try check(use + "\n" + declarations)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(use + "\n" + declarations)
         #expect(diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" }, "\(diagnostics)")
     }
 
@@ -48,7 +48,7 @@ struct UseSiteProjectionConflictTests {
     ], [false, true])
     func preservesLegalProjection(type: String, local: Bool) throws {
         let use = local ? "fun use() { val value: \(type)? = null }" : "fun use(value: \(type)) {}"
-        let diagnostics = try check(use + "\n" + declarations)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(use + "\n" + declarations)
         #expect(!diagnostics.contains { $0.severity == .error }, "\(diagnostics)")
     }
 
@@ -57,13 +57,13 @@ struct UseSiteProjectionConflictTests {
         "typealias Forward<T> = Consumer<out T>\ntypealias Consumer<T> = (T) -> Unit",
     ])
     func rejectsUnusedInvalidAliasBeforeNormalization(source: String) throws {
-        let diagnostics = try check(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" }, "\(diagnostics)")
     }
 
     @Test(arguments: [("A", "out Int", true), ("out A", "in Int", false)])
     func distinguishesInnerOwnArguments(outer: String, argument: String, rejects: Bool) throws {
-        let diagnostics = try check("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         class Outer<\(outer)> {
             inner class Inner<in B>
             private fun use(value: Inner<\(argument)>) {}
@@ -97,7 +97,7 @@ struct UseSiteProjectionConflictTests {
         ("Projected<in Int>", true),
     ])
     func validatesSupertypesBeforeAliasProjectionMerging(supertype: String, rejects: Bool) throws {
-        let diagnostics = try check("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         interface Carrier<T>
         interface Source<out T>
         typealias Projected<T> = Carrier<out T>
@@ -163,16 +163,6 @@ struct UseSiteProjectionConflictTests {
             let function = try #require(context.symbol("client.use"))
             #expect(sema.symbols.functionSignature(for: function)?.parameterTypes == [sema.types.doubleType])
         }
-    }
-
-    private func check(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            diagnostics = context.diagnostics.diagnostics
-        }
-        return diagnostics
     }
 }
 
