@@ -803,6 +803,42 @@ for index, field, value in (
     else:
         raise AssertionError("accepted wrong conflicting class upper bounds ABI")
 
+operator_prefix = "ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI."
+operator_op = {
+    "module": "ParserProofs.Runtime.SemaObjectsVisibilityRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": operator_prefix + "compute",
+                  "parameters": ["USize", "UInt32", "UInt32", "UInt64"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": operator_prefix + "readParent",
+                       "parameters": ["USize", "UInt32", "UInt64"], "result": "IO UInt64"},
+                      {"function": operator_prefix + "readCandidate",
+                       "parameters": ["USize", "UInt32", "UInt32", "UInt64", "UInt8"], "result": "IO UInt64"},
+                  ]},
+}
+Generate.generate([operator_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!state || !query0 || !query1 || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_object_literal_inherits_operator((size_t)&callbacks, arg0, arg1, arg2))" in dispatch
+assert "callbacks->query0(callbacks->state, input0, input1)" in dispatch
+assert "callbacks->query1(callbacks->state, input0, input1, input2, input3)" in dispatch
+assert "struct ObjectLiteralOperatorInheritanceBorrowedMultiQueryScan: Sendable" in swift
+assert "(UnsafeMutableRawPointer, Query0, Query1, UInt32, UInt32, UInt64) -> UInt64" in swift
+for index, field, value in (
+    (0, "parameters", ["USize", "UInt32", "UInt32"]),
+    (0, "result", "IO UInt32"),
+    (1, "parameters", ["USize", "UInt32", "UInt32", "UInt64", "UInt32"]),
+    (1, "result", "IO Bool"),
+):
+    bad = json.loads(json.dumps(operator_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong object literal operator query ABI")
+
 component_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",

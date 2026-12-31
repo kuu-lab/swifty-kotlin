@@ -550,16 +550,8 @@ private final class ObjectLiteralOperatorLookup {
 }
 
 extension LeanParser {
-    private typealias ReadOperatorParent = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt64) -> UInt64
-    private typealias ReadOperatorCandidate = @convention(c) (
-        UnsafeMutableRawPointer, UInt32, UInt32, UInt64, UInt8
-    ) -> UInt64
-    private typealias ObjectLiteralInheritsOperator = @convention(c) (
-        UnsafeMutableRawPointer, ReadOperatorParent, ReadOperatorCandidate, UInt32, UInt32, UInt64
-    ) -> UInt64
-
-    private static let objectLiteralInheritsOperatorEntry = featureSymbol(
-        "kswiftk_lean_parser_object_literal_inherits_operator", as: ObjectLiteralInheritsOperator.self
+    private static let objectLiteralInheritsOperatorEntry = ObjectLiteralOperatorInheritanceBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func objectLiteralInheritsOperator(
@@ -571,7 +563,7 @@ extension LeanParser {
         guard let entry = objectLiteralInheritsOperatorEntry else { return nil }
         let lookup = ObjectLiteralOperatorLookup(symbols: symbols)
         let result = withExtendedLifetime(lookup) {
-            entry(
+            entry.call(
                 Unmanaged.passUnretained(lookup).toOpaque(),
                 { state, owner, index in
                     let lookup = Unmanaged<ObjectLiteralOperatorLookup>.fromOpaque(state).takeUnretainedValue()
