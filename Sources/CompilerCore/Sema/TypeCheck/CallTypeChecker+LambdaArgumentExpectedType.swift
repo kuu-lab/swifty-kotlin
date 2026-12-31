@@ -1019,10 +1019,21 @@ extension CallTypeChecker {
                   signature.contextParameterSymbols.isEmpty,
                   signature.contextParameterTypes.isEmpty,
                   signature.contextReceiverTypes.isEmpty,
-                  sema.symbols.parentSymbol(for: candidate).map({
-                      sema.symbols.symbol($0)?.kind == .package
-                  }) ?? true
+                  !symbol.fqName.isEmpty
             else { return nil }
+            let packagePath = Array(symbol.fqName.dropLast())
+            if let parent = sema.symbols.parentSymbol(for: candidate) {
+                guard let owner = sema.symbols.symbol(parent),
+                      owner.kind == .package, owner.fqName == packagePath
+                else { return nil }
+            } else if !packagePath.isEmpty {
+                // Source headers may omit the package parent edge. Only
+                // accept a known package path with no competing owner kind.
+                let owners = sema.symbols.lookupAll(fqName: packagePath)
+                guard !owners.isEmpty, owners.allSatisfy({
+                    sema.symbols.symbol($0)?.kind == .package
+                }) else { return nil }
+            }
             guard signature.typeParameterSymbols.count == explicitTypeArgs.count else { continue }
             guard matching == nil else { return nil }
             matching = (candidate, signature)
