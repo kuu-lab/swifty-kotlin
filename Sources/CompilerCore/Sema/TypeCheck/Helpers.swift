@@ -326,6 +326,11 @@ struct TypeCheckHelpers {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
+        // Only a retained scalar carrier needs this element-width recovery.
+        // An actual nominal range result owns its ordinary subtype relation.
+        if case .classType = sema.types.kind(of: sema.types.makeNonNullable(bodyType)) {
+            return false
+        }
         guard sema.bindings.isRangeExpr(bodyExprID),
               isRangeLikeType(declaredType, sema: sema, interner: interner),
               let expectedElement = rangeLikeDeclaredElementType(
