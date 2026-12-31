@@ -361,6 +361,7 @@ private def candidateCode : Candidate → UInt8
 @[extern "kswiftk_lean_probe_implicit_property_receiver"]
 opaque probe (context : USize) (candidate : UInt8) : IO Bool
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver ParserProofs.Runtime.ImplicitPropertyReceiverFFI.probe
 @[export kswiftk_lean_implicit_property_receiver_select]
 def selectReceiver (context : USize) : IO UInt64 := do
   let selection ← select fun candidate => probe context (candidateCode candidate)

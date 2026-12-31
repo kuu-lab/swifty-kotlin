@@ -1419,6 +1419,11 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver": (
+        "ImplicitPropertyReceiverScan", "kswiftk_lean_parser_select_implicit_property_receiver",
+        "kswiftk_lean_implicit_property_receiver_select",
+        "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.probe", "kswiftk_lean_probe_implicit_property_receiver", "receiver",
+    ),
     "ParserProofs.Runtime.WasmFunctionNameFFI.compute": (
         "WasmFunctionNameScan", "kswiftk_lean_parser_wasm_function_name", "kswiftk_lean_wasm_function_name_end",
         "ParserProofs.Runtime.WasmFunctionNameFFI.query", "kswiftk_lean_wasm_function_name_query", "wasmName",
@@ -1617,6 +1622,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
         "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
         "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
@@ -1642,6 +1648,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift_types = QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
         "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
@@ -1703,7 +1710,34 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         f"        entry(state{swift_call_args})",
         "    }",
     ]
-    if shape == "wasmName":
+    if shape == "receiver":
+        call = """    enum Candidate: UInt8 {
+        case backingFieldOwner = 0
+        case extensionReceiver = 1
+        case nominalOwner = 2
+        case capturedOwner = 3
+        case capturedSubtype = 4
+        case objectLiteralCapture = 5
+        case inheritedCompanion = 6
+        case activeReceiver = 7
+    }
+
+    func call(_ probe: (Candidate) -> Bool) -> Bool? {
+        let status = withoutActuallyEscaping(probe) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(pointer) { state, tag in
+                    guard let candidate = Candidate(rawValue: tag) else {
+                        preconditionFailure("Invalid Lean implicit property receiver candidate")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Candidate) -> Bool).self)
+                    return ask.pointee(candidate) ? 1 : 0
+                }
+            }
+        }
+        return status <= 1 ? status == 1 : nil
+    }
+""".splitlines()
+    elif shape == "wasmName":
         call = """    enum Kind: UInt8 {
         case namespaceSeparator = 0
         case syntheticIDSuffix = 1
