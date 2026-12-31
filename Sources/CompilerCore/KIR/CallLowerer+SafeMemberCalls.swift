@@ -484,10 +484,19 @@ extension CallLowerer {
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
             instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            emitRethrowingToStringCall(
-                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
+            if case .primitive = sema.types.kind(of: nonNullAnyFallbackReceiverType) {
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_to_string"),
+                    arguments: [loweredReceiverID, tagID],
+                    result: result,
+                    canThrow: false
+                ))
+            } else {
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            }
             instructions.append(.label(endLabel))
             return result
         }
