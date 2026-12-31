@@ -5,6 +5,18 @@ struct JVMTextLibraryMethod {
     var declarations: [ValueParamDecl]
     var extensionReceiver: JVMValueType? = nil
     var adaptation: String? = nil
+
+    // The existing Regex extension call maps its first value argument to
+    // the physical Regex member receiver. Keep one physical shape for both
+    // direct and reference emission.
+    var regexExtensionMember: JVMForeignMethod {
+        let parameters = [JVMTextOperation.sequence] + method.parameters.dropFirst(2)
+        let name = method.name == "contains" ? "containsMatchIn" : method.name
+        return JVMForeignMethod(owner: "kotlin/text/Regex", name: name,
+            descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + method.result.descriptor,
+            parameters: parameters, result: method.result, isStatic: false,
+            isInterface: false, isAbstract: false)
+    }
 }
 
 enum JVMRangeGetterABI {
@@ -616,6 +628,17 @@ extension JVMProgramBuilder {
 }
 
 extension JVMFunctionBuilder {
+    func emitRegexExtension(member: JVMForeignMethod, source: JVMValue, values: [JVMValue],
+                            usesDefault: Bool, resolved: @autoclosure () throws -> JVMValueType?) throws -> JVMValue? {
+        var actual = Array(values.dropFirst())
+        if usesDefault {
+            actual[actual.count - 1] = try constant(.int(0), .int)
+        }
+        actual.insert(source, at: 0)
+        return try jdkCall(member.owner, member.name, member.parameters, member.result,
+                           receiver: values[0], arguments: actual, resolved: resolved())
+    }
+
     func kotlinMathName(for symbolID: SymbolID) -> String? {
         guard let symbol = program.sema.symbols.symbol(symbolID) else { return nil }
         let components = symbol.fqName.map(context.interner.resolve)
@@ -976,13 +999,9 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try constructJDK("kotlin/text/Regex", parameters: [.string] + parameters, arguments: [object!] + values))
         }
         if entry.adaptation == "regexExtension" {
-            var actual = Array(values.dropFirst()), params = Array(parameters.dropFirst())
-            if ordered.masks.contains(where: { $0 != 0 }) {
-                actual[actual.count - 1] = try constant(.int(0), .int)
-            }
-            actual.insert(object!, at: 0); params.insert(.reference("java/lang/CharSequence", nullable: false), at: 0)
-            let name = method.name == "contains" ? "containsMatchIn" : method.name
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/text/Regex", name, params, method.result, receiver: values[0], arguments: actual, resolved: program.expressionType(id)))
+            return JVMIntrinsicResult(value: try emitRegexExtension(member: entry.regexExtensionMember,
+                source: object!, values: values, usesDefault: ordered.masks.contains(where: { $0 != 0 }),
+                resolved: program.expressionType(id)))
         }
         if method.owner == "java/lang/StringBuilder", let name = entry.adaptation {
             if name == "clear" {

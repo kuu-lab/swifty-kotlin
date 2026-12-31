@@ -353,7 +353,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
         }
         let jobRaw = kk_context_get_job(contextRaw)
         guard jobRaw != 0,
-              let job = runtimeJobHandle(from: jobRaw) ?? runtimeAsyncTask(from: jobRaw)?.completionJob,
+              let job = runtimeCompletionJob(from: jobRaw),
               !job.isActiveSnapshot()
         else {
             return nil

@@ -566,17 +566,10 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         return awaitCloseSignal != nil
     }
 
-    @discardableResult
-    func close(cause: Int = 0) -> Bool {
-        lock.lock()
-        if closed {
-            lock.unlock()
-            return false
-        }
-        closed = true
-        // A Kotlin `null` cause arrives as the null sentinel; store 0 so
-        // `closeCauseSnapshot` keeps its "no cause" contract.
-        closeCause = cause == runtimeNullSentinelInt ? 0 : cause
+    /// Caller has set the terminal state and holds the channel lock. Drain
+    /// under that lock, then release it exactly once before any notification.
+    @inline(__always)
+    private func finishTerminalAndUnlock(status: ChannelOperationStatus) {
         let pendingSenders = senderQueue.drain()
         let pendingReceivers = receiverQueue.drain()
         let closeSignal = awaitCloseSignal
@@ -590,22 +583,38 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         for entry in pendingSenders {
             switch entry {
             case .suspended(let sender):
+                if status == .cancelled { sender.cancelledWakeup = true }
                 resumeSender(sender)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: status, cause: closeCause)
             }
         }
         for entry in pendingReceivers {
             switch entry {
             case .suspended(let receiver):
+                if status == .cancelled { receiver.cancelledWakeup = true }
                 resumeReceiver(receiver)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: status, cause: closeCause)
             }
         }
         for handler in pendingCloseHandlers {
             handler.invoke(cause: closeCause)
         }
+    }
+
+    @discardableResult
+    func close(cause: Int = 0) -> Bool {
+        lock.lock()
+        if closed {
+            lock.unlock()
+            return false
+        }
+        closed = true
+        // A Kotlin `null` cause arrives as the null sentinel; store 0 so
+        // `closeCauseSnapshot` keeps its "no cause" contract.
+        closeCause = cause == runtimeNullSentinelInt ? 0 : cause
+        finishTerminalAndUnlock(status: .closed)
         return true
     }
 
@@ -627,37 +636,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             cancelCauseRaw = effectiveCause
         }
         buffer.drain()
-        let pendingSenders = senderQueue.drain()
-        let pendingReceivers = receiverQueue.drain()
-        let closeSignal = awaitCloseSignal
-        awaitCloseSignal = nil
-        let pendingCloseHandlers = closeHandlers
-        closeHandlers.removeAll()
-        lock.unlock()
-
-        closeSignal?.signal()
-
-        for entry in pendingSenders {
-            switch entry {
-            case .suspended(let sender):
-                sender.cancelledWakeup = true
-                resumeSender(sender)
-            case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
-            }
-        }
-        for entry in pendingReceivers {
-            switch entry {
-            case .suspended(let receiver):
-                receiver.cancelledWakeup = true
-                resumeReceiver(receiver)
-            case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
-            }
-        }
-        for handler in pendingCloseHandlers {
-            handler.invoke(cause: closeCause)
-        }
+        finishTerminalAndUnlock(status: .cancelled)
         return true
     }
 
@@ -762,17 +741,14 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     }
 
     /// Caller holds `lock` AND `runtimeSelectClaimLock`.
-    private func dequeueLiveSenderUnlocked(
-        claimStatus: ChannelOperationStatus = .success,
-        claimCause: Int = 0
-    ) -> ChannelSenderWaiter? {
+    private func dequeueLiveSenderUnlocked() -> ChannelSenderWaiter? {
         while let entry = senderQueue.dequeue() {
             switch entry {
             case .suspended(let sender):
                 if sender.waiter?.stateValue == 2 { continue }
                 return entry
             case .select(let waiter):
-                if claimSelectWaiterUnlocked(waiter, status: claimStatus, cause: claimCause) {
+                if claimSelectWaiterUnlocked(waiter, status: .success) {
                     return entry
                 }
             }
@@ -816,11 +792,10 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     private func claimSelectWaiter(
         _ waiter: RuntimeSelectWaiter,
         status: ChannelOperationStatus,
-        value: Int = 0,
-        cause: Int = 0
-    ) -> Bool {
+        cause: Int
+    ) {
         withSelectClaimLock {
-            claimSelectWaiterUnlocked(waiter, status: status, value: value, cause: cause)
+            _ = claimSelectWaiterUnlocked(waiter, status: status, cause: cause)
         }
     }
 
@@ -835,9 +810,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         _ = senderQueue.removeFirst { $0.selectWaiter === waiter }
         _ = receiverQueue.removeFirst { $0.selectWaiter === waiter }
         lock.unlock()
-        runtimeSelectClaimLock.lock()
-        waiter.clause?.waiterRegistered = false
-        runtimeSelectClaimLock.unlock()
+        evictSelectWaiter(waiter)
     }
 
     /// The lock order is channel `lock` → `runtimeSelectClaimLock`.
@@ -889,7 +862,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             clause.deliveredValue = buffered
             return runtimeSelectPollResultBox(status: kChannelResultSuccess, value: buffered)
         }
-        while let senderEntry = dequeueLiveSenderUnlocked() {
+        if let senderEntry = dequeueLiveSenderUnlocked() {
             switch senderEntry {
             case .suspended(let sender):
                 sender.delivered = true

@@ -61,8 +61,50 @@ private let randomDispatchLongRange: @convention(c) (Int, Int, Int, UnsafeMutabl
     return kk_box_long(until - 1)
 }
 
+private final class RandomRejectionProbe {
+    let scripted: [UInt64]
+    var observed: [UInt64] = []
+    var nilThrownSlots: [Bool] = []
+
+    init(_ scripted: [UInt64]) {
+        self.scripted = scripted
+    }
+}
+
+private let randomRejectionLongBits: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let probe = resolveRuntimeHandle(raw, as: RandomRejectionProbe.self) else { return kk_box_long(0) }
+    let index = probe.observed.count
+    // Return a valid accepted draw if an unexpected extra callback occurs;
+    // the observed sequence assertion catches it without a hanging test.
+    let bits = index < probe.scripted.count ? probe.scripted[index] : 0
+    probe.observed.append(bits)
+    probe.nilThrownSlots.append(thrown == nil)
+    return kk_box_long(Int(truncatingIfNeeded: bits))
+}
+
 @Suite
 struct RuntimeRangeRandomTests {
+    @Test(arguments: [UInt64(Int32.max) + 1, UInt64.max / 2 + 2, UInt64.max])
+    func randomIndexRejectsExactThresholdAndPreservesDrawOrder(upperBound: UInt64) {
+        guard Int.bitWidth == 64 else { return }
+        let limit = UInt64.max - (UInt64.max % upperBound)
+        let script = [UInt64.max, limit, limit - 1, 7]
+        let probe = RandomRejectionProbe(script)
+        let raw = registerRuntimeObject(probe)
+        defer { _ = runtimeReleaseObject(raw) }
+        _ = kk_object_register_itable_iface(raw,
+            Int(runtimeStableNominalTypeID(fqName: "kotlin.random.RandomLongSource")), 0)
+        _ = kk_object_register_itable_method(raw, 0, 0, unsafeBitCast(randomRejectionLongBits, to: Int.self))
+
+        #expect(runtimeRandomIndex(upperBound: 1, randomRaw: raw) == 0)
+        #expect(probe.observed.isEmpty)
+        #expect(runtimeRandomIndex(upperBound: upperBound, randomRaw: raw) == (limit - 1) % upperBound)
+        #expect(probe.observed == Array(script.prefix(3)))
+        #expect(runtimeRandomIndex(upperBound: upperBound, randomRaw: raw) == 7)
+        #expect(probe.observed == script)
+        #expect(probe.nilThrownSlots == [true, true, true, true])
+    }
+
     @Test
     func testProgressionRandomPreservesNormalizedBoundsAndRandomSource() {
         let probe = ProgressionRandomProbe()

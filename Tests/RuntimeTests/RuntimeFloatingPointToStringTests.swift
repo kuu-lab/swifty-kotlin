@@ -305,4 +305,84 @@ struct RuntimeFloatingPointArrayToStringTests {
         #expect(extractString(from: kk_any_to_string_nullable(raw, 0)) == expected)
     }
 }
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeNullableNumericRenderingTests {
+    @Test
+    func nullableTagsPreserveSentinelAndBoxedPayloads() {
+        func expectRendering(_ raw: Int, _ tag: Int, _ expected: String) {
+            #expect(extractString(from: kk_any_to_string_nullable(raw, tag)) == expected)
+        }
+        func expectBoxed(_ raw: Int, _ tag: Int, _ expected: String) {
+            let root = RuntimeGCRootedValue(raw)
+            defer { withExtendedLifetime(root) {} }
+            #expect(raw != runtimeNullSentinelInt)
+            #expect(runtimeStorage.withGCLock { $0.objectPointers.contains(UInt(bitPattern: raw)) })
+            expectRendering(raw, tag, expected)
+        }
+        for tag in [5, 6, 7, (1 << 32) | 5, (1 << 32) | 6, (1 << 32) | 7] {
+            expectRendering(runtimeNullSentinelInt, tag, "null")
+        }
+        #expect(extractString(from: kk_any_to_string(runtimeNullSentinelInt, 6)) == "-0.0")
+        #expect(extractString(from: kk_any_to_string(runtimeNullSentinelInt, 7)) == "9223372036854775808")
+        expectRendering(kk_float_to_bits(-0.0), 5, "-0.0")
+        expectRendering(kk_float_to_bits(Float(bitPattern: 0x7FC0_0001)), 5, "NaN")
+        expectRendering(kk_double_to_bits(3.5), 6, "3.5")
+        expectRendering(kk_double_to_bits(Double(bitPattern: 0x7FF8_0000_0000_0001)), 6, "NaN")
+        expectRendering(-1, 7, "18446744073709551615")
+        expectBoxed(kk_box_float(kk_float_to_bits(-0.0)), 5, "-0.0")
+        expectBoxed(kk_box_float(kk_float_to_bits(.nan)), 5, "NaN")
+        expectBoxed(kk_box_double_nonnull(runtimeNullSentinelInt), 6, "-0.0")
+        expectBoxed(kk_box_double_nonnull(kk_double_to_bits(.nan)), 6, "NaN")
+        expectBoxed(kk_box_ulong_nonnull(runtimeNullSentinelInt), 7, "9223372036854775808")
+        expectBoxed(registerRuntimeObject(RuntimeDoubleBox(-0.0)), 6, "-0.0")
+        expectBoxed(registerRuntimeObject(RuntimeLongBox(runtimeNullSentinelInt)), 7, "9223372036854775808")
+        #expect(!runtimeStorage.withGCLock { $0.objectPointers.contains(UInt(bitPattern: runtimeNullSentinelInt)) })
+        expectRendering(runtimeNullSentinelInt, 0, "null")
+        expectRendering(42, 14, "42")
+    }
+
+    @Test
+    func checkedOverridePreservesPointerNullFallbackAndFailure() throws {
+        let raw = kk_object_new(3, 0)
+        let text = runtimeMakeStringRaw("source override")
+        let failure = runtimeAllocateIllegalStateException(message: "source override failure")
+        let roots = [raw, text, failure].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        let box = try #require(resolveRuntimeHandle(raw, as: RuntimeObjectBox.self))
+        let override: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, thrown in
+            guard let box = resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self) else { return 0 }
+            box.elements[2] += 1
+            thrown?.pointee = box.elements[1]
+            return box.elements[0]
+        }
+        _ = kk_object_register_any_to_string(raw, unsafeBitCast(override, to: Int.self))
+        box.elements[0] = text
+        var thrown = 123
+        #expect(Int(bitPattern: __kk_any_to_string_throwing(raw, 1, &thrown)) == text)
+        #expect(thrown == 0 && box.elements[2] == 1)
+        #expect(Int(bitPattern: __kk_any_to_string_throwing(raw, 1, nil)) == text)
+        #expect(box.elements[2] == 2)
+
+        box.elements[0] = runtimeNullSentinelInt
+        thrown = 123
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == "null")
+        #expect(thrown == 0 && box.elements[2] == 3)
+        box.elements[0] = 0
+        box.elements[2] = 0
+        let fallback = extractString(from: kk_any_to_string(raw, 1))
+        let fallbackCalls = box.elements[2]
+        box.elements[2] = 0
+        thrown = 123
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == fallback)
+        #expect(thrown == 0 && box.elements[2] == fallbackCalls + 1)
+
+        box.elements[0] = text
+        box.elements[1] = failure
+        box.elements[2] = 0
+        thrown = 123
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == "")
+        #expect(thrown == failure && box.elements[2] == 1)
+    }
+}
+
 #endif

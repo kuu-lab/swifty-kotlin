@@ -379,10 +379,12 @@ package enum JVMStdlibCoverage {
 
 extension JVMPreparationPhase {
     func injectJVMStdlibSources(_ ctx: CompilationContext) throws {
+        // Like the Native injection entry, reject source production even when
+        // a focused test calls this entry directly.
         if ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1" {
             ctx.diagnostics.error(
                 "KSWIFTK-SOURCE-0104",
-                "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids bundled JVM stdlib source injection.",
+                "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids JVM bundled stdlib source injection.",
                 range: nil
             )
             throw CompilerPipelineError.loadError

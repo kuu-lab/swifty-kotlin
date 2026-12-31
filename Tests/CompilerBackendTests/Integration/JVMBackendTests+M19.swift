@@ -63,5 +63,47 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func regexExtensionReferencesUseVerifiedPhysicalMembers(mode: EmitMode, official: Bool) throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let result = try compile(#"""
+            fun main() {
+                val text: CharSequence = StringBuilder("a,b,c")
+                val regex = Regex(",")
+                val split: (CharSequence, Regex, Int) -> List<String> = CharSequence::split
+                val bound: (Regex, Int) -> List<String> = text::split
+                val defaulted: (CharSequence, Regex) -> List<String> = CharSequence::split
+                val boundDefaulted: (Regex) -> List<String> = text::split
+                val matches: (CharSequence, Regex) -> Boolean = CharSequence::matches
+                val contains: (CharSequence, Regex) -> Boolean = CharSequence::contains
+                val replace: (CharSequence, Regex, String) -> String = CharSequence::replace
+                val transform: (CharSequence, Regex, (MatchResult) -> CharSequence) -> String = CharSequence::replace
+                val replaceFirst: (CharSequence, Regex, String) -> String = CharSequence::replaceFirst
+                val sequence: (CharSequence, Regex, Int) -> Sequence<String> = CharSequence::splitToSequence
+                println(split(text, regex, 2))
+                println(bound(regex, 0))
+                println(defaulted(text, regex))
+                println(boundDefaulted(regex))
+                println(matches(text, Regex("a,b,c")))
+                println(contains(text, regex))
+                println(replace(text, regex, ";"))
+                println(transform(text, regex) { "!" })
+                println(replaceFirst(text, regex, ";"))
+                println(sequence(text, regex, 2).toList())
+                try { println((split as kotlin.reflect.KFunction<*>).call(text, regex, 2)) }
+                catch (e: Throwable) { println(e::class.simpleName) }
+            }
+            """#, root: root, mode: mode, classpath: official ? runtime.components(separatedBy: ":") : [])
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let output = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "[a, b,c]\n[a, b, c]\n[a, b, c]\n[a, b, c]\ntrue\ntrue\na;b;c\na!b!c\na;b,c\n[a, b,c]\nIllegalCallableAccessException\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
+
 }
 #endif

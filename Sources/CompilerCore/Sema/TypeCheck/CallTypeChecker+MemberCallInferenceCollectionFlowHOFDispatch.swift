@@ -24,12 +24,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     func inferCollectionHOFSpecial(locals: inout LocalBindings) -> TypeID? {
         if isCollectionHOF, !isSourceBackedGenericOnEach {
-            collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            collectionElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             // Set numeric aggregates inherit actual zero-argument Iterable
             // declarations. Ordinary applicability selects numeric and lexical
             // overloads, or rejects erased/nonnumeric receivers.

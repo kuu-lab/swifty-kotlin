@@ -297,28 +297,6 @@ private struct RuntimeCoroutineContextIdentity: Hashable {
     }
 }
 
-private struct RuntimeCoroutineContextContentIdentity {
-    let elements: Set<RuntimeContextElementPair>
-
-    init(_ context: RuntimeCoroutineContext) {
-        elements = context.memberElementPairs
-    }
-
-    func hasSameElements(as other: RuntimeCoroutineContextContentIdentity) -> Bool {
-        guard elements.count == other.elements.count else { return false }
-        var unmatched = Array(other.elements)
-        for element in elements {
-            guard let index = unmatched.firstIndex(where: {
-                $0.key == element.key && runtimeValuesEqual($0.element, element.element)
-            }) else {
-                return false
-            }
-            unmatched.remove(at: index)
-        }
-        return unmatched.isEmpty
-    }
-}
-
 private struct RuntimeWeakCoroutineContext {
     weak var context: RuntimeCoroutineContext?
 }
@@ -385,9 +363,19 @@ func runtimeCoroutineContextsHaveSameContent(
     _ lhs: RuntimeCoroutineContext,
     _ rhs: RuntimeCoroutineContext
 ) -> Bool {
-    RuntimeCoroutineContextContentIdentity(lhs).hasSameElements(
-        as: RuntimeCoroutineContextContentIdentity(rhs)
-    )
+    let elements = lhs.memberElementPairs
+    let otherElements = rhs.memberElementPairs
+    guard elements.count == otherElements.count else { return false }
+    var unmatched = Array(otherElements)
+    for element in elements {
+        guard let index = unmatched.firstIndex(where: {
+            $0.key == element.key && runtimeValuesEqual($0.element, element.element)
+        }) else {
+            return false
+        }
+        unmatched.remove(at: index)
+    }
+    return true
 }
 
 func runtimeCanonicalCoroutineContext(
@@ -1371,8 +1359,7 @@ private func runtimeInstallWithContextChildContext(
         ? resolvedCtx.jobHandleRaw
         : (resolvedCtx.extraElement(for: runtimeJobKeyRaw)
             .flatMap { runtimeExtraElementGet($0, key: runtimeJobKeyRaw) } ?? 0)
-    let overrideJob = runtimeJobHandle(from: overrideJobHandle)
-        ?? runtimeAsyncTask(from: overrideJobHandle)?.completionJob
+    let overrideJob = runtimeCompletionJob(from: overrideJobHandle)
     let isNonCancellable = overrideJobHandle == kk_non_cancellable_instance()
     let blockJobRaw = kk_job_new()
     let blockJob = runtimeJobHandle(from: blockJobRaw)
@@ -1410,8 +1397,7 @@ private func runtimeInstallWithContextChildContext(
             if children.isEmpty { break }
             for child in children {
                 joined.insert(child)
-                guard let childJob = runtimeJobHandle(from: child)
-                    ?? runtimeAsyncTask(from: child)?.completionJob else { continue }
+                guard let childJob = runtimeCompletionJob(from: child) else { continue }
                 _ = childJob.join()
                 let failure = childJob.completionSnapshot(handoff: .exception).exception
                 if failure != 0, kk_is_cancellation_exception(failure) == 0 {
@@ -1605,6 +1591,20 @@ class RuntimeDispatcher: @unchecked Sendable {
         }
     }
 
+    final func blockOnDispatchAsync<T>(_ dispatcherKind: StaticString, execute work: @escaping @Sendable () -> T) -> T {
+        let semaphore = DispatchSemaphore(value: 0)
+        let resultBox = RuntimeSyncResultBox<T>()
+        dispatchAsync {
+            resultBox.value = work()
+            semaphore.signal()
+        }
+        semaphore.wait()
+        guard let value = resultBox.value else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(dispatcherKind) dispatcher dispatchSync produced no result")
+        }
+        return value
+    }
+
     func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         if supportsImmediateDispatch, isCurrent {
             self.runAsCurrent(work)
@@ -1656,17 +1656,7 @@ final class RuntimeLimitedDispatcher: RuntimeDispatcher, @unchecked Sendable {
         if isCurrent {
             return self.runAsCurrent(work)
         }
-        let semaphore = DispatchSemaphore(value: 0)
-        let resultBox = RuntimeSyncResultBox<T>()
-        dispatchAsync {
-            resultBox.value = work()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let value = resultBox.value else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: limited dispatcher dispatchSync produced no result")
-        }
-        return value
+        return blockOnDispatchAsync("limited", execute: work)
     }
 
     private func pump() {
