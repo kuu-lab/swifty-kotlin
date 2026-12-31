@@ -11,14 +11,45 @@ struct JsExportDeclarationPlanTests {
     """
 
     @Test
-    func fileExportChecksSuspendThenParametersThenResultAtFunctionDeclaration() throws {
+    func longSignaturesSupportCallbacksNullableValuesAndNestedArrays() throws {
+        let ctx = try semaContext(from: [Self.annotationSource, """
+        package jsplan
+        import kotlin.js.JsExport
+
+        @JsExport fun scalar(x: Long): Long = x
+        @JsExport fun nullable(x: Long?): Long? = x
+        @JsExport fun callback(f: (Long) -> Long): Long = f(1L)
+        @JsExport val value: Long = 1L
+        @JsExport class Box(val value: Long)
+        @JsExport fun nested(x: Array<Array<Long>>): Array<Array<Long>> = x
+        @JsExport fun mixed(f: (Long) -> Char): Long = 1L
+        @JsExport fun rejected(x: Array<Char>): Array<Char> = x
+        @JsExport fun unsigned(x: ULong): ULong = x
+        """], includeStdlib: false)
+
+        let mixed = try declarationRange(["jsplan", "mixed"], in: ctx)
+        let rejected = try declarationRange(["jsplan", "rejected"], in: ctx)
+        let unsigned = try declarationRange(["jsplan", "unsigned"], in: ctx)
+        let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE", severity: .warning)
+        #expect(warnings.map(\.message) == [
+            "The parameter 1 of 'mixed' type 'function type' is not exportable to JavaScript.",
+            "The parameter 1 of 'rejected' type 'kotlin.Array' is not exportable to JavaScript.",
+            "The return type of 'rejected' type 'kotlin.Array' is not exportable to JavaScript.",
+            "The parameter 1 of 'unsigned' type 'ULong' is not exportable to JavaScript.",
+            "The return type of 'unsigned' type 'ULong' is not exportable to JavaScript.",
+        ])
+        #expect(warnings.map(\.primaryRange) == [mixed, rejected, rejected, unsigned, unsigned])
+    }
+
+    @Test(arguments: ["Long", "UInt"])
+    func fileExportChecksSuspendThenParametersThenResultAtFunctionDeclaration(_ type: String) throws {
         let ctx = try semaContext(from: [Self.annotationSource, """
         @file:kotlin.js.JsExport
         package jsplan
 
         class Hidden
 
-        private suspend fun Hidden.fileExported(first: Long, second: Hidden): Hidden = this
+        private suspend fun Hidden.fileExported(first: \(type), second: Hidden): Hidden = this
         """], expecting: [
             .error("KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION", containing: "'fileExported'"),
         ], includeStdlib: false)
@@ -28,67 +59,86 @@ struct JsExportDeclarationPlanTests {
                 $0.code == "KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE"
         }
         let range = try declarationRange(["jsplan", "fileExported"], in: ctx)
+        if type == "Long" {
+            #expect(diagnostics.map(\.severity) == [.error, .warning, .warning])
+            #expect(diagnostics.map(\.message) == [
+                "Suspend function 'fileExported' cannot be exported to JavaScript.",
+                "The parameter 2 of 'fileExported' type 'jsplan.Hidden' is not exportable to JavaScript.",
+                "The return type of 'fileExported' type 'jsplan.Hidden' is not exportable to JavaScript.",
+            ])
+            #expect(diagnostics.map(\.primaryRange) == [range, range, range])
+            return
+        }
         #expect(diagnostics.map(\.severity) == [.error, .warning, .warning, .warning])
         #expect(diagnostics.map(\.message) == [
             "Suspend function 'fileExported' cannot be exported to JavaScript.",
-            "The parameter 1 of 'fileExported' type 'Long' is not exportable to JavaScript.",
+            "The parameter 1 of 'fileExported' type 'UInt' is not exportable to JavaScript.",
             "The parameter 2 of 'fileExported' type 'jsplan.Hidden' is not exportable to JavaScript.",
             "The return type of 'fileExported' type 'jsplan.Hidden' is not exportable to JavaScript.",
         ])
         #expect(diagnostics.map(\.primaryRange) == [range, range, range, range])
     }
 
-    @Test
-    func fileExportChecksPublicMembersAndExplicitNestedDeclarationsInOrder() throws {
+    @Test(arguments: ["Long", "UInt"])
+    func fileExportChecksPublicMembersAndExplicitNestedDeclarationsInOrder(_ type: String) throws {
+        let zero = type == "Long" ? "0L" : "0u"
         let ctx = try semaContext(from: [Self.annotationSource, """
         @file:kotlin.js.JsExport
         package jsplan
 
-        class Api(first: Long, second: Char) {
-            private val privateProperty: Long = 0L
-            internal fun internalMember(value: Long) {}
-            protected fun protectedMember(value: Long) {}
+        class Api(first: \(type), second: Char) {
+            private val privateProperty: \(type) = \(zero)
+            internal fun internalMember(value: \(type)) {}
+            protected fun protectedMember(value: \(type)) {}
 
-            fun publicMember(first: Long, second: Char): Long = first
-            val publicProperty: Long = 0L
+            fun publicMember(first: \(type), second: Char): \(type) = first
+            val publicProperty: \(type) = \(zero)
 
-            class ImplicitNested(value: Long)
+            class ImplicitNested(value: \(type))
 
             @kotlin.js.JsExport
-            class ExplicitNested(value: Long)
+            class ExplicitNested(value: \(type))
         }
 
         interface Face {
-            fun interfaceMember(value: Long)
+            fun interfaceMember(value: \(type))
         }
 
         object Singleton {
-            val objectProperty: Long = 0L
+            val objectProperty: \(type) = \(zero)
         }
 
-        typealias Alias = Long
-        val topLevelProperty: Long = 0L
+        typealias Alias = \(type)
+        val topLevelProperty: \(type) = \(zero)
         """], includeStdlib: false)
 
         let apiConstructor = try declarationRange(["jsplan", "Api", "<init>"], in: ctx)
         let publicMember = try declarationRange(["jsplan", "Api", "publicMember"], in: ctx)
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE", severity: .warning)
+        if type == "Long" {
+            #expect(diagnostics.map(\.message) == [
+                "The constructor parameter 2 of 'Api' type 'Char' is not exportable to JavaScript.",
+                "The parameter 2 of 'publicMember' type 'Char' is not exportable to JavaScript.",
+            ])
+            #expect(diagnostics.map(\.primaryRange) == [apiConstructor, publicMember])
+            return
+        }
         let publicProperty = try declarationRange(["jsplan", "Api", "publicProperty"], in: ctx)
         let nestedConstructor = try declarationRange(["jsplan", "Api", "ExplicitNested", "<init>"], in: ctx)
         let interfaceMember = try declarationRange(["jsplan", "Face", "interfaceMember"], in: ctx)
         let objectProperty = try declarationRange(["jsplan", "Singleton", "objectProperty"], in: ctx)
         let topLevelProperty = try declarationRange(["jsplan", "topLevelProperty"], in: ctx)
-        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE", severity: .warning)
         #expect(diagnostics.map(\.message) == [
-            "The constructor parameter 1 of 'Api' type 'Long' is not exportable to JavaScript.",
+            "The constructor parameter 1 of 'Api' type 'UInt' is not exportable to JavaScript.",
             "The constructor parameter 2 of 'Api' type 'Char' is not exportable to JavaScript.",
-            "The parameter 1 of 'publicMember' type 'Long' is not exportable to JavaScript.",
+            "The parameter 1 of 'publicMember' type 'UInt' is not exportable to JavaScript.",
             "The parameter 2 of 'publicMember' type 'Char' is not exportable to JavaScript.",
-            "The return type of 'publicMember' type 'Long' is not exportable to JavaScript.",
-            "The property 'publicProperty' type 'Long' is not exportable to JavaScript.",
-            "The constructor parameter 1 of 'ExplicitNested' type 'Long' is not exportable to JavaScript.",
-            "The parameter 1 of 'interfaceMember' type 'Long' is not exportable to JavaScript.",
-            "The property 'objectProperty' type 'Long' is not exportable to JavaScript.",
-            "The property 'topLevelProperty' type 'Long' is not exportable to JavaScript.",
+            "The return type of 'publicMember' type 'UInt' is not exportable to JavaScript.",
+            "The property 'publicProperty' type 'UInt' is not exportable to JavaScript.",
+            "The constructor parameter 1 of 'ExplicitNested' type 'UInt' is not exportable to JavaScript.",
+            "The parameter 1 of 'interfaceMember' type 'UInt' is not exportable to JavaScript.",
+            "The property 'objectProperty' type 'UInt' is not exportable to JavaScript.",
+            "The property 'topLevelProperty' type 'UInt' is not exportable to JavaScript.",
         ])
         #expect(diagnostics.map(\.primaryRange) == [
             apiConstructor, apiConstructor, publicMember, publicMember, publicMember, publicProperty,
