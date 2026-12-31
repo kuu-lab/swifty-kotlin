@@ -145,6 +145,58 @@ private let toListLifetimeIterator: KKFunctionEntryPoint1 = { source, outThrown 
     return iterator
 }
 
+// Source iterator fields: first value, next index, limit, hasNext count,
+// throwing probe number, false probe number, throwing next number, throwable,
+// operation trace (hasNext=1, next=2). Each source uses its own checked slots.
+private let listShapeSourceIterator: KKFunctionEntryPoint1 = { receiver, outThrown in
+    _ = kk_array_set(receiver, 2, kk_array_get(receiver, 2, nil) + 1, nil)
+    return checkedSourceIterator(receiver, outThrown)
+}
+private let listShapeHasNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let probe = kk_array_get(receiver, 3, nil) + 1
+    _ = kk_array_set(receiver, 3, probe, nil)
+    _ = kk_array_set(receiver, 8, kk_array_get(receiver, 8, nil) * 10 + 1, nil)
+    if probe == kk_array_get(receiver, 4, nil) {
+        outThrown?.pointee = kk_array_get(receiver, 7, nil)
+        return 0
+    }
+    outThrown?.pointee = 0
+    if probe == kk_array_get(receiver, 5, nil) { return 0 }
+    return kk_array_get(receiver, 1, nil) < kk_array_get(receiver, 2, nil) ? 1 : 0
+}
+private let listShapeNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let index = kk_array_get(receiver, 1, nil)
+    _ = kk_array_set(receiver, 8, kk_array_get(receiver, 8, nil) * 10 + 2, nil)
+    if index + 1 == kk_array_get(receiver, 6, nil) {
+        outThrown?.pointee = kk_array_get(receiver, 7, nil)
+        return 0
+    }
+    _ = kk_array_set(receiver, 1, index + 1, nil)
+    outThrown?.pointee = 0
+    return index == 0 ? kk_array_get(receiver, 0, nil) : 2
+}
+
+private func listShapeSource(
+    limit: Int, first: Int = runtimeNullSentinelInt, throwProbe: Int = 0,
+    falseProbe: Int = 0, throwNext: Int = 0, failure: Int = 0,
+    iteratorType: Int64 = checkedIteratorID
+) -> (Int, Int) {
+    let iterator = kk_object_new(9, 0)
+    for (index, value) in [first, 0, limit, 0, throwProbe, falseProbe, throwNext, failure, 0].enumerated() {
+        _ = kk_array_set(iterator, index, value, nil)
+    }
+    runtimeRegisterObjectType(rawValue: iterator, classID: iteratorType)
+    _ = kk_object_register_itable_iface(iterator, Int(checkedIteratorID), 0)
+    _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(listShapeHasNext, to: Int.self))
+    _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(listShapeNext, to: Int.self))
+    let sequence = kk_object_new(3, 0)
+    _ = kk_array_set(sequence, 0, iterator, nil)
+    runtimeRegisterObjectType(rawValue: sequence, classID: checkedSequenceID)
+    _ = kk_object_register_itable_iface(sequence, Int(checkedSequenceID), 0)
+    _ = kk_object_register_itable_method(sequence, 0, 0, unsafeBitCast(listShapeSourceIterator, to: Int.self))
+    return (sequence, iterator)
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedSequenceMaterializationTests {
     @Test(arguments: [false, true], [false, true])
@@ -312,7 +364,9 @@ struct RuntimeCheckedSequenceMaterializationTests {
             collectAfterHandoff()
             // The iterator has no source owner and is no longer needed.
             #expect(kk_weak_ref_get(kk_array_get(source, 2, nil)) == runtimeNullSentinelInt)
-            _ = kk_object_release(result)
+            // Public toList now returns the shared empty-list singleton;
+            // only release an owned noncanonical result in the baseline.
+            if result != kk_emptyList() { _ = kk_object_release(result) }
         } else {
             // The actual registered list, not a leaked temporary traversal
             // root, must now retain the collected element.
@@ -335,6 +389,79 @@ struct RuntimeCheckedSequenceMaterializationTests {
             collectAfterHandoff()
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
         }
+    }
+
+    @Test(arguments: ["empty", "singleton", "multi", "false-on-repeat", "throw-at-2", "throw-at-3", "throw-next"])
+    func sourceToListSelectsActualCardinalityBranchAndProbeOrder(mode: String) throws {
+        let failure = kk_illegal_state_exception_new()
+        let limit = mode == "empty" ? 0 : mode == "singleton" ? 1 : 2
+        let (source, iterator) = listShapeSource(
+            limit: limit,
+            throwProbe: mode == "throw-at-2" ? 2 : mode == "throw-at-3" ? 3 : 0,
+            falseProbe: mode == "false-on-repeat" ? 3 : 0,
+            throwNext: mode == "throw-next" ? 2 : 0,
+            failure: failure
+        )
+        let roots = [source, iterator, failure].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        var thrown = 123
+        let result = kk_sequence_to_list(source, &thrown)
+        #expect(kk_array_get(source, 2, nil) == 1)
+        let expectedTrace: Int
+        switch mode {
+        case "empty": expectedTrace = 1
+        case "singleton", "throw-at-2": expectedTrace = 121
+        case "false-on-repeat", "throw-at-3": expectedTrace = 1211
+        case "throw-next": expectedTrace = 12112
+        default: expectedTrace = 121121
+        }
+        #expect(kk_array_get(iterator, 8, nil) == expectedTrace)
+        if mode.hasPrefix("throw") {
+            #expect(result == runtimeNullSentinelInt)
+            #expect(thrown == failure)
+            #expect(kk_array_get(iterator, 1, nil) == 1)
+            return
+        }
+        #expect(thrown == 0)
+        let list = try #require(runtimeListBox(from: result))
+        if mode == "empty" {
+            #expect(result == kk_emptyList())
+            #expect(list.values.isEmpty)
+            #expect(list.isReadOnly)
+        } else if mode == "singleton" {
+            #expect(runtimeObjectTypeID(rawValue: result) == singletonListRuntimeTypeID)
+            #expect(runtimeTestListElements(result) == [runtimeNullSentinelInt])
+            #expect(list.isReadOnly)
+        } else {
+            #expect(runtimeObjectTypeID(rawValue: result) == arrayListRuntimeTypeID)
+            #expect(runtimeTestListElements(result) == (mode == "multi" ? [runtimeNullSentinelInt, 2] : [runtimeNullSentinelInt]))
+            #expect(!list.isReadOnly)
+        }
+    }
+
+    @Test func sourceToListSingletonPreservesTypedCharAndMutableTerminalStillUsesOriginalProbeOrder() throws {
+        let charIterator = runtimeStableNominalTypeID(fqName: "kotlin.collections.CharIterator")
+        let (source, iterator) = listShapeSource(limit: 1, first: kk_box_char(0xD800), iteratorType: charIterator)
+        let roots = [source, iterator].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        var thrown = 123
+        let result = kk_sequence_to_list(source, &thrown)
+        let list = try #require(runtimeListBox(from: result))
+        let value = try #require(list.values.first)
+        #expect(thrown == 0)
+        #expect(value.tag == RuntimeValue.charTag)
+        #expect(value.payload0 == 0xD800)
+        #expect(runtimeObjectTypeID(rawValue: result) == singletonListRuntimeTypeID)
+        #expect(list.isReadOnly)
+
+        let (mutableSource, mutableIterator) = listShapeSource(limit: 2, falseProbe: 3)
+        let mutableRoots = [mutableSource, mutableIterator].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(mutableRoots) {} }
+        let mutableResult = kk_sequence_toMutableList(mutableSource, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_array_get(mutableIterator, 8, nil) == 12121)
+        #expect(runtimeTestListElements(mutableResult) == [runtimeNullSentinelInt, 2])
+        #expect(try #require(runtimeListBox(from: mutableResult)).isReadOnly == false)
     }
 
     @Test(arguments: [1, 2, 3])

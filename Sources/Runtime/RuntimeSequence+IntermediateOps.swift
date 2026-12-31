@@ -343,6 +343,7 @@ public func kk_sequence_to_list(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer
         // while source callbacks may run arbitrary code and collect.
         var valueRoots: [RuntimeGCRootedValue] = []
         defer { withExtendedLifetime(valueRoots) {} }
+        var sourceShape: RuntimeSourceSequenceListShape?
         guard let values = runtimeSequenceSourceValuesOrThrow(
             from: seqRaw,
             caller: #function,
@@ -352,12 +353,26 @@ public func kk_sequence_to_list(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer
                    runtimeRawMayBeManagedReference(raw) {
                     valueRoots.append(RuntimeGCRootedValue(raw))
                 }
-            }
+            },
+            publicListShape: { sourceShape = $0 }
         ) else {
             return runtimeNullSentinelInt
         }
-        let list = RuntimeListBox(values: values)
-        return registerRuntimeObject(list)
+        switch sourceShape {
+        case .empty:
+            return kk_emptyList()
+        case .singleton:
+            // Keep the typed value (e.g. Char) rather than round-tripping
+            // through the raw singleton factory ABI.
+            let list = RuntimeListBox(values: values)
+            list.freeze()
+            return registerRuntimeObject(list, typeID: singletonListRuntimeTypeID)
+        case .arrayList:
+            return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
+        case nil:
+            // Other boxed compatibility sources retain their existing path.
+            return registerRuntimeObject(RuntimeListBox(values: values))
+        }
     }
 }
 
