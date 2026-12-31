@@ -78,6 +78,76 @@ extension JVMProgramBuilder {
                         type: .reference(field.companion, nullable: false), access: 0x19)
     }
 
+    /// Match a declared mutable catalog property to its actual mapped Java
+    /// accessor pair. The catalog declaration authorizes the logical property;
+    /// a loaded classfile, never a synthesized setter, supplies its JVM ABI.
+    func catalogMappedMutableProperty(for symbol: SymbolID) -> JVMProperty? {
+        let symbols = sema.symbols
+        guard !context.options.stdlibOnly,
+              let property = symbols.symbol(symbol), property.kind == .property,
+              property.flags.contains(.mutable), property.visibility == .public,
+              (symbols.propertySetterVisibility(for: symbol) ?? .public) == .public,
+              let parent = symbols.parentSymbol(for: symbol),
+              let nominal = symbols.symbol(parent), nominal.kind == .class,
+              let file = property.declSite?.start.file, nominal.declSite?.start.file == file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              let catalogFile = ast.files.first(where: { $0.fileID == file }),
+              catalogFile.topLevelDecls.contains(where: { id in
+                  guard sema.bindings.declSymbol(for: id) == parent,
+                        case let .classDecl(declaration) = ast.arena.decl(id)
+                  else { return false }
+                  return declaration.memberProperties.contains { member in
+                      guard sema.bindings.declSymbol(for: member) == symbol,
+                            case let .propertyDecl(source) = ast.arena.decl(member)
+                      else { return false }
+                      return source.range.start.file == file && source.isVar
+                          && source.receiverType == nil && source.contextReceivers.isEmpty
+                          && source.typeParams.isEmpty && source.delegateExpression == nil
+                          && source.getter != nil && source.setter != nil
+                  }
+              }),
+              let sourceOwner = try? className(parent),
+              let physicalOwner = JVMClasspathIndex.builtinName(sourceOwner),
+              physicalOwner != sourceOwner,
+              let imports = context.jvmImports, imports.hasClassFile(physicalOwner),
+              let info = imports.hierarchyClassInfo(physicalOwner), info.name == physicalOwner,
+              let semanticType = symbols.propertyType(for: symbol),
+              let propertyType = try? type(semanticType)
+        else { return nil }
+        let name = context.interner.resolve(property.name)
+        guard let (getter, setter) = Self.catalogMappedMutableAccessors(
+            in: info, name: name, type: propertyType
+        ) else { return nil }
+        return JVMProperty(name: name, type: propertyType, getter: getter,
+                           setter: setter, field: nil, modifiers: [.public])
+    }
+
+    static func catalogMappedMutableAccessors(
+        in info: JVMClassInfo, name: String, type: JVMValueType
+    ) -> (JVMForeignMethod, JVMForeignMethod)? {
+        guard info.flags & 1 != 0, !info.hasKotlinMetadata, !info.isInterface else { return nil }
+        func ordinary(_ method: JVMForeignMethod) -> Bool {
+            method.owner == info.name && !method.isStatic && !method.isInterface
+                && !method.isAbstract && !method.isProtected && !method.isPackagePrivate
+                && !method.isSynthetic && !method.isSuspend && !method.isVarargs
+                && !method.isSpecial && !method.takesReceiverAsArgument && !method.isAccessorlessField
+        }
+        let getters = info.methods.filter {
+            ordinary($0) && JVMClasspathIndex.javaGetterPropertyName($0.name) == name
+                && $0.parameters.isEmpty && $0.result.descriptor == type.descriptor
+                && $0.descriptor == "()" + type.descriptor
+        }
+        guard getters.count == 1, let getter = getters.first else { return nil }
+        let setterName = "set" + getter.name.dropFirst(3)
+        let setters = info.methods.filter {
+            ordinary($0) && $0.name == setterName && $0.parameters.count == 1
+                && $0.parameters[0].descriptor == type.descriptor && $0.result == .unit
+                && $0.descriptor == "(" + type.descriptor + ")V"
+        }
+        guard setters.count == 1, let setter = setters.first else { return nil }
+        return (getter, setter)
+    }
+
     /// Duration's value-class identity must be read before conversion to the
     /// legacy JVM long carrier. The same logical encoding names companion
     /// results, properties, the operator catalog, and direct plus calls.
