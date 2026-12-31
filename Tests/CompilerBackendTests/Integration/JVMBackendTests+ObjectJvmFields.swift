@@ -465,6 +465,29 @@ extension JVMBackendTests {
 
 
     @Test
+    func authoredTopLevelJvmFieldRemainsImportableFromTheGeneratedFacade() throws {
+        try withWorkspace { root in
+            let library = """
+            package fields
+            @JvmField val exposed: Int = 7
+            val ordinary: Int = 2
+            """
+            let result = try compile(library, root: root, mode: .jvmJar, inputName: "Fields.kt")
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let consumer = """
+            import fields.exposed
+            import fields.ordinary
+            fun main() { println(exposed + ordinary) }
+            """
+            try assertJVMOutputInWorkspace(
+                consumer, root: root, expected: "9\n",
+                classpath: [root.appendingPathComponent("hello.jar").path],
+                runtimeClasspath: m11Runtime().components(separatedBy: ":")
+            )
+        }
+    }
+
+    @Test
     func importedAccessorlessJvmFieldsBindToPhysicalFields() throws {
         let library = """
         class C {

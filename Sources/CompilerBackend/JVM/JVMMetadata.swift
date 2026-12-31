@@ -257,12 +257,14 @@ enum JVMMetadata {
             proto.data(100, signature(ref.name, ref.descriptor)); return proto.bytes
         }
         func propertyMetadata(_ property: JVMProperty, findAccessor: (JVMForeignMethod) -> JVMFunction?) throws -> Data {
-            let getter = findAccessor(property.getter)
-            let setter = property.setter.flatMap(findAccessor)
+            let fieldOnly = property.isAccessorlessMemberField
+            let getter = fieldOnly ? nil : findAccessor(property.getter)
+            let setterReference = fieldOnly ? nil : property.setter
+            let setter = setterReference.flatMap(findAccessor)
             var proto = Proto()
-            let hasSetter = setter != nil
+            let hasSetter = fieldOnly ? property.setter != nil : setter != nil
             let flags = try requireFlags(LeanJVMMetadataFlags.property(
-                getterAccess: getter?.access ?? 0,
+                getterAccess: getter?.access ?? (fieldOnly ? 0x0010 : 0),
                 isPrivate: property.modifiers.contains(.private),
                 isProtected: property.modifiers.contains(.protected),
                 isInternal: property.modifiers.contains(.internal),
@@ -297,7 +299,7 @@ enum JVMMetadata {
                 isConst: property.modifiers.contains(.const),
                 hasAnnotationsMethod: property.annotationsMethod != nil,
                 hasGetter: getter != nil,
-                hasSetterReference: property.setter != nil
+                hasSetterReference: setterReference != nil
             ) else {
                 throw JVMEmissionError.limit("Lean JVM property signature planner is unavailable.")
             }
@@ -314,7 +316,7 @@ enum JVMMetadata {
                 jvm.data(2, signature(carrier.name, carrier.descriptor))
             }
             if plan.emitGetter { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
-            if plan.emitSetter, let method = property.setter {
+            if plan.emitSetter, let method = setterReference {
                 jvm.data(4, signature(method.name, method.descriptor))
             }
             if flags.jvmFlags != 0 { proto.int(101, flags.jvmFlags) }
@@ -381,14 +383,15 @@ enum JVMMetadata {
             return p.bytes
         }
         let properties = declaration?.properties ?? program.properties
-        let accessorNames = Set(properties.flatMap { [$0.getter.name + $0.getter.descriptor] + ($0.setter.map { [$0.name + $0.descriptor] } ?? []) })
+        let accessorProperties = properties.lazy.filter { !$0.isAccessorlessMemberField }
+        let accessorNames = Set(accessorProperties.flatMap { [$0.getter.name + $0.getter.descriptor] + ($0.setter.map { [$0.name + $0.descriptor] } ?? []) })
         let functions = declaration?.functions ?? program.functions
         // Keep small owners on the direct lookup path: indexing a handful
         // of physical methods costs more than scanning them. For larger
         // owners with multiple properties, index only demanded names.
         let accessorFunctions: [String: [JVMFunction]]?
         if properties.count > 1 && functions.count >= 10 {
-            let names = Set(properties.flatMap { [$0.getter.name] + ($0.setter.map { [$0.name] } ?? []) })
+            let names = Set(accessorProperties.flatMap { [$0.getter.name] + ($0.setter.map { [$0.name] } ?? []) })
             var byName: [String: [JVMFunction]] = [:]
             for function in functions where names.contains(function.reference.name) {
                 byName[function.reference.name, default: []].append(function)
