@@ -80,6 +80,32 @@ struct RuntimeExternalVTableMetadataTests {
         ) == nil)
     }
 
+    @Test
+    func internalProviderSlotsRequirePublishedABI() throws {
+        let ctx = try semaContext(from: """
+            import java.io.Reader
+            fun read(reader: Reader, bytes: CharArray) = reader.read(bytes)
+            """, bundledStdlibFiles: ["native/Reader.kt"])
+        let sema = try #require(ctx.sema)
+        let reader = ["java", "io", "Reader", "read"].map(ctx.interner.intern)
+        let method = try #require(sema.symbols.lookupAll(fqName: reader).first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
+        let files = Set(ctx.sourceManager.fileIDs().filter {
+            ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+        }.map(\.rawValue))
+        sema.symbols.setVisibility(.internal, for: method)
+        let symbol = try #require(sema.symbols.symbol(method))
+        for annotation in ["", "other.PublishedApi", "kotlin.PublishedApi"] {
+            let metadata = annotation.isEmpty ? [] : [MetadataAnnotationRecord(annotationFQName: annotation)]
+            sema.symbols.setAnnotations(metadata, for: method)
+            let link = MetadataEncoder.referencedRuntimeClassMethodLink(
+                symbol, symbols: sema.symbols, types: sema.types, bundledSourceFileIDs: files
+            )
+            #expect(link == (annotation == "kotlin.PublishedApi" ? "__kk_reader_read" : nil))
+        }
+    }
+
     @Test(arguments: [false, true])
     func pendingReferencesResolveAgainstActualCurrentProviderLayout(bundled: Bool) throws {
         let ctx = try semaContext(from: """

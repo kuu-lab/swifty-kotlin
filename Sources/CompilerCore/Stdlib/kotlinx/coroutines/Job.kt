@@ -40,11 +40,13 @@ public interface Job : CoroutineContext.Element {
     @KsSymbolName("kk_job_start")
     public fun start(): Boolean
 
+    @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
     @KsSymbolName("kk_job_cancel")
     public fun cancel()
 
-    @KsSymbolName("kk_job_cancel_with_cause")
-    public fun cancel(cause: Any?)
+    public fun cancel(cause: CancellationException? = null) {
+        __kkJobCancel(this, cause)
+    }
 
     @KsSymbolName("kk_job_join")
     public suspend fun join()

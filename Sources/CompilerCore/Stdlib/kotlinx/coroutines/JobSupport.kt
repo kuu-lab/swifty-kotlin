@@ -41,13 +41,18 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
     protected open fun onCompletionInternal(state: Any?) {}
     protected open fun afterCompletion(state: Any?) {}
 
+    @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
     @KsSymbolName("kk_job_cancel")
     public override fun cancel() {
-        cancel(null)
+        val cause: Any? = null
+        cancel(cause)
     }
 
+    // Retain the virtual Any? slot for completeExceptionally and older
+    // overrides. Public callers inherit Job.cancel(CancellationException?).
+    @PublishedApi
     @KsSymbolName("kk_job_cancel_with_cause")
-    public override fun cancel(cause: Any?) {
+    internal open fun cancel(cause: Any?) {
         if (completedState) return
         cancellationCause = cause as? Throwable
         cancelledState = true
