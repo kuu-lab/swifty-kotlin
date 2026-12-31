@@ -81,30 +81,34 @@ public func kk_sequence_lastOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePoin
     }
 }
 
+private func runtimeSequenceSingleValue(
+    _ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?
+) -> (count: Int, result: Int) {
+    var result = 0
+    var count = 0
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
+            count += 1
+            if count == 1 {
+                result = elem
+                return true
+            }
+            return false
+        }
+    } else {
+        let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
+        count = elements.count
+        if count == 1 {
+            result = elements[0]
+        }
+    }
+    return (count, result)
+}
+
 @_cdecl("kk_sequence_singleOrNull")
 public func kk_sequence_singleOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var result = runtimeNullSentinelInt
-        var count = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                count += 1
-                if count == 1 {
-                    result = elem
-                    return true
-                }
-                result = runtimeNullSentinelInt
-                return false
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            if elements.count == 1 {
-                result = elements[0]
-                count = 1
-            } else {
-                count = elements.count
-            }
-        }
+        let (count, result) = runtimeSequenceSingleValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
         return count == 1 ? result : runtimeNullSentinelInt
     }
@@ -113,24 +117,7 @@ public func kk_sequence_singleOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePo
 @_cdecl("kk_sequence_single")
 public func kk_sequence_single(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var result = 0
-        var count = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                count += 1
-                if count == 1 {
-                    result = elem
-                    return true
-                }
-                return false
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            count = elements.count
-            if count == 1 {
-                result = elements[0]
-            }
-        }
+        let (count, result) = runtimeSequenceSingleValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         guard count == 1 else {
             if count == 0 {
