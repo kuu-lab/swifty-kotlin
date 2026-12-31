@@ -135,14 +135,8 @@ private func runtimeMultiplyMagnitudes(_ lhs: String, _ rhs: String) -> String {
             result[position] = product % 10
             carry = product / 10
         }
-        var position = leftIndex + right.count
-        while carry > 0 {
-            let sum = result[position] + carry
-            result[position] = sum % 10
-            carry = sum / 10
-            position += 1
-            if position == result.count, carry > 0 { result.append(0) }
-        }
+        // Earlier rows cannot reach this digit, and decimal carry is at most 9.
+        result[leftIndex + right.count] = carry
     }
     while result.count > 1, result.last == 0 { result.removeLast() }
     return String(decoding: result.reversed().map { UInt8($0) + 48 }, as: UTF8.self)
