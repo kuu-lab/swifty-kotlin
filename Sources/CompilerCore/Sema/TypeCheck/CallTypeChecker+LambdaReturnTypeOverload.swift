@@ -1511,6 +1511,11 @@ extension CallTypeChecker {
                 guard typeMentionsTypeParameter(parameterType, sema: sema) else {
                     return false
                 }
+                if nominalFunctionArgumentShapeIsImpossible(
+                    inferredType, for: parameterType, sema: sema
+                ) {
+                    return false
+                }
                 if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameterType)),
                    !isFunctionTypeLike(inferredType, sema: sema)
                 {
@@ -1823,6 +1828,40 @@ extension CallTypeChecker {
         sema.bindings.bindLambdaDeclaredExpectedReturnType(
             exprID, type: declaredFunction.returnType
         )
+    }
+
+    /// Only a known concrete nominal argument can disprove the shape of
+    /// a function parameter before its generic types are solved. Keep
+    /// nullable, projected, unknown, and structurally open values deferred.
+    func nominalFunctionArgumentShapeIsImpossible(
+        _ argument: TypeID, for parameter: TypeID, sema: SemaModule
+    ) -> Bool {
+        guard !typeContainsErrorType(argument, sema: sema),
+              case let .classType(nominal) = sema.types.kind(of: argument),
+              nominal.nullability == .nonNull,
+              nominal.args.allSatisfy({ if case .invariant = $0 { return true }; return false }),
+              !sema.types.typeContainsAnyTypeParam(argument),
+              sema.symbols.isSourceBackedSymbol(nominal.classSymbol),
+              !sema.symbols.isSyntheticStubSymbol(nominal.classSymbol),
+              case let .functionType(expected) = sema.types.kind(of: sema.types.makeNonNullable(parameter))
+        else { return false }
+
+        // Receiver/context and suspend conversions can alter the function
+        // form, but never its total number of inputs. Keep every same-arity
+        // structural or SAM witness; the ordinary resolver owns its types.
+        let arity = expected.inputCount
+        if sema.types.nominalFunctionType(for: argument)?.inputCount == arity
+            || sema.types.inheritedFunctionInterfaceClassType(
+                of: nominal, arity: arity, isSuspend: false
+            ) != nil
+            || sema.types.inheritedFunctionInterfaceClassType(
+                of: nominal, arity: arity, isSuspend: true
+            ) != nil
+            || driver.helpers.samFunctionType(for: argument, sema: sema)?.inputCount == arity
+        {
+            return false
+        }
+        return true
     }
 
     private func isFunctionTypeLike(_ type: TypeID, sema: SemaModule) -> Bool {
