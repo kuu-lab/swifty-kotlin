@@ -12,6 +12,30 @@ import kotlin.time.toDuration
 fun absoluteSeconds(value: Duration?): Long? = value?.absoluteValue?.inWholeSeconds
 fun absoluteOrZero(value: Duration?): Duration = value?.absoluteValue ?: Duration.ZERO
 
+private fun formattedSeconds(value: Duration?): String? = value?.toString(DurationUnit.SECONDS, 2)
+
+private fun caseDurationUnitFormatting() {
+    val d = 1250.toDuration(DurationUnit.MILLISECONDS)
+    println(d.toString(DurationUnit.SECONDS))
+    println(d.toString(unit = DurationUnit.MILLISECONDS))
+    println(d.toString(decimals = 1, unit = DurationUnit.MINUTES))
+    println(formattedSeconds(d))
+    println(formattedSeconds(null))
+    println((-d).toString(DurationUnit.SECONDS, 1))
+    println(30.toDuration(DurationUnit.MICROSECONDS).toString(DurationUnit.MINUTES, 6))
+    println(18.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.HOURS, 11))
+    println(2675.toDuration(DurationUnit.MILLISECONDS).toString(DurationUnit.SECONDS, 2))
+    println(d.toString(DurationUnit.SECONDS, 20))
+    println(Long.MAX_VALUE.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.NANOSECONDS, 6))
+    println(1_047_414_707.toDuration(DurationUnit.DAYS).toString(DurationUnit.MICROSECONDS, 3))
+    println(Duration.INFINITE.toString(DurationUnit.SECONDS, 2))
+    try {
+        println(d.toString(DurationUnit.SECONDS, -1))
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath() {
     val negative: Duration? = (-30).toDuration(DurationUnit.SECONDS)
     println(absoluteSeconds(negative))
@@ -146,6 +170,8 @@ private fun caseCharSequenceIterator() {
 }
 
 fun main() {
+    println("[duration_unit_formatting]")
+    caseDurationUnitFormatting()
     println("[duration_absolute_value_safe_call_compiles_without_classpath]")
     caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath()
     println("[kuu4670_duration_parse_function_reference_compiles_without_classpath]")

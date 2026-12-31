@@ -17,6 +17,7 @@ import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
 import kotlin.time.Instant
 import kotlin.time.Duration
+import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
@@ -1943,6 +1944,23 @@ private fun caseMonotonicTimeSourceToString() {
     println("$erased")
 }
 
+private fun caseDurationUnitFormatting() {
+    val d = 1250.milliseconds
+    val absent: Duration? = null
+    println(d.toString(DurationUnit.SECONDS))
+    println(d.toString(decimals = 2, unit = DurationUnit.SECONDS))
+    println(absent?.toString(DurationUnit.SECONDS, 2))
+    println((-d).toString(DurationUnit.SECONDS, 1))
+    println((-1).milliseconds.toString(DurationUnit.SECONDS, 2))
+    println(d.toString(DurationUnit.SECONDS, 20))
+    println(Duration.INFINITE.toString(DurationUnit.SECONDS, 2))
+    try {
+        println(d.toString(DurationUnit.SECONDS, -1))
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun caseDurationCapturedNegativeZero() {
     for (duration in listOf(Duration.INFINITE, -Duration.INFINITE, 1.seconds, (-1).seconds)) {
         for (scale in listOf(-0.0, 0.0)) {
@@ -3252,6 +3270,8 @@ fun main() {
     case_kuu_753_fqn_kotlin_members()
     println("[duration_captured_negative_zero]")
     caseDurationCapturedNegativeZero()
+    println("[duration_unit_formatting]")
+    caseDurationUnitFormatting()
     println("[time_source_monotonic_to_string]")
     caseMonotonicTimeSourceToString()
     println("[duration_infinity_arithmetic]")

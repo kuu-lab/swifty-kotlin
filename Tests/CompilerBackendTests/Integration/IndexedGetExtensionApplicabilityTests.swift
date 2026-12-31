@@ -64,7 +64,7 @@ struct IndexedGetExtensionApplicabilityTests {
     }
 }
 
-@Suite
+@Suite(.serialized)
 struct ToStringExtensionScopeOwnershipTests {
     private static let owner = """
         package owner
@@ -108,6 +108,18 @@ struct ToStringExtensionScopeOwnershipTests {
     }
 
     @Test
+    func synthesizedOverridesDoNotDeclarePackageExtensions() throws {
+        let ctx = try semaContext(from: [
+            "package types\nannotation class Marker",
+            "package user\nimport types.toString\nfun text(m: types.Marker): String = m.toString()",
+        ], expecting: [.error("KSWIFTK-SEMA-UNRESOLVED-IMPORT")])
+        let sema = try #require(ctx.sema)
+        let call = try #require(try calls(ctx).first)
+        let target = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(target)?.flags.contains([.synthetic, .overrideMember]) == true)
+    }
+
+    @Test
     func importedProjectUsesOrdinaryVisibleToStringScope() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -138,28 +150,100 @@ struct ToStringExtensionScopeOwnershipTests {
         }
     }
 
-    @Test
-    func actualBundledToStringOverloadsRemainAvailable() throws {
-        let ctx = try semaContext(from: """
+    @Test(arguments: [false, true])
+    func actualBundledToStringOverloadsRemainAvailable(imported: Bool) throws {
+        let alias = """
+            package custom
             import kotlin.time.Duration
             import kotlin.time.DurationUnit
+            fun Duration.toString(unit: DurationUnit, decimals: Int): Int = 43
+            """
+        let source = """
+            package probe
+            import kotlin.time.Duration
+            import kotlin.time.DurationUnit
+            import custom.toString as hiddenFormat
+
+            fun Duration.toString(unit: DurationUnit, decimals: Int): Int = 41
+            fun Duration.toString(label: String): Boolean = true
             fun duration(d: Duration): String = d.toString(DurationUnit.SECONDS)
+            fun direct(d: Duration): String = d.toString(DurationUnit.SECONDS, 2)
             fun formatted(d: Duration): String = d.toString(unit=DurationUnit.SECONDS, decimals=2)
+            fun reversed(d: Duration): String = d.toString(decimals=2, unit=DurationUnit.SECONDS)
+            fun safe(d: Duration?): String? = d?.toString(DurationUnit.SECONDS, 2)
+            fun local(d: Duration): String {
+                fun Duration.toString(unit: DurationUnit, decimals: Int): Int = 42
+                return d.toString(DurationUnit.SECONDS, 2)
+            }
+            fun plain(d: Duration): String = d.toString()
+            fun distinct(d: Duration): Boolean = d.toString(label="s")
+            fun alias(d: Duration): Int = d.hiddenFormat(DurationUnit.SECONDS, 2)
             fun radix(value: Int): String = value.toString(radix=16)
             fun charset(value: ByteArray): String = value.toString(Charsets.UTF_8)
-            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+            """
+        let library = imported ? try testStdlibArtifactPath() : nil
+        let ctx = try semaContext(from: [alias, source], includeStdlib: !imported, stdlibLibraryPath: library)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("kotlin.time.Duration"))
+        #expect(ctx.symbol("kotlin.time.toString") == nil)
         let userCalls = try calls(ctx).filter { id in
             ast.arena.exprRange(id).map { ctx.sourceManager.origin(of: $0.start.file) == .user } == true
         }
-        #expect(userCalls.count == 4)
-        for (index, id) in userCalls.enumerated() {
-            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+        let duration = "kotlin.time.Duration.toString"
+        let string = sema.types.stringType
+        let expected: [(String, TypeID, [Int: Int])] = [
+            (duration, string, [0: 0]),
+            (duration, string, [0: 0, 1: 1]),
+            (duration, string, [0: 0, 1: 1]),
+            (duration, string, [0: 1, 1: 0]),
+            (duration, sema.types.makeNullable(string), [0: 0, 1: 1]),
+            (duration, string, [0: 0, 1: 1]),
+            (duration, string, [:]),
+            ("probe.toString", sema.types.booleanType, [0: 0]),
+            ("custom.toString", sema.types.intType, [0: 0, 1: 1]),
+            ("kotlin.text.toString", string, [0: 0]),
+            ("kotlin.text.toString", string, [0: 0]),
+        ]
+        try #require(userCalls.count == expected.count)
+        for (id, (name, result, mapping)) in zip(userCalls, expected) {
+            #expect(sema.bindings.exprType(for: id) == result)
             let binding = try #require(sema.bindings.callBinding(for: id))
             let target = try #require(sema.symbols.symbol(binding.chosenCallee))
-            #expect(target.fqName.map(ctx.interner.resolve) == (index < 2
-                ? ["kotlin", "time", "toString"] : ["kotlin", "text", "toString"]))
+            #expect(target.fqName.map(ctx.interner.resolve).joined(separator: ".") == name)
+            #expect(binding.parameterMapping == mapping)
+            if name == duration {
+                #expect(sema.symbols.parentSymbol(for: target.id) == owner)
+                #expect(sema.symbols.isImportedStdlibSymbol(target.id) == imported)
+                if !mapping.isEmpty {
+                    let signature = try #require(sema.symbols.functionSignature(for: target.id))
+                    #expect(signature.valueParameterHasDefaultValues == [false, true])
+                }
+            }
+        }
+    }
+
+    @Test
+    func durationFormattingIsNotAPackageFunction() throws {
+        let ctx = try semaContext(from: """
+            import kotlin.time.Duration
+            import kotlin.time.DurationUnit
+            import kotlin.time.toString
+            import kotlin.time.toString as hiddenFormat
+            fun missing(d: Duration) = d.hiddenFormat(DurationUnit.SECONDS, 2)
+            fun missingUnit(d: Duration) = d.toString(decimals=2)
+            fun wrongUnit(d: Duration) = d.toString(2)
+            fun wrongPrecision(d: Duration) = d.toString(DurationUnit.SECONDS, false)
+            fun digits(d: Duration) = d.toString(unit=DurationUnit.SECONDS, digits=1)
+            fun duplicate(d: Duration) = d.toString(DurationUnit.SECONDS, unit=DurationUnit.SECONDS)
+            """, expecting: [.error("KSWIFTK-SEMA-UNRESOLVED-IMPORT", count: 2), .error(atLeast: true)],
+            stdlibLibraryPath: try testStdlibArtifactPath())
+        let ast = try #require(ctx.ast)
+        let references = try calls(ctx)
+        try #require(references.count == 6)
+        for id in references {
+            let range = try #require(ast.arena.exprRange(id))
+            #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
         }
     }
 

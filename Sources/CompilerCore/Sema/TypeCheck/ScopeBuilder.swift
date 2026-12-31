@@ -416,7 +416,12 @@ struct TypeCheckScopeBuilder {
             else { return false }
             switch symbol.kind {
             case .function:
-                return sema.symbols.functionSignature(for: id)?.receiverType != nil
+                // An override synthesized on a data or annotation class has a
+                // dispatch receiver, as do imported ordinary members. Neither
+                // makes a function importable from the enclosing package.
+                return !symbol.flags.contains(.overrideMember)
+                    && sema.symbols.isSyntheticStubSymbol(id)
+                    && sema.symbols.functionSignature(for: id)?.receiverType != nil
             case .property:
                 return symbol.flags.contains(.memberExtension)
             default:
