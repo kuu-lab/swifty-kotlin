@@ -33,13 +33,22 @@ struct IndexedCallArgumentContractTests {
             #expect(binding.parameterMapping == (setter ? [0: 0, 1: 1, 2: 2] : [0: 0, 1: 1]))
         }
 
+        let assignmentRanges = ast.arena.exprs.indices.compactMap { index -> SourceRange? in
+            switch ast.arena.exprs[index] {
+            case .indexedAssign, .indexedCompoundAssign:
+                return ast.arena.exprRange(ExprID(rawValue: Int32(index)))
+            default:
+                return nil
+            }
+        }
         var reads = 0
         var writes = 0
         var updates = 0
         for (index, expr) in ast.arena.exprs.enumerated() {
             let id = ExprID(rawValue: Int32(index))
             switch expr {
-            case .indexedAccess:
+            case let .indexedAccess(_, _, range):
+                guard !assignmentRanges.contains(where: { $0.start == range.start }) else { continue }
                 try check(#require(sema.bindings.callBinding(for: id)), name: "get", setter: false)
                 reads += 1
             case .indexedAssign:

@@ -105,8 +105,9 @@ extension DataFlowSemaPhase {
         case .classDecl(let classDecl):
             let declPath = ownerPath + [classDecl.name]
             if classDecl.modifiers.contains(.enumModifier) {
-                validateEnumSupertypes(
-                    classDecl, ownerPath: ownerPath, file: file,
+                validateSupertypes(
+                    classDecl.superTypeEntries, fallbackRange: classDecl.range,
+                    declarationKind: .enumClass, ownerPath: ownerPath, file: file,
                     ast: ast, symbols: symbols, types: types,
                     diagnostics: diagnostics, interner: interner
                 )
@@ -146,8 +147,9 @@ extension DataFlowSemaPhase {
             }
         case .interfaceDecl(let interfaceDecl):
             let declPath = ownerPath + [interfaceDecl.name]
-            validateInterfaceSupertypes(
-                interfaceDecl, ownerPath: ownerPath, file: file,
+            validateSupertypes(
+                interfaceDecl.superTypeEntries, fallbackRange: interfaceDecl.range,
+                declarationKind: .interface, ownerPath: ownerPath, file: file,
                 ast: ast, symbols: symbols, types: types,
                 diagnostics: diagnostics, interner: interner
             )
@@ -177,8 +179,10 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func validateEnumSupertypes(
-        _ enumDecl: ClassDecl,
+    private func validateSupertypes(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange,
+        declarationKind: SupertypeValidationDeclarationKind,
         ownerPath: [InternedString],
         file: ASTFile,
         ast: ASTModule,
@@ -188,8 +192,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         let candidates = resolvedSupertypeCandidates(
-            enumDecl.superTypeEntries,
-            fallbackRange: enumDecl.range,
+            entries,
+            fallbackRange: fallbackRange,
             ownerPath: ownerPath,
             file: file,
             ast: ast,
@@ -198,34 +202,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         emitSupertypeDiagnosticPlan(
-            declarationKind: .enumClass,
-            candidates: candidates,
-            diagnostics: diagnostics
-        )
-    }
-
-    private func validateInterfaceSupertypes(
-        _ interfaceDecl: InterfaceDecl,
-        ownerPath: [InternedString],
-        file: ASTFile,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine?,
-        interner: StringInterner
-    ) {
-        let candidates = resolvedSupertypeCandidates(
-            interfaceDecl.superTypeEntries,
-            fallbackRange: interfaceDecl.range,
-            ownerPath: ownerPath,
-            file: file,
-            ast: ast,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        emitSupertypeDiagnosticPlan(
-            declarationKind: .interface,
+            declarationKind: declarationKind,
             candidates: candidates,
             diagnostics: diagnostics
         )
@@ -376,23 +353,12 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func isLegalAnnotationMemberType(
-        _ type: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        isLegalAnnotationMemberTypeWithLean(
-            type, symbols: symbols, types: types, interner: interner
-        )
-    }
-
     private typealias AnnotationTypeNode = (
         kind: UInt8, nullability: UInt8, projection: UInt8, parent: Int,
         fqOffset: Int, fqLength: Int
     )
 
-    private func isLegalAnnotationMemberTypeWithLean(
+    private func isLegalAnnotationMemberType(
         _ type: TypeID,
         symbols: SymbolTable,
         types: TypeSystem,
@@ -480,27 +446,30 @@ extension DataFlowSemaPhase {
         stringBytes.append(contentsOf: fqBytes)
         nodes.append((kind, nullability, projection, parent, fqOffset, fqBytes.count))
         for argument in arguments {
+            let projected: (element: TypeID, projection: UInt8)
             switch argument {
-            case let .invariant(element):
-                guard appendAnnotationTypeNode(element, projection: 1, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
-            case let .out(element):
-                guard appendAnnotationTypeNode(element, projection: 2, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
-            case let .in(element):
-                guard appendAnnotationTypeNode(element, projection: 3, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
+            case let .invariant(element): projected = (element, 1)
+            case let .out(element): projected = (element, 2)
+            case let .in(element): projected = (element, 3)
             case .star:
-                guard appendStarAnnotationTypeNode(projection: 4, parent: index, nodes: &nodes) else { return false }
+                guard appendStarAnnotationTypeNode(parent: index, nodes: &nodes) else { return false }
+                continue
             }
+            guard appendAnnotationTypeNode(
+                projected.element, projection: projected.projection, parent: index,
+                symbols: symbols, types: types, interner: interner,
+                nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1
+            ) else { return false }
         }
         return true
     }
 
     private func appendStarAnnotationTypeNode(
-        projection: UInt8,
         parent: Int,
         nodes: inout [AnnotationTypeNode]
     ) -> Bool {
         guard nodes.count < 65534 else { return false }
-        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, projection, parent, 0, 0))
+        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, 4, parent, 0, 0))
         return true
     }
 

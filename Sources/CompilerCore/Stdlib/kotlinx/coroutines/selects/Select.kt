@@ -51,6 +51,7 @@ public interface SelectBuilder<R> {
         registerSelectClause2(this@SelectBuilder, param, block)
     }
 
+    @Suppress("UNCHECKED_CAST")
     public fun <E> ReceiveChannel<E>.onReceive(block: suspend (E) -> R) {
         val channel = this
         var result: ChannelResult<Any?>? = null

@@ -65,30 +65,19 @@ private func runtimeThreadLocalOwner(create: Bool) -> RuntimeThreadLocalOwner? {
     return owner
 }
 
-private func runtimeThreadLocalBox(from rawValue: Int) -> RuntimeThreadLocalBox? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: rawValue) else {
-        return nil
+private func isThreadLocalHandle(_ rawValue: Int) -> Bool {
+    runtimeStorage.withThreadLocalLock { state in
+        state.threadLocalBoxes.contains(UInt(bitPattern: rawValue))
     }
-    let isThreadLocalBox = runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalBoxes.contains(UInt(bitPattern: ptr))
-    }
-    guard isThreadLocalBox else {
-        return nil
-    }
-    return tryCast(ptr, to: RuntimeThreadLocalBox.self)
 }
 
 @_cdecl("__kk_thread_local_new")
 public func __kk_thread_local_new() -> Int {
-    let box = RuntimeThreadLocalBox()
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
+    let handle = registerRuntimeObject(RuntimeThreadLocalBox())
     runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalBoxes.insert(UInt(bitPattern: ptr))
+        state.threadLocalBoxes.insert(UInt(bitPattern: handle))
     }
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    return handle
 }
 
 @_cdecl("__kk_thread_local_has_value")
@@ -111,7 +100,7 @@ public func __kk_thread_local_value(_ receiver: Int) -> Int {
 
 @_cdecl("__kk_thread_local_store")
 public func __kk_thread_local_store(_ receiver: Int, _ value: Int) -> Int {
-    guard runtimeThreadLocalBox(from: receiver) != nil,
+    guard isThreadLocalHandle(receiver),
           let owner = runtimeThreadLocalOwner(create: true)
     else { return 0 }
     let threadKey = ObjectIdentifier(owner)
@@ -124,7 +113,7 @@ public func __kk_thread_local_store(_ receiver: Int, _ value: Int) -> Int {
 
 @_cdecl("__kk_thread_local_remove")
 public func __kk_thread_local_remove(_ receiver: Int) -> Int {
-    guard runtimeThreadLocalBox(from: receiver) != nil,
+    guard isThreadLocalHandle(receiver),
           let owner = runtimeThreadLocalOwner(create: false)
     else { return 0 }
     let threadKey = ObjectIdentifier(owner)

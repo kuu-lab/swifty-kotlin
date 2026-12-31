@@ -40,19 +40,10 @@ private extension ProtoFields {
 
     func nameAndType(_ field: Int, name: String) throws -> KlibNameAndType {
         guard let code = int64(field) else { throw KlibIrDecodeError.missing(name) }
-        let pair = KlibBinaryEncoding.decodeNameAndType(code)
-        return KlibNameAndType(nameIndex: pair.nameIndex, typeIndex: pair.typeIndex)
+        return KlibBinaryEncoding.decodeNameAndType(code)
     }
 
-    func globalCoordinates(_ field: Int) -> KlibCoordinates? {
-        coordinates(field, usesZigZag: false)
-    }
-
-    func localCoordinates(_ field: Int) -> KlibCoordinates? {
-        coordinates(field, usesZigZag: true)
-    }
-
-    private func coordinates(_ field: Int, usesZigZag: Bool) -> KlibCoordinates? {
+    func coordinates(_ field: Int, usesZigZag: Bool) -> KlibCoordinates? {
         int64(field).map { KlibBinaryEncoding.decodeCoordinates($0, usesZigZag: usesZigZag) }
     }
 
@@ -265,7 +256,7 @@ package enum KlibIrDecoding {
         return try KlibAnnotation(
             symbol: proto.symbol(1, name: "annotation.symbol"),
             arguments: proto.decodedList(5, nested(depth, expression)),
-            localCoordinates: proto.localCoordinates(7)
+            localCoordinates: proto.coordinates(7, usesZigZag: true)
         )
     }
 
@@ -519,8 +510,8 @@ package enum KlibIrDecoding {
         if let spread = try proto.message(2) {
             return .spread(
                 expression: try spread.required(1, name: "spread_element.expression", nested(depth, expression)),
-                globalCoordinates: spread.globalCoordinates(2),
-                localCoordinates: spread.localCoordinates(3)
+                globalCoordinates: spread.coordinates(2, usesZigZag: false),
+                localCoordinates: spread.coordinates(3, usesZigZag: true)
             )
         }
         throw KlibFormatError.corruptProto("IrVarargElement has no value set")
@@ -577,8 +568,8 @@ package enum KlibIrDecoding {
     private static func expression(_ proto: ProtoFields, depth: Int) throws -> KlibIrExpression {
         try checkNesting(depth)
         let typeIndex = proto.int32(2) ?? -1
-        let global = proto.globalCoordinates(3)
-        let local = proto.localCoordinates(4)
+        let global = proto.coordinates(3, usesZigZag: false)
+        let local = proto.coordinates(4, usesZigZag: true)
         let kind: KlibIrExpressionKind
 
         if !(5 ... 44).contains(where: { proto.has($0) }), let legacy = try proto.message(1) {

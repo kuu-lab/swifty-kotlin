@@ -28,13 +28,17 @@ enum LeanWhenBranchMergePlanner {
             words.append(contentsOf: evidence.map { $0 ? 1 : 0 })
         }
 
-        guard let result = LeanParser.runScan(WhenBranchMergeInput(words: words)), result.valid == 1 else {
+        let branchCount = branchIsNothing.count
+        let localCount = localInitializationEvidence.count
+        let outputWordCount = 4 + branchCount * 2 + localCount
+        guard let result = LeanParser.runScan(
+            WhenBranchMergeInput(words: words),
+            capacityBoost: max(0, outputWordCount - words.count)
+        ), result.valid == 1 else {
             preconditionFailure("LeanWhenBranchMergePlanner did not return a valid result")
         }
         let output = result.output
-        let branchCount = branchIsNothing.count
-        let localCount = localInitializationEvidence.count
-        guard output.count == 4 + branchCount * 2 + localCount,
+        guard output.count == outputWordCount,
               output.first == UInt64(branchCount),
               output[1 + branchCount * 2 + 2] == UInt64(localCount)
         else {

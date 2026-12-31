@@ -950,6 +950,33 @@ private fun caseLineNumberReaderRepeatedReset() {
     reader.close()
     try { reader.reset(); println("reset accepted") }
     catch (e: java.io.IOException) { println("closed reset") }
+
+    for (size in intArrayOf(Int.MIN_VALUE, -1, 0, 1, 2)) {
+        val source = java.io.StringReader("abc")
+        try {
+            val sized = java.io.LineNumberReader(source, size)
+            println("$size accepted ${sized.read()}")
+            sized.close()
+        } catch (e: IllegalArgumentException) {
+            println("$size ${e.message} ${source.read()}")
+            source.close()
+        }
+    }
+
+    val counter = java.io.LineNumberReader(java.io.StringReader("abc"))
+    println(counter.getLineNumber())
+    counter.setLineNumber(Int.MIN_VALUE)
+    println("${counter.getLineNumber()} ${counter.read()}")
+    counter.setLineNumber(-1)
+    println(counter.getLineNumber())
+    counter.close()
+    println(counter.getLineNumber())
+    for (value in intArrayOf(Int.MIN_VALUE, 0, Int.MAX_VALUE)) {
+        counter.setLineNumber(value)
+        println(counter.getLineNumber())
+    }
+    try { counter.read(); println("read accepted") }
+    catch (_: java.io.IOException) { println("closed read") }
 }
 
 class TrackingReader : Reader() {
@@ -1244,6 +1271,124 @@ private fun printJavaTimeResult(compute: () -> Any) {
     }
 }
 
+private fun attemptPipe(label: String, block: () -> Unit) {
+    try {
+        block()
+        println("$label => OK")
+    } catch (e: Exception) {
+        println("$label => ${e.javaClass.simpleName}: ${e.message}")
+    }
+}
+
+private fun casePipedReaderWriter() {
+    val r1 = java.io.PipedReader()
+    attemptPipe("read-unconnected") { r1.read() }
+    val w1 = java.io.PipedWriter()
+    attemptPipe("write-unconnected") { w1.write(65) }
+    attemptPipe("write-str-unconnected") { w1.write("hi") }
+
+    val small = CharArray(2)
+    attemptPipe("unconnected-range-read") { r1.read(small, 1, 2) }
+    attemptPipe("unconnected-range-write") { w1.write(small, 1, 2) }
+    attemptPipe("unconnected-range-string") { w1.write("hi", 1, 2) }
+    r1.close()
+    w1.close()
+
+    val r2 = java.io.PipedReader()
+    val w2 = java.io.PipedWriter()
+    r2.connect(w2)
+    attemptPipe("connect-twice") { r2.connect(java.io.PipedWriter()) }
+    attemptPipe("writer-connect-twice") { w2.connect(java.io.PipedReader()) }
+    attemptPipe("read-bounds") { r2.read(small, 1, 2) }
+    attemptPipe("write-bounds") { w2.write(small, 1, 2) }
+    attemptPipe("string-bounds") { w2.write("hi", 1, 2) }
+    w2.write("hello")
+    println("ready-with-data=" + r2.ready())
+    println("read1=" + r2.read())
+    val buf = CharArray(4)
+    val n = r2.read(buf, 0, 4)
+    println("readN=$n rest=${String(buf, 0, n)}")
+    println("ready=" + r2.ready())
+    w2.close()
+    println("after-close-read=" + r2.read())
+    attemptPipe("write-after-wclose") { w2.write(66) }
+    r2.close()
+    attemptPipe("write-after-rclose") { w2.write(67) }
+    println("markSupported=" + r2.markSupported())
+
+    val r3 = java.io.PipedReader()
+    val w3 = java.io.PipedWriter(r3)
+    w3.write(CharArray(10) { 'a' + it })
+    println("skip=" + r3.skip(3))
+    val all = CharArray(7)
+    val got = r3.read(all, 0, 7)
+    println("got=$got text=${String(all, 0, got)}")
+    w3.close()
+    r3.close()
+
+    val w4 = java.io.PipedWriter()
+    val r4 = java.io.PipedReader(w4)
+    w4.write(65)
+    w4.close()
+    println("drain=${r4.read()} eof=${r4.read()}")
+    r4.close()
+    casePipedTransfer()
+}
+
+private fun casePipedTransfer() {
+    val source = java.io.PipedReader()
+    val sink = java.io.PipedWriter()
+    sink.connect(source)
+    val payload = CharArray(3000) { 'a' + (it % 26) }
+    payload[1023] = '\uD83D'
+    payload[1024] = '\uDE03'
+    payload[2047] = '\u0000'
+    payload[2048] = '\uFFFF'
+    val data = CharArray(payload.size)
+    val failures = arrayOfNulls<Throwable>(2)
+    var total = 0
+    val consumer = java.lang.Thread {
+        try {
+            while (total < data.size) {
+                val count = source.read(data, total, data.size - total)
+                if (count < 0) break
+                check(count > 0)
+                total += count
+            }
+            check(source.read() == -1)
+        } catch (failure: Throwable) {
+            failures[0] = failure
+        } finally {
+            source.close()
+        }
+    }
+    val producer = java.lang.Thread {
+        try {
+            sink.write(payload)
+        } catch (failure: Throwable) {
+            failures[1] = failure
+        } finally {
+            sink.close()
+        }
+    }
+    consumer.isDaemon = true
+    producer.isDaemon = true
+    try {
+        consumer.start()
+        producer.start()
+        consumer.join(5000L)
+        producer.join(5000L)
+        check(!consumer.isAlive && !producer.isAlive) { "Piped transfer timed out" }
+        failures[0]?.let { throw it }
+        failures[1]?.let { throw it }
+        check(total == data.size && data.contentEquals(payload))
+        println("reader-got=$total first=${data[0]} last=${data[2999]}")
+        println("pipe-done")
+    } finally {
+        try { sink.close() } finally { source.close() }
+    }
+}
+
 private fun caseJavaTimeCheckedArithmetic() {
     val min = Long.MIN_VALUE
     val max = Long.MAX_VALUE
@@ -1302,6 +1447,8 @@ fun main() {
     caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
+    println("[piped_reader_writer]")
+    casePipedReaderWriter()
     println("[PeriodBetweenReverseMonth]")
     casePeriodBetweenReverseMonth()
     println("[jvm_class_mapping]")

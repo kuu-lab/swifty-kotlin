@@ -173,15 +173,12 @@ struct ContextClauseOptInTests {
 @Suite
 struct ContextualImplicitInvokeResolutionTests {
     private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path],
+        makeContextFromSource(
+            source,
             frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
-            includeStdlib: false
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 
     private func selectedInvoke(

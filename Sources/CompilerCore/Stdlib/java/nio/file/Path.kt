@@ -43,20 +43,14 @@ public class Path internal constructor(internal val text: String) : Comparable<P
         if (beginIndex < 0 || endIndex > names.size || beginIndex >= endIndex) {
             throw IllegalArgumentException("Invalid subpath range: " + beginIndex + ".." + endIndex)
         }
-        var result = names[beginIndex]
-        for (index in beginIndex + 1 until endIndex) result += "/" + names[index]
-        return Path(result)
+        return Path(names.subList(beginIndex, endIndex).joinToString("/"))
     }
 
     public fun startsWith(other: Path): Boolean {
         if (other.text.isEmpty() || isAbsolute != other.isAbsolute) return false
         val names = pathNameSegments(text)
         val prefix = pathNameSegments(other.text)
-        if (prefix.size > names.size) return false
-        for (index in prefix.indices) {
-            if (names[index] != prefix[index]) return false
-        }
-        return true
+        return prefix.size <= names.size && prefix.indices.all { names[it] == prefix[it] }
     }
 
     public fun startsWith(other: String): Boolean = startsWith(Paths.get(other))
@@ -66,12 +60,8 @@ public class Path internal constructor(internal val text: String) : Comparable<P
         if (other.isAbsolute) return text == other.text
         val names = pathNameSegments(text)
         val suffix = pathNameSegments(other.text)
-        if (suffix.size > names.size) return false
         val offset = names.size - suffix.size
-        for (index in suffix.indices) {
-            if (names[offset + index] != suffix[index]) return false
-        }
-        return true
+        return offset >= 0 && suffix.indices.all { names[offset + it] == suffix[it] }
     }
 
     public fun endsWith(other: String): Boolean = endsWith(Paths.get(other))
@@ -143,11 +133,7 @@ public class Path internal constructor(internal val text: String) : Comparable<P
 
     public fun toFile(): File = File(text)
 
-    override fun iterator(): Iterator<Path> {
-        val result = mutableListOf<Path>()
-        for (name in pathNameSegments(text)) result.add(Path(name))
-        return result.iterator()
-    }
+    override fun iterator(): Iterator<Path> = pathNameSegments(text).map { Path(it) }.iterator()
 
     override fun compareTo(other: Path): Int = text.compareTo(other.text)
 
@@ -199,13 +185,7 @@ public object Paths {
     }
 }
 
-private fun pathNameSegments(path: String): List<String> {
-    val names = mutableListOf<String>()
-    for (segment in path.split('/')) {
-        if (segment.isNotEmpty()) names.add(segment)
-    }
-    return names
-}
+private fun pathNameSegments(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }
 
 private fun encodePathForURI(path: String): String {
     val bytes = path.encodeToByteArray()

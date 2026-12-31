@@ -14,7 +14,7 @@ public class DateFormatSymbols private constructor(locale: Locale) {
     private var shortWeekdaysData: Array<String>
     private var amPmStringsData: Array<String>
     private var zoneStringsData: Array<Array<String>> = emptyArray()
-    private var localPatternCharsData: String = "GyMdkHmsSEDFwWahKzZ"
+    public var localPatternChars: String = "GyMdkHmsSEDFwWahKzZ"
 
     init {
         val data = resolveSymbolsData(locale)
@@ -53,10 +53,6 @@ public class DateFormatSymbols private constructor(locale: Locale) {
     public var zoneStrings: Array<Array<String>>
         get() = zoneStringsData.copyOf()
         set(value) { zoneStringsData = value.copyOf() }
-
-    public var localPatternChars: String
-        get() = localPatternCharsData
-        set(value) { localPatternCharsData = value }
 
     public fun getEras(): Array<String> = eras
     public fun setEras(value: Array<String>) { eras = value }
@@ -148,50 +144,20 @@ private fun symbolsData(
 // NOTE: `|` inside a field is escaped by doubling? No — JVM data contains no '|'.
 // Trailing '|' in the probe dumps marks the empty 13th month slot; split keeps it.
 
-private val SYMBOLS_EN = symbolsData(
+private fun englishSymbols(shortMonths: String, amPmStrings: String): DateFormatSymbolsData = symbolsData(
     eras = "BC|AD",
     months = "January|February|March|April|May|June|July|August|September|October|November|December|",
-    shortMonths = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|",
+    shortMonths = shortMonths,
     weekdays = "|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
     shortWeekdays = "|Sun|Mon|Tue|Wed|Thu|Fri|Sat",
-    amPmStrings = "AM|PM",
+    amPmStrings = amPmStrings,
 )
 
-private val SYMBOLS_EN_GB = symbolsData(
-    eras = "BC|AD",
-    months = "January|February|March|April|May|June|July|August|September|October|November|December|",
-    shortMonths = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec|",
-    weekdays = "|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
-    shortWeekdays = "|Sun|Mon|Tue|Wed|Thu|Fri|Sat",
-    amPmStrings = "am|pm",
-)
-
-private val SYMBOLS_EN_CA = symbolsData(
-    eras = "BC|AD",
-    months = "January|February|March|April|May|June|July|August|September|October|November|December|",
-    shortMonths = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|",
-    weekdays = "|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
-    shortWeekdays = "|Sun|Mon|Tue|Wed|Thu|Fri|Sat",
-    amPmStrings = "a.m.|p.m.",
-)
-
-private val SYMBOLS_EN_IE = symbolsData(
-    eras = "BC|AD",
-    months = "January|February|March|April|May|June|July|August|September|October|November|December|",
-    shortMonths = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec|",
-    weekdays = "|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
-    shortWeekdays = "|Sun|Mon|Tue|Wed|Thu|Fri|Sat",
-    amPmStrings = "a.m.|p.m.",
-)
-
-private val SYMBOLS_EN_AU = symbolsData(
-    eras = "BC|AD",
-    months = "January|February|March|April|May|June|July|August|September|October|November|December|",
-    shortMonths = "Jan|Feb|Mar|Apr|May|June|Jul|Aug|Sept|Oct|Nov|Dec|",
-    weekdays = "|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
-    shortWeekdays = "|Sun|Mon|Tue|Wed|Thu|Fri|Sat",
-    amPmStrings = "am|pm",
-)
+private val SYMBOLS_EN = englishSymbols("Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|", "AM|PM")
+private val SYMBOLS_EN_GB = englishSymbols("Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec|", "am|pm")
+private val SYMBOLS_EN_CA = englishSymbols("Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|", "a.m.|p.m.")
+private val SYMBOLS_EN_IE = englishSymbols("Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec|", "a.m.|p.m.")
+private val SYMBOLS_EN_AU = englishSymbols("Jan|Feb|Mar|Apr|May|June|Jul|Aug|Sept|Oct|Nov|Dec|", "am|pm")
 
 private val SYMBOLS_JA = symbolsData(
     eras = "紀元前|西暦",
@@ -393,22 +359,12 @@ private val SYMBOLS_EXACT_TABLES: Map<String, DateFormatSymbolsData> = mapOf(
     "en_ZA" to SYMBOLS_EN_GB,
     "en_001" to SYMBOLS_EN_GB,
     "en_CA" to SYMBOLS_EN_CA,
-    "en_US" to SYMBOLS_EN,
-    "en_PH" to SYMBOLS_EN,
     "fr_CA" to SYMBOLS_FR_CA,
     "zh_TW" to SYMBOLS_ZH_TW,
     "zh_HK" to SYMBOLS_ZH_HK,
     "zh_MO" to SYMBOLS_ZH_HK,
     "pt_PT" to SYMBOLS_PT_PT,
     "es_MX" to SYMBOLS_ES_MX,
-    "es_ES" to SYMBOLS_ES,
-    "pt_BR" to SYMBOLS_PT,
-    "ja_JP" to SYMBOLS_JA,
-    "de_DE" to SYMBOLS_DE,
-    "fr_FR" to SYMBOLS_FR,
-    "zh_CN" to SYMBOLS_ZH,
-    "ko_KR" to SYMBOLS_KO,
-    "it_IT" to SYMBOLS_IT,
 )
 
 private val SYMBOLS_LANG_TABLES: Map<String, DateFormatSymbolsData> = mapOf(
@@ -450,9 +406,5 @@ private fun localeKeyParts(locale: Locale): Pair<String, String> {
 
 private fun resolveSymbolsData(locale: Locale): DateFormatSymbolsData {
     val (language, country) = localeKeyParts(locale)
-    if (country.isNotEmpty()) {
-        SYMBOLS_EXACT_TABLES["${language}_$country"]?.let { return it }
-    }
-    SYMBOLS_LANG_TABLES[language]?.let { return it }
-    return SYMBOLS_ROOT
+    return SYMBOLS_EXACT_TABLES["${language}_$country"] ?: SYMBOLS_LANG_TABLES[language] ?: SYMBOLS_ROOT
 }

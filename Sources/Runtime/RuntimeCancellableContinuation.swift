@@ -1,13 +1,13 @@
 import Foundation
 
 private struct RuntimeCancellationCallback: Sendable {
-    let fnPtr: Int
-    let closureRaw: Int
+    private let callback: RuntimeRootedUnaryCallback?
     let native: (@Sendable (Int) -> Void)?
 
     init(fnPtr: Int, closureRaw: Int, native: (@Sendable (Int) -> Void)? = nil) {
-        self.fnPtr = fnPtr
-        self.closureRaw = closureRaw
+        self.callback = fnPtr == 0 || native != nil ? nil : RuntimeRootedUnaryCallback(
+            fnPtr: fnPtr, closureRaw: closureRaw
+        )
         self.native = native
     }
 
@@ -16,11 +16,9 @@ private struct RuntimeCancellationCallback: Sendable {
             native(cause)
             return
         }
-        guard fnPtr != 0 else { return }
+        guard let callback else { return }
         var thrown = 0
-        _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-            fnPtr: fnPtr, closureRaw: closureRaw, value: cause, outThrown: &thrown
-        )
+        _ = callback.invoke(cause, outThrown: &thrown)
         if thrown != 0 { _ = kk_native_processUnhandledException(thrown, nil) }
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 /// `fileEntries` — resolved through ``KlibIrModule``. Every symbol `Int64`
 /// is a `BinarySymbolData` code: `(signatureIndex << 8) | kind`.
 
-package enum KlibSymbolKind: Int, Sendable, CustomStringConvertible {
+package enum KlibSymbolKind: Int, Sendable {
     case function = 0
     case constructor = 1
     case enumEntry = 2
@@ -22,27 +22,6 @@ package enum KlibSymbolKind: Int, Sendable, CustomStringConvertible {
     case localDelegatedProperty = 13
     case typeAlias = 14
     case file = 15
-
-    package var description: String {
-        switch self {
-        case .function: "function"
-        case .constructor: "constructor"
-        case .enumEntry: "enumEntry"
-        case .field: "field"
-        case .valueParameter: "valueParameter"
-        case .returnableBlock: "returnableBlock"
-        case .class: "class"
-        case .typeParameter: "typeParameter"
-        case .variable: "variable"
-        case .anonymousInit: "anonymousInit"
-        case .standaloneField: "standaloneField"
-        case .receiverParameter: "receiverParameter"
-        case .property: "property"
-        case .localDelegatedProperty: "localDelegatedProperty"
-        case .typeAlias: "typeAlias"
-        case .file: "file"
-        }
-    }
 }
 
 package struct KlibSignatureKey: Hashable, Sendable {
@@ -80,9 +59,9 @@ package enum KlibBinaryEncoding {
         )
     }
 
-    package static func decodeNameAndType(_ code: Int64) -> (nameIndex: Int32, typeIndex: Int32) {
+    package static func decodeNameAndType(_ code: Int64) -> KlibNameAndType {
         let pair = decodeLattice(code)
-        return (nameIndex: pair.first, typeIndex: pair.second)
+        return KlibNameAndType(nameIndex: pair.first, typeIndex: pair.second)
     }
 
     /// `BinaryCoordinatesEncoding`: lattice of `(start, end - start)`;

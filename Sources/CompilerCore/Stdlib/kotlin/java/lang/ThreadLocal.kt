@@ -23,6 +23,7 @@ public open class ThreadLocal<T> {
 
     protected open fun initialValue(): T? = null
 
+    @Suppress("UNCHECKED_CAST")
     public open fun get(): T? {
         if (!__threadLocalHasValue(handle)) {
             __threadLocalStore(handle, initialValue())

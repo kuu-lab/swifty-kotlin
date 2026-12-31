@@ -89,6 +89,7 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
     let closureRaw: Int
     private let functionID: Int
     private let usesCPSProducer: Bool
+    private let preservesDelegateReadiness: Bool
 
     private let producerGate = RuntimeCoroutineSyncGate()
 
@@ -101,6 +102,9 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
     private var delegatedIterator: Int = 0
     private var delegatedIteratorReady = false
     private var delegatedThrownPointer: UnsafeMutablePointer<Int>?
+    // Direct consumers take this root at the first probe after a new yieldAll.
+    // It is then owned by the iterator, not the suspended producer.
+    private var pendingDelegateRoot: RuntimeGCRootedValue?
 
     private var finished = false
     private var failure: Int = 0
@@ -113,15 +117,22 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
 
     private var builderHandle: Int = 0
 
-    init(fnPtr: Int, closureRaw: Int, functionID: Int = 0, usesCPSProducer: Bool = false) {
+    init(
+        fnPtr: Int, closureRaw: Int, functionID: Int = 0,
+        usesCPSProducer: Bool = false, preservesDelegateReadiness: Bool = false
+    ) {
         self.fnPtr = fnPtr
         self.closureRaw = closureRaw
         self.functionID = functionID
         self.usesCPSProducer = usesCPSProducer
+        self.preservesDelegateReadiness = preservesDelegateReadiness
     }
 
-    func freshIterator() -> RuntimeSequenceCoroutine {
-        RuntimeSequenceCoroutine(fnPtr: fnPtr, closureRaw: closureRaw, functionID: functionID, usesCPSProducer: usesCPSProducer)
+    func freshIterator(preservesDelegateReadiness: Bool = false) -> RuntimeSequenceCoroutine {
+        RuntimeSequenceCoroutine(
+            fnPtr: fnPtr, closureRaw: closureRaw, functionID: functionID,
+            usesCPSProducer: usesCPSProducer, preservesDelegateReadiness: preservesDelegateReadiness
+        )
     }
 
     func yieldValue(_ value: Int) -> Int {
@@ -142,6 +153,9 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
     }
 
     func yieldAll(_ iterator: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+        // Root only the direct route: it can keep the delegate ready across
+        // user-visible throwing probes, rather than terminating the pull.
+        var directRoot = preservesDelegateReadiness ? RuntimeGCRootedValue(iterator) : nil
         var thrown = 0
         let hasNext = kk_iterator_hasNext(iterator, &thrown)
         if thrown != 0 {
@@ -154,7 +168,11 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
         delegatedIterator = iterator
         delegatedIteratorReady = true
         delegatedThrownPointer = usesCPSProducer ? nil : outThrown
+        let previousRoot = pendingDelegateRoot
+        pendingDelegateRoot = directRoot
         stateLock.unlock()
+        directRoot = nil
+        withExtendedLifetime(previousRoot) {}
 
         consumerGate.signal()
         if usesCPSProducer {
@@ -272,6 +290,76 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
     enum NextResult {
         case value(Int)
         case done
+    }
+
+    enum DirectReadiness {
+        case ready
+        case done
+        case delegateFailure(Int)
+        case producerFailure(Int)
+    }
+
+    /// The untransformed iterator observes readiness without consuming the
+    /// delegate. A delegated exception belongs to that iterator, not the
+    /// suspended producer: preserve the delegate for the next probe.
+    func probeDirectNext(delegateRoot: inout RuntimeGCRootedValue?) -> DirectReadiness {
+        while true {
+            stateLock.lock()
+            let producerError = failure
+            let hasPending = !pendingYieldedValues.isEmpty
+            let delegate = delegatedIterator
+            let ready = delegatedIteratorReady
+            let isFinished = finished
+            let handoffRoot = pendingDelegateRoot
+            pendingDelegateRoot = nil
+            stateLock.unlock()
+
+            if let handoffRoot { delegateRoot = handoffRoot }
+            if producerError != 0 {
+                delegateRoot = nil
+                return .producerFailure(producerError)
+            }
+            if hasPending { return .ready }
+            if delegate != 0 {
+                if ready { return .ready }
+                var thrown = 0
+                let hasNext = kk_iterator_hasNext(delegate, &thrown)
+                if thrown != 0 { return .delegateFailure(thrown) }
+                stateLock.lock()
+                delegatedIteratorReady = hasNext != 0
+                if hasNext == 0 { delegatedIterator = 0 }
+                stateLock.unlock()
+                if hasNext != 0 { return .ready }
+                delegateRoot = nil
+            } else if isFinished {
+                return .done
+            }
+            awaitProducerYield()
+        }
+    }
+
+    func consumeDirectNext(outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        stateLock.lock()
+        if let value = consumePendingValueLocked() {
+            stateLock.unlock()
+            return value
+        }
+        let delegate = delegatedIterator
+        let ready = delegatedIteratorReady
+        delegatedIteratorReady = false
+        stateLock.unlock()
+        guard delegate != 0, ready else { return runtimeThrowIteratorExhausted(outThrown) }
+        // Invalidate readiness before next(), even if the delegate throws.
+        // A subsequent next() must probe again, as with Iterator builders.
+        // Keep the checked local slot even when the raw consumer omits one:
+        // source iterator dispatch otherwise traps on a callback exception.
+        var thrown = 0
+        let value = kk_iterator_next(delegate, &thrown)
+        if thrown != 0 {
+            outThrown?.pointee = thrown
+            return 0
+        }
+        return value
     }
 
     func nextElement(outThrown: UnsafeMutablePointer<Int>? = nil) -> NextResult {

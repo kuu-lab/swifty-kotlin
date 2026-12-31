@@ -408,8 +408,10 @@ public func __kk_kparameter_create_typed(
     _ index: Int, _ nameRaw: Int, _ typeRaw: Int, _ flags: Int, _ kind: Int, _ typeToken: Int, _ callableOwner: Int = 0
 ) -> Int {
     let raw = __kk_kparameter_create(index, nameRaw, typeRaw, flags, kind)
-    runtimeKParameterBox(from: raw)?.typeToken = typeToken
-    runtimeKParameterBox(from: raw)?.callableOwner = callableOwner
+    if let box = runtimeKParameterBox(from: raw) {
+        box.typeToken = typeToken
+        box.callableOwner = callableOwner
+    }
     return raw
 }
 

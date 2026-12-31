@@ -251,6 +251,7 @@ struct RuntimeRangeValueSemanticsTests {
             #expect(extractString(from: kk_any_to_string(raw, 0)) == expected)
             #expect(extractString(from: kk_any_to_string_nullable(raw, 0)) == expected)
             #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
         }
     }
 
@@ -268,7 +269,9 @@ struct RuntimeRangeValueSemanticsTests {
             (RuntimeRangeBox(first: 5, last: 2, step: 1, kind: .intRange), "5..2"),
         ]
         for (box, expected) in cases {
-            #expect(runtimeElementToString(registerRuntimeObject(box)) == expected)
+            let raw = registerRuntimeObject(box)
+            #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
         }
 
         // Floating ranges use separate receiver types and retain their own renderers.
@@ -276,10 +279,14 @@ struct RuntimeRangeValueSemanticsTests {
         let doubleEnd = Int(bitPattern: UInt(Double(2.5).bitPattern))
         let floatStart = Int(Float(1.25).bitPattern)
         let floatEnd = Int(Float(2.5).bitPattern)
-        #expect(runtimeElementToString(__kk_double_rangeTo(doubleStart, doubleEnd)) == "1.25..2.5")
-        #expect(runtimeElementToString(__kk_double_rangeUntil(doubleStart, doubleEnd)) == "1.25..<2.5")
-        #expect(runtimeElementToString(__kk_float_rangeTo(floatStart, floatEnd)) == "1.25..2.5")
-        #expect(runtimeElementToString(__kk_float_rangeUntil(floatStart, floatEnd)) == "1.25..<2.5")
+        func expectRendering(_ raw: Int, _ expected: String) {
+            #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
+        }
+        expectRendering(__kk_double_rangeTo(doubleStart, doubleEnd), "1.25..2.5")
+        expectRendering(__kk_double_rangeUntil(doubleStart, doubleEnd), "1.25..<2.5")
+        expectRendering(__kk_float_rangeTo(floatStart, floatEnd), "1.25..2.5")
+        expectRendering(__kk_float_rangeUntil(floatStart, floatEnd), "1.25..<2.5")
     }
 
     @Test

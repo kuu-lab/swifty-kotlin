@@ -59,7 +59,7 @@ extension JVMFunctionBuilder {
         if !arena.isExplicitCall(id), context.interner.resolve(name) == "Companion",
            let receiverSymbol = program.sema.bindings.identifierSymbol(for: receiver) {
             if let value = try primitiveCompanionValue(for: receiverSymbol) { return value }
-            if let value = try importedCompanionValue(for: receiverSymbol) { return value }
+            if let value = try externalCompanionValue(for: receiverSymbol) { return value }
         }
         if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
             return result.value

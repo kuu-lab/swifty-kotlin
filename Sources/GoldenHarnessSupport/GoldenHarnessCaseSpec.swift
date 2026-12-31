@@ -31,10 +31,10 @@ public struct GoldenHarnessCaseSpec: Sendable, Equatable {
     public static let specFileExtension = "golden-spec"
     public static let currentSchemaVersion = 1
 
-    public let stdlibProfile: GoldenStdlibProfile?
+    public let stdlibProfile: GoldenStdlibProfile
     public let targets: [String]
 
-    public init(stdlibProfile: GoldenStdlibProfile?, targets: [String]) {
+    public init(stdlibProfile: GoldenStdlibProfile, targets: [String]) {
         self.stdlibProfile = stdlibProfile
         self.targets = targets
     }
@@ -108,13 +108,10 @@ public struct GoldenHarnessCaseSpec: Sendable, Equatable {
         guard sawVersion else {
             throw GoldenHarnessCaseSpecError.missingVersion(path: path)
         }
-        guard !targets.isEmpty || profile != nil else {
-            throw GoldenHarnessCaseSpecError.emptySpec(path: path)
-        }
-        if !targets.isEmpty {
-            guard profile != nil else {
-                throw GoldenHarnessCaseSpecError.targetsRequireProfile(path: path)
-            }
+        guard let profile else {
+            throw targets.isEmpty
+                ? GoldenHarnessCaseSpecError.emptySpec(path: path)
+                : GoldenHarnessCaseSpecError.targetsRequireProfile(path: path)
         }
         return GoldenHarnessCaseSpec(stdlibProfile: profile, targets: targets)
     }

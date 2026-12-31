@@ -397,6 +397,23 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
     }
 
     @Test
+    func implicitReceiverExtensionTypesUntypedLambdaParameters() throws {
+        let source = """
+        class Receiver
+        fun Receiver.one(block: (String) -> String): String = block("")
+        fun one(block: (Int) -> Int): Int = block(0)
+        fun Receiver.implicit(): String = one { it }
+        fun Receiver.named(): String = one { x -> x }
+        fun Receiver.annotated(): Int = one { x: Int -> x }
+        fun Receiver.two(first: (String) -> String): String = first("")
+        fun two(second: (Int) -> Int): Int = second(0)
+        fun Receiver.otherLabel(): Int = two(second = { it })
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
     func applicableReceiverExtensionKeepsPrecedenceOverTopLevel() throws {
         let source = """
         class KType

@@ -29,7 +29,12 @@ enum RuntimeCInteropVarKind: Equatable {
         }
     }
 
-    var align: Int { size }
+    var align: Int {
+        switch self {
+        case .vector128: return 16
+        default: return min(size, 8)
+        }
+    }
 }
 
 func runtimeCInteropVarKind(forTypeToken token: Int) -> RuntimeCInteropVarKind? {
@@ -56,7 +61,7 @@ func runtimeCInteropVarKind(forTypeToken token: Int) -> RuntimeCInteropVarKind? 
     }
 }
 
-private let cinteropVarKinds: [Int64: RuntimeCInteropVarKind] = {
+func runtimeCInteropVarKind(forNominalTypeID typeID: Int64) -> RuntimeCInteropVarKind? {
     let names: [(String, RuntimeCInteropVarKind)] = [
         ("BooleanVar", .boolean), ("BooleanVarOf", .boolean),
         ("ByteVar", .int8), ("ByteVarOf", .int8),
@@ -74,13 +79,11 @@ private let cinteropVarKinds: [Int64: RuntimeCInteropVarKind] = {
         ("Vector128", .vector128),
         ("CStructVar", .aggregate), ("CVariable", .aggregate),
     ]
-    return Dictionary(uniqueKeysWithValues: names.map { name, kind in
-        (runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.\(name)"), kind)
-    })
-}()
-
-func runtimeCInteropVarKind(forNominalTypeID typeID: Int64) -> RuntimeCInteropVarKind? {
-    cinteropVarKinds[typeID]
+    for (name, kind) in names
+    where runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.\(name)") == typeID {
+        return kind
+    }
+    return nil
 }
 
 func runtimeCInteropNominalTypeID(forTypeToken token: Int) -> Int64 {
@@ -126,25 +129,6 @@ func withLiveCInteropAllocation<T>(_ allocation: RuntimeCInteropAllocation?, _ b
     return body()
 }
 
-private func cinteropAllocateZeroed(size: Int, align: Int, failureMessage: String) -> RuntimeCInteropAllocation {
-    let byteSize = max(1, size)
-    let raw: UnsafeMutableRawPointer
-    if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
-        var ptr: UnsafeMutableRawPointer?
-        guard posix_memalign(&ptr, align, byteSize) == 0, let ptr else {
-            runtimeStructuredPanic(failureMessage)
-        }
-        raw = ptr
-    } else {
-        guard let allocated = malloc(byteSize) else {
-            runtimeStructuredPanic(failureMessage)
-        }
-        raw = allocated
-    }
-    raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
-    return RuntimeCInteropAllocation(raw)
-}
-
 final class RuntimeCInteropArenaBox: @unchecked Sendable {
     private let lock = NSLock()
     private var allocations: [RuntimeCInteropAllocation] = []
@@ -167,9 +151,22 @@ final class RuntimeCInteropArenaBox: @unchecked Sendable {
         if cleared {
             runtimeStructuredPanic("kotlinx.cinterop: allocation into a cleared scope")
         }
-        let allocation = cinteropAllocateZeroed(
-            size: size, align: align, failureMessage: "kotlinx.cinterop: allocation failed"
-        )
+        let byteSize = max(1, size)
+        let raw: UnsafeMutableRawPointer
+        if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
+            var ptr: UnsafeMutableRawPointer?
+            if posix_memalign(&ptr, align, byteSize) != 0 || ptr == nil {
+                runtimeStructuredPanic("kotlinx.cinterop: allocation failed")
+            }
+            raw = ptr.unsafelyUnwrapped
+        } else {
+            guard let allocated = malloc(byteSize) else {
+                runtimeStructuredPanic("kotlinx.cinterop: allocation failed")
+            }
+            raw = allocated
+        }
+        raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
+        let allocation = RuntimeCInteropAllocation(raw)
         allocations.append(allocation)
         return allocation
     }
@@ -231,9 +228,22 @@ final class RuntimeCInteropNativeHeapBox: @unchecked Sendable {
     private var allocations: [UInt: RuntimeCInteropAllocation] = [:]
 
     func allocate(size: Int, align: Int) -> RuntimeCInteropAllocation {
-        let allocation = cinteropAllocateZeroed(
-            size: size, align: align, failureMessage: "kotlinx.cinterop: nativeHeap allocation failed"
-        )
+        let byteSize = max(1, size)
+        let raw: UnsafeMutableRawPointer
+        if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
+            var ptr: UnsafeMutableRawPointer?
+            if posix_memalign(&ptr, align, byteSize) != 0 || ptr == nil {
+                runtimeStructuredPanic("kotlinx.cinterop: nativeHeap allocation failed")
+            }
+            raw = ptr.unsafelyUnwrapped
+        } else {
+            guard let allocated = malloc(byteSize) else {
+                runtimeStructuredPanic("kotlinx.cinterop: nativeHeap allocation failed")
+            }
+            raw = allocated
+        }
+        raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
+        let allocation = RuntimeCInteropAllocation(raw)
         lock.lock()
         allocations[allocation.address] = allocation
         lock.unlock()
@@ -299,6 +309,7 @@ private let cinteropNativePlacementTypeID = runtimeStableNominalTypeID(fqName: "
 private let cinteropNativeFreeablePlacementTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativeFreeablePlacement")
 private let cinteropNativeHeapObjectTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.nativeHeap")
 private let cinteropNativePtrTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.NativePtr")
+private let cinteropCPointerTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointer")
 private let cinteropCVariableTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CVariable")
 private let cinteropCPrimitiveVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPrimitiveVar")
 private let cinteropCPointedTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointed")
@@ -350,40 +361,55 @@ func registerCInteropRuntimeTypeMetadata() {
 
 
 func resolveCInteropArenaBox(from handle: Int) -> RuntimeCInteropArenaBox? {
-    resolveRuntimeHandle(handle, as: RuntimeCInteropArenaBox.self)
+    guard handle != 0, handle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: handle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) })
+    else {
+        return nil
+    }
+    return tryCast(ptr, to: RuntimeCInteropArenaBox.self)
 }
 
 func resolveCInteropNativeHeapBox(from handle: Int) -> RuntimeCInteropNativeHeapBox? {
-    resolveRuntimeHandle(handle, as: RuntimeCInteropNativeHeapBox.self)
+    guard handle != 0, handle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: handle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) })
+    else {
+        return nil
+    }
+    return tryCast(ptr, to: RuntimeCInteropNativeHeapBox.self)
 }
 
 func resolveCInteropVarBox(from handle: Int) -> RuntimeCInteropVarBox? {
-    resolveRuntimeHandle(handle, as: RuntimeCInteropVarBox.self)
+    guard handle != 0, handle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: handle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) })
+    else {
+        return nil
+    }
+    return tryCast(ptr, to: RuntimeCInteropVarBox.self)
 }
 
 func resolveCInteropNativePtrBox(from handle: Int) -> RuntimeCInteropNativePtrBox? {
-    resolveRuntimeHandle(handle, as: RuntimeCInteropNativePtrBox.self)
+    guard handle != 0, handle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: handle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) })
+    else {
+        return nil
+    }
+    return tryCast(ptr, to: RuntimeCInteropNativePtrBox.self)
 }
 
 func resolveCOpaquePointerBox(from handle: Int) -> RuntimeCOpaquePointerBox? {
-    resolveRuntimeHandle(handle, as: RuntimeCOpaquePointerBox.self)
+    guard handle != 0, handle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: handle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) })
+    else {
+        return nil
+    }
+    return tryCast(ptr, to: RuntimeCOpaquePointerBox.self)
 }
 
-private func cinteropAllocate(
-    in scope: Int, size: Int, align: Int
-) -> (allocation: RuntimeCInteropAllocation, owner: AnyObject)? {
-    if let arena = resolveCInteropArenaBox(from: scope) {
-        return (arena.allocate(size: size, align: align), arena)
-    }
-    if let heap = resolveCInteropNativeHeapBox(from: scope) {
-        return (heap.allocate(size: size, align: align), heap)
-    }
-    return nil
-}
-
-private func cinteropPointerAddress(_ handle: Int) -> UInt {
-    resolveCPointerBox(from: handle)?.address ?? resolveCOpaquePointerBox(from: handle)?.address ?? 0
-}
 
 @_cdecl("kk_memscope_new")
 public func kk_memscope_new() -> Int {
@@ -432,7 +458,15 @@ public func kk_arena_alloc_raw(_ scope: Int, _ size: Int, _ align: Int) -> Int {
     let byteCount = kk_unbox_long(size)
     let alignment = max(1, kk_unbox_int(align))
     guard byteCount >= 0 else { return 0 }
-    guard let (allocation, owner) = cinteropAllocate(in: scope, size: byteCount, align: alignment) else {
+    let owner: AnyObject
+    let allocation: RuntimeCInteropAllocation
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        allocation = arena.allocate(size: byteCount, align: alignment)
+        owner = arena
+    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        allocation = heap.allocate(size: byteCount, align: alignment)
+        owner = heap
+    } else {
         return 0
     }
     return registerRuntimeObject(
@@ -447,7 +481,15 @@ public func kk_arena_alloc_var(_ scope: Int, _ typeToken: Int) -> Int {
         return 0
     }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    guard let (allocation, owner) = cinteropAllocate(in: scope, size: kind.size, align: kind.align) else {
+    let owner: AnyObject
+    let allocation: RuntimeCInteropAllocation
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        allocation = arena.allocate(size: kind.size, align: kind.align)
+        owner = arena
+    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        allocation = heap.allocate(size: kind.size, align: kind.align)
+        owner = heap
+    } else {
         return 0
     }
     return registerRuntimeObject(
@@ -469,11 +511,20 @@ public func kk_arena_alloc_array(_ scope: Int, _ count: Int, _ typeToken: Int) -
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
     let (byteSize, overflow) = kind.size.multipliedReportingOverflow(by: max(1, elementCount))
     guard !overflow else { return 0 }
-    guard let (allocation, owner) = cinteropAllocate(in: scope, size: byteSize, align: kind.align) else {
+    let owner: AnyObject
+    let allocation: RuntimeCInteropAllocation
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        allocation = arena.allocate(size: byteSize, align: kind.align)
+        owner = arena
+    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        allocation = heap.allocate(size: byteSize, align: kind.align)
+        owner = heap
+    } else {
         return 0
     }
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: typeID, owner: owner, allocation: allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: typeID, owner: owner, allocation: allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -529,8 +580,9 @@ public func kk_arena_clear(_ scope: Int, _ outThrown: UnsafeMutablePointer<Int>?
 @_cdecl("kk_cvar_ptr")
 public func kk_cvar_ptr(_ varHandle: Int) -> Int {
     guard let box = resolveCInteropVarBox(from: varHandle) else { return 0 }
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: box.pointeeTypeID, owner: box.owner, allocation: box.allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: box.pointeeTypeID, owner: box.owner, allocation: box.allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -719,11 +771,12 @@ public func kk_cvar_cpointer_load(_ varHandle: Int, _ pointeeTypeToken: Int) -> 
     cinteropLoadValue(varHandle) { ptr in
         let address = ptr.load(as: UInt.self)
         guard address != 0 else { return runtimeNullSentinelInt }
-        return registerRuntimeCPointer(
+        return registerRuntimeObject(
             RuntimeCPointerBox(
                 address: address,
                 pointeeTypeID: runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
-            )
+            ),
+            typeID: cinteropCPointerTypeID
         )
     }
 }
@@ -731,7 +784,15 @@ public func kk_cvar_cpointer_load(_ varHandle: Int, _ pointeeTypeToken: Int) -> 
 @_cdecl("kk_cvar_cpointer_store")
 public func kk_cvar_cpointer_store(_ varHandle: Int, _ value: Int) -> Int {
     cinteropStoreValue(varHandle) { ptr in
-        ptr.storeBytes(of: cinteropPointerAddress(value), as: UInt.self)
+        let address: UInt
+        if let box = resolveCPointerBox(from: value) {
+            address = box.address
+        } else if let opaque = resolveCOpaquePointerBox(from: value) {
+            address = opaque.address
+        } else {
+            address = 0
+        }
+        ptr.storeBytes(of: address, as: UInt.self)
     }
 }
 
@@ -767,8 +828,9 @@ public func kk_cpointer_get(_ handle: Int, _ index: Int) -> Int {
 public func kk_cpointer_reinterpret(_ handle: Int, _ typeToken: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -807,13 +869,14 @@ public func kk_cpointer_plus(_ handle: Int, _ index: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
     let stride = runtimeCInteropVarKind(forNominalTypeID: box.pointeeTypeID)?.size ?? 0
     let offset = cinteropIndexValue(index) &* stride
-    return registerRuntimeCPointer(
+    return registerRuntimeObject(
         RuntimeCPointerBox(
             address: box.address &+ UInt(bitPattern: offset),
             pointeeTypeID: box.pointeeTypeID,
             owner: box.owner,
             allocation: box.allocation
-        )
+        ),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -921,7 +984,15 @@ public func kk_cpointer_set_double(_ handle: Int, _ index: Int, _ value: Int) ->
 @_cdecl("kk_cpointer_set_cpointer")
 public func kk_cpointer_set_cpointer(_ handle: Int, _ index: Int, _ value: Int) -> Int {
     cinteropStoreCPointerElement(handle, index, value) { ptr, v in
-        ptr.storeBytes(of: cinteropPointerAddress(v), as: UInt.self)
+        let address: UInt
+        if let box = resolveCPointerBox(from: v) {
+            address = box.address
+        } else if let opaque = resolveCOpaquePointerBox(from: v) {
+            address = opaque.address
+        } else {
+            address = 0
+        }
+        ptr.storeBytes(of: address, as: UInt.self)
     }
 }
 
@@ -931,8 +1002,9 @@ public func kk_interpret_cpointer(_ nativePtrHandle: Int, _ typeToken: Int) -> I
         return runtimeNullSentinelInt
     }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -947,8 +1019,9 @@ public func kk_long_to_cpointer(_ value: Int, _ pointeeTypeToken: Int) -> Int {
     }
     guard address != 0 else { return runtimeNullSentinelInt }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: address, pointeeTypeID: typeID, owner: ptrBox?.owner, allocation: ptrBox?.allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -961,7 +1034,13 @@ public func kk_cpointer_toKString(_ handle: Int) -> Int {
         return runtimeNullSentinelInt
     }
     guard let string = withLiveCInteropAllocation(box.allocation, {
-        String(cString: bytes)
+        var collected: [UInt8] = []
+        var index = 0
+        while bytes[index] != 0 {
+            collected.append(bytes[index])
+            index += 1
+        }
+        return String(decoding: collected, as: UTF8.self)
     }) else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(string)
 }
@@ -975,7 +1054,15 @@ public func kk_string_to_cptr(_ scope: Int, _ stringHandle: Int) -> Int {
     }
     var bytes = Array(swiftString.utf8)
     bytes.append(0)
-    guard let (allocation, owner) = cinteropAllocate(in: scope, size: bytes.count, align: 1) else {
+    let owner: AnyObject
+    let allocation: RuntimeCInteropAllocation
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        allocation = arena.allocate(size: bytes.count, align: 1)
+        owner = arena
+    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        allocation = heap.allocate(size: bytes.count, align: 1)
+        owner = heap
+    } else {
         return runtimeNullSentinelInt
     }
     guard allocation.withLive({
@@ -986,8 +1073,9 @@ public func kk_string_to_cptr(_ scope: Int, _ stringHandle: Int) -> Int {
         }
         return true
     }) == true else { return runtimeNullSentinelInt }
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: cinteropByteVarTypeID, owner: owner, allocation: allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 
@@ -995,21 +1083,33 @@ public func kk_string_to_cptr(_ scope: Int, _ stringHandle: Int) -> Int {
 /// so the returned pointer outlives the CValues handle.
 @_cdecl("kk_cvalues_get_pointer")
 public func kk_cvalues_get_pointer(_ cvaluesHandle: Int, _ scope: Int) -> Int {
-    guard let box = resolveRuntimeHandle(cvaluesHandle, as: RuntimeCValuesBox.self),
+    guard cvaluesHandle != 0, cvaluesHandle != runtimeNullSentinelInt,
+          let ptr = UnsafeMutableRawPointer(bitPattern: cvaluesHandle),
+          runtimeStorage.withGCLock({ $0.objectPointers.contains(UInt(bitPattern: ptr)) }),
+          let box = tryCast(ptr, to: RuntimeCValuesBox.self),
           let base = box.storage.baseAddress
     else {
         return runtimeNullSentinelInt
     }
     let byteCount = box.storage.count
-    guard let (allocation, owner) = cinteropAllocate(in: scope, size: byteCount, align: 8) else {
+    let owner: AnyObject
+    let allocation: RuntimeCInteropAllocation
+    if let arena = resolveCInteropArenaBox(from: scope) {
+        allocation = arena.allocate(size: byteCount, align: 8)
+        owner = arena
+    } else if let heap = resolveCInteropNativeHeapBox(from: scope) {
+        allocation = heap.allocate(size: byteCount, align: 8)
+        owner = heap
+    } else {
         return runtimeNullSentinelInt
     }
     guard allocation.withLive({
         UnsafeMutableRawPointer(bitPattern: allocation.address)?.copyMemory(from: base, byteCount: byteCount)
         return true
     }) == true else { return runtimeNullSentinelInt }
-    return registerRuntimeCPointer(
-        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation)
+    return registerRuntimeObject(
+        RuntimeCPointerBox(address: allocation.address, pointeeTypeID: box.pointeeTypeID, owner: owner, allocation: allocation),
+        typeID: cinteropCPointerTypeID
     )
 }
 

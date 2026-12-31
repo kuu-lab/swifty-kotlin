@@ -339,10 +339,20 @@ public func kk_sequence_flatMapIndexed(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw
 @_cdecl("kk_sequence_to_list")
 public func kk_sequence_to_list(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
+        // The typed materialization is not yet owned by a registered list
+        // while source callbacks may run arbitrary code and collect.
+        var valueRoots: [RuntimeGCRootedValue] = []
+        defer { withExtendedLifetime(valueRoots) {} }
         guard let values = runtimeSequenceSourceValuesOrThrow(
             from: seqRaw,
             caller: #function,
-            outThrown: outThrown
+            outThrown: outThrown,
+            retainSourceValue: { value in
+                if let raw = value.childReferenceRawValue,
+                   runtimeRawMayBeManagedReference(raw) {
+                    valueRoots.append(RuntimeGCRootedValue(raw))
+                }
+            }
         ) else {
             return runtimeNullSentinelInt
         }
