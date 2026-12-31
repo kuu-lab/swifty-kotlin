@@ -51,7 +51,7 @@
     "kotlin/collections/ArraySortedSelectors.kt",
     "kotlin/sequences/SequenceRunningReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
-    "kotlin/collections/IterableAverages.kt.tmpl",
+    "kotlin/collections/Iterables.kt.tmpl",
     "kotlin/sequences/SequenceAverages.kt",
     "kotlin/sequences/SequenceAsIterable.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
@@ -2416,7 +2416,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "kotlin/collections/IterableAverages.kt.tmpl",
+      "path": "kotlin/collections/Iterables.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/iterable-averages-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
