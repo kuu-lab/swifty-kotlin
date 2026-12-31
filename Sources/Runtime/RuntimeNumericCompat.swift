@@ -664,15 +664,10 @@ private func runtimeTaggedAnyEquals(
     if lhsKind != rhsKind {
         return false
     }
-    if lhsKind == 5, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
+    if lhsKind == 5 || lhsKind == 6, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
         let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
         let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_float_equals(lhsBits, rhsBits) != 0
-    }
-    if lhsKind == 6, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
-        let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
-        let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_double_equals(lhsBits, rhsBits) != 0
+        return (lhsKind == 5 ? kk_float_equals(lhsBits, rhsBits) : kk_double_equals(lhsBits, rhsBits)) != 0
     }
     return runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown)
         ?? runtimeValuesEqual(lhs, rhs, outThrown: outThrown)
