@@ -91,6 +91,7 @@ struct JVMStdlibCatalogTests {
             "kotlin/FloatingFlooring.kt",
             "kotlin/SignedIntegralFlooring.kt",
             "kotlin/UnsignedFlooring.kt",
+            "declarations/ByteArrayInputStream.kt",
             "declarations/TextHigherOrderFunctions.kt",
             "kotlin/text/TextPrivateInlineFunctions.kt",
             "kotlin/Synchronized.kt",
