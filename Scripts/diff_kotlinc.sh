@@ -176,7 +176,7 @@ validate_jvm_runtime_parity_marker() {
   fi
   if ! jvm_uses_only_official_runtime "$mode"; then
     case "$mode" in
-      class|jar|own-class-with-official-reference|m22-own-class|m22-own-stock-only|m22-blank-class-dual-runtime) ;;
+      class|jar|own-class-with-official-reference|m22-own-class|m22-blank-class-dual-runtime) ;;
       *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)" >&2; return 1 ;;
     esac
   fi
@@ -714,7 +714,7 @@ run_jvm_m22_blank_class_dual_runtime() {
 # This lane consumes existing adjacent .out fixtures; never manufactures one or
 # silently promotes either compiler's output into the fixed oracle.
 run_jvm_m22_own_runtime() {
-  local file="$1" dir="$2" profile="$3" expected official package facade artifact tag
+  local file="$1" dir="$2" expected official package facade artifact tag
   expected="${file%.kt}.out"
   if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ]]; then
     echo "FAIL $file (M22 parity uses the original fixed compiler options and classpaths)"
@@ -750,21 +750,17 @@ run_jvm_m22_own_runtime() {
   cp "$file" "$dir/hello.kt" || return 1
   jvm_compile_leg "$file" "M22 official producer compilation" "$dir/reference-compile" \
       "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" || return 1
-  if [[ "$profile" == m22-own-class ]]; then
-    jvm_compile_leg "$file" "M22 candidate class compilation" "$dir/candidate-compile" \
-        "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
-        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" || return 1
-  fi
-  local artifacts=("$dir/consumer.jar")
-  if [[ "$profile" == m22-own-class ]]; then artifacts+=("$dir/classes"); fi
-  for artifact in "${artifacts[@]}"; do
+  jvm_compile_leg "$file" "M22 candidate class compilation" "$dir/candidate-compile" \
+      "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+      --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" || return 1
+  for artifact in "$dir/consumer.jar" "$dir/classes"; do
     tag="$(basename "$artifact")"
     jvm_run_leg "$file" "M22 $tag" "$dir/$tag" only_jvm_launcher_notes \
         "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
         -cp "$artifact:$JVM_STDLIB" "$facade" || return 1
     jvm_same_stdout "$file" "M22 $tag differs from fixed stdout" "$expected" "$dir/$tag.stdout" || return 1
   done
-  echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
+  echo "PASS $file (JVM M22 self-hosted runtime parity, m22-own-class)"
 }
 
 # Preserve a self-hosted runtime test without claiming that either artifact
@@ -813,8 +809,8 @@ run_jvm_runtime_parity() {
       run_jvm_own_class_with_official_reference "$file" "$dir"
       return $?
       ;;
-    m22-own-class|m22-own-stock-only)
-      run_jvm_m22_own_runtime "$file" "$dir" "$mode"
+    m22-own-class)
+      run_jvm_m22_own_runtime "$file" "$dir"
       return $?
       ;;
     m22-blank-class-dual-runtime)
