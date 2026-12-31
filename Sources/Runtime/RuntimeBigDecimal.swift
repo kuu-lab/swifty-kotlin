@@ -271,7 +271,7 @@ public func __kk_double_toBigDecimal(
     _ valueRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         let bits = UInt64(bitPattern: Int64(valueRaw))
         let value = Double(bitPattern: bits)
         guard value.isFinite else {
@@ -309,11 +309,7 @@ public func __kk_double_toBigDecimal(
             negative: negative,
             scale: scale
         )
-        do {
-            return try runtimeMakeBigDecimal(parts)
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        return try runtimeMakeBigDecimal(parts)
     }
 }
 
@@ -328,6 +324,16 @@ private func runtimeArithmeticException(_ error: Error, outThrown: UnsafeMutable
     }
     outThrown?.pointee = runtimeAllocateArithmeticException(message: message)
     return 0
+}
+
+private func runtimeBigDecimalBridge(
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    _ body: () throws -> Int
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        do { return try body() }
+        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    }
 }
 
 private func runtimeAddBigDecimals(
@@ -377,9 +383,8 @@ public func __kk_bignum_add(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do { return try runtimeAddBigDecimals(lhsRaw, rhsRaw) }
-        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    return runtimeBigDecimalBridge(outThrown) {
+        return try runtimeAddBigDecimals(lhsRaw, rhsRaw)
     }
 }
 
@@ -389,9 +394,8 @@ public func __kk_bignum_subtract(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do { return try runtimeAddBigDecimals(lhsRaw, rhsRaw, subtract: true) }
-        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    return runtimeBigDecimalBridge(outThrown) {
+        return try runtimeAddBigDecimals(lhsRaw, rhsRaw, subtract: true)
     }
 }
 
@@ -401,26 +405,22 @@ public func __kk_bignum_multiply(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
-            guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
-            // JDK BigDecimal.multiply clamps an out-of-range preferred scale
-            // only when the receiver is zero; a nonzero receiver still throws,
-            // including when the other operand is zero.
-            let scale = lhs.digits == "0"
-                ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
-                : combinedScale
-            return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
-                digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
-                negative: lhs.negative != rhs.negative,
-                scale: scale
-            ))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
+        guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
+        // JDK BigDecimal.multiply clamps an out-of-range preferred scale
+        // only when the receiver is zero; a nonzero receiver still throws,
+        // including when the other operand is zero.
+        let scale = lhs.digits == "0"
+            ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
+            : combinedScale
+        return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
+            digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
+            negative: lhs.negative != rhs.negative,
+            scale: scale
+        ))
     }
 }
 
@@ -650,14 +650,10 @@ public func __kk_bignum_divideMathContext(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeMathContextDivide(lhs, rhs, precision: precision, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeMathContextDivide(lhs, rhs, precision: precision, roundingMode: roundingMode))
     }
 }
 
@@ -667,14 +663,10 @@ public func __kk_bignum_divide(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeExactDivide(lhs, rhs))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeExactDivide(lhs, rhs))
     }
 }
 
@@ -755,20 +747,16 @@ public func __kk_bignum_divideAtScale(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         guard (Int(Int32.min) ... Int(Int32.max)).contains(scale) else {
             return runtimeArithmeticException(
                 RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range"),
                 outThrown: outThrown
             )
         }
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeScaledDivision(lhs, rhs, scale: scale, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeScaledDivision(lhs, rhs, scale: scale, roundingMode: roundingMode))
     }
 }
 
@@ -834,19 +822,15 @@ public func __kk_bignum_setScale(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         guard (Int(Int32.min) ... Int(Int32.max)).contains(scale) else {
             return runtimeArithmeticException(
                 RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range"),
                 outThrown: outThrown
             )
         }
-        do {
-            let value = try runtimeBigDecimalParts(runtimeBigDecimalValue(valueRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeSetBigDecimalScale(value, scale: scale, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        let value = try runtimeBigDecimalParts(runtimeBigDecimalValue(valueRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeSetBigDecimalScale(value, scale: scale, roundingMode: roundingMode))
     }
 }
 
