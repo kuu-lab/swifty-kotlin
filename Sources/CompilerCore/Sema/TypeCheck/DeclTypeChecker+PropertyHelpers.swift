@@ -247,11 +247,16 @@ extension DeclTypeChecker {
             getValueResolved = true
         }
 
-        if isVar, let valueType = result {
+        func resolveSetValue(
+            on receiverType: TypeID,
+            valueType: TypeID,
+            allowNonOperatorMemberOverride: Bool,
+            fallbackReceiverType: TypeID?
+        ) {
             let setValueName = interner.intern("setValue")
             let setValueResolution = resolvePropertyDelegateFunction(
                 named: setValueName,
-                receiverType: delegateType,
+                receiverType: receiverType,
                 argumentTypes: propertyDelegateAccessorArgumentTypes(
                     for: symbol,
                     valueType: valueType,
@@ -261,8 +266,10 @@ extension DeclTypeChecker {
                 range: delegateCallRange,
                 ctx: ctx,
                 locals: locals,
-                fallbackReceiverType: expectedDelegateType
+                allowNonOperatorMemberOverride: allowNonOperatorMemberOverride,
+                fallbackReceiverType: fallbackReceiverType
             )
+            setValueResolved = false
             setValueDiagnosticReported = setValueResolution?.diagnostic != nil
             if let setValueResolution,
                let setValueSymbol = setValueResolution.chosenCallee,
@@ -275,6 +282,13 @@ extension DeclTypeChecker {
                 sema.symbols.setDelegateSetValueSymbol(setValueSymbol, for: symbol)
                 setValueResolved = true
             }
+        }
+
+        if isVar, let valueType = result {
+            resolveSetValue(
+                on: delegateType, valueType: valueType,
+                allowNonOperatorMemberOverride: false, fallbackReceiverType: expectedDelegateType
+            )
         }
 
         let provideDelegateName = interner.intern("provideDelegate")
@@ -336,34 +350,10 @@ extension DeclTypeChecker {
                 }
 
                 if isVar, let valueType = result {
-                    let setValueName = interner.intern("setValue")
-                    let actualSetValueResolution = resolvePropertyDelegateFunction(
-                        named: setValueName,
-                        receiverType: actualDelegateType,
-                        argumentTypes: propertyDelegateAccessorArgumentTypes(
-                            for: symbol,
-                            valueType: valueType,
-                            ctx: ctx
-                        ),
-                        expectedType: nil,
-                        range: delegateCallRange,
-                        ctx: ctx,
-                        locals: locals,
-                        allowNonOperatorMemberOverride: true
+                    resolveSetValue(
+                        on: actualDelegateType, valueType: valueType,
+                        allowNonOperatorMemberOverride: true, fallbackReceiverType: nil
                     )
-                    setValueResolved = false
-                    setValueDiagnosticReported = actualSetValueResolution?.diagnostic != nil
-                    if let actualSetValueResolution,
-                       let actualSetValueSymbol = actualSetValueResolution.chosenCallee,
-                       let actualSetValueReturnType = resolvedDelegateReturnType(
-                           for: actualSetValueResolution,
-                           sema: sema
-                       ),
-                       sema.types.isSubtype(actualSetValueReturnType, sema.types.unitType)
-                    {
-                        sema.symbols.setDelegateSetValueSymbol(actualSetValueSymbol, for: symbol)
-                        setValueResolved = true
-                    }
                 }
             }
         }
