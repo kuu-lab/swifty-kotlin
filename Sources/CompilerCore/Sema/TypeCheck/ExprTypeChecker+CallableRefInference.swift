@@ -416,7 +416,7 @@ extension ExprTypeChecker {
            let symbol = sema.symbols.symbol(local.symbol),
            (symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass || symbol.kind == .typeAlias)
         {
-            unboundClassType = symbol.kind == .typeAlias ? zeroParameterAliasReceiverType(symbol, ctx: ctx) : local.type
+            unboundClassType = symbol.kind == .typeAlias ? zeroParameterAliasReceiverType(symbol, ctx: ctx, allowFunctionType: true) : local.type
         } else if let receiver,
            case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
            locals[receiverName] == nil
@@ -426,7 +426,7 @@ extension ExprTypeChecker {
                 guard let sym = ctx.cachedSymbol(candidateID) else { continue }
                 if sym.kind == .typeAlias,
                    ctx.filterByVisibility([candidateID], usageRange: range).visible.contains(candidateID),
-                   let expanded = zeroParameterAliasReceiverType(sym, ctx: ctx)
+                   let expanded = zeroParameterAliasReceiverType(sym, ctx: ctx, allowFunctionType: true)
                 {
                     unboundClassType = expanded
                     break
@@ -2517,16 +2517,31 @@ extension ExprTypeChecker {
     }
 
     // An alias with no written type parameters can already name a fully
-    // specialized class type. Use its resolved type, rather than inferring
-    // the alias spelling as a value (which would lose its type arguments).
-    private func zeroParameterAliasReceiverType(_ symbol: SemanticSymbol, ctx: TypeInferenceContext) -> TypeID? {
+    // specialized receiver. Use its resolved type rather than inferring its
+    // spelling as a value. Unqualified callable receivers can also use an
+    // ordinary function type; qualified classifier traversal stays nominal.
+    private func zeroParameterAliasReceiverType(
+        _ symbol: SemanticSymbol, ctx: TypeInferenceContext, allowFunctionType: Bool = false
+    ) -> TypeID? {
         let sema = ctx.sema
         guard symbol.kind == .typeAlias,
               sema.symbols.typeAliasTypeParameters(for: symbol.id).isEmpty,
               let expanded = driver.helpers.expandTypeAlias(
                   symbol.id, typeArgs: [], sema: sema, visited: [], depth: 0
-              ),
-              case let .classType(classType) = sema.types.kind(of: expanded),
+              )
+        else { return nil }
+        let kind = sema.types.kind(of: expanded)
+        if allowFunctionType,
+           case let .functionType(functionType) = kind,
+           functionType.nullability == .nonNull,
+           !functionType.isSuspend,
+           functionType.contextReceivers.isEmpty,
+           functionType.throws.isEmpty,
+           !functionType.isCallableReference
+        {
+            return expanded
+        }
+        guard case let .classType(classType) = kind,
               classType.nullability == .nonNull,
               let target = ctx.cachedSymbol(classType.classSymbol),
               target.kind == .class || target.kind == .interface || target.kind == .enumClass
@@ -2547,7 +2562,7 @@ extension ExprTypeChecker {
                 guard let sym = ctx.cachedSymbol(candidateID) else { continue }
                 if sym.kind == .typeAlias,
                    ctx.filterByVisibility([candidateID]).visible.contains(candidateID),
-                   zeroParameterAliasReceiverType(sym, ctx: ctx) != nil
+                   zeroParameterAliasReceiverType(sym, ctx: ctx, allowFunctionType: true) != nil
                 {
                     return nil
                 }
