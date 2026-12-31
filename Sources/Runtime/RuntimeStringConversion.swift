@@ -284,15 +284,18 @@ public func __kk_string_toDouble_flat(
     __kk_string_toDouble(kk_string_from_flat(data, length, byteCount, hash), outThrown)
 }
 
+private func runtimeParseNullableFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ source: String, as _: T.Type
+) -> T? {
+    let trimmed = runtimeTrimJavaWhitespace(source)
+    guard !trimmed.isEmpty else { return nil }
+    return runtimeParseFloating(trimmed, as: T.self)
+}
+
 @_cdecl("__kk_string_toDoubleOrNull")
 public func __kk_string_toDoubleOrNull(_ strRaw: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    let trimmed = runtimeTrimJavaWhitespace(source)
-    guard !trimmed.isEmpty else {
-        return runtimeNullSentinelInt
-    }
-
-    guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
+    guard let parsed = runtimeParseNullableFloating(source, as: Double.self) else {
         return runtimeNullSentinelInt
     }
     // Double? slots hold box-or-sentinel: -0.0 bit-equals the sentinel (KUU-854).
@@ -352,12 +355,7 @@ public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
 @_cdecl("__kk_string_toFloatOrNull")
 public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    let trimmed = runtimeTrimJavaWhitespace(source)
-    guard !trimmed.isEmpty else {
-        return runtimeNullSentinelInt
-    }
-
-    guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
+    guard let parsed = runtimeParseNullableFloating(source, as: Float.self) else {
         return runtimeNullSentinelInt
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
