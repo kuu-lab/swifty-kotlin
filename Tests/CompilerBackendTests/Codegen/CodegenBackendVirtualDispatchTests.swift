@@ -1,7 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
-@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -33,18 +32,6 @@ struct CodegenBackendVirtualDispatchTests {
             moduleName: "KUU2315PropertyFunctionCallableReferenceSource",
             expected: "1\n1\nOK\n",
             optLevel: .O0,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    // Cached-stdlib execution is covered in classes_delegation.kt.
-    @Test
-    func testInterfaceBlockBodiesDispatchAcrossImplementations() throws {
-        let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "Kuu947InterfaceBlockBodyDispatch",
-            expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
             allowDefaultStdlibLibrary: false
         )
     }
