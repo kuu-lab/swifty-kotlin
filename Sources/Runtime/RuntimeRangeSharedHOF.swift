@@ -161,112 +161,6 @@ private func runtimeRangeFilter<Kind: RuntimeRangeHOFKind>(
     return runtimeRangeElementList(filtered, kind: range.kind)
 }
 
-private func runtimeRangeReduce<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    guard !Kind.isEmpty(range) else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(message: "Empty collection can't be reduced.")
-        return 0
-    }
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeFoldLambda.self)
-    var accumulator = 0
-    var hasAccumulator = false
-    _ = Kind.traverse(range) { value, _ in
-        if !hasAccumulator {
-            accumulator = value
-            hasAccumulator = true
-            return true
-        }
-        var thrown = 0
-        accumulator = lambda(closureRaw, accumulator, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        return true
-    }
-    return accumulator
-}
-
-private func runtimeRangeReduceIndexed<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    guard !Kind.isEmpty(range) else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(message: "Empty collection can't be reduced.")
-        return 0
-    }
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedFoldLambda.self)
-    var accumulator = 0
-    var hasAccumulator = false
-    _ = Kind.traverse(range) { value, index in
-        if !hasAccumulator {
-            accumulator = value
-            hasAccumulator = true
-            return true
-        }
-        var thrown = 0
-        accumulator = lambda(closureRaw, index, accumulator, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        return true
-    }
-    return accumulator
-}
-
-private func runtimeRangeFold<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ initialValue: Int,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeFoldLambda.self)
-    var accumulator = initialValue
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        accumulator = lambda(closureRaw, accumulator, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        return true
-    }
-    return accumulator
-}
-
-private func runtimeRangeFoldIndexed<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ initialValue: Int,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedFoldLambda.self)
-    var accumulator = initialValue
-    _ = Kind.traverse(range) { value, index in
-        var thrown = 0
-        accumulator = lambda(closureRaw, index, accumulator, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        return true
-    }
-    return accumulator
-}
-
 private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
     _: Kind.Type,
     _ range: RuntimeRangeBox,
@@ -433,7 +327,28 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeReduce(Self.self, range, fnPtr, closureRaw, outThrown)
+        guard !Self.isEmpty(range) else {
+            outThrown?.pointee = runtimeAllocateUnsupportedOperationException(message: "Empty collection can't be reduced.")
+            return 0
+        }
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeFoldLambda.self)
+        var accumulator = 0
+        var hasAccumulator = false
+        _ = Self.traverse(range) { value, _ in
+            if !hasAccumulator {
+                accumulator = value
+                hasAccumulator = true
+                return true
+            }
+            var thrown = 0
+            accumulator = lambda(closureRaw, accumulator, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            return true
+        }
+        return accumulator
     }
 
     static func reduceIndexed(
@@ -442,7 +357,28 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeReduceIndexed(Self.self, range, fnPtr, closureRaw, outThrown)
+        guard !Self.isEmpty(range) else {
+            outThrown?.pointee = runtimeAllocateUnsupportedOperationException(message: "Empty collection can't be reduced.")
+            return 0
+        }
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedFoldLambda.self)
+        var accumulator = 0
+        var hasAccumulator = false
+        _ = Self.traverse(range) { value, index in
+            if !hasAccumulator {
+                accumulator = value
+                hasAccumulator = true
+                return true
+            }
+            var thrown = 0
+            accumulator = lambda(closureRaw, index, accumulator, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            return true
+        }
+        return accumulator
     }
 
     static func fold(
@@ -452,7 +388,18 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeFold(Self.self, range, initialValue, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeFoldLambda.self)
+        var accumulator = initialValue
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            accumulator = lambda(closureRaw, accumulator, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            return true
+        }
+        return accumulator
     }
 
     static func foldIndexed(
@@ -462,7 +409,18 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeFoldIndexed(Self.self, range, initialValue, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedFoldLambda.self)
+        var accumulator = initialValue
+        _ = Self.traverse(range) { value, index in
+            var thrown = 0
+            accumulator = lambda(closureRaw, index, accumulator, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            return true
+        }
+        return accumulator
     }
 
     static func firstOrNull(_ range: RuntimeRangeBox) -> Int {
