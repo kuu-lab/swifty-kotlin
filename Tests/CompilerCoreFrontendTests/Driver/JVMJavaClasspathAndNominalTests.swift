@@ -186,14 +186,14 @@ struct JVMJDKPackageBoundaryTests {
         ("java..util.``.Map.Entry", ["java/util"]),
     ] as [(String, Set<String>)])
     func preservesImportBoundaries(path: String, packages: Set<String>) {
-        #expect(JVMJDKClasspath.packagePaths(for: path) == packages)
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == packages)
     }
 
     @Test
     func acceptsPathsWithMoreThanOneWordOfFlags() {
         let package = ["java", "util"] + Array(repeating: "nested", count: 70)
         let path = (package + ["Class", "NestedClass"]).joined(separator: ".")
-        #expect(JVMJDKClasspath.packagePaths(for: path) == [package.joined(separator: "/")])
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == [package.joined(separator: "/")])
     }
 }
 

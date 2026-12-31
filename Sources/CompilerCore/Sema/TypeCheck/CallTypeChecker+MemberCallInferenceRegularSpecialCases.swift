@@ -351,52 +351,6 @@ extension CallTypeChecker {
             }
         }
 
-        // Only the binary String comparison has a bootstrap intrinsic.
-        // The overload with ignoreCase is a Kotlin extension; resolving it
-        // here could bypass a lexical extension or discard the Boolean.
-        if !isClassNameReceiver,
-           request.calleeName == request.knownNames.compareTo,
-           request.args.count == 1,
-           !allCandidates.contains(where: { candidate in
-               guard let owner = request.sema.types.stringClassSymbol,
-                     request.sema.symbols.parentSymbol(for: candidate) == owner,
-                     request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
-               else { return false }
-               return request.sema.symbols.functionSignature(for: candidate)?.parameterTypes == [request.sema.types.stringType]
-           })
-        {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            // A safe call guards only the receiver, not a nullable argument.
-            let arg0Type = argTypes[0]
-            let stringArgMatches = arg0Type != request.sema.types.errorType
-                && request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
-               stringArgMatches
-            {
-                if let boundType = tryBindSyntheticStringMemberFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    receiverType: receiverTypeForCheck,
-                    args: request.args,
-                    argTypes: argTypes,
-                    range: request.range,
-                    ctx: request.ctx,
-                    expectedType: request.expectedType,
-                    explicitTypeArgs: request.explicitTypeArgs,
-                    safeCall: request.safeCall
-                ) {
-                    return boundType
-                }
-                let finalType = request.safeCall
-                    ? request.sema.types.makeNullable(request.sema.types.intType)
-                    : request.sema.types.intType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         let hasReceiverMember = driver.helpers.collectMemberFunctionCandidates(
             named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
         ).contains {

@@ -825,6 +825,12 @@ struct JVMStdlibCatalogTests {
     @Test(arguments: [
         ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
         ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = 1..5 step amount", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..<5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).toString()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun step(x: Int) = x; fun test() = step(1)", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
     ])

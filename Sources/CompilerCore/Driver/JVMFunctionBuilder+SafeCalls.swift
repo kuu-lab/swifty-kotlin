@@ -167,7 +167,7 @@ extension JVMFunctionBuilder {
         func plan(owner: String, ownerIsCalleeParent: Bool) -> JVMAtomicMethodPlan? {
             JVMAtomicMethodPlan.resolve(
                 owner: owner, member: member, ownerIsCalleeParent: ownerIsCalleeParent,
-                isUserDeclaration: isUserDeclaration, target: context.options.jvmTarget,
+                isUserDeclaration: isUserDeclaration, java8: context.options.jvmTarget == .java8,
                 hasLabels: hasLabels, hasSpread: hasSpread, arity: args.count
             )
         }

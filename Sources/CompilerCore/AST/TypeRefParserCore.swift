@@ -758,6 +758,8 @@ enum TypeRefParserCore {
         case .symbol(.rBrace): return 8
         case .templateExprStart: return 9
         case .templateExprEnd: return 10
+        case .symbol(.lessThan): return 11
+        case .symbol(.greaterThan): return 12
         default: return 0
         }
     }

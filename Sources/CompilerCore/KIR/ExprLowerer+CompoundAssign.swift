@@ -671,8 +671,7 @@ extension ExprLowerer {
                     instructions: &instructions
                 ) ?? receiverID
                 let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let loadedValue = arena.appendTemporary(type: propType)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),
@@ -736,8 +735,7 @@ extension ExprLowerer {
                 // (used for real locals/params), never the field itself, so the write
                 // was silently dropped.
                 let fieldType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let rawLoadedValue = arena.appendTemporary(type: fieldType)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),

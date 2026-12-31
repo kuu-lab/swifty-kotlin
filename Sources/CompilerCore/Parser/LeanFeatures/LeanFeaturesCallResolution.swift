@@ -248,15 +248,11 @@ extension LeanParser {
               byteCountWord <= UInt64(Int.max)
         else { return nil }
         let byteCount = Int(byteCountWord)
-        let packed = Array(words.dropFirst())
-        guard packed.count >= (byteCount + 7) / 8 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = packed[index / 8]
-            let shift = UInt64((index % 8) * 8)
-            bytes.append(UInt8((word >> shift) & 0xff))
-        }
+        let packed = words.dropFirst()
+        let packedWordCount = (byteCount + 7) / 8
+        guard packed.count >= packedWordCount,
+              let bytes = unpackBytes(packed.prefix(packedWordCount), count: byteCount)
+        else { return nil }
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -454,8 +450,22 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    static func matchesComposeCallbackCarriers(
+package enum LeanJVMComposeABI {
+    private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    package static func isMemberABI(
+        sourceParamCount: UInt64, valueParamCount: UInt64, maskCount: UInt64,
+        hasDefault: Bool, isStatic: Bool, isSuspend: Bool,
+        hasAnnotation: Bool, hasComposer: Bool, masksAreInt: Bool
+    ) -> Bool {
+        requireLeanResult(composeMemberABIScalarBinding?.call(ComposeMemberABIInput(
+            sourceParamCount: sourceParamCount, valueParamCount: valueParamCount, maskCount: maskCount,
+            hasDefault: hasDefault, isStatic: isStatic, isSuspend: isSuspend,
+            hasAnnotation: hasAnnotation, hasComposer: hasComposer, masksAreInt: masksAreInt
+        ))).valid
+    }
+
+    package static func matchesCallbackCarriers(
         physical: [JVMValueType], logical: [JVMValueType], callbacks: Set<Int>, leadingParameterCount: Int
     ) -> Bool {
         guard physical.count == logical.count, !physical.isEmpty, !callbacks.isEmpty else { return false }
@@ -467,7 +477,7 @@ extension LeanParser {
             words.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
         words.append(contentsOf: callbacks.map { UInt64(UInt(bitPattern: $0)) })
-        let result = requireLeanResult(runScan(ComposeCallbackCarriersInput(
+        let result = requireLeanResult(LeanParser.runScan(ComposeCallbackCarriersInput(
             words: words, leading: UInt64(UInt(bitPattern: leadingParameterCount))
         )))
         precondition(result.valid, "Lean did not return a valid Compose callback carrier match.")
@@ -546,12 +556,7 @@ extension LeanParser {
               result.packedBytes.count == (byteCount + 7) / 8
         else { return nil }
 
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.packedBytes[index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.packedBytes[...], count: byteCount) else { return nil }
         let propertyBytes = bytes.prefix(propertyCount)
         let helperBytes = bytes.dropFirst(propertyCount)
         guard helperBytes.count == helperCount else { return nil }

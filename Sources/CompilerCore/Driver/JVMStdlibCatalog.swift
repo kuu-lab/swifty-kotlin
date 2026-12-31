@@ -316,6 +316,7 @@ package enum JVMStdlibCatalog {
                     let operands = [index - 1, index + 1].filter(tokens.indices.contains)
                     for operand in operands {
                         switch tokens[operand].kind {
+                        case .intLiteral: literalRangeTypes.insert("IntRange")
                         case .charLiteral: literalRangeTypes.insert("CharRange")
                         case .longLiteral: literalRangeTypes.insert("LongRange")
                         default: break

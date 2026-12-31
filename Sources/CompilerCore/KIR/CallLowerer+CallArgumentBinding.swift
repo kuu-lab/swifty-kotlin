@@ -121,8 +121,7 @@ extension CallLowerer {
             case .encodeArgument, .encodeAny:
                 let tokenType = tokenAction == .encodeAny ? sema.types.anyType : concreteType
                 let encodedToken = RuntimeTypeCheckToken.encode(type: tokenType, sema: sema, interner: interner)
-                let tokenExpr = arena.appendExpr(.intLiteral(encodedToken), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encodedToken)))
+                let tokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &instructions)
                 arguments.append(tokenExpr)
             case .forwardParameter, .forwardNullableParameter:
                 guard let parameter = sourceParameter else {
@@ -169,8 +168,7 @@ extension CallLowerer {
         arguments: inout [KIRExprID]
     ) {
         let maskType = sema.types.make(.primitive(.long, .nonNull))
-        let maskExpr = arena.appendExpr(.intLiteral(Int64(defaultMask)), type: maskType)
-        instructions.append(.constValue(result: maskExpr, value: .intLiteral(Int64(defaultMask))))
+        let maskExpr = emitConstant(.intLiteral(Int64(defaultMask)), type: maskType, arena: arena, into: &instructions)
         arguments.append(maskExpr)
     }
 

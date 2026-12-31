@@ -402,14 +402,11 @@ extension LeanParser {
         ), capacityBoost: outputCapacity / 8 + 1),
               result.valid,
               let count = Int(exactly: result.byteCount), count <= outputCapacity,
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else {
             preconditionFailure("Invalid Lean KClass supertype output length")
         }
         guard count != 0 else { return nil }
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: output, as: UTF8.self)
     }
 }
@@ -482,13 +479,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard byteCount > 0, result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: byteCount)
     }
 }
 
@@ -548,13 +539,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: byteCount)
     }
 }
 
@@ -947,22 +932,6 @@ extension LeanParser {
         bytes.append(contentsOf: stringBytes)
     }
 
-    private static func readLombokFrameU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
-        guard index + 8 <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for offset in 0 ..< 8 {
-            value |= UInt64(bytes[index + offset]) << UInt64(offset * 8)
-        }
-        return value
-    }
-
-    private static func readLombokFrameString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
-        guard let count = readLombokFrameU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
-        let end = index + 8 + Int(count)
-        guard end <= bytes.count else { return nil }
-        return (String(decoding: bytes[(index + 8) ..< end], as: UTF8.self), end)
-    }
-
     /// Returns getter and setter names planned by Lean. The scan output is a
     /// packed byte stream `[valid] + frame(base) + frame(getter) + frame(setter)`, where each
     /// frame is a little-endian byte count followed by UTF-8 bytes.
@@ -990,16 +959,11 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8, byteCount >= 1 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         guard bytes[0] == 1,
-              let base = readLombokFrameString(bytes, at: 1),
-              let getter = readLombokFrameString(bytes, at: base.1),
-              let setter = readLombokFrameString(bytes, at: getter.1),
+              let base = readFramedString(bytes, at: 1),
+              let getter = readFramedString(bytes, at: base.1),
+              let setter = readFramedString(bytes, at: getter.1),
               setter.1 == bytes.count
         else { return nil }
         return (base.0, getter.0, setter.0)
@@ -1038,26 +1002,21 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8, byteCount >= 8 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         guard bytes[0] == 1 else { return nil }
         func boolAt(_ index: Int) -> Bool { bytes[index] != 0 }
         var position = 8
-        guard let prefixCountWord = readLombokFrameU64(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
+        guard let prefixCountWord = readUInt64LE(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
         position += 8
         var prefixes: [String] = []
         prefixes.reserveCapacity(Int(prefixCountWord))
         for _ in 0 ..< Int(prefixCountWord) {
-            guard let prefix = readLombokFrameString(bytes, at: position) else { return nil }
+            guard let prefix = readFramedString(bytes, at: position) else { return nil }
             prefixes.append(prefix.0)
             position = prefix.1
         }
-        guard let builder = readLombokFrameString(bytes, at: position),
-              let logField = readLombokFrameString(bytes, at: builder.1),
+        guard let builder = readFramedString(bytes, at: position),
+              let logField = readFramedString(bytes, at: builder.1),
               logField.1 == bytes.count
         else { return nil }
         return LombokConfigFile(
@@ -1666,12 +1625,7 @@ extension LeanParser {
         }
         let byteCount = Int(byteCountWord)
         guard byteCount > 0, result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0..<byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let output = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         return String(decoding: output, as: UTF8.self)
     }
 }

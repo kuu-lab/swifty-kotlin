@@ -55,6 +55,7 @@ extension CallTypeChecker {
         let hasRangeEvidence = sema.bindings.isRangeExpr(receiverID)
             || isOpenEndRangeReceiver
             || ControlFlowTypeChecker.isRangeExpression(receiverID, ast: ctx.ast)
+            || (typedReceiver != nil && receiverType.map { isRangeCarrierType($0, sema: sema) } == true)
         guard hasRangeEvidence || typedReceiver != nil else { return nil }
 
         let eligibility = requireLeanResult(LeanParser.rangeMemberEligibility(
@@ -247,7 +248,7 @@ extension CallTypeChecker {
             // bridge. Other receivers must resolve an actual step declaration.
             return bindBootstrapRangeStep(
                 id, receiverKind: typedReceiver, argument: args.count == 1 ? args.first : nil,
-                receiverType: receiverType, safeCall: safeCall, knownNames: knownNames,
+                safeCall: safeCall, knownNames: knownNames,
                 ctx: ctx, locals: &locals
             )
         }
@@ -625,7 +626,6 @@ extension CallTypeChecker {
             knownNames: knownNames,
             sema: sema,
             interner: interner,
-            receiverType: receiverType,
             rangeKind: rangeKind,
             mappedElementType: mappedElementType
         )
@@ -910,7 +910,6 @@ extension CallTypeChecker {
         knownNames: KnownCompilerNames,
         sema: SemaModule,
         interner: StringInterner,
-        receiverType: TypeID? = nil,
         rangeKind: MemberDispatchReceiverKind,
         mappedElementType: TypeID? = nil
     ) -> TypeID {
@@ -953,13 +952,7 @@ extension CallTypeChecker {
                 interner: interner
             )
         case knownNames.reversed:
-            return rangeMemberRangeType(
-                receiverType: receiverType,
-                elementType: elementType,
-                sema: sema,
-                knownNames: knownNames,
-                rangeKind: rangeKind
-            )
+            return primitiveProgressionType(for: rangeKind, knownNames: knownNames, sema: sema)
         default:
             return sema.types.anyType
         }
@@ -973,52 +966,6 @@ extension CallTypeChecker {
         makeSyntheticListType(
             symbols: sema.symbols, types: sema.types, interner: interner, elementType: elementType
         )
-    }
-
-    private func rangeMemberRangeType(
-        receiverType: TypeID?,
-        elementType: TypeID,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames,
-        rangeKind: MemberDispatchReceiverKind
-    ) -> TypeID {
-        let progressionName: InternedString
-        if rangeKind.isLongRangeLike {
-            progressionName = knownNames.longProgression
-        } else if rangeKind.isUIntRangeLike {
-            progressionName = knownNames.uintProgression
-        } else if rangeKind.isULongRangeLike {
-            progressionName = knownNames.ulongProgression
-        } else if elementType == sema.types.charType {
-            progressionName = knownNames.charProgression
-        } else {
-            progressionName = knownNames.intProgression
-        }
-        if let progression = canonicalRangeClassType(named: progressionName, knownNames: knownNames, sema: sema) {
-            return progression
-        }
-
-        if let receiverType,
-           case .classType = sema.types.kind(of: sema.types.makeNonNullable(receiverType))
-        {
-            return sema.types.makeNonNullable(receiverType)
-        }
-
-        if rangeKind.isULongRangeLike {
-            return sema.types.ulongType
-        }
-        if rangeKind.isUIntRangeLike {
-            return sema.types.uintType
-        }
-        if rangeKind.isLongRangeLike {
-            return sema.types.longType
-        }
-        if elementType == sema.types.charType {
-            return sema.types.intType
-        }
-
-        return canonicalRangeClassType(named: knownNames.intRange, knownNames: knownNames, sema: sema)
-            ?? sema.types.intType
     }
 
     private func rangeMemberLambdaExpectation(
@@ -1080,7 +1027,6 @@ extension CallTypeChecker {
         _ id: ExprID,
         receiverKind: MemberDispatchReceiverKind?,
         argument: CallArgument?,
-        receiverType: TypeID?,
         safeCall: Bool,
         knownNames: KnownCompilerNames,
         ctx: TypeInferenceContext,
@@ -1104,10 +1050,7 @@ extension CallTypeChecker {
             argument.expr, argumentType: argumentType, receiverKind: receiverKind, ctx: ctx
         ) else { return nil }
 
-        let result = rangeMemberRangeType(
-            receiverType: receiverType, elementType: elementType,
-            sema: sema, knownNames: knownNames, rangeKind: receiverKind
-        )
+        let result = primitiveProgressionType(for: receiverKind, knownNames: knownNames, sema: sema)
         sema.bindings.markRangeExpr(id)
         if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }
         let type = safeCall ? sema.types.makeNullable(result) : result

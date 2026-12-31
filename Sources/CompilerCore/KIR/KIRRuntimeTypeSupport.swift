@@ -245,8 +245,7 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
 
     func emitTypeIDConst(_ symbol: SymbolID) -> KIRExprID {
         let typeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
-        let expr = arena.appendExpr(.intLiteral(typeID), type: intType)
-        instructions.append(.constValue(result: expr, value: .intLiteral(typeID)))
+        let expr = emitConstant(.intLiteral(typeID), type: intType, arena: arena, into: &instructions)
         return expr
     }
 

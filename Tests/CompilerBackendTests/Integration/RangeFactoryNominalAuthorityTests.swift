@@ -98,13 +98,13 @@ struct RangeFactoryNominalAuthorityTests {
                 #expect(sema.symbols.isSourceBackedSymbol(symbol))
             }
         }
-        let cases: [(String, RuntimeRangeFactory, String, TypeID)] = [
-            ("ints", .intClosed, "IntRange", sema.types.intType),
-            ("longs", .longClosed, "LongRange", sema.types.longType),
-            ("chars", .charClosed, "CharRange", sema.types.intType),
-            ("opens", .intOpen, "IntRange", sema.types.intType),
+        let cases: [(String, RuntimeRangeFactory, String, MemberDispatchReceiverKind)] = [
+            ("ints", .intClosed, "IntRange", .intRange),
+            ("longs", .longClosed, "LongRange", .longRange),
+            ("chars", .charClosed, "CharRange", .charRange),
+            ("opens", .intOpen, "IntRange", .intRange),
         ]
-        for (function, factoryABI, nominalName, bareType) in cases {
+        for (function, factoryABI, nominalName, carrierKind) in cases {
             let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
             let calls = kirCalls(in: body).filter { ctx.interner.resolve($0.callee) == factoryABI.rawValue }
             try #require(calls.count == 1)
@@ -113,7 +113,17 @@ struct RangeFactoryNominalAuthorityTests {
             let result = try #require(calls[0].result)
             let actualType = try #require(module.arena.exprType(result))
             if bare || factory {
-                #expect(actualType == bareType)
+                if case let .classType(carrier) = sema.types.kind(of: actualType) {
+                    #expect(sema.symbols.isRangeCarrier(carrier.classSymbol))
+                    #expect(carrier.nullability == .nonNull && carrier.args.isEmpty)
+                    #expect(sema.symbols.symbol(carrier.classSymbol)?.fqName ==
+                        ["kotlin", "ranges", nominalName].map(ctx.interner.intern))
+                    #expect(MemberRuntimeDispatch.rangeReceiverKind(
+                        for: actualType, sema: sema, interner: ctx.interner
+                    ) == carrierKind)
+                } else {
+                    Issue.record("Expected a private range carrier for \(function)")
+                }
             } else {
                 let nominal = try #require(owner(nominalName))
                 #expect(sema.types.kind(of: actualType) == .classType(ClassType(

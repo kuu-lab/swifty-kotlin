@@ -721,6 +721,20 @@ extension CallTypeChecker {
                         narrowerSiblingVariables.insert(typeParam.symbol)
                     }
                 }
+                // Contextual result hints must not specialize a callback
+                // from a sibling overload whose known nominal argument
+                // cannot have the required function shape.
+                func knownNominalSibling(at index: Int) -> TypeID? {
+                    if let inferred = preInferredArgumentTypes[index] { return inferred }
+                    guard case let .nameRef(name, _) = ast.arena.expr(args[index].expr),
+                          name != knownNames.thisName,
+                          let local = locals[name], local.isInitialized, !local.isMutable,
+                          !locals.delegatedLocalSymbols.contains(local.symbol),
+                          let symbol = ctx.cachedSymbol(local.symbol),
+                          symbol.kind == .local || symbol.kind == .valueParameter
+                    else { return nil }
+                    return local.type
+                }
                 for index in args.indices {
                     let isLambda: Bool = if case .lambdaLiteral = ast.arena.expr(args[index].expr) {
                         true
@@ -736,6 +750,25 @@ extension CallTypeChecker {
                               args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                           )
                     else {
+                        continue
+                    }
+                    if isLambda, ctx.builderInference == nil,
+                       args.indices.contains(where: { siblingIndex in
+                           guard siblingIndex != index, !args[siblingIndex].isSpread,
+                                 let position = parameterMapping[siblingIndex],
+                                 !(args[siblingIndex].label != nil
+                                     && signature.valueParameterIsVararg.indices.contains(position)
+                                     && signature.valueParameterIsVararg[position]),
+                                 let sibling = knownNominalSibling(at: siblingIndex),
+                                 let siblingParameter = contextualCallArgumentType(
+                                     args[siblingIndex], parameterIndex: position, in: signature, ctx: ctx
+                                 )
+                           else { return false }
+                           return nominalFunctionArgumentShapeIsImpossible(
+                               sibling, for: siblingParameter, sema: sema
+                           )
+                       })
+                    {
                         continue
                     }
                     if isLambda,
