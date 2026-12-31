@@ -21,6 +21,33 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func staticPrimitiveCarriersUseInternalWordABI() throws {
+        let boxes = [
+            "int", "byte", "short", "uint", "ubyte", "ushort", "bool", "char", "float",
+            "long", "long_nonnull", "ulong", "ulong_nonnull", "double", "double_nonnull",
+        ]
+        let unboxes = ["int", "bool", "long", "ulong", "float", "double", "double_nonnull", "char"]
+        let expected = Set(boxes.map { "__kk_box_\($0)_static" } + unboxes.map { "__kk_unbox_\($0)_static" })
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        #expect(Set(RuntimeABISpec.staticPrimitiveBoxingFunctions.map(\.name)) == expected)
+        for name in expected {
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.map(\.type) == [.intptr])
+            #expect(spec.returnType == .intptr)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let publicUnbox = try #require(RuntimeABISpec.byName["kk_unbox_int"])
+        #expect(exports[publicUnbox.name]?.parameterTypes == publicUnbox.parameterTypeStrings)
+    }
+
+    @Test
     func testPrimitiveArraySizesHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [

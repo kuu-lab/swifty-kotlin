@@ -128,7 +128,7 @@ enum TailrecLoweringPlanner {
         case let .call(nil, callee, arguments, .some(result), false, nil, _, _):
             if arguments.count == 1 {
                 let name = interner.resolve(callee)
-                if name.hasPrefix("kk_unbox_"), name.hasSuffix("_static") {
+                if name.hasPrefix("__kk_unbox_"), name.hasSuffix("_static") {
                     return (.unbox, word(arguments[0].rawValue), word(result.rawValue))
                 }
             }

@@ -20,7 +20,9 @@ extension WasmRuntimeHelpers {
     static func boxUnboxClassificationIfCandidate(
         for name: String
     ) -> LeanWasmBoxUnboxClassification? {
-        guard name.hasPrefix("kk_box_") || name.hasPrefix("kk_unbox_") else { return nil }
+        guard name.hasPrefix("kk_box_") || name.hasPrefix("kk_unbox_")
+            || name.hasPrefix("__kk_box_") || name.hasPrefix("__kk_unbox_")
+        else { return nil }
         return boxUnboxClassification(for: name)
     }
 

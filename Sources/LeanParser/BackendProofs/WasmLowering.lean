@@ -1,6 +1,7 @@
 import Init
 import Std.Data.HashSet
 import ParserProofs.FrontendControlFlow
+import ParserProofs.StaticPrimitiveBoxing
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 
@@ -28,6 +29,10 @@ def wbuFamily (name : WBUBytes) : WBUNameFamily :=
     .box
   else if wbuHasPrefix wbuUnboxPrefix name then
     .unbox
+  else if StaticPrimitiveBoxing.isBox name then
+    .box
+  else if StaticPrimitiveBoxing.isUnbox name then
+    .unbox
   else
     .none
 
@@ -35,30 +40,30 @@ def wbuIsBoxName (name : WBUBytes) : Bool := wbuFamily name == .box
 def wbuIsUnboxName (name : WBUBytes) : Bool := wbuFamily name == .unbox
 
 private def kkBoxDouble : WBUBytes := wbuASCII "kk_box_double"
-private def kkBoxDoubleStatic : WBUBytes := wbuASCII "kk_box_double_static"
+private def kkBoxDoubleStatic : WBUBytes := wbuASCII "__kk_box_double_static"
 private def kkBoxDoubleNonnull : WBUBytes := wbuASCII "kk_box_double_nonnull"
-private def kkBoxDoubleNonnullStatic : WBUBytes := wbuASCII "kk_box_double_nonnull_static"
+private def kkBoxDoubleNonnullStatic : WBUBytes := wbuASCII "__kk_box_double_nonnull_static"
 private def kkBoxLongNonnull : WBUBytes := wbuASCII "kk_box_long_nonnull"
-private def kkBoxLongNonnullStatic : WBUBytes := wbuASCII "kk_box_long_nonnull_static"
+private def kkBoxLongNonnullStatic : WBUBytes := wbuASCII "__kk_box_long_nonnull_static"
 private def kkBoxULongNonnull : WBUBytes := wbuASCII "kk_box_ulong_nonnull"
-private def kkBoxULongNonnullStatic : WBUBytes := wbuASCII "kk_box_ulong_nonnull_static"
+private def kkBoxULongNonnullStatic : WBUBytes := wbuASCII "__kk_box_ulong_nonnull_static"
 private def kkBoxFloat : WBUBytes := wbuASCII "kk_box_float"
-private def kkBoxFloatStatic : WBUBytes := wbuASCII "kk_box_float_static"
+private def kkBoxFloatStatic : WBUBytes := wbuASCII "__kk_box_float_static"
 
 private def kkUnboxDouble : WBUBytes := wbuASCII "kk_unbox_double"
-private def kkUnboxDoubleStatic : WBUBytes := wbuASCII "kk_unbox_double_static"
+private def kkUnboxDoubleStatic : WBUBytes := wbuASCII "__kk_unbox_double_static"
 private def kkUnboxDoubleNonnull : WBUBytes := wbuASCII "kk_unbox_double_nonnull"
-private def kkUnboxDoubleNonnullStatic : WBUBytes := wbuASCII "kk_unbox_double_nonnull_static"
+private def kkUnboxDoubleNonnullStatic : WBUBytes := wbuASCII "__kk_unbox_double_nonnull_static"
 private def kkUnboxLong : WBUBytes := wbuASCII "kk_unbox_long"
-private def kkUnboxLongStatic : WBUBytes := wbuASCII "kk_unbox_long_static"
+private def kkUnboxLongStatic : WBUBytes := wbuASCII "__kk_unbox_long_static"
 private def kkUnboxLongNonnull : WBUBytes := wbuASCII "kk_unbox_long_nonnull"
 private def kkUnboxLongNonnullStatic : WBUBytes := wbuASCII "kk_unbox_long_nonnull_static"
 private def kkUnboxULong : WBUBytes := wbuASCII "kk_unbox_ulong"
-private def kkUnboxULongStatic : WBUBytes := wbuASCII "kk_unbox_ulong_static"
+private def kkUnboxULongStatic : WBUBytes := wbuASCII "__kk_unbox_ulong_static"
 private def kkUnboxULongNonnull : WBUBytes := wbuASCII "kk_unbox_ulong_nonnull"
 private def kkUnboxULongNonnullStatic : WBUBytes := wbuASCII "kk_unbox_ulong_nonnull_static"
 private def kkUnboxFloat : WBUBytes := wbuASCII "kk_unbox_float"
-private def kkUnboxFloatStatic : WBUBytes := wbuASCII "kk_unbox_float_static"
+private def kkUnboxFloatStatic : WBUBytes := wbuASCII "__kk_unbox_float_static"
 
 private def wasmBoxDoubleNullable : WBUBytes := wbuASCII "__kk_wasm_box_double_nullable"
 private def wasmBoxDouble : WBUBytes := wbuASCII "__kk_wasm_box_double"

@@ -690,12 +690,12 @@ final class ABILoweringPass: LoweringPass {
                     switch ctx.interner.resolve(effectiveCallee) {
                     case "kk_box_double_nonnull":
                         effectiveCallee = ctx.interner.intern("kk_box_double")
-                    case "kk_box_double_nonnull_static":
-                        effectiveCallee = ctx.interner.intern("kk_box_double_static")
+                    case "__kk_box_double_nonnull_static":
+                        effectiveCallee = ctx.interner.intern("__kk_box_double_static")
                     case "kk_box_long_nonnull":
                         effectiveCallee = ctx.interner.intern("kk_box_long")
-                    case "kk_box_long_nonnull_static":
-                        effectiveCallee = ctx.interner.intern("kk_box_long_static")
+                    case "__kk_box_long_nonnull_static":
+                        effectiveCallee = ctx.interner.intern("__kk_box_long_static")
                     default:
                         break
                     }

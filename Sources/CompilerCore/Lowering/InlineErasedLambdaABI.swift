@@ -62,7 +62,7 @@ enum InlineErasedLambdaABI {
         // Reverse lookup from every primitive unbox callee to its primitive,
         // used when the argument has no expression type (imported bodies omit
         // them) but its producer is a `kk_unbox_*` call — still a raw primitive.
-        // `.int` is listed last so it wins the shared `kk_unbox_int_static`
+        // `.int` is listed last so it wins the shared `__kk_unbox_int_static`
         // entry over byte/short/uint-sized primitives: re-boxing a widened int
         // payload as an Int box preserves the bits the callee will unbox.
         var primitiveByUnboxCallee: [InternedString: PrimitiveType]?

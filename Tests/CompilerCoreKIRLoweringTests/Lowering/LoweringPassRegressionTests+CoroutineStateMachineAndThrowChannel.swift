@@ -464,7 +464,7 @@ extension LoweringPassRegressionTests {
         for function in functions {
             for instruction in function.body {
                 guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "kk_box_int_static"
+                      ctx.interner.resolve(callee) == "__kk_box_int_static"
                 else { continue }
                 #expect(arguments.allSatisfy { !resumedExceptions.contains($0) },
                         "Resumed throwable handles must retain their identity across the ABI")

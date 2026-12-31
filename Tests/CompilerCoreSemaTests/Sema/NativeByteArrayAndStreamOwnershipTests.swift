@@ -457,7 +457,7 @@ struct InputStreamCopyToSourceOwnershipTests {
                               ctx.interner.resolve(name) == "__kk_input_stream_copyTo" else { continue }
                         #expect(function.body.contains { next in
                             guard case let .call(_, callee, arguments, _, _, _, _, _) = next else { return false }
-                            return ctx.interner.resolve(callee) == "kk_unbox_long_static" && arguments == [result]
+                            return ctx.interner.resolve(callee) == "__kk_unbox_long_static" && arguments == [result]
                         })
                     }
                 }

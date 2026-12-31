@@ -210,7 +210,13 @@ private def nameBytes (name : String) : List UInt8 := name.toUTF8.toList
 example : isTailResultConversionCallee (nameBytes "kk_op_cast_static") = true := by
   decide +kernel
 
-example : isTailResultConversionCallee (nameBytes "kk_unbox_int_static") = true := by
+example : isTailResultConversionCallee (nameBytes "__kk_unbox_int_static") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "__kk_box_long_nonnull_static") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "__kk_box_unknown_static") = false := by
   decide +kernel
 
 example : isTailResultConversionCallee (nameBytes "kk_box_long_nonnull") = true := by
