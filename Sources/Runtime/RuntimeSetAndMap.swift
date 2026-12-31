@@ -915,7 +915,7 @@ public func kk_map_contains_value(_ mapRaw: Int, _ value: Int) -> Int {
         return runtimeSourceMapContainsValue(mapRaw, value: value)
             ?? kk_op_contains(kk_map_values(mapRaw), value)
     }
-    return map.values.contains(where: { map.valuesEqual($0, value) }) ? 1 : 0
+    return map.values.contains(where: { map.valuesEqual(value, $0) }) ? 1 : 0
 }
 
 @inline(__always)
