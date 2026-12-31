@@ -315,6 +315,7 @@ theorem scanArgumentsUsesExhaustedEnd
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 @[export kswiftk_lean_secondary_constructor_delegation]
 def scanFrom (context count start : USize) : IO UInt64 := do
   let some result := scan (callbackInput context count) start.toNat | return 0
