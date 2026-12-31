@@ -20,3 +20,14 @@ export function monotonic_nanos(host = globalThis) {
   const fraction = Math.trunc((milliseconds - whole) * 1_000_000);
   return unsignedNanos(BigInt(whole) * 1_000_000n + BigInt(fraction));
 }
+
+export function realtime_nanos(host = globalThis) {
+  if (typeof host.Date?.now !== "function") {
+    throw new Error("A realtime clock is unavailable");
+  }
+  const milliseconds = host.Date.now();
+  if (!Number.isSafeInteger(milliseconds)) {
+    throw new RangeError("Invalid realtime clock reading");
+  }
+  return unsignedNanos(BigInt(milliseconds) * 1_000_000n);
+}

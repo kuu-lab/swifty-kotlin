@@ -71,8 +71,14 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
 
 public enum WasmJSClock: String, CaseIterable, Sendable {
     case monotonic = "wasm-js-monotonic-clock"
+    case realtime = "wasm-js-realtime-clock"
 
-    var importName: String { "monotonic_nanos" }
+    var importName: String {
+        switch self {
+        case .monotonic: "monotonic_nanos"
+        case .realtime: "realtime_nanos"
+        }
+    }
 }
 
 public enum WasmStubReason: String, Sendable {

@@ -107,4 +107,85 @@ extension WasmCodegenTests {
         }
         """)
     }
+
+    @Test
+    func jsSystemClockImportsAreIndependentAndDemandDriven() throws {
+        let wall = ("millis", "__kk_system_currentTimeMillis", 0)
+        let elapsed = ("nanos", "__kk_system_nanoTime", 0)
+        let both: Set<WasmJSClock> = [.monotonic, .realtime]
+        for (enabled, disabled, clock) in [(wall, elapsed, WasmJSClock.realtime), (elapsed, wall, .monotonic)] {
+            let single = try emitClockModule([enabled], clocks: both)
+            #expect(single.unresolvedCallees.isEmpty)
+            let partial = try emitClockModule([enabled, disabled], clocks: [clock])
+            #expect(partial.unresolvedCallees == [
+                WasmStubRecord(callee: disabled.1, argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
+            ])
+            for result in [single, partial] {
+                let bytes = String(decoding: result.bytes, as: UTF8.self)
+                #expect(bytes.contains("monotonic_nanos") == (clock == .monotonic))
+                #expect(bytes.contains("realtime_nanos") == (clock == .realtime))
+            }
+        }
+        let instant = try emitClockModule([("now", "kk_clock_system_now", 0)], clocks: both)
+        #expect(instant.unresolvedCallees == [
+            WasmStubRecord(callee: "kk_clock_system_now", argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
+        ])
+        #expect(!String(decoding: instant.bytes, as: UTF8.self).contains("realtime_nanos"))
+    }
+
+    @Test
+    func jsSystemClocksPreserveUnitsAndUnsignedBounds() throws {
+        let module = try emitClockModule([
+            ("millis", "__kk_system_getTimeMillis", 0),
+            ("currentMillis", "__kk_system_currentTimeMillis", 0),
+            ("nanos", "__kk_system_getTimeNanos", 0),
+            ("nanoTime", "__kk_system_nanoTime", 0),
+            ("micros", "__kk_system_getTimeMicros", 0),
+            ("read", "__kk_time_mark_now_reading_nanos", 0),
+        ], clocks: [.monotonic, .realtime])
+        #expect(module.unresolvedCallees.isEmpty)
+        try checkJSClocks(module.bytes, body: """
+        assert.deepEqual(WebAssembly.Module.imports(module), [
+          {module: "kswiftk", name: "monotonic_nanos", kind: "function"},
+          {module: "kswiftk", name: "realtime_nanos", kind: "function"},
+        ]);
+        assert.throws(() => load({monotonic_nanos: clocks.monotonic_nanos}), WebAssembly.LinkError);
+        const live = load(clocks);
+        const before = BigInt(Date.now()) - 60000n;
+        const start = live.nanoTime();
+        await setTimeout(10);
+        assert(live.nanos() > start);
+        assert(live.micros() >= start / 1000n);
+        const now = live.currentMillis();
+        assert(now >= before && now <= BigInt(Date.now()) + 60000n);
+        const max = (1n << 63n) - 1n;
+        const unsignedMax = (1n << 64n) - 1n;
+        const wall = [1234567890123n, unsignedMax, 0n];
+        const elapsed = [4567890n, unsignedMax, 9876543n, unsignedMax, 123n];
+        const failure = new Error("realtime failed");
+        let wallCalls = 0, elapsedCalls = 0;
+        const fake = load({
+          realtime_nanos() {
+            if (++wallCalls > wall.length) throw failure;
+            return wall[wallCalls - 1];
+          },
+          monotonic_nanos() { return elapsed[elapsedCalls++]; },
+        });
+        assert.equal(fake.millis(), 1234567n);
+        assert.equal(fake.currentMillis(), 18446744073709n);
+        assert.equal(fake.millis(), 0n);
+        assert.equal(fake.nanos(), 4567890n);
+        assert.equal(fake.nanoTime(), max);
+        assert.equal(fake.micros(), 9876n);
+        assert.equal(fake.micros(), max / 1000n);
+        assert.equal(fake.read(), 123n);
+        assert.throws(() => fake.currentMillis(), error => error === failure);
+        assert.deepEqual([wallCalls, elapsedCalls], [4, 5]);
+        assert.equal(clocks.realtime_nanos({Date: {now: () => 18446744073709}}), 18446744073709000000n);
+        assert.throws(() => clocks.realtime_nanos({performance}), /unavailable/);
+        for (const bad of [-1, 1.5, NaN, 18446744073710]) {
+          assert.throws(() => clocks.realtime_nanos({Date: {now: () => bad}}), RangeError);
+        }
+        """)
+    }
 }
