@@ -638,6 +638,10 @@ func runtimeTraverseSourceSequenceObject(
     )
     var thrown: Int = 0
     let iterRaw = iteratorFn(rawValue, &thrown)
+    // A source iterator may be a fresh managed object and a later callback
+    // may retire its transient return handoff at a safepoint.
+    let iteratorRoot = thrown == 0 ? RuntimeGCRootedValue(iterRaw) : nil
+    defer { withExtendedLifetime(iteratorRoot) {} }
     iterator?(iterRaw)
     if thrown != 0 {
         if let outThrown {
@@ -790,7 +794,8 @@ func runtimeSequenceSourceElementsOrThrow(
 func runtimeSequenceSourceValuesOrThrow(
     from rawValue: Int,
     caller: StaticString,
-    outThrown: UnsafeMutablePointer<Int>?
+    outThrown: UnsafeMutablePointer<Int>?,
+    retainSourceValue: ((RuntimeValue) -> Void)? = nil
 ) -> [RuntimeValue]? {
     if let seq = runtimeSequenceBox(from: rawValue) {
         let values = evaluateSequenceValues(seq, outThrown: outThrown)
@@ -816,7 +821,9 @@ func runtimeSequenceSourceValuesOrThrow(
             outThrown: outThrown,
             iterator: { iteratorRaw = $0 },
             yield: { elem in
-                values.append(runtimeSourceIteratorValue(elem, iteratorRaw: iteratorRaw))
+                let value = runtimeSourceIteratorValue(elem, iteratorRaw: iteratorRaw)
+                retainSourceValue?(value)
+                values.append(value)
                 return true
             }
         ) {
