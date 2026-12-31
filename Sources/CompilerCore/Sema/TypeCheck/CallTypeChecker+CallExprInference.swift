@@ -511,23 +511,6 @@ extension CallTypeChecker {
         }
 
         var argumentContextCandidates = candidates
-        if !explicitTypeArgs.isEmpty, candidates.count > 1 {
-            let matching = candidates.filter { candidate in
-                guard ctx.cachedSymbol(candidate)?.kind == .function,
-                      let signature = sema.symbols.functionSignature(for: candidate)
-                else { return true }
-                return LeanParser.extensionCallTypeArgumentsMatch(
-                    hasExplicitTypeArgs: true,
-                    isConstructor: false,
-                    typeParameterCount: signature.typeParameterSymbols.count,
-                    classTypeParameterCount: signature.classTypeParameterCount,
-                    explicitTypeArgCount: explicitTypeArgs.count
-                )
-            }
-            if !matching.isEmpty {
-                argumentContextCandidates = matching
-            }
-        }
         var argumentContextReceiverType = callImplicitReceiverType
         var preInferredCallableCalleeType: TypeID?
         let localsBeforeCallee = locals
@@ -663,6 +646,24 @@ extension CallTypeChecker {
         {
             sema.bindings.bindExprType(id, type: recovered)
             return recovered
+        }
+
+        if !explicitTypeArgs.isEmpty, argumentContextCandidates.count > 1 {
+            let matching = argumentContextCandidates.filter { candidate in
+                guard ctx.cachedSymbol(candidate)?.kind == .function,
+                      let signature = sema.symbols.functionSignature(for: candidate)
+                else { return true }
+                return LeanParser.extensionCallTypeArgumentsMatch(
+                    hasExplicitTypeArgs: true,
+                    isConstructor: false,
+                    typeParameterCount: signature.typeParameterSymbols.count,
+                    classTypeParameterCount: signature.classTypeParameterCount,
+                    explicitTypeArgCount: explicitTypeArgs.count
+                )
+            }
+            if !matching.isEmpty {
+                argumentContextCandidates = matching
+            }
         }
 
         var expectedTypeOverrides: [Int: TypeID] = [:]
