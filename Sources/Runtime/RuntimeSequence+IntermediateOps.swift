@@ -35,7 +35,7 @@ public func kk_sequence_map(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> I
 public func kk_sequence_filter(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
         let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: nil)
+        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, negated: false, outThrown: nil)
         return registerRuntimeObject(RuntimeListBox(elements: filtered))
     }
     var newSteps = seq.steps
@@ -98,7 +98,7 @@ public func kk_sequence_takeWhile(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int
 public func kk_sequence_filterNot(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
         let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let filtered = applyFilterNotStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: nil)
+        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, negated: true, outThrown: nil)
         return registerRuntimeObject(RuntimeListBox(elements: filtered))
     }
     var newSteps = seq.steps
