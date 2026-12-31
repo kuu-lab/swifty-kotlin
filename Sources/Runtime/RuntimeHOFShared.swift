@@ -64,34 +64,12 @@ func applyFilterStep(
     _ elements: [Int],
     fnPtr: Int,
     closureRaw: Int,
+    negated: Bool,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> [Int] {
     var filtered: [Int] = []
     for elem in elements {
-        let step = runtimeApplyPredicateElement(elem, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: outThrown)
-        if step.thrown != 0 { return [] }
-        if step.keep {
-            filtered.append(elem)
-        }
-    }
-    return filtered
-}
-
-func applyFilterNotStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var filtered: [Int] = []
-    for elem in elements {
-        let step = runtimeApplyPredicateElement(
-            elem,
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            negated: true,
-            outThrown: outThrown
-        )
+        let step = runtimeApplyPredicateElement(elem, fnPtr: fnPtr, closureRaw: closureRaw, negated: negated, outThrown: outThrown)
         if step.thrown != 0 { return [] }
         if step.keep {
             filtered.append(elem)
