@@ -156,8 +156,8 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
 
         if bindings.debugInfoAvailable {
             #expect(debugIR.contains("!llvm.dbg") || debugIR.count > noDebugIR.count)
-            #expect(debugIR.components(separatedBy: #"!{i32 1, !"Debug Info Version", i32 3}"#).count == 2)
-            #expect(debugIR.components(separatedBy: #"!{i32 1, !"Dwarf Version", i32 5}"#).count == 2)
+            #expect(debugIR.components(separatedBy: #"!{i32 2, !"Debug Info Version", i32 3}"#).count == 2)
+            #expect(debugIR.components(separatedBy: #"!{i32 2, !"Dwarf Version", i32 5}"#).count == 2)
         }
         #expect(!noDebugIR.contains("!llvm.dbg"))
         #expect(!noDebugIR.contains(#"!"Debug Info Version""#))
