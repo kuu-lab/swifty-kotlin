@@ -30,6 +30,42 @@ extension JVMProgramBuilder {
         return names.contains(declaration.fqName.map(context.interner.resolve))
     }
 
+    /// A source-only foreign companion must have an exact physical field
+    /// declared by the catalog entry. A loaded physical owner is authoritative
+    /// even if its field is unavailable or incompatible.
+    func catalogCompanionField(for ownerSymbol: SymbolID) throws -> JVMField? {
+        let symbols = sema.symbols
+        guard !context.options.stdlibOnly,
+              let owner = symbols.symbol(ownerSymbol), owner.kind == .class,
+              let file = owner.declSite?.start.file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              let field = context.jvmTextLibraryBindings[file]?.companionSingletonField,
+              let companionSymbol = symbols.companionObjectSymbol(for: ownerSymbol),
+              let companion = symbols.symbol(companionSymbol), companion.kind == .object,
+              symbols.parentSymbol(for: companionSymbol) == ownerSymbol,
+              let catalogFile = ast.files.first(where: { $0.fileID == file }),
+              catalogFile.topLevelDecls.contains(where: { id in
+                  guard sema.bindings.declSymbol(for: id) == ownerSymbol,
+                        case let .classDecl(declaration) = ast.arena.decl(id),
+                        let companionID = declaration.companionObject,
+                        case let .objectDecl(companionDeclaration) = ast.arena.decl(companionID)
+                  else { return false }
+                  // A named/default companion may have been predeclared
+                  // without a semantic declSite. The actual authored AST
+                  // declaration must still bind to that exact symbol.
+                  return companionDeclaration.range.start.file == file
+                      && sema.bindings.declSymbol(for: companionID) == companionSymbol
+              }),
+              context.interner.resolve(companion.name) == field.name,
+              try className(ownerSymbol) == field.owner,
+              try className(companionSymbol) == field.companion,
+              context.jvmImports?.classes[field.owner] == nil,
+              context.jvmImports?.hierarchyClassInfo(field.owner) == nil
+        else { return nil }
+        return JVMField(owner: field.owner, name: field.name,
+                        type: .reference(field.companion, nullable: false), access: 0x19)
+    }
+
     /// Duration's value-class identity must be read before conversion to the
     /// legacy JVM long carrier. The same logical encoding names companion
     /// results, properties, the operator catalog, and direct plus calls.

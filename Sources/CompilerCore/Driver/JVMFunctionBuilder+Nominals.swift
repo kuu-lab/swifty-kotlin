@@ -72,6 +72,11 @@ extension JVMFunctionBuilder {
         let type = JVMValueType.reference(companionName, nullable: false)
         return try loadStatic(JVMField(owner: owner, name: field.name, type: type, access: field.access))
     }
+    func externalCompanionValue(for ownerSymbol: SymbolID) throws -> JVMValue? {
+        if let imported = try importedCompanionValue(for: ownerSymbol) { return imported }
+        guard let field = try program.catalogCompanionField(for: ownerSymbol) else { return nil }
+        return try loadStatic(field)
+    }
     func importedSingleton(_ name: String) throws -> JVMValue? {
         guard let imports = context.jvmImports, let info = imports.classes[name] else { return nil }
         let descriptor = "L\(name);"
@@ -135,10 +140,10 @@ extension JVMFunctionBuilder {
         }
         if let plan = program.classes[symbol], plan.isObject { return try singleton(plan) }
         if let companion = program.sema.symbols.companionObjectSymbol(for: symbol), let plan = program.classes[companion], plan.isObject { return try singleton(plan) }
-        if let result = try importedCompanionValue(for: symbol) { return result }
+        if let result = try externalCompanionValue(for: symbol) { return result }
         if let parent = program.sema.symbols.parentSymbol(for: symbol),
            program.sema.symbols.companionObjectSymbol(for: parent) == symbol,
-           let result = try importedCompanionValue(for: parent) { return result }
+           let result = try externalCompanionValue(for: parent) { return result }
         if program.sema.symbols.symbol(symbol)?.kind == .object,
            let owner = try? program.className(symbol), let imported = context.jvmImports?.classes[owner],
            let singleton = imported.fields.first(where: {

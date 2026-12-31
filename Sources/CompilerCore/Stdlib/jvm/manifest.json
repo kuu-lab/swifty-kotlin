@@ -176,6 +176,11 @@
       "consumerIdentifiers": ["MemoryOrder"]
     },
     {
+      "companionSingletonField": {
+        "owner": "kotlin/random/Random",
+        "name": "Default",
+        "companion": "kotlin/random/Random$Default"
+      },
       "path": "declarations/Random.kt",
       "virtualPath": "<kswiftk-jvm>/random.kt",
       "excludeFromStdlibBuild": true,
@@ -272,6 +277,11 @@
       "consumerIdentifiers": ["toJavaDuration", "toKotlinDuration"]
     },
     {
+      "companionSingletonField": {
+        "owner": "kotlin/time/Instant",
+        "name": "Companion",
+        "companion": "kotlin/time/Instant$Companion"
+      },
       "path": "declarations/Instant.kt",
       "virtualPath": "<kswiftk-jvm>/instant.kt",
       "excludeFromStdlibBuild": true,
