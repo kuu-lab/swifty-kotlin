@@ -154,10 +154,8 @@ func runtimeRenderAnyForPrint(_ value: Int) -> String {
         }.joined(separator: ", ")
         return "{\(rendered)}"
     }
-    if tryCast(raw, to: RuntimeRangeBox.self) != nil {
-        return runtimeElementToString(value)
-    }
-    if tryCast(raw, to: RuntimeDoubleRangeBox.self) != nil
+    if tryCast(raw, to: RuntimeRangeBox.self) != nil
+        || tryCast(raw, to: RuntimeDoubleRangeBox.self) != nil
         || tryCast(raw, to: RuntimeFloatRangeBox.self) != nil
     {
         return runtimeElementToString(value)
