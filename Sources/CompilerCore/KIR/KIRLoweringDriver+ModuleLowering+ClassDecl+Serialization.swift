@@ -51,8 +51,7 @@ extension KIRLoweringDriver {
                     )
                     body.append(.returnValue(instanceExpr))
                 } else {
-                    let dummyResult = arena.appendExpr(.null, type: signature.returnType)
-                    body.append(.constValue(result: dummyResult, value: .null))
+                    let dummyResult = emitConstant(.null, type: signature.returnType, arena: arena, into: &body)
                     body.append(.returnValue(dummyResult))
                 }
             }
@@ -203,8 +202,7 @@ extension KIRLoweringDriver {
 
         let serialName = enumInfo.fqName.map { interner.resolve($0) }.joined(separator: ".")
         let serialNameInterned = interner.intern(serialName)
-        let serialNameExpr = arena.appendExpr(.stringLiteral(serialNameInterned), type: sema.types.stringType)
-        instructions.append(.constValue(result: serialNameExpr, value: .stringLiteral(serialNameInterned)))
+        let serialNameExpr = emitConstant(.stringLiteral(serialNameInterned), type: sema.types.stringType, arena: arena, into: &instructions)
 
         let valuesResult = arena.appendTemporary(type: valuesSignature.returnType)
         instructions.append(.call(
@@ -280,8 +278,7 @@ extension KIRLoweringDriver {
             )
 
             let emptyListExpr = emitEmptyListCall(sema: sema, arena: arena, interner: interner, instructions: &body)
-            let falseExpr = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-            body.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+            let falseExpr = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &body)
 
             let primDescClass = sema.symbols.lookup(fqName: primDescFQ)
             let primDescCtor = primDescClass.flatMap { lookupInitConstructor(on: $0, arity: 2, sema: sema, interner: interner) }
@@ -322,8 +319,7 @@ extension KIRLoweringDriver {
                     )
                     elemDescExpr = primObj
                 } else {
-                    let nilDesc = arena.appendExpr(.null, type: signature.returnType)
-                    body.append(.constValue(result: nilDesc, value: .null))
+                    let nilDesc = emitConstant(.null, type: signature.returnType, arena: arena, into: &body)
                     elemDescExpr = nilDesc
                 }
 
@@ -349,8 +345,7 @@ extension KIRLoweringDriver {
                 interner: interner,
                 instructions: &body
             )
-            let countExpr = arena.appendExpr(.intLiteral(Int64(properties.count)), type: sema.types.intType)
-            body.append(.constValue(result: countExpr, value: .intLiteral(Int64(properties.count))))
+            let countExpr = emitConstant(.intLiteral(Int64(properties.count)), type: sema.types.intType, arena: arena, into: &body)
 
             let descImplObj = emitAllocatePluginNominalInstance(
                 ownerSymbol: descImplClass,
@@ -366,8 +361,7 @@ extension KIRLoweringDriver {
             )
             body.append(.returnValue(descImplObj))
         } else {
-            let nullDesc = arena.appendExpr(.null, type: signature.returnType)
-            body.append(.constValue(result: nullDesc, value: .null))
+            let nullDesc = emitConstant(.null, type: signature.returnType, arena: arena, into: &body)
             body.append(.returnValue(nullDesc))
         }
 
@@ -458,8 +452,7 @@ extension KIRLoweringDriver {
                         from: valRef, offset: offset, offsetType: sema.types.intType, type: propType,
                         arena: arena, interner: interner, instructions: &body
                     )
-                    let indexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-                    body.append(.constValue(result: indexExpr, value: .intLiteral(Int64(index))))
+                    let indexExpr = emitConstant(.intLiteral(Int64(index)), type: sema.types.intType, arena: arena, into: &body)
                     if let encodeMethodName = compositeEncodeMethodName(for: propType, sema: sema),
                        let encodeMethod = findPluginMethodSymbol(on: compositeSym, named: encodeMethodName, arity: 3, sema: sema, interner: interner)
                     {
@@ -575,8 +568,7 @@ extension KIRLoweringDriver {
             ) {
                 let loopStartLabel = ctx.makeLoopLabel()
                 let loopEndLabel = ctx.makeLoopLabel()
-                let doneIdxExpr = arena.appendExpr(.intLiteral(-1), type: sema.types.intType)
-                body.append(.constValue(result: doneIdxExpr, value: .intLiteral(-1)))
+                let doneIdxExpr = emitConstant(.intLiteral(-1), type: sema.types.intType, arena: arena, into: &body)
 
                 body.append(.label(loopStartLabel))
                 if let nextIdxExpr = emitPluginMemberCall(
@@ -606,8 +598,7 @@ extension KIRLoweringDriver {
 
                         let matchLabel = ctx.makeLoopLabel()
                         let skipLabel = ctx.makeLoopLabel()
-                        let caseIdxExpr = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-                        body.append(.constValue(result: caseIdxExpr, value: .intLiteral(Int64(index))))
+                        let caseIdxExpr = emitConstant(.intLiteral(Int64(index)), type: sema.types.intType, arena: arena, into: &body)
                         body.append(.jumpIfEqual(lhs: nextIdxExpr, rhs: caseIdxExpr, target: matchLabel))
                         body.append(.jump(skipLabel))
                         body.append(.label(matchLabel))
@@ -696,8 +687,7 @@ extension KIRLoweringDriver {
             instructions.append(.call(symbol: sym, callee: link, arguments: [], result: res, canThrow: false))
             return res
         }
-        let nullList = arena.appendExpr(.null, type: sema.types.anyType)
-        instructions.append(.constValue(result: nullList, value: .null))
+        let nullList = emitConstant(.null, type: sema.types.anyType, arena: arena, into: &instructions)
         return nullList
     }
 
