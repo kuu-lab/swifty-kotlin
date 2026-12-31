@@ -418,3 +418,19 @@ extension DataFlowSemaPhase {
         }
     }
 }
+
+extension CompilerPluginSemaContext {
+    /// Share the existing serialization/Parcelize lookup order. Keep each
+    /// interning and lookup on its original lazy fallback path.
+    static func resolveExistingLibraryClass(
+        fqName: [String], shortName: String, symbols: SymbolTable, interner: StringInterner
+    ) -> SymbolID? {
+        let internedFQ = fqName.map { interner.intern($0) }
+        return symbols.lookup(fqName: internedFQ)
+            ?? symbols.lookup(fqName: [interner.intern(shortName)])
+            ?? symbols.lookupByShortName(interner.intern(shortName)).first(where: {
+                let kind = symbols.symbol($0)?.kind
+                return kind == .interface || kind == .class
+            })
+    }
+}
