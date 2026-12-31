@@ -218,6 +218,82 @@ struct ImplicitCharCodeDeclarationTests {
         }
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func ordinarySingleReceiverCodeGettersUseRankAndAmbiguity(imported: Bool, ranked: Bool) throws {
+        let alpha = """
+            package alpha
+            val Char.code: String get() = "alpha"
+            """
+        let beta = """
+            package beta
+            val \(ranked ? "Any" : "Char").code: \(ranked ? "Int" : "String") get() = \(ranked ? "42" : "\"beta\"")
+            """
+        let client = """
+            package consumer
+            import alpha.*
+            import beta.*
+            fun Char.implicit():\(ranked ? "String" : "Int") = code
+            """
+        func check(_ context: CompilationContext) throws {
+            try runSema(context)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let name = context.interner.intern("code")
+            let reads = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+                guard case let .nameRef(n, _) = expr, n == name else { return nil }
+                return ExprID(rawValue: Int32(index))
+            }
+            try #require(reads.count == 1)
+            let id = try #require(reads.first)
+            if ranked {
+                try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+                let property = try #require(sema.symbols.lookup(fqName: ["alpha", "code"].map(context.interner.intern)))
+                let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+                #expect(sema.bindings.identifierSymbol(for: id) == property)
+                #expect(sema.bindings.callBinding(for: id)?.chosenCallee == getter)
+                #expect(sema.bindings.callBinding(for: id)?.parameterMapping.isEmpty == true)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                #expect(sema.bindings.implicitReceiverMemberReceiverType(for: id) == sema.types.charType)
+                try BuildKIRPhase().run(context)
+                try LoweringPhase().run(context)
+                #expect(!context.diagnostics.hasError)
+            } else {
+                let range = try #require(ast.arena.exprRange(id))
+                #expect(context.errorDiagnostics.count == 1)
+                #expect(context.errorDiagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-0003" && $0.primaryRange.map(range.contains) == true
+                })
+                #expect(sema.bindings.identifierSymbol(for: id) == nil)
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+            }
+        }
+        if !imported {
+            try withTemporaryFiles(contents: [alpha, beta, client]) { paths in
+                try check(CompilerTestSupport.makeCompilationContext(inputs: paths,
+                    includeStdlib: false, allowDefaultStdlibLibrary: false))
+            }
+            return
+        }
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (name, source) in [("Alpha", alpha), ("Beta", beta)] {
+            let library = directory.appendingPathComponent(name + ".kklib")
+            try withTemporaryFile(contents: source) { input in
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                    moduleName: name, inputs: [input], outputPath: library.path, emit: .library,
+                    target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false
+                ))
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+            }
+            try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        }
+        try withTemporaryFile(contents: client) { input in
+            try check(CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false))
+        }
+    }
+
     @Test(arguments: [false, true])
     func unrelatedOrUnimportedExtensionPreservesCompatibility(importedWrongReceiver: Bool) throws {
         let declaration = importedWrongReceiver
