@@ -2471,6 +2471,13 @@
       "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "declarations/ArrayIsNotEmptyInline.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-array-is-not-empty-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/SuspendCoroutine.kt",
       "virtualPath": "<kswiftk-jvm>/suspend-coroutine.kt",
       "excludeFromStdlibBuild": false,
