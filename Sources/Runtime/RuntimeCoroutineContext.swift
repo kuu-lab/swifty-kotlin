@@ -171,23 +171,13 @@ final class RuntimeCoroutineContext: @unchecked Sendable {
 
     func installDispatcherElementHandle(_ raw: Int) {
         dispatcherHandleRaw = raw
-        guard raw != 0,
-              !elementOrder.contains(where: {
-                  if case .dispatcher = $0 { return true }
-                  return false
-              })
-        else {
-            return
-        }
+        guard raw != 0, !elementOrder.contains(.dispatcher) else { return }
         let insertionIndex = elementOrder.firstIndex(where: isInterceptorElementSlot) ?? elementOrder.endIndex
         elementOrder.insert(.dispatcher, at: insertionIndex)
     }
 
     func extraElement(for keyRaw: Int) -> Int? {
-        for pair in extras where pair.key == keyRaw {
-            return pair.element
-        }
-        return nil
+        extras.first { $0.key == keyRaw }?.element
     }
 
     func plus(_ other: RuntimeCoroutineContext) -> RuntimeCoroutineContext {
@@ -656,16 +646,8 @@ func runtimeRegisterObject<T: AnyObject>(_ object: T) -> Int {
 
 @_cdecl("kk_coroutine_name_create")
 public func kk_coroutine_name_create(_ nameRaw: Int) -> Int {
-    let nameStr: String
-    if nameRaw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: nameRaw) {
-        if let stringBox = tryCast(ptr, to: RuntimeStringBox.self) {
-            nameStr = stringBox.value
-        } else {
-            nameStr = "coroutine"
-        }
-    } else {
-        nameStr = "coroutine"
-    }
+    let nameStr = UnsafeMutableRawPointer(bitPattern: nameRaw)
+        .flatMap { tryCast($0, to: RuntimeStringBox.self)?.value } ?? "coroutine"
     return registerRuntimeCoroutineName(nameStr)
 }
 
