@@ -259,14 +259,25 @@ private let runtimeJobInterfaceTypeID = runtimeStableNominalTypeID(fqName: "kotl
 
 func runtimeJobInterfaceMethod(_ receiver: Int, _ interfaceTypeID: Int, _ methodSlot: Int) -> Int? {
     // Raw jobs and launch/async tasks have no Kotlin itable. Source wrappers
-    // must keep their own dispatch so user overrides still receive the cause.
-    guard methodSlot == 6, interfaceTypeID == Int(runtimeJobInterfaceTypeID),
-          resolveLiveRuntimeHandle(receiver, as: RuntimeJobHandle.self) != nil || runtimeAsyncTask(from: receiver) != nil
-    else { return nil }
-    let cancel: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { job, cause, outThrown in
-        runtimeThrowingBridge(outThrown) { kk_job_cancel_with_cause(job, cause) }
+    // must keep their own dispatch so user overrides still take priority.
+    guard methodSlot == 6 || methodSlot == 13, interfaceTypeID == Int(runtimeJobInterfaceTypeID) else { return nil }
+    let rawJob = resolveLiveRuntimeHandle(receiver, as: RuntimeJobHandle.self)
+    guard rawJob != nil || runtimeAsyncTask(from: receiver) != nil else { return nil }
+    if methodSlot == 6 {
+        let cancel: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { job, cause, outThrown in
+            runtimeThrowingBridge(outThrown) { kk_job_cancel_with_cause(job, cause) }
+        }
+        return unsafeBitCast(cancel, to: Int.self)
     }
-    return unsafeBitCast(cancel, to: Int.self)
+    // NonCancellable registers a source override even though it uses a raw handle.
+    guard rawJob !== runtimeNonCancellableJob else { return nil }
+    let getter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { job, outThrown in
+        runtimeThrowingBridge(outThrown) {
+            let children = runtimeJobChildrenSnapshot(job)
+            return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: children)]))
+        }
+    }
+    return unsafeBitCast(getter, to: Int.self)
 }
 
 @_cdecl("kk_context_cancel")
@@ -485,13 +496,15 @@ public func __kk_job_dispose_handle(_ jobHandle: Int, _ handlerID: Int) {
     job?.removeCompletionHandler(id: handlerID)
 }
 
-@_cdecl("__kk_job_children")
-public func __kk_job_children(_ jobHandle: Int) -> Int {
-    let job = runtimeJobHandle(from: jobHandle) ?? runtimeAsyncTask(from: jobHandle)?.completionJob
-    let children = (job?.childrenSnapshot() ?? []).map { handle in
+private func runtimeJobChildrenSnapshot(_ jobHandle: Int) -> [Int] {
+    (runtimeCompletionJob(from: jobHandle)?.childrenSnapshot() ?? []).map { handle in
         runtimeJobHandle(from: handle)?.sourceIdentityHandle ?? handle
     }
-    return runtimeRegisterObject(RuntimeListBox(elements: children))
+}
+
+@_cdecl("__kk_job_children")
+public func __kk_job_children(_ jobHandle: Int) -> Int {
+    runtimeRegisterObject(RuntimeListBox(elements: runtimeJobChildrenSnapshot(jobHandle)))
 }
 
 @_cdecl("__kk_job_parent")

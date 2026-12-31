@@ -83,6 +83,10 @@ public interface Job : CoroutineContext.Element {
         if (id == 0) return NonDisposableHandle
         return DisposableHandle { __kkJobDisposeCompletionHandler(this, id) }
     }
+
+    // Raw job handles provide this getter at the same final interface slot.
+    public val children: Sequence<Job>
+        get() = __kkJobChildren(this).asSequence()
 }
 
 public interface ChildJob : Job {
@@ -184,9 +188,6 @@ public val CoroutineContext.job: Job
     get() = __kkContextGetJob(this) ?: error("Current context doesn't contain Job in it: $this")
 
 public fun Job.getCancellationException(): CancellationException = __kkJobGetCancellationException(this)
-
-public val Job.children: Sequence<Job>
-    get() = __kkJobChildren(this).asSequence()
 
 public fun Job.cancelChildren(cause: CancellationException? = null) {
     for (child in children) {
