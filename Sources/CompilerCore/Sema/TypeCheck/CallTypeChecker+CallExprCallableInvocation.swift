@@ -156,32 +156,6 @@ extension CallTypeChecker {
                 )
             } ?? false
             if preferImplicitProperty, let property = implicitProperty {
-                if sema.types.nullability(of: property.receiver.type) == .nullable {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0026",
-                        "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
-                guard let propertySymbol = sema.symbols.symbol(property.symbol) else {
-                    return nil
-                }
-                guard ctx.visibilityChecker.isAccessible(
-                    propertySymbol,
-                    fromFile: ctx.currentFileID,
-                    enclosingClass: ctx.enclosingClassSymbol
-                ) else {
-                    driver.helpers.emitVisibilityError(
-                        for: propertySymbol,
-                        name: interner.resolve(calleeName),
-                        range: range,
-                        diagnostics: sema.diagnostics
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
                 // `inferExpr` would bind the scope function that shadowed the
                 // property during candidate collection, so bind the callee
                 // to the property the way the implicit-member identifier
@@ -224,24 +198,7 @@ extension CallTypeChecker {
                     expectedType: nil
                 )
                 callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
-            } else if let property = implicitProperty {
-                guard let propertySymbol = sema.symbols.symbol(property.symbol) else {
-                    return nil
-                }
-                guard ctx.visibilityChecker.isAccessible(
-                    propertySymbol,
-                    fromFile: ctx.currentFileID,
-                    enclosingClass: ctx.enclosingClassSymbol
-                ) else {
-                    driver.helpers.emitVisibilityError(
-                        for: propertySymbol,
-                        name: interner.resolve(calleeName),
-                        range: range,
-                        diagnostics: sema.diagnostics
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
+            } else if implicitProperty != nil {
                 callableCalleeType = driver.inferExpr(
                     calleeID,
                     ctx: ctx,
