@@ -350,20 +350,6 @@ extension JVMProgramBuilder {
     }
 }
 
-typealias JVMValueCoroutineReturnPlan = LeanBindings.JVMValueCoroutineReturnPlan
-
-extension JVMValueCoroutineReturnPlan {
-    private static let binding = JVMValueCoroutineReturnPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    static func authoritative(isAbstract: Bool, initialBoxNullable: Bool?) -> Self {
-        let input = JVMValueCoroutineReturnPlanInput(
-            isAbstract: isAbstract,
-            initialBoxNullable: initialBoxNullable
-        )
-        return requireLeanResult(binding?.call(input)?.plan)
-    }
-}
-
 func adaptedValueSignature(
     _ function: JVMFunction,
     reference: JVMFunctionReference,
