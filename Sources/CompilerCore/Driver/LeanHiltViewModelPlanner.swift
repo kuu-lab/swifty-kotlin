@@ -24,18 +24,6 @@ enum LeanHiltViewModelPlanner {
         case missingViewModel = 9
     }
 
-    enum CallError: UInt64 {
-        case none = 0
-        case missingComposerOrType = 1
-        case invalidDefaultMask = 2
-    }
-
-    enum OwnerSource: UInt64 {
-        case none = 0
-        case explicit = 1
-        case local = 2
-    }
-
     struct ClasspathPlan: Equatable {
         let compatible: Bool
         let version: Version
@@ -45,17 +33,6 @@ enum LeanHiltViewModelPlanner {
         let factoryIndex: Int?
         let modelIndex: Int?
         let observations: UInt64
-    }
-
-    struct CallPlan: Equatable {
-        let apply: Bool
-        let error: CallError
-        let ownerSource: OwnerSource
-        let useLocalNullCheck: Bool
-        let keyIsNull: Bool
-        let extrasAreNull: Bool
-        let defaultMask: UInt64
-        let defaultMaskWord: UInt64
     }
 
     static func classifyReified(owner: String, name: String, descriptor: String) -> Version {
@@ -100,39 +77,6 @@ enum LeanHiltViewModelPlanner {
             factoryIndex: JVMClasspathScanEncoding.decodeIndex(result.factoryPlusOne),
             modelIndex: JVMClasspathScanEncoding.decodeIndex(result.modelPlusOne),
             observations: result.observations
-        )
-    }
-
-    static func callPlan(
-        hasExplicitOwner: Bool,
-        hasComposer: Bool,
-        hasReifiedType: Bool,
-        parameterCount: Int = 5,
-        defaultIndex: Int = 4,
-        maskBitWidth: Int = 32
-    ) -> CallPlan {
-        let result = requireLeanResult(LeanParser.runWordBatch([HiltViewModelCallPlanInput(
-            hasExplicitOwner: hasExplicitOwner ? 1 : 0,
-            hasComposer: hasComposer ? 1 : 0,
-            hasReifiedType: hasReifiedType ? 1 : 0,
-            parameterCount: UInt64(parameterCount),
-            defaultIndex: UInt64(defaultIndex),
-            maskBitWidth: UInt64(maskBitWidth)
-        )])?.first)
-        guard let error = CallError(rawValue: result.error),
-              let ownerSource = OwnerSource(rawValue: result.ownerSource)
-        else {
-            preconditionFailure("Lean returned an unknown Hilt call plan")
-        }
-        return CallPlan(
-            apply: result.apply != 0,
-            error: error,
-            ownerSource: ownerSource,
-            useLocalNullCheck: result.useLocalNullCheck != 0,
-            keyIsNull: result.keyIsNull != 0,
-            extrasAreNull: result.extrasAreNull != 0,
-            defaultMask: result.defaultMask,
-            defaultMaskWord: result.defaultMaskWord
         )
     }
 }
