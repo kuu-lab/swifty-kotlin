@@ -212,7 +212,9 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
+        if nextArray.first?.kind == .symbol(.doubleColon), TypeRefParserCore.endsWithNullableReceiver(previousTail) {
+            oracle |= 32
+        } else if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
             switch first.kind {
             case .keyword(.catch), .keyword(.finally):
                 if KotlinParser.endsWithOpenTryBlock(previousTail) { oracle |= 32 }

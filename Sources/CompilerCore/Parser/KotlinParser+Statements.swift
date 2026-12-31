@@ -1,4 +1,10 @@
 extension KotlinParser {
+    private func continuesNullableReference(_ token: Token, offset: Int = 0) -> Bool {
+        guard token.kind == .symbol(.doubleColon) else { return false }
+        let position = stream.index + offset
+        return TypeRefParserCore.endsWithNullableReceiver(stream.tokens[..<position])
+    }
+
     func parseBlock(isClassBody: Bool = false) -> NodeID {
         guard enterNesting() else {
             return recoverFromNestingLimit(inBlock: true, kind: .block)
@@ -101,7 +107,7 @@ extension KotlinParser {
                depth.paren == 0,
                depth.bracket == 0,
                depth.template == 0,
-               hasLeadingNewline(token),
+               hasLeadingNewline(token), !continuesNullableReference(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics)
             {
                 let checksContinuation = switch token.kind {
@@ -462,7 +468,9 @@ extension KotlinParser {
                     word |= 256
                 }
                 if leadingNewline && count > 0 {
-                    if inBlock {
+                    if continuesNullableReference(token, offset: count) {
+                        if !inBlock { word |= 2048 }
+                    } else if inBlock {
                         if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) {
                             word |= 1024
                         }
@@ -559,7 +567,7 @@ extension KotlinParser {
             if inBlock,
                children.count > startChildCount,
                atBodyBoundary,
-               hasLeadingNewline(token),
+               hasLeadingNewline(token), !continuesNullableReference(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics),
                !(consumedTokensEndWithContextClause(children) && isAnonymousFunctionExpressionStart())
             {
@@ -590,7 +598,7 @@ extension KotlinParser {
                 // statement, which consumes it itself.
                 let next = stream.peek()
                 if case .symbol = next.kind,
-                   LeanParser.continuesExpressionBeforeNewline(next, diagnostics: diagnostics)
+                   continuesNullableReference(next) || LeanParser.continuesExpressionBeforeNewline(next, diagnostics: diagnostics)
                 {
                     continue
                 }
@@ -1266,7 +1274,7 @@ extension KotlinParser {
                 } else {
                     let beforeNext = LeanParser.continuesExpressionBeforeNewline(
                         stream.peek(), diagnostics: diagnostics
-                    )
+                    ) || continuesNullableReference(stream.peek())
                     tailScanSetBit(10, when: beforeNext, into: &postOracle)
                     var nextContinues = beforeNext
                         || (allowsDeclarationAssignment && !sawAssignment && stream.peek().kind == .symbol(.assign))
