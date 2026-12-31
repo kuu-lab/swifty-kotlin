@@ -476,6 +476,37 @@ extension DataFlowSemaPhase {
         )
     }
 
+    private func registerReflectReceiverAndValueParameters(
+        owner: SymbolID,
+        ownerFQName: [InternedString],
+        valueVariance: TypeVariance,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> ([SymbolID], [TypeID]) {
+        let typeParamSpecs: [(name: String, variance: TypeVariance)] = [
+            ("T", .invariant),
+            ("V", valueVariance),
+        ]
+        var typeParamSymbols: [SymbolID] = []
+        var typeParamTypes: [TypeID] = []
+        for spec in typeParamSpecs {
+            let paramName = interner.intern(spec.name)
+            let paramFQ = ownerFQName + [paramName]
+            let paramSymbol = ensureReflectTypeParameter(
+                name: paramName, fqName: paramFQ, owner: owner, symbols: symbols
+            )
+            typeParamSymbols.append(paramSymbol)
+            typeParamTypes.append(types.make(.typeParam(TypeParamType(
+                symbol: paramSymbol,
+                nullability: .nonNull
+            ))))
+        }
+        types.setNominalTypeParameterSymbols(typeParamSymbols, for: owner)
+        types.setNominalTypeParameterVariances(typeParamSpecs.map(\.variance), for: owner)
+        return (typeParamSymbols, typeParamTypes)
+    }
+
     private func registerSyntheticKProperty1Stub(
         kPropertySymbol: SymbolID,
         kotlinReflectPkg: [InternedString],
@@ -488,26 +519,10 @@ extension DataFlowSemaPhase {
         )
         guard let kProperty1Info = symbols.symbol(kProperty1Symbol) else { return }
 
-        let typeParamSpecs: [(name: String, variance: TypeVariance)] = [
-            ("T", .invariant),
-            ("V", .out),
-        ]
-        var typeParamSymbols: [SymbolID] = []
-        var typeParamTypes: [TypeID] = []
-        for spec in typeParamSpecs {
-            let paramName = interner.intern(spec.name)
-            let paramFQ = kProperty1Info.fqName + [paramName]
-            let paramSymbol = ensureReflectTypeParameter(
-                name: paramName, fqName: paramFQ, owner: kProperty1Symbol, symbols: symbols
-            )
-            typeParamSymbols.append(paramSymbol)
-            typeParamTypes.append(types.make(.typeParam(TypeParamType(
-                symbol: paramSymbol,
-                nullability: .nonNull
-            ))))
-        }
-        types.setNominalTypeParameterSymbols(typeParamSymbols, for: kProperty1Symbol)
-        types.setNominalTypeParameterVariances(typeParamSpecs.map(\.variance), for: kProperty1Symbol)
+        let (typeParamSymbols, typeParamTypes) = registerReflectReceiverAndValueParameters(
+            owner: kProperty1Symbol, ownerFQName: kProperty1Info.fqName,
+            valueVariance: .out, symbols: symbols, types: types, interner: interner
+        )
 
         addSyntheticDirectSupertypes([kPropertySymbol], to: kProperty1Symbol, symbols: symbols, types: types)
         symbols.setSupertypeTypeArgs([.out(typeParamTypes[1])], for: kProperty1Symbol, supertype: kPropertySymbol)
@@ -571,27 +586,10 @@ extension DataFlowSemaPhase {
             return
         }
 
-        let typeParamSpecs: [(name: String, variance: TypeVariance)] = [
-            ("T", .invariant),
-            ("V", .invariant),
-        ]
-        var typeParamSymbols: [SymbolID] = []
-        var typeParamTypes: [TypeID] = []
-        for spec in typeParamSpecs {
-            let paramName = interner.intern(spec.name)
-            let paramFQ = kMutableProperty1Info.fqName + [paramName]
-            let paramSymbol = ensureReflectTypeParameter(
-                name: paramName, fqName: paramFQ, owner: kMutableProperty1Symbol, symbols: symbols
-            )
-            typeParamSymbols.append(paramSymbol)
-            typeParamTypes.append(types.make(.typeParam(TypeParamType(
-                symbol: paramSymbol,
-                nullability: .nonNull
-            ))))
-        }
-
-        types.setNominalTypeParameterSymbols(typeParamSymbols, for: kMutableProperty1Symbol)
-        types.setNominalTypeParameterVariances(typeParamSpecs.map(\.variance), for: kMutableProperty1Symbol)
+        let (typeParamSymbols, typeParamTypes) = registerReflectReceiverAndValueParameters(
+            owner: kMutableProperty1Symbol, ownerFQName: kMutableProperty1Info.fqName,
+            valueVariance: .invariant, symbols: symbols, types: types, interner: interner
+        )
 
         addSyntheticDirectSupertypes(
             [kProperty1Symbol, kMutablePropertySymbol],
