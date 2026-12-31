@@ -75,6 +75,20 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testUuidTemplateRetainsNativeAndWasmSourceBytes() throws {
+        let path = "__bundled_kotlin/uuid/Uuid.kt"
+        let native = try Self.bundledNativeSources.get().filter { $0.path == path }
+        try #require(native.count == 1)
+        let bytes = try #require(native.first?.contents)
+        #expect(bytes.count == 19000)
+        var hash = StableFNV1a64.Hasher()
+        hash.update(bytes: bytes)
+        #expect(hash.hexString() == "5579a4289b984d04")
+        let wasm = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true)
+        #expect(wasm.filter { $0.path == path }.map(\.contents) == [bytes])
+    }
+
+    @Test
     func testAtomicFUCommonTemplateRetainsPinnedSourcePathAndBytes() throws {
         let sources = try Self.bundledNativeSources.get()
         let path = "__bundled_kotlinx/atomicfu/AtomicFUCommon.kt"
