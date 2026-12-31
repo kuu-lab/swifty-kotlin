@@ -351,16 +351,13 @@ extension JVMProgramBuilder {
                 let target = functions.first { candidate in
                     guard candidate.reference.name == base else { return false }
                     let parameters = candidate.reference.parameters
-                    let input = JVMDefaultCallableShapeInput(
-                        parameterCount: UInt64(parameters.count),
-                        defaultParameterCount: UInt64(f.reference.parameters.count),
-                        hasDispatch: (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0 ? 1 : 0,
-                        hasExtension: candidate.kotlinReceiver == nil ? 0 : 1,
-                        isSuspend: candidate.isSuspend ? 1 : 0
-                    )
-                    let shape = requireLeanResult(LeanParser.runWordBatch([input])?.first)
-                    guard shape.parameterStartPlusOne != 0 else { return false }
-                    let start = Int(shape.parameterStartPlusOne) - 1
+                    guard let start = LeanJVMDefaultCallableShape.parameterStart(
+                        parameterCount: parameters.count,
+                        defaultParameterCount: f.reference.parameters.count,
+                        hasDispatch: (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0,
+                        hasExtension: candidate.kotlinReceiver != nil,
+                        isSuspend: candidate.isSuspend
+                    ) else { return false }
                     return f.reference.parameters.dropFirst(start).prefix(parameters.count).elementsEqual(parameters)
                 }
                 var bridged = try bridge(f, owner: owner, properties: properties, baseName: target.flatMap { defaultNames[$0.reference.name + $0.reference.descriptor] })
