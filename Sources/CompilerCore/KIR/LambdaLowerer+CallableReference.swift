@@ -440,8 +440,7 @@ extension LambdaLowerer {
             guard case let .functionType(functionType) = sema.types.kind(of: type) else { return nil }
             return functionType
         } ?? samFunctionType
-        let arity = Int64(functionType.contextReceivers.count
-            + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+        let arity = Int64(functionType.inputCount)
         // Same packing as emitCallableRefTypeTag: bit0=suspend, bit1=inline,
         // bit2=operator, bit3=infix, bit4=external.
         let flags = callableModifierFlags(
@@ -1879,8 +1878,7 @@ extension LambdaLowerer {
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        let arity = Int64(functionType.contextReceivers.count
-            + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+        let arity = Int64(functionType.inputCount)
         let arityExpr = emitConstant(.intLiteral(arity), type: intType, arena: arena, into: &instructions)
 
         let flags = callableModifierFlags(
@@ -1918,8 +1916,7 @@ extension LambdaLowerer {
         let arity: Int64
         let isSuspendFlag: Int64
         if case let .functionType(functionType) = sema.types.kind(of: callableType) {
-            arity = Int64(functionType.contextReceivers.count
-                + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+            arity = Int64(functionType.inputCount)
             isSuspendFlag = functionType.isSuspend ? 1 : 0
         } else {
             arity = 0
