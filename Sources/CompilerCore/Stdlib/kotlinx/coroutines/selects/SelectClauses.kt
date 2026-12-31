@@ -53,6 +53,7 @@ public val ReceiveChannel<*>.onReceiveCatching: SelectClause1<ChannelResult<Any?
         }, { result!! })
     }
 
+@Suppress("UNCHECKED_CAST")
 public fun <E, R> ReceiveChannel<E>.onReceive(block: suspend (E) -> R) {
     var result: ChannelResult<Any?>? = null
     currentSelectBuilder<R>().registerClause({ token ->

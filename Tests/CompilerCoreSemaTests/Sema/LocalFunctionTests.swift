@@ -102,7 +102,7 @@ struct LocalFunctionReturnTypeTests {
         "suspend fun value(): Int = false",
     ])
     func rejectsMismatchedExplicitReturnType(declaration: String) throws {
-        let diagnostics = try check("fun main() { \(declaration)\n}")
+        let diagnostics = try semaDiagnosticsFromTemporarySource("fun main() { \(declaration)\n}")
         #expect(diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0469" }, "\(diagnostics)")
     }
 
@@ -118,7 +118,7 @@ struct LocalFunctionReturnTypeTests {
         "fun value(): () -> Int = { 1 }",
     ])
     func preservesCompatibleAndInferredReturnTypes(declaration: String) throws {
-        let diagnostics = try check("fun main() { \(declaration)\n}")
+        let diagnostics = try semaDiagnosticsFromTemporarySource("fun main() { \(declaration)\n}")
         #expect(!diagnostics.contains { $0.severity == .error }, "\(diagnostics)")
     }
 
@@ -159,16 +159,6 @@ struct LocalFunctionReturnTypeTests {
                 #expect(sema.bindings.isCharRangeSymbol(symbol) == (type == "CharRange"))
             }
         }
-    }
-
-    private func check(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            diagnostics = context.diagnostics.diagnostics
-        }
-        return diagnostics
     }
 }
 

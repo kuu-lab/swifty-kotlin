@@ -177,7 +177,6 @@ package enum Inflater {
             }
             let start = reader.bytes.index(reader.bytes.startIndex, offsetBy: copyStart)
             let end = reader.bytes.index(reader.bytes.startIndex, offsetBy: copyEnd)
-            output.reserveCapacity(output.count + length)
             output.append(contentsOf: reader.bytes[start ..< end])
             try reader.setBytePosition(nextPosition)
         case 1:
@@ -379,7 +378,6 @@ package enum Inflater {
                 output: output
             ) {
             case .success(let appended):
-                output.reserveCapacity(output.count + appended.count)
                 output.append(contentsOf: appended)
             case .distanceExceedsOutput:
                 throw KlibFormatError.corruptDeflateStream("distance \(distance) exceeds output")

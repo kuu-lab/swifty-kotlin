@@ -1884,10 +1884,11 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += renderMemberDeclarations(info: info,
+                let rendered = renderMemberDeclarations(info: info,
                     exposedMembers: own.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil },
                     metadata: metadata, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info),
                     projectsKotlinObject: isObjectStub)
+                source += rendered.source
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration
@@ -1896,7 +1897,7 @@ final class JVMClasspathIndex {
                 if let propertySource = JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: self)?.source {
                     source += propertySource
                 }
-                if let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self) {
+                if let projection = rendered.supplementalMethod {
                     source += projection.source
                 }
                 source += nestedClassDeclarations(of: info.name)
@@ -1947,13 +1948,16 @@ final class JVMClasspathIndex {
         let metadata = kotlinMetadata(info)
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
         return renderMemberDeclarations(info: info, exposedMembers: own, metadata: metadata,
-            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject)
+            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject).source
     }
 
     // Top-level projection has already checked exposure before rendering its
     // nominal header. Callers supply that ordered, receiver-filtered view.
+    // Return the selected supplemental method with its suppressed member view
+    // so the top-level caller appends the same projection after aliases.
     private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
-        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
+        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool)
+        -> (source: String, supplementalMethod: JVMClasspathSupplementalMethodProjection?) {
         // The class graph has finished its inherited-member projection
         // before source rendering. Reuse the owner's exact hierarchy result
         // on demand instead of traversing it again for each member.
@@ -2624,7 +2628,7 @@ final class JVMClasspathIndex {
                 source += "external " + functionDeclaration(method) + "\n"
             }
         }
-        return source
+        return (source, supplementalMethod)
     }
 
     private func constantFieldDeclaration(_ field: JVMForeignField, sourceName: String) -> String? {

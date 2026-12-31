@@ -364,3 +364,87 @@ extension EnumSelectedFunctionIdentityTests {
         }
     }
 }
+
+extension EnumSelectedFunctionIdentityTests {
+    @Test(arguments: ["ordinary", "paired", "imported", "unlinked"], [false, true])
+    func expectEnumEntryRewritePreservesRegisteredOwnerAndReadRecording(
+        mode: String, recording: Bool
+    ) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("E")
+        let entryName = interner.intern("A")
+        let ownerFlags: SymbolFlags = mode == "ordinary" ? [] :
+            (mode == "imported" ? [.expectDeclaration, .importedLibrary] : [.expectDeclaration])
+        let owner = symbols.define(kind: .enumClass, name: name, fqName: [name],
+                                   declSite: nil, visibility: .public, flags: ownerFlags)
+        let entry = symbols.define(kind: .field, name: entryName, fqName: [name, entryName],
+                                   declSite: nil, visibility: .public, flags: ownerFlags)
+        symbols.setParentSymbol(owner, for: entry)
+        let oldType = types.make(.classType(ClassType(classSymbol: owner)))
+        symbols.setPropertyType(oldType, for: entry)
+        var selected = entry
+        var selectedType = oldType
+        if mode == "paired" || mode == "imported" {
+            let actualOwner = symbols.define(kind: .enumClass, name: name, fqName: [name],
+                                             declSite: nil, visibility: .public, flags: [.actualDeclaration])
+            selected = symbols.define(kind: .field, name: entryName, fqName: [name, entryName],
+                                      declSite: nil, visibility: .public, flags: [.actualDeclaration])
+            try #require(actualOwner != owner && selected != entry)
+            symbols.setParentSymbol(actualOwner, for: selected)
+            selectedType = types.make(.classType(ClassType(classSymbol: actualOwner)))
+            symbols.setPropertyType(selectedType, for: selected)
+            symbols.setExpectActualLink(expect: owner, actual: actualOwner)
+        }
+        var materializations: [SymbolID] = []
+        if mode == "imported" || mode == "ordinary" {
+            symbols.setLazyImportedMetadataLoader(lazyShells: [owner, entry]) {
+                materializations.append($0)
+            }
+        }
+        let arena = KIRArena()
+        let ref = arena.appendExpr(.symbolRef(entry), type: oldType)
+        let loaded = arena.appendTemporary(type: oldType)
+        let unknown = SymbolID(rawValue: 99999)
+        let unrelated = arena.appendExpr(.symbolRef(unknown), type: types.intType)
+        let body: [KIRInstruction] = [
+            .constValue(result: ref, value: .symbolRef(entry)),
+            .loadGlobal(result: loaded, symbol: entry),
+            .storeGlobal(value: loaded, symbol: entry),
+            .constValue(result: unrelated, value: .symbolRef(unknown)),
+            .returnUnit,
+        ]
+        let locations = body.map { _ in Optional(makeRange()) }
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"),
+            params: [], returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+            instructionLocations: locations
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let pass = DataEnumSealedSynthesisPass()
+        if recording {
+            let (_, reads) = symbols.collectOverloadReads {
+                pass.rewriteExpectEnumEntryReferences(module: module, sema: sema)
+            }
+            #expect(reads.symbolVersions[entry] != nil)
+            #expect(reads.symbolVersions[owner] != nil)
+            #expect(reads.symbolVersions[unknown] != nil)
+        } else {
+            pass.rewriteExpectEnumEntryReferences(module: module, sema: sema)
+        }
+        #expect(arena.expr(ref) == .symbolRef(selected))
+        #expect(arena.exprType(ref) == selectedType)
+        #expect(arena.exprType(loaded) == selectedType)
+        #expect(arena.expr(unrelated) == .symbolRef(unknown))
+        let function = try #require(arena.decl(decl)?.function)
+        #expect(function.body == [
+            .constValue(result: ref, value: .symbolRef(selected)),
+            .loadGlobal(result: loaded, symbol: selected),
+            .storeGlobal(value: loaded, symbol: selected),
+            .constValue(result: unrelated, value: .symbolRef(unknown)),
+            .returnUnit,
+        ])
+        #expect(function.instructionLocations == locations)
+        // The actual field type query still follows the existing lazy loader.
+        #expect(materializations == (mode == "imported" ? [selected] : []))
+    }
+}

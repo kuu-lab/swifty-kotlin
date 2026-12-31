@@ -284,13 +284,11 @@ public enum StdlibArtifactCache {
                 // lock file can split the critical section and let another
                 // builder publish first. Prefer whatever landed when it
                 // validates instead of reporting a spurious failure.
-                if isReusable(artifactPath) {
+                defer {
                     try? fileManager.removeItem(atPath: buildingBase)
                     try? fileManager.removeItem(atPath: builtArtifactPath)
-                    return artifactPath
                 }
-                try? fileManager.removeItem(atPath: buildingBase)
-                try? fileManager.removeItem(atPath: builtArtifactPath)
+                if isReusable(artifactPath) { return artifactPath }
                 throw Error.buildFailed(
                     "could not publish the stdlib artifact: \(error.localizedDescription)"
                 )
@@ -431,9 +429,14 @@ public enum StdlibArtifactCache {
             return .invalid("artifact directory does not exist")
         }
 
-        guard let manifestURL = CompilerFileSystem.containedURL(relativePath: "manifest.json", under: rootURL),
-              CompilerFileSystem.isRegularFile(at: manifestURL)
-        else {
+        // Keep containment resolution before the regular-file check; callers
+        // retain their role-specific diagnostics and failure ordering.
+        func regularFile(_ relativePath: String) -> URL? {
+            CompilerFileSystem.containedURL(relativePath: relativePath, under: rootURL)
+                .flatMap { CompilerFileSystem.isRegularFile(at: $0) ? $0 : nil }
+        }
+
+        guard let manifestURL = regularFile("manifest.json") else {
             return .invalid("manifest.json is missing, not a regular file, or escapes the artifact")
         }
         let data: Data
@@ -471,13 +474,6 @@ public enum StdlibArtifactCache {
             return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
-        // Keep containment resolution before the regular-file check; callers
-        // retain their role-specific diagnostics and failure ordering.
-        func regularFile(_ relativePath: String) -> URL? {
-            CompilerFileSystem.containedURL(relativePath: relativePath, under: rootURL)
-                .flatMap { CompilerFileSystem.isRegularFile(at: $0) ? $0 : nil }
-        }
-
         guard let metadata = manifest["metadata"] as? String,
               let metadataURL = regularFile(metadata)
         else {
@@ -512,11 +508,8 @@ public enum StdlibArtifactCache {
         if !target.isWasm, objects.isEmpty {
             return .invalid("manifest objects are missing")
         }
-        for objectPath in objects {
-            guard regularFile(objectPath) != nil
-            else {
-                return .invalid("an object path is missing or escapes the artifact")
-            }
+        guard objects.allSatisfy({ regularFile($0) != nil }) else {
+            return .invalid("an object path is missing or escapes the artifact")
         }
 
         if let prelinkedObject = manifest["prelinkedObject"] as? String {
@@ -533,13 +526,9 @@ public enum StdlibArtifactCache {
             }
         }
 
-        if let bitcode = manifest["bitcode"] as? [String] {
-            for bitcodePath in bitcode {
-                guard regularFile(bitcodePath) != nil
-                else {
-                    return .invalid("a bitcode path is missing or escapes the artifact")
-                }
-            }
+        if let bitcode = manifest["bitcode"] as? [String],
+           !bitcode.allSatisfy({ regularFile($0) != nil }) {
+            return .invalid("a bitcode path is missing or escapes the artifact")
         }
 
         guard let bundledMemberIndexURL else {

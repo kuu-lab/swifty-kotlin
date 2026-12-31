@@ -11,11 +11,11 @@ private func runtimeForwardThrown(_ thrown: Int, _ outThrown: UnsafeMutablePoint
 
 private final class RuntimeCallbackContinuation: KKContinuation, @unchecked Sendable {
     let context: UnsafeMutableRawPointer?
-    private let resumeWithRaw: Int
+    private let resumeWithRoot: RuntimeGCRootedValue
 
     init(contextRaw: Int, resumeWithRaw: Int) {
         self.context = UnsafeMutableRawPointer(bitPattern: contextRaw)
-        self.resumeWithRaw = resumeWithRaw
+        self.resumeWithRoot = RuntimeGCRootedValue(resumeWithRaw)
     }
 
     func resumeWith(_ result: UnsafeMutableRawPointer?) {
@@ -24,7 +24,9 @@ private final class RuntimeCallbackContinuation: KKContinuation, @unchecked Send
 
     func resumeWith(_ result: UnsafeMutableRawPointer?, outThrown: UnsafeMutablePointer<Int>?) {
         var thrown = 0
-        _ = kk_function_invoke(resumeWithRaw, Int(bitPattern: result), &thrown)
+        withExtendedLifetime(resumeWithRoot) {
+            _ = kk_function_invoke(resumeWithRoot.value, Int(bitPattern: result), &thrown)
+        }
         runtimeForwardThrown(thrown, outThrown)
     }
 }

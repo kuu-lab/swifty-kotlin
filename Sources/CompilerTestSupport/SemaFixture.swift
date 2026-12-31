@@ -62,7 +62,6 @@ final class SemaFixture: @unchecked Sendable {
         sources: [String],
         sourceLocation: Testing.SourceLocation = #_sourceLocation
     ) throws -> (SemaModule, StringInterner) {
-        var result: (SemaModule, StringInterner)?
         try withTemporaryFiles(contents: sources) { paths in
             let ctx: CompilationContext
             if bundledStdlibFiles.isEmpty {
@@ -80,9 +79,8 @@ final class SemaFixture: @unchecked Sendable {
                 sourceLocation: sourceLocation
             )
             let sema = try requireTestValue(ctx.sema, "Expected sema module for \(surface) after running Sema")
-            result = (sema, ctx.interner)
+            return (sema, ctx.interner)
         }
-        return try requireTestValue(result, "Expected \(surface) sema fixture result")
     }
 
     private func check(

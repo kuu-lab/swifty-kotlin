@@ -3,12 +3,13 @@ import Foundation
 private typealias RuntimeCancellationCallback = @Sendable (Int) -> Void
 
 private func runtimeCancellationCallback(fnPtr: Int) -> RuntimeCancellationCallback {
-    { cause in
-        guard fnPtr != 0 else { return }
+    // A zero callback still occupies the registration slot. Nonzero raw
+    // operands must remain rooted for the lifetime of the stored closure.
+    guard fnPtr != 0 else { return { _ in } }
+    let callback = RuntimeRootedUnaryCallback(fnPtr: fnPtr, closureRaw: 0)
+    return { cause in
         var thrown = 0
-        _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-            fnPtr: fnPtr, closureRaw: 0, value: cause, outThrown: &thrown
-        )
+        _ = callback.invoke(cause, outThrown: &thrown)
         if thrown != 0 { _ = kk_native_processUnhandledException(thrown, nil) }
     }
 }

@@ -36,7 +36,7 @@ struct CoroutineAPIShapeTests {
                 returnType: types.unitType, parameters: parameters,
                 symbols: symbols, interner: interner
             )
-            phase.registerSyntheticCoroutineExtensionFunction(
+            phase.registerSyntheticPackageExtensionFunctionIfAbsent(
                 named: "extensionMember", packageFQName: [packageName], receiverType: ownerType,
                 externalLinkName: "testExtension", returnType: types.unitType,
                 parameters: parameters, symbols: symbols, interner: interner

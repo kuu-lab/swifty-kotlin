@@ -8,6 +8,14 @@ struct JVMTextLibrarySourceBinding: Sendable {
         case regex
     }
 
+    /// Exact public static final companion field of a catalog-owned nominal.
+    struct CompanionSingletonField: Decodable, Equatable, Sendable {
+        let owner: String
+        let name: String
+        let companion: String
+    }
+
+    let companionSingletonField: CompanionSingletonField?
     let runtimeFacade: String?
     let legacyFunctionFacade: String?
     let legacyFunctionFacadeOverrides: [String: String]?

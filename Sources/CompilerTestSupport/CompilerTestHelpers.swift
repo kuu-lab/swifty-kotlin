@@ -140,21 +140,23 @@ func diffCaseSource(_ name: String, file: StaticString = #filePath) throws -> St
     try repositoryFileSource("Tests/SharedFixtures/Kotlin/\(name)", file: file)
 }
 
-func withTemporaryFile(
+@discardableResult
+func withTemporaryFile<T>(
     contents: String,
     fileExtension: String = "kt",
-    body: (String) throws -> Void
-) throws {
+    body: (String) throws -> T
+) throws -> T {
     try withTemporaryFiles(contents: [contents], fileExtension: fileExtension) { paths in
         try body(paths[0])
     }
 }
 
-func withTemporaryFiles(
+@discardableResult
+func withTemporaryFiles<T>(
     contents: [String],
     fileExtension: String = "kt",
-    body: ([String]) throws -> Void
-) throws {
+    body: ([String]) throws -> T
+) throws -> T {
     var urls: [URL] = []
     for source in contents {
         let fileURL = FileManager.default.temporaryDirectory
@@ -168,7 +170,7 @@ func withTemporaryFiles(
             try? FileManager.default.removeItem(at: url)
         }
     }
-    try body(urls.map(\.path))
+    return try body(urls.map(\.path))
 }
 
 @testable import CompilerCore

@@ -104,15 +104,16 @@ struct IterableSetOperationDeclarationTests {
             let member = ctx.interner.resolve(name)
             if ["union", "intersect", "subtract"].contains(member) {
                 originalRanges.append(range)
+                let expectedCode = member == "intersect" ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0002"
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
                 continue
             }
             guard member == "sumOf" else { continue }
             let receiverText = ctx.interner.resolve(receiverName)
             if receiverText == "badValues" {
-                #expect(ctx.errorDiagnostics.contains {
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
-                        && $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
-                })
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == ["KSWIFTK-SEMA-0473"])
                 invalidRanges.append(range)
                 continue
             }
@@ -156,6 +157,7 @@ struct IterableSetOperationDeclarationTests {
         ])
         #expect(contextualCalls == 12)
         #expect(invalidRanges.count == 12)
+        #expect(ctx.errorDiagnostics.count == originalRanges.count + invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in
                 (originalRanges + invalidRanges).contains { $0.contains(SourceRange(start: site.start, end: site.start)) }

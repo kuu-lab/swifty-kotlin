@@ -44,6 +44,7 @@ package enum JVMStdlibCatalog {
         let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?
         let runtimeFacade: String?
+        let companionSingletonField: JVMTextLibrarySourceBinding.CompanionSingletonField?
         /// This declaration may use the legacy text operation table when no facade applies.
         let textOperationFallback: Bool?
         /// The producer supplies ordinary public facade methods for the
@@ -77,8 +78,9 @@ package enum JVMStdlibCatalog {
         var textLibraryBinding: JVMTextLibrarySourceBinding? {
             let inlineBodyOnly = excludeFromStdlibBuild && legacyInlineBodyOnly == true
             guard runtimeFacade != nil || legacyFunctionFacade != nil
-                || legacyTextLibraryBinding != nil || inlineBodyOnly else { return nil }
+                || legacyTextLibraryBinding != nil || companionSingletonField != nil || inlineBodyOnly else { return nil }
             return JVMTextLibrarySourceBinding(
+                companionSingletonField: companionSingletonField,
                 runtimeFacade: runtimeFacade, legacyFunctionFacade: legacyFunctionFacade,
                 legacyFunctionFacadeOverrides: legacyFunctionFacadeOverrides,
                 legacyTextLibraryBinding: legacyTextLibraryBinding, inlineBodyOnly: inlineBodyOnly,

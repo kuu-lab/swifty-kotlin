@@ -7,6 +7,16 @@ import Testing
 // stdlib defaults in its normal option construction.
 extension CLIParserTests {
     @Test
+    func reportsFirstAndroidFlagInSortedOrderWithinEachCategory() {
+        #expect(throws: CLIParseError.androidPackagingRequiresAPK("--android-assets requires --emit apk")) {
+            try CLIParser.parse(args: ["--emit", "dex", "--manifest=file", "--android-assets", "dir", "hello.kt"])
+        }
+        #expect(throws: CLIParseError.androidOptionsRequireDEXOrAPK("--android-min-api requires --emit dex or apk")) {
+            try CLIParser.parse(args: ["--android-sdk", "sdk", "--android-min-api=21", "hello.kt"])
+        }
+    }
+
+    @Test
     func androidInlineAndSplitValuesProduceSameOptions() throws {
         let pairs: [(String, String)] = [
             ("--android-sdk", "/sdk=tenant"),

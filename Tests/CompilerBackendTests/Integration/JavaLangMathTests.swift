@@ -40,6 +40,30 @@ struct JavaLangMathTests {
             println(Math.floorDivExact(-4, 3) == -2 && Math.ceilDivExact(-4, 3) == -1)
             println(Math.divideExact(42, 2) == 21 && Math.powExact(3, 4) == 81)
             println(Math.unsignedPowExact(-1, 1) == -1 && Math.unsignedMultiplyExact(2L, 3L) == 6L)
+            check(Math.powExact(-3L, 3) == -27L)
+            check(Math.powExact(Int.MIN_VALUE, 1) == Int.MIN_VALUE)
+            check(Math.unsignedPowExact(-1L, 0) == 1L)
+            check(Math.unsignedPowExact(-1L, 1) == -1L)
+            check(Math.unsignedPowExact(2, 31) == Int.MIN_VALUE)
+            check(Math.unsignedPowExact(2L, 63) == Long.MIN_VALUE)
+            try {
+                Math.powExact(1, -1)
+                error("expected negative exponent")
+            } catch (e: ArithmeticException) {
+                check(e.message == "negative exponent")
+            }
+            try {
+                Math.unsignedPowExact(2, 32)
+                error("expected unsigned integer overflow")
+            } catch (e: ArithmeticException) {
+                check(e.message == "unsigned integer overflow")
+            }
+            try {
+                Math.unsignedPowExact(2L, 64)
+                error("expected unsigned long overflow")
+            } catch (e: ArithmeticException) {
+                check(e.message == "unsigned long overflow")
+            }
             check(Math.unsignedMultiplyExact(1L, -1) == 0xffff_ffffL)
             check(Math.unsignedMultiplyExact(-1L, 1) == -1L)
             check(Math.unsignedMultiplyExact(Long.MIN_VALUE, 0) == 0L)

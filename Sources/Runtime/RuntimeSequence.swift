@@ -12,6 +12,7 @@ final class RuntimeSequenceIteratorBox {
     fileprivate var index: Int = 0
     fileprivate var materialized: Bool = false
     private var flatMapCursor: RuntimeSequenceFlatMapIteratorCursor?
+    private var concatCursor: RuntimeSequenceConcatIteratorCursor?
     fileprivate var pullCursor: RuntimeSequencePullIteratorCursor?
     private var directDelegated: RuntimeSequenceSourceIterator?
     private var delegatedIteratorRaw: Int?
@@ -40,7 +41,7 @@ final class RuntimeSequenceIteratorBox {
         case let .nullableGenerator(fnPtr, closureRaw):
             source = .nullable(fnPtr: fnPtr, closureRaw: closureRaw)
         case let .lazyBuilder(coroutine):
-            source = .builder(coroutine.freshIterator())
+            source = .builder(coroutine.freshIterator(preservesDelegateReadiness: seq.steps.count == 1))
         case let .pullSource(produce):
             source = .pull(produce: produce)
         case let .delegatedSource(raw):
@@ -53,6 +54,9 @@ final class RuntimeSequenceIteratorBox {
                 return
             }
             source = .delegated(delegated)
+        case let .concatSource(lhsRaw, rhsRaw) where seq.steps.count == 1:
+            concatCursor = RuntimeSequenceConcatIteratorCursor(seq: seq, lhsRaw: lhsRaw, rhsRaw: rhsRaw)
+            return
         case .concatSource, .minusSource:
             source = .composite(RuntimeSequenceCompositeSourceCursor(step: firstStep))
         default:
@@ -63,7 +67,7 @@ final class RuntimeSequenceIteratorBox {
 
     func materialize(outThrown: UnsafeMutablePointer<Int>?) {
         guard !materialized else { return }
-        guard pullCursor == nil else { return }
+        guard pullCursor == nil, concatCursor == nil else { return }
         elements = evaluateSequence(seq, outThrown: outThrown, markConsumption: true)
         materialized = true
     }
@@ -71,6 +75,9 @@ final class RuntimeSequenceIteratorBox {
     func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
         if let directDelegated {
             return directDelegated.hasNext(outThrown: outThrown)
+        }
+        if let concatCursor {
+            return concatCursor.hasNext(outThrown: outThrown)
         }
         if let pullCursor {
             return pullCursor.hasNext(outThrown: outThrown)
@@ -88,6 +95,9 @@ final class RuntimeSequenceIteratorBox {
             // not add a hasNext probe or prefetch for the untransformed view.
             return directDelegated.nextReady(outThrown: outThrown)
         }
+        if let concatCursor {
+            return concatCursor.next(outThrown: outThrown)
+        }
         if let pullCursor {
             return pullCursor.next(outThrown: outThrown)
         }
@@ -100,6 +110,79 @@ final class RuntimeSequenceIteratorBox {
         let value = elements[index]
         index += 1
         return value
+    }
+}
+
+// Untransformed concatenation follows FlatteningSequence's iterator contract:
+// cache availability, never the element. A new source is consumed before
+// acquisition/probe, and the current iterator is replaced only after a
+// successful initial probe. The transformed evaluator remains pull-based.
+private final class RuntimeSequenceConcatIteratorCursor {
+    private enum Readiness { case unknown, ready, exhausted }
+
+    private let seq: RuntimeSequenceBox
+    private let sources: [Int]
+    private var nextSourceIndex = 0
+    private var current: RuntimeSequenceSourceIterator?
+    // Preserve the composite cursor's existing owned-source lifetime even
+    // after a segment is exhausted or its first probe has failed.
+    private var acquired: [RuntimeSequenceSourceIterator] = []
+    private var readiness: Readiness = .unknown
+    private var started = false
+
+    init(seq: RuntimeSequenceBox, lhsRaw: Int, rhsRaw: Int) {
+        self.seq = seq
+        sources = [lhsRaw, rhsRaw]
+    }
+
+    func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
+        switch readiness {
+        case .ready: return true
+        case .exhausted: return false
+        case .unknown: break
+        }
+        if !started {
+            started = true
+            guard runtimeSequenceBeginTraversal(seq, outThrown: outThrown) else {
+                readiness = .exhausted
+                return false
+            }
+        }
+        if let current {
+            let available = current.hasNext(outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+            if available {
+                readiness = .ready
+                return true
+            }
+        }
+        while nextSourceIndex < sources.count {
+            let raw = sources[nextSourceIndex]
+            nextSourceIndex += 1
+            guard let candidate = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
+                if (outThrown?.pointee ?? 0) != 0 { return false }
+                continue
+            }
+            acquired.append(candidate)
+            let available = candidate.hasNext(outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+            if available {
+                current = candidate
+                readiness = .ready
+                return true
+            }
+        }
+        current = nil
+        readiness = .exhausted
+        return false
+    }
+
+    func next(outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        let available = hasNext(outThrown: outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+        guard available, let current else { return runtimeThrowIteratorExhausted(outThrown) }
+        readiness = .unknown
+        return current.nextReady(outThrown: outThrown)
     }
 }
 
@@ -181,6 +264,13 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     private var exhausted = false
     private var builderFailed = false
     private var started = false
+    // The direct sequence iterator owns the current delegate across retries.
+    private var directDelegateRoot: RuntimeGCRootedValue?
+
+    private var directBuilder: RuntimeSequenceCoroutine? {
+        guard seq.steps.count == 1, case let .builder(coroutine) = source else { return nil }
+        return coroutine
+    }
 
     init(seq: RuntimeSequenceBox, source: Source) {
         self.seq = seq
@@ -199,6 +289,28 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
             started = true
             guard runtimeSequenceBeginTraversal(seq, outThrown: outThrown) else {
                 exhausted = true
+                return false
+            }
+        }
+
+        if let directBuilder {
+            // Move the root via a local value, so callbacks do not run under
+            // either the coroutine lock or an inout access to this cursor.
+            var root = directDelegateRoot
+            let readiness = directBuilder.probeDirectNext(delegateRoot: &root)
+            directDelegateRoot = root
+            switch readiness {
+            case .ready:
+                return true
+            case .done:
+                exhausted = true
+                return false
+            case let .delegateFailure(thrown):
+                outThrown?.pointee = thrown
+                return false
+            case let .producerFailure(thrown):
+                builderFailed = true
+                outThrown?.pointee = thrown
                 return false
             }
         }
@@ -242,6 +354,12 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     func next(outThrown: UnsafeMutablePointer<Int>?) -> Int {
         let hasElement = hasNext(outThrown: outThrown)
         if (outThrown?.pointee ?? 0) != 0 { return 0 }
+        if let directBuilder {
+            guard hasElement else { return runtimeThrowIteratorExhausted(outThrown) }
+            return withExtendedLifetime(directDelegateRoot) {
+                directBuilder.consumeDirectNext(outThrown: outThrown)
+            }
+        }
         guard hasElement, bufferedIndex < bufferedElements.count else {
             return runtimeThrowIteratorExhausted(outThrown)
         }
@@ -555,6 +673,10 @@ func runtimeTraverseSourceSequenceObject(
     )
     var thrown: Int = 0
     let iterRaw = iteratorFn(rawValue, &thrown)
+    // A source iterator may be a fresh managed object and a later callback
+    // may retire its transient return handoff at a safepoint.
+    let iteratorRoot = thrown == 0 ? RuntimeGCRootedValue(iterRaw) : nil
+    defer { withExtendedLifetime(iteratorRoot) {} }
     iterator?(iterRaw)
     if thrown != 0 {
         if let outThrown {
@@ -707,7 +829,8 @@ func runtimeSequenceSourceElementsOrThrow(
 func runtimeSequenceSourceValuesOrThrow(
     from rawValue: Int,
     caller: StaticString,
-    outThrown: UnsafeMutablePointer<Int>?
+    outThrown: UnsafeMutablePointer<Int>?,
+    retainSourceValue: ((RuntimeValue) -> Void)? = nil
 ) -> [RuntimeValue]? {
     if let seq = runtimeSequenceBox(from: rawValue) {
         let values = evaluateSequenceValues(seq, outThrown: outThrown)
@@ -733,7 +856,9 @@ func runtimeSequenceSourceValuesOrThrow(
             outThrown: outThrown,
             iterator: { iteratorRaw = $0 },
             yield: { elem in
-                values.append(runtimeSourceIteratorValue(elem, iteratorRaw: iteratorRaw))
+                let value = runtimeSourceIteratorValue(elem, iteratorRaw: iteratorRaw)
+                retainSourceValue?(value)
+                values.append(value)
                 return true
             }
         ) {
