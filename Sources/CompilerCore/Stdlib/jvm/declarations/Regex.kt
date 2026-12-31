@@ -5,6 +5,7 @@ class Regex {
     constructor(pattern: String, option: RegexOption)
     constructor(pattern: String, options: Set<RegexOption>)
     val pattern: String get() = null!!
+    fun toPattern(): java.util.regex.Pattern = null!!
     val options: Set<RegexOption> get() = null!!
     infix fun matches(input: CharSequence): Boolean = false
     fun containsMatchIn(input: CharSequence): Boolean = false
