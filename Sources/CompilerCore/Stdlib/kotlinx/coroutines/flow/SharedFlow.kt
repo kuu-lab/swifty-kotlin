@@ -152,6 +152,7 @@ internal class SharedFlowImpl<T>(
             }
         }
 
+    @Suppress("UNCHECKED_CAST")
     override suspend fun collect(collector: suspend (T) -> Unit) {
         collectImpl(collector, null)
     }
@@ -183,7 +184,6 @@ internal class SharedFlowImpl<T>(
                     awaitValue(slot)
                 }
                 collectorContext.ensureActive()
-                @Suppress("UNCHECKED_CAST")
                 collector(newValue as T)
             }
         } finally {
