@@ -225,6 +225,7 @@ extension ExprTypeChecker {
                     interner: interner,
                     nameRange: nameRange,
                     receiverIsHiddenByDslMarker: receiverIsHiddenByDslMarker,
+                    isOnlyImplicitReceiver: implicitReceiverLookupEntries.count == 1,
                     emitDiagnosticOnFailure: index == implicitReceiverLookupEntries.count - 1
                         && candidates.isEmpty && invisibleSyms.isEmpty && dslBlockedIDs.isEmpty,
                     sawUnsafeMember: &sawUnsafeReceiverMember
@@ -632,6 +633,7 @@ extension ExprTypeChecker {
         interner: StringInterner,
         nameRange: SourceRange?,
         receiverIsHiddenByDslMarker: Bool,
+        isOnlyImplicitReceiver: Bool,
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
@@ -640,6 +642,36 @@ extension ExprTypeChecker {
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
         var implicitMemberType: TypeID?
         if sema.types.isSubtype(nonNullReceiver, sema.types.stringType), resolvedName == "length" {
+            // A nullable receiver cannot use the non-null nominal length
+            // member. For a single receiver, rank ordinary declared getters
+            // before falling back to the existing unsafe-member diagnostic.
+            // Multi-receiver towers need their own marker-aware selection.
+            if receiverIsNullable, isOnlyImplicitReceiver, !receiverIsHiddenByDslMarker,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                let selection = selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType, dispatchReceiverTypes: [receiverType],
+                    range: range, blameRange: nameRange, ctx: ctx, requireOrdinaryDeclarations: true
+                )
+                if let ambiguity = selection.ambiguity {
+                    sema.diagnostics.emit(ambiguity)
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                if let property = selection.property,
+                   let type = driver.callChecker.resolveExtensionPropertyGetter(
+                       id: id, calleeName: name, range: range, receiverType: receiverType,
+                       expectedType: nil, ctx: ctx, requireInScope: true,
+                       invocationCandidateFilter: { $0 == property }
+                   )
+                {
+                    if type != sema.types.errorType {
+                        sema.bindings.bindIdentifier(id, symbol: property)
+                        sema.bindings.bindExprType(id, type: type)
+                        sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: receiverType)
+                    }
+                    return type
+                }
+            }
             implicitMemberType = sema.types.intType
         }
         if nonNullReceiver == sema.types.charType, resolvedName == "code" {
