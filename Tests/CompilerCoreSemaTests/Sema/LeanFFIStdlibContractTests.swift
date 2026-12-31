@@ -104,20 +104,42 @@ struct LeanFFITests {
     func manualBridgeRejectsNullInputsAndOutputs() throws {
         // The public Swift wrappers always supply non-null output pointers.
         // Resolve the raw C ABI with optional pointers to exercise that boundary.
-        typealias Spans = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<Int>?
+        typealias EmitSpan = @convention(c) (UnsafeRawPointer?, Int, Int) -> Void
+        typealias ScanIdentifiers = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeRawPointer?, EmitSpan?) -> UInt8
         typealias Cursor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?, UInt8, UInt64) -> UInt64
         typealias Window = @convention(c) (UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
                                           UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?) -> Int32
         typealias Display = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<UInt8>?
-        let spans = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_declaration_identifier_spans", as: Spans.self))
+        let scanIdentifiers = try #require(LeanParser.featureSymbol(
+            "kswiftk_lean_parser_declaration_scan_identifiers", as: ScanIdentifiers.self
+        ))
         let cursor = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_class_cursor", as: Cursor.self))
         let window = try #require(LeanParser.featureSymbol("kswiftk_lean_source_window", as: Window.self))
         let display = try #require(LeanParser.featureSymbol("kswiftk_lean_type_display", as: Display.self))
 
+        // The generated borrowed scan reports success separately from its
+        // synchronously emitted spans. Invalid calls must not emit anything.
+        var emitted: [Range<Int>] = [17 ..< 18]
+        let emit: EmitSpan = { state, start, stop in
+            guard let state else { return }
+            UnsafeMutableRawPointer(mutating: state)
+                .assumingMemoryBound(to: [Range<Int>].self).pointee.append(start ..< stop)
+        }
+        withUnsafeMutablePointer(to: &emitted) { state in
+            #expect(scanIdentifiers(nil, 1, state, emit) == 0)
+            #expect(scanIdentifiers(nil, 0, nil, emit) == 0)
+            #expect(scanIdentifiers(nil, 0, state, nil) == 0)
+            #expect(state.pointee == [17 ..< 18])
+            #expect(scanIdentifiers(nil, 0, state, emit) == 1)
+            #expect(state.pointee == [17 ..< 18])
+            let bytes = Array("x y".utf8)
+            bytes.withUnsafeBufferPointer { input in
+                #expect(scanIdentifiers(input.baseAddress, input.count, state, emit) == 1)
+            }
+            #expect(state.pointee == [17 ..< 18, 0 ..< 1, 2 ..< 3])
+        }
+
         var output = 17
-        #expect(spans(nil, 1, &output) == nil)
-        #expect(spans(nil, 0, nil) == nil)
-        #expect(output == 17)
 
         var position = 0
         #expect(cursor(nil, 1, &position, 1, 0) == UInt64.max)
