@@ -1,6 +1,20 @@
 import Foundation
 
 extension JVMProgramBuilder {
+    /// Non-file @JvmName retains the function lowering's literal-only ABI
+    /// policy. Accessor names have a separate Kotlin constant evaluator.
+    func explicitJvmName(for symbol: SymbolID, invalid message: String) throws -> String? {
+        guard let raw = sema.symbols.annotations(for: symbol).first(where: {
+            $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName && $0.useSiteTarget != "file"
+        })?.arguments.first else { return nil }
+        let literal = raw.components(separatedBy: "=").last!.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = ("[" + literal + "]").data(using: .utf8),
+              let names = try? JSONSerialization.jsonObject(with: data) as? [String], let name = names.first,
+              (JVMPortableIdentifier.accepts(name) || context.options.stdlibOnly && JVMPortableIdentifier.accepts(name.replacingOccurrences(of: "-", with: "_")))
+        else { throw JVMFrontendError(message: message) }
+        return name
+    }
+
     /// Name given to a property accessor by `@get:JvmName` / `@set:JvmName`, if any.
     /// The argument is evaluated as a Kotlin string constant (plain or raw literal,
     /// or a `const val` reference), not parsed as JSON.
