@@ -689,34 +689,17 @@ extension DataFlowSemaPhase {
     ) {
         let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
         let functionPkg = [interner.intern("kotlin"), interner.intern("Function")]
-        if let kProperty0Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty0")]),
-           let function0Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function0")])
-        {
+        for receiverCount in 0...2 {
+            guard let property = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty\(receiverCount)")]),
+                  let function = symbols.lookup(fqName: functionPkg + [interner.intern("Function\(receiverCount)")])
+            else { continue }
             // KUU-2673: reading the imported shell's type parameters and
             // supertypes decodes it; patch after materialization instead.
             patchPropertyFunctionSupertype(
-                property: kProperty0Symbol, function: function0Symbol, receiverCount: 0,
+                property: property, function: function, receiverCount: receiverCount,
                 symbols: symbols, types: types
             )
         }
-        if let kProperty1Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty1")]),
-           let function1Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function1")])
-        {
-            patchPropertyFunctionSupertype(
-                property: kProperty1Symbol, function: function1Symbol, receiverCount: 1,
-                symbols: symbols, types: types
-            )
-        }
-
-        guard let kProperty2Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty2")]),
-              let function2Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function2")])
-        else {
-            return
-        }
-        patchPropertyFunctionSupertype(
-            property: kProperty2Symbol, function: function2Symbol, receiverCount: 2,
-            symbols: symbols, types: types
-        )
     }
 
     private func patchPropertyFunctionSupertype(

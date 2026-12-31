@@ -40,18 +40,18 @@ extension KIRLoweringDriver {
         {
             let receiverType = signature.receiverType ?? sema.types.anyType
             let selfParam = makePluginSyntheticParam(
-                ownerFQName: sema.symbols.symbol(writeToParcelSymbol)?.fqName ?? [],
+                for: writeToParcelSymbol,
                 shared: shared
             )
             let destParam = signature.valueParameterSymbols.first ?? makePluginSyntheticParam(
-                ownerFQName: sema.symbols.symbol(writeToParcelSymbol)?.fqName ?? [],
+                for: writeToParcelSymbol,
                 paramName: "dest",
                 shared: shared
             )
             let flagsParam = signature.valueParameterSymbols.count > 1
                 ? signature.valueParameterSymbols[1]
                 : makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(writeToParcelSymbol)?.fqName ?? [],
+                    for: writeToParcelSymbol,
                     paramName: "flags",
                     shared: shared
                 )
@@ -120,11 +120,11 @@ extension KIRLoweringDriver {
             {
                 let creatorType = sig.receiverType ?? sema.types.anyType
                 let selfParam = makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(createSym)?.fqName ?? [],
+                    for: createSym,
                     shared: shared
                 )
                 let parcelParam = sig.valueParameterSymbols.first ?? makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(createSym)?.fqName ?? [],
+                    for: createSym,
                     paramName: "parcel",
                     shared: shared
                 )
@@ -190,11 +190,11 @@ extension KIRLoweringDriver {
             {
                 let creatorType = sig.receiverType ?? sema.types.anyType
                 let selfParam = makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(newArraySym)?.fqName ?? [],
+                    for: newArraySym,
                     shared: shared
                 )
                 let sizeParam = sig.valueParameterSymbols.first ?? makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(newArraySym)?.fqName ?? [],
+                    for: newArraySym,
                     paramName: "size",
                     shared: shared
                 )

@@ -167,9 +167,11 @@ struct MutexSourceOwnershipTests {
                 #expect(labels == (arity == 0 ? [] : ["owner"]))
                 #expect(signature.returnType == sema.types.unitType)
                 #expect(signature.isSuspend == suspend)
-                if resource != nil && member == "unlock" && arity == 1 {
-                    #expect(sema.symbols.nominalLayout(for: mutex)?.vtableSlots[method]
-                        == RuntimeSynchronizationInterfaceSlots.Mutex.unlockOwner)
+                if resource != nil && arity == 1 {
+                    let slot = member == "lock"
+                        ? RuntimeSynchronizationInterfaceSlots.Mutex.lockOwner
+                        : RuntimeSynchronizationInterfaceSlots.Mutex.unlockOwner
+                    #expect(sema.symbols.nominalLayout(for: mutex)?.vtableSlots[method] == slot)
                 }
                 let declaredIn = sema.symbols.sourceFileID(for: method)
                 #expect((declaredIn.flatMap { manager.origin(of: $0) } == .bundledStdlib) == (resource != nil))

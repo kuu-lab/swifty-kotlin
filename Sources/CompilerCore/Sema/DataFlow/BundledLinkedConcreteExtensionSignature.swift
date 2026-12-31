@@ -262,6 +262,11 @@ extension DataFlowSemaPhase {
             signature, receiverType: receiverType, parameterTypes: parameterTypes, resultType: resultType,
             canThrow: false, symbols: symbols, sourceManager: sourceManager
         ) else { return }
+        var flags: SymbolFlags = [.synthetic]
+        if signature.isOperator {
+            flags.insert(.operatorFunction)
+            if sourceManager != nil { flags.insert(.postHeaderLinkedConcreteOperatorFallback) }
+        }
         registerSyntheticNativeTopLevelFunction(
             named: interner.resolve(signature.name),
             packageFQName: signature.packageFQName,
@@ -270,7 +275,7 @@ extension DataFlowSemaPhase {
                 (name: interner.resolve($0.0.name), type: $0.1)
             },
             returnType: resultType, externalLinkName: signature.link,
-            flags: signature.isOperator ? [.synthetic, .operatorFunction] : [.synthetic],
+            flags: flags,
             // Post-header ownership checks must not turn an ordinary source
             // or project declaration into a runtime fallback.
             reuseOnlyMatchingSyntheticFallback: sourceManager != nil,
@@ -284,36 +289,46 @@ extension DataFlowSemaPhase {
 // instantiation of the same nominal just because its erased owner matches.
 // Stay conservative for projections, generic parameters and nested owners.
 extension TypeSystem {
-    func areDistinctConcreteInvariantExtensionReceivers(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
-        func invariantArguments(_ nominal: ClassType) -> Bool {
-            nominal.enclosingTypeArgs.isEmpty
-                && nominalTypeParameterSymbols(for: nominal.classSymbol).count == nominal.args.count
-                // Use the same default-invariant normalization as subtyping,
-                // but only after the declaration's actual arity is known.
-                && normalizedNominalVariances(for: nominal.classSymbol, arity: nominal.args.count).allSatisfy { $0 == .invariant }
-                && nominal.args.allSatisfy { argument in
-                    guard case let .invariant(type) = argument else { return false }
-                    return concrete(type)
+    private func hasFullyConcreteInvariantArguments(_ nominal: ClassType, rejectPlatform: Bool = false) -> Bool {
+        nominal.enclosingTypeArgs.isEmpty
+            && nominalTypeParameterSymbols(for: nominal.classSymbol).count == nominal.args.count
+            // Use the same default-invariant normalization as subtyping,
+            // but only after the declaration's actual arity is known.
+            && normalizedNominalVariances(for: nominal.classSymbol, arity: nominal.args.count).allSatisfy { $0 == .invariant }
+            && nominal.args.allSatisfy { argument in
+                guard case let .invariant(type) = argument,
+                      !rejectPlatform || nullability(of: type) != .platformType else { return false }
+                switch kind(of: type) {
+                case let .classType(nested): return hasFullyConcreteInvariantArguments(nested, rejectPlatform: rejectPlatform)
+                case .primitive, .stringStruct, .unit, .nullableUnit, .platformUnit, .any, .nothing: return true
+                default: return false
                 }
-        }
-        func concrete(_ type: TypeID) -> Bool {
-            switch kind(of: type) {
-            case let .classType(nominal): return invariantArguments(nominal)
-            case .primitive, .stringStruct, .unit, .nullableUnit, .platformUnit, .any, .nothing: return true
-            default: return false
             }
-        }
+    }
 
+    func areDistinctConcreteInvariantExtensionReceivers(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
         let left = makeNonNullable(lhs)
         let right = makeNonNullable(rhs)
         guard case let .classType(lhsType) = kind(of: left),
               case let .classType(rhsType) = kind(of: right),
               lhsType.classSymbol == rhsType.classSymbol,
               !lhsType.args.isEmpty, lhsType.args.count == rhsType.args.count,
-              invariantArguments(lhsType), invariantArguments(rhsType)
+              hasFullyConcreteInvariantArguments(lhsType), hasFullyConcreteInvariantArguments(rhsType)
         else { return false }
         return !isSubtype(left, right) && !isSubtype(right, left)
     }
+    /// A concrete nullable extension receiver and the exact non-null form
+    /// are distinct overload identities (not disjoint applicability). Let
+    /// ordinary resolution prefer the non-null specialization when viable.
+    func isConcreteNullableReceiverSpecialization(fallback: TypeID, ordinary: TypeID) -> Bool {
+        guard nullability(of: fallback) == .nullable, nullability(of: ordinary) == .nonNull,
+              makeNonNullable(fallback) == ordinary,
+              case let .classType(nominal) = kind(of: ordinary), !nominal.args.isEmpty,
+              hasFullyConcreteInvariantArguments(nominal, rejectPlatform: true)
+        else { return false }
+        return true
+    }
+
     /// Even where one inner nominal contains a binder, distinct nominal
     /// constructors cannot be identical arguments of the same invariant owner.
     /// Never reason across projected/unknown owner arguments or nested owners.

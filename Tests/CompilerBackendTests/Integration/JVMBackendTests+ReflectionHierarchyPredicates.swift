@@ -5,6 +5,80 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func callableSuspendFlagUsesItsDeclaredJvmOwner(mode: EmitMode, officialClasspath: Bool) throws {
+        let source = """
+            import kotlin.reflect.KCallable
+            import kotlin.reflect.KFunction
+            import kotlin.reflect.KProperty0
+
+            fun ordinary(): Int = 1
+            suspend fun suspended(): Int = 2
+            val property: Int get() = 3
+
+            fun callableFlag(value: KCallable<*>): Boolean = value.isSuspend
+            fun functionFlag(value: KFunction<*>): Boolean = value.isSuspend
+            fun propertyFlag(value: KProperty0<*>): Boolean = value.isSuspend
+            class Local { val isSuspend: Boolean = true }
+            fun localFlag(value: Local): Boolean = value.isSuspend
+
+            fun main() {
+                println(callableFlag(::ordinary))
+                println(callableFlag(::suspended))
+                println(callableFlag(::property))
+                println(functionFlag(::ordinary))
+                println(functionFlag(::suspended))
+                println(propertyFlag(::property))
+                println(callableFlag((::property).getter))
+                println(localFlag(Local()))
+            }
+            """
+        try withWorkspace { root in
+            try runM11(source, expected: "false\ntrue\nfalse\nfalse\ntrue\nfalse\nfalse\ntrue\n", mode: mode, root: root, useOfficialClasspath: officialClasspath)
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", artifact.path, "HelloKt"], root: root)
+            try #require(listing.exitCode == 0)
+            for (method, owner) in [("callableFlag", "KCallable"), ("functionFlag", "KFunction"), ("propertyFlag", "KCallable")] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("InterfaceMethod kotlin/reflect/\(owner).isSuspend:()Z"))
+                if owner == "KCallable" {
+                    #expect(!body.contains("kotlin/reflect/KFunction"))
+                }
+            }
+        }
+
+        // This receiver spelling enters the broad reflection prefix gate, but
+        // the selected authored class/interface property must remain ordinary.
+        try withWorkspace { root in
+            let lookalike = """
+                package kotlin.reflect
+                interface KAuthoredFlag { val isSuspend: Boolean }
+                class KAuthoredFlagImpl : KAuthoredFlag { override val isSuspend: Boolean = true }
+                class KAuthoredClassFlag { val isSuspend: Boolean = false }
+                fun readInterface(value: KAuthoredFlag): Boolean = value.isSuspend
+                fun readClass(value: KAuthoredClassFlag): Boolean = value.isSuspend
+                fun main() {
+                    println(readInterface(KAuthoredFlagImpl()))
+                    println(readClass(KAuthoredClassFlag()))
+                }
+                """
+            let runtime = try m11Runtime()
+            let classpath = officialClasspath ? runtime.components(separatedBy: ":") : []
+            let compiled = try compile(lookalike, root: root, mode: mode, classpath: classpath)
+            try #require(compiled.0 == 0, "\(compiled.1)")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let listing = try jvmTool("javap", ["-c", "-p", "-classpath", artifact.path, "kotlin.reflect.HelloKt"], root: root)
+            try #require(listing.exitCode == 0)
+            #expect(!listing.stdout.contains("kotlin/reflect/KCallable.isSuspend"))
+            #expect(!listing.stdout.contains("kotlin/reflect/KFunction.isSuspend"))
+            let execution = try java(["-cp", artifact.path + ":" + runtime, "kotlin.reflect.HelloKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\nfalse\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
     @Test(arguments: [
         "import kotlin.reflect.full.*",
         "import kotlin.reflect.full.isSubclassOf\nimport kotlin.reflect.full.isSuperclassOf",

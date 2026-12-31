@@ -52,8 +52,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
-                symbols: symbols,
-                types: types,
                 sourceManager: ctx.sourceManager,
                 interner: ctx.interner,
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly

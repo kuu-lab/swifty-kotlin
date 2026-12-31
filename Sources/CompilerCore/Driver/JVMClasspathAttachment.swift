@@ -1,3 +1,4 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 import Foundation
 
 /// The semantic phase consumes only declaration provenance and a binding
@@ -26,7 +27,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
     var importedConstructorDefaults: [SymbolID: JVMForeignMethod] { get }
     var importedComposableParameters: [SymbolID: Set<Int>] { get }
     var importedTopLevelGetters: [SymbolID: JVMForeignMethod] { get }
-    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] { get }
+    var importedComposeCalls: [SymbolID: JVMImportedComposeCall] { get }
     var importedComposableSymbols: Set<SymbolID> { get }
     var composeContentSymbols: Set<SymbolID> { get }
     var fallbackClassFiles: [(String, Data)] { get }

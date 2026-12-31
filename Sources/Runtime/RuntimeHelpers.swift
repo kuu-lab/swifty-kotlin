@@ -117,6 +117,10 @@ func runtimeJobHandle(from handle: Int) -> RuntimeJobHandle? {
     return resolveLiveRuntimeHandle(handle, as: RuntimeJobHandle.self)
 }
 
+func runtimeCompletionJob(from handle: Int) -> RuntimeJobHandle? {
+    runtimeJobHandle(from: handle) ?? runtimeAsyncTask(from: handle)?.completionJob
+}
+
 func suspendEntryPoint(from rawValue: Int) -> KKSuspendEntryPoint? {
     guard rawValue != 0 else {
         return nil

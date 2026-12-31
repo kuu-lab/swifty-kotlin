@@ -12,7 +12,7 @@ struct SuperRuntimeBridgeArtifactTests {
         let level = try #require(OptimizationLevel(rawValue: 0))
         try withTemporaryFile(contents: diffCaseSource("super_iterator_runtime_fallback.kt")) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
+            defer { removeTestExecutable(atPath: output) }
             let options = CompilerOptions(
                 moduleName: "SuperRuntimeBridge", inputs: [path], outputPath: output, emit: .executable,
                 target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib,

@@ -37,7 +37,9 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "D", in: module, sema: sema, interner: context.interner
         )
-        #expect(!callees.contains("kk_op_eq"))
+        let expected = runtimeCallee(.doubleEquals)
+        #expect(callees.filter { $0 == expected }.count == 1)
+        #expect(!callees.contains(runtimeCallee(.opEq)))
     }
 
     @Test
@@ -52,7 +54,9 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
-        #expect(!callees.contains("kk_op_eq"))
+        let expected = runtimeCallee(.floatEquals)
+        #expect(callees.filter { $0 == expected }.count == 1)
+        #expect(!callees.contains(runtimeCallee(.opEq)))
     }
 
     @Test
@@ -67,7 +71,9 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "D", in: module, sema: sema, interner: context.interner
         )
-        #expect(!callees.contains("kk_op_eq"))
+        let expected = runtimeCallee(.nullableDoubleEquals)
+        #expect(callees.filter { $0 == expected }.count == 1)
+        #expect(!callees.contains(runtimeCallee(.opEq)))
     }
 
     @Test
@@ -82,7 +88,9 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "F", in: module, sema: sema, interner: context.interner
         )
-        #expect(!callees.contains("kk_op_eq"))
+        let expected = runtimeCallee(.nullableFloatEquals)
+        #expect(callees.filter { $0 == expected }.count == 1)
+        #expect(!callees.contains(runtimeCallee(.opEq)))
     }
 
     @Test
@@ -97,7 +105,9 @@ extension BuildKIRRegressionTests {
         let callees = try dataClassEqualsCalleeNames(
             of: "M", in: module, sema: sema, interner: context.interner
         )
-        #expect(!callees.contains("kk_op_eq"))
+        let expected = runtimeCallee(.structuralEq)
+        #expect(callees.filter { $0 == expected }.count == 3)
+        #expect(!callees.contains(runtimeCallee(.opEq)))
     }
 }
 

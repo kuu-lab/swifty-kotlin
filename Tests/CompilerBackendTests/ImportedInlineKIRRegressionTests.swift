@@ -21,6 +21,7 @@ struct ImportedInlineKIRRegressionTests {
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent("KSP1374-ImportedInlineKIR-\(UUID().uuidString)")
             .path
+        TestProcessArtifacts.shared.removeAtExit(outputBase + ".kklib")
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "KSwiftKStdlib",
@@ -60,7 +61,7 @@ struct ImportedInlineKIRRegressionTests {
             fun main() { println(caller()) }
             """) { path in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
@@ -92,7 +93,7 @@ struct ImportedInlineKIRRegressionTests {
             fun main() { println(call6(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, ::add6)) }
             """) { path in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
@@ -136,7 +137,7 @@ struct ImportedInlineKIRRegressionTests {
             }
             """) { path in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
@@ -255,7 +256,7 @@ struct ImportedInlineKIRRegressionTests {
             """
             try withTemporaryFile(contents: source) { path in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
@@ -414,7 +415,7 @@ struct ImportedInlineKIRRegressionTests {
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ImportedIterableReduce-\(UUID().uuidString)").path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath], moduleName: "ImportedIterableReduce",
                 emit: .executable, outputPath: outputBase,

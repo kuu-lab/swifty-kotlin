@@ -277,14 +277,17 @@ struct CollectionCallbackArgumentShapeTests {
             switch ctx.interner.resolve(receiverName) {
             case "badValues", "badSetValues", "badMutableValues":
                 invalidRanges.append(range)
-                #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map {
-                            $0.start.file == range.start.file
-                                && range.start.offset <= $0.start.offset
-                                && $0.start.offset < range.end.offset
-                        } == true
-                })
+                let expectedCode: String
+                switch arguments.count {
+                case 0: expectedCode = "KSWIFTK-SEMA-0480"
+                case 1: expectedCode = "KSWIFTK-SEMA-0473"
+                case 3: expectedCode = "KSWIFTK-SEMA-0002"
+                default:
+                    Issue.record("Unexpected invalid callback argument count")
+                    continue
+                }
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
             case "standardMutableValues", "lexicalMutableValues":
                 let binding = try #require(sema.bindings.callBinding(for: id))
                 let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
@@ -363,6 +366,7 @@ struct CollectionCallbackArgumentShapeTests {
         #expect(mutableLexicalTargets.sorted() == ["probe.forEach", "probe.forEach", "probe.forEach"])
         #expect(mutablePreservedCalls == 3)
         #expect(invalidRanges.count == 13)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains {

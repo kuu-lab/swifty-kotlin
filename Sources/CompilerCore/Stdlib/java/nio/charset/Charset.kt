@@ -71,14 +71,7 @@ public class Charset internal constructor(internal val tag: Int) : Comparable<Ch
             return charsets
         }
 
-        public fun isSupported(charsetName: String): Boolean {
-            return try {
-                forName(charsetName)
-                true
-            } catch (failure: IllegalArgumentException) {
-                false
-            }
-        }
+        public fun isSupported(charsetName: String): Boolean = forName(charsetName, null) != null
 
         public fun forName(charsetName: String, fallback: Charset?): Charset? {
             return try {

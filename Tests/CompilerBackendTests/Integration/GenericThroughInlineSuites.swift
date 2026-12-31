@@ -34,7 +34,7 @@ struct GenericValueClassTypeParameterCastTests {
         try withTemporaryFile(contents: source) { input in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
+            defer { removeTestExecutable(atPath: output) }
             let options = CompilerOptions(
                 moduleName: "KUU3620GenericValueClassTypeParameterCast",
                 inputs: [input],

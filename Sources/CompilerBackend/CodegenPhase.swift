@@ -765,7 +765,7 @@ public final class CodegenPhase: CompilerPhase {
             case let .constValue(result, value):
                 return "const result=\(result.rawValue) value=\(serializeInlineExprKind(value))"
             case let .binary(op, lhs, rhs, result):
-                return "binary op=\(op) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
+                return "binary op=\(op.rawValue) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
             case .returnUnit:
                 return "returnUnit"
             case let .returnValue(value):
@@ -773,7 +773,7 @@ public final class CodegenPhase: CompilerPhase {
             case let .returnIfEqual(lhs, rhs):
                 return "returnIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue)"
             case let .unary(op, operand, result):
-                return "unary op=\(op) operand=\(operand.rawValue) result=\(result.rawValue)"
+                return "unary op=\(op.rawValue) operand=\(operand.rawValue) result=\(result.rawValue)"
             case let .nullAssert(operand, result):
                 return "nullAssert operand=\(operand.rawValue) result=\(result.rawValue)"
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):

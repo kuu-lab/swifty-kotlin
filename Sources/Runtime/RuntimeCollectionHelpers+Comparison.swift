@@ -230,10 +230,7 @@ private func runtimeComparableScalarValue(from raw: Int) -> RuntimeComparableSca
     guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
         return .integer(raw)
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: pointer))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(pointer) else {
         return .integer(raw)
     }
     if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
@@ -297,10 +294,7 @@ private func runtimePrimitiveIntValue(_ raw: Int) -> Int {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
         return raw
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: pointer))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(pointer) else {
         return raw
     }
     if let intBox = tryCast(pointer, to: RuntimeIntBox.self) {
@@ -324,9 +318,7 @@ private func runtimePrimitiveIntValue(_ raw: Int) -> Int {
 @inline(__always)
 private func runtimePrimitiveFloatValue(_ raw: Int, kind: RuntimePrimitiveCompareKind) -> Double {
     if let pointer = UnsafeMutableRawPointer(bitPattern: raw),
-       runtimeStorage.withGCLock({ state in
-           state.objectPointers.contains(UInt(bitPattern: pointer))
-       })
+       runtimeIsObjectPointer(pointer)
     {
         if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
             return Double(floatBox.value)

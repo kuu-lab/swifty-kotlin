@@ -5,6 +5,64 @@ import Testing
 extension EnumSelectedFunctionIdentityTests {
 
     @Test
+    func enumNameHelperDemandUsesUndefinedDirectCalleeIdentityOnly() throws {
+        let context = try kirContext(from: """
+        enum class Requested { A }
+        enum class Defined { A }
+        enum class VirtualOnly { A }
+        enum class Ordinary { A }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let types = sema.types
+        let symbols = sema.symbols
+        func owner(_ name: String) throws -> SemanticSymbol {
+            let id = try #require(symbols.lookup(fqName: [interner.intern(name)]))
+            #expect(symbols.isSourceBackedSymbol(id))
+            return try #require(symbols.symbol(id))
+        }
+        let requested = try owner("Requested"), defined = try owner("Defined")
+        let virtualOnly = try owner("VirtualOnly"), ordinary = try owner("Ordinary")
+        func helper(_ owner: SemanticSymbol) -> InternedString {
+            NameMangler.enumOrdinalToNameHelperName(for: owner, interner: interner)
+        }
+        let arena = KIRArena()
+        let receiver = arena.appendExpr(.intLiteral(0), type: types.intType)
+        let requestedName = helper(requested), definedName = helper(defined)
+        let virtualName = helper(virtualOnly)
+        let calls: [KIRInstruction] = [
+            .call(callee: requestedName, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: definedName, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: requestedName, arguments: [receiver], result: nil, canThrow: false),
+            .virtualCall(callee: virtualName, receiver: receiver, arguments: [], result: nil,
+                         canThrow: false, dispatch: .vtable(slot: 0)),
+            .call(callee: ordinary.name, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: InternedString(rawValue: Int32.max), arguments: [], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"), params: [],
+            returnType: types.unitType, body: calls, isSuspend: false, isInline: false
+        )))
+        // A definition later in declaration order must cancel its earlier demand.
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9001), name: definedName, params: [],
+            returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let owners = Set([requested.id, defined.id, virtualOnly.id, ordinary.id])
+        let appended = arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .nominalType(nominal) = declaration, owners.contains(nominal.symbol) else {
+                return nil
+            }
+            return nominal.symbol
+        }
+        #expect(appended == [requested.id])
+    }
+
+
+    @Test
     func selectedEnumPropertyOwnerFallbackPreservesDirectAndVirtualAccessContracts() throws {
         let (sema, symbols, types, interner) = makeSemaModule()
         let enumName = interner.intern("E")
@@ -362,5 +420,89 @@ extension EnumSelectedFunctionIdentityTests {
             let call = try #require(calls.first { $0.result == result })
             #expect(call.symbol == target)
         }
+    }
+}
+
+extension EnumSelectedFunctionIdentityTests {
+    @Test(arguments: ["ordinary", "paired", "imported", "unlinked"], [false, true])
+    func expectEnumEntryRewritePreservesRegisteredOwnerAndReadRecording(
+        mode: String, recording: Bool
+    ) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("E")
+        let entryName = interner.intern("A")
+        let ownerFlags: SymbolFlags = mode == "ordinary" ? [] :
+            (mode == "imported" ? [.expectDeclaration, .importedLibrary] : [.expectDeclaration])
+        let owner = symbols.define(kind: .enumClass, name: name, fqName: [name],
+                                   declSite: nil, visibility: .public, flags: ownerFlags)
+        let entry = symbols.define(kind: .field, name: entryName, fqName: [name, entryName],
+                                   declSite: nil, visibility: .public, flags: ownerFlags)
+        symbols.setParentSymbol(owner, for: entry)
+        let oldType = types.make(.classType(ClassType(classSymbol: owner)))
+        symbols.setPropertyType(oldType, for: entry)
+        var selected = entry
+        var selectedType = oldType
+        if mode == "paired" || mode == "imported" {
+            let actualOwner = symbols.define(kind: .enumClass, name: name, fqName: [name],
+                                             declSite: nil, visibility: .public, flags: [.actualDeclaration])
+            selected = symbols.define(kind: .field, name: entryName, fqName: [name, entryName],
+                                      declSite: nil, visibility: .public, flags: [.actualDeclaration])
+            try #require(actualOwner != owner && selected != entry)
+            symbols.setParentSymbol(actualOwner, for: selected)
+            selectedType = types.make(.classType(ClassType(classSymbol: actualOwner)))
+            symbols.setPropertyType(selectedType, for: selected)
+            symbols.setExpectActualLink(expect: owner, actual: actualOwner)
+        }
+        var materializations: [SymbolID] = []
+        if mode == "imported" || mode == "ordinary" {
+            symbols.setLazyImportedMetadataLoader(lazyShells: [owner, entry]) {
+                materializations.append($0)
+            }
+        }
+        let arena = KIRArena()
+        let ref = arena.appendExpr(.symbolRef(entry), type: oldType)
+        let loaded = arena.appendTemporary(type: oldType)
+        let unknown = SymbolID(rawValue: 99999)
+        let unrelated = arena.appendExpr(.symbolRef(unknown), type: types.intType)
+        let body: [KIRInstruction] = [
+            .constValue(result: ref, value: .symbolRef(entry)),
+            .loadGlobal(result: loaded, symbol: entry),
+            .storeGlobal(value: loaded, symbol: entry),
+            .constValue(result: unrelated, value: .symbolRef(unknown)),
+            .returnUnit,
+        ]
+        let locations = body.map { _ in Optional(makeRange()) }
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"),
+            params: [], returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+            instructionLocations: locations
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let pass = DataEnumSealedSynthesisPass()
+        if recording {
+            let (_, reads) = symbols.collectOverloadReads {
+                pass.rewriteExpectEnumEntryReferences(module: module, sema: sema)
+            }
+            #expect(reads.symbolVersions[entry] != nil)
+            #expect(reads.symbolVersions[owner] != nil)
+            #expect(reads.symbolVersions[unknown] != nil)
+        } else {
+            pass.rewriteExpectEnumEntryReferences(module: module, sema: sema)
+        }
+        #expect(arena.expr(ref) == .symbolRef(selected))
+        #expect(arena.exprType(ref) == selectedType)
+        #expect(arena.exprType(loaded) == selectedType)
+        #expect(arena.expr(unrelated) == .symbolRef(unknown))
+        let function = try #require(arena.decl(decl)?.function)
+        #expect(function.body == [
+            .constValue(result: ref, value: .symbolRef(selected)),
+            .loadGlobal(result: loaded, symbol: selected),
+            .storeGlobal(value: loaded, symbol: selected),
+            .constValue(result: unrelated, value: .symbolRef(unknown)),
+            .returnUnit,
+        ])
+        #expect(function.instructionLocations == locations)
+        // The actual field type query still follows the existing lazy loader.
+        #expect(materializations == (mode == "imported" ? [selected] : []))
     }
 }

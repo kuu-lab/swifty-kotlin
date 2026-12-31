@@ -125,6 +125,24 @@ struct TestStdlibCacheLinkedObjectTests {
     }
 
     @Test
+    func jvmABIObjectsParticipateInCompilerFingerprint() throws {
+        try withProduct { product in
+            let abi = "CompilerJVMABI-t.build/Objects-normal/arm64/Metadata.o"
+            let objects = [Product.core, Product.backend, abi, Product.test]
+            try product.write(abi, "abi-v1")
+            let first = try cacheKey(product, uuid: product.link(objects, build: 1))
+            try product.write(Product.test, "test-v2")
+            let second = try cacheKey(product, uuid: product.link(objects, build: 2))
+            #expect(first == second)
+            try product.write(abi, "abi-v2")
+            let third = try cacheKey(product, uuid: product.link(objects, build: 3))
+            #expect(second != third)
+            let missingABI = try product.link(build: 4)
+            #expect(throws: LinkedObjectsUnavailable.self) { try fingerprint(product, uuid: missingABI) }
+        }
+    }
+
+    @Test
     func changedCompilerObjectMissingFromTheDebugMapChangesTheKey() throws {
         try withProduct { product in
             let unlisted = "CompilerCore-t.build/Objects-normal/arm64/Aliases.o"

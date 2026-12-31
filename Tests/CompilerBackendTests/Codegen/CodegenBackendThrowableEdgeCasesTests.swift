@@ -100,7 +100,7 @@ struct CodegenBackendThrowableEdgeCasesTests {
         func assertMode(_ mode: (allowDefaultStdlibLibrary: Bool, optLevel: OptimizationLevel), index: Int) throws {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
 
             let context = try runCodegenPipeline(
                 inputPath: inputPath,

@@ -350,6 +350,19 @@ final class JVMMethodEmitter {
             // Clear only this escaping edge. The other arm of an if still
             // owns the allocation until its invokespecial initializes it.
             for object in objects { assembler.code.u1(0x01); store(object) }
+        case let .inlineDefaultLambdaConstruction(constructor, captures, destination):
+            guard function.isInline, constructor.isConstructor, !constructor.isStatic, !constructor.isInterface,
+                  constructor.result.referenceName == constructor.owner, !captures.isEmpty,
+                  constructor.parameters == captures.map(\.type),
+                  constructor.descriptor == "(" + captures.map(\.type.descriptor).joined() + ")V",
+                  destination.type.referenceName != nil,
+                  function.locals.prefix(function.parameterCount).contains(where: { $0.slot == destination.slot && $0.type == destination.type }),
+                  !captures.contains(where: { $0.slot == destination.slot })
+            else { throw JVMEmissionError.limit("Invalid JVM inline default lambda construction.") }
+            // The Kotlin inliner extracts NEW/DUP/capture loads/<init> and
+            // the parameter ASTORE together; no allocation scratch or
+            // separate Class.forName belongs to this atomic region.
+            try emitCanonicalConstruction(constructor.owner, receiver: destination, method: constructor, arguments: captures)
         case let .allocate(name, object):
             if function.isInline {
                 // Exported inline bytecode must use NEW/DUP/ctor, without

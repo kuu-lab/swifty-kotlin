@@ -1,3 +1,4 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 import Foundation
 
 /// Classpath lookup follows the caller's entry order. ZIP decoding is shared
@@ -22,7 +23,7 @@ final class JVMClasspathIndex {
     private var kotlinFacadeGetters: [FileID: [JVMForeignMethod]] = [:]
     let pluginBindings = JVMClasspathPluginBindings()
     var importedComposableParameters: [SymbolID: Set<Int>] { pluginBindings.callbackParameters }
-    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] { pluginBindings.importedCalls }
+    var importedComposeCalls: [SymbolID: JVMImportedComposeCall] { pluginBindings.importedCalls }
     var importedComposableSymbols: Set<SymbolID> { pluginBindings.composableSymbols }
     private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
 
@@ -1884,10 +1885,11 @@ final class JVMClasspathIndex {
                 }
                 source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
-                source += renderMemberDeclarations(info: info,
+                let rendered = renderMemberDeclarations(info: info,
                     exposedMembers: own.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil },
                     metadata: metadata, allowsCompanion: JVMFrameworkClasspathExposureRules.allowsNominalCompanion(info),
                     projectsKotlinObject: isObjectStub)
+                source += rendered.source
                 for alias in typeAliases {
                     if let declaration = typeAliasDeclaration(alias, metadata: metadata) {
                         source += declaration
@@ -1896,7 +1898,7 @@ final class JVMClasspathIndex {
                 if let propertySource = JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: self)?.source {
                     source += propertySource
                 }
-                if let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, in: self) {
+                if let projection = rendered.supplementalMethod {
                     source += projection.source
                 }
                 source += nestedClassDeclarations(of: info.name)
@@ -1947,13 +1949,27 @@ final class JVMClasspathIndex {
         let metadata = kotlinMetadata(info)
         let own = members.filter { $0.kotlinSuspendFunction?.receiverIsNullable == nil && isExposed($0) }
         return renderMemberDeclarations(info: info, exposedMembers: own, metadata: metadata,
-            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject)
+            allowsCompanion: allowsCompanion, projectsKotlinObject: projectsKotlinObject).source
     }
 
     // Top-level projection has already checked exposure before rendering its
     // nominal header. Callers supply that ordered, receiver-filtered view.
+    // Return the selected supplemental method with its suppressed member view
+    // so the top-level caller appends the same projection after aliases.
     private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
-        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
+        metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool)
+        -> (source: String, supplementalMethod: JVMClasspathSupplementalMethodProjection?) {
+        // The class graph has finished its inherited-member projection
+        // before source rendering. Reuse the owner's exact hierarchy result
+        // on demand instead of traversing it again for each member.
+        var concurrentMapOwner: Bool?
+        func ownerIsConcurrentMap() -> Bool {
+            if let concurrentMapOwner { return concurrentMapOwner }
+            let value = isJavaConcurrentMapClass(info.name)
+            concurrentMapOwner = value
+            return value
+        }
+
         let statics = own.filter { $0.isStatic && !isLoweredValueClassMember($0) }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
@@ -2010,7 +2026,7 @@ final class JVMClasspathIndex {
             // Java synthetic properties require a value-producing getter.
             // Kotlin's own metadata remains authoritative for Kotlin members.
             if isJavaDeclaration && method.result == .unit { return nil }
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 switch method.name {
                 case "keySet": return ("keys", nil)
                 case "values": return ("values", nil)
@@ -2288,7 +2304,7 @@ final class JVMClasspathIndex {
             if !info.isInterface { source += "external " }
             let javaTypeParameterResult: String? = {
                 guard usesKotlinMetadata, method.kotlinSuspendFunction == nil,
-                      isJavaConcurrentMapClass(info.name), method.name == "get",
+                      ownerIsConcurrentMap(), method.name == "get",
                       method.sourceParameters.count == 1,
                       method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;" else { return nil }
                 let value = info.classTypeParameterNames.count > 1 ? info.classTypeParameterNames[1] : "kotlin.Any"
@@ -2337,7 +2353,7 @@ final class JVMClasspathIndex {
                     && shape.setterName.map({ !ancestorHasSetter($0, type: erasedType) }) != false
                     && requiredProps[propertyName]?.isVar != true)
             var propertyType = canUseGenericType ? genericType ?? erasedType : erasedType
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 let typeParameters = info.classTypeParameterNames
                 let key = typeParameters.count > 0 ? typeParameters[0] : "kotlin.Any"
                 let value = typeParameters.count > 1 ? typeParameters[1] : "kotlin.Any"
@@ -2359,7 +2375,7 @@ final class JVMClasspathIndex {
             var modifiers = ""
             if getter.isProtected && !info.isInterface { modifiers += "protected " }
             if !info.isInterface && getter.isFinal { modifiers += "final " }
-            let isConcurrentMapView = isJavaConcurrentMapClass(info.name)
+            let isConcurrentMapView = ownerIsConcurrentMap()
                 && ["keys", "values", "entries", "size"].contains(propertyName)
             if isConcurrentMapView { modifiers += "override " }
             else if overridesParent(getter, in: info) { modifiers += "override " }
@@ -2613,7 +2629,7 @@ final class JVMClasspathIndex {
                 source += "external " + functionDeclaration(method) + "\n"
             }
         }
-        return source
+        return (source, supplementalMethod)
     }
 
     private func constantFieldDeclaration(_ field: JVMForeignField, sourceName: String) -> String? {
@@ -3941,5 +3957,3 @@ extension JVMForeignMethod {
         )
     }
 }
-
-extension JVMClassInfo: @unchecked Sendable {}

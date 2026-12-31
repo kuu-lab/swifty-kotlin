@@ -18,29 +18,6 @@ private final class RootSlot: @unchecked Sendable {
     }
 }
 
-private func withDummyTypeInfo(_ body: (UnsafeRawPointer) -> Void) {
-    let typeName = Array("Test.Type\0".utf8).map(CChar.init)
-    let offsets: [UInt32] = [0]
-    var emptyVtableEntry = UnsafeRawPointer(bitPattern: 0x1)!
-    typeName.withUnsafeBufferPointer { nameBuffer in
-        offsets.withUnsafeBufferPointer { offsetBuffer in
-            withUnsafePointer(to: &emptyVtableEntry) { vtablePointer in
-                var typeInfo = KTypeInfo(
-                    fqName: nameBuffer.baseAddress!,
-                    instanceSize: 0,
-                    fieldCount: 0,
-                    fieldOffsets: offsetBuffer.baseAddress!,
-                    vtableSize: 0,
-                    vtable: vtablePointer,
-                    itable: nil,
-                    gcDescriptor: nil
-                )
-                withUnsafePointer(to: &typeInfo) { body(UnsafeRawPointer($0)) }
-            }
-        }
-    }
-}
-
 // The pointer-set bounds are process-global and only widen, and other suites
 // insert synthetic low keys, so scalar fast-path expectations are conditioned
 // on the scalar lying outside the current bounds.

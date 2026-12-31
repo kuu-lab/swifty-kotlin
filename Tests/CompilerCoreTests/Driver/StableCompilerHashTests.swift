@@ -23,6 +23,16 @@ struct StableFNV1a64Tests {
     }
 
     @Test
+    func singlePassSequenceMatchesContiguousBytesAcrossChunks() {
+        let bytes = (0 ..< 32_769).map { UInt8(truncatingIfNeeded: $0) }
+        var iterator = bytes.makeIterator()
+        let stream = AnyIterator { iterator.next() }
+        let digest = StableFNV1a64.digest(bytes: stream)
+        #expect(digest == StableFNV1a64.digest(bytes: bytes))
+        #expect(iterator.next() == nil)
+    }
+
+    @Test
     func zeroPadsLeadingZeroHashesByDefault() {
         let value = "leading-zero-200"
 

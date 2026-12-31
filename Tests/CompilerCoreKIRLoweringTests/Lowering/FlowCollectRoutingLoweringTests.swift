@@ -425,9 +425,24 @@ struct FlowCollectRoutingLoweringTests {
                 returnType: unitType, body: bodies[index], isSuspend: true, isInline: false
             )))
         }
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let unrelatedAlias = arena.appendTemporary()
+        let unrelatedBody: [KIRInstruction] = [
+            .constValue(result: referenced, value: .symbolRef(symbols[6])),
+            .copy(from: referenced, to: unrelatedAlias),
+            .returnUnit,
+        ]
+        let unrelatedFunction = KIRFunction(
+            symbol: SymbolID(rawValue: 100), name: interner.intern("unrelated"),
+            params: [], returnType: unitType, body: unrelatedBody, isSuspend: false, isInline: false
+        )
+        let unrelatedID = arena.appendDecl(.function(unrelatedFunction))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0),
+            decls: declarations + [unrelatedID])], arena: arena)
 
         CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+        let untouched = try #require(arena.decl(unrelatedID)?.function)
+        #expect(untouched.body == unrelatedFunction.body)
+        #expect(untouched.instructionLocations == unrelatedFunction.instructionLocations)
 
         for index in 2...6 {
             guard case let .function(function)? = arena.decl(declarations[index]) else {
@@ -442,10 +457,49 @@ struct FlowCollectRoutingLoweringTests {
         }
     }
 
+    @Test
+    func preservesCompiledVirtualCollectReferenceThunk() throws {
+        let ctx = try loweringContext(from: """
+        package kotlinx.coroutines.flow
+        public interface Flow<out T> {
+            suspend fun collect(collector: FlowCollector<T>)
+        }
+        public fun interface FlowCollector<in T> {
+            suspend fun emit(value: T)
+        }
+        public suspend fun <T> Flow<T>.collect(collector: suspend (T) -> Unit) {}
+        fun <T> reference(source: Flow<T>): suspend (suspend (T) -> Unit) -> Unit = source::collect
+        fun <T> memberReference(source: Flow<T>): suspend (FlowCollector<T>) -> Unit = source::collect
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let member = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "flow", "Flow", "collect"].map(ctx.interner.intern)))
+        let bodies = findAllKIRFunctions(in: module).flatMap(\.body)
+        #expect(bodies.contains {
+            guard case let .virtualCall(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == member
+        })
+        #expect(!bodies.contains {
+            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+            return ctx.interner.resolve(callee) == "kk_flow_collect"
+        })
+    }
+
+    @Test func emptyCompiledBodyDoesNotEstablishFlowCallAuthority() {
+        let arena = KIRArena()
+        let symbol = SymbolID(rawValue: 500)
+        _ = arena.appendDecl(.function(KIRFunction(symbol: symbol, name: StringInterner().intern("collect"),
+            params: [], returnType: TypeSystem().unitType, body: [], isSuspend: true, isInline: false)))
+        let module = KIRModule(files: [], arena: arena)
+        #expect(!FlowDeclarationAuthority.hasCompiledDefinition(symbol, in: module))
+        #expect(!FlowDeclarationAuthority.hasCompiledDefinition(nil, in: module))
+    }
+
 }
 
 private extension FlowCollectInvocationKind {
     static var allCasesForTests: [FlowCollectInvocationKind] {
         [.directCollect, .directCollectLatest, .runtimeCollect, .runtimeCollectLatest, .memberCollect, .memberCollectLatest]
     }
+
 }

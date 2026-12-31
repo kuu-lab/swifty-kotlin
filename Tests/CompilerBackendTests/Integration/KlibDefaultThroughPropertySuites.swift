@@ -66,7 +66,7 @@ struct KlibPropertyLinkExecutionTests {
         try #require(FileManager.default.fileExists(atPath: library))
 
         let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: output) }
+        defer { removeTestExecutable(atPath: output.path) }
         let result = makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "KlibPropertyLink",
             inputs: [consumer],

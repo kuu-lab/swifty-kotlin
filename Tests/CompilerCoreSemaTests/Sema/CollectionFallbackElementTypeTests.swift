@@ -43,6 +43,70 @@ struct CollectionFallbackElementTypeTests {
         }
     }
 
+    @Test(arguments: ["absent", "factoryOnly", "factoryFirst", "nominalFirst"], [false, true])
+    func fallbackCallbackExpectationsRequireActualCanonicalNominals(order: String, imported: Bool) throws {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let symbols = fixture.symbols
+        let types = fixture.types
+        let interner = fixture.interner
+        let flags: SymbolFlags = imported ? [.importedLibrary] : []
+
+        func define(_ path: [String], kind: SymbolKind) -> SymbolID {
+            symbols.define(kind: kind, name: interner.intern(path.last!),
+                           fqName: path.map(interner.intern), declSite: nil,
+                           visibility: .public, flags: flags)
+        }
+
+        func colliding(_ path: [String]) -> SymbolID? {
+            _ = define(["foreign", path.last!], kind: .interface)
+            var nominal: SymbolID?
+            if order == "nominalFirst" {
+                nominal = define(path, kind: .interface)
+            }
+            if order != "absent" {
+                let factory = define(path, kind: .function)
+                let signature = FunctionSignature(parameterTypes: [types.stringType], returnType: types.stringType)
+                symbols.setFunctionSignature(signature, for: factory)
+                #expect(symbols.functionSignature(for: factory) == signature)
+                if order != "nominalFirst" {
+                    #expect(symbols.lookup(fqName: path.map(interner.intern)) == factory)
+                }
+            }
+            if order == "factoryFirst" {
+                nominal = define(path, kind: .interface)
+            }
+            return nominal
+        }
+
+        let list = colliding(["kotlin", "collections", "List"])
+        let comparator = colliding(["kotlin", "Comparator"])
+        let range = makeRange()
+        let callback = fixture.astArena.appendExpr(.callableRef(receiver: nil, member: interner.intern("callback"), range: range))
+        let scalar = fixture.astArena.appendExpr(.nameRef(interner.intern("size"), range))
+        let element = types.makeNullable(types.stringType)
+        func nominalType(_ owner: SymbolID?, argument: TypeArg) -> TypeID {
+            guard let owner else { return types.anyType }
+            return types.make(.classType(ClassType(classSymbol: owner, args: [argument], nullability: .nonNull)))
+        }
+        let callbackType = types.make(.functionType(FunctionType(
+            params: [nominalType(list, argument: .invariant(element))],
+            returnType: types.nullableAnyType, isSuspend: false, nullability: .nonNull
+        )))
+
+        for (name, arity) in [("chunked", 2), ("windowed", 2), ("windowed", 3), ("windowed", 4), ("sortedWith", 1)] {
+            let args = Array(repeating: CallArgument(expr: scalar), count: arity - 1) + [CallArgument(expr: callback)]
+            let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
+                memberName: interner.intern(name), argCount: arity,
+                receiverElementType: element, isMapReceiver: false, isSetReceiver: false,
+                args: args, ctx: ctx, interner: interner, sema: fixture.sema
+            ))
+            #expect(expectation.argumentIndex == arity - 1)
+            #expect(expectation.expectedType == (name == "sortedWith"
+                ? nominalType(comparator, argument: .in(element)) : callbackType))
+        }
+    }
+
     @Test(arguments: [false, true])
     func fallbackResultsRequireCanonicalNominalsRatherThanForeignNamesOrFactories(canonical: Bool) throws {
         let fixture = makeTypeCheckFixture()
@@ -312,11 +376,20 @@ struct CollectionFallbackElementTypeTests {
     func sourceRangeElementPrecedesNominalProjections() {
         let fixture = Fixture()
         let types = fixture.sema.types
-        let range = fixture.nominal(["kotlin", "ranges", "IntRange"], args: [.out(types.stringType)])
-        let progression = fixture.nominal(["kotlin", "ranges", "IntProgression"], args: [.star])
+        let range = fixture.nominal(["kotlin", "ranges", "IntRange"], args: [.out(types.stringType)], kind: .class)
+        let progression = fixture.nominal(["kotlin", "ranges", "IntProgression"], args: [.star], kind: .class)
 
         #expect(fixture.element(range) == types.intType)
         #expect(fixture.element(progression) == types.intType)
+
+        // Only canonical classes provide the fixed source-range element.
+        // A same-named interface retains the ordinary projection fallback.
+        let invalid = Fixture()
+        let invalidTypes = invalid.sema.types
+        let wrongRange = invalid.nominal(["kotlin", "ranges", "IntRange"], args: [.out(invalidTypes.stringType)])
+        let wrongProgression = invalid.nominal(["kotlin", "ranges", "IntProgression"], args: [.star])
+        #expect(invalid.element(wrongRange) == invalidTypes.stringType)
+        #expect(invalid.element(wrongProgression) == invalidTypes.anyType)
     }
 
     private struct Fixture {
@@ -359,8 +432,11 @@ struct CollectionFallbackElementTypeTests {
             )
         }
 
-        func nominal(_ components: [String], args: [TypeArg] = [], fqName: [String]? = nil) -> TypeID {
-            let nominal = symbol(components, fqName: fqName)
+        func nominal(
+            _ components: [String], args: [TypeArg] = [], kind: SymbolKind = .interface,
+            fqName: [String]? = nil
+        ) -> TypeID {
+            let nominal = symbol(components, kind: kind, fqName: fqName)
             return sema.types.make(.classType(ClassType(classSymbol: nominal, args: args)))
         }
     }

@@ -18,7 +18,7 @@ extension KlibBodyExecutionTests {
         }
         """) { source in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
+            defer { removeTestExecutable(atPath: output) }
             let sources = SourceManager()
             _ = sources.addFile(path: "__bundled_klib_dependency_console.kt", contents: Data("""
             package kotlin.io

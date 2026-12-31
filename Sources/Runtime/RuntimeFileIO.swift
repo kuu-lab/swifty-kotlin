@@ -855,7 +855,7 @@ private func runtimeJavaWriterOperation(_ operation: () throws -> Void) throws {
 
 // Legacy write/flush exports preserve a Kotlin callback throwable, but
 // remap every other Swift error (including RuntimeThrownHandle) to IOException.
-private func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
+func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
     do {
         try operation()
     } catch let failure as RuntimeKotlinThrownError {

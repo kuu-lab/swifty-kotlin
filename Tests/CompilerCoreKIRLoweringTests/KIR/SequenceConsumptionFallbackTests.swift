@@ -308,7 +308,6 @@ struct SequenceTerminalFallbackTests {
         case "unzip": "Pair<Int, Int>"
         default: "Int"
         }
-        let canThrowExpected = member == "firstOrNull" || member == "count"
         let context = makeContextFromSource("""
         fun probe(values: Sequence<\(element)>) = values.\(member)()
         """, includeStdlib: false)
@@ -327,8 +326,16 @@ struct SequenceTerminalFallbackTests {
         }
         #expect(symbol == nil)
         #expect(arguments.count == 1)
-        #expect(canThrow == canThrowExpected)
-        #expect(thrown == nil)
+        #expect(canThrow)
+        if member == "unzip" {
+            let channel = try #require(thrown)
+            #expect(body.contains { instruction in
+                guard case let .rethrow(value) = instruction else { return false }
+                return value == channel
+            })
+        } else {
+            #expect(thrown == nil)
+        }
     }
 
     @Test(arguments: ["firstOrNull", "unzip", "requireNoNulls"])

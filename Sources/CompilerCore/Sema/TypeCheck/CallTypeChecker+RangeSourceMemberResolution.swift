@@ -309,9 +309,7 @@ extension CallTypeChecker {
 
             guard argCount <= signature.parameterTypes.count else { return false }
             if let argumentTypes {
-                guard argumentTypes.count == signature.parameterTypes.count,
-                      zip(argumentTypes, signature.parameterTypes).allSatisfy({ $0 == $1 })
-                else {
+                guard argumentTypes == signature.parameterTypes else {
                     return false
                 }
             }

@@ -101,6 +101,7 @@ struct JVMStdlibCatalogTests {
             "declarations/SequenceHigherOrderFunctions.kt",
             "kotlin/collections/ListSortBy.kt",
             "declarations/GroupingAggregate.kt",
+            "declarations/ArrayIsNotEmptyInline.kt",
         ]
         #expect(Set(entries.map(\.path)) == expected)
         #expect(entries.count == expected.count)
@@ -780,7 +781,7 @@ struct JVMStdlibCatalogTests {
         let expectedBindings = context.jvmStdlibDeclarationFiles.filter { file in
             guard let entry = declarationsByPath[sources.path(of: file)] else { return false }
             return entry.runtimeFacade != nil || entry.legacyFunctionFacade != nil
-                || entry.legacyTextLibraryBinding != nil
+                || entry.legacyTextLibraryBinding != nil || entry.companionSingletonField != nil
                 || (entry.excludeFromStdlibBuild && entry.legacyInlineBodyOnly == true)
         }
         #expect(Set(context.jvmTextLibraryBindings.keys) == Set(expectedBindings))
@@ -790,6 +791,7 @@ struct JVMStdlibCatalogTests {
         for file in expectedBindings {
             let actual = try #require(context.jvmTextLibraryBindings[file])
             let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
+            #expect(actual.companionSingletonField == manifestEntry.companionSingletonField)
             #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
             #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
             #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)

@@ -130,6 +130,50 @@ extension CallTypeChecker {
             && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
     }
 
+    /// Use the ordinary applicable value scope before the legacy package
+    /// preference when one explicitly imported project property competes
+    /// with an ordinary property from the current package.
+    private func preferredExplicitOrdinaryExtensionProperty(
+        over candidates: [SymbolID], named name: InternedString,
+        receiverType: TypeID, range: SourceRange, ctx: TypeInferenceContext
+    ) -> SymbolID? {
+        let sema = ctx.sema
+        // A same-package function with this name cannot participate in a
+        // property read; the ordinary getter collector also excludes it.
+        let propertyScopeCandidates = candidates.filter { sema.symbols.symbol($0)?.kind != .function }
+        guard let file = ctx.currentASTFile, ctx.builderInference == nil,
+              !propertyScopeCandidates.isEmpty,
+              propertyScopeCandidates.allSatisfy({ candidate in
+                  guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .property,
+                        requiresUserExtensionPropertyScope(candidate, sema: sema)
+                  else { return false }
+                  return declaration.fqName.dropLast().elementsEqual(file.packageFQName)
+              })
+        else { return nil }
+        let imports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
+        guard !imports.isEmpty else { return nil }
+        let call = CallExpr(range: range, calleeName: name, args: [],
+                            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type))
+        let applicable = ctx.valueScopeLookup(name, matching: { candidate in
+            guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .property,
+                  requiresUserExtensionPropertyScope(candidate, sema: sema),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  ctx.visibilityChecker.isAccessible(declaration, fromFile: ctx.currentFileID,
+                                                     enclosingClass: ctx.enclosingClassSymbol),
+                  let getter = sema.symbols.extensionPropertyGetterAccessor(for: candidate)
+            else { return false }
+            return !ctx.resolver.probeCall(candidates: [getter], call: call, expectedType: nil,
+                                           implicitReceiverType: receiverType, ctx: sema).viableCandidates.isEmpty
+        }).matches
+        guard applicable.count == 1, let property = applicable.first,
+              let declaration = sema.symbols.symbol(property),
+              imports.contains(where: { $0.path == declaration.fqName })
+        else { return nil }
+        return property
+    }
+
     func resolveExtensionPropertyGetter(
         id: ExprID,
         calleeName: InternedString,
@@ -145,7 +189,7 @@ extension CallTypeChecker {
         onResolved: ((SymbolID, CallBinding) -> Void)? = nil
     ) -> TypeID? {
         let sema = ctx.sema
-        let scopedCandidates = if invocationCandidateFilter == nil {
+        let initialScopeCandidates = if invocationCandidateFilter == nil {
             ctx.cachedScopeLookup(calleeName, hasAdditionalDispatchReceiver: { property in
                 guard let getter = sema.symbols.extensionPropertyGetterAccessor(for: property) else {
                     return false
@@ -155,6 +199,14 @@ extension CallTypeChecker {
         } else {
             ctx.scope.lookupMergingChain(calleeName)
         }
+        let preferredOrdinaryProperty: SymbolID? = if invocationCandidateFilter == nil, bindExpression, bindCall {
+            preferredExplicitOrdinaryExtensionProperty(
+                over: initialScopeCandidates, named: calleeName, receiverType: receiverType,
+                range: range, ctx: ctx
+            )
+        } else { nil }
+        let scopedCandidates = preferredOrdinaryProperty.map { [$0] } ?? initialScopeCandidates
+        let preferredSourcePackage = preferredOrdinaryProperty == nil ? preferredSourcePackage : nil
         let visible = ctx.filterByVisibility(scopedCandidates).visible
         // `visible` keeps only the innermost scope tier, so a nearer
         // non-extension binding (an unrelated class member or local `val`
@@ -780,6 +832,55 @@ extension CallTypeChecker {
         if setterCandidates.isEmpty, selectedProperty == nil {
             for candidate in sema.symbols.lookupByShortName(calleeName) {
                 collectSetterCandidate(from: candidate, requireSynthetic: true)
+            }
+        }
+        // An applicable read-only ordinary property from the winning scope
+        // cannot disappear just because it has no setter. In particular, a
+        // wildcard extension must not replace an explicitly imported val.
+        if selectedProperty == nil,
+           !setterCandidates.isEmpty,
+           !requireCompanionExtension,
+           scopedCandidates.count == 1,
+           let property = scopedCandidates.first,
+           let declaration = sema.symbols.symbol(property),
+           declaration.kind == .property,
+           !declaration.flags.contains(.mutable),
+           sema.symbols.isSourceBackedSymbol(property),
+           !sema.symbols.isSyntheticStubSymbol(property),
+           !ctx.isCandidateBlockedByDslMarker(property),
+           !isHiddenByDeprecationOrVersionAnnotation(property, symbols: sema.symbols),
+           isAccessibleFromLexicalScope(declaration),
+           sema.symbols.memberExtensionOwnerSymbol(for: property) == nil,
+           isExtensionPropertyPackageReachable(property, named: calleeName, ctx: ctx),
+           let getter = sema.symbols.extensionPropertyGetterAccessor(for: property),
+           sema.symbols.extensionPropertyReceiverType(for: property) != nil,
+           setterCandidates.allSatisfy({ setter in
+               guard let lower = propertyForSetter[setter],
+                     reachableScopeCandidates.contains(lower),
+                     sema.symbols.isSourceBackedSymbol(lower),
+                     !sema.symbols.isSyntheticStubSymbol(lower),
+                     sema.symbols.memberExtensionOwnerSymbol(for: lower) == nil
+               else { return false }
+               return isExtensionPropertyPackageReachable(lower, named: calleeName, ctx: ctx)
+           }),
+           ctx.valueScopeLookup(calleeName, matching: {
+               $0 == property || propertyForSetter.values.contains($0)
+           }).matches == [property]
+        {
+            let selected = ctx.resolver.resolveCall(
+                candidates: [getter],
+                call: CallExpr(
+                    range: range, calleeName: calleeName, args: [],
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil,
+                implicitReceiverType: receiverType,
+                ctx: sema
+            )
+            if selected.diagnostic == nil, selected.chosenCallee == getter {
+                _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                sema.diagnostics.error("KSWIFTK-SEMA-0014", "Val cannot be reassigned.", range: range)
+                return nil
             }
         }
         if declaredGetters.count > 1,

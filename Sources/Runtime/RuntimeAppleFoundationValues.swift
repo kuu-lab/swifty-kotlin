@@ -35,16 +35,16 @@ private func runtimeFoundationTimeZone(_ handle: Int) -> NSTimeZone? {
     runtimeForeignResource(handle, as: NSTimeZone.self)
 }
 
-private func runtimeFoundationLocale(_ handle: Int) -> NSLocale? {
-    runtimeForeignResource(handle, as: NSLocale.self)
-}
-
 private func runtimeFoundationUserDefaults(_ handle: Int) -> UserDefaults? {
     runtimeForeignResource(handle, as: UserDefaults.self)
 }
 
-private func runtimeFoundationUUID(_ handle: Int) -> NSUUID? {
-    runtimeForeignResource(handle, as: NSUUID.self)
+private func runtimeFoundationDefaultsAndKey(_ handle: Int, _ key: Int) throws -> (UserDefaults, String) {
+    guard let defaults = runtimeFoundationUserDefaults(handle),
+          let key = runtimeStringFromRaw(key) else {
+        try throwFoundationFailure("Invalid NSUserDefaults/key")
+    }
+    return (defaults, key)
 }
 
 private func runtimeFoundationCounterpartDate(_ handle: Int) -> Date? {
@@ -81,15 +81,7 @@ private func runtimeFoundationKotlinToPlist(_ raw: Int) -> Any?? {
         return values
     }
     if let map = runtimeMapBox(from: raw) {
-        var dictionary: [String: Any] = [:]
-        let keys = map.keyValues.map(\.legacyRawValue)
-        let values = map.entryValues.map(\.legacyRawValue)
-        for (keyRaw, valueRaw) in zip(keys, values) {
-            guard let key = runtimeStringFromRaw(keyRaw),
-                  let converted = runtimeFoundationKotlinToPlist(valueRaw),
-                  let value = converted else { return nil }
-            dictionary[key] = value
-        }
+        guard let dictionary = runtimeFoundationKotlinMapToPlist(map) else { return nil }
         return dictionary
     }
     if let object = runtimeForeignResourceForOwner(raw, as: NSObject.self) {
@@ -125,15 +117,7 @@ private func runtimeFoundationPlistToKotlin(_ object: Any?) -> Int {
         return runtimeMakeListRaw(array.map(runtimeFoundationPlistToKotlin))
     }
     if let dictionary = object as? [String: Any] {
-        var keys: [Int] = []
-        var values: [Int] = []
-        keys.reserveCapacity(dictionary.count)
-        values.reserveCapacity(dictionary.count)
-        for (key, value) in dictionary {
-            keys.append(runtimeMakeStringRaw(key))
-            values.append(runtimeFoundationPlistToKotlin(value))
-        }
-        return registerRuntimeObject(RuntimeMapBox(keys: keys, values: values))
+        return runtimeFoundationMapRaw(dictionary)
     }
     if object is NSNull { return runtimeNullSentinelInt }
     if let object = object as? NSObject {
@@ -157,6 +141,10 @@ private func runtimeFoundationMapRaw(_ dictionary: [String: Any]?) -> Int {
 
 private func runtimeFoundationKotlinMapToPlist(_ raw: Int) -> [String: Any]? {
     guard let map = runtimeMapBox(from: raw) else { return nil }
+    return runtimeFoundationKotlinMapToPlist(map)
+}
+
+private func runtimeFoundationKotlinMapToPlist(_ map: RuntimeMapBox) -> [String: Any]? {
     var dictionary: [String: Any] = [:]
     let keys = map.keyValues.map(\.legacyRawValue)
     let values = map.entryValues.map(\.legacyRawValue)
@@ -212,9 +200,7 @@ public func __kk_foundation_date_create_since(_ seconds: Int, _ since: Int, _ ou
 public func __kk_foundation_date_interval(_ handle: Int, _ kind: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let date = runtimeFoundationNSDate(handle) else {
-            try throwFoundationFailure("Invalid NSDate")
-        }
+        let date = try foundationObject(handle, as: NSDate.self, "Invalid NSDate")
         let interval: TimeInterval
         switch kind {
         case 0: interval = date.timeIntervalSince1970
@@ -232,9 +218,7 @@ public func __kk_foundation_date_interval(_ handle: Int, _ kind: Int, _ outThrow
 public func __kk_foundation_date_add(_ handle: Int, _ seconds: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let date = runtimeFoundationNSDate(handle) else {
-            try throwFoundationFailure("Invalid NSDate")
-        }
+        let date = try foundationObject(handle, as: NSDate.self, "Invalid NSDate")
         return runtimeForeignResourceCreate(date.addingTimeInterval(kk_bits_to_double(seconds)) as NSDate)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -278,9 +262,7 @@ public func __kk_foundation_date_compare(_ handle: Int, _ other: Int, _ outThrow
 public func __kk_foundation_date_is_equal(_ handle: Int, _ other: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let date = runtimeFoundationNSDate(handle) else {
-            try throwFoundationFailure("Invalid NSDate receiver")
-        }
+        let date = try foundationObject(handle, as: NSDate.self, "Invalid NSDate receiver")
         guard other != runtimeNullSentinelInt && other >= 0,
               let counterpart = runtimeFoundationCounterpartDate(other) else { return 0 }
         return date.isEqual(to: counterpart) ? 1 : 0
@@ -309,9 +291,7 @@ public func __kk_foundation_date_interval_since(_ handle: Int, _ other: Int, _ o
 public func __kk_foundation_date_description(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let date = runtimeFoundationNSDate(handle) else {
-            try throwFoundationFailure("Invalid NSDate")
-        }
+        let date = try foundationObject(handle, as: NSDate.self, "Invalid NSDate")
         return runtimeMakeStringRaw(date.description)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -374,9 +354,7 @@ public func __kk_foundation_date_formatter_create(_ outThrown: UnsafeMutablePoin
 public func __kk_foundation_date_formatter_date_format(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         // The Swift overlay vends "" for an unset dateFormat where the ObjC
         // property reports nil; collapse empty to the Kotlin null.
         guard let format = formatter.dateFormat, !format.isEmpty else {
@@ -393,9 +371,7 @@ public func __kk_foundation_date_formatter_date_format(_ handle: Int, _ outThrow
 public func __kk_foundation_date_formatter_set_date_format(_ handle: Int, _ format: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         formatter.dateFormat = runtimeStringFromRaw(format)
         return 0
         #else
@@ -409,9 +385,7 @@ public func __kk_foundation_date_formatter_set_date_format(_ handle: Int, _ form
 public func __kk_foundation_date_formatter_style(_ handle: Int, _ kind: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         switch kind {
         case 0: return Int(formatter.dateStyle.rawValue)
         case 1: return Int(formatter.timeStyle.rawValue)
@@ -431,9 +405,7 @@ private func runtimeFoundationFormatterStyleRaw(_ raw: Int) -> UInt {
 public func __kk_foundation_date_formatter_set_style(_ handle: Int, _ kind: Int, _ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         let styleRaw = runtimeFoundationFormatterStyleRaw(value)
         switch kind {
         case 0:
@@ -455,9 +427,7 @@ public func __kk_foundation_date_formatter_set_style(_ handle: Int, _ kind: Int,
 public func __kk_foundation_date_formatter_bool(_ handle: Int, _ kind: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         return formatter.isLenient ? 1 : 0
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -469,9 +439,7 @@ public func __kk_foundation_date_formatter_bool(_ handle: Int, _ kind: Int, _ ou
 public func __kk_foundation_date_formatter_set_bool(_ handle: Int, _ kind: Int, _ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         formatter.isLenient = value != 0
         return 0
         #else
@@ -485,9 +453,7 @@ public func __kk_foundation_date_formatter_set_bool(_ handle: Int, _ kind: Int, 
 public func __kk_foundation_date_formatter_object(_ handle: Int, _ kind: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         switch kind {
         case 0:
             guard let locale = formatter.locale else { return runtimeNullSentinelInt }
@@ -508,9 +474,7 @@ public func __kk_foundation_date_formatter_object(_ handle: Int, _ kind: Int, _ 
 public func __kk_foundation_date_formatter_set_object(_ handle: Int, _ kind: Int, _ value: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let formatter = runtimeFoundationDateFormatter(handle) else {
-            try throwFoundationFailure("Invalid NSDateFormatter")
-        }
+        let formatter = try foundationObject(handle, as: DateFormatter.self, "Invalid NSDateFormatter")
         switch kind {
         case 0:
             if value == runtimeNullSentinelInt || value < 0 {
@@ -632,9 +596,7 @@ public func __kk_foundation_timezone_create_name(_ name: Int, _ outThrown: Unsaf
 public func __kk_foundation_timezone_name(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let zone = runtimeFoundationTimeZone(handle) else {
-            try throwFoundationFailure("Invalid NSTimeZone")
-        }
+        let zone = try foundationObject(handle, as: NSTimeZone.self, "Invalid NSTimeZone")
         return runtimeMakeStringRaw(zone.name)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -646,9 +608,7 @@ public func __kk_foundation_timezone_name(_ handle: Int, _ outThrown: UnsafeMuta
 public func __kk_foundation_timezone_abbreviation(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let zone = runtimeFoundationTimeZone(handle) else {
-            try throwFoundationFailure("Invalid NSTimeZone")
-        }
+        let zone = try foundationObject(handle, as: NSTimeZone.self, "Invalid NSTimeZone")
         return zone.abbreviation(for: Date()).map(runtimeMakeStringRaw) ?? runtimeNullSentinelInt
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -660,9 +620,7 @@ public func __kk_foundation_timezone_abbreviation(_ handle: Int, _ outThrown: Un
 public func __kk_foundation_timezone_seconds_from_gmt(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let zone = runtimeFoundationTimeZone(handle) else {
-            try throwFoundationFailure("Invalid NSTimeZone")
-        }
+        let zone = try foundationObject(handle, as: NSTimeZone.self, "Invalid NSTimeZone")
         return zone.secondsFromGMT
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -796,9 +754,7 @@ public func __kk_foundation_locale_create_identifier(_ identifier: Int, _ outThr
 public func __kk_foundation_locale_identifier(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let locale = runtimeFoundationLocale(handle) else {
-            try throwFoundationFailure("Invalid NSLocale")
-        }
+        let locale = try foundationObject(handle, as: NSLocale.self, "Invalid NSLocale")
         return runtimeMakeStringRaw(locale.localeIdentifier)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -810,9 +766,7 @@ public func __kk_foundation_locale_identifier(_ handle: Int, _ outThrown: Unsafe
 public func __kk_foundation_locale_language_code(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let locale = runtimeFoundationLocale(handle) else {
-            try throwFoundationFailure("Invalid NSLocale")
-        }
+        let locale = try foundationObject(handle, as: NSLocale.self, "Invalid NSLocale")
         return runtimeMakeStringRaw(locale.languageCode)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -824,9 +778,7 @@ public func __kk_foundation_locale_language_code(_ handle: Int, _ outThrown: Uns
 public func __kk_foundation_locale_country_code(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let locale = runtimeFoundationLocale(handle) else {
-            try throwFoundationFailure("Invalid NSLocale")
-        }
+        let locale = try foundationObject(handle, as: NSLocale.self, "Invalid NSLocale")
         return locale.countryCode.map(runtimeMakeStringRaw) ?? runtimeNullSentinelInt
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -891,10 +843,7 @@ public func __kk_foundation_defaults_create_suite(_ suiteName: Int, _ outThrown:
 public func __kk_foundation_defaults_object_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return runtimeFoundationPlistToKotlin(defaults.object(forKey: key))
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -906,10 +855,7 @@ public func __kk_foundation_defaults_object_for_key(_ handle: Int, _ key: Int, _
 public func __kk_foundation_defaults_string_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return defaults.string(forKey: key).map(runtimeMakeStringRaw) ?? runtimeNullSentinelInt
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -921,10 +867,7 @@ public func __kk_foundation_defaults_string_for_key(_ handle: Int, _ key: Int, _
 public func __kk_foundation_defaults_bool_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return defaults.bool(forKey: key) ? 1 : 0
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -936,10 +879,7 @@ public func __kk_foundation_defaults_bool_for_key(_ handle: Int, _ key: Int, _ o
 public func __kk_foundation_defaults_integer_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return defaults.integer(forKey: key)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -951,10 +891,7 @@ public func __kk_foundation_defaults_integer_for_key(_ handle: Int, _ key: Int, 
 public func __kk_foundation_defaults_double_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return kk_double_to_bits(defaults.double(forKey: key))
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -966,10 +903,7 @@ public func __kk_foundation_defaults_double_for_key(_ handle: Int, _ key: Int, _
 public func __kk_foundation_defaults_float_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return kk_float_to_bits(defaults.float(forKey: key))
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -981,10 +915,7 @@ public func __kk_foundation_defaults_float_for_key(_ handle: Int, _ key: Int, _ 
 public func __kk_foundation_defaults_set_object(_ handle: Int, _ value: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         guard let converted = runtimeFoundationKotlinToPlist(value) else {
             try throwFoundationFailure("NSUserDefaults value is not a property-list object")
         }
@@ -1004,10 +935,7 @@ public func __kk_foundation_defaults_set_object(_ handle: Int, _ value: Int, _ k
 public func __kk_foundation_defaults_set_bool(_ handle: Int, _ value: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         defaults.set(value != 0, forKey: key)
         return 0
         #else
@@ -1020,10 +948,7 @@ public func __kk_foundation_defaults_set_bool(_ handle: Int, _ value: Int, _ key
 public func __kk_foundation_defaults_set_integer(_ handle: Int, _ value: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         defaults.set(value, forKey: key)
         return 0
         #else
@@ -1036,10 +961,7 @@ public func __kk_foundation_defaults_set_integer(_ handle: Int, _ value: Int, _ 
 public func __kk_foundation_defaults_set_double(_ handle: Int, _ value: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         defaults.set(kk_bits_to_double(value), forKey: key)
         return 0
         #else
@@ -1052,10 +974,7 @@ public func __kk_foundation_defaults_set_double(_ handle: Int, _ value: Int, _ k
 public func __kk_foundation_defaults_set_float(_ handle: Int, _ value: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         defaults.set(kk_bits_to_float(value), forKey: key)
         return 0
         #else
@@ -1068,10 +987,7 @@ public func __kk_foundation_defaults_set_float(_ handle: Int, _ value: Int, _ ke
 public func __kk_foundation_defaults_remove_object_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         defaults.removeObject(forKey: key)
         return 0
         #else
@@ -1084,9 +1000,7 @@ public func __kk_foundation_defaults_remove_object_for_key(_ handle: Int, _ key:
 public func __kk_foundation_defaults_synchronize(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle) else {
-            try throwFoundationFailure("Invalid NSUserDefaults")
-        }
+        let defaults = try foundationObject(handle, as: UserDefaults.self, "Invalid NSUserDefaults")
         return defaults.synchronize() ? 1 : 0
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1098,9 +1012,7 @@ public func __kk_foundation_defaults_synchronize(_ handle: Int, _ outThrown: Uns
 public func __kk_foundation_defaults_dictionary_representation(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle) else {
-            try throwFoundationFailure("Invalid NSUserDefaults")
-        }
+        let defaults = try foundationObject(handle, as: UserDefaults.self, "Invalid NSUserDefaults")
         return runtimeFoundationMapRaw(defaults.dictionaryRepresentation())
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1176,9 +1088,7 @@ public func __kk_foundation_defaults_register_defaults(_ handle: Int, _ domain: 
 public func __kk_foundation_defaults_volatile_domain_names(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle) else {
-            try throwFoundationFailure("Invalid NSUserDefaults")
-        }
+        let defaults = try foundationObject(handle, as: UserDefaults.self, "Invalid NSUserDefaults")
         return runtimeMakeStringListRaw(defaults.volatileDomainNames)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1206,10 +1116,7 @@ public func __kk_foundation_defaults_persistent_domain_names(_ handle: Int, _ ou
 public func __kk_foundation_defaults_object_is_forced_for_key(_ handle: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let defaults = runtimeFoundationUserDefaults(handle),
-              let key = runtimeStringFromRaw(key) else {
-            try throwFoundationFailure("Invalid NSUserDefaults/key")
-        }
+        let (defaults, key) = try runtimeFoundationDefaultsAndKey(handle, key)
         return defaults.objectIsForced(forKey: key) ? 1 : 0
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1232,9 +1139,7 @@ public func __kk_foundation_uuid_create(_ outThrown: UnsafeMutablePointer<Int>?)
 public func __kk_foundation_uuid_string(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let uuid = runtimeFoundationUUID(handle) else {
-            try throwFoundationFailure("Invalid NSUUID")
-        }
+        let uuid = try foundationObject(handle, as: NSUUID.self, "Invalid NSUUID")
         return runtimeMakeStringRaw(uuid.uuidString)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1256,24 +1161,15 @@ public func __kk_foundation_thread_callstack(_ outThrown: UnsafeMutablePointer<I
 @_cdecl("__kk_foundation_thread_is_main")
 public func __kk_foundation_thread_is_main(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        #if canImport(Darwin)
         return Thread.isMainThread ? 1 : 0
-        #else
-        return Thread.isMainThread ? 1 : 0
-        #endif
     }
 }
 
 @_cdecl("__kk_foundation_thread_sleep")
 public func __kk_foundation_thread_sleep(_ seconds: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        #if canImport(Darwin)
         Thread.sleep(forTimeInterval: kk_bits_to_double(seconds))
         return 0
-        #else
-        Thread.sleep(forTimeInterval: kk_bits_to_double(seconds))
-        return 0
-        #endif
     }
 }
 
@@ -1321,13 +1217,7 @@ private func runtimeFoundationNSLogDouble(_ raw: Int) -> Double {
 }
 
 private func runtimeFoundationNSLogUnichar(_ raw: Int) -> unichar {
-    guard raw != runtimeNullSentinelInt else { return 0 }
-    if let pointer = UnsafeMutableRawPointer(bitPattern: raw),
-       runtimeIsObjectPointer(pointer),
-       let box = tryCast(pointer, to: RuntimeCharBox.self) {
-        return unichar(box.value)
-    }
-    return unichar(runtimeFoundationNSLogInteger(raw))
+    unichar(runtimeFoundationNSLogInteger(raw))
 }
 
 private func runtimeFoundationNSLogRenderSpec(
@@ -1335,10 +1225,7 @@ private func runtimeFoundationNSLogRenderSpec(
     output: inout String
 ) -> String.Index? {
     var index = format.index(after: start)
-    guard index < format.endIndex else { return nil }
-    while index < format.endIndex {
-        let c = format[index]
-        guard c == "-" || c == "+" || c == " " || c == "#" || c == "0" else { break }
+    while index < format.endIndex, "-+ #0".contains(format[index]) {
         index = format.index(after: index)
     }
     while index < format.endIndex, format[index].isNumber {
@@ -1350,9 +1237,7 @@ private func runtimeFoundationNSLogRenderSpec(
             index = format.index(after: index)
         }
     }
-    while index < format.endIndex {
-        let c = format[index]
-        guard c == "h" || c == "l" || c == "L" || c == "j" || c == "z" || c == "t" || c == "q" else { break }
+    while index < format.endIndex, "hlLjztq".contains(format[index]) {
         index = format.index(after: index)
     }
     guard index < format.endIndex else { return nil }
@@ -1439,9 +1324,7 @@ public func __kk_foundation_nslog(_ format: Int, _ arguments: Int, _ outThrown: 
 public func __kk_foundation_object_description(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let object = runtimeForeignResource(handle, as: NSObject.self) else {
-            try throwFoundationFailure("Invalid NSObject handle")
-        }
+        let object = try foundationObject(handle, as: NSObject.self, "Invalid NSObject handle")
         return runtimeMakeStringRaw(object.description)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")

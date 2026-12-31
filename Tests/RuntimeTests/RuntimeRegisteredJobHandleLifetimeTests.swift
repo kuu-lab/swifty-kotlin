@@ -151,6 +151,46 @@ struct RuntimeCoroutineContextElementTests {
         #expect(resolveToCoroutineContext(empty).orderedElements.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func emptyContextCacheDoesNotReturnInvalidatedNominalHandle(releaseSingleton: Bool) throws {
+        let emptyType = runtimeStableNominalTypeID(fqName: "kotlin.coroutines.EmptyCoroutineContext")
+        let empty = kk_object_new(0, Int(emptyType))
+        let name = kk_coroutine_name_create(runtimeMakeStringRaw("empty reuse"))
+        let nameKey = kk_coroutine_name_key()
+        var released = false
+        defer {
+            if !released { _ = runtimeReleaseObject(empty) }
+            _ = runtimeReleaseObject(name)
+        }
+        #expect(resolveToCoroutineContext(empty).orderedElements.isEmpty)
+        #expect(kk_context_minusKey(name, nameKey) == empty)
+        #expect(kk_context_plus(name, empty) == name)
+
+        if releaseSingleton {
+            try #require(runtimeReleaseObject(empty))
+            released = true
+            #expect(!isRegisteredRuntimeObjectPointer(empty))
+        } else {
+            kk_runtime_reset_metadata()
+            #expect(isRegisteredRuntimeObjectPointer(empty))
+        }
+        #expect(runtimeObjectTypeID(rawValue: empty) == nil)
+        let emptied = kk_context_minusKey(name, nameKey)
+        // In the release case the allocator can reuse an address; prove a live
+        // genuine empty result before reading it rather than dereferencing the old raw.
+        try #require(isRegisteredRuntimeObjectPointer(emptied))
+        if !releaseSingleton { #expect(emptied != empty) }
+        defer { if emptied != empty || released { _ = runtimeReleaseObject(emptied) } }
+        #expect(resolveToCoroutineContext(emptied).orderedElements.isEmpty)
+        #expect(kk_context_get(emptied, nameKey) == runtimeNullSentinelInt)
+        #expect(runtimeRenderAnyForPrint(emptied) == "EmptyCoroutineContext")
+
+        let next = kk_object_new(0, Int(emptyType))
+        defer { _ = runtimeReleaseObject(next) }
+        #expect(kk_context_minusKey(name, nameKey) == next)
+        #expect(kk_context_plus(name, next) == name)
+    }
+
     @Test func inheritedExceptionHandlerKeyPreservesNominalTypeBeforeDirectAccess() throws {
         let handler = kk_exception_handler_create(0)
         let elementTypeID = Int(runtimeStableNominalTypeID(fqName: "kotlin.coroutines.CoroutineContext.Element"))
@@ -174,5 +214,84 @@ struct RuntimeCoroutineContextElementTests {
         #expect(key == kk_exception_handler_key())
         #expect(kk_context_get(handler, key) == handler)
         #expect(kk_context_get(handler, kk_coroutine_name_key()) == runtimeNullSentinelInt)
+    }
+}
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeRegisteredContinuationFactoryLifetimeTests {
+    @Test func factoryOwnsManagedResumeCallableUntilRelease() {
+        func collect() {
+            let threadID = runtimeGCCurrentThreadID()
+            runtimeStorage.withGCLock { state in
+                clearTransientReturnHandoffsLocked(threadID: threadID, state: &state)
+            }
+            kk_gc_collect()
+        }
+        let events = kk_object_new(3, 0)
+        let failure = runtimeAllocateThrowable(message: "factory failure")
+        let roots = [events, failure].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        let body: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, result, thrown in
+            let threadID = runtimeGCCurrentThreadID()
+            runtimeStorage.withGCLock { state in
+                clearTransientReturnHandoffsLocked(threadID: threadID, state: &state)
+            }
+            kk_gc_collect()
+            // Never read a reclaimed source callable in the weak witness.
+            guard resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self) != nil else {
+                thrown?.pointee = runtimeAllocateIllegalStateException(message: "Collected callback")
+                return 0
+            }
+            let events = kk_array_get(receiver, 0, nil)
+            _ = kk_array_set(events, 0, kk_array_get(events, 0, nil) + 1, nil)
+            if runtimeResultSuccessFlag(result) != 0 {
+                _ = kk_array_set(events, 1, runtimeResultValueOrNull(result), nil)
+            } else {
+                _ = kk_array_set(events, 2, runtimeResultExceptionOrNull(result), nil)
+            }
+            thrown?.pointee = 0
+            return 0
+        }
+        // Ordinary managed Function1 objects are supported by the same
+        // itable dispatch that kk_function_invoke uses for source callables.
+        let callback = kk_object_new(1, 0)
+        _ = kk_array_set(callback, 0, events, nil)
+        let typeID = runtimeStableNominalTypeID(fqName: "kotlin.Function.Function1")
+        _ = kk_object_register_itable_iface(callback, Int(typeID), 3)
+        _ = kk_object_register_itable_method(callback, 3, 0, unsafeBitCast(body, to: Int.self))
+        var callerRoot: RuntimeGCRootedValue? = RuntimeGCRootedValue(callback)
+        defer { withExtendedLifetime(callerRoot) {} }
+        let weak = kk_weak_ref_create(callback)
+        let weakRoot = RuntimeGCRootedValue(weak)
+        defer { withExtendedLifetime(weakRoot) {} }
+        let context = kk_context_plus(0, 0)
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer { withExtendedLifetime(contextRoot) {} }
+        let continuation = kk_coroutine_continuation_factory(context, callback)
+        #expect(__kk_coroutine_continuation_context(continuation) == context)
+        callerRoot = nil
+        collect()
+        let live = kk_weak_ref_get(weak) != runtimeNullSentinelInt
+        #expect(live)
+        // On the old failing path, release the valid owner without invoking
+        // the dead callable. Keep native owner lifetime distinct from GC.
+        if live {
+            collect()
+            let stillLive = kk_weak_ref_get(weak) != runtimeNullSentinelInt
+            #expect(stillLive)
+            if stillLive {
+                var thrown = 0
+                __kk_coroutine_continuation_resume_with(continuation, runtimeResultSuccess(42), &thrown)
+                #expect(thrown == 0)
+                __kk_coroutine_continuation_resume_with(continuation, runtimeResultFailure(failure), &thrown)
+                #expect(thrown == 0)
+                #expect(kk_array_get(events, 0, nil) == 2)
+                #expect(kk_array_get(events, 1, nil) == 42)
+                #expect(kk_array_get(events, 2, nil) == failure)
+            }
+        }
+        #expect(kk_object_release(continuation) == 1)
+        collect()
+        #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
     }
 }

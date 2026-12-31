@@ -66,7 +66,7 @@ public func __kk_sequence_builder_yieldAll_checked(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        if let builder = runtimeIteratorBuilderBox(from: builderRaw) {
+        func yieldFromCollection(_ yieldAll: (Int, UnsafeMutablePointer<Int>?) -> Int) -> Int {
             var thrown = 0
             let iterator = runtimeSequenceBuilderYieldAllIterator(
                 from: collectionRaw,
@@ -76,20 +76,17 @@ public func __kk_sequence_builder_yieldAll_checked(
                 outThrown?.pointee = thrown
                 return 0
             }
-            return builder.yieldAll(iterator, outThrown: outThrown)
+            return yieldAll(iterator, outThrown)
+        }
+
+        if let builder = runtimeIteratorBuilderBox(from: builderRaw) {
+            return yieldFromCollection(builder.yieldAll)
         }
 
         if let proxy = runtimeCoroutineBuilderProxy(from: builderRaw) {
-            var thrown = 0
-            let iterator = runtimeSequenceBuilderYieldAllIterator(
-                from: collectionRaw,
-                outThrown: &thrown
-            )
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return 0
+            return yieldFromCollection { iterator, thrown in
+                proxy.coroutine.yieldAll(iterator, outThrown: thrown)
             }
-            return proxy.coroutine.yieldAll(iterator, outThrown: outThrown)
         }
 
         return __kk_sequence_builder_yieldAll(builderRaw, collectionRaw)

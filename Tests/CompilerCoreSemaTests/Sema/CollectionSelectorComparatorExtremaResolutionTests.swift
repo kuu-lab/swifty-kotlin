@@ -4,23 +4,45 @@ import Testing
 
 @Suite
 struct CollectionSelectorComparatorExtremaResolutionTests {
-    @Test(arguments: [
-        "listOf(1,2).maxOfWith(1) { it }",
-        "listOf(1,2).minOfWith(1) { it }",
-        "listOf(1,2).maxOfWithOrNull(1) { it }",
-        "listOf(1,2).minOfWithOrNull(1) { it }",
-        "listOf(1,2).maxOfWith(1,2)",
-        "listOf(1,2).minOfWith()",
-        "setOf(1,2).maxOfWith(1) { it }",
-        "setOf(1,2).minOfWith(1) { it }",
-        "setOf(1,2).maxOfWithOrNull(1) { it }",
-        "setOf(1,2).minOfWithOrNull(1) { it }",
-        "setOf(1,2).maxOfWith(1,2)",
-        "setOf(1,2).minOfWith()",
-    ])
-    func requiresApplicableComparatorAndSelector(call: String) throws {
-        _ = try semaContext(from: "fun invalid() = \(call)",
+    @Test
+    func requiresApplicableComparatorAndSelector() throws {
+        let cases: [(call: String, code: String)] = [
+            ("listOf(1,2).maxOfWith(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).minOfWith(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).maxOfWithOrNull(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).minOfWithOrNull(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).maxOfWith(1,2)", "KSWIFTK-SEMA-0473"),
+            ("listOf(1,2).minOfWith()", "KSWIFTK-SEMA-0480"),
+            ("setOf(1,2).maxOfWith(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).minOfWith(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).maxOfWithOrNull(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).minOfWithOrNull(1) { it }", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).maxOfWith(1,2)", "KSWIFTK-SEMA-0473"),
+            ("setOf(1,2).minOfWith()", "KSWIFTK-SEMA-0480"),
+        ]
+        let source = cases.enumerated().map { index, row in
+            "fun invalid\(index)() = \(row.call)"
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source,
             expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, SourceRange)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .memberCall = ast.arena.expr(id),
+                  let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user else { return nil }
+            return (id, range)
+        }.sorted { $0.1.start.offset < $1.1.start.offset }
+        try #require(calls.count == cases.count)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == cases.count)
+        for (row, call) in zip(cases, calls) {
+            let (id, range) = call
+            #expect(range.end.offset - range.start.offset == row.call.utf8.count)
+            #expect(errors.filter { $0.primaryRange == range }.map(\.code) == [row.code])
+            #expect(sema.bindings.callBinding(for: id) == nil)
+        }
     }
 
     @Test(arguments: ["List", "Set"])
@@ -279,10 +301,18 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ["badValues", "badMutableValues"].contains(ctx.interner.resolve(receiverName)) {
                 invalidRanges.append(range)
-                #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
-                })
+                let expectedCode: String
+                switch arguments.count {
+                case 0: expectedCode = "KSWIFTK-SEMA-0480" // Missing required parameter.
+                case 1: expectedCode = "KSWIFTK-SEMA-0473" // Incompatible Comparator.
+                case 2: expectedCode = "KSWIFTK-TYPE-0001" // Incompatible selector/comparator bounds.
+                case 3, 4: expectedCode = "KSWIFTK-SEMA-0002" // Extra arguments.
+                default:
+                    Issue.record("Unexpected invalid-call shape at \(range)")
+                    continue
+                }
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 continue
             }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
@@ -381,9 +411,10 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
         #expect(lexicalContextualMutableCalls == 6)
         #expect(typedContextualMutableCalls == 6)
         #expect(invalidRanges.count == 32)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 

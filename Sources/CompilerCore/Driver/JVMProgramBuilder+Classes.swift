@@ -119,24 +119,18 @@ extension JVMProgramBuilder {
             }
             for (index, parameter) in signature.valueParameterSymbols.enumerated()
                 where sema.composableFunctionParameters.contains(parameter) {
-                guard case let .functionType(type) = sema.types.kind(of: signature.parameterTypes[index]),
-                      !type.isSuspend, type.contextReceivers.isEmpty,
-                      type.params.count + (type.receiver == nil ? 0 : 1) <= 20
+                guard valueParameterOffset == 0,
+                      let plan = composeCallbackCarrier(signature.parameterTypes[index])
                 else { throw JVMFrontendError(message: "Unsupported JVM @Composable parameter.", range: function.range) }
-                let arity = type.params.count + (type.receiver == nil ? 0 : 1) + JVMCompose.suffix.count
-                parameters[index] = .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false)
-                functionArities.insert(arity)
+                parameters[index] = plan.carrier
+                functionArities.insert(plan.arity)
             }
             parameters += JVMCompose.suffix
             if function.valueParams.contains(where: \.hasDefaultValue) { parameters.append(.int) }
             jvmComposableFunctions.insert(symbol)
         }
         var internalName = unsigned ? name + "$unsigned$" + JVMNameHash.suffix(parameters.map { ($0.unsignedName ?? "_") + ($0.isNullable ? "?" : "") }.joined()) : name
-        if let annotation = sema.symbols.annotations(for: symbol).first(where: {
-            $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName && $0.useSiteTarget != "file"
-        }), let raw = annotation.arguments.first {
-            let literal = raw.components(separatedBy: "=").last!.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let data = ("[" + literal + "]").data(using: .utf8), let names = try? JSONSerialization.jsonObject(with: data) as? [String], let explicit = names.first, (JVMPortableIdentifier.accepts(explicit) || context.options.stdlibOnly && JVMPortableIdentifier.accepts(explicit.replacingOccurrences(of: "-", with: "_"))) else { throw JVMFrontendError(message: "Invalid JVM method name.") }
+        if let explicit = try explicitJvmName(for: symbol, invalid: "Invalid JVM method name.") {
             internalName += "$jvmName$" + explicit
         }
         return JVMFunctionReference(name: internalName, parameters: parameters, result: result, isSuspend: function.isSuspend)

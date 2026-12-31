@@ -692,10 +692,7 @@ extension ExprTypeChecker {
                 sema.symbols.setPropertySetterVisibility(setterVisibility, for: propertySymbol)
             } else if propertyDecl.isVar, propertyDecl.modifiers.contains(.override) {
                 if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
+                    declBySymbolCache = sema.bindings.declarationsBySymbol()
                 }
                 if let effective = DataFlowSemaPhase().implicitOverrideSetterVisibility(
                     propertyDecl: propertyDecl,
@@ -713,10 +710,7 @@ extension ExprTypeChecker {
                )
             {
                 if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
+                    declBySymbolCache = sema.bindings.declarationsBySymbol()
                 }
                 if let effective = DataFlowSemaPhase().implicitOverrideMemberVisibility(
                     kind: .property,
@@ -1495,10 +1489,7 @@ extension ExprTypeChecker {
                )
             {
                 if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
+                    declBySymbolCache = sema.bindings.declarationsBySymbol()
                 }
                 if let effective = DataFlowSemaPhase().implicitOverrideMemberVisibility(
                     kind: .function,

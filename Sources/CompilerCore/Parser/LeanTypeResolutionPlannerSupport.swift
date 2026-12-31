@@ -483,10 +483,11 @@ package enum LeanTextReferenceTargetPlanner {
         case charIteratorNext
         case facade
         case operation(Int)
+        case regexExtension
     }
 
     package struct LibraryFacts {
-        /// 0 = no adaptation, 1 = `charIteratorNext`, 2 = any other adaptation.
+        /// 0 = none, 1 = `charIteratorNext`, 2 = unsupported, 3 = verified Regex extension.
         var adaptation: UInt64
         var hasExtensionReceiver: Bool
         var methodIsStatic: Bool
@@ -637,6 +638,7 @@ package enum LeanTextReferenceTargetPlanner {
             let index = Int(result.operationIndexPlusOne - 1)
             guard index < table.count else { return nil }
             return .operation(index)
+        case 4: return .regexExtension
         default: return nil
         }
     }

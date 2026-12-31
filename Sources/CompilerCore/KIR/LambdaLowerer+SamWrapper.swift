@@ -218,8 +218,7 @@ extension LambdaLowerer {
             guard let fieldOffset = fieldOffsets[fieldSymbol] else {
                 continue
             }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            methodBody.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &methodBody)
             let captureType = captureBindings[index].param.type
             let loadedExpr = arena.appendTemporary(type: captureType)
             methodBody.append(.call(
@@ -268,8 +267,7 @@ extension LambdaLowerer {
         driver.ctx.restoreScope(scopeSnapshot)
 
         let slotCount = Int64(max(2 + captureFieldSymbols.count, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: sema.types.intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: sema.types.intType, arena: arena, into: &instructions)
         // KUU-3227: the runtime class tag comes from a shared per-interface
         // identity, not the per-site `wrapperSymbol` (which still owns layout
         // and vtable/itable dispatch). JVM emits exactly one SAM wrapper
@@ -287,8 +285,7 @@ extension LambdaLowerer {
             sema: sema,
             interner: interner
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: sema.types.intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: sema.types.intType, arena: arena, into: &instructions)
         let wrapperValue = arena.appendTemporary(type: sema.types.make(.classType(ClassType(
                 classSymbol: interfaceSymbol,
                 args: interfaceType.args,
@@ -302,15 +299,13 @@ extension LambdaLowerer {
             canThrow: false
         ))
 
-        let childTypeExpr = arena.appendExpr(.intLiteral(classIDValue), type: sema.types.intType)
-        instructions.append(.constValue(result: childTypeExpr, value: .intLiteral(classIDValue)))
+        let childTypeExpr = emitConstant(.intLiteral(classIDValue), type: sema.types.intType, arena: arena, into: &instructions)
         let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: interfaceSymbol,
             sema: sema,
             interner: interner
         )
-        let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: sema.types.intType)
-        instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
+        let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: sema.types.intType, arena: arena, into: &instructions)
         let registerResult = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             callee: interner.intern("kk_type_register_iface"),
@@ -337,8 +332,7 @@ extension LambdaLowerer {
             nullable: false,
             payload: classIDValue
         )
-        let identityTokenExpr = arena.appendExpr(.intLiteral(identityToken), type: sema.types.intType)
-        instructions.append(.constValue(result: identityTokenExpr, value: .intLiteral(identityToken)))
+        let identityTokenExpr = emitConstant(.intLiteral(identityToken), type: sema.types.intType, arena: arena, into: &instructions)
         driver.callLowerer.emitClassLiteralMetadataRegistration(
             classRefTargetType: sema.types.make(.classType(ClassType(
                 classSymbol: identitySymbol,
@@ -411,8 +405,7 @@ extension LambdaLowerer {
             else {
                 continue
             }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
             let unusedResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),

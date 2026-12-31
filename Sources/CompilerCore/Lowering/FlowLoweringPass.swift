@@ -76,12 +76,9 @@ final class FlowLoweringPass: LoweringPass {
                 continue
             }
             functionNameBySymbol[function.symbol] = function.name
-            var symbolByExprRaw: [Int32: SymbolID] = [:]
             var builderArguments: [KIRExprID] = []
             for instruction in function.body {
                 switch instruction {
-                case let .constValue(result, .symbolRef(symbol)):
-                    symbolByExprRaw[result.rawValue] = symbol
                 case let .call(_, callee, arguments, _, _, _, _, _), let .virtualCall(_, callee, _, arguments, _, _, _, _):
                     if callee == flowName, arguments.count == 1 {
                         builderArguments.append(arguments[0])
@@ -89,6 +86,12 @@ final class FlowLoweringPass: LoweringPass {
                 default:
                     break
                 }
+            }
+            // Functions without a builder call cannot consume symbol writes.
+            guard !builderArguments.isEmpty else { continue }
+            var symbolByExprRaw: [Int32: SymbolID] = [:]
+            for case let .constValue(result, .symbolRef(symbol)) in function.body {
+                symbolByExprRaw[result.rawValue] = symbol
             }
             // Replay the builder arguments in body order only after all
             // symbol writes are known, including writes after the call.
@@ -208,17 +211,8 @@ final class FlowLoweringPass: LoweringPass {
             }
 
             func shouldSkipSourceLevelRewrite(symbol: SymbolID?, callee: InternedString) -> Bool {
-                guard !kkFlowBridgeNames.contains(callee),
-                      let symbol, let sema = ctx.sema,
-                      let resolvedSymbol = sema.symbols.symbol(symbol)
-                else {
-                    return false
-                }
-                if !resolvedSymbol.flags.contains(.synthetic) {
-                    return true
-                }
-                return sema.symbols.isSourceBackedSymbol(symbol)
-                    && CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: symbol))
+                guard !kkFlowBridgeNames.contains(callee) else { return false }
+                return FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx)
             }
 
             func trackBridgeResult(callee: InternedString, arguments: [KIRExprID], result: KIRExprID?) {

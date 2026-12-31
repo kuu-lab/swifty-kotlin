@@ -470,9 +470,7 @@ extension ExprLowerer {
                 driver.ctx.appendGeneratedCallableDecl(stubID)
             }
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     func lowerLocalDecl(
@@ -685,8 +683,7 @@ extension ExprLowerer {
                 }
             }
             if sema.symbols.symbol(symbol)?.flags.contains(.lateinitProperty) == true {
-                let sentinel = arena.appendExpr(.null, type: declaredType)
-                instructions.append(.constValue(result: sentinel, value: .null))
+                let sentinel = emitConstant(.null, type: declaredType, arena: arena, into: &instructions)
                 let storage = arena.appendTemporary(type: declaredType)
                 instructions.append(.copy(from: sentinel, to: storage))
                 driver.ctx.setLocalValue(storage, for: symbol)
@@ -715,9 +712,7 @@ extension ExprLowerer {
                 )
             }
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     func lowerDestructuringDecl(
@@ -815,8 +810,6 @@ extension ExprLowerer {
                 driver.ctx.setLocalValue(componentResult, for: symbol)
             }
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 }

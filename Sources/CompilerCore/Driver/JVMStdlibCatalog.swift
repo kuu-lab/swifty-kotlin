@@ -44,6 +44,7 @@ package enum JVMStdlibCatalog {
         let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?
         let runtimeFacade: String?
+        let companionSingletonField: JVMTextLibrarySourceBinding.CompanionSingletonField?
         /// This declaration may use the legacy text operation table when no facade applies.
         let textOperationFallback: Bool?
         /// The producer supplies ordinary public facade methods for the
@@ -77,8 +78,9 @@ package enum JVMStdlibCatalog {
         var textLibraryBinding: JVMTextLibrarySourceBinding? {
             let inlineBodyOnly = excludeFromStdlibBuild && legacyInlineBodyOnly == true
             guard runtimeFacade != nil || legacyFunctionFacade != nil
-                || legacyTextLibraryBinding != nil || inlineBodyOnly else { return nil }
+                || legacyTextLibraryBinding != nil || companionSingletonField != nil || inlineBodyOnly else { return nil }
             return JVMTextLibrarySourceBinding(
+                companionSingletonField: companionSingletonField,
                 runtimeFacade: runtimeFacade, legacyFunctionFacade: legacyFunctionFacade,
                 legacyFunctionFacadeOverrides: legacyFunctionFacadeOverrides,
                 legacyTextLibraryBinding: legacyTextLibraryBinding, inlineBodyOnly: inlineBodyOnly,
@@ -159,6 +161,9 @@ package enum JVMStdlibCatalog {
     }
 
     static func runtimePlatformFingerprintParts(at root: URL) throws -> [String] {
+        // Enumerated paths use the physical ancestor (including /private/var
+        // on macOS). Derive relative keys from that same root.
+        let root = CompilerFileSystem.canonicalExistingURL(root) ?? root
         let jvm = root.appendingPathComponent("jvm")
         guard let files = FileManager.default.enumerator(at: jvm, includingPropertiesForKeys: nil) else {
             throw JVMFrontendError(message: "Missing JVM stdlib resources.")

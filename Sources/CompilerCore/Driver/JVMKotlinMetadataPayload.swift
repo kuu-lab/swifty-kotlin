@@ -34,6 +34,8 @@ struct JVMKotlinMetadataPayload {
     private typealias DeclarationData = (ProtoFields, JVMMetadataNames)
     private var decodedPayload: (limit: Int, declaration: Result<DeclarationData, any Error>)?
 
+    private var hasSupportedVersion: Bool { version.first.map { (1...2).contains($0) } ?? false }
+
     var isFileFacade: Bool? {
         switch kind {
         case 1: false
@@ -54,7 +56,7 @@ struct JVMKotlinMetadataPayload {
 
 
     func functionTable(byteLimit: Int) throws -> FunctionTable? {
-        guard kind != 4, let isFileFacade, let major = version.first, (1...2).contains(major) else { return nil }
+        guard kind != 4, let isFileFacade, hasSupportedVersion else { return nil }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let classTypes = try TypeTable(declaration.message(30))
         var ownerTypeParameters: [Int32: String] = [:]
@@ -71,7 +73,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func sealedSubclasses(byteLimit: Int) throws -> [String] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
+        guard kind == 1, hasSupportedVersion else { return [] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         // Class flags store modality in bits 4–5.
         guard (declaration.int32(1) ?? 0) & (3 << 4) == (3 << 4) else { return [] }
@@ -81,16 +83,13 @@ struct JVMKotlinMetadataPayload {
     }
 
     func isObject(byteLimit: Int) throws -> Bool {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return false }
+        guard kind == 1, hasSupportedVersion else { return false }
         let (declaration, _) = try declarationData(byteLimit: byteLimit)
         return (declaration.int32(1) ?? 0) & (7 << 6) == (5 << 6)
     }
 
     func directSupertypes(byteLimit: Int) throws -> DirectSupertypes? {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return nil }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
+        guard let (declaration, names, types) = try classDeclaration(byteLimit: byteLimit) else { return nil }
         let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
         let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
         return DirectSupertypes(names: names, types: types, supertypes: inline + indexed)
@@ -164,7 +163,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func classTypeParameterVariance(byteLimit: Int) throws -> [String: String] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
+        guard kind == 1, hasSupportedVersion else { return [:] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var result: [String: String] = [:]
         for parameter in try declaration.messages(5) {
@@ -257,7 +256,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func annotationVarargElements(byteLimit: Int) throws -> Set<String> {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
+        guard kind == 1, hasSupportedVersion else { return [] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var result = Set<String>()
         for constructor in try declaration.messages(8) {
@@ -269,10 +268,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func classPropertyCandidates(byteLimit: Int) throws -> [JVMKotlinClassProperty] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
+        guard let (declaration, names, types) = try classDeclaration(byteLimit: byteLimit) else { return [] }
         return try declaration.messages(10).compactMap { property in
             guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   let type = try types.resolve(property, inline: 3, indexed: 9),
@@ -331,10 +327,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func classFieldPropertyCandidates(byteLimit: Int) throws -> [JVMKotlinFieldProperty] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
+        guard let (declaration, names, types) = try classDeclaration(byteLimit: byteLimit) else { return [] }
         return try declaration.messages(10).compactMap { property in
             guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   let type = try types.resolve(property, inline: 3, indexed: 9) else { return nil }
@@ -349,6 +342,14 @@ struct JVMKotlinMetadataPayload {
                                           isProtected: visibility == 2,
                                           sourceType: try Self.sourceType(type, types: types, names: names))
         }
+    }
+
+    private func classDeclaration(byteLimit: Int) throws -> (ProtoFields, JVMMetadataNames, TypeTable)? {
+        guard kind == 1, hasSupportedVersion else { return nil }
+        let (declaration, names) = try declarationData(byteLimit: byteLimit)
+        var types = try TypeTable(declaration.message(30))
+        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
+        return (declaration, names, types)
     }
 
     private func declarationData(byteLimit: Int) throws -> DeclarationData {
@@ -369,7 +370,7 @@ struct JVMKotlinMetadataPayload {
     private static let memberSignatureBinding = JVMMetadataMemberSignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     func collidingMemberSourceNames(byteLimit: Int) throws -> [String: String] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
+        guard kind == 1, hasSupportedVersion else { return [:] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let ownerTypes = try TypeTable(declaration.message(30))
         var sourceNames: [String: String] = [:]
@@ -412,10 +413,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func constructorParameterNames(byteLimit: Int) throws -> [String: (names: [String], sourceTypes: [String]?)] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
+        guard let (declaration, names, types) = try classDeclaration(byteLimit: byteLimit) else { return [:] }
         var result: [String: (names: [String], sourceTypes: [String]?)] = [:]
         for constructor in try declaration.messages(8) {
             let flags = constructor.int32(1) ?? 6
@@ -453,7 +451,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func constructorsWithLoweredParameters(byteLimit: Int) throws -> [JVMKotlinValueConstructor] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
+        guard kind == 1, hasSupportedVersion else { return [] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let types = try TypeTable(declaration.message(30))
         var result: [JVMKotlinValueConstructor] = []
@@ -498,7 +496,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func valueClassConstructors(byteLimit: Int) throws -> [JVMKotlinValueConstructor] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
+        guard kind == 1, hasSupportedVersion else { return [] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let types = try TypeTable(declaration.message(30))
         return try declaration.messages(8).compactMap { constructor in
@@ -521,7 +519,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func topLevelConstants(byteLimit: Int) throws -> [String: String] {
-        guard kind == 2 || kind == 5, let major = version.first, (1...2).contains(major) else { return [:] }
+        guard kind == 2 || kind == 5, hasSupportedVersion else { return [:] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var constants: [String: String] = [:]
         for property in try declaration.messages(4) {
@@ -535,7 +533,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     func topLevelProperties(byteLimit: Int) throws -> [JVMKotlinTopLevelProperty] {
-        guard kind == 2 || kind == 5, let major = version.first, (1...2).contains(major) else { return [] }
+        guard kind == 2 || kind == 5, hasSupportedVersion else { return [] }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let packageTypes = try TypeTable(declaration.message(30))
         return try declaration.messages(4).compactMap { property in
@@ -986,7 +984,7 @@ struct JVMKotlinMetadataPayload {
     }
 
     mutating func cacheDecodedPayload(limit: Int) throws {
-        guard kind != 4, isFileFacade != nil, let major = version.first, (1...2).contains(major) else { return }
+        guard kind != 4, isFileFacade != nil, hasSupportedVersion else { return }
         let bytes = try LeanParser.decodeKotlinMetadata(data1, limit: limit)
         // Preserve the caller's decode error policy, but leave malformed root
         // messages to the same best-effort metadata queries as before.

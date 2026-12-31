@@ -491,7 +491,9 @@ extension CallTypeChecker {
                guard case let .classType(boundClass) = sema.types.kind(of: sema.types.makeNonNullable(bound)) else {
                    return false
                }
-               return boundClass.classSymbol == declaredClass.classSymbol
+               return boundClassCanSupplyReceiver(
+                   boundClass.classSymbol, declaredClass.classSymbol, declaredReceiver: declaredReceiver, sema: sema
+               )
            })
         {
             return true
@@ -572,15 +574,8 @@ extension CallTypeChecker {
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol != declaredCt.classSymbol,
-           sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           hasTypeParameterArgument(declaredCt.args)
-        {
-            return true
-        }
-        if case let .classType(declaredCt) = sema.types.kind(of: declared),
-           case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol == declaredCt.classSymbol,
+           (actualCt.classSymbol == declaredCt.classSymbol
+               || sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol)),
            hasTypeParameterArgument(declaredCt.args)
         {
             return true
@@ -613,6 +608,17 @@ extension CallTypeChecker {
         return false
     }
 
+    private func boundClassCanSupplyReceiver(
+        _ boundClass: SymbolID,
+        _ declaredClass: SymbolID,
+        declaredReceiver: TypeID,
+        sema: SemaModule
+    ) -> Bool {
+        boundClass == declaredClass
+            || (sema.types.isNominalSubtypeSymbol(boundClass, of: declaredClass)
+                && typeMentionsTypeParameter(declaredReceiver, sema: sema))
+    }
+
     private func typeParameterHasNonNullUpperBoundMatchingReceiver(
         _ symbol: SymbolID,
         declaredReceiver: TypeID,
@@ -625,7 +631,10 @@ extension CallTypeChecker {
         return sema.symbols.typeParameterUpperBounds(for: symbol).contains { bound in
             let nonNullBound = sema.types.makeNonNullable(bound)
             guard case let .classType(boundClass) = sema.types.kind(of: nonNullBound),
-                  boundClass.classSymbol == declaredClass.classSymbol,
+                  boundClassCanSupplyReceiver(
+                      boundClass.classSymbol, declaredClass.classSymbol,
+                      declaredReceiver: declaredReceiver, sema: sema
+                  ),
                   sema.types.nullabilitySubtype(
                       sema.types.nullability(of: nonNullBound),
                       sema.types.nullability(of: declaredReceiver)

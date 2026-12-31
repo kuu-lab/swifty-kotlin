@@ -1,11 +1,15 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    private func isOrdinaryImplicitMember(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+    private func isOrdinaryImplicitMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
+        let sema = ctx.sema
         guard let symbol = sema.symbols.symbol(candidate) else { return false }
-        return !symbol.flags.contains(.synthetic)
-            || symbol.flags.contains(.compilerDefinedMember)
-            || sema.symbols.isSourceBackedSymbol(candidate)
+        // Package extensions can be included in the primitive member probe,
+        // especially after metadata restores a semantic parent. They remain
+        // scope-tier extensions rather than members that shadow the scope.
+        if symbol.flags.contains(.compilerDefinedMember) { return true }
+        guard !isScopeExtensionCandidate(candidate, ctx: ctx) else { return false }
+        return !symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)
     }
     func collectCallExprCandidates(
         _ id: ExprID,
@@ -127,7 +131,7 @@ extension CallTypeChecker {
                 // kotlinx-coroutines' `FlowCollector<R>.combineInternal` in
                 // `flow.internal` must not stay hidden behind the bundled
                 // stdlib's internal `flow.combineInternal` (KUU-4262).
-                let blocked = Set(allCallCandidates).union(invis.map(\.id))
+                let blocked = Set(allCallCandidates)
                 let outerTierCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
                     guard !blocked.contains(candidate),
                           let symbol = ctx.cachedSymbol(candidate),
@@ -168,7 +172,7 @@ extension CallTypeChecker {
                 }
                 return members.filter {
                     !scopeSelection.excludedMembers.contains($0)
-                        && isOrdinaryImplicitMember($0, sema: sema)
+                        && isOrdinaryImplicitMember($0, ctx: ctx)
                 }
             }
 
@@ -386,7 +390,7 @@ extension CallTypeChecker {
                     if scopeHasOnlyIncompatibleExtensionReceivers {
                         let regular = visibleOuterCandidates.filter { candidate in
                             sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
-                                && isOrdinaryImplicitMember(candidate, sema: sema)
+                                && isOrdinaryImplicitMember(candidate, ctx: ctx)
                                 && !ctx.isCandidateBlockedByDslMarker(candidate)
                                 && !isUnsafeNullableImplicitReceiverCall(
                                     candidate, supplyingReceiverType: lexicalReceiverType,
@@ -591,10 +595,13 @@ extension CallTypeChecker {
                 }
             }
             if !resolvedFromLocalShadow, locals[calleeName] == nil,
-               applicableHiddenNominalPrecedesScopeCandidates(
+               (applicableHiddenNominalPrecedesScopeCandidates(
                    candidates, named: calleeName, args: args, range: range,
                    explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
-               )
+               ) || applicableHiddenDefaultImportExtensionPrecedesScopeCandidates(
+                   candidates, named: calleeName, args: args, range: range,
+                   explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
+               ))
             {
                 return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
@@ -854,23 +861,20 @@ extension CallTypeChecker {
                     }
                 }
                 let expandedClassType: ClassType?
-                if let expanded = driver.helpers.expandTypeAlias(
+                let expanded = driver.helpers.expandTypeAlias(
                     aliasSym,
                     typeArgs: aliasTypeArgs,
                     sema: sema,
                     visited: [],
                     depth: 0,
                     diagnostics: ctx.sema.diagnostics
-                ) {
-                    switch sema.types.kind(of: expanded) {
-                    case let .classType(classType):
-                        expandedClassType = classType
-                    case .any:
-                        expandedClassType = sema.types.anyClassSymbol.map { ClassType(classSymbol: $0) }
-                    default:
-                        expandedClassType = nil
-                    }
-                } else {
+                )
+                switch expanded.map({ sema.types.kind(of: $0) }) {
+                case let .classType(classType)?:
+                    expandedClassType = classType
+                case .any?:
+                    expandedClassType = sema.types.anyClassSymbol.map { ClassType(classSymbol: $0) }
+                default:
                     expandedClassType = nil
                 }
                 if let classType = expandedClassType {

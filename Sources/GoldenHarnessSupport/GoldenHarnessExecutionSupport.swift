@@ -1,16 +1,5 @@
 import Foundation
 
-enum GoldenHarnessGoldenIOError: Error, CustomStringConvertible {
-    case missingGolden(String)
-
-    var description: String {
-        switch self {
-        case let .missingGolden(path):
-            "Missing golden file: \(path). Run with UPDATE_GOLDEN=1."
-        }
-    }
-}
-
 enum GoldenHarnessGoldenFileIO {
     static var isUpdateMode: Bool {
         ProcessInfo.processInfo.environment["UPDATE_GOLDEN"] == "1"
@@ -27,13 +16,6 @@ enum GoldenHarnessGoldenFileIO {
         }
         try actual.write(to: caseFile.goldenURL, atomically: true, encoding: .utf8)
         return true
-    }
-
-    static func loadExpectedGolden(caseFile: GoldenHarnessCaseFile) throws -> String {
-        guard FileManager.default.fileExists(atPath: caseFile.goldenURL.path) else {
-            throw GoldenHarnessGoldenIOError.missingGolden(caseFile.goldenURL.path)
-        }
-        return try String(contentsOf: caseFile.goldenURL, encoding: .utf8)
     }
 }
 

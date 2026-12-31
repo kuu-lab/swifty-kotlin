@@ -202,7 +202,7 @@ extension StdlibArtifactRegressionTests {
             try withTemporaryFile(contents: consumerSource) { consumerPath in
                 let outputBase = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputBase) }
+                defer { removeTestExecutable(atPath: outputBase) }
                 let consumer = CompilerTestSupport.makeCompilationContext(
                     inputs: [consumerPath],
                     moduleName: "Kuu1683DelegateConsumer",

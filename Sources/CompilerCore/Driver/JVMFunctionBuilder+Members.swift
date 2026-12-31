@@ -91,7 +91,7 @@ extension JVMFunctionBuilder {
             let member = symbols.propertySymbol(forAccessor: selected) ?? selected
             if let companion = symbols.parentSymbol(for: member), let parent = symbols.parentSymbol(for: companion),
                symbols.companionObjectSymbol(for: parent) == companion,
-               let receiver = try importedCompanionValue(for: parent) { return receiver }
+               let receiver = try externalCompanionValue(for: parent) { return receiver }
         }
         guard !beforeDelegation else { throw fail("JVM member access requires an initialized this.", id) }
         if let value = extensionValue ?? thisValue { return value }
@@ -385,6 +385,14 @@ extension JVMFunctionBuilder {
                     property.isImportedField = true
                     return property
                 }
+            }
+            // The ordinary source/imported routes above remain authoritative.
+            // Only explicit member writes may use a mapped catalog accessor pair.
+            switch arena.expr(id) {
+            case .memberAssign, .safeMemberAssign:
+                if let property = program.catalogMappedMutableProperty(for: symbol) { return property }
+            default:
+                break
             }
         }
         let name: InternedString?

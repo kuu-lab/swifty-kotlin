@@ -222,18 +222,15 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         sema: SemaModule,
         interner: StringInterner
     ) {
-        var referencedHelpers: Set<InternedString> = []
+        var referencedCallees: Set<InternedString> = []
         var definedFunctions: Set<InternedString> = []
         var declaredNominals: Set<SymbolID> = []
         for declaration in module.arena.declarations {
             switch declaration {
             case let .function(function):
                 definedFunctions.insert(function.name)
-                for instruction in function.body {
-                    if case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                       interner.resolve(callee).hasPrefix("$enumOrdinalToName$") {
-                        referencedHelpers.insert(callee)
-                    }
+                for case let .call(_, callee, _, _, _, _, _, _) in function.body {
+                    referencedCallees.insert(callee)
                 }
             case let .nominalType(nominal):
                 declaredNominals.insert(nominal.symbol)
@@ -241,7 +238,12 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 break
             }
         }
-        referencedHelpers.subtract(definedFunctions)
+        // Already defined names need no nominal, and repeated direct calls
+        // need only one prefix check per unresolved callee ID.
+        referencedCallees.subtract(definedFunctions)
+        let referencedHelpers = referencedCallees.filter {
+            interner.resolve($0).hasPrefix("$enumOrdinalToName$")
+        }
         guard !referencedHelpers.isEmpty else { return }
 
         for symbol in sema.symbols.symbolRecords(ofKind: .enumClass) {
@@ -513,17 +515,14 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         guard !syntheticEntryOrdinal.isEmpty else { return }
 
         module.arena.transformFunctions { function in
-            var newBody: [KIRInstruction] = []
+            var newBody = function.body
             var changed = false
-            for instruction in function.body {
+            for (index, instruction) in function.body.enumerated() {
                 guard case let .constValue(result, .symbolRef(sym)) = instruction,
                       let ordinal = syntheticEntryOrdinal[sym]
-                else {
-                    newBody.append(instruction)
-                    continue
-                }
+                else { continue }
                 changed = true
-                newBody.append(.constValue(result: result, value: .intLiteral(Int64(ordinal))))
+                newBody[index] = .constValue(result: result, value: .intLiteral(Int64(ordinal)))
             }
             if changed {
                 var updated = function

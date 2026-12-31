@@ -1,98 +1,5 @@
 import Foundation
 
-struct JVMClassInfo {
-    let name: String
-    let flags: UInt16
-    var superclass: String?
-    let interfaces: [String]
-    var methods: [JVMForeignMethod]
-    var fields: [JVMForeignField] = []
-    var bridgeMethods: [JVMForeignMethod] = []
-    var defaultArgumentMethods: [JVMForeignMethod] = []
-    var metroAccessors: [JVMForeignMethod] = []
-    var classTypeParameterNames: [String] = []
-    var javaClassTypeParameterBounds: [String: [String]] = [:]
-    var kotlinTypeParameterVariance: [String: String] = [:]
-    var genericSignature: String?
-    var genericSupertypeSignatures: [String: String] = [:]
-    var innerClasses: [JVMInnerClassInfo] = []
-    var hasInnerClassesAttribute = false
-    var hasEnclosingMethod = false
-    var isKotlinFileFacade: Bool?
-    var kotlinSealedSubclasses: [String] = []
-    var isKotlinObject = false
-    var kotlinReadOnlyCollectionSupertypes: [String: String] = [:]
-    var kotlinComparableSupertype: String?
-    var kotlinParameterizedSupertypes: [String: [String]] = [:]
-    var kotlinSupertypes: [String: String] = [:]
-    var kotlinLoweredConstructors: [(source: JVMKotlinValueConstructor, entry: JVMForeignMethod, defaults: JVMForeignMethod?)] = []
-    var kotlinValueClassConstructors: [(source: JVMKotlinValueConstructor, adapter: JVMForeignMethod)] = []
-    var annotations: [JVMAnnotation] = []
-    var hasKotlinMetadata = false
-    var kotlinAnnotationVarargElementNames: Set<String> = []
-    var kotlinStaticProperties: [String: (getter: JVMForeignMethod, isNullable: Bool)] = [:]
-    var kotlinMemberProperties: [String: (getter: JVMForeignMethod, setter: JVMForeignMethod?, hiddenSetter: JVMForeignMethod?, isVar: Bool, sourceType: String)] = [:]
-    var kotlinHiddenProperties: Set<String> = []
-    var kotlinMovedInterfaceCompanionProperties: Set<String> = []
-    var kotlinFieldProperties: [String: JVMKotlinFieldProperty] = [:]
-    var kotlinTopLevelConstants: [String: String] = [:]
-    var kotlinTopLevelProperties: [(source: JVMKotlinTopLevelProperty, getter: JVMForeignMethod)] = []
-    var kotlinMultifileParts: [String] = []
-    var isKotlinMultifilePart = false
-    var isInterface: Bool { flags & 0x0200 != 0 }
-    var isAnnotation: Bool { flags & 0x2000 != 0 }
-    var repeatableAnnotationContainer: String? {
-        guard isAnnotation,
-              let repeatable = annotations.first(where: { $0.descriptor == "Ljava/lang/annotation/Repeatable;" }),
-              case let .classType(container)? = repeatable.values.first(where: { $0.0 == "value" })?.1,
-              container.hasPrefix("L"), container.hasSuffix(";") else { return nil }
-        return String(container.dropFirst().dropLast())
-    }
-
-    func isRuntimeStaticField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade == nil && field.isPublic && field.isStatic
-            && (!field.isFinal || field.constantValue == nil) && field.access & 0x5000 == 0
-    }
-
-    func isRuntimeInstanceField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade != true && !field.isStatic && field.access & 0x1000 == 0
-            && (field.isPublic || field.isPackagePrivate || field.isProtected)
-            && kotlinMemberProperties[field.name] == nil
-            && !kotlinHiddenProperties.contains(field.name)
-    }
-}
-
-struct JVMInnerClassInfo {
-    let name: String
-    let outerName: String?
-    let innerName: String?
-    let access: UInt16
-}
-
-struct JVMForeignField {
-    let name: String
-    let descriptor: String
-    let access: UInt16
-    /// `ConstantValue` attribute payload for `static final` fields, when the
-    /// classfile carries one. Used to emit Kotlin `const`-style literals.
-    var constantValue: JVMFieldConstant?
-    var genericSignature: String?
-    var annotations: [JVMAnnotation] = []
-    /// Collected from a supertype rather than declared on this classfile.
-    var inherited = false
-    var isStatic: Bool { access & 8 != 0 }
-    var isPublic: Bool { access & 1 != 0 }
-    var isProtected: Bool { access & 0x0007 == 0x0004 }
-    var isPackagePrivate: Bool { access & 0x0007 == 0 }
-    var isFinal: Bool { access & 16 != 0 }
-    var isEnumEntry: Bool { access & 0x4009 == 0x4009 }
-}
-
-/// A `ConstantValue` field attribute resolved through the constant pool.
-enum JVMFieldConstant {
-    case int(Int32), long(Int64), float(Float), double(Double), string(String)
-}
-
 /// Reads declarations only. Dependency code and class initializers are never run.
 struct JVMClassReader {
     var bytes: [UInt8]
@@ -694,22 +601,25 @@ struct JVMClassReader {
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
                           }
-                          return candidate.isSuspend == isSuspend
-                              && (metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
-                                  || method.composeABI(for: candidate) != nil
-                                  || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
-                                  || !method.isStatic && candidate.contextParameters.isEmpty
-                                      && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
-                                          && candidate.parameters.contains(where: \.hasDefaultValue)
-                                          || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
-                                          && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
-                                          || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
-                                          || candidate.mangledMemberParameterDescriptors != nil)
-                                          && candidate.descriptor != nil))
-                              && (candidate.descriptor == nil || candidate.descriptor == method.descriptor)
-                              && (candidate.parameters.count + candidate.leadingParameterCount
-                                  + (candidate.isSuspend ? 1 : 0) == method.parameters.count
-                                  || method.composeABI(for: candidate) != nil)
+                          guard candidate.isSuspend == isSuspend,
+                                candidate.descriptor == nil || candidate.descriptor == method.descriptor
+                          else { return false }
+                          // A successful Compose ABI always has hidden physical
+                          // inputs beyond the ordinary logical parameter count.
+                          if candidate.parameters.count + candidate.leadingParameterCount
+                              + (candidate.isSuspend ? 1 : 0) != method.parameters.count {
+                              return method.composeABI(for: candidate) != nil
+                          }
+                          return metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
+                              || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
+                              || !method.isStatic && candidate.contextParameters.isEmpty
+                                  && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
+                                      && candidate.parameters.contains(where: \.hasDefaultValue)
+                                      || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
+                                      && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
+                                      || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
+                                      || candidate.mangledMemberParameterDescriptors != nil)
+                                      && candidate.descriptor != nil)
                       })
                 else { continue }
                 methods[index].kotlinFunction = functions[functionIndex]
@@ -868,8 +778,7 @@ struct JVMClassReader {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
                || methods.contains(where: {
-               $0.name.hasPrefix("get") && ($0.name.contains("-")
-                   || flags & 0x0200 != 0 && $0.isAbstract && $0.result.referenceName == "kotlinx/coroutines/flow/StateFlow")
+               $0.name.hasPrefix("get") && $0.name.contains("-")
                    || !$0.isStatic && $0.composePropertyABI(hasReceiver: false)
                    || $0.isFinal && !$0.isStatic && $0.parameters.isEmpty
                        && ($0.name.hasPrefix("get") || $0.name.hasPrefix("is"))

@@ -373,6 +373,46 @@ extension JVMFunctionBuilder {
 
         let functionInterface = JVMValueType.reference("kotlin/jvm/functions/Function" + String(arity), nullable: false)
         let result = try destination ?? value(functionInterface)
+        // Exported inline defaults must expose the physical lambda object to
+        // Kotlin's bytecode inliner. A captureless default is assigned directly
+        // from its singleton field, not an invokedynamic call site.
+        if let destination, captures.isEmpty,
+           !function.isSuspend, !composable, destination.type.referenceName == functionInterface.referenceName {
+            let name = container + "$defaultLambda$" + String(number)
+            let instanceType = JVMValueType.reference(name, nullable: false)
+            var generated = try program.closureClass(
+                name, captures: [], inputs: instantiatedInputs, result: instantiatedResult, helper: adapterReference
+            )
+            let field = JVMField(owner: name, name: "INSTANCE", type: instanceType, access: 0x19)
+            let instance = JVMValue(slot: 0, type: instanceType)
+            let constructor = JVMForeignMethod.constructor(of: name)
+            generated.extraFields.append(field)
+            generated.functions.append(program.rawFunction(
+                name, name: "<clinit>", parameters: [], result: .unit, access: 8,
+                locals: [instance], instructions: [
+                    .allocate(name, instance), .foreignCall(constructor, receiver: instance, arguments: [], result: nil),
+                    .putStatic(field, instance), .returnValue(nil)
+                ]
+            ))
+            program.closureClasses.append(generated)
+            instructions.append(.getStatic(field, destination))
+            return destination
+        }
+        if let destination, !captures.isEmpty,
+           !function.isSuspend, !composable, destination.type.referenceName == functionInterface.referenceName,
+           tokenTypes.isEmpty, function.receiver == nil, function.contextReceivers.isEmpty, contextArguments.isEmpty {
+            let name = container + "$defaultLambda$" + String(number)
+            // Kotlin's default-lambda inliner identifies constructor capture
+            // fields by their physical names and direct assignments.
+            let generated = try program.closureClass(
+                name, captures: captures.map { ("$" + $0.0, $0.1.type) },
+                inputs: instantiatedInputs, result: instantiatedResult, helper: adapterReference
+            )
+            let constructor = JVMForeignMethod.constructor(of: name, parameters: captures.map { $0.1.type })
+            program.closureClasses.append(generated)
+            instructions.append(.inlineDefaultLambdaConstruction(constructor, captures: captures.map(\.1), destination: destination))
+            return destination
+        }
         let samDescriptor = "(" + String(repeating: objectType.descriptor, count: arity) + ")" + objectType.descriptor
         let instantiatedDescriptor = "(" + instantiatedInputs.map(\.descriptor).joined() + ")" + instantiatedResult.descriptor
         instructions.append(.invokeDynamic(

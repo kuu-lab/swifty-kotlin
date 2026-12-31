@@ -176,10 +176,16 @@
       "consumerIdentifiers": ["MemoryOrder"]
     },
     {
+      "companionSingletonField": {
+        "owner": "kotlin/random/Random",
+        "name": "Default",
+        "companion": "kotlin/random/Random$Default"
+      },
       "path": "declarations/Random.kt",
       "virtualPath": "<kswiftk-jvm>/random.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/random/RandomKt"
+      "runtimeFacade": "kotlin/random/RandomKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/PlatformRandom.kt",
@@ -272,10 +278,16 @@
       "consumerIdentifiers": ["toJavaDuration", "toKotlinDuration"]
     },
     {
+      "companionSingletonField": {
+        "owner": "kotlin/time/Instant",
+        "name": "Companion",
+        "companion": "kotlin/time/Instant$Companion"
+      },
       "path": "declarations/Instant.kt",
       "virtualPath": "<kswiftk-jvm>/instant.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/time/InstantKt"
+      "runtimeFacade": "kotlin/time/InstantKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/InstantConversions.kt",
@@ -2459,6 +2471,13 @@
       "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "declarations/ArrayIsNotEmptyInline.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-array-is-not-empty-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/SuspendCoroutine.kt",
       "virtualPath": "<kswiftk-jvm>/suspend-coroutine.kt",
       "excludeFromStdlibBuild": false,
@@ -2950,7 +2969,8 @@
       "path": "declarations/Grouping.kt",
       "virtualPath": "<kswiftk-jvm>/grouping.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/collections/CollectionsKt"
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/GroupingEachCount.kt",

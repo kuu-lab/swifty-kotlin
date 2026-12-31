@@ -308,26 +308,17 @@ public final class Server: @unchecked Sendable {
         stateLock.unlock()
         guard let generation else { return nil }
 
-        publishLock.lock()
-        stateLock.lock()
-        guard isCurrentLocked(uri: uri, generation: generation) else {
-            stateLock.unlock()
-            publishLock.unlock()
-            return nil
-        }
-        if let cached = analyzer.analysis(for: uri) {
-            stateLock.unlock()
-            publishLock.unlock()
-            return cached
-        }
-        stateLock.unlock()
-        publishLock.unlock()
+        guard let cached = ifCurrent(uri: uri, generation: generation, {
+            analyzer.analysis(for: uri)
+        }) else { return nil }
+        if let cached { return cached }
 
         guard let text = store.text(for: uri) else { return nil }
-
         let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
-        guard cacheIfCurrent(analysis, uri: uri, generation: generation) else { return nil }
-        return analysis
+        return ifCurrent(uri: uri, generation: generation) {
+            analyzer.cache(analysis)
+            return analysis
+        }
     }
 
     private func beginGeneration(for uri: String) -> Generation {
@@ -400,40 +391,24 @@ public final class Server: @unchecked Sendable {
     ) {
         let diagnostics = DiagnosticsFeature.lspDiagnostics(for: analysis)
 
-        publishLock.lock()
-        defer { publishLock.unlock() }
-
-        stateLock.lock()
-        guard isCurrentLocked(uri: uri, generation: generation) else {
-            stateLock.unlock()
-            return
+        ifCurrent(uri: uri, generation: generation) {
+            analyzer.cache(analysis)
+            sendPublishDiagnostics(uri: uri, version: version, diagnostics: diagnostics)
         }
-        stateLock.unlock()
-
-        // Generation validation, cache commit, and publication are ordered
-        // against beginGeneration without keeping stateLock across either
-        // the cache operation or the transport write.
-        analyzer.cache(analysis)
-        sendPublishDiagnostics(uri: uri, version: version, diagnostics: diagnostics)
     }
 
-    private func cacheIfCurrent(
-        _ analysis: Analyzer.Analysis,
-        uri: String,
-        generation: Generation
-    ) -> Bool {
+    // Serialize generation checks and cache operations with replaceGeneration
+    // without holding stateLock across cache access or transport writes.
+    @discardableResult
+    private func ifCurrent<T>(uri: String, generation: Generation, _ body: () -> T) -> T? {
         publishLock.lock()
         defer { publishLock.unlock() }
 
         stateLock.lock()
-        guard isCurrentLocked(uri: uri, generation: generation) else {
-            stateLock.unlock()
-            return false
-        }
+        let current = isCurrentLocked(uri: uri, generation: generation)
         stateLock.unlock()
-
-        analyzer.cache(analysis)
-        return true
+        guard current else { return nil }
+        return body()
     }
 
     private func isCurrentLocked(uri: String, generation: Generation) -> Bool {

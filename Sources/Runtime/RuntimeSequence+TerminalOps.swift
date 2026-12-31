@@ -81,30 +81,34 @@ public func kk_sequence_lastOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePoin
     }
 }
 
+private func runtimeSequenceSingleValue(
+    _ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?
+) -> (count: Int, result: Int) {
+    var result = 0
+    var count = 0
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
+            count += 1
+            if count == 1 {
+                result = elem
+                return true
+            }
+            return false
+        }
+    } else {
+        let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
+        count = elements.count
+        if count == 1 {
+            result = elements[0]
+        }
+    }
+    return (count, result)
+}
+
 @_cdecl("kk_sequence_singleOrNull")
 public func kk_sequence_singleOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var result = runtimeNullSentinelInt
-        var count = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                count += 1
-                if count == 1 {
-                    result = elem
-                    return true
-                }
-                result = runtimeNullSentinelInt
-                return false
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            if elements.count == 1 {
-                result = elements[0]
-                count = 1
-            } else {
-                count = elements.count
-            }
-        }
+        let (count, result) = runtimeSequenceSingleValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
         return count == 1 ? result : runtimeNullSentinelInt
     }
@@ -113,24 +117,7 @@ public func kk_sequence_singleOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePo
 @_cdecl("kk_sequence_single")
 public func kk_sequence_single(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var result = 0
-        var count = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                count += 1
-                if count == 1 {
-                    result = elem
-                    return true
-                }
-                return false
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            count = elements.count
-            if count == 1 {
-                result = elements[0]
-            }
-        }
+        let (count, result) = runtimeSequenceSingleValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         guard count == 1 else {
             if count == 0 {
@@ -167,47 +154,52 @@ public func kk_sequence_count(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
 }
 
 
+private func runtimeSequenceVisitLegacy(
+    _ seqRaw: Int,
+    caller: StaticString,
+    _ visit: @escaping (Int) -> Bool
+) {
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: nil, yield: visit)
+    } else {
+        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
+            if !visit(elem) { break }
+        }
+    }
+}
+
 @_cdecl("kk_sequence_contains")
 public func kk_sequence_contains(_ seqRaw: Int, _ element: Int) -> Int {
     var found = false
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                found = true
-                return false
-            }
-            return true
+    runtimeSequenceVisitLegacy(seqRaw, caller: #function) { elem in
+        if runtimeLookupValuesEqual(elem, element) {
+            found = true
+            return false
         }
-    } else {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        found = elements.contains { runtimeLookupValuesEqual($0, element) }
+        return true
     }
     return found ? 1 : 0
 }
 
-@_cdecl("kk_sequence_indexOf")
-public func kk_sequence_indexOf(_ seqRaw: Int, _ element: Int) -> Int {
+private func runtimeSequenceLookupIndex(
+    _ seqRaw: Int, _ element: Int, last: Bool, caller: StaticString
+) -> Int {
     var index = -1
     var currentIndex = 0
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-                return false
-            }
-            currentIndex += 1
-            return true
+    runtimeSequenceVisitLegacy(seqRaw, caller: caller) { elem in
+        if runtimeLookupValuesEqual(elem, element) {
+            index = currentIndex
+            if !last { return false }
         }
-    } else {
-        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-                break
-            }
-            currentIndex += 1
-        }
+        currentIndex += 1
+        return true
     }
     return index
+}
+
+@_cdecl("kk_sequence_indexOf")
+public func kk_sequence_indexOf(_ seqRaw: Int, _ element: Int) -> Int {
+    runtimeSequenceLookupIndex(seqRaw, element, last: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_indexOfFirst")
@@ -259,25 +251,7 @@ public func kk_sequence_indexOfFirst(
 
 @_cdecl("kk_sequence_lastIndexOf")
 public func kk_sequence_lastIndexOf(_ seqRaw: Int, _ element: Int) -> Int {
-    var index = -1
-    var currentIndex = 0
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-            }
-            currentIndex += 1
-            return true
-        }
-    } else {
-        for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-            if runtimeLookupValuesEqual(elem, element) {
-                index = currentIndex
-            }
-            currentIndex += 1
-        }
-    }
-    return index
+    runtimeSequenceLookupIndex(seqRaw, element, last: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_indexOfLast")
@@ -478,17 +452,18 @@ public func kk_sequence_unzip(
 }
 
 
-@_cdecl("kk_sequence_any")
-public func kk_sequence_any(
+private func runtimeSequenceMatchPredicate(
     _ seqRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    negated: Bool,
+    caller: StaticString
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if fnPtr == 0 {
-            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            return kk_box_bool(elements.isEmpty ? 0 : 1)
+            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
+            return kk_box_bool(!elements.isEmpty != negated ? 1 : 0)
         }
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
         var matched = false
@@ -504,12 +479,12 @@ public func kk_sequence_any(
                 return !matched
             }
         } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
+            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
                 var thrown = 0
                 let result = lambda(closureRaw, elem, &thrown)
                 if thrown != 0 {
                     outThrown?.pointee = thrown
-                    return kk_box_bool(0)
+                    return kk_box_bool(negated ? 1 : 0)
                 }
                 if maybeUnbox(result) != 0 {
                     matched = true
@@ -518,10 +493,20 @@ public func kk_sequence_any(
             }
         }
         if let outThrown, outThrown.pointee != 0 {
-            return kk_box_bool(0)
+            return kk_box_bool(negated ? 1 : 0)
         }
-        return kk_box_bool(matched ? 1 : 0)
+        return kk_box_bool(matched != negated ? 1 : 0)
     }
+}
+
+@_cdecl("kk_sequence_any")
+public func kk_sequence_any(
+    _ seqRaw: Int,
+    _ fnPtr: Int,
+    _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeSequenceMatchPredicate(seqRaw, fnPtr, closureRaw, outThrown, negated: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_all")
@@ -576,43 +561,7 @@ public func kk_sequence_none(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if fnPtr == 0 {
-            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            return kk_box_bool(elements.isEmpty ? 1 : 0)
-        }
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var foundMatch = false
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                var thrown = 0
-                let result = lambda(closureRaw, elem, &thrown)
-                if thrown != 0 {
-                    outThrown?.pointee = thrown
-                    return false
-                }
-                foundMatch = maybeUnbox(result) != 0
-                return !foundMatch
-            }
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-                var thrown = 0
-                let result = lambda(closureRaw, elem, &thrown)
-                if thrown != 0 {
-                    outThrown?.pointee = thrown
-                    return kk_box_bool(1)
-                }
-                if maybeUnbox(result) != 0 {
-                    foundMatch = true
-                    break
-                }
-            }
-        }
-        if let outThrown, outThrown.pointee != 0 {
-            return kk_box_bool(1)
-        }
-        return kk_box_bool(foundMatch ? 0 : 1)
-    }
+    runtimeSequenceMatchPredicate(seqRaw, fnPtr, closureRaw, outThrown, negated: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_reduce")

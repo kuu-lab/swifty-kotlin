@@ -28,11 +28,11 @@ public class FileReader : Reader {
 
     public fun skip(count: Long): Long = delegate.skip(count)
 
-    public fun mark(readAheadLimit: Int): Unit = delegate.mark(readAheadLimit)
+    public fun mark(readAheadLimit: Int): Unit = throw IOException("mark() not supported")
 
-    public fun reset(): Unit = delegate.reset()
+    public fun reset(): Unit = throw IOException("reset() not supported")
 
-    public fun markSupported(): Boolean = true
+    public fun markSupported(): Boolean = false
 
     public override fun close(): Unit = delegate.close()
 }

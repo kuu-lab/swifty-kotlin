@@ -124,7 +124,7 @@ extension DataFlowSemaPhase {
             let receiver = types.make(.classType(ClassType(
                 classSymbol: continuationSymbol, args: [.invariant(argument)]
             )))
-            registerSyntheticCoroutineExtensionFunction(
+            registerSyntheticPackageExtensionFunctionIfAbsent(
                 named: name, packageFQName: kotlinCoroutinesPkg,
                 receiverType: receiver, externalLinkName: link, returnType: types.unitType,
                 parameters: [(name: parameterName, type: isFailure ? throwableType : argument)],

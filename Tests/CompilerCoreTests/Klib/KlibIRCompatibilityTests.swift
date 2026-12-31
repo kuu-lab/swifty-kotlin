@@ -197,6 +197,19 @@ struct KlibIrModuleTests {
     }
 
     @Test
+    func symbolKindsKeepTheirDumpNames() throws {
+        let names = [
+            "function", "constructor", "enumEntry", "field", "valueParameter", "returnableBlock",
+            "class", "typeParameter", "variable", "anonymousInit", "standaloneField",
+            "receiverParameter", "property", "localDelegatedProperty", "typeAlias", "file",
+        ]
+        for (rawValue, expected) in names.enumerated() {
+            let kind = try #require(KlibSymbolKind(rawValue: rawValue))
+            #expect(String(describing: kind) == expected)
+        }
+    }
+
+    @Test
     func decodesBinarySymbolAndLatticeHelpers() {
         // symbol = (signatureId << 8) | kind
         let code: Int64 = (123 << 8) | Int64(KlibSymbolKind.function.rawValue)

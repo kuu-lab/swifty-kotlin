@@ -22,17 +22,7 @@ import Testing
     }
 
     private func makeIsolatedContext(_ source: String) -> CompilationContext {
-        makeIsolatedContext([source])
-    }
-
-    private func makeIsolatedContext(_ sources: [String]) -> CompilationContext {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
-        let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-        for (path, source) in zip(paths, sources) {
-            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        }
-        return ctx
+        makeContextFromSources([source])
     }
 
     @Test(arguments: [
@@ -156,12 +146,61 @@ import Testing
             #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
             #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
         }
+        let outerClass = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Outer")]))
+        let innerClass = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Inner")]))
+        let outerType = sema.types.make(.classType(ClassType(classSymbol: outerClass, args: [], nullability: .nonNull)))
+        let innerType = sema.types.make(.classType(ClassType(classSymbol: innerClass, args: [], nullability: .nonNull)))
+        var expectedCalls: [(SymbolID, [TypeID])] = []
         for name in ["regular", "extensionMember"] {
             let ref = try #require(nameRefCallExprID(named: name, in: ast, interner: ctx.interner))
             let callee = try #require(sema.bindings.callBinding(for: ref)?.chosenCallee)
             #expect(sema.symbols.symbol(callee)?.fqName.map { ctx.interner.resolve($0) } == ["Outer", name])
-            #expect(sema.bindings.implicitReceiverMemberNames[ref] == ctx.interner.intern(name))
+            let outerReceiver = try #require(sema.bindings.implicitReceiverOuterReceiver(for: ref))
+            #expect(sema.bindings.captureSymbolsByExpr.values.contains { $0.contains(outerReceiver) })
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            if name == "regular" {
+                #expect(sema.bindings.implicitReceiverMemberNames[ref] == ctx.interner.intern(name))
+                #expect(sema.symbols.memberExtensionOwnerSymbol(for: callee) == nil)
+                #expect(signature.receiverType == outerType)
+                expectedCalls.append((callee, [outerType, sema.types.intType]))
+            } else {
+                // The active Inner receiver is not the member's Outer owner.
+                // The selected member extension has an independent dispatch receiver.
+                #expect(sema.symbols.memberExtensionOwnerSymbol(for: callee) == outerClass)
+                #expect(signature.receiverType == innerType)
+                expectedCalls.append((callee, [outerType, innerType, sema.types.intType]))
+            }
             #expect(sema.bindings.exprType(for: ref) == sema.types.intType)
+        }
+        try BuildKIRPhase().run(ctx)
+        let kir = try #require(ctx.kir)
+        for (callee, expectedTypes) in expectedCalls {
+            // Select the nested receiver lambdas by their typed parameter
+            // contract, not generated names or reflection adapter calls.
+            let actual = findAllKIRFunctions(in: kir).flatMap { function -> [[TypeID?]] in
+                guard function.params.contains(where: { $0.type == outerType }),
+                      function.params.contains(where: { $0.type == innerType })
+                else { return [] }
+                return function.body.compactMap { instruction -> [TypeID?]? in
+                    let arguments: [KIRExprID]
+                    switch instruction {
+                    case let .call(symbol, _, args, _, _, _, _, _) where symbol == callee:
+                        arguments = args
+                    case let .virtualCall(symbol, _, receiver, args, _, _, _, _) where symbol == callee:
+                        arguments = [receiver] + args
+                    default: return nil
+                    }
+                    for (argument, receiverType) in zip(arguments, expectedTypes.dropLast()) {
+                        guard case let .symbolRef(symbol)? = kir.arena.expr(argument) else {
+                            Issue.record("Expected implicit receiver argument to be a lambda parameter")
+                            continue
+                        }
+                        #expect(function.params.contains { $0.symbol == symbol && $0.type == receiverType })
+                    }
+                    return arguments.map { kir.arena.exprType($0) }
+                }
+            }
+            #expect(actual == [expectedTypes.map(Optional.some)])
         }
     }
 
@@ -340,7 +379,7 @@ import Testing
 
     @Test(arguments: ["import lib.pick", "import lib.*"])
     func inapplicableMemberFallsThroughToImportedFunction(imports: String) throws {
-        let ctx = makeIsolatedContext([
+        let ctx = makeContextFromSources([
             "package lib; fun pick(value: Boolean): String = \"outer\"",
             """
             package app
@@ -397,7 +436,7 @@ import Testing
     /// not let the argument-inapplicable implicit member `S.pick(Long)` bind
     /// silently — the call stays unresolved like kotlinc's no-viable-overload.
     @Test func filePrivateTopLevelFunctionRemainsUnavailable() throws {
-        let ctx = makeIsolatedContext([
+        let ctx = makeContextFromSources([
             "package lib; interface S { fun pick(value: Long): Int }; private fun pick(value: Boolean): Int = 7",
             "package lib; fun S.read() { pick(true) }",
         ])

@@ -404,7 +404,19 @@ public func kk_mutable_set_addAll(_ setRaw: Int, _ collectionRaw: Int) -> Int {
 
 @_cdecl("__kk_mutable_set_addAll_sequence")
 public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) -> Int {
-    return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
+    guard let set = runtimeSetBox(from: setRaw) else {
+        return kk_box_bool(0)
+    }
+    guard let values = runtimeSequenceSourceValues(from: sequenceRaw) else {
+        return kk_box_bool(0)
+    }
+    var modified = false
+    for value in values {
+        if set.insert(value: value) {
+            modified = true
+        }
+    }
+    return kk_box_bool(modified ? 1 : 0)
 }
 
 private func runtimeMutableSetFilter(

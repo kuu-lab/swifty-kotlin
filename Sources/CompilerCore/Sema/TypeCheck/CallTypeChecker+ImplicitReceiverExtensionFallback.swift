@@ -217,20 +217,19 @@ extension CallTypeChecker {
             return candidates
         }
         let scopeExtensionsOnly = candidates.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
-        let lambdaIndices = args.indices.filter {
-            if case .lambdaLiteral = ctx.ast.arena.expr(args[$0].expr) { return true }
-            return false
+        let contextualCallableIndices = args.indices.filter {
+            ctx.ast.arena.expr(args[$0].expr)?.isLambdaOrCallableRef == true
         }
-        func permitsContextualLambda(_ candidate: SymbolID) -> Bool {
-            guard scopeExtensionsOnly, !lambdaIndices.isEmpty,
+        func permitsContextualCallable(_ candidate: SymbolID) -> Bool {
+            guard scopeExtensionsOnly, !contextualCallableIndices.isEmpty,
                   let signature = ctx.sema.symbols.functionSignature(for: candidate),
                   let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
             else { return true }
-            // A lambda literal cannot have a scalar argument type. Reject
+            // A lambda literal or callable reference cannot have a scalar argument type. Reject
             // only this closed impossibility before choosing a receiver tier;
             // leave Any, function, SAM and unresolved/generic contexts to the
             // ordinary inference and applicability machinery.
-            return !lambdaIndices.contains { index in
+            return !contextualCallableIndices.contains { index in
                 guard let parameter = mapping[index], signature.parameterTypes.indices.contains(parameter),
                       !args[index].isSpread,
                       !(signature.valueParameterIsVararg.indices.contains(parameter)
@@ -244,7 +243,7 @@ extension CallTypeChecker {
         }
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let applicable = candidates.filter {
-                matchesReceiver($0, receiverType: entry.type) && permitsContextualLambda($0)
+                matchesReceiver($0, receiverType: entry.type) && permitsContextualCallable($0)
             }
             if !applicable.isEmpty {
                 return applicable
@@ -253,7 +252,7 @@ extension CallTypeChecker {
                 let matchingScopeCandidates = ctx.scope.lookup(name, matching: { candidate in
                     isScopeExtensionCandidate(candidate, ctx: ctx)
                         && matchesReceiver(candidate, receiverType: entry.type)
-                        && permitsContextualLambda(candidate)
+                        && permitsContextualCallable(candidate)
                 })
                 if !matchingScopeCandidates.isEmpty {
                     return matchingScopeCandidates
@@ -323,6 +322,38 @@ extension CallTypeChecker {
             return symbol.fqName != parent.fqName + [symbol.name]
         }
         return true
+    }
+
+    func implicitReceiverLambdaContextCandidates(
+        _ candidates: [SymbolID],
+        args: [CallArgument],
+        explicitTypeArgs: [TypeID],
+        receiverType: TypeID?,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        guard let receiverType, args.count == 1,
+              case let .lambdaLiteral(params, _, _, _) = ctx.ast.arena.expr(args[0].expr),
+              ctx.ast.arena.lambdaParamTypeRefs(for: args[0].expr)?.contains(where: { $0 != nil }) != true
+        else { return candidates }
+        let sema = ctx.sema
+        var extensions: [SymbolID] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate) else { return candidates }
+            if signature.receiverType == nil {
+                continue
+            }
+            guard callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: receiverType, ctx: ctx),
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(function) = sema.types.kind(of: signature.parameterTypes[0]),
+                  params.isEmpty ? function.params.count <= 1 : function.params.count == params.count,
+                  explicitTypeArgs.isEmpty || explicitTypeArgs.count == signature.typeParameterSymbols.count,
+                  args[0].label == nil || signature.valueParameterSymbols.first.flatMap({
+                      sema.symbols.symbol($0)?.name
+                  }) == args[0].label
+            else { return candidates }
+            extensions.append(candidate)
+        }
+        return extensions.isEmpty ? candidates : extensions
     }
 
     func callCandidateDeclaredReceiver(

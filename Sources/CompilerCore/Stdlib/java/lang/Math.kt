@@ -222,7 +222,7 @@ public object Math {
         return (unsignedA * unsignedB).toLong()
     }
 
-    private fun multiplyExactPower(base: kotlin.Int, exponent: kotlin.Int): kotlin.Int {
+    public fun powExact(base: kotlin.Int, exponent: kotlin.Int): kotlin.Int {
         if (exponent < 0) throw ArithmeticException("negative exponent")
         var factor = base
         var remaining = exponent
@@ -235,7 +235,7 @@ public object Math {
         return result
     }
 
-    private fun multiplyExactPower(base: kotlin.Long, exponent: kotlin.Int): kotlin.Long {
+    public fun powExact(base: kotlin.Long, exponent: kotlin.Int): kotlin.Long {
         if (exponent < 0) throw ArithmeticException("negative exponent")
         var factor = base
         var remaining = exponent
@@ -248,43 +248,31 @@ public object Math {
         return result
     }
 
-    public fun powExact(base: kotlin.Int, exponent: kotlin.Int): kotlin.Int =
-        multiplyExactPower(base, exponent)
-
-    public fun powExact(base: kotlin.Long, exponent: kotlin.Int): kotlin.Long =
-        multiplyExactPower(base, exponent)
-
-    private fun unsignedMultiplyExactPower(base: kotlin.UInt, exponent: kotlin.Int): kotlin.UInt {
+    public fun unsignedPowExact(base: kotlin.Int, exponent: kotlin.Int): kotlin.Int {
         if (exponent < 0) throw ArithmeticException("negative exponent")
         var factor = base
         var remaining = exponent
-        var result = 1u
+        var result = 1
         while (remaining > 0) {
-            if ((remaining and 1) != 0) result = unsignedMultiplyExact(result.toInt(), factor.toInt()).toUInt()
+            if ((remaining and 1) != 0) result = unsignedMultiplyExact(result, factor)
             remaining = remaining ushr 1
-            if (remaining > 0) factor = unsignedMultiplyExact(factor.toInt(), factor.toInt()).toUInt()
+            if (remaining > 0) factor = unsignedMultiplyExact(factor, factor)
         }
         return result
     }
 
-    private fun unsignedMultiplyExactPower(base: kotlin.ULong, exponent: kotlin.Int): kotlin.ULong {
+    public fun unsignedPowExact(base: kotlin.Long, exponent: kotlin.Int): kotlin.Long {
         if (exponent < 0) throw ArithmeticException("negative exponent")
         var factor = base
         var remaining = exponent
-        var result = 1uL
+        var result = 1L
         while (remaining > 0) {
-            if ((remaining and 1) != 0) result = unsignedMultiplyExact(result.toLong(), factor.toLong()).toULong()
+            if ((remaining and 1) != 0) result = unsignedMultiplyExact(result, factor)
             remaining = remaining ushr 1
-            if (remaining > 0) factor = unsignedMultiplyExact(factor.toLong(), factor.toLong()).toULong()
+            if (remaining > 0) factor = unsignedMultiplyExact(factor, factor)
         }
         return result
     }
-
-    public fun unsignedPowExact(base: kotlin.Int, exponent: kotlin.Int): kotlin.Int =
-        unsignedMultiplyExactPower(base.toUInt(), exponent).toInt()
-
-    public fun unsignedPowExact(base: kotlin.Long, exponent: kotlin.Int): kotlin.Long =
-        unsignedMultiplyExactPower(base.toULong(), exponent).toLong()
 
     private fun floorDivLong(x: kotlin.Long, y: kotlin.Long): kotlin.Long {
         val quotient = x / y

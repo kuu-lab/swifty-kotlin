@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private final class CancellationProbe: @unchecked Sendable {
@@ -43,6 +44,26 @@ struct RuntimeCancellableContinuationTests {
         #expect(__kk_cancellable_continuation_state(handle) == 1)
         __kk_cancellable_continuation_resume(handle, runtimeResultSuccess(2), 0, &thrown)
         #expect(thrown != 0)
+    }
+
+    @Test
+    func cancellationHasNoDirectThrownResultChannel() throws {
+        let name = "__kk_cancellable_continuation_cancel"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(spec.parameters.map(\.name) == ["handle", "cause"])
+        #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
+        #expect(spec.returnType == .intptr)
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        let extern = try #require(RuntimeABIExterns.externDecl(named: name))
+        #expect(extern.parameterTypes == spec.parameterTypeStrings)
+        for checkedName in ["__kk_cancellable_continuation_resume",
+                            "__kk_cancellable_continuation_invoke_on_cancellation",
+                            "__kk_cancellable_continuation_get_result"] {
+            let checked = try #require(RuntimeABISpec.byName[checkedName])
+            #expect(checked.isThrowing)
+            #expect(checked.parameters.last?.name == "outThrown")
+        }
     }
 
     @Test func cancellationHandlersCanReenterAndResumeDiscardsOnce() {
@@ -433,5 +454,22 @@ struct RuntimeContinuationOneShotTests {
             failureCount == iterations,
             "Exactly one resume per pair must fail across \(iterations) iterations"
         )
+    }
+}
+
+extension RuntimeCancellableContinuationTests {
+    @Test func emptyCancellationHandlerStillOccupiesRegistration() throws {
+        let delegate = kk_coroutine_continuation_new(9003)
+        defer { _ = kk_coroutine_state_exit(delegate, 0) }
+        let handle = __kk_cancellable_continuation_new(delegate)
+        defer { _ = runtimeReleaseObject(handle) }
+        var thrown = 0
+        __kk_cancellable_continuation_invoke_on_cancellation(handle, 0, &thrown)
+        try #require(thrown == 0)
+        __kk_cancellable_continuation_invoke_on_cancellation(handle, 0, &thrown)
+        try #require(thrown != 0)
+        _ = runtimeReleaseObject(thrown)
+        #expect(__kk_cancellable_continuation_cancel(handle, 0) == 1)
+        #expect(__kk_cancellable_continuation_cancel(handle, 0) == 0)
     }
 }

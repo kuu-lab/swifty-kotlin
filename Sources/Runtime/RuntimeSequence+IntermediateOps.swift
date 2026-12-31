@@ -35,7 +35,7 @@ public func kk_sequence_map(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> I
 public func kk_sequence_filter(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
         let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: nil)
+        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, negated: false, outThrown: nil)
         return registerRuntimeObject(RuntimeListBox(elements: filtered))
     }
     var newSteps = seq.steps
@@ -77,18 +77,7 @@ public func kk_sequence_drop(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
 }
 
 public func kk_sequence_distinct(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .distinctStep,
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.distinctStep)
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.distinctStep, to: seqRaw, caller: #function)
 }
 
 public func kk_sequence_distinctBy(
@@ -97,18 +86,7 @@ public func kk_sequence_distinctBy(
     _ closureRaw: Int,
     _ : UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_takeWhile")
@@ -120,7 +98,7 @@ public func kk_sequence_takeWhile(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int
 public func kk_sequence_filterNot(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
         let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let filtered = applyFilterNotStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: nil)
+        let filtered = applyFilterStep(sourceElements, fnPtr: fnPtr, closureRaw: closureRaw, negated: true, outThrown: nil)
         return registerRuntimeObject(RuntimeListBox(elements: filtered))
     }
     var newSteps = seq.steps
@@ -147,12 +125,13 @@ public func kk_sequence_mapNotNull(
     }
 }
 
-@_cdecl("kk_sequence_firstNotNullOf")
-public func kk_sequence_firstNotNullOf(
+private func runtimeSequenceFirstNotNullOf(
     _ seqRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    orNull: Bool,
+    caller: StaticString
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
@@ -176,7 +155,7 @@ public func kk_sequence_firstNotNullOf(
         if let seq = runtimeSequenceBox(from: seqRaw) {
             runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
         } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
+            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
                 // swiftlint:disable:next for_where
                 if !visit(elem) { break }
             }
@@ -185,11 +164,21 @@ public func kk_sequence_firstNotNullOf(
         if let outThrown, outThrown.pointee != 0 {
             return handleCollectionLambdaThrow(outThrown.pointee, outThrown)
         }
-        if !found {
+        if !found && !orNull {
             return handleCollectionLambdaThrow(runtimeAllocateNoSuchElementException(message: kSequenceNoNonNullTransformResult), outThrown)
         }
         return result
     }
+}
+
+@_cdecl("kk_sequence_firstNotNullOf")
+public func kk_sequence_firstNotNullOf(
+    _ seqRaw: Int,
+    _ fnPtr: Int,
+    _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeSequenceFirstNotNullOf(seqRaw, fnPtr, closureRaw, outThrown, orNull: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_firstNotNullOfOrNull")
@@ -199,37 +188,7 @@ public func kk_sequence_firstNotNullOfOrNull(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var result = runtimeNullSentinelInt
-        let visit: (Int) -> Bool = { elem in
-            var thrown = 0
-            let transformed = lambda(closureRaw, elem, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return false
-            }
-            if let normalized = runtimeMapNotNullResultValue(transformed) {
-                result = normalized
-                return false
-            }
-            return true
-        }
-
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-                // swiftlint:disable:next for_where
-                if !visit(elem) { break }
-            }
-        }
-
-        if let outThrown, outThrown.pointee != 0 {
-            return handleCollectionLambdaThrow(outThrown.pointee, outThrown)
-        }
-        return result
-    }
+    runtimeSequenceFirstNotNullOf(seqRaw, fnPtr, closureRaw, outThrown, orNull: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_filterNotNull")
@@ -339,15 +298,40 @@ public func kk_sequence_flatMapIndexed(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw
 @_cdecl("kk_sequence_to_list")
 public func kk_sequence_to_list(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
+        // The typed materialization is not yet owned by a registered list
+        // while source callbacks may run arbitrary code and collect.
+        var valueRoots: [RuntimeGCRootedValue] = []
+        defer { withExtendedLifetime(valueRoots) {} }
+        var sourceShape: RuntimeSourceSequenceListShape?
         guard let values = runtimeSequenceSourceValuesOrThrow(
             from: seqRaw,
             caller: #function,
-            outThrown: outThrown
+            outThrown: outThrown,
+            retainSourceValue: { value in
+                if let raw = value.childReferenceRawValue,
+                   runtimeRawMayBeManagedReference(raw) {
+                    valueRoots.append(RuntimeGCRootedValue(raw))
+                }
+            },
+            publicListShape: { sourceShape = $0 }
         ) else {
             return runtimeNullSentinelInt
         }
-        let list = RuntimeListBox(values: values)
-        return registerRuntimeObject(list)
+        switch sourceShape {
+        case .empty:
+            return kk_emptyList()
+        case .singleton:
+            // Keep the typed value (e.g. Char) rather than round-tripping
+            // through the raw singleton factory ABI.
+            let list = RuntimeListBox(values: values)
+            list.freeze()
+            return registerRuntimeObject(list, typeID: singletonListRuntimeTypeID)
+        case .arrayList:
+            return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
+        case nil:
+            // Other boxed compatibility sources retain their existing path.
+            return registerRuntimeObject(RuntimeListBox(values: values))
+        }
     }
 }
 
@@ -371,9 +355,7 @@ private func runtimeSequenceSortedByKeyDirection(
 ) -> Int {
     let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
     let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var elems: [Int] = []
     var keys: [Int] = []
-    elems.reserveCapacity(elements.count)
     keys.reserveCapacity(elements.count)
     for elem in elements {
         var thrown = 0
@@ -382,17 +364,16 @@ private func runtimeSequenceSortedByKeyDirection(
             outThrown?.pointee = thrown
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
         }
-        elems.append(elem)
         keys.append(maybeUnbox(key))
     }
-    let sorted = elems.indices.sorted { lhs, rhs in
+    let sorted = elements.indices.sorted { lhs, rhs in
         let comparison = runtimeCompareValues(keys[lhs], keys[rhs])
         if comparison != 0 {
             return descending ? comparison > 0 : comparison < 0
         }
         return lhs < rhs
     }
-    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elems[$0] })])
+    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elements[$0] })])
     return registerRuntimeObject(seq)
 }
 

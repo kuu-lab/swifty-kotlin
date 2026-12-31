@@ -15,6 +15,15 @@ final class OperatorLoweringPass: LoweringPass {
             fqName: Self.listEqualityFQName(interner: ctx.interner)
         )
         module.arena.transformFunctions { function in
+            if function.instructionLocations.count == function.body.count,
+               !function.body.contains(where: { instruction in
+                   switch instruction {
+                   case .binary, .unary, .nullAssert: return true
+                   default: return false
+                   }
+               }) {
+                return function
+            }
             var updated = function
             var newBody = KIRLoweringEmitContext()
             newBody.instructions.reserveCapacity(function.body.count)
