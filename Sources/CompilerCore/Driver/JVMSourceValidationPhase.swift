@@ -807,7 +807,7 @@ private struct JVMSourceGrammar {
                                     && isDottedNameReceiver(from: receiverStart, to: saved)))) else { throw Unsupported() }
                 } catch {
                     index = saved
-                    guard saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName else { break }
+                    guard isDottedNameReceiver(from: receiverStart, to: saved) else { break }
                     var reference = self
                     guard (try? reference.typeArgumentsIfPresent(allowTrailingComma: false)) != nil,
                           reference.kind == .symbol(.doubleColon),
