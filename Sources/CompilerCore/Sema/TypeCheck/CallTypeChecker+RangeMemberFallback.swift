@@ -182,6 +182,11 @@ extension CallTypeChecker {
         // resolution or diagnostics, not a synthesized bootstrap result.
         if earlySource?.candidates.isEmpty == false || foundSourceDeclaration { return nil }
 
+        // Declared generic calls were resolved above; the floating bridge is nongeneric.
+        if !explicitTypeArgs.isEmpty, sema.bindings.isFloatingPointRangeExpr(receiverID) {
+            return nil
+        }
+
         // A closed floating range marker has a source-level nominal view.
         // If that declaration exists, ordinary member/extension lookup owns
         // both successful binding and missing/invalid-member diagnostics.
