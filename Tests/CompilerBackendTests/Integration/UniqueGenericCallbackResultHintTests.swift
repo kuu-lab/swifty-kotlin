@@ -88,7 +88,8 @@ struct UniqueGenericCallbackResultHintTests {
                 else { return nil }
                 return id
             }
-            let id = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(calls.count == 1, "\(fresh)/\(row.name)")
+            guard calls.count == 1, let id = calls.first else { continue }
             let binding = sema.bindings.callBinding(for: id)
             let result = sema.bindings.exprType(for: id)
             print("UNIQUE_HINT", fresh, row.name, diagnostics.map(\.code),
@@ -103,7 +104,8 @@ struct UniqueGenericCallbackResultHintTests {
                 continue
             }
             #expect(diagnostics.isEmpty, "\(fresh)/\(row.name)")
-            let selected = try #require(binding)
+            #expect(binding != nil, "\(fresh)/\(row.name)")
+            guard let selected = binding else { continue }
             let rowSymbol = try #require(sema.symbols.lookupNominal(fqName: ["probe", "Row"].map(ctx.interner.intern)))
             let rowType = sema.types.make(.classType(ClassType(classSymbol: rowSymbol, args: [])))
             #expect(selected.substitutedTypeArguments == [rowType, sema.types.intType])
