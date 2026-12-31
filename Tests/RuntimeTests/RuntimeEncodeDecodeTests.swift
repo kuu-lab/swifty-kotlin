@@ -122,6 +122,45 @@ struct RuntimeEncodeDecodeTests {
         }
     }
 
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6, 7, 8, -1, 999])
+    func rawAndFlatCharsetEncodingPreserveBytesAndRepresentations(tag: Int) {
+        let source = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 0, 65, 0xD83D, 0xDE00, 0xDC00])
+        let sourceRaw = runtimeMakeStringRaw(source)
+        withRuntimeTestRegisteredFlatString(source) { data, length, byteCount, hash in
+            let list = __kk_string_toByteArray_charset(sourceRaw, tag)
+            let array = __kk_string_toByteArray_charset_flat(data, length, byteCount, hash, tag)
+            #expect(runtimeListBox(from: list) != nil)
+            #expect(runtimeArrayBox(from: list) == nil)
+            #expect(runtimeListBox(from: array) == nil)
+            #expect(runtimeArrayHasType(rawValue: array, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray")))
+            #expect(extractListElements(list) == extractListElements(array))
+            if tag == 0 {
+                #expect(extractListElements(array) == [63, 0, 65, -16, -97, -104, -128, 63])
+            } else if tag == -1 || tag == 999 {
+                // Unknown tags keep Unicode replacement, not JDK '?' replacement.
+                #expect(extractListElements(array) == [-17, -65, -67, 0, 65, -16, -97, -104, -128, -17, -65, -67])
+            }
+        }
+    }
+
+    @Test(arguments: [
+        ([Int](), ""),
+        ([0xEF, -69, -65, 65], "\u{FEFF}A"),
+        ([0xED, -96, -128], "\u{FFFD}"),
+        ([-61, 0x28], "\u{FFFD}("),
+        ([0x100, 0x1C3, 0x1A9], "\0é"),
+        ([-16, -97, -104, -128], "😀"),
+    ])
+    func wholeJavaUTF8DecodeMatchesCheckedRangeAndCharset(sample: ([Int], String)) {
+        for raw in [makeListRaw(sample.0), makeArrayRaw(sample.0)] {
+            var thrown = 123
+            #expect(extractSwiftString(__kk_bytearray_decodeToString(raw)) == sample.1)
+            #expect(extractSwiftString(__kk_bytearray_decodeToString_range(raw, 0, sample.0.count, &thrown)) == sample.1)
+            #expect(thrown == 0)
+            #expect(extractSwiftString(__kk_bytearray_decodeToString_charset(raw, __kk_charset_utf_8())) == sample.1)
+        }
+    }
+
     @Test
     func testEncodeToByteArrayASCII() {
         withRuntimeTestRegisteredFlatString("Hello") { data, length, byteCount, hash in
