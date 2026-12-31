@@ -354,7 +354,7 @@ extension DataFlowSemaPhase {
             }
             return .constValue(result: result, value: value)
         case "binary":
-            guard let opRaw = pairs["op"], let op = parseBinaryOp(opRaw),
+            guard let opRaw = pairs["op"], let op = KIRBinaryOp(rawValue: opRaw),
                   let lhs = parseImportedExprID(pairs["lhs"]),
                   let rhs = parseImportedExprID(pairs["rhs"]),
                   let result = parseImportedExprID(pairs["result"])
@@ -368,7 +368,7 @@ extension DataFlowSemaPhase {
                 result: result
             )
         case "unary":
-            guard let opRaw = pairs["op"], let op = parseUnaryOp(opRaw),
+            guard let opRaw = pairs["op"], let op = KIRUnaryOp(rawValue: opRaw),
                   let operand = parseImportedExprID(pairs["operand"]),
                   let result = parseImportedExprID(pairs["result"])
             else {
@@ -684,52 +684,6 @@ extension DataFlowSemaPhase {
             return nil
         }
         return SymbolID(rawValue: value)
-    }
-
-    private static func parseBinaryOp(_ raw: String) -> KIRBinaryOp? {
-        switch raw {
-        case "add":
-            .add
-        case "subtract":
-            .subtract
-        case "multiply":
-            .multiply
-        case "divide":
-            .divide
-        case "modulo":
-            .modulo
-        case "equal":
-            .equal
-        case "notEqual":
-            .notEqual
-        case "lessThan":
-            .lessThan
-        case "lessOrEqual":
-            .lessOrEqual
-        case "greaterThan":
-            .greaterThan
-        case "greaterOrEqual":
-            .greaterOrEqual
-        case "logicalAnd":
-            .logicalAnd
-        case "logicalOr":
-            .logicalOr
-        default:
-            nil
-        }
-    }
-
-    private static func parseUnaryOp(_ raw: String) -> KIRUnaryOp? {
-        switch raw {
-        case "not":
-            .not
-        case "unaryPlus":
-            .unaryPlus
-        case "unaryMinus":
-            .unaryMinus
-        default:
-            nil
-        }
     }
 
     private static func parseInlineKeyValuePairs(_ tokens: ArraySlice<Substring>) -> [String: String] {
