@@ -56,6 +56,18 @@ private struct RuntimeChannelCloseHandler {
         functionRoot = RuntimeGCRootedValue(fnPtr)
         captureRoot = RuntimeGCRootedValue(closureRaw)
     }
+
+    func invoke(cause: @autoclosure () -> Int) {
+        guard fnPtr != 0 else { return }
+        withExtendedLifetime(self) {
+            _ = runtimeInvokeCollectionLambda1MaybeWrapped(
+                fnPtr: fnPtr,
+                closureRaw: closureRaw,
+                value: cause() != 0 ? cause() : runtimeNullSentinelInt,
+                outThrown: nil
+            )
+        }
+    }
 }
 
 final class SuspendedSender: @unchecked Sendable {
@@ -649,15 +661,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             }
         }
         for handler in pendingCloseHandlers {
-            guard handler.fnPtr != 0 else { continue }
-            withExtendedLifetime(handler) {
-                _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-                    fnPtr: handler.fnPtr,
-                    closureRaw: handler.closureRaw,
-                    value: closeCause != 0 ? closeCause : runtimeNullSentinelInt,
-                    outThrown: nil
-                )
-            }
+            handler.invoke(cause: closeCause)
         }
         return true
     }
@@ -709,15 +713,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             }
         }
         for handler in pendingCloseHandlers {
-            guard handler.fnPtr != 0 else { continue }
-            withExtendedLifetime(handler) {
-                _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-                    fnPtr: handler.fnPtr,
-                    closureRaw: handler.closureRaw,
-                    value: closeCause != 0 ? closeCause : runtimeNullSentinelInt,
-                    outThrown: nil
-                )
-            }
+            handler.invoke(cause: closeCause)
         }
         return true
     }
@@ -739,15 +735,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             let retainedCause = closeCauseRoot?.rootedValue() ?? closeCause
             let handler = RuntimeChannelCloseHandler(fnPtr: fnPtr, closureRaw: closureRaw)
             lock.unlock()
-            guard fnPtr != 0 else { return false }
-            withExtendedLifetime(handler) {
-                _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-                    fnPtr: fnPtr,
-                    closureRaw: closureRaw,
-                    value: retainedCause != 0 ? retainedCause : runtimeNullSentinelInt,
-                    outThrown: nil
-                )
-            }
+            handler.invoke(cause: retainedCause)
             return false
         }
         closeHandlers.append(RuntimeChannelCloseHandler(fnPtr: fnPtr, closureRaw: closureRaw))
