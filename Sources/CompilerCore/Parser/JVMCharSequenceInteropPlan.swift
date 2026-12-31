@@ -1,24 +1,34 @@
-enum JVMCharSequenceInteropPlan {
-    struct SupertypeNode {
+package enum JVMCharSequenceInteropPlan {
+    package struct SupertypeNode {
         let isCharSequence: Bool
         let parents: [Int]
+
+        package init(isCharSequence: Bool, parents: [Int]) {
+            self.isCharSequence = isCharSequence
+            self.parents = parents
+        }
     }
 
-    enum Bridge: String, Equatable {
+    package enum Bridge: String, Equatable {
         case charAt, length
     }
 
-    struct Forwarder: Equatable {
-        let bridge: Bridge
-        let targetIndex: Int
+    package struct Forwarder: Equatable {
+        package let bridge: Bridge
+        package let targetIndex: Int
+
+        package init(bridge: Bridge, targetIndex: Int) {
+            self.bridge = bridge
+            self.targetIndex = targetIndex
+        }
     }
 
-    static func forwarders(
+    package static func forwarders(
         graph: [SupertypeNode],
         isInterface: Bool,
         methods: [JVMForeignMethod],
         properties: [(name: String, getter: JVMForeignMethod)],
-        existing: [JVMFunctionReference]
+        existing: [(name: String, descriptor: String)]
     ) throws -> [Forwarder] {
         // The payload ends with occupied signature IDs after the counted graph and candidate rows.
         var words: [UInt64] = [UInt64(graph.count), UInt64(methods.count), UInt64(properties.count)]
