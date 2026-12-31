@@ -68,6 +68,7 @@ private def componentWire (count edges bad : UInt64) (bytes : ByteArray) : Array
 
 #guard componentWire 0 0 0 ByteArray.empty == #[0]
 #guard componentWire 1 0 0 ByteArray.empty == #[1, 0]
+#guard componentWire 2 1 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0]) == #[0]
 #guard componentWire 4 0 0 ByteArray.empty == #[4, 0, 1, 2, 3]
 #guard componentWire 4 2 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0]) == #[1, 3]
 #guard componentWire 4 3 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 0, 0, 1, 0]) ==
