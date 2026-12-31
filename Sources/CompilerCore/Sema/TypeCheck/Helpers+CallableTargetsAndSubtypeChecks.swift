@@ -889,6 +889,30 @@ extension TypeCheckHelpers {
             return declared + stored.filter { !declared.contains($0) }
         }
 
+        // The receiver fixes these slots even when the enclosing call still
+        // has unsolved parameters. A lexical T in this position is already a
+        // concrete argument for this reference, including on the deferred path.
+        func boundOwnerArguments() -> [TypeID] {
+            let types = sema.types
+            guard signature.classTypeParameterCount > 0,
+                  let boundReceiver, !isInnerConstructor(boundReceiver.symbol),
+                  let owner = sema.symbols.parentSymbol(for: boundReceiver.symbol),
+                  case let .classType(receiver) = types.kind(of: types.makeNonNullable(
+                      types.capturedReadableUpperBound(of: boundReceiver.receiverType)
+                  )),
+                  types.isNominalSubtypeSymbol(receiver.classSymbol, of: owner),
+                  let ownerArgs = types.liftedNominalSupertypeArgs(
+                      from: receiver.classSymbol, childArgs: receiver.args, to: owner
+                  )
+            else { return [] }
+            return signature.typeParameterSymbols.prefix(min(signature.classTypeParameterCount, ownerArgs.count)).map { symbol in
+                resolveMemberPropertyType(
+                    types.make(.typeParam(TypeParamType(symbol: symbol))),
+                    receiverType: boundReceiver.receiverType, ownerSymbol: owner, sema: sema
+                )
+            }
+        }
+
         func attempt(shape: CallableReferenceFunctionShape) -> ContextualCallableReferenceBinding? {
             let callableType = shape.functionType
             let inferredType = expectedFunctionType.flatMap { expected in
@@ -1020,20 +1044,9 @@ extension TypeCheckHelpers {
                             kind: .equal, left: .variable(variable), right: .type(argument)
                         ))
                     }
-                } else if case let .classType(receiver) = types.kind(of: types.makeNonNullable(
-                    types.capturedReadableUpperBound(of: boundReceiver.receiverType)
-                )),
-                   types.isNominalSubtypeSymbol(receiver.classSymbol, of: owner),
-                   let ownerArgs = types.liftedNominalSupertypeArgs(
-                       from: receiver.classSymbol, childArgs: receiver.args, to: owner
-                   )
-                {
-                    for (index, symbol) in signature.typeParameterSymbols.prefix(signature.classTypeParameterCount).enumerated() {
-                        guard ownerArgs.indices.contains(index), let variable = typeVars[symbol] else { continue }
-                        let parameterType = types.make(.typeParam(TypeParamType(symbol: symbol)))
-                        let argument = resolveMemberPropertyType(
-                            parameterType, receiverType: boundReceiver.receiverType, ownerSymbol: owner, sema: sema
-                        )
+                } else {
+                    for (symbol, argument) in zip(signature.typeParameterSymbols, boundOwnerArguments()) {
+                        guard let variable = typeVars[symbol] else { continue }
                         constraints.append(VariableConstraint(
                             kind: .equal, left: .variable(variable), right: .type(argument)
                         ))
@@ -1262,10 +1275,13 @@ extension TypeCheckHelpers {
             }
             var substitution: [TypeVarID: TypeID] = [:]
             var arguments: [TypeID] = []
+            let ownerArguments = boundOwnerArguments()
             for (index, symbol) in signature.typeParameterSymbols.enumerated() {
                 guard let variable = typeVars[symbol] else { return nil }
                 var argument: TypeID
-                if let deferred = deferredReturnSubstitution[symbol] {
+                if ownerArguments.indices.contains(index) {
+                    argument = ownerArguments[index]
+                } else if let deferred = deferredReturnSubstitution[symbol] {
                     argument = deferred
                 } else {
                     let bounds = upperBounds(index, symbol)
