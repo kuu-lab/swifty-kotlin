@@ -413,95 +413,6 @@ private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
     return didThrow ? 0 : result
 }
 
-private func runtimeRangeChunked<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox, _ size: Int) -> Int {
-    guard size > 0 else { return runtimeRangeList([]) }
-    var chunks: [Int] = []
-    var currentChunk: [Int] = []
-    _ = Kind.traverse(range) { value, _ in
-        currentChunk.append(value)
-        if currentChunk.count == size {
-            chunks.append(runtimeRangeElementList(currentChunk, kind: range.kind))
-            currentChunk.removeAll(keepingCapacity: true)
-        }
-        return true
-    }
-    if !currentChunk.isEmpty {
-        chunks.append(runtimeRangeElementList(currentChunk, kind: range.kind))
-    }
-    return runtimeRangeList(chunks)
-}
-
-private func runtimeRangeWindowed<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ size: Int,
-    _ step: Int,
-    _ partialWindows: Int
-) -> Int {
-    guard size > 0, step > 0 else { return runtimeRangeList([]) }
-    let values = runtimeRangeValues(Kind.self, range)
-    var windows: [Int] = []
-    var start = 0
-    while start < values.count {
-        let end = start + Swift.min(size, values.count - start)
-        let window = Array(values[start..<end])
-        if window.count == size || (partialWindows != 0 && !window.isEmpty) {
-            windows.append(runtimeRangeElementList(window, kind: range.kind))
-        }
-        let (nextStart, overflow) = start.addingReportingOverflow(step)
-        if overflow { break }
-        start = nextStart
-    }
-    return runtimeRangeList(windows)
-}
-
-private func runtimeRangeTake<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox, _ n: Int) -> Int {
-    guard n > 0 else { return runtimeRangeList([]) }
-    var elements: [Int] = []
-    var taken = 0
-    _ = Kind.traverse(range) { value, _ in
-        guard taken < n else { return false }
-        elements.append(value)
-        taken += 1
-        return true
-    }
-    return runtimeRangeElementList(elements, kind: range.kind)
-}
-
-private func runtimeRangeDrop<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox, _ n: Int) -> Int {
-    var elements: [Int] = []
-    var skipped = 0
-    _ = Kind.traverse(range) { value, _ in
-        if skipped < n {
-            skipped += 1
-        } else {
-            elements.append(value)
-        }
-        return true
-    }
-    return runtimeRangeElementList(elements, kind: range.kind)
-}
-
-private func runtimeRangeAverage<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox) -> Int {
-    var sum: Double = 0.0
-    var count: Double = 0.0
-    _ = Kind.traverse(range) { value, _ in
-        sum += Kind.doubleValue(value)
-        count += 1.0
-        return true
-    }
-    let result = count > 0 ? sum / count : Double.nan
-    return Int(bitPattern: UInt(truncatingIfNeeded: result.bitPattern))
-}
-
-private func runtimeRangeSorted<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox) -> Int {
-    var elements = runtimeRangeValues(Kind.self, range)
-    if range.step < 0 {
-        elements.reverse()
-    }
-    return runtimeRangeElementList(elements, kind: range.kind)
-}
-
 extension RuntimeRangeHOFKind {
     static func toList(_ range: RuntimeRangeBox) -> Int {
         runtimeRangeToList(Self.self, range)
@@ -660,27 +571,86 @@ extension RuntimeRangeHOFKind {
     }
 
     static func chunked(_ range: RuntimeRangeBox, _ size: Int) -> Int {
-        runtimeRangeChunked(Self.self, range, size)
+        guard size > 0 else { return runtimeRangeList([]) }
+        var chunks: [Int] = []
+        var currentChunk: [Int] = []
+        _ = Self.traverse(range) { value, _ in
+            currentChunk.append(value)
+            if currentChunk.count == size {
+                chunks.append(runtimeRangeElementList(currentChunk, kind: range.kind))
+                currentChunk.removeAll(keepingCapacity: true)
+            }
+            return true
+        }
+        if !currentChunk.isEmpty {
+            chunks.append(runtimeRangeElementList(currentChunk, kind: range.kind))
+        }
+        return runtimeRangeList(chunks)
     }
 
     static func windowed(_ range: RuntimeRangeBox, _ size: Int, _ step: Int, _ partialWindows: Int) -> Int {
-        runtimeRangeWindowed(Self.self, range, size, step, partialWindows)
+        guard size > 0, step > 0 else { return runtimeRangeList([]) }
+        let values = runtimeRangeValues(Self.self, range)
+        var windows: [Int] = []
+        var start = 0
+        while start < values.count {
+            let end = start + Swift.min(size, values.count - start)
+            let window = Array(values[start..<end])
+            if window.count == size || (partialWindows != 0 && !window.isEmpty) {
+                windows.append(runtimeRangeElementList(window, kind: range.kind))
+            }
+            let (nextStart, overflow) = start.addingReportingOverflow(step)
+            if overflow { break }
+            start = nextStart
+        }
+        return runtimeRangeList(windows)
     }
 
     static func take(_ range: RuntimeRangeBox, _ n: Int) -> Int {
-        runtimeRangeTake(Self.self, range, n)
+        guard n > 0 else { return runtimeRangeList([]) }
+        var elements: [Int] = []
+        var taken = 0
+        _ = Self.traverse(range) { value, _ in
+            guard taken < n else { return false }
+            elements.append(value)
+            taken += 1
+            return true
+        }
+        return runtimeRangeElementList(elements, kind: range.kind)
     }
 
     static func drop(_ range: RuntimeRangeBox, _ n: Int) -> Int {
-        runtimeRangeDrop(Self.self, range, n)
+        var elements: [Int] = []
+        var skipped = 0
+        _ = Self.traverse(range) { value, _ in
+            if skipped < n {
+                skipped += 1
+            } else {
+                elements.append(value)
+            }
+            return true
+        }
+        return runtimeRangeElementList(elements, kind: range.kind)
     }
 
     static func average(_ range: RuntimeRangeBox) -> Int {
-        runtimeRangeAverage(Self.self, range)
+        var sum: Double = 0.0
+        var count: Double = 0.0
+        _ = Self.traverse(range) { value, _ in
+            sum += Self.doubleValue(value)
+            count += 1.0
+            return true
+        }
+        let result = count > 0 ? sum / count : Double.nan
+        return Int(bitPattern: UInt(truncatingIfNeeded: result.bitPattern))
     }
 
     static func sorted(_ range: RuntimeRangeBox) -> Int {
-        runtimeRangeSorted(Self.self, range)
+        var elements = runtimeRangeValues(Self.self, range)
+        if range.step < 0 {
+            elements.reverse()
+        }
+        return runtimeRangeElementList(elements, kind: range.kind)
     }
 }
 
