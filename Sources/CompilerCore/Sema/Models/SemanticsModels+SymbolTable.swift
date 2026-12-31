@@ -2927,7 +2927,7 @@ public final class SymbolTable {
 
     /// A current project provider and its producer-certified Kotlin body,
     /// rather than a linkage spelling, authorize this imported FQN route.
-    func isOrdinaryImportedTopLevelGenericFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+    func isOrdinaryImportedTopLevelFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
         guard let initial = symbol(symbolID), initial.kind == .function,
               initial.name == name, initial.flags.contains(.importedLibrary),
               importedProjectProvider(for: symbolID) != nil,
@@ -2936,7 +2936,7 @@ public final class SymbolTable {
               declaration.flags.intersection([.localFunction, .suspendFunction, .expectDeclaration, .abstractType, .inlineFunction, .memberExtension]).isEmpty,
               let signature = functionSignatureIfKnown(for: symbolID), !signature.isSuspend,
               signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
-              signature.contextParameterTypes.isEmpty, !signature.typeParameterSymbols.isEmpty,
+              signature.contextParameterTypes.isEmpty,
               signature.reifiedTypeParameterIndices.isEmpty, !signature.valueParameterIsVararg.contains(true),
               let link = externalLinkNameIfKnown(for: symbolID), !link.isEmpty,
               !annotations(for: symbolID).contains(where: {
