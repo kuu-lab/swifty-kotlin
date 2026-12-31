@@ -11,14 +11,18 @@ public enum RuntimeOutputStreamVTableSlot: Int, CaseIterable {
     case flush = 5
     case close = 6
 
-    public var byteArrayBridgeLinkName: String {
+    public var rootBridgeLinkName: String {
         switch self {
-        case .description: "__kk_bytearray_output_stream_to_string"
+        case .description: "__kk_io_stream_to_string"
         case .writeByte: "__kk_output_stream_write_byte"
         case .writeList, .writeByteArray: "__kk_output_stream_write_bytes"
         case .writeRange: "__kk_output_stream_write_range"
         case .flush: "__kk_output_stream_flush"
         case .close: "__kk_output_stream_close_throwing"
         }
+    }
+
+    public var byteArrayBridgeLinkName: String {
+        self == .description ? "__kk_bytearray_output_stream_to_string" : rootBridgeLinkName
     }
 }

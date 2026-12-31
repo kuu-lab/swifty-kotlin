@@ -46,13 +46,15 @@ extension CallTypeChecker {
             sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
+        guard !isClassNameReceiver, request.args.isEmpty,
+              !request.ast.arena.isExplicitCall(request.id)
+        else { return nil }
+
         // Structural String's flat ABI represents its real length member with
         // an authored extension-property bridge. Resolve that exact declaration
         // before lexical extensions, just as an ordinary nominal member wins.
         // A nullable direct receiver still uses ordinary extension applicability.
-        if !isClassNameReceiver, !isSuperCall,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
+        if !isSuperCall,
            memberProperty == nil,
            request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last,
            lookupReceiverType == request.sema.types.stringType
@@ -83,15 +85,10 @@ extension CallTypeChecker {
             ) ?? request.sema.types.intType
             // Without the authored bridge, retain the existing bare String
             // length intrinsic at the same member-priority tier.
-            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(result, for: request)
         }
 
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           memberProperty == nil,
+        if memberProperty == nil,
            let sourceFile = request.ctx.currentASTFile,
            let preferredSourcePackage = preferredBundledStdlibPackage(
                sourceFile: sourceFile,
@@ -109,14 +106,9 @@ extension CallTypeChecker {
                preferredSourcePackage: preferredSourcePackage
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(extensionPropertyType) : extensionPropertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(extensionPropertyType, for: request)
         }
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           let boundPropResult = isSuperCall
+        if let boundPropResult = isSuperCall
                ? driver.helpers.lookupMemberProperty(
                    named: request.calleeName,
                    // Property reads are resolved from the receiver's static type.
@@ -171,7 +163,7 @@ extension CallTypeChecker {
                    fromFile: request.ctx.currentFileID,
                    enclosingClass: request.ctx.enclosingClassSymbol,
                    receiverClass: receiverClass,
-                   receiverIsExplicit: !isClassNameReceiver
+                   receiverIsExplicit: true
                )
             {
                 driver.helpers.emitVisibilityError(
@@ -224,14 +216,9 @@ extension CallTypeChecker {
                 nil
             }
             let propertyType = narrowedType ?? propResult.type
-            let finalType = request.safeCall ? request.sema.types.makeNullable(propertyType) : propertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(propertyType, for: request)
         }
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           let extensionPropertyType = resolveExtensionPropertyGetter(
+        if let extensionPropertyType = resolveExtensionPropertyGetter(
                id: request.id,
                calleeName: request.calleeName,
                range: request.range,
@@ -240,14 +227,9 @@ extension CallTypeChecker {
                ctx: request.ctx
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(extensionPropertyType) : extensionPropertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(extensionPropertyType, for: request)
         }
-        if !isClassNameReceiver,
-           !isSuperCall,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
+        if !isSuperCall,
            let facade = request.sema.symbols.lookupByShortName(request.calleeName).first(where: { candidate in
                guard isBundledPropertyStyleFacadeFunction(candidate, ctx: request.ctx),
                      let signature = request.sema.symbols.functionSignature(for: candidate),
@@ -288,9 +270,7 @@ extension CallTypeChecker {
                 diagnostic: nil
             )
             let resultType = bindCallAndResolveReturnType(request.id, chosen: facade, resolved: resolved, sema: request.sema)
-            let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(resultType, for: request)
         }
 
         return nil
@@ -365,9 +345,7 @@ extension CallTypeChecker {
                 } else {
                     resultType = request.sema.types.nullableAnyType
                 }
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(resultType, for: request)
             default:
                 break
             }

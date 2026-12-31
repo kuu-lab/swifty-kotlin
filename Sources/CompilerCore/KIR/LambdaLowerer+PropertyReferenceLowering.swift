@@ -38,15 +38,13 @@ extension LambdaLowerer {
         sema: SemaModule, arena: KIRArena, interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
         let classID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: wrapperSymbol,
             sema: sema,
             interner: interner
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+        let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
         let wrapperValue = arena.appendTemporary(type: boundType)
         instructions.append(.call(
             callee: interner.intern("kk_object_new"),
@@ -64,15 +62,12 @@ extension LambdaLowerer {
         sema: SemaModule, arena: KIRArena, interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+        let nameExpr = emitConstant(.stringLiteral(name), type: sema.types.stringType, arena: arena, into: &instructions)
         let returnTypeName = interner.intern(
             sema.types.displayName(of: reflectedType, symbols: sema.symbols, interner: interner)
         )
-        let returnTypeExpr = arena.appendExpr(.stringLiteral(returnTypeName), type: sema.types.stringType)
-        instructions.append(.constValue(result: returnTypeExpr, value: .stringLiteral(returnTypeName)))
-        let arityExpr = arena.appendExpr(.intLiteral(Int64(arity)), type: intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(arity))))
+        let returnTypeExpr = emitConstant(.stringLiteral(returnTypeName), type: sema.types.stringType, arena: arena, into: &instructions)
+        let arityExpr = emitConstant(.intLiteral(Int64(arity)), type: intType, arena: arena, into: &instructions)
         let taggedValue = arena.appendTemporary(type: boundType)
         instructions.append(.call(
             callee: interner.intern("kk_callable_ref_tag_kproperty"),

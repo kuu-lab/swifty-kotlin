@@ -8,8 +8,8 @@ hardcoded in `JVMTextReferences.textReferenceTarget` (Swift). The selection
 mirrors the production ordering contract:
 
   1. Declarations win first: a text library entry is resolved before any
-     operation scan, choosing either the `charIteratorNext` adaptation or the
-     facade shape, and never falling through to the operation scan.
+     operation scan, choosing the `charIteratorNext` or verified Regex extension adaptation, or
+     the facade shape, and never falling through to the operation scan.
   2. Without a library entry, only catalog-owned declarations explicitly
      eligible for text operations participate, the receiver reference name must map to one of the
      known text receiver spellings, and the operation table is scanned in
@@ -24,7 +24,7 @@ namespace ParserProofs.TextReferenceSelection
 
 /-- Facts about a `textLibraryMethods` entry needed for the target decision.
     `adaptation` is encoded losslessly for this decision: 0 = no adaptation,
-    1 = `charIteratorNext`, 2 = any other adaptation string. -/
+    1 = `charIteratorNext`, 2 = unsupported, 3 = verified Regex extension. -/
 structure LibraryFacts where
   adaptation : Nat
   hasExtensionReceiver : Bool
@@ -68,11 +68,13 @@ inductive Target where
   | charIteratorNext
   | facade
   | operation (index : Nat)
+  | regexExtension
   deriving Repr, DecidableEq
 
 def adaptationNone := 0
 def adaptationCharIteratorNext := 1
 def adaptationOther := 2
+def adaptationRegexExtension := 3
 
 def textOwnerPrefix := "kotlin/text/"
 
@@ -104,6 +106,15 @@ def selectLibrary (facts : LibraryFacts) : Target :=
       !(facts.name.contains '$') &&
       !facts.anyVarargDeclarations then
     .facade
+  else if facts.adaptation == adaptationRegexExtension &&
+      facts.hasExtensionReceiver &&
+      facts.methodIsStatic &&
+      !facts.methodIsConstructor &&
+      !facts.methodIsSuspend &&
+      facts.owner == "kotlin/text/StringsKt" &&
+      !(facts.name.contains '$') &&
+      !facts.anyVarargDeclarations then
+    .regexExtension
   else
     .none
 
@@ -330,9 +341,24 @@ theorem facade_gates_hold (facts : LibraryFacts)
 
 theorem other_adaptation_rejects (facts : LibraryFacts)
     (hNotCharIter : facts.adaptation ≠ adaptationCharIteratorNext)
-    (hNotNone : facts.adaptation ≠ adaptationNone) :
+    (hNotNone : facts.adaptation ≠ adaptationNone)
+    (hNotRegex : facts.adaptation ≠ adaptationRegexExtension) :
     selectLibrary facts = .none := by
-  simp [selectLibrary, hNotCharIter, hNotNone]
+  simp [selectLibrary, hNotCharIter, hNotNone, hNotRegex]
+
+theorem regex_extension_gates_hold (facts : LibraryFacts)
+    (hAdapt : facts.adaptation = adaptationRegexExtension)
+    (hExt : facts.hasExtensionReceiver = true)
+    (hStatic : facts.methodIsStatic = true)
+    (hNotCtor : facts.methodIsConstructor = false)
+    (hNotSuspend : facts.methodIsSuspend = false)
+    (hOwner : facts.owner = "kotlin/text/StringsKt")
+    (hNoDollar : facts.name.contains '$' = false)
+    (hNoVararg : facts.anyVarargDeclarations = false) :
+    selectLibrary facts = .regexExtension := by
+  simp [selectLibrary, hAdapt, adaptationRegexExtension, adaptationNone,
+    adaptationCharIteratorNext, hExt, hStatic, hNotCtor, hNotSuspend,
+    hOwner, hNoDollar, hNoVararg]
 
 theorem library_entry_never_scans_operations
     (facts : LibraryFacts) (query : Query) (candidates : List Candidate) :

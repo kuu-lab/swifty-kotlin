@@ -168,11 +168,7 @@ extension MemberLowerer {
                 let typeToken = RuntimeTypeCheckToken.encode(
                     type: propertyType, sema: sema, interner: interner
                 )
-                let typeTokenExprID = arena.appendExpr(.intLiteral(typeToken), type: sema.types.intType)
-                body.append(.constValue(
-                    result: typeTokenExprID,
-                    value: .intLiteral(typeToken)
-                ))
+                let typeTokenExprID = emitConstant(.intLiteral(typeToken), type: sema.types.intType, arena: arena, into: &body)
                 let checkedResultExprID = arena.appendTemporary(type: propertyType)
                 body.append(.call(
                     callee: interner.intern("kk_op_cast_erased_return"),
@@ -416,8 +412,7 @@ extension MemberLowerer {
         case .dispatchReceiverField, .implicitReceiverField:
             let receiverValue = plan == .dispatchReceiverField ? dispatchReceiverExprID : implicitReceiverExprID
             if let fieldOffset, let receiverValue {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
                 let result = arena.appendTemporary(type: delegateType)
                 body.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),
@@ -475,8 +470,7 @@ extension MemberLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        let thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        instructions.append(.constValue(result: thisRefExprID, value: .null))
+        let thisRefExprID = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
         var body = KIRLoweringEmitContext(instructions)
         let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: localSymbol,
@@ -828,8 +822,7 @@ extension MemberLowerer {
         if ownerSym.kind == .object {
             body.append(.loadGlobal(result: result, symbol: fieldKey))
         } else if let fieldOffset, !isEnumOwned {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
             body.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
                 arguments: [receiverExpr, offsetExpr],
@@ -895,8 +888,7 @@ extension MemberLowerer {
         if ownerSym.kind == .object {
             body.append(.storeGlobal(value: valueExpr, symbol: fieldKey))
         } else if let fieldOffset, !isEnumOwned {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
             body.append(.call(
                 callee: interner.intern("kk_array_set"),
                 arguments: [receiverExpr, offsetExpr, valueExpr],
@@ -948,8 +940,7 @@ extension MemberLowerer {
         let params = [KIRParameter(symbol: receiverSymbol, type: ownerType)]
 
         var body: KIRLoweringEmitContext = [.beginBlock]
-        let defaultExpr = arena.appendExpr(.null, type: propType)
-        body.append(.constValue(result: defaultExpr, value: .null))
+        let defaultExpr = emitConstant(.null, type: propType, arena: arena, into: &body)
         body.append(.returnValue(defaultExpr))
         body.append(.endBlock)
 

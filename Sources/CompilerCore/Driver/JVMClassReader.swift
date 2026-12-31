@@ -1,98 +1,5 @@
 import Foundation
 
-struct JVMClassInfo {
-    let name: String
-    let flags: UInt16
-    var superclass: String?
-    let interfaces: [String]
-    var methods: [JVMForeignMethod]
-    var fields: [JVMForeignField] = []
-    var bridgeMethods: [JVMForeignMethod] = []
-    var defaultArgumentMethods: [JVMForeignMethod] = []
-    var metroAccessors: [JVMForeignMethod] = []
-    var classTypeParameterNames: [String] = []
-    var javaClassTypeParameterBounds: [String: [String]] = [:]
-    var kotlinTypeParameterVariance: [String: String] = [:]
-    var genericSignature: String?
-    var genericSupertypeSignatures: [String: String] = [:]
-    var innerClasses: [JVMInnerClassInfo] = []
-    var hasInnerClassesAttribute = false
-    var hasEnclosingMethod = false
-    var isKotlinFileFacade: Bool?
-    var kotlinSealedSubclasses: [String] = []
-    var isKotlinObject = false
-    var kotlinReadOnlyCollectionSupertypes: [String: String] = [:]
-    var kotlinComparableSupertype: String?
-    var kotlinParameterizedSupertypes: [String: [String]] = [:]
-    var kotlinSupertypes: [String: String] = [:]
-    var kotlinLoweredConstructors: [(source: JVMKotlinValueConstructor, entry: JVMForeignMethod, defaults: JVMForeignMethod?)] = []
-    var kotlinValueClassConstructors: [(source: JVMKotlinValueConstructor, adapter: JVMForeignMethod)] = []
-    var annotations: [JVMAnnotation] = []
-    var hasKotlinMetadata = false
-    var kotlinAnnotationVarargElementNames: Set<String> = []
-    var kotlinStaticProperties: [String: (getter: JVMForeignMethod, isNullable: Bool)] = [:]
-    var kotlinMemberProperties: [String: (getter: JVMForeignMethod, setter: JVMForeignMethod?, hiddenSetter: JVMForeignMethod?, isVar: Bool, sourceType: String)] = [:]
-    var kotlinHiddenProperties: Set<String> = []
-    var kotlinMovedInterfaceCompanionProperties: Set<String> = []
-    var kotlinFieldProperties: [String: JVMKotlinFieldProperty] = [:]
-    var kotlinTopLevelConstants: [String: String] = [:]
-    var kotlinTopLevelProperties: [(source: JVMKotlinTopLevelProperty, getter: JVMForeignMethod)] = []
-    var kotlinMultifileParts: [String] = []
-    var isKotlinMultifilePart = false
-    var isInterface: Bool { flags & 0x0200 != 0 }
-    var isAnnotation: Bool { flags & 0x2000 != 0 }
-    var repeatableAnnotationContainer: String? {
-        guard isAnnotation,
-              let repeatable = annotations.first(where: { $0.descriptor == "Ljava/lang/annotation/Repeatable;" }),
-              case let .classType(container)? = repeatable.values.first(where: { $0.0 == "value" })?.1,
-              container.hasPrefix("L"), container.hasSuffix(";") else { return nil }
-        return String(container.dropFirst().dropLast())
-    }
-
-    func isRuntimeStaticField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade == nil && field.isPublic && field.isStatic
-            && (!field.isFinal || field.constantValue == nil) && field.access & 0x5000 == 0
-    }
-
-    func isRuntimeInstanceField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade != true && !field.isStatic && field.access & 0x1000 == 0
-            && (field.isPublic || field.isPackagePrivate || field.isProtected)
-            && kotlinMemberProperties[field.name] == nil
-            && !kotlinHiddenProperties.contains(field.name)
-    }
-}
-
-struct JVMInnerClassInfo {
-    let name: String
-    let outerName: String?
-    let innerName: String?
-    let access: UInt16
-}
-
-struct JVMForeignField {
-    let name: String
-    let descriptor: String
-    let access: UInt16
-    /// `ConstantValue` attribute payload for `static final` fields, when the
-    /// classfile carries one. Used to emit Kotlin `const`-style literals.
-    var constantValue: JVMFieldConstant?
-    var genericSignature: String?
-    var annotations: [JVMAnnotation] = []
-    /// Collected from a supertype rather than declared on this classfile.
-    var inherited = false
-    var isStatic: Bool { access & 8 != 0 }
-    var isPublic: Bool { access & 1 != 0 }
-    var isProtected: Bool { access & 0x0007 == 0x0004 }
-    var isPackagePrivate: Bool { access & 0x0007 == 0 }
-    var isFinal: Bool { access & 16 != 0 }
-    var isEnumEntry: Bool { access & 0x4009 == 0x4009 }
-}
-
-/// A `ConstantValue` field attribute resolved through the constant pool.
-enum JVMFieldConstant {
-    case int(Int32), long(Int64), float(Float), double(Double), string(String)
-}
-
 /// Reads declarations only. Dependency code and class initializers are never run.
 struct JVMClassReader {
     var bytes: [UInt8]
@@ -418,51 +325,6 @@ struct JVMClassReader {
         return LeanParser.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
     }
 
-    static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
-        guard let signature else { return ([], [:], [:]) }
-        let bytes = Array(signature.utf8)
-        // Each four-word span accounts for at least two signature bytes.
-        let scan = requireLeanResult(LeanParser.runScan(
-            JVMClassSignatureScanInput(bytes: bytes),
-            capacityBoost: 2 * bytes.count
-        ))
-        let spans = scan.spans
-        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw Invalid() }
-
-        var names: [String] = []
-        var bounds: [String: [String]] = [:]
-        var supertypes: [String: String] = [:]
-        for index in stride(from: 0, to: spans.count, by: 4) {
-            guard let start = Int(exactly: spans[index + 1]),
-                  let end = Int(exactly: spans[index + 2]),
-                  start < end, end <= bytes.count
-            else { throw Invalid() }
-
-            switch spans[index] {
-            case 0:
-                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
-            case 1:
-                guard let name = names.last else { throw Invalid() }
-                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
-                // The first bound decides the erased type of the parameter, so a
-                // leading `Ljava/lang/Object;` must be kept — dropping it would
-                // shift the erasure onto a later interface bound (e.g. Runnable).
-                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
-                    bounds[name, default: []].append(bound)
-                }
-            case 2:
-                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw Invalid() }
-                if keyEnd == 0 { continue }
-                guard start + 1 < keyEnd, keyEnd < end else { throw Invalid() }
-                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
-                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
-            default:
-                throw Invalid()
-            }
-        }
-        return (names, bounds, supertypes)
-    }
-
     private mutating func readModifiedUTF8(length: Int) throws -> String {
         guard length <= bytes.count - offset else { throw Invalid() }
         let end = offset + length
@@ -767,7 +629,7 @@ struct JVMClassReader {
                 }
             }
         }
-        let classSignature = try Self.classSignature(classAttributes.signature)
+        let classSignature = try LeanJVMRawClassfile.classSignature(classAttributes.signature)
         var info = JVMClassInfo(
             name: name,
             flags: flags,

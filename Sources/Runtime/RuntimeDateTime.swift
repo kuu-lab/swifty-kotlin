@@ -739,8 +739,6 @@ private func runtimeCalendarActualMaximum(_ field: Int, box: RuntimeCalendarBox)
     switch field {
     case 1:
         return runtimeCalendarActualMaximumYear(box)
-    case 2:
-        return 11
     case 3:
         return runtimeCalendarActualMaximumWeekOfYear(box)
     case 4:
@@ -756,13 +754,11 @@ private func runtimeCalendarActualMaximum(_ field: Int, box: RuntimeCalendarBox)
         let lastDay = runtimeCalendarRangeMaximum(.day, in: .month, field: 5, box: box)
         let day = components.day ?? 1
         return (components.weekdayOrdinal ?? 1) + (lastDay - day) / 7
-    case 0, 7, 9, 10, 11, 12, 13, 14, 15, 16:
+    default:
         return runtimeCalendarFieldBound(
             runtimeCalendarFieldMaxValues, field,
             symbol: "__kk_calendar_get_actual_maximum"
         )
-    default:
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_calendar_get_actual_maximum received unsupported field \(field)")
     }
 }
 

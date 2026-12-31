@@ -104,8 +104,7 @@ extension ExprLowerer {
         }
         guard negated else { return containsResult }
         let result = arena.appendTemporary(type: boundType ?? boolType)
-        let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+        let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.binary(op: .equal, lhs: containsResult, rhs: falseValue, result: result))
         return result
     }
@@ -204,7 +203,7 @@ extension ExprLowerer {
                 // KUU-763: an interface-typed `ClosedRange`/`ClosedFloatingPointRange`
                 // receiver holding a floating-point range box has no itable —
                 // probe the runtime representation before dispatching.
-                if let probeEndLabel = driver.callLowerer.emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = driver.callLowerer.emitFloatingPointRangeMemberProbe(
                     chosenCallee: callBinding.chosenCallee,
                     receiverID: containerID,
                     arguments: [containerID, elementID],
@@ -213,12 +212,9 @@ extension ExprLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(virtualInstruction)
-                    instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(virtualInstruction)
-                }
+                )
+                instructions.append(virtualInstruction)
+                if let probeEndLabel { instructions.append(.label(probeEndLabel)) }
                 return
             }
             instructions.append(.call(
@@ -351,8 +347,7 @@ extension ExprLowerer {
                 rhs: end,
                 result: belowEnd
             ))
-            let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-            instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+            let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
             instructions.append(.copy(from: falseValue, to: resultID))
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfEqual(lhs: aboveStart, rhs: falseValue, target: endLabel))

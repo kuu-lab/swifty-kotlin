@@ -7,6 +7,20 @@ func requiredRuntimeJavaClass(_ raw: Int) -> RuntimeJavaClassBox {
     return box
 }
 
+private func requiredRuntimeJavaMethod(_ raw: Int) -> RuntimeJavaMethodBox {
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeJavaMethodBox.self) else {
+        runtimeStructuredPanic("invalid Java Method handle")
+    }
+    return box
+}
+
+private func requiredRuntimeJavaField(_ raw: Int) -> RuntimeJavaFieldBox {
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeJavaFieldBox.self) else {
+        runtimeStructuredPanic("invalid Java Field handle")
+    }
+    return box
+}
+
 struct RuntimeJavaMethodMetadata: Hashable {
     let name: String
     let signature: String
@@ -298,6 +312,13 @@ public func __kk_java_field_register_annotation_factory(
     return 0
 }
 
+private func runtimeJavaFieldHandle(_ metadata: RuntimeJavaFieldMetadata) -> Int {
+    registerRuntimeObject(
+        RuntimeJavaFieldBox(metadata: metadata),
+        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
+    )
+}
+
 @_cdecl("__kk_java_class_get_declared_field")
 public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
     let javaClass = requiredRuntimeJavaClass(classRaw)
@@ -305,10 +326,7 @@ public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) 
     guard let metadata = runtimeJavaFieldRegistry.field(for: javaClass.typeToken, name: name) else {
         runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
     }
-    return registerRuntimeObject(
-        RuntimeJavaFieldBox(metadata: metadata),
-        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
-    )
+    return runtimeJavaFieldHandle(metadata)
 }
 
 @_cdecl("__kk_java_class_get_field")
@@ -317,39 +335,27 @@ public func __kk_java_class_get_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw)) ?? ""
     var currentToken = javaClass.typeToken
     var visitedTokens: Set<Int> = []
-    var foundMetadata: RuntimeJavaFieldMetadata? = nil
-    while foundMetadata == nil && visitedTokens.insert(currentToken).inserted {
+    while visitedTokens.insert(currentToken).inserted {
         if let metadata = runtimeJavaFieldRegistry.field(for: currentToken, name: name) {
-            foundMetadata = metadata
-            break
+            return runtimeJavaFieldHandle(metadata)
         }
         guard let metadataEntry = runtimeKClassMetadataRegistry.lookup(typeToken: currentToken),
               let superclass = runtimeJavaSuperclassMetadata(of: metadataEntry)
         else { break }
         currentToken = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: superclass.qualifiedName))
     }
-    guard let metadata = foundMetadata else {
-        runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
-    }
-    return registerRuntimeObject(
-        RuntimeJavaFieldBox(metadata: metadata),
-        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
-    )
+    runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
 }
 
 @_cdecl("__kk_java_field_get_name")
 public func __kk_java_field_get_name(_ fieldRaw: Int) -> Int {
-    guard let field = resolveRuntimeHandle(fieldRaw, as: RuntimeJavaFieldBox.self) else {
-        runtimeStructuredPanic("invalid Java Field handle")
-    }
+    let field = requiredRuntimeJavaField(fieldRaw)
     return runtimeMakeStringRaw(field.metadata.name)
 }
 
 @_cdecl("__kk_java_method_get_parameter_types")
 public func __kk_java_method_get_parameter_types(_ methodRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(methodRaw, as: RuntimeJavaMethodBox.self) else {
-        runtimeStructuredPanic("invalid Java Method handle")
-    }
+    let box = requiredRuntimeJavaMethod(methodRaw)
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
     return runtimeJavaTypedArray(elementTypeID: classTypeID, count: box.metadata.parameterTypeTokens.count) { index in
         runtimeJavaClassHandle(typeToken: box.metadata.parameterTypeTokens[index], nameHint: 0)
@@ -391,9 +397,7 @@ public func __kk_java_field_get_annotations_typed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let field = resolveRuntimeHandle(fieldRaw, as: RuntimeJavaFieldBox.self) else {
-            runtimeStructuredPanic("invalid Java Field handle")
-        }
+        let field = requiredRuntimeJavaField(fieldRaw)
         return runtimeAnnotationArray(field.metadata.annotations, outThrown: outThrown)
     }
 }
@@ -556,17 +560,13 @@ private func runtimeJavaClassName(_ javaClass: RuntimeJavaClassBox) -> String {
 
 @_cdecl("__kk_java_method_get_name")
 public func __kk_java_method_get_name(_ methodRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(methodRaw, as: RuntimeJavaMethodBox.self) else {
-        runtimeStructuredPanic("invalid Java Method handle")
-    }
+    let box = requiredRuntimeJavaMethod(methodRaw)
     return runtimeMakeStringRaw(box.metadata.name)
 }
 
 @_cdecl("__kk_java_method_get_return_type")
 public func __kk_java_method_get_return_type(_ methodRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(methodRaw, as: RuntimeJavaMethodBox.self) else {
-        runtimeStructuredPanic("invalid Java Method handle")
-    }
+    let box = requiredRuntimeJavaMethod(methodRaw)
     return registerRuntimeObject(
         RuntimeJavaClassBox(
             typeToken: box.metadata.returnTypeToken,
@@ -578,9 +578,7 @@ public func __kk_java_method_get_return_type(_ methodRaw: Int) -> Int {
 
 @_cdecl("__kk_java_method_is_synthetic")
 public func __kk_java_method_is_synthetic(_ methodRaw: Int) -> Int {
-    guard let box = resolveRuntimeHandle(methodRaw, as: RuntimeJavaMethodBox.self) else {
-        runtimeStructuredPanic("invalid Java Method handle")
-    }
+    let box = requiredRuntimeJavaMethod(methodRaw)
     return box.metadata.isSynthetic ? 1 : 0
 }
 

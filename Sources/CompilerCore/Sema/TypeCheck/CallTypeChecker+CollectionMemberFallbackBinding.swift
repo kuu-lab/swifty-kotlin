@@ -730,7 +730,8 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if (memberName == "add" || memberName == "remove"), args.count == 1 {
+        let isElementMutation = (memberName == "add" || memberName == "remove") && args.count == 1
+        if isElementMutation {
             let argumentType = driver.inferExpr(
                 args[0].expr,
                 ctx: ctx,
@@ -765,6 +766,11 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         ) {
+            if isElementMutation, !isMapReceiver, !isSuperReceiver,
+               sema.symbols.isSourceBackedSymbol(fallbackCallee),
+               isScopeExtensionCandidate(fallbackCallee, ctx: ctx) {
+                return nil
+            }
             let declaredBulkMapping: [Int: Int]?
             // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
@@ -872,9 +878,7 @@ extension CallTypeChecker {
             interner: interner
         ) {
             ctx.sema.diagnostics.emit(projectionDiagnostic)
-            let invalidType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-            sema.bindings.bindExprType(exprID, type: invalidType)
-            return invalidType
+            return driver.helpers.bindAndReturnErrorType(exprID, sema: sema)
         }
 
         guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
