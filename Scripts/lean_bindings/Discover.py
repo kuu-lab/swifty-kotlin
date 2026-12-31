@@ -90,7 +90,11 @@ def discover(runtime_dir: Path):
             callbacks = fields[2:]
             if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
                 counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}[abi]
-                if len(callbacks) not in counts or not FUNCTION.fullmatch(fn) or not all(FUNCTION.fullmatch(callback) for callback in callbacks):
+                shared_tokens = (abi == "borrowedMultiQueryScan" and
+                                 fn == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom" and
+                                 callbacks == ["TypeArguments.FFI.readToken", "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid"])
+                if (len(callbacks) not in counts or not FUNCTION.fullmatch(fn)
+                        or not (shared_tokens or all(FUNCTION.fullmatch(callback) for callback in callbacks))):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")

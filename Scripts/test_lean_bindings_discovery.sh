@@ -118,6 +118,9 @@ fi
 grep -Fq 'Duplicate -- @describe word ParserProofs.Runtime.Alpha.run' "$fixture/duplicate.err"
 mv "$fixture/Alpha.backup" "$fixture/runtime/Alpha.lean"
 reject DuplicateAcrossFiles '-- @describe word ParserProofs.Runtime.Alpha.run'
+reject SharedTokenWrongOwner '-- @describe borrowedMultiQueryScan ParserProofs.Runtime.Other.scan TypeArguments.FFI.readToken ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid'
+reject SharedTokenWrongQuery '-- @describe borrowedMultiQueryScan ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom TypeArguments.FFI.other ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid'
+reject SharedTokenWrongPrefix '-- @describe borrowedMultiQueryScan ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom TypeArguments.FFI.readToken ParserProofs.Runtime.Other.validate'
 # Different ABI keys have separate operation identities; discovery does
 # not impose new type/ABI restrictions beyond its existing contract.
 printf '%s\n' '-- @describe scalar ParserProofs.Runtime.Alpha.run' > "$fixture/runtime/OtherABI.lean"

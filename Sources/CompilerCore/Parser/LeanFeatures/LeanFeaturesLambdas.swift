@@ -543,59 +543,28 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LambdaArrowPrefixValid = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt8
-    private typealias LambdaArrowSelection = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, LambdaArrowPrefixValid, Int
-    ) -> UInt64
-
-    private static let lambdaArrowSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_lambda_arrow_selection", as: LambdaArrowSelection.self
-    )
-
-    private final class LambdaArrowScanState {
-        let tokens: [Token]
-        let isPrefixWellFormed: (ArraySlice<Token>) -> Bool
-
-        init(tokens: [Token], isPrefixWellFormed: @escaping (ArraySlice<Token>) -> Bool) {
-            self.tokens = tokens
-            self.isPrefixWellFormed = isPrefixWellFormed
-        }
-    }
-
-    private static let readLambdaArrowToken: ReadToken = { state, index in
-        let scan = Unmanaged<LambdaArrowScanState>.fromOpaque(state).takeUnretainedValue()
-        guard scan.tokens.indices.contains(index) else {
-            return TokenCode.eof.rawValue
-        }
-        return tokenCode(scan.tokens[index].kind).rawValue
-    }
-
-    private static let validateLambdaArrowPrefix: LambdaArrowPrefixValid = { state, endIndex in
-        let scan = Unmanaged<LambdaArrowScanState>.fromOpaque(state).takeUnretainedValue()
-        guard endIndex >= 0, endIndex <= scan.tokens.count else {
-            return 0
-        }
-        return scan.isPrefixWellFormed(scan.tokens[..<endIndex]) ? 1 : 0
-    }
+    private static let lambdaArrowSelectionEntry = LambdaArrowScan(resolve: resolveFeatureSymbol)
 
     static func lambdaArrowIndex(
         in tokens: [Token],
         diagnostics: DiagnosticEngine?,
-        isWellFormedPrefix: @escaping (ArraySlice<Token>) -> Bool
+        isWellFormedPrefix: (ArraySlice<Token>) -> Bool
     ) -> Int? {
         guard let selectLambdaArrow = lambdaArrowSelectionEntry else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
-        let scan = LambdaArrowScanState(tokens: tokens, isPrefixWellFormed: isWellFormedPrefix)
-        let result = withExtendedLifetime(scan) {
-            selectLambdaArrow(
-                Unmanaged.passUnretained(scan).toOpaque(),
-                readLambdaArrowToken,
-                validateLambdaArrowPrefix,
-                tokens.count
-            )
-        }
+        let result = selectLambdaArrow.call(
+            count: tokens.count,
+            readToken: { index in
+                guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+                return tokenCode(tokens[index].kind).rawValue
+            },
+            prefixValid: { end in
+                guard end >= 0, end <= tokens.count else { return false }
+                return isWellFormedPrefix(tokens[..<end])
+            }
+        )
         guard result != UInt64.max else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil

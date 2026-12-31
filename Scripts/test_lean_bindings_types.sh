@@ -469,6 +469,36 @@ for key, value in (("parameters", ["USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
 
+arrow_op = {
+    "module": "ParserProofs.Runtime.LambdaRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom",
+                  "parameters": ["USize", "USize"], "result": "UInt64",
+                  "callbacks": [
+                      {"function": "TypeArguments.FFI.readToken", "parameters": ["USize", "USize"], "result": "UInt32"},
+                      {"function": "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid",
+                       "parameters": ["USize", "USize"], "result": "UInt8"},
+                  ]},
+}
+Generate.generate([arrow_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "void *state, read_token_fn read_token, kswiftk_prefix_valid_fn prefix_valid, size_t count" in dispatch
+assert "return kswiftk_lean_lambda_arrow_selection((size_t)&callbacks, count);" in dispatch
+assert "kswiftk_lean_read_token(" not in dispatch
+assert "struct LambdaArrowScan: Sendable" in swift
+assert "withoutActuallyEscaping(prefixValid)" in swift
+for index, field, value in [(0, "result", "UInt8"), (0, "function", "TypeArguments.FFI.other"),
+                            (1, "result", "IO UInt8"), (1, "parameters", ["USize", "UInt32"])]:
+    bad = json.loads(json.dumps(arrow_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported lambda arrow callback signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid arrow callback: {index} {field}={value}")
+
 gc_ns = "ParserProofs.Runtime.GCRootLivenessFFI."
 gc_op = {
     "module": "ParserProofs.Runtime.CoroutineGCRuntime",
