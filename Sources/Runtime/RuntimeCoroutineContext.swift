@@ -1896,14 +1896,7 @@ public func kk_dispatcher_named(_ kind: Int) -> Int {
     guard runtimeNamedDispatchers.indices.contains(kind) else {
         runtimeStructuredPanic("__kk_dispatcher_named: invalid dispatcher kind")
     }
-    let object = runtimeNamedDispatchers[kind]
-    let pointer = Unmanaged.passUnretained(object).toOpaque()
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: pointer)
-        state.objectPointers.insert(key)
-        state.borrowedObjectPointers.insert(key)
-    }
-    return Int(bitPattern: pointer)
+    return runtimeRegisterBorrowedHandle(runtimeNamedDispatchers[kind])
 }
 
 public func kk_dispatcher_default() -> Int {
@@ -1971,34 +1964,16 @@ public func kk_dispatcher_limited_parallelism(
     let name = nameRaw != 0
         ? extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw))
         : nil
+    let alreadyLimited = resolved.isMainDispatcher
+        || (resolved as? RuntimeLimitedDispatcher).map { parallelism >= $0.parallelismLimit } == true
     let view: RuntimeDispatcher
-    var created = false
-    if resolved.isMainDispatcher {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
-            created = true
-        } else {
-            view = resolved
-        }
-    } else if let limited = resolved as? RuntimeLimitedDispatcher,
-              parallelism >= limited.parallelismLimit {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: limited, name: name)
-            created = true
-        } else {
-            view = limited
-        }
+    if alreadyLimited {
+        guard let name else { return dispatcher }
+        view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
     } else {
-        view = RuntimeLimitedDispatcher(
-            base: resolved,
-            parallelism: parallelism,
-            name: name
-        )
-        created = true
+        view = RuntimeLimitedDispatcher(base: resolved, parallelism: parallelism, name: name)
     }
-    return view === resolved && !created
-        ? dispatcher
-        : runtimeRegisterBorrowedHandle(view, retain: created)
+    return runtimeRegisterBorrowedHandle(view, retain: true)
 }
 
 @_cdecl("__kk_dispatcher_is_unconfined")
