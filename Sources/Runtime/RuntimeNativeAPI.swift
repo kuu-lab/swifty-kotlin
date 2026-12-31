@@ -302,10 +302,10 @@ private func runtimeNativeByteArrayLoadUnsigned(
 }
 
 @inline(__always)
-private func runtimeNativeByteArrayStoreUnsigned(
+private func runtimeNativeByteArrayStore(
     _ arrayRaw: Int,
     _ index: Int,
-    value: UInt64,
+    value: Int,
     byteCount: Int,
     functionName: String
 ) -> Int {
@@ -314,8 +314,7 @@ private func runtimeNativeByteArrayStoreUnsigned(
     )
 
     for byteOffset in 0..<byteCount {
-        let byte = UInt8(truncatingIfNeeded: value >> UInt64(byteOffset * 8))
-        array[index + byteOffset] = Int(Int8(bitPattern: byte))
+        array[index + byteOffset] = Int(Int8(truncatingIfNeeded: value >> (byteOffset * 8)))
     }
     return 0
 }
@@ -444,121 +443,88 @@ public func kk_native_byteArray_getDoubleAt(_ arrayRaw: Int, _ index: Int) -> In
 
 @_cdecl("kk_native_byteArray_setByteAt")
 public func kk_native_byteArray_setByteAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt8(truncatingIfNeeded: value)),
-        byteCount: 1,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 1,
         functionName: "kk_native_byteArray_setByteAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setShortAt")
 public func kk_native_byteArray_setShortAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setShortAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setIntAt")
 public func kk_native_byteArray_setIntAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setIntAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setLongAt")
 public func kk_native_byteArray_setLongAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setLongAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUByteAt")
 public func kk_native_byteArray_setUByteAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt8(truncatingIfNeeded: value)),
-        byteCount: 1,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 1,
         functionName: "kk_native_byteArray_setUByteAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUShortAt")
 public func kk_native_byteArray_setUShortAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setUShortAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUIntAt")
 public func kk_native_byteArray_setUIntAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setUIntAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setULongAt")
 public func kk_native_byteArray_setULongAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setULongAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setCharAt")
 public func kk_native_byteArray_setCharAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setCharAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setFloatAt")
 public func kk_native_byteArray_setFloatAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setFloatAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setDoubleAt")
 public func kk_native_byteArray_setDoubleAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setDoubleAt"
     )
 }
