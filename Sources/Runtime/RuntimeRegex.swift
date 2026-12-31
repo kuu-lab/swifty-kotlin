@@ -1819,13 +1819,13 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
     var negated = false
     if i < chars.count - 1, chars[i] == "^" { negated = true; i += 1 }
     var scalarRanges: [(Int, Int)] = []
-    enum Member { case scalar(Int, String); case rangeSet; case nested; }
+    enum Member { case scalar(Int); case rangeSet; case nested; }
     var members: [(kind: Member, text: String, scalarRanges: [(Int, Int)])] = []
     var pendingScalar: (value: Int, text: String)?
 
     func flushScalar() {
         if let s = pendingScalar {
-            members.append((kind: .scalar(s.value, s.text), text: s.text, scalarRanges: [(s.value, s.value)]))
+            members.append((kind: .scalar(s.value), text: s.text, scalarRanges: [(s.value, s.value)]))
             pendingScalar = nil
         }
     }
@@ -1878,7 +1878,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
             case "a": i += 2; return (0x07, "\\a")
             case "e": i += 2; return (0x1B, "\\e")
             default:
-                if e.isLetter || e.isNumber || e == "p" || e == "P" || e == "w" || e == "d" || e == "s" || e == "W" || e == "D" || e == "S" { return nil }
+                if e.isLetter || e.isNumber { return nil }
                 i += 2
                 return (e.unicodeScalars.first.map { Int($0.value) } ?? -1, String(chars[start..<i]))
             }
@@ -1889,7 +1889,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
     }
 
     if i < chars.count - 1, chars[i] == "]" {
-        members.append((kind: .scalar(0x5D, "]"), text: "]", scalarRanges: [(0x5D, 0x5D)]))
+        members.append((kind: .scalar(0x5D), text: "]", scalarRanges: [(0x5D, 0x5D)]))
         i += 1
     }
     while i < chars.count - 1 {
@@ -1975,8 +1975,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
         ? regexSubtractAllMarkerSpace([markerSpace], covered)
         : regexIntersectMarkerSpace(covered, markerSpace)
 
-    let hasMarkerMembers = covered.contains { $0.0 <= markerSpace.1 && $0.1 >= markerSpace.0 }
-    if !negated, coveredSurrogates.isEmpty, coveredPrivate.isEmpty, !hasMarkerMembers {
+    if !negated, coveredSurrogates.isEmpty, coveredPrivate.isEmpty {
         return nil
     }
 
@@ -1987,9 +1986,9 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
             for r in regexSubtractMarkerSpace(m.scalarRanges, markerSpace) {
                 plain += regexMarkerRangeEscape(r.0, r.1)
             }
-        case .scalar(let v, let text):
+        case .scalar(let v):
             if (markerSpace.0 ... markerSpace.1).contains(v) { continue }
-            plain += text
+            plain += m.text
         case .nested:
             plain += m.text
         }
@@ -1998,12 +1997,11 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
         plain += "\\uE000-\\uE801"
     }
     var alts: [String] = []
-    for r in regexMergeScalarRanges(coveredSurrogates) {
+    for r in coveredSurrogates {
         alts.append("\\uE800[\(regexMarkerRangeEscape(0xE000 + r.0 - 0xD800, 0xE000 + r.1 - 0xD800))]")
     }
     if !coveredPrivate.isEmpty {
-        let merged = regexMergeScalarRanges(coveredPrivate)
-        let inner = merged.map { regexMarkerRangeEscape($0.0, $0.1) }.joined()
+        let inner = coveredPrivate.map { regexMarkerRangeEscape($0.0, $0.1) }.joined()
         alts.append("\\uE801[\(inner)]")
     }
     if alts.isEmpty {
@@ -2016,15 +2014,5 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
 }
 
 func regexSubtractAllMarkerSpace(_ spaces: [(Int, Int)], _ covered: [(Int, Int)]) -> [(Int, Int)] {
-    var remaining = spaces
-    for c in covered {
-        var next: [(Int, Int)] = []
-        for r in remaining {
-            if r.1 < c.0 || r.0 > c.1 { next.append(r); continue }
-            if r.0 < c.0 { next.append((r.0, c.0 - 1)) }
-            if r.1 > c.1 { next.append((c.1 + 1, r.1)) }
-        }
-        remaining = next
-    }
-    return remaining
+    covered.reduce(spaces, regexSubtractMarkerSpace)
 }
