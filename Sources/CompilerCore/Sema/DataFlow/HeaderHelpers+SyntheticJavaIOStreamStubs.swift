@@ -592,11 +592,15 @@ extension DataFlowSemaPhase {
             let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
             let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
             symbols.setPropertyType(ownerType, for: owner)
-            symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
-            types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
+            let importedOwner = isJVMTarget
+                && symbols.sourceFileID(for: owner).map { jvmImports?.declarationFiles.contains($0) == true } == true
+            if !importedOwner {
+                symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
+                types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
+            }
             // Keep the source-free bootstrap rows, but not duplicate members
             // of the nominal Native stdlib declaration.
-            if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            if !importedOwner, !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
                 fqName: javaIOPkg + [interner.intern("ByteArrayOutputStream")]
             ) {
                 registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
@@ -623,7 +627,7 @@ extension DataFlowSemaPhase {
                     link: descriptionLink
                 ))
             // Preserve the legacy source-free member and its original layout.
-            if !sourceOwnsDescription {
+            if !importedOwner, !sourceOwnsDescription {
                 registerFileMemberFunction(
                     named: "toString", externalLinkName: descriptionLink,
                     ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
