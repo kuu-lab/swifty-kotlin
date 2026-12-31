@@ -95,7 +95,7 @@ extension WasmRuntimeHelpers {
             code.i64Const(Int64(ctx.module.tableSlot(
                 forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
             )))
-            emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
+            emitHelperCall(&code, ctx: ctx, "__kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
         }
         let closeSlot = Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(

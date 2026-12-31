@@ -1462,7 +1462,7 @@ struct WasmCodegenTests {
                   canThrow: false, thrownResult: nil),
             .constValue(result: slot, value: .intLiteral(0)),
             .constValue(result: fref, value: .symbolRef(targetSymbol)),
-            .call(symbol: nil, callee: interner.intern("kk_object_register_vtable_method"),
+            .call(symbol: nil, callee: interner.intern("__kk_object_register_vtable_method"),
                   arguments: [obj, slot, fref], result: nil,
                   canThrow: false, thrownResult: nil),
             .virtualCall(symbol: nil, callee: interner.intern("target"),
@@ -3714,7 +3714,7 @@ struct WasmCodegenTests {
             let symRef = e()
             body.append(.constValue(result: symRef,
                                     value: .symbolRef(SymbolID(rawValue: 999_999))))
-            _ = call("kk_object_register_vtable_method", [clobbered, int(slot), symRef])
+            _ = call("__kk_object_register_vtable_method", [clobbered, int(slot), symRef])
         }
         printStr(call("kk_any_member_to_string", [clobbered]))
         printInt(call("kk_any_member_hashCode", [clobbered]))

@@ -80,7 +80,7 @@ public func kk_object_register_itable_method(
     return 0
 }
 
-@_cdecl("kk_object_register_vtable_method")
+@_cdecl("__kk_object_register_vtable_method")
 public func kk_object_register_vtable_method(
     _ objectRaw: Int,
     _ methodSlot: Int,

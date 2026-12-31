@@ -885,7 +885,7 @@ extension WasmRuntimeHelpers {
             }
             let bySlot = Dictionary(grouping: choices, by: { $0.slot })
             guard !bySlot.isEmpty else { continue }
-            let register = ctx.emittedHelperIndex(for: "kk_object_register_vtable_method", argumentCount: 3)
+            let register = ctx.emittedHelperIndex(for: "__kk_object_register_vtable_method", argumentCount: 3)
             if let typeIDLocal {
                 code.localGet(typeIDLocal)
                 code.i64Const(concreteTypeID)

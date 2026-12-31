@@ -242,7 +242,7 @@ extension WasmRuntimeHelpers {
             // `cause` at vtable[3]; point all at the accessor helpers
             // (receiver-in-arg0 matches call shape).
             let registerVtable = ctx.emittedHelperIndex(
-                for: "kk_object_register_vtable_method",
+                for: "__kk_object_register_vtable_method",
                 argumentCount: 3
             )
             for (slot, helper) in [

@@ -181,7 +181,7 @@ extension WasmCodegenTests {
     let obj = fixture.call("kk_object_new", [int(2), int(ids[1])], &ctor)
     let funRef = arena.appendExpr(.unit)
     ctor.append(.constValue(result: funRef, value: .symbolRef(SymbolID(rawValue: 90))))
-    _ = fixture.call("kk_object_register_vtable_method", [obj, int(0), funRef], &ctor)
+    _ = fixture.call("__kk_object_register_vtable_method", [obj, int(0), funRef], &ctor)
     ctor.append(.returnValue(obj))
     fixture.function(91, "source", [], ctor)
     let countValue = arena.appendExpr(.unit)

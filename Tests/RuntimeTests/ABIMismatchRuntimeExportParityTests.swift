@@ -151,6 +151,24 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func vtableRegistrationUsesInternalThreeWordABI() throws {
+        let name = "__kk_object_register_vtable_method"
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let spec = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(exports[name])
+        let legacy = String(name.dropFirst(2))
+        #expect(RuntimeABISpec.byName[legacy] == nil)
+        #expect(exports[legacy] == nil)
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameters.map(\.name) == ["objectRaw", "methodSlot", "functionRaw"])
+        #expect(spec.parameters.map(\.type) == [.intptr, .intptr, .intptr])
+        #expect(spec.returnType == .intptr)
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == export.returnType)
+    }
+
+    @Test
     func testKClassNameRegistrationsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_kclass_register_display_name", "__kk_kclass_register_cast_name"] {

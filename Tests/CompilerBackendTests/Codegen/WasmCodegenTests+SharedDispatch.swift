@@ -11,7 +11,7 @@ extension WasmCodegenTests {
         appendWasmRuntimeWrapperDeclarations(
             [
                 ("newObject", "kk_object_new", 2),
-                ("register", "kk_object_register_vtable_method", 3),
+                ("register", "__kk_object_register_vtable_method", 3),
                 ("registerIface", "kk_object_register_itable_iface", 3),
                 ("registerMethod", "kk_object_register_itable_method", 4),
                 ("lookup", "__kk_wasm_itable_lookup", 3),

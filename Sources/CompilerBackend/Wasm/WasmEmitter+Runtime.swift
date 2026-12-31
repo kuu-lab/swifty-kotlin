@@ -145,7 +145,7 @@ enum WasmRuntimeHelpers {
         "kk_value_class_unbox",
         "kk_throwable_is_cancellation",
         "kk_object_type_id",
-        "kk_object_register_vtable_method",
+        "__kk_object_register_vtable_method",
         "kk_object_register_itable_method",
         "kk_object_register_itable_iface",
         "kk_type_register_super",
@@ -1445,7 +1445,7 @@ enum WasmRuntimeHelpers {
         case "kk_object_type_id":
             extraLocals = 0
             emitLoadTypeIDBody(&code)
-        case "kk_object_register_vtable_method":
+        case "__kk_object_register_vtable_method":
             extraLocals = 4
             emitRegisterVtableBody(&code, ctx: ctx)
         case "kk_object_register_itable_method":
