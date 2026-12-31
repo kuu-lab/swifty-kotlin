@@ -96,6 +96,56 @@ struct JsExportDeclarationPlanTests {
         ])
     }
 
+    @Test
+    func typedListsUseTheCanonicalDeclarationAndCheckNestedArguments() throws {
+        let ctx = try semaContext(from: [Self.annotationSource, """
+        package kotlin.collections
+        interface Set<out E>
+        """, """
+        package jsplan
+        import kotlin.collections.List as ReadOnlyList
+        import kotlin.js.JsExport
+
+        class Hidden
+        class List<E>
+
+        @JsExport fun input(x: ReadOnlyList<Int>): ReadOnlyList<Int> = x
+        @JsExport fun nested(x: ReadOnlyList<ReadOnlyList<Int>>): ReadOnlyList<ReadOnlyList<Int>> = x
+        @JsExport fun direct(x: Hidden): Hidden = x
+        @JsExport fun rejected(x: ReadOnlyList<Hidden>): ReadOnlyList<Hidden> = x
+        @JsExport fun deep(x: ReadOnlyList<ReadOnlyList<Hidden>>) {}
+        @JsExport fun namesake(x: List<Int>) {}
+        @JsExport fun mutable(x: kotlin.collections.MutableList<Int>) {}
+        @JsExport fun other(x: kotlin.collections.Set<Int>) {}
+        """], includeStdlib: false)
+
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let canonical = try #require(sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName))
+        let input = try #require(sema.symbols.lookup(fqName: ["jsplan", "input"].map(ctx.interner.intern)))
+        let parameter = try #require(sema.symbols.functionSignature(for: input)?.parameterTypes.first)
+        guard case let .classType(list) = sema.types.kind(of: parameter) else {
+            Issue.record("Expected a resolved List parameter")
+            return
+        }
+        #expect(list.classSymbol == canonical)
+
+        let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JS-EXPORT-NON-EXPORTABLE-TYPE", severity: .warning)
+        #expect(warnings.map(\.message) == [
+            "The parameter 1 of 'direct' type 'jsplan.Hidden' is not exportable to JavaScript.",
+            "The return type of 'direct' type 'jsplan.Hidden' is not exportable to JavaScript.",
+            "The parameter 1 of 'rejected' type 'kotlin.collections.List' is not exportable to JavaScript.",
+            "The return type of 'rejected' type 'kotlin.collections.List' is not exportable to JavaScript.",
+            "The parameter 1 of 'deep' type 'kotlin.collections.List' is not exportable to JavaScript.",
+            "The parameter 1 of 'namesake' type 'jsplan.List' is not exportable to JavaScript.",
+            "The parameter 1 of 'mutable' type 'kotlin.collections.MutableList' is not exportable to JavaScript.",
+            "The parameter 1 of 'other' type 'kotlin.collections.Set' is not exportable to JavaScript.",
+        ])
+        let ranges = try ["direct", "direct", "rejected", "rejected", "deep", "namesake", "mutable", "other"]
+            .map { try declarationRange(["jsplan", $0], in: ctx) }
+        #expect(warnings.map(\.primaryRange) == ranges)
+    }
+
     private func declarationRange(_ name: [String], in ctx: CompilationContext) throws -> SourceRange {
         let symbols = try #require(ctx.sema?.symbols)
         let fqName = name.map(ctx.interner.intern)
