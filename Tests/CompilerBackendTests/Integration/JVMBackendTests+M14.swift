@@ -136,6 +136,32 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func officialKotlinConsumesCapturedInlineDefaultReceiverLambda(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            package heldreceiver
+            inline fun withReceiver(n: Int = 2, f: String.() -> String = { this + n }): String = "x".f()
+            inline fun withArgument(n: Int = 2, f: String.(Int) -> String = { this + (n + it) }): String = "x".f(3)
+            """, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import heldreceiver.*
+            fun main() {
+                println(withReceiver()); println(withReceiver(4)); println(withReceiver(5) { "explicit-" + this })
+                println(withArgument()); println(withArgument(4)); println(withArgument(5) { this + it })
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let output = try java(["-Xverify:all", "-cp", root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime, "ConsumerKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "x2\nx4\nexplicit-x\nx5\nx7\nx3\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
     @Test
     func inlineDefaultLambdaConstructorHasAtomicPhysicalShape() throws {
         let input = JVMValue(slot: 0, type: .int)
