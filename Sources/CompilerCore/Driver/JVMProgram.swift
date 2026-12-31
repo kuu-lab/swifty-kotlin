@@ -125,13 +125,6 @@ public struct JVMProgram {
 }
 
 extension JVMForeignMethod {
-    var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
-
-    static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
-        JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
-                         parameters: parameters, result: .reference(owner, nullable: false), isStatic: false,
-                         isInterface: false, isAbstract: false)
-    }
     var isHiddenByDeprecation: Bool {
         annotations.contains { annotation in
             guard annotation.descriptor == "Lkotlin/Deprecated;" else { return false }
