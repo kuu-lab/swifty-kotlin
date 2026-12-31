@@ -653,8 +653,7 @@ extension CallLowerer {
            finalArguments.count == 4
         {
             for parameterIndex in 0 ..< 2 where normalized.defaultMask & (1 << parameterIndex) != 0 {
-                let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 finalArguments[parameterIndex + 1] = zero
             }
             if let scopeHandle = emitScopeHandleIfAvailable(
@@ -926,8 +925,7 @@ extension CallLowerer {
                 if let index = plan.argumentByParameter[parameter] {
                     return sourceArgumentIDs[index]
                 }
-                let value = arena.appendExpr(.intLiteral(defaultValue), type: sema.types.intType)
-                instructions.append(.constValue(result: value, value: .intLiteral(defaultValue)))
+                let value = emitConstant(.intLiteral(defaultValue), type: sema.types.intType, arena: arena, into: &instructions)
                 return value
             }
             finalArguments = [receiver.loweredID, sourceArgumentIDs[sizeIndex],
@@ -1241,11 +1239,7 @@ extension CallLowerer {
             || loweredCalleeText == "__kk_mutex_lock_owner"
             || loweredCalleeText == "kk_semaphore_acquire"
         {
-            let continuationExpr = arena.appendExpr(
-                .intLiteral(0),
-                type: sema.types.intType
-            )
-            instructions.append(.constValue(result: continuationExpr, value: .intLiteral(0)))
+            let continuationExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             finalArguments.append(continuationExpr)
         }
         // Skip virtual dispatch when loweredMemberCalleeName remapped the callee
@@ -1416,8 +1410,7 @@ extension CallLowerer {
            callArguments == [receiver.loweredID],
            loweredCalleeText == "kk_sequence_any" || loweredCalleeText == "kk_sequence_none"
         {
-            let zero = arena.appendExpr(.intLiteral(0), type: nil)
-            instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+            let zero = emitConstant(.intLiteral(0), type: nil, arena: arena, into: &instructions)
             callArguments.append(contentsOf: [zero, zero])
         }
         let throwingCallees = Self.throwingMemberCalleeNames
@@ -1676,8 +1669,7 @@ extension CallLowerer {
 
         func makeTag(_ type: TypeID, into instructions: inout [KIRInstruction]) -> KIRExprID {
             let tag = anyFallbackTag(for: type, sema: sema)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: sema.types.intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+            let tagID = emitConstant(.intLiteral(tag), type: sema.types.intType, arena: arena, into: &instructions)
             return tagID
         }
 
@@ -1944,16 +1936,13 @@ extension CallLowerer {
                 let kkObjectNew = interner.intern("kk_object_new")
                 let kkArraySet = interner.intern("kk_array_set")
                 let slotCount = Int64(2 + callableInfo.captureArguments.count)
-                let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-                instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-                let classIDExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
+                let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
+                let classIDExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
                 let closureObjExpr = arena.appendTemporary(type: anyType)
                 instructions.append(.call(callee: kkObjectNew, arguments: [slotCountExpr, classIDExpr], result: closureObjExpr, canThrow: false))
                 for (captureIndex, captureArg) in callableInfo.captureArguments.enumerated() {
                     let fieldOffset = Int64(captureIndex + 2)
-                    let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: intType)
-                    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
+                    let offsetExpr = emitConstant(.intLiteral(fieldOffset), type: intType, arena: arena, into: &instructions)
                     let unusedResult = arena.appendTemporary(type: anyType)
                     instructions.append(.call(
                         callee: kkArraySet,
@@ -1966,8 +1955,7 @@ extension CallLowerer {
             } else if let closureRaw = callableInfo.captureArguments.first {
                 envPtrExpr = closureRaw
             } else {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 envPtrExpr = zeroExpr
             }
         } else {
