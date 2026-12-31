@@ -1139,12 +1139,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
 
 @_cdecl("kk_channel_create")
 public func kk_channel_create(_ capacity: Int) -> Int {
-    let channel = RuntimeChannelHandle(capacity: capacity)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(channel).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    return runtimeRegisterObject(RuntimeChannelHandle(capacity: capacity))
 }
 
 /// KSP-1573: `Channel(capacity, onBufferOverflow)` factory bridge. The
@@ -1166,12 +1161,7 @@ public func __kk_channel_create_with_policy(_ capacity: Int, _ onBufferOverflow:
     default:
         overflow = .suspend
     }
-    let channel = RuntimeChannelHandle(capacity: capacity, bufferOverflow: overflow)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(channel).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    return runtimeRegisterObject(RuntimeChannelHandle(capacity: capacity, bufferOverflow: overflow))
 }
 
 @_cdecl("__kk_channel_invoke_on_close")
@@ -1708,12 +1698,7 @@ public func kk_channel_iterator(_ handle: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_iterator received invalid channel handle")
     }
     let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
-    let iter = RuntimeChannelIterator(channel: channel)
-    let iterPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(iter).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: iterPtr))
-    }
-    return Int(bitPattern: iterPtr)
+    return runtimeRegisterObject(RuntimeChannelIterator(channel: channel))
 }
 
 @_cdecl("kk_channel_iterator_hasNext")
