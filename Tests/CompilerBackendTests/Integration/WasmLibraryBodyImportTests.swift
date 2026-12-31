@@ -156,6 +156,47 @@ struct WasmLibraryBodyImportTests {
     }
 
     @Test
+    func materializesErasedInterfaceBridgeFromWasmLibrary() throws {
+        let source = """
+            package sample
+
+            interface Predicate<T> {
+                fun accepts(value: T): Boolean
+                fun ready(): Boolean
+            }
+
+            class NumberPredicate : Predicate<Int> {
+                override fun accepts(value: Int): Boolean = value == 9
+                override fun ready(): Boolean = true
+            }
+
+            fun predicate(): Predicate<Int> = NumberPredicate()
+            """
+        let entry = """
+            fun main() {
+                val p = predicate()
+                if (!p.accepts(9)) null!!
+                if (p.accepts(3)) null!!
+                if (!p.ready()) null!!
+            }
+            """
+        let libraryPath = try compileWasmLibrary(moduleName: "BridgeLib", source: source)
+        defer { try? FileManager.default.removeItem(atPath: libraryPath) }
+        let local = try compileWasmConsumer(moduleName: "LocalBridge", source: source + "\n" + entry)
+        let imported = try compileWasmConsumer(
+            moduleName: "ImportedBridge", source: "import sample.predicate\n" + entry,
+            libraryPath: libraryPath
+        )
+        let runner = WasmCodegenTests()
+        for wasm in [local, imported] {
+            #expect(wasm.range(of: Data("kk_itable_bridge_".utf8)) != nil)
+            if let run = try runner.runUnderNode(Array(wasm)) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+            }
+        }
+    }
+
+    @Test
     func materializesBoxedClosureBodyFromWasmLibrary() throws {
         let libraryPath = try compileWasmLibrary(
             moduleName: "BoxedClosureLib",
