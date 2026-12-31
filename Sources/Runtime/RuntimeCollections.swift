@@ -1573,7 +1573,10 @@ public func kk_mutable_list_addAll(_ listRaw: Int, _ collectionRaw: Int) -> Int 
     return kk_mutable_collection_addAll(listRaw, collectionRaw)
 }
 
-private func runtimeMutableSetAddAllSequence(set: RuntimeSetBox, sequenceRaw: Int) -> Int {
+func runtimeMutableSetAddAllSequence(setRaw: Int, sequenceRaw: Int) -> Int {
+    guard let set = runtimeSetBox(from: setRaw) else {
+        return kk_box_bool(0)
+    }
     guard let values = runtimeSequenceSourceValues(from: sequenceRaw) else {
         return kk_box_bool(0)
     }
@@ -1584,13 +1587,6 @@ private func runtimeMutableSetAddAllSequence(set: RuntimeSetBox, sequenceRaw: In
         }
     }
     return kk_box_bool(modified ? 1 : 0)
-}
-
-func runtimeMutableSetAddAllSequence(setRaw: Int, sequenceRaw: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw) else {
-        return kk_box_bool(0)
-    }
-    return runtimeMutableSetAddAllSequence(set: set, sequenceRaw: sequenceRaw)
 }
 
 @_cdecl("__kk_mutable_list_removeAll")
