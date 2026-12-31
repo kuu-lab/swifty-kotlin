@@ -1201,28 +1201,6 @@ extension CallLowerer {
             )
             finalArguments = [finalArguments[0]] + callbackArgs
         }
-        if loweredCalleeText == "kk_runtime_result_fold",
-           finalArguments.count == 3,
-           sourceArgExprs.count == 2
-        {
-            let successArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[1],
-                argExprID: sourceArgExprs[0],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let failureArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0]] + successArgs + failureArgs
-        }
         if loweredCalleeText == "kk_channel_send"
             || loweredCalleeText == "kk_channel_receive"
             || loweredCalleeText == "__kk_channel_receive_catching"
