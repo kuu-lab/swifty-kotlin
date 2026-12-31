@@ -1371,7 +1371,6 @@ private func nsRegexOption(fromOrdinal ordinal: Int) -> NSRegularExpression.Opti
 
 private func createRegexBox(
     pattern: String,
-    isLiteral: Bool,
     options: NSRegularExpression.Options,
     optionOrdinals: Set<Int>,
     outThrown: UnsafeMutablePointer<Int>?
@@ -1379,6 +1378,7 @@ private func createRegexBox(
     // Pattern.LITERAL treats the pattern as exact text; CANON_EQ has no
     // matching effect in that mode (IGNORE_CASE still does). Retain the
     // requested option ordinals for Regex.options.
+    let isLiteral = optionOrdinals.contains(kRegexOptionOrdinalLiteral)
     let canonEq = !isLiteral && optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
     let normalizedPattern = canonEq ? pattern.precomposedStringWithCanonicalMapping : pattern
     let effectivePattern = isLiteral ? NSRegularExpression.escapedPattern(for: normalizedPattern) : normalizedPattern
@@ -1438,7 +1438,6 @@ private func runtimeRegexCreateWithOption(pattern: String, optionRaw: Int, outTh
         let ordinal = Int(kk_unbox_int(optionRaw))
         guard let box = createRegexBox(
             pattern: pattern,
-            isLiteral: ordinal == kRegexOptionOrdinalLiteral,
             options: nsRegexOption(fromOrdinal: ordinal),
             optionOrdinals: [ordinal],
             outThrown: outThrown
@@ -1489,18 +1488,16 @@ public func kk_string_toRegex_with_options_flat(
 private func runtimeRegexCreateWithOptions(pattern: String, optionsSetRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
         var combined: NSRegularExpression.Options = []
-        var isLiteral = false
         var storedOrdinals: Set<Int> = []
         if let setBox = runtimeSetBox(from: optionsSetRaw) {
             for element in setBox.elements {
                 let ordinal = Int(kk_unbox_int(element))
                 storedOrdinals.insert(ordinal)
-                if ordinal == kRegexOptionOrdinalLiteral { isLiteral = true }
                 combined.insert(nsRegexOption(fromOrdinal: ordinal))
             }
         }
         guard let box = createRegexBox(
-            pattern: pattern, isLiteral: isLiteral, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
+            pattern: pattern, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
         ) else {
             return 0
         }
@@ -1664,7 +1661,6 @@ private func runtimeRegexFromLiteral(_ literal: String) -> Int {
     let optionOrdinals: Set<Int> = [kRegexOptionOrdinalLiteral]
     let box = createRegexBox(
         pattern: literal,
-        isLiteral: true,
         options: [],
         optionOrdinals: optionOrdinals,
         outThrown: nil
