@@ -31,8 +31,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "runBlocking",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.nullableAnyType),
+                parameters: [(name: "block", type: scopeBlock(types.nullableAnyType))],
                 returnType: types.anyType,
                 symbols: symbols,
                 interner: interner
@@ -42,8 +41,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "launch",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.unitType),
+                parameters: [(name: "block", type: scopeBlock(types.unitType))],
                 returnType: jobType,
                 symbols: symbols,
                 interner: interner
@@ -87,8 +85,7 @@ extension DataFlowSemaPhase {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "async",
                 packageFQName: coroutinesPkg,
-                parameterName: "block",
-                parameterType: scopeBlock(types.nullableAnyType),
+                parameters: [(name: "block", type: scopeBlock(types.nullableAnyType))],
                 returnType: deferredType,
                 symbols: symbols,
                 interner: interner
@@ -250,14 +247,10 @@ extension DataFlowSemaPhase {
 
     func registerCoroutineBuilderStubs(context: inout SyntheticCoroutineRegistryContext) {
         let symbols = context.symbols
-        let types = context.types
         let interner = context.interner
         let flowPkg = context.flowPkg
         let flowBuilderLambdaType = context.flowBuilderLambdaType!
         let flowRawType = context.flowRawType!
-        let coroutinesPkg = context.coroutinesPkg
-        let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
-        let coroutineScopeType = context.coroutineScopeType!
 
         registerSyntheticCoroutineTopLevelFunction(
             named: "flow",
@@ -266,38 +259,6 @@ extension DataFlowSemaPhase {
             returnType: flowRawType,
             externalLinkName: "kk_flow_create",
             syntheticTypeParameterNames: ["T"],
-            symbols: symbols,
-            interner: interner
-        )
-
-        guard !context.bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("withContext"), arity: 2)
-        else { return }
-        let withContextFunctionFQName = coroutinesPkg + [interner.intern("withContext")]
-        let withContextTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "T",
-            in: withContextFunctionFQName + [interner.intern("$synthetic")],
-            symbols: symbols,
-            interner: interner
-        )
-        let withContextResultType = types.make(.typeParam(TypeParamType(
-            symbol: withContextTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "withContext",
-            packageFQName: coroutinesPkg,
-            parameters: [
-                (name: "context", type: kotlinCoroutineContextType),
-                (name: "block", type: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: withContextResultType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                )))),
-            ],
-            returnType: withContextResultType,
-            explicitTypeParameterSymbols: [withContextTypeParameterSymbol],
             symbols: symbols,
             interner: interner
         )

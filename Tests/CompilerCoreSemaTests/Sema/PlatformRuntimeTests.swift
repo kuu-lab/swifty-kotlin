@@ -423,3 +423,59 @@ struct WeakReferenceValueTypeTests {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
+
+@Suite
+struct DefinitelyNonNullNullableBoundSubtypeTests {
+    @Test
+    func ordinaryReturnAndArgumentUseNonNullBound() throws {
+        let source = """
+            open class Box(val measure: Int)
+            fun consumeBox(x: Box): Int = x.measure
+            fun consumeNumber(x: Number): Number = x
+            fun consumeString(x: String): Int = x.length
+            fun <T : Number?> numberReturn(x: T): Number = x!!
+            fun <T : Number?> numberArgument(x: T): Number = consumeNumber(x!!)
+            fun <T : Number?> numberExplicitDnn(x: T & Any): Number = x
+            fun <T : Number?> numberJoin(x: T): Number = x ?: 1
+            fun <T : Box?> nominalReturn(x: T): Box = x!!
+            fun <T : Box?> nominalArgument(x: T): Int = consumeBox(x!!)
+            fun <T : String?> stringReturn(x: T): String = x!!
+            fun <T : String?> stringArgument(x: T): Int = consumeString(x!!)
+            fun <U : Box?, T : U> dependentReturn(x: T): Box = x!!
+            """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func rawNullableAndUnrelatedBoundsRemainRejected() throws {
+        let source = """
+            open class Box
+            fun consumeNumber(x: Number): Number = x
+            fun <T : Number?> rawReturn(x: T): Number = x
+            fun <T : Number?> rawArgument(x: T): Number = consumeNumber(x)
+            fun <T : Number?> unrelated(x: T & Any): String = x
+            fun <T : Any?> unconstrained(x: T & Any): Box = x
+            """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code).sorted() == ["KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0469",
+            "KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0473"])
+    }
+
+    @Test(arguments: [false, true])
+    func safeAndAssertedStringBoundReceivesOrdinaryLength(bundled: Bool) throws {
+        let source = """
+            fun <T : String?> safeLength(x: T): Int? = x?.length
+            fun <T : String?> assertedLength(x: T): Int = x!!.length
+            """
+        let ctx = if bundled {
+            try semaContext(from: source, bundledStdlibFiles: [
+                "kotlin/String.kt", "kotlin/CharSequence.kt", "kswiftk/internal/RuntimePrimitives.kt"
+            ])
+        } else {
+            try semaContext(from: source, includeStdlib: false)
+        }
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}

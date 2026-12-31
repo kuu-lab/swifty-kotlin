@@ -47,7 +47,6 @@ struct NoArgPlugin: CompilerPlugin {
         context: CompilerPluginSemaContext
     ) {
         let symbols = context.symbols
-        let types = context.types
         let classID = classSymbol.id
         let ctorFQName = classSymbol.fqName + [initName]
 
@@ -68,27 +67,9 @@ struct NoArgPlugin: CompilerPlugin {
 
         var superCtor: SymbolID? = nil
         var supertypeTypeArguments: [TypeArg] = []
-        if let edgeSupertype = symbols.directSupertypes(for: classID).first(where: {
-            let kind = symbols.symbol($0)?.kind
-            return kind == .class || kind == .enumClass
-        }) {
-            // Expect edges key `supertypeTypeArgs` under the expect symbol;
-            // the constructor lives on the linked actual declaration.
-            var superclassSymbol = edgeSupertype
-            if let actual = symbols.actualSymbol(for: edgeSupertype),
-               let edgeKind = symbols.symbol(edgeSupertype)?.kind,
-               symbols.symbol(actual)?.kind == edgeKind
-            {
-                superclassSymbol = actual
-            }
-            supertypeTypeArguments = symbols.supertypeTypeArgs(
-                for: classID, supertype: edgeSupertype
-            )
-            if supertypeTypeArguments.isEmpty {
-                supertypeTypeArguments = symbols.supertypeTypeArgs(
-                    for: classID, supertype: superclassSymbol
-                )
-            }
+        if let edge = Self.superclassEdge(of: classID, symbols: symbols) {
+            let superclassSymbol = edge.superclass
+            supertypeTypeArguments = edge.typeArguments
             let superclassInfo = symbols.symbol(superclassSymbol)
             let candidates = superclassInfo.map { info in
                 symbols.lookupAll(fqName: info.fqName + [initName]).compactMap { ctor
@@ -121,6 +102,44 @@ struct NoArgPlugin: CompilerPlugin {
             }
         }
 
+        Self.defineHiddenConstructor(
+            for: classSymbol, ctorFQName: ctorFQName, delegatingTo: superCtor,
+            superTypeArguments: supertypeTypeArguments, runsInitializers: runsInitializers,
+            context: context
+        )
+    }
+
+    /// Expect edges key `supertypeTypeArgs` under the expect symbol;
+    /// the constructor lives on the linked actual declaration.
+    static func superclassEdge(of classID: SymbolID, symbols: SymbolTable)
+        -> (superclass: SymbolID, typeArguments: [TypeArg])?
+    {
+        guard let edgeSupertype = symbols.directSupertypes(for: classID).first(where: {
+            let kind = symbols.symbol($0)?.kind
+            return kind == .class || kind == .enumClass
+        }) else { return nil }
+        var superclassSymbol = edgeSupertype
+        if let actual = symbols.actualSymbol(for: edgeSupertype),
+           let edgeKind = symbols.symbol(edgeSupertype)?.kind,
+           symbols.symbol(actual)?.kind == edgeKind
+        {
+            superclassSymbol = actual
+        }
+        let arguments = symbols.supertypeTypeArgs(for: classID, supertype: edgeSupertype)
+        return (superclassSymbol, arguments.isEmpty
+            ? symbols.supertypeTypeArgs(for: classID, supertype: superclassSymbol) : arguments)
+    }
+
+    /// Both plugin entry points synthesize the same Kotlin-hidden constructor;
+    /// their superclass constructor selection policies are intentionally separate.
+    static func defineHiddenConstructor(
+        for classSymbol: SemanticSymbol, ctorFQName: [InternedString], delegatingTo superCtor: SymbolID?,
+        superTypeArguments supertypeTypeArguments: [TypeArg], runsInitializers: Bool,
+        context: CompilerPluginSemaContext
+    ) {
+        let classID = classSymbol.id
+        let symbols = context.symbols
+        let types = context.types
         let ownTypeParams = types.nominalTypeParameterSymbols(for: classID)
         let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classID)
         let typeParamSymbols = enclosingTypeParams + ownTypeParams

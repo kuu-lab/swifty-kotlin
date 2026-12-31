@@ -309,27 +309,24 @@ func runtimeElementKeyHash(_ value: Int, into hasher: inout Hasher, depth: Int =
 }
 
 func runtimeDeduplicatePreservingOrder(_ elements: [Int]) -> [Int] {
-    var seen = Set<RuntimeElementKey>()
-    seen.reserveCapacity(elements.count)
-    var unique: [Int] = []
-    unique.reserveCapacity(elements.count)
-    for element in elements {
-        // swiftlint:disable:next for_where
-        if seen.insert(RuntimeElementKey(value: element)).inserted {
-            unique.append(element)
-        }
-    }
-    return unique
+    runtimeDeduplicatePreservingOrder(elements, rawValue: { $0 })
 }
 
 func runtimeDeduplicatePreservingOrder(_ values: [RuntimeValue]) -> [RuntimeValue] {
+    runtimeDeduplicatePreservingOrder(values, rawValue: { $0.legacyRawValue })
+}
+
+private func runtimeDeduplicatePreservingOrder<Element>(
+    _ elements: [Element], rawValue: (Element) -> Int
+) -> [Element] {
     var seen = Set<RuntimeElementKey>()
-    seen.reserveCapacity(values.count)
-    var unique: [RuntimeValue] = []
-    unique.reserveCapacity(values.count)
-    for value in values {
-        if seen.insert(RuntimeElementKey(value: value.legacyRawValue)).inserted {
-            unique.append(value)
+    seen.reserveCapacity(elements.count)
+    var unique: [Element] = []
+    unique.reserveCapacity(elements.count)
+    for element in elements {
+        // swiftlint:disable:next for_where
+        if seen.insert(RuntimeElementKey(value: rawValue(element))).inserted {
+            unique.append(element)
         }
     }
     return unique

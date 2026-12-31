@@ -692,9 +692,9 @@ extension CallTypeChecker {
                     ) else {
                         return false
                     }
-                    if memberName == "toString" {
-                        // This compatibility lane is only for bundled member
-                        // authority represented as an extension (e.g. Duration).
+                    if memberName != "replace" {
+                        // This compatibility lane is only for bundled authority
+                        // represented as an extension (e.g. Duration, Base64).
                         // Ordinary user/project extensions must pass lexical
                         // scope lookup after genuine member applicability.
                         let hasBundledSource = symbol.declSite.map {
@@ -703,10 +703,6 @@ extension CallTypeChecker {
                         return !request.sema.symbols.isSyntheticStubSymbol(candidate)
                             && (hasBundledSource || request.sema.symbols.isImportedStdlibSymbol(candidate))
                     }
-                    if memberName != "replace" {
-                        return true
-                    }
-
                     // String has a legacy member-shaped `replace(Regex, String)`
                     // candidate. Keep the bundled CharSequence transform overload
                     // beside it so its function parameter supplies the lambda's

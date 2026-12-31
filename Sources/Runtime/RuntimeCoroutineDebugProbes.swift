@@ -191,14 +191,16 @@ private func runtimeSanitizeCoroutineCreationStackTrace(_ frames: [String]) -> [
     // backtrace_symbols can report raw Swift symbols (Darwin and ELF) or a
     // demangled name. Match the Runtime module and complete function name,
     // not arbitrary user function names containing the same text.
-    let launcher = "runtimeLaunchLazy"
     let module = "Runtime"
-    let mangledLauncher = "$s\(module.utf8.count)\(module)\(launcher.utf8.count)\(launcher)"
-    let demangledLauncher = "\(module).\(launcher)("
-    let demangledPrivateLauncher = "\(module).(\(launcher) in "
+    let launcherMarkers = ["runtimeLaunchLazy", "runtimeLaunchWithDispatcher"].flatMap { launcher in
+        [
+            "$s\(module.utf8.count)\(module)\(launcher.utf8.count)\(launcher)",
+            "\(module).\(launcher)(",
+            "\(module).(\(launcher) in ",
+        ]
+    }
     return frames.filter { frame in
-        if frame.contains(mangledLauncher) || frame.contains(demangledLauncher)
-            || frame.contains(demangledPrivateLauncher) {
+        if launcherMarkers.contains(where: { frame.contains($0) }) {
             return false
         }
         let lowercaseFrame = frame.lowercased()

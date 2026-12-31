@@ -575,10 +575,50 @@ extension MutableListDispatchContractTests {
         let ctx = try predicateContext("""
         fun wrongRemove(xs: MutableList<Int>) = xs.removeAll(wrong = { x: Int -> x > 0 })
         fun wrongRetain(xs: MutableList<Int>) = xs.retainAll(wrong = { x: Int -> x > 0 })
+        fun wrongSafeRemove(xs: MutableList<Int>?) = xs?.removeAll(wrong = { x: Int -> x > 0 })
+        fun wrongSafeRetain(xs: MutableList<Int>?) = xs?.retainAll(wrong = { x: Int -> x > 0 })
+        fun wrongSafeType(xs: MutableList<Int>?) = xs?.removeAll { _: String -> false }
+        fun wrongSafeArity(xs: MutableList<Int>?) = xs?.retainAll { x: Int, y: Int -> x > y }
+        fun wrongDirectType(xs: MutableList<Int>) = xs.removeAll { _: String -> false }
+        fun wrongDirectArity(xs: MutableList<Int>) = xs.retainAll { x: Int, y: Int -> x > y }
+        fun wrongNamedType(xs: MutableList<Int>?) = xs?.removeAll(predicate = { _: String -> false })
+        fun wrongNamedArity(xs: MutableList<Int>?) = xs?.retainAll(predicate = { x: Int, y: Int -> x > y })
         fun escapeRemove(xs: MutableList<Int>): Int { xs.removeAll { if (it > 0) return it; false }; return -1 }
         fun escapeRetain(xs: MutableList<Int>): Int { xs.retainAll { if (it > 0) return it; true }; return -1 }
+        fun escapeSafeRemove(xs: MutableList<Int>?): Int { xs?.removeAll { if (it > 0) return it; false }; return -1 }
+        fun escapeSafeRetain(xs: MutableList<Int>?): Int { xs?.retainAll { if (it > 0) return it; true }; return -1 }
         """)
-        #expect(ctx.errorDiagnostics.count == 4)
+        #expect(ctx.errorDiagnostics.count == 14)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, SourceRange)? in
+            switch expr {
+            case let .memberCall(_, _, _, _, range), let .safeMemberCall(_, _, _, _, range):
+                return ctx.sourceManager.origin(of: range.start.file) == .user
+                    ? (ExprID(rawValue: Int32(index)), range) : nil
+            default: return nil
+            }
+        }.sorted { $0.1.start.offset < $1.1.start.offset }
+        #expect(calls.count == 14)
+        let expectedCodes = Array(repeating: "KSWIFTK-SEMA-0002", count: 4)
+            + (0..<3).flatMap { _ in ["KSWIFTK-SEMA-0025", "KSWIFTK-SEMA-0433"] }
+            + Array(repeating: "KSWIFTK-SEMA-0042", count: 4)
+        for ((id, range), code) in zip(calls, expectedCodes) {
+            #expect(ctx.errorDiagnostics.filter { diagnostic in
+                diagnostic.code == code && diagnostic.primaryRange.map {
+                    range.contains(SourceRange(start: $0.start, end: $0.start))
+                } == true
+            }.count == 1)
+            let binding = sema.bindings.callBinding(for: id)
+            if code == "KSWIFTK-SEMA-0002" {
+                #expect(binding == nil)
+            } else if let binding {
+                // Contextual error recovery can retain the selected source
+                // target, but may not invent an arity-only substitution.
+                #expect(binding.substitutedTypeArguments == [sema.types.intType])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            }
+        }
     }
 
     @Test func predicateExtensionsKeepLexicalPriorityAndSafeReceivers() throws {
@@ -588,17 +628,26 @@ extension MutableListDispatchContractTests {
         fun MutableList<Int>.retainAll(local: (Int) -> Boolean): String = "localRetain"
         fun remove(xs: MutableList<Int>): String = xs.removeAll(local = { it > 0 })
         fun retain(xs: MutableList<Int>): String = xs.retainAll(local = { it > 0 })
+        fun safeRemove(xs: MutableList<Int>?): String? = xs?.removeAll(local = { it > 0 })
+        fun safeRetain(xs: MutableList<Int>?): String? = xs?.retainAll(local = { it > 0 })
         """)
         #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         for name in ["removeAll", "retainAll"] {
-            #expect(sema.bindings.callBindings.values.contains {
+            #expect(sema.bindings.callBindings.values.filter {
                 sema.symbols.symbol($0.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", name]
-            })
+            }.count == 2)
         }
         let safe = try predicateContext("""
         fun remove(xs: MutableList<Int>?): Boolean? = xs?.removeAll { it > 0 }
         fun retain(xs: MutableList<Int>?): Boolean? = xs?.retainAll { it > 0 }
+        fun positive(v: Int): Boolean = v > 0
+        fun callbacks(xs: MutableList<Int>?, values: Collection<Int>) {
+            xs?.removeAll(predicate = { it > 0 }); xs?.retainAll(predicate = { it > 0 })
+            xs?.removeAll(::positive); xs?.retainAll(::positive)
+            xs?.removeAll { _: Any -> true }; xs?.retainAll { _: Any -> false }
+            xs?.removeAll(values); xs?.retainAll(elements = values)
+        }
         """)
         #expect(safe.errorDiagnostics.isEmpty)
     }

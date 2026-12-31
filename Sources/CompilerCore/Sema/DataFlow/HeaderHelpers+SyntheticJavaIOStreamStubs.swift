@@ -74,7 +74,7 @@ extension DataFlowSemaPhase {
         isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
-        let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
+        let javaIOPkg = ensurePackage(path: ["java", "io"], symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
             symbols: symbols,
             interner: interner
@@ -518,14 +518,23 @@ extension DataFlowSemaPhase {
                         symbols: symbols, interner: interner)
                 }
             }
-            // The bootstrap OutputStream hierarchy currently exposes a final
-            // toString. Keep the existing ByteArrayOutputStream compatibility
-            // member until the source override can legally replace it.
-            registerFileMemberFunction(
-                named: "toString", externalLinkName: "__kk_bytearray_output_stream_to_string",
-                ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
-                symbols: symbols, interner: interner
-            )
+            let descriptionLink = "__kk_bytearray_output_stream_to_string"
+            let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+            let descriptionOwner = javaIOPkg + [interner.intern("ByteArrayOutputStream")]
+            let sourceOwnsDescription = bundledIndex.containsNominal(fqName: descriptionOwner)
+                && bundledIndex.containsSourceLinkedConcreteMember(.init(
+                    ownerFQName: descriptionOwner, name: interner.intern("toString"),
+                    isOverride: true, isFinal: true, result: .init(["kotlin", "String"].map(interner.intern)),
+                    link: descriptionLink
+                ))
+            // Preserve the legacy source-free member and its original layout.
+            if !sourceOwnsDescription {
+                registerFileMemberFunction(
+                    named: "toString", externalLinkName: descriptionLink,
+                    ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
+                    symbols: symbols, interner: interner
+                )
+            }
         }
 
         let kotlinIOPkg = ensureSyntheticPackageHierarchy(
@@ -547,6 +556,94 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let outputStreamFQName = javaIOPkg + [interner.intern("OutputStream")]
+        enum OutputMemberType {
+            case int, unit, string, bytes, list, output
+        }
+        typealias OutputMember = (name: String, link: String, parameters: [(String, OutputMemberType)],
+                                  result: OutputMemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+        func outputMember(_ name: String, _ link: String, _ parameters: [(String, OutputMemberType)] = [],
+                          result: OutputMemberType = .unit, open: Bool = true,
+                          override: Bool = false, final: Bool = false) -> OutputMember {
+            (name, link, parameters, result, open, override, final)
+        }
+        // One ordered inventory supplies both exact source ownership and
+        // bootstrap registration. Preserve the original description position,
+        // before the InputStream rows, and the remaining OutputStream phases.
+        let outputDescription = outputMember("toString", "__kk_io_stream_to_string", result: .string,
+                                              open: true, override: true)
+        let initialOutputRows = [
+            outputMember("write", "__kk_output_stream_write_byte", [("value", .int)]),
+            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .list)]),
+        ]
+        let arrayOutputRows = [
+            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .bytes)]),
+            outputMember("write", "__kk_output_stream_write_range", [("buffer", .bytes), ("offset", .int), ("length", .int)]),
+        ]
+        let lifecycleOutputRows = [
+            outputMember("flush", "__kk_output_stream_flush"),
+            outputMember("close", "__kk_output_stream_close_throwing", override: true),
+        ]
+        let bufferedOutputRows = [
+            outputMember("buffered", "__kk_output_stream_buffered", result: .output, open: false),
+            outputMember("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", .int)], result: .output, open: false),
+        ]
+        let outputBootstrapRows = initialOutputRows + arrayOutputRows + lifecycleOutputRows + bufferedOutputRows
+        let outputContract = [outputDescription] + outputBootstrapRows
+        let sourceOwnsOutputStream: Bool = {
+            // Do not intern source-shape names in the bare bootstrap path.
+            guard bundledIndex.containsNominal(fqName: outputStreamFQName) else { return false }
+            func shape(_ path: [String]) -> BundledLinkedNominalType {
+                BundledLinkedNominalType(path.map(interner.intern))
+            }
+            let output = BundledLinkedNominalType(outputStreamFQName)
+            let int = shape(["kotlin", "Int"])
+            let unit = shape(["kotlin", "Unit"])
+            let string = shape(["kotlin", "String"])
+            let bytes = BundledLinkedNominalType(byteArrayFQName)
+            let list = BundledLinkedNominalType(["kotlin", "collections", "List"].map(interner.intern),
+                arguments: [int], argumentProjections: [.out])
+            func sourceType(_ type: OutputMemberType) -> BundledLinkedNominalType {
+                switch type {
+                case .int: int
+                case .unit: unit
+                case .string: string
+                case .bytes: bytes
+                case .list: list
+                case .output: output
+                }
+            }
+            let signatures = outputContract.map { row in
+                BundledLinkedConcreteMemberSignature(ownerFQName: outputStreamFQName, name: interner.intern(row.name),
+                    parameters: row.parameters.map { .init(name: interner.intern($0.0), type: sourceType($0.1)) },
+                    isOpen: row.isOpen, isOverride: row.isOverride, isFinal: row.isFinal,
+                    result: sourceType(row.result), link: row.link)
+            }
+            return signatures.allSatisfy(bundledIndex.containsSourceLinkedConcreteMember)
+        }()
+        func registerOutputFallback(_ rows: [OutputMember], byteArrayParameterType: TypeID? = nil) {
+            guard !sourceOwnsOutputStream else { return }
+            func semanticType(_ type: OutputMemberType) -> TypeID {
+                switch type {
+                case .int: return intType
+                case .unit: return types.unitType
+                case .string: return types.stringType
+                case .bytes:
+                    guard let byteArrayParameterType else {
+                        preconditionFailure("OutputStream ByteArray shell is not available")
+                    }
+                    return byteArrayParameterType
+                case .list: return listOfIntType
+                case .output: return outputStreamType
+                }
+            }
+            for row in rows {
+                registerFileMemberFunction(named: row.name, externalLinkName: row.link,
+                    ownerSymbol: outputStreamSymbol, ownerType: outputStreamType,
+                    parameters: row.parameters.map { ($0.0, semanticType($0.1)) },
+                    returnType: semanticType(row.result), symbols: symbols, interner: interner)
+            }
+        }
         let inputStreamOwner = javaIOPkg + [interner.intern("InputStream")]
         enum InputMemberType {
             case int, unit, boolean, string, bytes, list, buffered
@@ -641,9 +738,7 @@ extension DataFlowSemaPhase {
             }
         }
         registerInputFallback([description])
-        registerFileMemberFunction(named: "toString", externalLinkName: "__kk_io_stream_to_string",
-            ownerSymbol: outputStreamSymbol, ownerType: outputStreamType, parameters: [], returnType: types.stringType,
-            symbols: symbols, interner: interner)
+        registerOutputFallback([outputDescription])
         registerInputFallback(initialRows)
 
         if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
@@ -703,44 +798,28 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let outputStreamMembers = fileMemberRows(of: outputStreamSymbol, type: outputStreamType, symbols: symbols, interner: interner)
-        outputStreamMembers.fn("write", "__kk_output_stream_write_byte", [("value", intType)], ret: types.unitType)
-        outputStreamMembers.fn("write", "__kk_output_stream_write_bytes", [("buffer", listOfIntType)], ret: types.unitType)
-
-        if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
-            let byteArrayType = types.make(.classType(ClassType(
-                classSymbol: byteArraySymbol, args: [], nullability: .nonNull
-            )))
-            outputStreamMembers.fn("write", "__kk_output_stream_write_bytes", [("buffer", byteArrayType)], ret: types.unitType)
-            registerFileMemberFunction(
-                named: "write", externalLinkName: "__kk_output_stream_write_range",
-                ownerSymbol: outputStreamSymbol, ownerType: outputStreamType,
-                parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
-                returnType: types.unitType, symbols: symbols, interner: interner)
-        }
-
-        outputStreamMembers.fn("flush", "__kk_output_stream_flush", ret: types.unitType)
-        outputStreamMembers.fn("close", "__kk_output_stream_close_throwing", ret: types.unitType)
-
-        let outputStreamVirtualBridgeNames: Set<String> = [
-            "__kk_output_stream_write_byte",
-            "__kk_output_stream_write_bytes",
-            "__kk_output_stream_write_range",
-            "__kk_output_stream_flush",
-            "__kk_output_stream_close_throwing",
-        ]
-        for member in symbols.children(of: outputStreamSymbol) {
-            guard symbols.symbol(member)?.kind == .function,
-                  let linkName = symbols.externalLinkName(for: member),
-                  outputStreamVirtualBridgeNames.contains(linkName)
-            else {
-                continue
+        if !sourceOwnsOutputStream {
+            registerOutputFallback(initialOutputRows)
+            if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
+                let byteArrayType = types.make(.classType(ClassType(
+                    classSymbol: byteArraySymbol, args: [], nullability: .nonNull
+                )))
+                registerOutputFallback(arrayOutputRows, byteArrayParameterType: byteArrayType)
             }
-            symbols.insertFlags(.openType, for: member)
-        }
+            registerOutputFallback(lifecycleOutputRows)
 
-        outputStreamMembers.fn("buffered", "__kk_output_stream_buffered", ret: outputStreamType)
-        outputStreamMembers.fn("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", intType)], ret: outputStreamType)
+            // The ordinary authored description is open, but the legacy bootstrap
+            // retains its old final/direct ABI until its target contract is proven.
+            let outputStreamVirtualBridgeNames = Set(outputBootstrapRows.filter { $0.isOpen }.map { $0.link })
+            for member in symbols.children(of: outputStreamSymbol) {
+                guard symbols.symbol(member)?.kind == .function,
+                      let linkName = symbols.externalLinkName(for: member),
+                      outputStreamVirtualBridgeNames.contains(linkName)
+                else { continue }
+                symbols.insertFlags(.openType, for: member)
+            }
+            registerOutputFallback(bufferedOutputRows)
+        }
 
         if let (classLoaderSymbol, classLoaderType) = wasmClassLoader {
             if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
@@ -1277,40 +1356,11 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func ensureJavaIOPackage(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let javaPkg: [InternedString] = [interner.intern("java")]
-        if symbols.lookup(fqName: javaPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("java"),
-                fqName: javaPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        let javaIOPkg: [InternedString] = javaPkg + [interner.intern("io")]
-        if symbols.lookup(fqName: javaIOPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("io"),
-                fqName: javaIOPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        return javaIOPkg
-    }
-
     func ensureJavaIOCloseableCompatibilityAnchor(
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
-        let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
+        let javaIOPkg = ensurePackage(path: ["java", "io"], symbols: symbols, interner: interner)
         let closeableName = interner.intern("Closeable")
         return ensureJavaInterfaceAnchor(
             fqName: javaIOPkg + [closeableName], packageFQName: javaIOPkg,

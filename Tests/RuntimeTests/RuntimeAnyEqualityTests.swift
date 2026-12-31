@@ -123,6 +123,39 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func stableDeduplicationKeepsFirstRawAndTypedRepresentatives() {
+        let first = runtimeMakeStringRaw("same")
+        let second = runtimeMakeStringRaw("same")
+        let different = runtimeMakeStringRaw("different")
+        #expect(first != second)
+        #expect(runtimeDeduplicatePreservingOrder([first, 42, second, different, 42]) == [first, 42, different])
+        #expect(runtimeDeduplicatePreservingOrder([Int]()).isEmpty)
+
+        let flatStorage = RuntimeFlatStringStorage("same")
+        let otherStorage = RuntimeFlatStringStorage("same")
+        func flatValue(_ storage: RuntimeFlatStringStorage) -> RuntimeValue {
+            RuntimeValue(stringData: Int(bitPattern: storage.data),
+                         length: storage.length, byteCount: storage.byteCount, hash: storage.hash)
+        }
+        withExtendedLifetime((flatStorage, otherStorage)) {
+            let flat = flatValue(flatStorage)
+            let tagged = RuntimeValue(raw: 42, anyFallbackTag: 9)
+            let character = RuntimeValue(charScalar: 97)
+            let result = runtimeDeduplicatePreservingOrder([
+                flat, tagged, RuntimeValue(raw: first), character,
+                flatValue(otherStorage), RuntimeValue(raw: 42), character,
+            ])
+            #expect(result.map(\.tag) == [RuntimeValue.stringTag, RuntimeValue.rawTag, RuntimeValue.charTag])
+            #expect(result.map(\.payload0) == [flat.payload0, tagged.payload0, character.payload0])
+            #expect(result.first?.payload1 == flat.payload1)
+            #expect(result.first?.payload2 == flat.payload2)
+            #expect(result.first?.payload3 == flat.payload3)
+            #expect(result.map(\.anyFallbackTag) == [0, 9, 0])
+            #expect(runtimeDeduplicatePreservingOrder([RuntimeValue]()).isEmpty)
+        }
+    }
+
+    @Test
     func testListAndSetEqualityPreserveOrderAndCardinality() {
         func list(_ elements: [Int]) -> Int {
             registerRuntimeObject(RuntimeListBox(elements: elements))

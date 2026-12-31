@@ -237,6 +237,30 @@ struct RuntimeStringLocaleTests {
         #expect(runtimeElementToString(locale) == expected)
     }
 
+    @Test
+    func localeRawGettersAndFlatArgumentDefaultsPreserveValues() {
+        let us = RuntimeTests.makeLocale(language: "EN", country: "us")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_language(us))?.value == "en")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_country(us))?.value == "US")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_variant(us))?.value == "")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_display_language(us, us))?.value == "English")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_display_country(us, us))?.value == "United States")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_display_name(us, us))?.value == "English (United States)")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_to_language_tag(us))?.value == "en-US")
+        let countryOnly = RuntimeTests.makeLocale(language: "", country: "us")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_to_language_tag(countryOnly))?.value == "und-US")
+        let mixed = makeLocale("en_US")
+        #expect(runtimeStringBox(fromRaw: __kk_locale_to_language_tag(mixed))?.value == "en-US")
+        let empty = __kk_locale_new_flat(nil, 5, 6, 7)
+        #expect(runtimeStringBox(fromRaw: __kk_locale_get_language(empty))?.value == "")
+        let ownedBytes: [UInt8] = [65]
+        ownedBytes.withUnsafeBufferPointer { bytes in
+            let locale = __kk_locale_new_language_country_flat(bytes.baseAddress, 1, -1, 99, nil, 0, 0, 0)
+            #expect(runtimeStringBox(fromRaw: __kk_locale_get_language(locale))?.value == "")
+            #expect(runtimeStringBox(fromRaw: __kk_locale_get_country(locale))?.value == "")
+        }
+    }
+
     @Test(arguments: [("EN", "en"), ("en_US", "en_us"), ("", "")])
     func testLanguageOnlyLocaleToString(language: String, expected: String) {
         #expect(runtimeElementToString(makeLocale(language)) == expected)

@@ -37,7 +37,9 @@ end ParserProofs.Runtime.AbstractActualMemberFlagsFFI
 -- Original module: ParserProofs.Runtime.ExpectActualFunctionSignature
 
 
-namespace ExpectActualFunctionSignature.FFI
+namespace ParserProofs.Runtime.ExpectActualFunctionSignatureFFI
+
+open ExpectActualFunctionSignature
 
 private def Check.code : ExpectActualFunctionSignature.Check → UInt8
   | .parameterCount => 0
@@ -54,8 +56,9 @@ private def Check.code : ExpectActualFunctionSignature.Check → UInt8
   | .returnType => 11
 
 @[extern "kswiftk_lean_query_expect_actual_function_signature"]
-private opaque query (context : USize) (stage : UInt8) (index : USize) : IO UInt8
+opaque query (context : USize) (stage : UInt8) (index : USize) : IO UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.run ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.query
 @[export kswiftk_lean_match_expect_actual_function_signature]
 def run (context expectCount actualCount : USize) (deferReturnType : UInt8) : IO UInt8 := do
   let result ← matchSignature (fun stage index => do
@@ -63,7 +66,7 @@ def run (context expectCount actualCount : USize) (deferReturnType : UInt8) : IO
     expectCount.toNat actualCount.toNat (deferReturnType != 0)
   return if result then 1 else 0
 
-end ExpectActualFunctionSignature.FFI
+end ParserProofs.Runtime.ExpectActualFunctionSignatureFFI
 
 -- Original module: ParserProofs.Runtime.ExpectActualInferenceDeferral
 

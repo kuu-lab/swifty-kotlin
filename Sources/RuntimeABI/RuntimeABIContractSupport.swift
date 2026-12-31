@@ -379,7 +379,6 @@ extension StdlibSurfaceSpec {
         lambdaExpectation: StdlibSurfaceLambdaExpectation
     ) -> StdlibSurfaceSpec {
         StdlibSurfaceSpec(
-            package: .kotlinCollections,
             ownerKind: .list,
             memberName: memberName,
             arity: StdlibSurfaceArity(arity...arity),
@@ -397,7 +396,6 @@ extension StdlibSurfaceSpec {
         lambdaExpectation: StdlibSurfaceLambdaExpectation
     ) -> StdlibSurfaceSpec {
         StdlibSurfaceSpec(
-            package: .kotlinSequences,
             ownerKind: .sequence,
             memberName: memberName,
             arity: StdlibSurfaceArity(arity...arity),
@@ -412,10 +410,6 @@ extension StdlibSurfaceSpec {
     static let listHOFMembers: [StdlibSurfaceSpec] = [
         list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
     ]
-}
-
-extension StdlibSurfaceSpec {
-    static let mapHOFMembers: [StdlibSurfaceSpec] = []
 }
 
 extension StdlibSurfaceSpec {
@@ -445,8 +439,4 @@ extension StdlibSurfaceSpec {
         sequence("requireNoNulls", 0, "kk_sequence_requireNoNulls", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("minus", 1, "kk_sequence_minus", returnStrategy: .sequence, lambdaExpectation: .none),
     ]
-}
-
-extension StdlibSurfaceSpec {
-    static let setHOFMembers: [StdlibSurfaceSpec] = []
 }

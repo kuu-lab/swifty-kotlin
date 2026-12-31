@@ -180,6 +180,95 @@ struct FlowBuilderRewriteLoweringTests {
         }
     }
 
+    @Test(arguments: [
+        ("import kotlinx.coroutines.flow.flow as makeFlow", "makeFlow", true),
+        ("", "kotlinx.coroutines.flow.flow", true),
+        ("import kotlinx.coroutines.flow.flow", "flow", false),
+    ])
+    func selectedColdFlowBuilderPreservesItsCaptureContinuation(
+        header: String, callee: String, selected: Bool
+    ) throws {
+        let ctx = try kirContext(from: """
+        \(header)
+        fun consume(value: Int) {}
+        fun probe(value: Int): Any = \(callee)<Int> { consume(value) }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let bridge = try loweringRuntimeABI("flow_create")
+        let bridgeName = ctx.interner.intern(bridge.name)
+        let raw = try findKIRFunction(named: "probe", in: module, interner: ctx.interner)
+        let rawCalls = loweringCalls(in: raw.body).filter {
+            $0.callee == (selected ? bridgeName : ctx.interner.intern("flow"))
+        }
+        try #require(rawCalls.count == 1)
+        #expect(rawCalls[0].arguments.count == 1)
+        if selected {
+            let symbol = try #require(rawCalls[0].symbol)
+            #expect(sema.symbols.symbol(symbol)?.fqName.map(ctx.interner.resolve) ==
+                    ["kotlinx", "coroutines", "flow", "flow"])
+            #expect(sema.symbols.externalLinkName(for: symbol) == bridge.name)
+        } else {
+            #expect(rawCalls[0].symbol == nil)
+        }
+
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let lowered = try #require(ctx.kir)
+        let function = try findKIRFunction(named: "probe", in: lowered, interner: ctx.interner)
+        let call = try requireLoweringRuntimeCall(bridge, in: function.body, interner: ctx.interner)
+        try #require(call.arguments.count == 2)
+        let continuation = call.arguments[1]
+        let calls = loweringCalls(in: function.body)
+        let factory = LoweringTestRuntime.callee("coroutine_continuation_new", interner: ctx.interner)
+        let capture = LoweringTestRuntime.callee("coroutine_launcher_arg_set", interner: ctx.interner)
+        #expect(calls.contains { $0.callee == factory && $0.result == continuation })
+        let slots = calls.filter { $0.callee == capture && $0.arguments.first == continuation }
+        try #require(slots.count == 1 && slots[0].arguments.count == 3)
+        #expect(lowered.arena.expr(slots[0].arguments[1]) == .intLiteral(0))
+    }
+
+    @Test
+    func ordinaryFlowLookalikeDoesNotUseColdFlowBridge() throws {
+        let ctx = try kirContext(from: """
+        fun flow(block: () -> Int): Int = block()
+        fun probe(): Int = flow { 41 }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let selected = try #require(sema.symbols.lookup(fqName: ["flow"].map(ctx.interner.intern)))
+        let raw = try #require(ctx.kir)
+        let rawBody = try findKIRFunctionBody(named: "probe", in: raw, interner: ctx.interner)
+        #expect(loweringCalls(in: rawBody).contains { $0.symbol == selected && $0.arguments.count == 1 })
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let function = try findKIRFunction(named: "probe", in: module, interner: ctx.interner)
+        let calls = loweringCalls(in: function.body)
+        let bridgeName = ctx.interner.intern(try loweringRuntimeABI("flow_create").name)
+        #expect(!calls.contains { $0.callee == bridgeName })
+    }
+
+    @Test(arguments: [1, 2])
+    func unselectedRawColdFlowCallIsNotInventedAsBuilder(argumentCount: Int) throws {
+        let output = rewrite(callee: "kk_flow_create", symbol: nil,
+                             argumentCount: argumentCount, hasResult: true)
+        let call = try #require(output.instructions.first { isCall($0) })
+        #expect(callArgumentCount(call) == argumentCount)
+        #expect(output.flowExprIDs.isEmpty)
+    }
+
+    @Test
+    func rawColdFlowLinkWithoutCallableContractIsNotAdmitted() throws {
+        let output = rewrite(
+            callee: "kk_flow_create",
+            symbol: SymbolSetup(flags: [.synthetic], externalLink: "kk_flow_create"),
+            argumentCount: 1, hasResult: true
+        )
+        let call = try #require(output.instructions.first { isCall($0) })
+        #expect(callArgumentCount(call) == 1)
+        #expect(output.flowExprIDs.isEmpty)
+    }
+
     @Test
     func unresolvedFlowBuilderAddsEnvironmentAndTracksItsResult() throws {
         let output = rewrite(callee: "flow", symbol: nil, argumentCount: 1, hasResult: true)

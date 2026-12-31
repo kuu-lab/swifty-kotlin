@@ -408,6 +408,28 @@ struct RuntimeErasedComparableDispatchTests {
         #expect(kk_compare_any(gold, bronze) == 1)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func sequenceExtremaKeepFirstEqualElementAndCompareOncePerElement(sequence: Bool, maximum: Bool) {
+        let middle = makeAnimal(5)
+        let firstMin = makeAnimal(1)
+        let firstMax = makeAnimal(9)
+        let secondMin = makeAnimal(1)
+        let secondMax = makeAnimal(9)
+        let values = [middle, firstMin, firstMax, secondMin, secondMax]
+        let call = maximum ? kk_sequence_maxOrNull : kk_sequence_minOrNull
+        func source(_ values: [Int]) -> Int {
+            let list = runtimeTestMakeList(values)
+            return sequence ? kk_sequence_from_list(list) : list
+        }
+        compareToInvocations = 0
+        #expect(call(source(values)) == (maximum ? firstMax : firstMin))
+        #expect(compareToInvocations == 4)
+        compareToInvocations = 0
+        #expect(call(source([middle])) == middle)
+        #expect(call(source([])) == runtimeNullSentinelInt)
+        #expect(compareToInvocations == 0)
+    }
+
     @Test
     func compareAnySkipsCompareToForUnrelatedComparableTypes() {
         let animal = makeAnimal(1)

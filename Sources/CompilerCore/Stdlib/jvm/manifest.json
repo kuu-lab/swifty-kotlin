@@ -329,6 +329,14 @@
       "consumerIdentifiers": ["readBytes"]
     },
     {
+      "path": "declarations/ByteArrayInputStream.kt",
+      "virtualPath": "<kswiftk-jvm>/bytearray-inputstream-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
+      "consumerIdentifiers": ["inputStream"],
+      "requiredJDKClasses": ["java/io/ByteArrayInputStream", "java/io/InputStream"]
+    },
+    {
       "path": "declarations/ByteStreams.kt",
       "virtualPath": "<kswiftk-jvm>/byte-stream-readers.kt",
       "excludeFromStdlibBuild": true,

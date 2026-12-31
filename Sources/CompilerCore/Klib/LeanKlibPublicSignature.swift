@@ -1,11 +1,5 @@
 enum LeanKlibPublicSignature {
-    private typealias Read = @convention(c) (
-        UnsafeMutableRawPointer, UInt64, UInt64, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-    private typealias Assemble = @convention(c) (UnsafeMutableRawPointer, UInt64) -> UInt8
-    private typealias Resolve = @convention(c) (UnsafeMutableRawPointer, Read, Assemble, UInt64) -> UInt64
-
-    private static let entry = LeanParser.featureSymbol("kswiftk_lean_parser_klib_public_signature", as: Resolve.self)
+    private static let entry = KlibPublicSignatureBorrowedMultiQueryScan(resolve: LeanParser.resolveFeatureSymbol)
 
     private enum Tag: UInt8 {
         case common = 0
@@ -81,7 +75,7 @@ enum LeanKlibPublicSignature {
         }
     }
 
-    private static let read: Read = { opaque, frame, index, first, second in
+    private static let read: KlibPublicSignatureBorrowedMultiQueryScan.Query0 = { opaque, frame, index, first, second in
         let state = Unmanaged<State>.fromOpaque(opaque).takeUnretainedValue()
         do {
             return try state.read(frame: frame, index: Int(truncatingIfNeeded: index), first: first, second: second).rawValue
@@ -91,7 +85,7 @@ enum LeanKlibPublicSignature {
         }
     }
 
-    private static let assemble: Assemble = { opaque, frame in
+    private static let assemble: KlibPublicSignatureBorrowedMultiQueryScan.Query1 = { opaque, frame in
         let state = Unmanaged<State>.fromOpaque(opaque).takeUnretainedValue()
         do {
             try state.assemble(frame: frame)
@@ -106,7 +100,7 @@ enum LeanKlibPublicSignature {
         guard let entry else { preconditionFailure("Lean KLIB public signature resolver is unavailable") }
         let state = State(module: module, fileIndex: fileIndex)
         let status = withExtendedLifetime(state) {
-            entry(Unmanaged.passUnretained(state).toOpaque(), read, assemble, UInt64(bitPattern: Int64(index)))
+            entry.call(Unmanaged.passUnretained(state).toOpaque(), read, assemble, UInt64(bitPattern: Int64(index)))
         }
         switch status {
         case 0:

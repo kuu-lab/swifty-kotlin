@@ -6,12 +6,61 @@ import java.lang.IllegalAccessException
 open class RuntimeProperty(owner: Any, name: String, signature: String, receiver: Any?, bound: Boolean): RuntimeCallable(owner, name, signature, receiver, bound), KProperty<Any?> {
     override open val getter: KProperty.Getter<Any?> get() = RuntimePropertyGetter(this)
     private val propertyNode: Proto get() = metadata.property(name)
+    // The JVM property signature extension can explicitly describe a field
+    // without physical accessors. The synthesized reference signature is
+    // still used for identity, not as evidence that a getter method exists.
+    private fun accessorlessProperty(metadata: RuntimeMetadata): Proto? {
+        var selected: Proto? = null
+        for (declaration in metadata.properties()) {
+            if (metadata.string(declaration.number(2)) != name ||
+                metadata.propertySignature(declaration, 3) != signatureString) continue
+            if (selected != null) return null
+            selected = declaration
+        }
+        val property = selected ?: return null
+        val flags = property.number(11, 518)
+        val visibility = flags and 14
+        if ((flags and 2048) != 0 || (visibility != 0 && visibility != 4 && visibility != 6) ||
+            property.has(5) || property.has(10) || property.children(17).isNotEmpty()) return null
+        val signature = property.child(100)
+        return if (signature.has(1) && !signature.has(3) && !signature.has(4)) property else null
+    }
+
+    private fun accessorlessField(metadata: RuntimeMetadata, property: Proto): java.lang.reflect.Field {
+        val signature = property.child(100).child(1)
+        val fieldName = if (signature.has(1)) metadata.string(signature.number(1)) else name
+        val descriptor = if (signature.has(2)) metadata.string(signature.number(2)) else
+            metadata.propertySignature(property, 3).substringAfter(")")
+        val owner = ownerClass as java.lang.Class<*>
+        val companion = metadata.isClass && (metadata.root.number(1) and 448) == 384
+        val declaring = if (companion) owner.getDeclaringClass()
+            ?: throw IllegalStateException("Missing declaring class for reflected companion") else null
+        val relocated = declaring != null && (!declaring.isInterface() || (property.number(101) and 1) != 0)
+        val fieldOwner = if (relocated) declaring!! else owner
+        for (field in fieldOwner.getDeclaredFields()) {
+            val modifiers = field.getModifiers()
+            val visibility = modifiers and 7
+            if (field.getName() == fieldName && classDescriptor(field.getType()) == descriptor &&
+                (visibility == 1 || visibility == 4) && (!relocated || (modifiers and 8) != 0)) return field
+        }
+        throw IllegalStateException("Missing reflected JVM field: $fieldName:$descriptor")
+    }
+
+    private fun accessorlessArity(metadata: RuntimeMetadata, field: java.lang.reflect.Field): Int {
+        val companion = metadata.isClass && (metadata.root.number(1) and 448) == 384
+        return if (!bound && ((field.getModifiers() and 8) == 0 || companion)) 1 else 0
+    }
     override val isLateinit: Boolean get() = (propertyNode.number(11) and 4096) != 0
     override val isConst: Boolean get() = (propertyNode.number(11) and 2048) != 0
     protected override fun resultType(): Proto = metadata.type(propertyNode, 3, 9)
     override val returnType: KType get() = RuntimeType(metadata, metadata.type(propertyNode, 3, 9), propertyNode.children(4))
     @OptIn(ExperimentalContextParameters::class)
     override val parameters: List<KParameter> get() {
+        val fieldMetadata = metadata
+        if (accessorlessProperty(fieldMetadata) != null) {
+            return if (bound || !fieldMetadata.isClass) emptyList()
+            else listOf(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE))
+        }
         if (!isConst) {
             // Property metadata has its own receiver and context fields. Resolve
             // the getter by its actual JVM signature, not just the property name:
@@ -62,6 +111,16 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
     override fun callArray(args: Array<out Any?>, unwrapException: Boolean): Any? {
         if (signatureString == "<local>") throw UnsupportedOperationException("call/callBy are not supported for this declaration.")
+        val fieldMetadata = metadata
+        val fieldProperty = accessorlessProperty(fieldMetadata)
+        if (fieldProperty != null) {
+            val field = accessorlessField(fieldMetadata, fieldProperty)
+            val arity = accessorlessArity(fieldMetadata, field)
+            if (args.size != arity) throw IllegalArgumentException("Callable expects $arity arguments, but ${args.size} were provided.")
+            val receiver = if ((field.getModifiers() and 8) != 0) null else if (bound) boundReceiver else args[0]
+            __jvmSetAccessible(field, true)
+            return boxResult(field.get(receiver), fieldMetadata, fieldMetadata.type(fieldProperty, 3, 9))
+        }
         if (!isConst) {
             // Imported @JvmField members publish a field but no getter method;
             // read the field directly when the signature names no accessor.
@@ -94,7 +153,21 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         }
         throw IllegalStateException("Missing reflected JVM const field: $fieldName")
     }
-    private fun write(receiver: Any?, value: Any?) {
+    private fun write(receiver: Any?, value: Any?, hasReceiverArgument: Boolean) {
+        val fieldMetadata = metadata
+        val fieldProperty = accessorlessProperty(fieldMetadata)
+        if (fieldProperty != null) {
+            val field = accessorlessField(fieldMetadata, fieldProperty)
+            if ((fieldProperty.number(11, 518) and 256) == 0 || (field.getModifiers() and 16) != 0)
+                throw IllegalStateException("Property is immutable")
+            val arity = accessorlessArity(fieldMetadata, field)
+            val supplied = if (hasReceiverArgument) 1 else 0
+            if (supplied != arity) throw IllegalArgumentException("Callable expects $arity receiver arguments, but $supplied were provided.")
+            __jvmSetAccessible(field, true)
+            val owner = if ((field.getModifiers() and 8) != 0) null else receiver
+            field.set(owner, adaptArgument(value, field.getType()))
+            return
+        }
         val signature = metadata.propertySignature(propertyNode, 4)
         if (signature.isEmpty()) throw IllegalStateException("Property is immutable")
         val method = findMethod(ownerClass, signature)
@@ -110,9 +183,9 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
     fun writeZero(value: Any?) {
         if (signatureString == "<local>") throw UnsupportedOperationException("call/callBy are not supported for this declaration.")
-        write(boundReceiver, value)
+        write(boundReceiver, value, false)
     }
-    fun writeOne(receiver: Any?, value: Any?) { write(receiver, value) }
+    fun writeOne(receiver: Any?, value: Any?) { write(receiver, value, true) }
     fun delegateZero(): Any? = delegateFor(boundReceiver)
 
     fun delegateFor(receiver: Any?): Any? {

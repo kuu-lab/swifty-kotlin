@@ -42,6 +42,47 @@ struct RuntimeTempCreationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func deprecatedTempOverloadsSelectDefaultsAndEntryKind(directory: Bool) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let rawRoot = __kk_file_new(runtimeMakeUTF8StringRaw(root.path))
+        let prefix = runtimeMakeUTF8StringRaw("fixture")
+        let suffix = runtimeMakeUTF8StringRaw(".suffix")
+        var thrown = -1
+        for variant in 0..<4 {
+            let raw: Int
+            if directory {
+                switch variant {
+                case 0: raw = __kk_io_createTempDir_default(&thrown)
+                case 1: raw = __kk_io_createTempDir_prefix(prefix, &thrown)
+                case 2: raw = __kk_io_createTempDir_prefix_suffix(prefix, suffix, &thrown)
+                default: raw = __kk_io_createTempDir(prefix, suffix, rawRoot, &thrown)
+                }
+            } else {
+                switch variant {
+                case 0: raw = __kk_io_createTempFile_default(&thrown)
+                case 1: raw = __kk_io_createTempFile_prefix(prefix, &thrown)
+                case 2: raw = __kk_io_createTempFile_prefix_suffix(prefix, suffix, &thrown)
+                default: raw = __kk_io_createTempFile(prefix, suffix, rawRoot, &thrown)
+                }
+            }
+            #expect(thrown == 0)
+            let file = try #require(resolveRuntimeHandle(raw, as: RuntimeFileBox.self))
+            defer { try? fm.removeItem(atPath: file.path) }
+            let url = URL(fileURLWithPath: file.path)
+            let expectedRoot = variant == 3 ? root : URL(fileURLWithPath: NSTemporaryDirectory())
+            #expect(url.deletingLastPathComponent().resolvingSymlinksInPath().path
+                == expectedRoot.resolvingSymlinksInPath().path)
+            #expect(url.lastPathComponent.hasPrefix(variant == 0 ? "tmp" : "fixture"))
+            #expect(url.lastPathComponent.hasSuffix(variant < 2 ? ".tmp" : ".suffix"))
+            let attrs = try fm.attributesOfItem(atPath: file.path)
+            #expect(attrs[.type] as? FileAttributeType == (directory ? .typeDirectory : .typeRegular))
+        }
+    }
+
     @Test func exclusiveTempCreationDoesNotFollowCollisionSymlinks() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -2,6 +2,7 @@ package java.io
 
 public class CharArrayWriter : Writer {
     private val buffer = StringBuilder()
+    // Retained for the existing class layout; JDK CharArrayWriter never closes its buffer.
     private var closed: Boolean = false
 
     public constructor()
@@ -69,17 +70,12 @@ public class CharArrayWriter : Writer {
         buffer.setLength(0)
     }
 
-    public override fun flush(): Unit {
-        checkOpen()
-    }
+    public override fun flush(): Unit {}
 
-    public override fun close(): Unit {
-        closed = true
-    }
+    public override fun close(): Unit {}
 
-    private fun checkOpen(): Unit {
-        if (closed) throw IOException()
-    }
+    // Keep the existing private linkage used by already-emitted method bodies.
+    private fun checkOpen(): Unit {}
 }
 
 internal fun checkReaderWriterRange(offset: Int, length: Int, value: CharArray) {

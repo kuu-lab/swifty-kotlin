@@ -113,22 +113,9 @@ struct PropertyDelegateExtensionScopeTests {
 /// kswiftc previously applied no property-type check at all.
 @Suite
 struct PropertyTypeOverrideTests {
-    private func diagnosticsFor(_ source: String) throws -> [Diagnostic] {
-        let inputPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [inputPath],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
-        try runSema(ctx)
-        return ctx.diagnostics.diagnostics
-    }
-
     @Test
     func rejectsVarNarrowingOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = "" }
         class B : A() { override var x: String = "s" }
         """)
@@ -137,7 +124,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsVarWideningOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: String = "" }
         class B : A() { override var x: Any = "s" }
         """)
@@ -146,7 +133,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsValWideningOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: String = "" }
         class B : A() { override val x: Any = "s" }
         """)
@@ -155,7 +142,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsValNarrowingOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Any = "" }
         class B : A() { override val x: String = "s" }
         """)
@@ -164,7 +151,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsVarOverValWithSubtype() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Any = "" }
         class B : A() { override var x: String = "s" }
         """)
@@ -173,7 +160,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredValOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface Named { val name: String }
         class C(override val name = "c") : Named
         """)
@@ -182,7 +169,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsVarOverrideSameType() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = "" }
         class B : A() { override var x: Any = "s" }
         """)
@@ -198,7 +185,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredVarNarrowingOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = "" }
         class B : A() { override var x = "s" }
         """)
@@ -207,7 +194,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredVarWideningOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: String = "" }
         class B : A() { override var x = "s" as Any }
         """)
@@ -216,7 +203,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredValWideningOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: String = "" }
         class B : A() { override val x = "s" as Any }
         """)
@@ -225,7 +212,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredValNarrowingOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Any = "" }
         class B : A() { override val x = "s" }
         """)
@@ -234,7 +221,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredVarOverrideSameType() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: String = "" }
         class B : A() { override var x = "s" }
         """)
@@ -243,7 +230,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredVarOverValNarrowing() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Any = "" }
         class B : A() { override var x = "s" }
         """)
@@ -254,7 +241,7 @@ struct PropertyTypeOverrideTests {
     func rejectsInferredOverrideWhenParentDeclaredFirstAndChildAfter() throws {
         // The parent's explicit type must be found regardless of the order in
         // which property bodies were type-checked.
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         class B : A() { override var x = "s" }
         open class A { open var x: Any = "" }
         """)
@@ -263,7 +250,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredVarOverrideInsideObjectLiteral() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = "" }
         val o = object : A() { override var x = "s" }
         """)
@@ -272,7 +259,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredVarOverrideInsideLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Any = ""; open fun g() = 5 }
         fun f() { class L : A() { override var x = "s"; override fun g() = 1.5 } }
         """)
@@ -282,7 +269,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsInferredValOverrideInsideNestedObjectLiteral() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: String = "" }
         val o = object { val inner = object : A() { override val x = "s" as Any } }
         """)
@@ -291,7 +278,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredValOverrideInsideObjectLiteral() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Any = "" }
         val o = object : A() { override val x = "s" }
         """)
@@ -300,7 +287,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsInferredVarOverrideInsideLocalClass() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: String = "" }
         fun f() { class L : A() { override var x = "t" } }
         """)
@@ -311,7 +298,7 @@ struct PropertyTypeOverrideTests {
     func rejectsExplicitVarWideningOverInferredParent() throws {
         // Header-time comparison saw the parent's `Any?` placeholder and
         // passed; the deferred pass must re-check against the inferred `Int`.
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x = 5 }
         class B : A() { override var x: Any? = null }
         """)
@@ -320,7 +307,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsExplicitValMismatchOverInferredParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val s = "x" }
         class B : A() { override val s: Int = 0 }
         """)
@@ -331,7 +318,7 @@ struct PropertyTypeOverrideTests {
     func emitsSingleDiagnosticWhenExplicitAndInferredParentsBothFail() throws {
         // `v` fails against both `I2.v` (explicit `String`) and `A2.v`
         // (inferred `String`); kotlinc reports the mismatch once.
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I2 { val v: String }
         open class A2 { open val v = "s" }
         class C2 : A2(), I2 { override val v: Int = 0 }
@@ -344,7 +331,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsMatchingExplicitVarOverInferredParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var z = 5 }
         class B : A() { override var z: Int = 0 }
         """)
@@ -357,7 +344,7 @@ struct PropertyTypeOverrideTests {
     /// `override var x: Int` while accepting `override var x: String`.
     @Test
     func rejectsVarOverrideAgainstGenericParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         abstract class Base<T> { abstract var x: T }
         class D : Base<String>() { override var x: Int = 1 }
         """)
@@ -366,7 +353,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsVarOverrideAgainstGenericParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         abstract class Base<T> { abstract var x: T }
         class D : Base<String>() { override var x: String = "s" }
         """)
@@ -375,7 +362,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsValWideningAgainstGenericParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         abstract class Base<T> { abstract val x: T }
         class D : Base<String>() { override val x: Any = "s" }
         """)
@@ -384,7 +371,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func acceptsValNarrowingAgainstGenericParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         abstract class Base<T> { abstract val x: Any }
         class D : Base<Any>() { override val x: String = "s" }
         """)
@@ -393,7 +380,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsVarOverrideThroughTransitiveGenericParent() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         abstract class Base<T> { abstract var x: T }
         abstract class Mid<S> : Base<S>()
         class D : Mid<Int>() { override var x: String = "s" }
@@ -403,7 +390,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rejectsVarOverrideAgainstGenericInterface() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         interface I<T> { var x: T }
         class D : I<String> { override var x: Int = 1 }
         """)
@@ -414,7 +401,7 @@ struct PropertyTypeOverrideTests {
     func emitsMutabilityAndTypeErrorsForValOverVarMismatch() throws {
         // kotlinc reports the mutability failure AND the type mismatch for a
         // `val` overriding a `var` with an incompatible type.
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Int = 0 }
         class B : A() { override val x: String = "" }
         """)
@@ -424,7 +411,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func emitsOnlyMutabilityErrorForValOverVarSameType() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open var x: Int = 0 }
         class B : A() { override val x: Int = 0 }
         """)
@@ -434,7 +421,7 @@ struct PropertyTypeOverrideTests {
 
     @Test
     func rendersKotlincSubtypeMessageForValOverride() throws {
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val x: Int = 0 }
         class B : A() { override val x: String = "" }
         """)
@@ -446,7 +433,7 @@ struct PropertyTypeOverrideTests {
     func rendersKotlincMismatchMessageForVarOverride() throws {
         // kotlinc hardcodes the 'var' label even when the overridden property
         // is a `val`.
-        let diagnostics = try diagnosticsFor("""
+        let diagnostics = try semaDiagnosticsFromVirtualSource("""
         open class A { open val y: Int = 0 }
         class B : A() { override var y: String = "" }
         """)

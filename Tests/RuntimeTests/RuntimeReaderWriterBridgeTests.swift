@@ -41,6 +41,25 @@ private let readerTextCloseProbe: @convention(c) (Int, UnsafeMutablePointer<Int>
 
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeReaderVirtualBridgeTests {
+    @Test func nativeRangeReadPreservesZeroPartialEOFAndBounds() throws {
+        let stream = registerRuntimeObject(RuntimeInputStreamBox(data: Data("AB".utf8)))
+        let reader = __kk_input_stream_reader_new(stream)
+        let destination = runtimeMakeArrayRaw([122, 122, 122, 122])
+        let buffer = try #require(runtimeArrayBox(from: destination))
+        var thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 4, 0, &thrown) == 0)
+        #expect(thrown == 0 && buffer.elements == [122, 122, 122, 122])
+        #expect(__kk_reader_read_range(reader, destination, 1, 3, &thrown) == 2)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        thrown = -1
+        #expect(__kk_reader_read_range(reader, destination, 0, 1, &thrown) == -1)
+        #expect(thrown == 0 && buffer.elements == [122, 65, 66, 122])
+        #expect(__kk_reader_read_range(reader, destination, 3, 2, &thrown) == -1)
+        let failure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIndexOutOfBoundsExceptionBox.self))
+        #expect(buffer.elements == [122, 65, 66, 122])
+    }
+
     @Test func wholeReadDispatchesEvenEmptyBuffersAndPreservesOriginalThrowable() throws {
         let failure = runtimeAllocateIllegalArgumentException(message: "source failure")
         let raw = runtimeMakeArrayRaw([0, failure, 0])
@@ -98,6 +117,52 @@ struct RuntimeReaderVirtualBridgeTests {
         }
     }
 
+    @Test(arguments: [false, true], [2, 4])
+    func copyToKeepsFullChunkAndTailWriteCounts(sourceBacked: Bool, size: Int) throws {
+        for closed in [false, true] {
+            let reader: Int
+            let stateRaw = runtimeMakeArrayRaw([0, 0, -1, -1, -1, 0])
+            let state = try #require(runtimeArrayBox(from: stateRaw))
+            if sourceBacked {
+                let child = runtimeStableNominalTypeID(fqName: "test.ReaderCopyTo")
+                runtimeRegisterObjectType(rawValue: stateRaw, classID: child)
+                _ = kk_type_register_super(Int(child), Int(runtimeStableNominalTypeID(fqName: "java.io.Reader")))
+                _ = kk_object_register_vtable_method(stateRaw, RuntimeIoStreamVTableSlot.readerReadChars,
+                    unsafeBitCast(readerTextSizeProbe, to: Int.self))
+                reader = stateRaw
+            } else {
+                reader = __kk_input_stream_reader_new(registerRuntimeObject(RuntimeInputStreamBox(data: Data("ABC".utf8))))
+            }
+            let destination = __kk_string_writer_new_default()
+            var thrown = -1
+            let writer = __kk_writer_buffered(destination, 1, &thrown)
+            #expect(thrown == 0)
+            if closed {
+                _ = __kk_buffered_writer_close_throwing(writer, &thrown)
+                #expect(thrown == 0)
+            }
+            thrown = -1
+            let count = __kk_reader_copyTo(reader, writer, size, &thrown)
+            #expect(kk_unbox_long(count) == (closed && size == 2 ? 2 : 3))
+            if closed {
+                let failure = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIOExceptionBox.self))
+                #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(destination)).isEmpty)
+            } else {
+                #expect(thrown == 0)
+                _ = __kk_buffered_writer_flush(writer, &thrown)
+                #expect(thrown == 0)
+                let expected: [UInt16] = sourceBacked ? [65, 0xD800, 0] : [65, 66, 67]
+                #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(destination)) == expected)
+            }
+            if sourceBacked {
+                #expect(state[0] == (closed && size == 2 ? 1 : 2))
+                #expect(state[5] == 0)
+            }
+        }
+    }
+
+
 }
 
 #if canImport(Testing)
@@ -109,6 +174,25 @@ struct RuntimeWriterRangeBridgeTests {
             _ = kk_array_set(raw, index, Int(unit), nil)
         }
         return raw
+    }
+
+    @Test(arguments: [false, true])
+    func readerCopyAndFlushUseTheSelectedWriterBox(buffered: Bool) throws {
+        let source = registerRuntimeObject(RuntimeInputStreamBox(data: Data("ABC".utf8)))
+        let reader = __kk_input_stream_reader_new(source)
+        let stringWriter = __kk_string_writer_new_default()
+        var thrown = -1
+        let writer = buffered ? __kk_writer_buffered(stringWriter, 16, &thrown) : stringWriter
+        #expect(kk_unbox_long(__kk_reader_copyTo(reader, writer, 0, &thrown)) == 0)
+        let failure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIllegalArgumentExceptionBox.self))
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)).isEmpty)
+        #expect(kk_unbox_long(__kk_reader_copyTo(reader, writer, 2, &thrown)) == 3 && thrown == 0)
+        let beforeFlush: [UInt16] = buffered ? [] : [65, 66, 67]
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)) == beforeFlush)
+        #expect(__kk_buffered_writer_flush(writer, &thrown) == 0 && thrown == 0)
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)) == [65, 66, 67])
+        #expect(kk_unbox_long(__kk_reader_copyTo_default(reader, writer, &thrown)) == 0 && thrown == 0)
     }
 
     @Test(arguments: [false, true])
@@ -146,6 +230,69 @@ struct RuntimeWriterRangeBridgeTests {
             _ = __kk_buffered_writer_write_range(writer, data, 4, 1, &thrown)
             #expect(thrown == 0)
             #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)) == expected + [0x0042])
+        }
+    }
+
+    private final class FailingWriteTarget: RuntimeJavaWriter, RuntimeOutputStreamSink {
+        let failure: any Error
+        var writes = 0
+        var flushes = 0
+
+        init(_ failure: any Error) { self.failure = failure }
+        func write(_ text: String) throws { writes += 1; throw failure }
+        func write(_ data: Data) throws { writes += 1; throw failure }
+        func flush() throws { flushes += 1; throw failure }
+        func close() {}
+        func closeThrowing() throws {}
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func writeAndFlushRetainLegacyAndCheckedErrorMapping(mode: Int) throws {
+        let original = runtimeAllocateIllegalStateException(message: "original callback")
+        let error: any Error = switch mode {
+        case 0: RuntimeKotlinThrownError(thrownRaw: original)
+        case 1: RuntimeThrownHandle(original)
+        default: NSError(domain: "Fixture", code: 9, userInfo: [NSLocalizedDescriptionKey: "native failure"])
+        }
+        let text = runtimeMakeStringRaw("A")
+        let data = chars([65])
+        func verify(_ thrown: Int, checked: Bool = false) throws {
+            if mode == 0 || (mode == 1 && checked) {
+                #expect(thrown == original)
+            } else {
+                #expect(thrown != original)
+                let failure = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIOExceptionBox.self))
+                #expect(failure.message == error.localizedDescription)
+            }
+        }
+        for operation in 0..<4 {
+            let upstream = FailingWriteTarget(error)
+            let writer = runtimeRegisterJavaWriter(RuntimeBufferedWriterBox(writer: upstream, bufferSize: 1),
+                fqName: "java.io.BufferedWriter", parentFQName: "java.io.Writer")
+            var thrown = -1
+            switch operation {
+            case 0: _ = __kk_buffered_writer_new_line(writer, &thrown)
+            case 1: _ = __kk_buffered_writer_flush(writer, &thrown)
+            case 2: _ = __kk_buffered_writer_write(writer, text, &thrown)
+            default: _ = __kk_buffered_writer_write_range(writer, data, 0, 1, &thrown)
+            }
+            try verify(thrown, checked: operation >= 2)
+            #expect(upstream.writes == (operation == 1 ? 0 : 1))
+            #expect(upstream.flushes == (operation == 1 ? 1 : 0))
+        }
+        for operation in 0..<3 {
+            let sink = FailingWriteTarget(error)
+            let stream = registerRuntimeObject(RuntimeOutputStreamBox(sink: sink))
+            var thrown = -1
+            switch operation {
+            case 0: _ = __kk_output_stream_write_byte(stream, 65, &thrown)
+            case 1: _ = __kk_output_stream_write_bytes(stream, runtimeMakeArrayRaw([65]), &thrown)
+            default: _ = __kk_output_stream_flush(stream, &thrown)
+            }
+            try verify(thrown)
+            #expect(sink.writes == (operation == 2 ? 0 : 1))
+            #expect(sink.flushes == (operation == 2 ? 1 : 0))
         }
     }
 

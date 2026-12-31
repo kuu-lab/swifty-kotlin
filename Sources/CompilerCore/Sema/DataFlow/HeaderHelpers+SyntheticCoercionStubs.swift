@@ -153,6 +153,17 @@ extension DataFlowSemaPhase {
                 guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
                     continue
                 }
+                // Kotlin signed-to-unsigned conversions are extensions,
+                // not nominal primitive members. Preserve lexical precedence
+                // in source-absent mode using the existing package registrar.
+                if types.isUnsigned(stub.result) {
+                    registerSyntheticPackageExtensionFunctionIfAbsent(
+                        named: stub.name, packageFQName: kotlinPkg, receiverType: stub.receiver,
+                        externalLinkName: stub.link, returnType: stub.result,
+                        symbols: symbols, interner: interner
+                    )
+                    continue
+                }
                 registerSyntheticFunctionStub(
                     named: stub.name, ownerFQName: owner,
                     parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),

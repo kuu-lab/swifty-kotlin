@@ -16,6 +16,14 @@ struct UserRangeInterfaceDispatchTests {
             override fun isEmpty(): Boolean = true
             override fun contains(value: Int): Boolean = value == 7
         }
+        class OwnDouble : OpenEndRange<Double> {
+            override fun isEmpty(): Boolean = true
+            override fun contains(value: Double): Boolean = value == 7.0
+        }
+        class OwnFloat : OpenEndRange<Float> {
+            override fun isEmpty(): Boolean = true
+            override fun contains(value: Float): Boolean = value == 7.0f
+        }
         interface Box<T> { operator fun contains(value: T): Boolean }
         """
 
@@ -26,6 +34,14 @@ struct UserRangeInterfaceDispatchTests {
         fun safeContains(r: OpenEndRange<Int>?): Boolean? = r?.contains(7)
         fun directConcrete(r: Own): Boolean = r.isEmpty()
         fun containsConcrete(r: Own): Boolean = r.contains(7)
+        fun directDouble(r: OpenEndRange<Double>): Boolean = r.isEmpty()
+        fun directDoubleContains(r: OpenEndRange<Double>): Boolean = r.contains(7.0)
+        fun safeDouble(r: OpenEndRange<Double>?): Boolean? = r?.isEmpty()
+        fun safeDoubleContains(r: OpenEndRange<Double>?): Boolean? = r?.contains(7.0)
+        fun directFloat(r: OpenEndRange<Float>): Boolean = r.isEmpty()
+        fun directFloatContains(r: OpenEndRange<Float>): Boolean = r.contains(7.0f)
+        fun safeFloat(r: OpenEndRange<Float>?): Boolean? = r?.isEmpty()
+        fun safeFloatContains(r: OpenEndRange<Float>?): Boolean? = r?.contains(7.0f)
         fun boxControl(r: Box<Int>): Boolean = r.contains(7)
         """
 
@@ -69,6 +85,43 @@ struct UserRangeInterfaceDispatchTests {
         }
     }
 
+    @Test
+    func actualBundledFloatingRangeMembersRetainTheirCarrierABI() throws {
+        let ctx = try kirContext(from: """
+            fun directDouble(r: OpenEndRange<Double>): Boolean = r.isEmpty()
+            fun directDoubleContains(r: OpenEndRange<Double>): Boolean = r.contains(7.0)
+            fun directFloat(r: OpenEndRange<Float>): Boolean = r.isEmpty()
+            fun directFloatContains(r: OpenEndRange<Float>): Boolean = r.contains(7.0f)
+            """, bundledStdlibFiles: [
+                "kotlin/ranges/OpenEndRange/OpenEndRange.kt",
+                "kotlin/Comparable.kt",
+                "kotlin/internal/Annotations.kt",
+            ])
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let prefix = ["kotlin", "ranges", "OpenEndRange"].map(interner.intern)
+        let kir = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: kir)
+        for (name, member, link, arity) in [
+            ("directDouble", "isEmpty", "__kk_double_range_isEmpty", 1),
+            ("directFloat", "isEmpty", "__kk_float_range_isEmpty", 1),
+            ("directDoubleContains", "contains", "__kk_double_range_contains", 2),
+            ("directFloatContains", "contains", "__kk_float_range_contains", 2),
+        ] {
+            let selected = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern(member)]))
+            let file = try #require(sema.symbols.sourceFileID(for: selected))
+            #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == selected })
+            let function = try #require(functions.first { interner.resolve($0.name) == name })
+            let calls = function.body.filter {
+                guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = $0 else { return false }
+                return symbol == nil && interner.resolve(callee) == link && arguments.count == arity && !canThrow
+            }
+            #expect(calls.count == 1, "\(name)")
+        }
+        #expect(!ctx.diagnostics.hasError)
+    }
+
     private func checkDispatch(_ ctx: CompilationContext, imported: Bool) throws {
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -89,6 +142,10 @@ struct UserRangeInterfaceDispatchTests {
         for (name, owner, member, arity) in [
             ("direct", range, "isEmpty", 0), ("safe", range, "isEmpty", 0),
             ("directContains", range, "contains", 1), ("safeContains", range, "contains", 1),
+            ("directDouble", range, "isEmpty", 0), ("safeDouble", range, "isEmpty", 0),
+            ("directDoubleContains", range, "contains", 1), ("safeDoubleContains", range, "contains", 1),
+            ("directFloat", range, "isEmpty", 0), ("safeFloat", range, "isEmpty", 0),
+            ("directFloatContains", range, "contains", 1), ("safeFloatContains", range, "contains", 1),
             ("boxControl", box, "contains", 1),
         ] {
             let ownerInfo = try #require(sema.symbols.symbol(owner))

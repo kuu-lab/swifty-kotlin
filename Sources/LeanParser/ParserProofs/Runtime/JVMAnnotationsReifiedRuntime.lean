@@ -201,11 +201,13 @@ def encode (entry : Entry) : UInt64 :=
   entry.kind.code.toUInt64 ||| (entry.first.toUInt64 <<< 8) |||
     (entry.second.toUInt64 <<< 24) ||| (entry.name.toUInt64 <<< 40)
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.compute ParserProofs.Runtime.JVMAnnotationValue.byteAt
 @[export kswiftk_lean_jvm_annotation_value_compute]
 def compute (context count : USize) (skip : Bool) : Option (Nat × Array UInt64) := do
   let result ← scan (makeInput context count) skip
   return (result.endOffset, result.entries.map encode)
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.constantBits ParserProofs.Runtime.JVMAnnotationValue.byteAt
 @[export kswiftk_lean_jvm_annotation_constant_compute]
 def constantBits (context count : USize) (wide : Bool) : UInt64 :=
   let width := if wide then 8 else 4

@@ -44,6 +44,13 @@ func runtimeInstantBox(from raw: Int) -> RuntimeInstantBox? {
     return tryCast(ptr, to: RuntimeInstantBox.self)
 }
 
+private func requiredRuntimeInstant(_ raw: Int, symbol: String) -> RuntimeInstantBox {
+    guard let box = runtimeInstantBox(from: raw) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(symbol) received invalid Instant handle")
+    }
+    return box
+}
+
 private func runtimeInstantFloorDiv(_ value: Int64, _ divisor: Int64) -> Int64 {
     let quotient = value / divisor
     let remainder = value % divisor
@@ -105,32 +112,10 @@ func runtimeInstantToString(_ instant: RuntimeInstantBox) -> String {
     rendered += ":\(runtimeInstantTwoDigits(second))"
     if instant.nanoOfSecond != 0 {
         let nano = Int64(instant.nanoOfSecond)
-        let fraction: Int64
-        let digits: Int64
-        if nano % 1_000_000 == 0 {
-            fraction = nano / 1_000_000
-            digits = 3
-        } else if nano % 1_000 == 0 {
-            fraction = nano / 1_000
-            digits = 6
-        } else {
-            fraction = nano
-            digits = 9
-        }
-        let padded = "\(fraction + Int64(pow10: digits))"
-        rendered += ".\(padded.dropFirst())"
+        let digits = nano % 1_000_000 == 0 ? 3 : nano % 1_000 == 0 ? 6 : 9
+        rendered += ".\(String(nano + 1_000_000_000).dropFirst().prefix(digits))"
     }
     return rendered + "Z"
-}
-
-private extension Int64 {
-    init(pow10 exponent: Int64) {
-        switch exponent {
-        case 3: self = 1_000
-        case 6: self = 1_000_000
-        default: self = 1_000_000_000
-        }
-    }
 }
 
 private func runtimeTimeSourceClockBox(from raw: Int) -> RuntimeTimeSourceClockBox? {
@@ -190,33 +175,25 @@ public func kk_instant_from_epoch_millis(_ millis: Int) -> Int {
 
 @_cdecl("kk_instant_epoch_seconds")
 public func kk_instant_epoch_seconds(_ instantRaw: Int) -> Int {
-    guard let box = runtimeInstantBox(from: instantRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_epoch_seconds received invalid Instant handle")
-    }
+    let box = requiredRuntimeInstant(instantRaw, symbol: "kk_instant_epoch_seconds")
     return Int(box.epochSeconds)
 }
 
 @_cdecl("kk_instant_nano_of_second")
 public func kk_instant_nano_of_second(_ instantRaw: Int) -> Int {
-    guard let box = runtimeInstantBox(from: instantRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_nano_of_second received invalid Instant handle")
-    }
+    let box = requiredRuntimeInstant(instantRaw, symbol: "kk_instant_nano_of_second")
     return Int(box.nanoOfSecond)
 }
 
 @_cdecl("kk_instant_is_distant_past")
 public func kk_instant_is_distant_past(_ instantRaw: Int) -> Int {
-    guard let box = runtimeInstantBox(from: instantRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_is_distant_past received invalid Instant handle")
-    }
+    let box = requiredRuntimeInstant(instantRaw, symbol: "kk_instant_is_distant_past")
     return box.epochSeconds < runtimeDistantPastExclusiveEpochSeconds ? 1 : 0
 }
 
 @_cdecl("kk_instant_is_distant_future")
 public func kk_instant_is_distant_future(_ instantRaw: Int) -> Int {
-    guard let box = runtimeInstantBox(from: instantRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_is_distant_future received invalid Instant handle")
-    }
+    let box = requiredRuntimeInstant(instantRaw, symbol: "kk_instant_is_distant_future")
     return box.epochSeconds >= runtimeDistantFutureEpochSeconds ? 1 : 0
 }
 
@@ -260,11 +237,8 @@ public func kk_instant_minus_duration(_ instantRaw: Int, _ durationRaw: Int) -> 
 
 @_cdecl("kk_instant_compare")
 public func kk_instant_compare(_ aRaw: Int, _ bRaw: Int) -> Int {
-    guard let a = runtimeInstantBox(from: aRaw),
-          let b = runtimeInstantBox(from: bRaw)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_compare received invalid Instant handle")
-    }
+    let a = requiredRuntimeInstant(aRaw, symbol: "kk_instant_compare")
+    let b = requiredRuntimeInstant(bRaw, symbol: "kk_instant_compare")
     if a.epochSeconds != b.epochSeconds {
         return a.epochSeconds < b.epochSeconds ? -1 : 1
     }
@@ -281,11 +255,8 @@ public func kk_instant_compare(_ aRaw: Int, _ bRaw: Int) -> Int {
 /// `this.__kk_instant_until(Instant.now())`).
 @_cdecl("kk_instant_until")
 public func kk_instant_until(_ fromRaw: Int, _ toRaw: Int) -> Int {
-    guard let fromBox = runtimeInstantBox(from: fromRaw),
-          let toBox = runtimeInstantBox(from: toRaw)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_until received invalid Instant handle")
-    }
+    let fromBox = requiredRuntimeInstant(fromRaw, symbol: "kk_instant_until")
+    let toBox = requiredRuntimeInstant(toRaw, symbol: "kk_instant_until")
     let secDiff = runtimeSaturatingAdd(toBox.epochSeconds, -fromBox.epochSeconds)
     let nanoDiff = Int64(toBox.nanoOfSecond) - Int64(fromBox.nanoOfSecond)
     return runtimeDurationAddingFiniteOffset(kk_duration_toDuration_long(Int(secDiff), 3), kk_duration_toDuration_long(Int(nanoDiff), 0))

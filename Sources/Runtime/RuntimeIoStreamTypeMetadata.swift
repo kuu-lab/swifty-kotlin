@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_io_stream_to_string(raw, thrown)
@@ -107,14 +108,6 @@ enum RuntimeIoStreamVTableSlot {
     static let inputMarkSupported = 10
     static let inputClose = 11
 
-    static let outputDescription = 0
-    static let outputWriteByte = 1
-    static let outputWriteList = 2
-    static let outputWriteByteArray = 3
-    static let outputWriteRange = 4
-    static let outputFlush = 5
-    static let outputClose = 6
-
     // Writer declares only write/flush/close (in that order) — unlike the
     // stream classes it has no synthetic toString member, so its slots start
     // at 0. BufferedWriter inherits these same slots via the override mapping.
@@ -123,30 +116,37 @@ enum RuntimeIoStreamVTableSlot {
     static let writerClose = 2
 }
 
+private let ioCloseableParentNames = [
+    "kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable",
+]
+
+private func runtimeRegisterIoCloseableParents(nominalID: Int64, parentID: Int64, registerNominalEdge: Bool) {
+    runtimeStorage.withMetadataLock { state in
+        if registerNominalEdge { state.typeParents[nominalID, default: []].insert(parentID) }
+        for name in ioCloseableParentNames {
+            state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name))
+        }
+    }
+}
+
+// Reader and Writer use distinct slots, unlike stream boxes' shared slot 0.
+private func runtimeRegisterIoCloseableItable(_ raw: Int, closeEntry: Int) {
+    let interfaces = [
+        "kotlin.AutoCloseable", "kotlin.io.Closeable", "java.io.Closeable", "java.lang.AutoCloseable",
+    ]
+    for (slot, name) in interfaces.enumerated() {
+        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), slot)
+        _ = kk_object_register_itable_method(raw, slot, 0, closeEntry)
+    }
+}
+
 func runtimeRegisterJavaReader(_ objectRaw: Int, fqName: String, parentFQName: String) {
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
     runtimeRegisterObjectType(rawValue: objectRaw, classID: nominalID)
     let parentID = runtimeStableNominalTypeID(fqName: parentFQName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        if nominalID != parentID { state.typeParents[nominalID, default: []].insert(parentID) }
-        for name in closeNames { state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: parentID, registerNominalEdge: nominalID != parentID)
     let closeEntry = unsafeBitCast(ioBufferedReaderCloseEntry, to: Int.self)
-    let closeableInterfaces = [
-        "kotlin.AutoCloseable",
-        "kotlin.io.Closeable",
-        "java.io.Closeable",
-        "java.lang.AutoCloseable",
-    ]
-    for (interfaceSlot, interfaceName) in closeableInterfaces.enumerated() {
-        _ = kk_object_register_itable_iface(
-            objectRaw,
-            Int(runtimeStableNominalTypeID(fqName: interfaceName)),
-            interfaceSlot
-        )
-        _ = kk_object_register_itable_method(objectRaw, interfaceSlot, 0, closeEntry)
-    }
+    runtimeRegisterIoCloseableItable(objectRaw, closeEntry: closeEntry)
     _ = kk_object_register_vtable_method(
         objectRaw,
         RuntimeIoStreamVTableSlot.readerReadChars,
@@ -162,22 +162,9 @@ func runtimeRegisterJavaWriter(
     let raw = registerRuntimeObject(object, typeID: runtimeStableNominalTypeID(fqName: fqName))
     let parentID = runtimeStableNominalTypeID(fqName: parentFQName)
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        state.typeParents[nominalID, default: []].insert(parentID)
-        for name in closeNames { state.typeParents[parentID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: parentID, registerNominalEdge: true)
     let closeEntry = unsafeBitCast(ioWriterCloseEntry, to: Int.self)
-    let closeableInterfaces = [
-        "kotlin.AutoCloseable",
-        "kotlin.io.Closeable",
-        "java.io.Closeable",
-        "java.lang.AutoCloseable",
-    ]
-    for (interfaceSlot, interfaceName) in closeableInterfaces.enumerated() {
-        _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: interfaceName)), interfaceSlot)
-        _ = kk_object_register_itable_method(raw, interfaceSlot, 0, closeEntry)
-    }
+    runtimeRegisterIoCloseableItable(raw, closeEntry: closeEntry)
     // Fixed vtable bridge slots matching the synthetic java.io.Writer layout:
     // base-typed calls (w: Writer; w.flush()) dispatch through these so a
     // Kotlin subclass override wins while the box resolves to the same
@@ -204,14 +191,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     let baseName = input ? "java.io.InputStream" : "java.io.OutputStream"
     let baseID = runtimeStableNominalTypeID(fqName: baseName)
     let nominalID = runtimeStableNominalTypeID(fqName: fqName)
-    let closeNames = ["kotlin.io.Closeable", "java.io.Closeable", "kotlin.AutoCloseable", "java.lang.AutoCloseable"]
-    runtimeStorage.withMetadataLock { state in
-        if nominalID != baseID { state.typeParents[nominalID, default: []].insert(baseID) }
-        for name in closeNames { state.typeParents[baseID, default: []].insert(runtimeStableNominalTypeID(fqName: name)) }
-    }
+    runtimeRegisterIoCloseableParents(nominalID: nominalID, parentID: baseID, registerNominalEdge: nominalID != baseID)
     let entry = input ? unsafeBitCast(ioInputCloseEntry, to: Int.self) : unsafeBitCast(ioOutputCloseEntry, to: Int.self)
     _ = kk_object_register_itable_method(raw, 0, 0, entry)
-    for name in closeNames {
+    for name in ioCloseableParentNames {
         _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), 0)
     }
     let byteOutputDescription = (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
@@ -233,15 +216,17 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
             (RuntimeIoStreamVTableSlot.inputClose, unsafeBitCast(ioInputCloseEntry, to: Int.self)),
         ]
     } else {
-        [
-            (RuntimeIoStreamVTableSlot.outputDescription, descriptionEntry),
-            (RuntimeIoStreamVTableSlot.outputWriteByte, unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteList, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteByteArray, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputWriteRange, unsafeBitCast(ioOutputWriteRangeEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputFlush, unsafeBitCast(ioOutputFlushEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.outputClose, unsafeBitCast(ioOutputCloseEntry, to: Int.self)),
-        ]
+        RuntimeOutputStreamVTableSlot.allCases.map { slot in
+            let entry: Int = switch slot {
+            case .description: descriptionEntry
+            case .writeByte: unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)
+            case .writeList, .writeByteArray: unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)
+            case .writeRange: unsafeBitCast(ioOutputWriteRangeEntry, to: Int.self)
+            case .flush: unsafeBitCast(ioOutputFlushEntry, to: Int.self)
+            case .close: unsafeBitCast(ioOutputCloseEntry, to: Int.self)
+            }
+            return (slot.rawValue, entry)
+        }
     }
     for registration in vtableEntries {
         _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)

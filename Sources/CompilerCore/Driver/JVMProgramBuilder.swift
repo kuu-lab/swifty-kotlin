@@ -1167,11 +1167,9 @@ final class JVMFunctionBuilder {
             }
             if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
-            let invokeReceiver: ExprID?
-            if let runtimeCallee,
-               let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: runtimeCallee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
-                invokeReceiver = runtimeCallee
-            } else { invokeReceiver = nil }
+            // Only an implicit invoke-operator call treats its callee as a value.
+            // An ordinary function named invoke has no such runtime receiver.
+            let invokeReceiver = program.sema.bindings.isInvokeOperatorCall(id) ? runtimeCallee : nil
             if let binding = program.sema.bindings.callBinding(for: id),
                let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
                 return try emitFromBits(intrinsic, argument: args[0].expr, receiver: invokeReceiver, id: id)

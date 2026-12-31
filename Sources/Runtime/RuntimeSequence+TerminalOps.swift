@@ -478,17 +478,18 @@ public func kk_sequence_unzip(
 }
 
 
-@_cdecl("kk_sequence_any")
-public func kk_sequence_any(
+private func runtimeSequenceMatchPredicate(
     _ seqRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    negated: Bool,
+    caller: StaticString
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if fnPtr == 0 {
-            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            return kk_box_bool(elements.isEmpty ? 0 : 1)
+            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
+            return kk_box_bool(!elements.isEmpty != negated ? 1 : 0)
         }
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
         var matched = false
@@ -504,12 +505,12 @@ public func kk_sequence_any(
                 return !matched
             }
         } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
+            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
                 var thrown = 0
                 let result = lambda(closureRaw, elem, &thrown)
                 if thrown != 0 {
                     outThrown?.pointee = thrown
-                    return kk_box_bool(0)
+                    return kk_box_bool(negated ? 1 : 0)
                 }
                 if maybeUnbox(result) != 0 {
                     matched = true
@@ -518,10 +519,20 @@ public func kk_sequence_any(
             }
         }
         if let outThrown, outThrown.pointee != 0 {
-            return kk_box_bool(0)
+            return kk_box_bool(negated ? 1 : 0)
         }
-        return kk_box_bool(matched ? 1 : 0)
+        return kk_box_bool(matched != negated ? 1 : 0)
     }
+}
+
+@_cdecl("kk_sequence_any")
+public func kk_sequence_any(
+    _ seqRaw: Int,
+    _ fnPtr: Int,
+    _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeSequenceMatchPredicate(seqRaw, fnPtr, closureRaw, outThrown, negated: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_all")
@@ -576,43 +587,7 @@ public func kk_sequence_none(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        if fnPtr == 0 {
-            let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            return kk_box_bool(elements.isEmpty ? 1 : 0)
-        }
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var foundMatch = false
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                var thrown = 0
-                let result = lambda(closureRaw, elem, &thrown)
-                if thrown != 0 {
-                    outThrown?.pointee = thrown
-                    return false
-                }
-                foundMatch = maybeUnbox(result) != 0
-                return !foundMatch
-            }
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-                var thrown = 0
-                let result = lambda(closureRaw, elem, &thrown)
-                if thrown != 0 {
-                    outThrown?.pointee = thrown
-                    return kk_box_bool(1)
-                }
-                if maybeUnbox(result) != 0 {
-                    foundMatch = true
-                    break
-                }
-            }
-        }
-        if let outThrown, outThrown.pointee != 0 {
-            return kk_box_bool(1)
-        }
-        return kk_box_bool(foundMatch ? 0 : 1)
-    }
+    runtimeSequenceMatchPredicate(seqRaw, fnPtr, closureRaw, outThrown, negated: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_reduce")

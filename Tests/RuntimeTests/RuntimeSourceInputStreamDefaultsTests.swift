@@ -82,6 +82,46 @@ struct RuntimeSourceInputStreamDefaultsTests {
         #expect(box[0] == failureAfter + 1)
     }
 
+    @Test(arguments: [false, true])
+    func delegatingStreamMarkAndSkipPreserveCallbackOrder(sequence: Bool) throws {
+        let (raw, box) = try makeSource(overridesRange: true)
+        let available: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, failure in
+            failure?.pointee = 0
+            guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return 0 }
+            return max(0, box[4] - box[0])
+        }
+        let close: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, failure in
+            failure?.pointee = 0
+            return 0
+        }
+        let description: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, failure in
+            failure?.pointee = 0
+            return runtimeMakeStringRaw("fixture input")
+        }
+        let callback = __kk_kotlin_source_input_stream(
+            unsafeBitCast(sourceInputRead, to: Int.self), raw,
+            unsafeBitCast(sourceInputRangeOverride, to: Int.self), raw,
+            unsafeBitCast(available, to: Int.self), raw,
+            unsafeBitCast(close, to: Int.self), raw,
+            unsafeBitCast(description, to: Int.self), raw)
+        var thrown = -1
+        let tail = __kk_bytearrayinputstream_new(runtimeMakeArrayRaw([90]), &thrown)
+        let stream = sequence ? __kk_sequence_input_stream_new(callback, tail) : callback
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(stream)) == 0)
+        #expect(__kk_input_stream_mark(stream, 2) == 0)
+        _ = __kk_input_stream_reset(stream, &thrown)
+        let resetFailure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(resetFailure, RuntimeIOExceptionBox.self))
+        #expect(box[0] == 0 && box[3] == 0)
+        #expect(__kk_input_stream_skip(stream, 1, &thrown) == 1 && thrown == 0)
+        #expect(box[0] == 1 && box[3] == 0)
+        let failure = runtimeAllocateIOException(message: "original callback failure")
+        box[1] = 1
+        box[2] = failure
+        #expect(__kk_input_stream_skip(stream, 4, &thrown) == 0 && thrown == failure)
+        #expect(box[0] == 2 && box[3] == 0)
+    }
+
     @Test func generatedNominalAdmissionRequiresExistingRegisteredSlots() throws {
         let (valid, _) = try makeSource(overridesRange: true)
         #expect(RuntimeSourceInputStream(raw: valid) != nil)

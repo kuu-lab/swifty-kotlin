@@ -81,7 +81,8 @@ extension CallLowerer {
         let addCallee = interner.intern("kk_op_add")
         let unboxIntCallee = ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: interner)
 
-        let sizeExpr = driver.lowerExpr(
+        let firstSizeExpression = arena.expressions.count
+        var sizeExpr = driver.lowerExpr(
             args[0].expr,
             ast: ast,
             sema: sema,
@@ -91,20 +92,38 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        // An immutable Int value parameter cannot be rewritten by the
-        // initializer factory. Mutable sizes need the ordinary argument
-        // freeze policy, and remain outside this restricted eager route.
-        func hasStableEagerSize() -> Bool {
+        // Existing stable size routes and a selected source call whose fresh
+        // result is already materialized can be evaluated before the factory.
+        // Mutable Int locals still use the ordinary argument freeze policy.
+        func hasAdmittedEagerSize() -> Bool {
             switch ast.arena.expr(args[0].expr) {
             case let .intLiteral(size, _):
                 return size >= 0
             case .nameRef:
                 guard let symbol = sema.bindings.identifierSymbol(for: args[0].expr),
                       let info = sema.symbols.symbol(symbol),
-                      info.kind == .valueParameter,
-                      !info.flags.contains(.mutable),
                       sema.bindings.exprTypes[args[0].expr] == intType,
                       arena.exprType(sizeExpr) == intType
+                else { return false }
+                let needsFreeze = needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
+                if info.kind == .valueParameter, !info.flags.contains(.mutable) {
+                    return !needsFreeze
+                }
+                return info.kind == .local && info.flags.contains(.mutable) && needsFreeze
+            case .call:
+                // The ordinary call already evaluated the size. Require its
+                // actual result, rather than assuming all call syntax produces
+                // fresh storage (special or inline calls may return an alias).
+                guard sema.bindings.exprTypes[args[0].expr] == intType,
+                      arena.exprType(sizeExpr) == intType,
+                      Int(sizeExpr.rawValue) >= firstSizeExpression,
+                      case .temporary = arena.expr(sizeExpr),
+                      sema.bindings.stdlibSpecialCallKind(for: args[0].expr) == nil,
+                      let binding = sema.bindings.callBinding(for: args[0].expr),
+                      sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+                      sema.symbols.externalLinkNameIfKnown(for: binding.chosenCallee) == nil,
+                      case let .call(symbol, _, _, result, _, _, _, _)? = instructions.last,
+                      symbol == binding.chosenCallee, result == sizeExpr
                 else { return false }
                 return !needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema)
             default:
@@ -118,7 +137,7 @@ extension CallLowerer {
         if args.count == 2,
            args.allSatisfy({ $0.label == nil && !$0.isSpread }),
            !sema.symbols.isRecordingOverloadReads,
-           hasStableEagerSize(),
+           hasAdmittedEagerSize(),
            case let .call(_, _, factoryArgs, _) = ast.arena.expr(args[1].expr),
            factoryArgs.isEmpty,
            sema.bindings.stdlibSpecialCallKind(for: args[1].expr) == nil,
@@ -144,6 +163,11 @@ extension CallLowerer {
            !function.isSuspend,
            function.nullability == .nonNull
         {
+            if needsEvaluationOrderFreeze(args[0].expr, ast: ast, sema: sema),
+               expressionMayMutateState(args[1].expr, ast: ast)
+            {
+                sizeExpr = freezeEvaluationOrderOperand(sizeExpr, arena: arena, instructions: &instructions)
+            }
             eagerActionExpr = driver.lowerExpr(
                 args[1].expr,
                 ast: ast,
