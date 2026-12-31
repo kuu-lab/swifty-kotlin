@@ -582,32 +582,50 @@ struct BundledStdlibTemplateTests {
 
     @Test
     func testIterableSignedSumsApplyTheAliasesOnlyToTheJVMFacade() throws {
-        let path = "kotlin/collections/ListCollectionOps.kt.tmpl"
+        try verifyIterableSums(
+            "ListCollectionOps", facade: "CollectionsKt",
+            types: ["Byte", "Double", "Float", "Int", "Long", "Short"],
+            results: ["Int", "Double", "Float", "Int", "Long", "Int"]
+        )
+    }
+
+    @Test
+    func testIterableUnsignedSumsPreserveBundledOrderAndJVMNames() throws {
+        try verifyIterableSums(
+            "ListCollectionOpsUnsigned", facade: "UCollectionsKt",
+            types: ["UByte", "UInt", "ULong", "UShort"], results: ["UInt", "UInt", "ULong", "UInt"]
+        )
+    }
+
+    private func verifyIterableSums(
+        _ file: String, facade: String, types: [String], results: [String]
+    ) throws {
+        let path = "kotlin/collections/\(file).kt.tmpl"
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.path == path })
         #expect(declaration.commonSource == true)
         #expect(declaration.excludeFromStdlibBuild)
-        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        #expect(declaration.runtimeFacade == "kotlin/collections/\(facade)")
         #expect(manifest.commonSources.filter { $0 == path }.count == 1)
         let bundled = try Self.bundledNativeSources.get()
-        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/ListCollectionOps.kt" })
+        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/\(file).kt" })
         let native = String(decoding: source.contents, as: UTF8.self)
         let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
         #expect(!native.contains("kotlin.jvm.JvmName("))
-        #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
-        let shared = jvm.components(separatedBy: "\n\n").dropFirst(2)
-        #expect(shared.count == 6)
+        #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"\(facade)\")"))
+        let shared = jvm.components(separatedBy: "\n\n").filter { $0.hasPrefix("@kotlin.jvm.JvmName") }
+        #expect(shared.count == types.count)
         for block in shared {
             let body = block.split(separator: "\n").dropFirst().joined(separator: "\n")
             #expect(native.contains(body))
         }
-        let types = ["Byte", "Double", "Float", "Int", "Long", "Short"]
-        let declarations = types.map { type in
-            let result = type == "Byte" || type == "Short" ? "Int" : type
+        let declarations = zip(types, results).map { type, result in
             return "public fun Iterable<\(type)>.sum(): \(result) {"
         }
-        let sums = native.components(separatedBy: "\n").filter { $0.contains(">.sum():") }
-        #expect(Array(sums.prefix(6)) == declarations)
+        let functions = native.components(separatedBy: "\n").filter {
+            $0.hasPrefix("public fun Iterable<") && $0.contains(">.sum():")
+        }
+        #expect(functions == declarations)
         for (type, function) in zip(types, declarations) {
             #expect(jvm.contains("@kotlin.jvm.JvmName(\"sumOf\(type)\")\n\(function)"))
         }

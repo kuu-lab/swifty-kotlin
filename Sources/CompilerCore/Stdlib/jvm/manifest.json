@@ -53,6 +53,7 @@
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/Iterables.kt.tmpl",
     "kotlin/collections/ListCollectionOps.kt.tmpl",
+    "kotlin/collections/ListCollectionOpsUnsigned.kt.tmpl",
     "kotlin/sequences/SequenceAverages.kt",
     "kotlin/sequences/SequenceAsIterable.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
@@ -2461,9 +2462,10 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "kotlin/collections/UnsignedCollectionAggregates.kt",
+      "path": "kotlin/collections/ListCollectionOpsUnsigned.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/unsigned-collection-aggregates.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/UCollectionsKt"
     },
     {
