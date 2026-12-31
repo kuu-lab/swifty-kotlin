@@ -55,8 +55,8 @@ enum LeanJVMDelegateCallRoutingPlanner {
     }
 }
 
-enum LeanJVMImplicitReceiverProperty {
-    enum ReceiverDecision: UInt8 {
+package enum LeanJVMImplicitReceiverProperty {
+    package enum ReceiverDecision: UInt8 {
         case none = 0
         case runtimeClass = 1
         case contextual = 2
@@ -65,7 +65,7 @@ enum LeanJVMImplicitReceiverProperty {
         case missingReceiver = 5
     }
 
-    enum ActionDecision: UInt8 {
+    package enum ActionDecision: UInt8 {
         case none = 0
         case runtimeJavaClass = 1
         case textLength = 2
@@ -75,13 +75,13 @@ enum LeanJVMImplicitReceiverProperty {
         case collectionSize = 6
     }
 
-    enum JavaClassDeclaration: UInt8 {
+    package enum JavaClassDeclaration: UInt8 {
         case unknown = 0
         case canonical = 1
         case other = 2
     }
 
-    static func receiver(
+    package static func receiver(
         localShadow: Bool,
         specialJavaClass: Bool,
         specialReceiverAvailable: Bool,
@@ -105,7 +105,7 @@ enum LeanJVMImplicitReceiverProperty {
         return decision
     }
 
-    static func action(
+    package static func action(
         property: String,
         javaClassDeclaration: JavaClassDeclaration,
         receiverIsText: Bool,
