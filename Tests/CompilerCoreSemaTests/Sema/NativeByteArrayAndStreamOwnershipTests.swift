@@ -592,7 +592,9 @@ struct NativeOutputStreamDeclarationTests {
                 let record = try #require(decoded.first { $0.fqName == "java.io.OutputStream" })
                 #expect(record.vtableSlots == wire)
             }
-            let lowerer = CallLowerer(driver: KIRLoweringDriver(ctx: KIRLoweringContext()))
+            let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+            let lowerer = CallLowerer(driver: driver)
+            defer { withExtendedLifetime(driver) {} }
             for (symbol, slot) in own {
                 let member = try #require(symbols.symbol(symbol))
                 let signature = try #require(symbols.functionSignature(for: symbol))
