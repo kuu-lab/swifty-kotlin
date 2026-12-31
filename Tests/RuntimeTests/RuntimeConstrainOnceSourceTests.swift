@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private let sequenceInterface = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
@@ -355,6 +356,22 @@ extension RuntimeSequenceTests {
         #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
         #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
         #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalStateException")
+    }
+
+    @Test
+    func iteratorBuilderYieldHasNoDirectThrownResultChannel() throws {
+        let name = "__kk_iterator_builder_yield"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(spec.parameters.map(\.name) == ["builderRaw", "value"])
+        #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
+        #expect(spec.returnType == .intptr)
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        let extern = try #require(RuntimeABIExterns.externDecl(named: name))
+        #expect(extern.parameterTypes == spec.parameterTypeStrings)
+        let checked = try #require(RuntimeABISpec.byName["__kk_sequence_builder_yieldAll_checked"])
+        #expect(checked.isThrowing)
+        #expect(checked.parameters.last?.name == "outThrown")
     }
 
     @Test
