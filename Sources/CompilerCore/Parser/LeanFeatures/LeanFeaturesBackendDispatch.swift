@@ -232,6 +232,87 @@ package enum LeanJVMRawClassfile {
         package let stackMap: Range<Int>?
     }
 
+    package enum ReifiedScanStatus {
+        case noReification
+        case supported
+        case invalidMarker
+        case classReification
+        case invokeDynamic
+
+        fileprivate init?(wireValue: UInt8) {
+            switch wireValue {
+            case 0: self = .noReification
+            case 1: self = .supported
+            case 2: self = .invalidMarker
+            case 3: self = .classReification
+            case 4: self = .invokeDynamic
+            default: return nil
+            }
+        }
+    }
+
+    /// Keep the packed reification rows and scanner transport inside the parser.
+    package struct ReifiedPoolRows: Sendable {
+        private var words: [UInt64] = [0]
+
+        package init() {}
+
+        package mutating func reserveCapacity(_ count: Int) {
+            words.reserveCapacity(count)
+        }
+
+        package mutating func appendEmpty() {
+            words.append(0)
+        }
+
+        package mutating func append(
+            _ entry: ArraySlice<UInt8>, tag: UInt8,
+            markerOwner: String, markerName: String, needClassReificationName: String
+        ) {
+            let payload: UInt64
+            switch tag {
+            case 1:
+                switch String(decoding: entry.dropFirst(3), as: UTF8.self) {
+                case markerOwner: payload = 1
+                case markerName: payload = 2
+                case needClassReificationName: payload = 3
+                default: payload = 0
+                }
+            case 3, 7...12:
+                payload = entry.dropFirst().reduce(0) { ($0 << 8) | UInt64($1) }
+            default:
+                words.append(0)
+                return
+            }
+            words.append(UInt64(tag) << 32 | payload)
+        }
+
+        package func scan<Site>(
+            _ code: [UInt8],
+            resolveIdentifier: (Int) -> String?,
+            makeSite: (Int, Int, Int, String, UInt8) -> Site
+        ) -> (status: ReifiedScanStatus, sites: [Site])? {
+            let input = code.map(UInt64.init) + words
+            guard let scan = LeanParser.runScan(
+                JVMReifiedBodyScanInput(words: input, codeSize: UInt64(code.count)),
+                capacityBoost: 2 * (code.count / 3)
+            ), let status = ReifiedScanStatus(wireValue: scan.status),
+               scan.sites.count.isMultiple(of: 5) else { return nil }
+
+            var sites: [Site] = []
+            sites.reserveCapacity(scan.sites.count / 5)
+            for index in stride(from: 0, to: scan.sites.count, by: 5) {
+                let words = scan.sites
+                guard let identifier = resolveIdentifier(Int(words[index + 3])) else { return nil }
+                sites.append(makeSite(
+                    Int(words[index]), Int(words[index + 1]),
+                    Int(Int64(bitPattern: words[index + 2])), identifier, UInt8(words[index + 4])
+                ))
+            }
+            return (status, sites)
+        }
+    }
+
     private struct RawScanCallbacks {
         let matchesName: (Int) -> Bool
         let emitRow: (Int, Int, Int, Int) -> Void
