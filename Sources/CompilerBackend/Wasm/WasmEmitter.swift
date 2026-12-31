@@ -177,6 +177,8 @@ final class WasmModuleContext {
         // Opaque Instant payload follows the ordinary object dispatch slots.
         static let instantEpochSecondsOffset: Int64 = 16
         static let instantNanoOfSecondOffset: Int64 = 24
+        static let uuidMostSignificantBitsOffset: Int64 = 16
+        static let uuidLeastSignificantBitsOffset: Int64 = 24
         static let arrayTypeID: Int64 = -9_001
         static let stringTypeID: Int64 = -9_002
         static let listTypeID: Int64 = -9_010
