@@ -381,9 +381,7 @@ private func runtimeSequenceSortedByKeyDirection(
 ) -> Int {
     let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
     let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var elems: [Int] = []
     var keys: [Int] = []
-    elems.reserveCapacity(elements.count)
     keys.reserveCapacity(elements.count)
     for elem in elements {
         var thrown = 0
@@ -392,17 +390,16 @@ private func runtimeSequenceSortedByKeyDirection(
             outThrown?.pointee = thrown
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
         }
-        elems.append(elem)
         keys.append(maybeUnbox(key))
     }
-    let sorted = elems.indices.sorted { lhs, rhs in
+    let sorted = elements.indices.sorted { lhs, rhs in
         let comparison = runtimeCompareValues(keys[lhs], keys[rhs])
         if comparison != 0 {
             return descending ? comparison > 0 : comparison < 0
         }
         return lhs < rhs
     }
-    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elems[$0] })])
+    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elements[$0] })])
     return registerRuntimeObject(seq)
 }
 
