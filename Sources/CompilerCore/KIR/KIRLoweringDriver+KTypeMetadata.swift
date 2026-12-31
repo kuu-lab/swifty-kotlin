@@ -219,13 +219,7 @@ extension KIRLoweringDriver {
             case let .kClassType(kClassType):
                 typeArguments = [.invariant(kClassType.argument)]
             case let .functionType(functionType):
-                var argumentTypes = functionType.contextReceivers
-                if let receiver = functionType.receiver {
-                    argumentTypes.append(receiver)
-                }
-                argumentTypes.append(contentsOf: functionType.params)
-                argumentTypes.append(functionType.returnType)
-                typeArguments = argumentTypes.map(TypeArg.invariant)
+                typeArguments = (functionType.inputTypes + [functionType.returnType]).map(TypeArg.invariant)
             default:
                 typeArguments = []
             }
