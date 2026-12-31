@@ -16,9 +16,8 @@ extension JVMProgramBuilder {
         if explicit == nil {
             // Not a literal (e.g. a `const val`): evaluate the first annotation argument.
             if let declaration = sourceDeclarations[symbol],
-               let node = declaration.annotations.first(where: { $0.usageID != nil && $0.usageID == record.usageID }),
-               var tokens = node.constructionTokens, let last = tokens.last {
-                try rememberRawAnnotationConstruction(node, tokens: &tokens, lastToken: last, message: "Unsupported JVM @JvmName annotation arguments.")
+               let node = declaration.annotations.first(where: { $0.usageID != nil && $0.usageID == record.usageID }) {
+                try rememberRawAnnotationConstruction(node, message: "Unsupported JVM @JvmName annotation arguments.")
             }
             if let construction = annotationConstruction(record) {
                 switch ast.arena.expr(construction) {
@@ -122,9 +121,7 @@ extension JVMProgramBuilder {
                 continue
             }
             guard annotationPlan(owner) != nil else { throw JVMFrontendError(message: "Unsupported JVM parameter annotation: " + node.name) }
-            if var tokens = node.constructionTokens, let last = tokens.last {
-                try rememberRawAnnotationConstruction(node, tokens: &tokens, lastToken: last, message: "Unsupported JVM parameter annotation arguments.")
-            }
+            try rememberRawAnnotationConstruction(node, message: "Unsupported JVM parameter annotation arguments.")
             if !records.contains(where: { $0.usageID != nil && $0.usageID == node.usageID }) {
                 records.append(MetadataAnnotationRecord(annotationFQName: info.fqName.map(context.interner.resolve).joined(separator: "."), arguments: node.arguments, useSiteTarget: target, usageID: node.usageID))
             }
@@ -135,9 +132,7 @@ extension JVMProgramBuilder {
             guard case let .propertyDecl(property)? = ast.arena.decl(declaration) else { continue }
             isProperty = true
             for annotation in property.annotations + (property.getter?.annotations ?? []) + (property.setter?.annotations ?? []) {
-                if var tokens = annotation.constructionTokens, let last = tokens.last {
-                    try rememberRawAnnotationConstruction(annotation, tokens: &tokens, lastToken: last, message: "Unsupported JVM property annotation arguments.")
-                }
+                try rememberRawAnnotationConstruction(annotation, message: "Unsupported JVM property annotation arguments.")
             }
             for annotation in property.getter?.annotations ?? [] {
                 if let usageID = annotation.usageID { accessorTargets[usageID] = "get" }
@@ -173,16 +168,16 @@ extension JVMProgramBuilder {
 
     func rememberRawAnnotationConstruction(
         _ node: AnnotationNode,
-        tokens: inout [Token],
-        lastToken: Token,
-        message: String
+        message: String,
+        range: SourceRange? = nil
     ) throws {
+        guard var tokens = node.constructionTokens, let lastToken = tokens.last else { return }
         if AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: node.name) == nil {
             tokens += [Token(kind: .symbol(.lParen), range: lastToken.range), Token(kind: .symbol(.rParen), range: lastToken.range)]
         }
         let parser = BuildASTPhase.ExpressionParser(tokens: tokens, interner: context.interner, astArena: ast.arena, diagnostics: context.diagnostics)
         parser.allowAnnotationArrayLiterals = true
-        guard let expression = parser.parse(), let usage = node.usageID else { throw JVMFrontendError(message: message) }
+        guard let expression = parser.parse(), let usage = node.usageID else { throw JVMFrontendError(message: message, range: range) }
         rawAnnotationConstructions[usage] = expression
     }
 

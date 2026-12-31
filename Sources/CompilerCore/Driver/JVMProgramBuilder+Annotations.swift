@@ -239,18 +239,8 @@ extension JVMProgramBuilder {
     }
     func metadataAnnotations(for symbol: SymbolID, declaration: TypeAliasDecl) throws -> [JVMAnnotation] {
         for annotation in declaration.annotations {
-            guard let usage = annotation.usageID,
-                  rawAnnotationConstructions[usage] == nil,
-                  var tokens = annotation.constructionTokens,
-                  let last = tokens.last
-            else { continue }
-            if AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: annotation.name) == nil {
-                tokens += [Token(kind: .symbol(.lParen), range: last.range), Token(kind: .symbol(.rParen), range: last.range)]
-            }
-            let parser = BuildASTPhase.ExpressionParser(tokens: tokens, interner: context.interner, astArena: ast.arena, diagnostics: context.diagnostics)
-            parser.allowAnnotationArrayLiterals = true
-            guard let expression = parser.parse() else { throw JVMFrontendError(message: "Unsupported JVM typealias annotation arguments.", range: declaration.range) }
-            rawAnnotationConstructions[usage] = expression
+            guard let usage = annotation.usageID, rawAnnotationConstructions[usage] == nil else { continue }
+            try rememberRawAnnotationConstruction(annotation, message: "Unsupported JVM typealias annotation arguments.", range: declaration.range)
         }
         return try metadataAnnotations(for: symbol)
     }
@@ -394,9 +384,8 @@ extension JVMProgramBuilder {
             $0.useSiteTarget == nil && isThrowsAnnotation($0.annotationFQName)
         }) else { return [] }
         if let declaration = sourceDeclarations[symbol],
-           let node = declaration.annotations.first(where: { $0.usageID != nil && $0.usageID == annotation.usageID }),
-           var tokens = node.constructionTokens, let last = tokens.last {
-            try rememberRawAnnotationConstruction(node, tokens: &tokens, lastToken: last, message: "Unsupported JVM @Throws annotation arguments.")
+           let node = declaration.annotations.first(where: { $0.usageID != nil && $0.usageID == annotation.usageID }) {
+            try rememberRawAnnotationConstruction(node, message: "Unsupported JVM @Throws annotation arguments.")
         }
         let construction = annotationConstruction(annotation)
         let arguments: [CallArgument]
