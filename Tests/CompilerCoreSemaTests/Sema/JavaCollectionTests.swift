@@ -256,46 +256,60 @@ struct JavaUtilQueueApiSurfaceTests {
 struct JavaCollectionsSignaturesTests {
     private static let collectionDeclarations = """
     package kotlin.collections
+    interface Set<out T>
+    interface Map<K, out V>
     interface MutableMap<K, V>
     interface MutableSet<E>
     """
 
-    /// A user-defined Kotlin object with the Java FQN is still a Kotlin API.
-    @Test
-    func userDeclarationRetainsKotlinMapArguments() throws {
+    @Test(arguments: [SourceOrigin.user, .bundledStdlib])
+    func unmarkedDeclarationsRetainKotlinArguments(origin: SourceOrigin) throws {
         let source = """
         package java.util
         object Collections {
+            fun <T> unmodifiableList(list: List<T>?): MutableList<T> = throw null!!
+            fun <T> unmodifiableSet(set: Set<T>?): MutableSet<T> = throw null!!
+            fun <K, V> unmodifiableMap(map: Map<out K, V>?): MutableMap<K, V> = throw null!!
             fun <E> newSetFromMap(map: MutableMap<E, out Boolean?>?): MutableSet<E> = throw null!!
         }
         """
         try withTemporaryFiles(contents: [Self.collectionDeclarations, source]) { inputs in
             let context = makeCompilationContext(inputs: inputs, includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = context.sourceManager.addFile(path: inputs[1], contents: Data(source.utf8), origin: origin)
             try runFrontend(context)
             try DataFlowSemaPhase().run(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
-            let function = try #require(context.symbol("java.util.Collections.newSetFromMap"))
-            let signature = try #require(sema.symbols.functionSignature(for: function))
-            guard case let .classType(map) = sema.types.kind(of: signature.parameterTypes[0]),
-                  case let .invariant(element) = map.args[0],
-                  case let .out(value) = map.args[1] else {
-                Issue.record("Expected the declared Kotlin MutableMap parameter")
-                return
+            for name in ["unmodifiableList", "unmodifiableSet", "unmodifiableMap", "newSetFromMap"] {
+                let function = try #require(context.symbol("java.util.Collections." + name))
+                let signature = try #require(sema.symbols.functionSignature(for: function))
+                guard case let .classType(parameter) = sema.types.kind(of: signature.parameterTypes[0]),
+                      case let .classType(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("Expected collection types for \(name)")
+                    continue
+                }
+                let args = signature.typeParameterSymbols.map { sema.types.make(.typeParam(TypeParamType(symbol: $0))) }
+                #expect(result.args == args.map(TypeArg.invariant))
+                if name == "newSetFromMap" {
+                    #expect(parameter.args == [.invariant(args[0]), .out(sema.types.makeNullable(sema.types.booleanType))])
+                } else if name == "unmodifiableMap" {
+                    #expect(parameter.args == [.out(args[0]), .invariant(args[1])])
+                } else {
+                    #expect(parameter.args == [.invariant(args[0])])
+                }
             }
-            #expect(sema.types.nullability(of: element) == .nonNull)
-            #expect(sema.types.nullability(of: value) == .nullable)
         }
     }
 
-    /// Check the JVM acceptance boundary using a minimal bundled facade so
-    /// this Sema regression does not rebuild the entire stdlib artifact.
     @Test
     func mapTypeParameterBoundsRetainTheBooleanValueConstraint() throws {
         let facade = """
         package java.util
+        import kotlin.internal.KsPlatformType
         object Collections {
-            fun <E> newSetFromMap(map: MutableMap<E, out Boolean?>?): MutableSet<E> = throw null!!
+            fun <E> newSetFromMap(
+                map: MutableMap<@KsPlatformType E, out @KsPlatformType Boolean>?
+            ): MutableSet<@KsPlatformType E> = throw null!!
         }
         """
         let consumer = """
@@ -317,26 +331,21 @@ struct JavaCollectionsSignaturesTests {
         """
         try withTemporaryFiles(contents: [Self.collectionDeclarations, facade, consumer]) { inputs in
             let context = makeCompilationContext(inputs: inputs, includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let marker = try #require(BundledStdlib.collectBundledStdlibSources().first {
+                $0.path == "__bundled_kotlin/internal/Annotations.kt"
+            })
+            _ = context.sourceManager.addFile(path: marker.path, contents: marker.contents, origin: .bundledStdlib)
             _ = context.sourceManager.addFile(path: inputs[1], contents: Data(facade.utf8), origin: .bundledStdlib)
             do { try runSema(context) } catch {}
             let errors = context.errorDiagnostics
             #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" },
                     "The map with a Boolean-bounded value parameter must fail overload resolution: \(errors)")
-            let rejectedLines: Set<Int> = [9, 10, 11, 12, 13]
-            let lines = Set(errors.compactMap { diagnostic -> Int? in
+            let lines = Set(errors.map { diagnostic -> Int in
                 guard let location = diagnostic.primaryRange?.start,
-                      context.sourceManager.path(of: location.file) == inputs[2] else { return nil }
+                      context.sourceManager.path(of: location.file) == inputs[2] else { return -1 }
                 return context.sourceManager.lineColumn(of: location).line
             })
-            #expect(rejectedLines.isSubset(of: lines), "Every rejected capture/value case must diagnose: \(errors)")
-            #expect(errors.allSatisfy { diagnostic in
-                guard let location = diagnostic.primaryRange?.start else { return false }
-                return context.sourceManager.path(of: location.file) == inputs[2]
-                    && rejectedLines.contains(context.sourceManager.lineColumn(of: location).line)
-            }, "Only the capture and value-type-parameter controls must be rejected: \(errors)")
-            #expect(context.diagnostics.diagnostics.contains {
-                $0.severity == .warning && $0.code == "KSWIFTK-SEMA-0431"
-            })
+            #expect(lines == Set(9...15), "\(errors)")
         }
     }
 

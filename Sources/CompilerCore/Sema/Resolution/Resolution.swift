@@ -431,8 +431,8 @@ extension OverloadResolver {
         ctx: SemaModule
     ) -> ResolvedCall {
         ctx.types.attribution?.increment(.resolveCallAttempts)
-        let result = withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
-            resolveCallWithoutJavaWarnings(
+        return withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
+            resolveCallWithCache(
                 candidates: candidates, call: call, expectedType: expectedType,
                 implicitReceiverType: implicitReceiverType, candidateArgumentTypes: candidateArgumentTypes,
                 preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
@@ -440,13 +440,9 @@ extension OverloadResolver {
                 resultIsDiscarded: resultIsDiscarded, ctx: ctx
             )
         }
-        if let chosen = result.chosenCallee {
-            warnJavaCollectionsNullableArguments(call, expectedType: expectedType, chosen: chosen, ctx: ctx)
-        }
-        return result
     }
 
-    private func resolveCallWithoutJavaWarnings(
+    private func resolveCallWithCache(
         candidates: [SymbolID],
         call: CallExpr,
         expectedType: TypeID?,
@@ -703,11 +699,10 @@ extension OverloadResolver {
             candidateImplicitReceiverType = implicitReceiverType
         }
 
-        let javaMapArgument = javaCollectionsMapArgument(fqName: symbol.fqName, signature: signature, call: call, ctx: ctx)
+        let javaMapArgument = javaCollectionsMapArgument(symbol: symbol, signature: signature, call: call, ctx: ctx)
         guard javaMapArgument.compatible else { return .rejected }
-        let mappedCall = javaMapArgument.replacement.map { call.replacingArgumentTypes([0: $0]) }
+        let call = javaMapArgument.replacement.map { call.replacingArgumentTypes([0: $0]) }
             ?? javaCheckedListCall(call, symbol: symbol, signature: signature, ctx: ctx)
-        let call = javaCollectionsCall(mappedCall, fqName: symbol.fqName, signature: signature, ctx: ctx)
 
         let typeVarBySymbol = ctx.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         // Flexible argument occurrences are distinct from their inference
@@ -1259,6 +1254,10 @@ extension OverloadResolver {
                 )
             }
         }
+        let viewParameter = javaCollectionViewParameter(
+            symbol: symbol, signature: signature, call: call, expectedType: expectedType,
+            typeVarBySymbol: typeVarBySymbol, ctx: ctx
+        )
         // Unsuffixed integer literals can adopt a primitive type already
         // determined by this candidate's concrete inputs. Keep them out of a
         // preliminary solve so their default Int/UInt does not widen T before
@@ -1278,7 +1277,7 @@ extension OverloadResolver {
                 signature: signature,
                 typeVarBySymbol: typeVarBySymbol,
                 explicitTypeSubstitution: explicitTypeSubstitution,
-                fixedFlexibleArguments: fixedFlexibleArguments,
+                fixedFlexibleArguments: fixedFlexibleArguments, viewParameter: viewParameter,
                 ignoredLambdaReturnTypeArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
                 ignoredIntegerLiteralArgumentIndices: literalIndices,
                 sema: ctx
@@ -1364,7 +1363,7 @@ extension OverloadResolver {
             signature: signature,
             typeVarBySymbol: typeVarBySymbol,
             explicitTypeSubstitution: literalTypeSubstitution,
-            fixedFlexibleArguments: fixedFlexibleArguments,
+            fixedFlexibleArguments: fixedFlexibleArguments, viewParameter: viewParameter,
             ignoredLambdaReturnTypeArgumentIndices: ignoredLambdaReturnTypeArgumentIndices,
             sema: ctx
         ) else {
@@ -1810,7 +1809,7 @@ extension OverloadResolver {
         var substitution: [TypeVarID: TypeID]
         switch solveResult {
         case let .success(value):
-            substitution = javaCollectionsSubstitution(value, fqName: symbol.fqName, signature: signature, ctx: ctx)
+            substitution = value
         case let .constraintFailure(diagnostic):
             return .constraintFailure(diagnostic)
         case .rejected:
@@ -2545,6 +2544,7 @@ extension OverloadResolver {
         typeVarBySymbol: [SymbolID: TypeVarID],
         explicitTypeSubstitution: [TypeVarID: TypeID],
         fixedFlexibleArguments: [TypeVarID: TypeID],
+        viewParameter: TypeID?,
         ignoredLambdaReturnTypeArgumentIndices: Set<Int>,
         ignoredIntegerLiteralArgumentIndices: Set<Int> = [],
         sema: SemaModule
@@ -2586,7 +2586,9 @@ extension OverloadResolver {
                 parameterMapping: parameterMapping,
                 contextParameterArgumentMapping: contextParameterArgumentMapping
             ) {
-                if !fixedFlexibleArguments.isEmpty,
+                if let viewParameter, parameter.valueParameterIndex == 0 {
+                    paramType = viewParameter
+                } else if !fixedFlexibleArguments.isEmpty,
                    case let .typeParam(typeParameter) = typeSystem.kind(of: parameter.type),
                    typeParameter.capture == nil, typeParameter.nullability == .platformType,
                    let variable = typeVarBySymbol[typeParameter.symbol],

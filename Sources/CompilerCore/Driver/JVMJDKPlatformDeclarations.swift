@@ -686,6 +686,10 @@ extension JVMClasspathIndex {
                     external fun <T> reverseOrder(): java.util.Comparator<T>
                     external fun <T> reverse(list: kotlin.collections.List<T>): Unit
                     external fun <T> shuffle(list: kotlin.collections.List<T>): Unit
+                    external fun <T> unmodifiableList(list: kotlin.collections.List<T>?): kotlin.collections.MutableList<T>
+                    external fun <T> unmodifiableSet(set: kotlin.collections.Set<T>?): kotlin.collections.MutableSet<T>
+                    external fun <K, V> unmodifiableMap(map: kotlin.collections.Map<out K, V>?): kotlin.collections.MutableMap<K, V>
+                    external fun <E> newSetFromMap(map: kotlin.collections.MutableMap<E, out Boolean>?): kotlin.collections.MutableSet<E>
                 }
             }
             """, 0x0031, "java/lang/Object", [
@@ -694,6 +698,10 @@ extension JVMClasspathIndex {
                 method("java/util/Collections", "reverseOrder", [], comparator, staticMember: true),
                 method("java/util/Collections", "reverse", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
                 method("java/util/Collections", "shuffle", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
+                method("java/util/Collections", "unmodifiableList", [.reference("java/util/List", nullable: true)], .reference("java/util/List", nullable: false), staticMember: true),
+                method("java/util/Collections", "unmodifiableSet", [.reference("java/util/Set", nullable: true)], .reference("java/util/Set", nullable: false), staticMember: true),
+                method("java/util/Collections", "unmodifiableMap", [.reference("java/util/Map", nullable: true)], .reference("java/util/Map", nullable: false), staticMember: true),
+                method("java/util/Collections", "newSetFromMap", [.reference("java/util/Map", nullable: true)], .reference("java/util/Set", nullable: false), staticMember: true),
             ]),
             ("java/lang/reflect/Executable", """
             package java.lang.reflect

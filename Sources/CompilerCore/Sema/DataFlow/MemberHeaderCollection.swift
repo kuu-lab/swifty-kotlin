@@ -387,9 +387,6 @@ extension DataFlowSemaPhase {
                 returnType = javaThreadLocalReturnType(
                     returnType, fqName: memberFQName, types: types, interner: interner
                 )
-                returnType = javaCollectionsReturnType(
-                    returnType, fqName: memberFQName, types: types, interner: interner
-                )
             }
 
             let allTypeParameterSymbols = classTypeParameterSymbols + typeParamResult.typeParameterSymbols
@@ -423,12 +420,7 @@ extension DataFlowSemaPhase {
                     contextParameterTypes: contextParams.paramTypes,
                     parameterTypes: sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true
                         ? javaComparatorParameterTypes(
-                            javaCollectionsParameterTypes(
-                                params.paramTypes, fqName: memberFQName, types: types, interner: interner
-                            ),
-                            fqName: memberFQName,
-                            types: types,
-                            interner: interner
+                            params.paramTypes, fqName: memberFQName, types: types, interner: interner
                         ) : params.paramTypes,
                     returnType: returnType,
                     isSuspend: funDecl.isSuspend,

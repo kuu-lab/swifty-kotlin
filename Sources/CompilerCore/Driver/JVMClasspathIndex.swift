@@ -3513,7 +3513,12 @@ final class JVMClasspathIndex {
         case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array
             || includingProjectedArguments:
             let arguments = nominal.args.map { argument in
-                argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
+                argument.mapTypes { element in
+                    if includingProjectedArguments, case .primitive = types.kind(of: element) {
+                        return types.withNullability(.platformType, for: element)
+                    }
+                    return platformType(element, array: array, types: types, includingArrayElements: true)
+                }
             }
             return types.make(.classType(ClassType(
                 classSymbol: nominal.classSymbol, args: arguments,
@@ -3755,6 +3760,9 @@ final class JVMClasspathIndex {
         ) {
             let returnType: TypeID
             let collectionResult = javaCollectionResult(method)
+            let collectionView = method.isStatic && method.owner == "java/util/Collections"
+                && ctx.sourceManager.jvmProvenance(of: site.start.file) == .jdkPlatform
+                && signature.javaCollectionViewTypes(types: sema.types, argumentNullability: .nonNull) != nil
             if method.isConstructor {
                 returnType = signature.returnType
             } else if collectionResult == .previousValue {
@@ -3763,7 +3771,7 @@ final class JVMClasspathIndex {
                 returnType = platformType(
                     signature.returnType, array: array, types: sema.types,
                     includingArrayElements: info.isKotlinFileFacade == nil,
-                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry
+                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry || collectionView
                 )
             }
             sema.symbols.setFunctionSignature(FunctionSignature(
@@ -3771,7 +3779,10 @@ final class JVMClasspathIndex {
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
                 contextParameterTypes: signature.contextParameterTypes, parameterTypes: signature.parameterTypes.map { type in
                     method.kotlinFunction != nil && sema.types.nullability(of: type) == .nullable
-                        ? type : platformType(type, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+                        ? type : platformType(
+                            type, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil,
+                            includingProjectedArguments: collectionView
+                        )
                 },
                 returnType: returnType, isSuspend: signature.isSuspend, canThrow: false,
                 valueParameterSymbols: signature.valueParameterSymbols,

@@ -94,7 +94,13 @@ extension JVMProgramBuilder {
         return (arity, .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false))
     }
 
-    func kotlinType(_ id: TypeID) throws -> JVMKotlinType {
+    private func declarationSignatureType(_ type: TypeID) -> TypeID {
+        guard sema.types.containsCapturedTypes(type) else { return type }
+        return sema.types.approximatingCapturedTypes(in: type)
+    }
+
+    func kotlinType(_ typeID: TypeID) throws -> JVMKotlinType {
+        let id = declarationSignatureType(typeID)
         if sema.types.nullability(of: id) == .platformType {
             return .flexible(try kotlinType(sema.types.withNullability(.nonNull, for: id)), try kotlinType(sema.types.withNullability(.nullable, for: id)))
         }
@@ -136,12 +142,13 @@ extension JVMProgramBuilder {
         }
     }
     func signatureType(
-        _ id: TypeID, boxed: Bool = false, parameterPosition: Bool = false,
+        _ typeID: TypeID, boxed: Bool = false, parameterPosition: Bool = false,
         boxedGenericArgument: Bool = false,
         sourceType: TypeRefID? = nil, sourceFile: ASTFile? = nil,
         suppressWildcards: Bool = false, unsuppressWildcards: Bool = false,
         composableCallbackCarrier: JVMValueType? = nil
     ) throws -> String {
+        let id = declarationSignatureType(typeID)
         var source = sourceType
         var suppress = suppressWildcards
         var unsuppress = unsuppressWildcards

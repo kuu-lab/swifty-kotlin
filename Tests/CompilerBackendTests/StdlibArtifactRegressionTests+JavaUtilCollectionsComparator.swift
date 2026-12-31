@@ -51,6 +51,37 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
+    private static func assertJavaCollectionsViewSignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let types = sema.types
+        for (name, input, output) in [
+            ("unmodifiableList", "List", "MutableList"),
+            ("unmodifiableSet", "Set", "MutableSet"),
+            ("unmodifiableMap", "Map", "MutableMap"),
+            ("newSetFromMap", "MutableMap", "MutableSet"),
+        ] {
+            let symbol = try #require(context.symbol("java.util.Collections." + name))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            try #require(signature.typeParameterSymbols.count == (name == "unmodifiableMap" ? 2 : 1))
+            let arguments = signature.typeParameterSymbols.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .platformType)))
+            }
+            let parameterArgs: [TypeArg] = switch name {
+            case "unmodifiableMap": [.out(arguments[0]), .invariant(arguments[1])]
+            case "newSetFromMap": [.invariant(arguments[0]), .out(types.make(.primitive(.boolean, .platformType)))]
+            default: [.invariant(arguments[0])]
+            }
+            let source = try #require(context.symbol("kotlin.collections." + input))
+            let result = try #require(context.symbol("kotlin.collections." + output))
+            #expect(signature.parameterTypes == [
+                types.make(.classType(ClassType(classSymbol: source, args: parameterArgs, nullability: .nullable)))
+            ])
+            #expect(signature.returnType == types.make(.classType(ClassType(
+                classSymbol: result, args: arguments.map(TypeArg.invariant)
+            ))))
+        }
+    }
+
     @Test
     func testJavaCollectionsViewsThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let source = try diffCaseSource("java_util_collections_views.kt", file: #filePath)
@@ -63,6 +94,7 @@ extension StdlibArtifactRegressionTests {
                 let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
                 try runToKIR(context)
                 try assertNoDiagnosticErrors(context)
+                try Self.assertJavaCollectionsViewSignatures(context)
                 try LoweringPhase().run(context)
                 try CodegenPhase().run(context)
                 try LinkPhase().run(context)
@@ -94,6 +126,15 @@ extension StdlibArtifactRegressionTests {
             "fun keys(values: MutableMap<out String, Boolean>) = Collections.newSetFromMap<String>(values)",
             "fun keys(values: MutableMap<out Int, Boolean>) = Collections.newSetFromMap<Int>(values)",
             "fun keys(values: MutableMap<out Boolean, Boolean>) = Collections.newSetFromMap<Boolean>(values)",
+            "fun keys(values: Map<String, Int>) = Collections.newSetFromMap(values)",
+            "fun keys(values: MutableMap<String?, Boolean>): MutableSet<String> = Collections.newSetFromMap(values)",
+            "fun frozen(values: List<String?>): List<String> = Collections.unmodifiableList(values)",
+            "fun frozen(values: Map<String?, Int?>): Map<String?, Int> = Collections.unmodifiableMap(values)",
+            "fun keys(values: MutableMap<String, Boolean>): MutableSet<String?> = Collections.newSetFromMap<String?>(values)",
+            "fun frozen(values: List<String?>): MutableList<String> = Collections.unmodifiableList<String?>(values)",
+            "fun frozen(values: Set<String?>): MutableSet<String> = Collections.unmodifiableSet<String?>(values)",
+            "fun frozen(values: Map<String, Int?>): MutableMap<String, Int> = Collections.unmodifiableMap<String, Int?>(values)",
+            "fun keys(values: MutableMap<String?, Boolean>): MutableSet<String> = Collections.newSetFromMap<String?>(values)",
         ]
         for libraryPath in [nil, artifactPath] {
             let declarations = negatives.enumerated().map { index, declaration in

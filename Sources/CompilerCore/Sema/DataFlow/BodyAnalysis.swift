@@ -58,7 +58,8 @@ extension DataFlowSemaPhase {
         usageRange: SourceRange? = nil,
         allowsTypeParameterArgumentsInTypeBounds: Bool = false,
         expandTypeAlias: Bool = true,
-        allowsBundledPlatformType: Bool = false
+        allowsBundledPlatformType: Bool = false,
+        isTypeArgument: Bool = false
     ) -> TypeID? {
         guard recursionDepth <= DataFlowSemaPhase.maxStructuralRecursionDepth else {
             diagnostics?.error(
@@ -590,13 +591,14 @@ extension DataFlowSemaPhase {
                }) {
                 let supported = switch types.kind(of: baseType) {
                 case .typeParam, .stringStruct, .any: true
+                case .primitive: isTypeArgument
                 case let .classType(nominal): !nominal.args.isEmpty
                 default: false
                 }
                 guard supported, types.nullability(of: baseType) == .nonNull else {
                     diagnostics?.error(
                         "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
-                        "@KsPlatformType requires a non-null-written type parameter, parameterized class, String or Any.",
+                        "@KsPlatformType requires a non-null-written type parameter, parameterized class, boxed type argument, String or Any.",
                         range: usageRange
                     )
                     return baseType
@@ -1133,7 +1135,8 @@ extension DataFlowSemaPhase {
                 recursionDepth: recursionDepth + 1,
                 usageRange: usageRange,
                 allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds,
-                allowsBundledPlatformType: allowsBundledPlatformType
+                allowsBundledPlatformType: allowsBundledPlatformType,
+                isTypeArgument: true
             ) ?? types.errorType
         }
 
