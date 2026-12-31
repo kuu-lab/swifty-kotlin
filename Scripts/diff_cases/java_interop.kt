@@ -1039,6 +1039,83 @@ private fun caseReaderReadTextChunks() {
     println(failing.closed)
 }
 
+private class CopyRangeReader(private val fail: Boolean) : java.io.Reader() {
+    val failure = java.io.IOException("reader")
+    var reads = ""
+    var calls = 0
+    var closed = false
+    var seen: CharArray? = null
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        reads += "/" + length
+        if (seen != null && seen !== buffer) reads += "changed"
+        seen = buffer
+        calls += 1
+        if (calls == 3 && fail) throw failure
+        if (calls > 2) return -1
+        buffer[offset] = if (calls == 1) 'A' else 0xD800.toChar()
+        buffer[offset + 1] = if (calls == 1) 0.toChar() else 'B'
+        return 2
+    }
+
+    override fun close() { closed = true }
+}
+
+private class CopyRangeWriter(private val source: CopyRangeReader, private val fail: Boolean) : java.io.Writer() {
+    val failure = java.io.IOException("writer")
+    var writes = ""
+    var lifecycle = ""
+
+    override fun write(text: String) { writes += "text" }
+
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        writes += "/" + offset + ":" + length
+        if (source.seen !== buffer) writes += "changed"
+        if (fail) throw failure
+        var index = 0
+        while (index < length) {
+            writes += "," + buffer[offset + index].code
+            index++
+        }
+    }
+
+    override fun flush() { lifecycle += "flush" }
+    override fun close() { lifecycle += "close" }
+}
+
+private fun checkReaderCopyRanges(failRead: Boolean, failWrite: Boolean) {
+    val source = CopyRangeReader(failRead)
+    val sink = CopyRangeWriter(source, failWrite)
+    val reader: java.io.Reader = source
+    val writer: java.io.Writer = sink
+    try {
+        val count: Long = if (failRead || failWrite) reader.copyTo(writer, 2) else reader.copyTo(writer)
+        println(count)
+    } catch (error: java.io.IOException) {
+        println(error === source.failure)
+        println(error === sink.failure)
+    }
+    println(source.reads)
+    println(sink.writes)
+    println(source.closed)
+    println("life=" + sink.lifecycle)
+}
+
+private fun caseReaderCopyRanges() {
+    checkReaderCopyRanges(false, false)
+    checkReaderCopyRanges(true, false)
+    checkReaderCopyRanges(false, true)
+    val reader: java.io.Reader = java.io.StringReader("A\u0000\uD83D\uDE03Z")
+    val writer = java.io.StringWriter()
+    println(reader.copyTo(writer, 1))
+    println(reader.copyTo(writer, 1))
+    val text = writer.toString()
+    println(text.length)
+    println(text[1].code)
+    println(text[2].code)
+    println(text[3].code)
+}
+
 private open class RangeWriterProbe : java.io.Writer() {
     var trace = ""
     val failure = java.io.IOException("range")
@@ -1656,6 +1733,7 @@ fun main() {
     caseFilePathComponentHelpers()
     println("[reader_read_text_chunks]")
     caseReaderReadTextChunks()
+    caseReaderCopyRanges()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
     println("[InstantEpochMillisBoundaries]")
