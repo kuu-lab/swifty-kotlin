@@ -250,6 +250,7 @@ extension CallTypeChecker {
             for argument in args {
                 guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
                 let type: TypeID
+                var signedIntegerLiteral: Int64? = nil
                 switch ctx.ast.arena.expr(argument.expr) {
                 case .boolLiteral:
                     type = sema.types.booleanType
@@ -264,17 +265,26 @@ extension CallTypeChecker {
                     }
                     type = known
                 default:
-                    return nil
+                    guard !explicitTypeArgs.isEmpty,
+                          isContextualizableIntegerLiteral(argument.expr, ast: ctx.ast),
+                          let value = integerLiteralValues(argument.expr, ast: ctx.ast).signed
+                    else { return nil }
+                    type = ExprTypeChecker.intLiteralType(
+                        expectedType: nil, sema: sema, defaultType: sema.types.intType, literalValue: value
+                    )
+                    signedIntegerLiteral = value
                 }
-                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast,
+                                               signedIntegerLiteral: signedIntegerLiteral))
             }
             return CallExpr(range: range, calleeName: name, args: callArgs,
                             explicitTypeArgs: explicitTypeArgs)
         }
 
         // Explicit generic applications with genuinely fixed inputs can use
-        // the ordinary pure probe. Do not contextualize numeric literals,
-        // callbacks or deferred type parameters to choose an import tier.
+        // the ordinary pure probe, with the usual signed integer literal
+        // evidence. Do not infer callbacks or deferred type parameters
+        // to choose an import tier.
         let explicitFixedCall: CallExpr?
         if explicitTypeArgs.isEmpty {
             explicitFixedCall = nil
