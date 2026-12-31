@@ -492,6 +492,14 @@ extension ExprTypeChecker {
         }
         let operatorNames = operatorFunctionNames(for: op, interner: interner)
         let operatorName = operatorNames[0]
+        func failNoViableOverload() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0002",
+                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
         let rhsIsInferableCall: Bool = switch ast.arena.expr(rhsID) {
         case .call, .memberCall, .safeMemberCall:
             true
@@ -938,13 +946,7 @@ extension ExprTypeChecker {
                     return sema.types.errorType
                 }
                 if sema.types.nullability(of: rhs) == .nullable {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0002",
-                        "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
+                    return failNoViableOverload()
                 }
             }
         }
@@ -953,13 +955,7 @@ extension ExprTypeChecker {
         if !lhsIsPrimitive, !lhsIsAny, !rhsIsAny, operatorCandidates.isEmpty, lhs != sema.types.errorType, rhs != sema.types.errorType {
             switch op {
             case .add, .subtract, .multiply, .divide, .modulo:
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             default:
                 break
             }
@@ -990,13 +986,7 @@ extension ExprTypeChecker {
                lhs != sema.types.errorType, rhs != sema.types.errorType,
                case .nothing(.nonNull) = sema.types.kind(of: lhs)
             {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             }
             let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
                 driver.inferredReturnFunctions[candidate] != nil
@@ -1205,34 +1195,18 @@ extension ExprTypeChecker {
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
             }
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failNoViableOverload()
         }
         if isRelationalComparison, lhs != sema.types.errorType, rhs != sema.types.errorType {
             if !isBuiltinComparisonPair {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             }
         }
         if sema.types.containsCapturedTypes(inferredLhs) || sema.types.containsCapturedTypes(inferredRhs),
            isArithmeticOperator,
            !sema.types.isBuiltinArithmeticOperand(lhs) || !sema.types.isBuiltinArithmeticOperand(rhs)
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002", "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            return failNoViableOverload()
         }
         let isNothingOperand: (TypeID) -> Bool = { operand in
             sema.types.nullability(of: operand) != .nullable
@@ -1262,13 +1236,7 @@ extension ExprTypeChecker {
                 && (!(sema.types.isBuiltinArithmeticOperand(lhs) || lhs == sema.types.nothingType)
                     || !(sema.types.isBuiltinArithmeticOperand(rhs) || rhs == sema.types.nothingType)))
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failNoViableOverload()
         }
         if isArithmeticOperator,
            lhs != sema.types.errorType, rhs != sema.types.errorType,
@@ -1483,12 +1451,7 @@ extension ExprTypeChecker {
                    rhsID, argumentType: rhs, receiverKind: stepReceiverKind, ctx: ctx
                )
             {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                return failNoViableOverload()
             }
             // An Int range expression uses the scalar Int type plus a range
             // marker, but `step` returns IntProgression, not IntRange. Keep that

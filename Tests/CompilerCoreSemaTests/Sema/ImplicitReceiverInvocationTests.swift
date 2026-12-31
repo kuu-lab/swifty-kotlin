@@ -22,10 +22,17 @@ import Testing
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: ctx.interner))
+        let call = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(calleeID, _, _, _) = expr,
+                  case let .nameRef(callee, _) = ast.arena.expr(calleeID)
+            else { return false }
+            return ctx.interner.resolve(callee) == name
+        })
         let binding = try #require(sema.bindings.callBinding(for: call))
         #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == [ctx.interner.intern(name)])
-        let lambda = try #require(firstExprID(in: ast) { _, expr in
+        let lambda = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx) else { return false }
             if case .lambdaLiteral = expr { return true }
             return false
         })

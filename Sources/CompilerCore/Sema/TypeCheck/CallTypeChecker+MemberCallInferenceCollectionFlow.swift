@@ -118,8 +118,6 @@ extension CallTypeChecker {
         let isMapReceiver = receiverClassification.isMapReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
         let isListReceiver = receiverClassification.isListReceiver
-        let isListFactoryReceiver = receiverClassification.isListFactoryReceiver
-        let isSyntheticSequenceReceiver = receiverClassification.isSyntheticSequenceReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
         if requiresDeclaredSequenceIndexedFoldValue(
             named: request.calleeName, args: request.args, receiverType: receiverType, ctx: request.ctx
@@ -334,16 +332,6 @@ extension CallTypeChecker {
             receiverType: receiverType,
             receiverClassifier: receiverClassifier,
             receiverClassification: receiverClassification,
-            isCollectionReceiver: isCollectionReceiver,
-            isIterableReceiver: isIterableReceiver,
-            isArrayReceiver: isArrayReceiver,
-            isMapReceiver: isMapReceiver,
-            isMutableListReceiver: isMutableListReceiver,
-            isListReceiver: isListReceiver,
-            isListFactoryReceiver: isListFactoryReceiver,
-            isSyntheticSequenceReceiver: isSyntheticSequenceReceiver,
-            isSequenceReceiver: isSequenceReceiver,
-            isSetReceiver: isSetReceiver,
             isEnumEntriesReceiver: isEnumEntriesReceiver,
             isRangeReceiver: isRangeReceiver,
             calleeStr: calleeStr,

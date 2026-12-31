@@ -52,7 +52,7 @@ extension CallTypeChecker {
             }
 
             // Keep the ordinary contextual winner when it is a competing
-            // receiverless callback. Compatibility inference must not select
+            // concrete callback. Compatibility inference must not select
             // a builder singleton before the ordinary resolver sees that shape.
             if explicitTypeArgs.isEmpty, args.count == 1,
                !candidates.contains(where: {
@@ -69,7 +69,8 @@ extension CallTypeChecker {
                               at: lambdaIndex, args: args, callRange: range, in: signature, ctx: ctx
                           ),
                           case let .functionType(callback) = sema.types.kind(of: parameter),
-                          callback.receiver == nil, callback.params.isEmpty, callback.contextReceivers.isEmpty,
+                          !typeMentionsTypeParameter(parameter, sema: sema),
+                          callback.params.isEmpty, callback.contextReceivers.isEmpty,
                           !callback.isSuspend, callback.throws.isEmpty, callback.nullability == .nonNull,
                           callback.returnType == sema.types.unitType
                     else { return nil }
