@@ -652,6 +652,20 @@ public func __kk_op_downTo(_ lhs: Int, _ rhs: Int) -> Int {
     registerRuntimeObject(RuntimeRangeBox(first: lhs, last: rhs, step: -1, kind: .intProgression))
 }
 
+private func runtimeSignedStep(_ range: RuntimeRangeBox, by stepValue: Int, character: Bool) -> Int {
+    let kind = character ? RuntimeRangeKind.charProgression : range.kind.progressionKind
+    if range.step == 0 {
+        return registerRuntimeObject(RuntimeRangeBox(
+            first: range.first, last: range.last, step: range.step, kind: kind
+        ))
+    }
+    let first = character ? kk_unbox_char(range.first) : range.first
+    let last = character ? kk_unbox_char(range.last) : range.last
+    let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
+    let alignedLast = runtimeSignedProgressionLast(start: first, end: last, step: nextStep)
+    return registerRuntimeObject(RuntimeRangeBox(first: first, last: alignedLast, step: nextStep, kind: kind))
+}
+
 @_cdecl("__kk_op_step")
 public func __kk_op_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
@@ -661,32 +675,11 @@ public func __kk_op_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown: UnsafeM
             )
             return rangeRaw
         }
-        guard stepValue != Int.min else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Step must be positive, was: \(stepValue)."
-            )
-            return rangeRaw
-        }
 
         guard let range = runtimeRangeBox(from: rangeRaw) else {
             return rangeRaw
         }
-        if range.step == 0 {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: range.step,
-                kind: range.kind.progressionKind
-            ))
-        }
-        let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-        let alignedLast = runtimeSignedProgressionLast(start: range.first, end: range.last, step: nextStep)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: range.first,
-            last: alignedLast,
-            step: nextStep,
-            kind: range.kind.progressionKind
-        ))
+        return runtimeSignedStep(range, by: stepValue, character: false)
     }
 }
 
@@ -1262,34 +1255,11 @@ public func __kk_char_range_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown:
             )
             return rangeRaw
         }
-        guard stepValue != Int.min else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Step must be positive, was: \(stepValue)."
-            )
-            return rangeRaw
-        }
         guard let range = runtimeRangeBox(from: rangeRaw) else {
             return rangeRaw
         }
-        if range.step == 0 {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: range.step,
-                kind: .charProgression
-            ))
-        }
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
-        let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-        let alignedLast = runtimeSignedProgressionLast(start: first, end: last, step: nextStep)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: first,
-            last: alignedLast,
-            step: nextStep,
-            kind: .charProgression
-        ))
-        }
+        return runtimeSignedStep(range, by: stepValue, character: true)
+    }
 }
 
 // Keep the Char-specific wrapping traversal and box each element at its
@@ -1439,6 +1409,8 @@ func runtimeUnsignedProgressionLast(start: Int, end: Int, step: Int) -> Int {
     let endUnsigned = UInt(bitPattern: end)
     if step > 0 {
         guard startUnsigned <= endUnsigned else { return end }
+        // Unsigned distance stays exact even across the sign bit or the
+        // entire ULong range; signed subtraction would misalign the endpoint.
         let magnitude = UInt(bitPattern: step)
         let distance = endUnsigned &- startUnsigned
         return Int(bitPattern: endUnsigned &- (distance % magnitude))

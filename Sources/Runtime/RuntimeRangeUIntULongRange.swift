@@ -365,7 +365,6 @@ public func kk_range_step(_ rangeRaw: Int) -> Int {
 
 private func runtimeUnsignedStep(_ rangeRaw: Int, _ stepValue: Int) -> Int {
     guard stepValue > 0 else { return rangeRaw }
-    guard stepValue != Int.min else { return rangeRaw }
     guard let range = runtimeRangeBox(from: rangeRaw) else { return rangeRaw }
     if range.step == 0 {
         return registerRuntimeObject(RuntimeRangeBox(
@@ -376,38 +375,7 @@ private func runtimeUnsignedStep(_ rangeRaw: Int, _ stepValue: Int) -> Int {
         ))
     }
     let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-    let firstUnsigned = UInt(bitPattern: range.first)
-    let lastUnsigned = UInt(bitPattern: range.last)
-    let alignedLast: Int
-    if nextStep > 0 {
-        guard firstUnsigned <= lastUnsigned else {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: nextStep,
-                kind: range.kind.progressionKind
-            ))
-        }
-        // Unsigned distance stays exact even when the span exceeds Int64
-        // range (e.g. 0u..ULong.max): a signed subtraction would wrap and
-        // misalign `last` away from the boundary.
-        let distance = lastUnsigned &- firstUnsigned
-        let remainder = distance % UInt(bitPattern: nextStep)
-        alignedLast = Int(bitPattern: lastUnsigned &- remainder)
-    } else {
-        guard firstUnsigned >= lastUnsigned else {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: nextStep,
-                kind: range.kind.progressionKind
-            ))
-        }
-        let distance = firstUnsigned &- lastUnsigned
-        let magnitude = UInt(bitPattern: 0 &- nextStep)
-        let remainder = distance % magnitude
-        alignedLast = Int(bitPattern: lastUnsigned &+ remainder)
-    }
+    let alignedLast = runtimeUnsignedProgressionLast(start: range.first, end: range.last, step: nextStep)
     return registerRuntimeObject(RuntimeRangeBox(
         first: range.first,
         last: alignedLast,
