@@ -97,6 +97,7 @@ struct JVMStdlibCatalogTests {
             "kotlin/Synchronized.kt",
             "declarations/PairFunctions.kt",
             "kotlin/collections/ListTakeLastWhile.kt",
+            "kotlin/collections/PrimitiveArrayHigherOrderFunctions.kt.tmpl",
             "declarations/CollectionHigherOrderFunctions.kt",
             "declarations/ArrayIsEmptyInline.kt",
             "declarations/SequenceHigherOrderFunctions.kt",
