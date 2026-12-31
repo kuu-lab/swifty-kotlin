@@ -182,9 +182,7 @@ extension CallLowerer {
         {
             let storeLinkName = String(getterLink.dropLast("_load".count)) + "_store"
             instructions.append(.call(callee: interner.intern(storeLinkName), arguments: [receiverID, valueID], result: nil, canThrow: false))
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         // KUU-3857: an object-owned member's flat global slot (and its
         // accessor backing field) is initialized by the object's lazy
@@ -229,9 +227,7 @@ extension CallLowerer {
                     result: result,
                     canThrow: true
                 ))
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
         }
         // Custom setters and delegated properties must run before direct
@@ -264,9 +260,7 @@ extension CallLowerer {
                     dispatch: dispatch, erasedValueProperty: propertySymbol,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
             let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
@@ -275,9 +269,7 @@ extension CallLowerer {
                 callExprID: exprID,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         // Extension `var` properties have no backing storage; assignment
         // routes to the registered setter accessor with the receiver as its
@@ -296,9 +288,7 @@ extension CallLowerer {
                 callExprID: exprID,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         // `object` member properties are stored as flat global slots. An
         // accessor-backed property uses its separate backing-field symbol,
@@ -330,9 +320,7 @@ extension CallLowerer {
                 instructions.append(.constValue(result: globalRef, value: .symbolRef(propertySymbol)))
                 instructions.append(.copy(from: valueID, to: globalRef))
             }
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         if let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
            let ownerSymbol = sema.symbols.parentSymbol(for: propertySymbol),
@@ -359,9 +347,7 @@ extension CallLowerer {
                     callExprID: exprID,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
             // An interface has no per-instance storage of its own, so a
             // stored/abstract `var` written through an interface-typed
@@ -403,15 +389,12 @@ extension CallLowerer {
                     dispatch: dispatch, erasedValueProperty: propertySymbol,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
             if let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[
                 sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
             ] {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let storedValueID = normalizedValueForNullablePrimitiveSlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType,
@@ -425,9 +408,7 @@ extension CallLowerer {
                     result: nil,
                     canThrow: false
                 ))
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
         }
         let enumConstructorOwner = driver.ctx.currentFunctionSymbol.flatMap { functionSymbol -> SymbolID? in
@@ -468,9 +449,7 @@ extension CallLowerer {
             let slot = arena.appendExpr(.symbolRef(enumStorageTarget.slot), type: propertyType)
             instructions.append(.constValue(result: slot, value: .symbolRef(enumStorageTarget.slot)))
             instructions.append(.copy(from: valueID, to: slot))
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         if let propertySymbol = enumPropertySymbol,
            let setterCallee = enumPropertySetterPlaceholder(
@@ -486,9 +465,7 @@ extension CallLowerer {
                 result: arena.appendTemporary(type: sema.types.unitType),
                 canThrow: false
             ))
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         let callBinding = sema.bindings.callBindings[exprID]
         let chosenCallee = callBinding?.chosenCallee
@@ -502,9 +479,7 @@ extension CallLowerer {
         )
         let result = arena.appendTemporary(type: sema.types.unitType)
         instructions.append(.call(symbol: chosenCallee, callee: setterName, arguments: [receiverID, valueID], result: result, canThrow: false))
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     func lowerSafeMemberAssignExpr(
@@ -578,9 +553,7 @@ extension CallLowerer {
             precomputedReceiverID: receiverID
         )
         instructions.append(.label(endLabel))
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
 
@@ -926,8 +899,7 @@ extension CallLowerer {
             )
             currentValue = result
         } else if let fieldOffset {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: propType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -1173,8 +1145,7 @@ extension CallLowerer {
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             } else if let fieldOffset {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let storedValue = normalizedValueForNullablePrimitiveSlot(
                     newValue,
                     slotType: propType,
@@ -1206,9 +1177,7 @@ extension CallLowerer {
             }
         }
 
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     func enumPropertySetterPlaceholder(
@@ -1354,9 +1323,7 @@ extension CallLowerer {
             canThrow: false,
             dispatch: .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
         ))
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     func emitPluginOverloadedAssignCall(
@@ -1393,9 +1360,7 @@ extension CallLowerer {
             sema: sema,
             interner: interner
         ))
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func lowerPluginOverloadedMemberAssign(
@@ -1506,8 +1471,7 @@ extension CallLowerer {
             )
             targetExprID = result
         } else if let fieldOffset {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: propType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),

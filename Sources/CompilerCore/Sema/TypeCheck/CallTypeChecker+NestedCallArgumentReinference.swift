@@ -226,6 +226,12 @@ extension CallTypeChecker {
                 nominalNestedResults[index] = nominal.classSymbol
             }
         }
+        func isUnusableEvidence(_ type: TypeID) -> Bool {
+            type == ctx.sema.types.errorType
+                || typeContainsErrorType(type, sema: ctx.sema)
+                || typeContainsNothingType(type, sema: ctx.sema)
+                || typeContainsLeakedTypeParameterArgument(type, sema: ctx.sema)
+        }
         var expectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         var erasedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         var inapplicableCandidates: Set<SymbolID> = []
@@ -248,6 +254,11 @@ extension CallTypeChecker {
                 return provisionalParameterIndex(at: index)
             }
             let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            func containsOpenTypeVariable(_ type: TypeID) -> Bool {
+                ctx.resolver.containsTypeVariable(
+                    type, typeVarBySymbol: typeVarBySymbol, typeSystem: ctx.sema.types
+                )
+            }
 
             var knownArgumentTypes: [Int: TypeID] = [:]
             var parameterIndexByArgumentIndex: [Int: Int] = [:]
@@ -260,11 +271,7 @@ extension CallTypeChecker {
                     continue
                 }
                 let argumentType = originalArgumentTypes[index]
-                guard argumentType != ctx.sema.types.errorType,
-                      !typeContainsErrorType(argumentType, sema: ctx.sema),
-                      !typeContainsNothingType(argumentType, sema: ctx.sema),
-                      !typeContainsLeakedTypeParameterArgument(argumentType, sema: ctx.sema)
-                else {
+                guard !isUnusableEvidence(argumentType) else {
                     continue
                 }
                 knownArgumentTypes[parameterIndex] = argumentType
@@ -357,11 +364,8 @@ extension CallTypeChecker {
                 // context, not from the result it is about to replace, so
                 // re-derive it without that self-evidence before resorting to
                 // erasure or a bail-out.
-                if ctx.resolver.containsTypeVariable(
-                    candidateExpectedType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.sema.types
-                ), let ownParameterIndex = parameterIndexByArgumentIndex[index],
+                if containsOpenTypeVariable(candidateExpectedType),
+                   let ownParameterIndex = parameterIndexByArgumentIndex[index],
                     knownArgumentTypes[ownParameterIndex] != nil,
                     let parameterType = contextualCallArgumentType(
                         args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
@@ -375,11 +379,7 @@ extension CallTypeChecker {
                         substitution: reducedSubstitution,
                         typeVarBySymbol: typeVarBySymbol
                     )
-                    if !ctx.resolver.containsTypeVariable(
-                        reducedExpectedType,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: ctx.sema.types
-                    ) {
+                    if !containsOpenTypeVariable(reducedExpectedType) {
                         candidateExpectedType = reducedExpectedType
                     }
                 }
@@ -398,11 +398,8 @@ extension CallTypeChecker {
                     candidateExpectedType = erasedExpectedType
                     expectedTypeWasErased = true
                 }
-                let expectedTypeNeedsBound = ctx.resolver.containsTypeVariable(
-                    candidateExpectedType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.sema.types
-                ) || candidateExpectedType == ctx.sema.types.anyType
+                let expectedTypeNeedsBound = containsOpenTypeVariable(candidateExpectedType)
+                    || candidateExpectedType == ctx.sema.types.anyType
                     || candidateExpectedType == ctx.sema.types.nullableAnyType
                 if expectedTypeNeedsBound, let rawParameterType,
                    let boundExpectedType = deferredArgumentExpectedType(
@@ -415,20 +412,11 @@ extension CallTypeChecker {
                        allowPrimitiveErrorContext: false,
                        ctx: ctx
                    ),
-                   !ctx.resolver.containsTypeVariable(
-                       boundExpectedType,
-                       typeVarBySymbol: typeVarBySymbol,
-                       typeSystem: ctx.sema.types
-                   )
+                   !containsOpenTypeVariable(boundExpectedType)
                 {
                     candidateExpectedType = boundExpectedType
                 }
-                guard !ctx.resolver.containsTypeVariable(
-                    candidateExpectedType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.sema.types
-                )
-                else {
+                guard !containsOpenTypeVariable(candidateExpectedType) else {
                     if callableReferenceIndices.contains(index) {
                         continue
                     }
@@ -449,11 +437,7 @@ extension CallTypeChecker {
         let unresolvedNestedArgumentIndices = Set(nestedArgumentIndices.filter { index in
             guard originalArgumentTypes.indices.contains(index) else { return false }
             let argumentType = originalArgumentTypes[index]
-            return erroneousNestedArgumentIndices.contains(index)
-                || argumentType == ctx.sema.types.errorType
-                || typeContainsErrorType(argumentType, sema: ctx.sema)
-                || typeContainsNothingType(argumentType, sema: ctx.sema)
-                || typeContainsLeakedTypeParameterArgument(argumentType, sema: ctx.sema)
+            return erroneousNestedArgumentIndices.contains(index) || isUnusableEvidence(argumentType)
         })
         let distinctExpectationIndices = Set(nestedArgumentIndices.filter { index in
             var firstType: TypeID?

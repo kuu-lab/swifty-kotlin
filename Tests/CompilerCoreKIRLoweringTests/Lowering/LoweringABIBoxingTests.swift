@@ -5,6 +5,57 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringABIAndPropertyRegressionTests {
+    @Test(arguments: [
+        ("arenaLiteral", true), ("fallback", true), ("same", true),
+        ("different", false), ("differentBefore", false), ("nonInt", false),
+        ("copy", false), ("copyBefore", false), ("call", false), ("virtual", false),
+    ], [false, true])
+    func flowEmitTagDemandPreservesWholeBodyWriteConflicts(modeAndExpected: (String, Bool), linked: Bool) throws {
+        let (mode, expected) = modeAndExpected
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let flow = arena.appendTemporary(type: types.anyType)
+        let value = arena.appendExpr(.intLiteral(37), type: types.intType)
+        let tag = mode == "arenaLiteral" ? arena.appendExpr(.intLiteral(0), type: types.intType)
+            : arena.appendTemporary(type: types.intType)
+        let bridge = interner.intern(linked ? "selectedEmit" : "kk_flow_emit")
+        let bridgeSymbol: SymbolID? = if linked {
+            symbols.define(kind: .function, name: bridge, fqName: [bridge], declSite: nil, visibility: .public)
+        } else { nil }
+        if let bridgeSymbol { symbols.setExternalLinkName("kk_flow_emit", for: bridgeSymbol) }
+        let unrelated = interner.intern("ordinaryThreeArgumentCall")
+        let firstWrite = KIRInstruction.constValue(result: tag, value: .intLiteral(0))
+        let same = KIRInstruction.constValue(result: tag, value: .intLiteral(0))
+        let different = KIRInstruction.constValue(result: tag, value: .intLiteral(1))
+        let call = KIRInstruction.call(symbol: bridgeSymbol, callee: bridge, arguments: [flow, value, tag], result: nil, canThrow: false)
+        let writes: [KIRInstruction] = switch mode {
+        case "arenaLiteral", "fallback": []
+        case "same": [same]
+        case "different", "differentBefore": [different]
+        case "nonInt": [.constValue(result: tag, value: .boolLiteral(true))]
+        case "copy", "copyBefore": [.copy(from: value, to: tag)]
+        case "call": [.call(callee: unrelated, arguments: [], result: tag, canThrow: false)]
+        case "virtual": [.virtualCall(callee: unrelated, receiver: flow, arguments: [], result: tag, canThrow: false, dispatch: .vtable(slot: 0))]
+        default: fatalError(mode)
+        }
+        let ordinaryCall = KIRInstruction.call(callee: unrelated, arguments: [flow, value, tag], result: nil, canThrow: false)
+        let literals = mode == "arenaLiteral" ? [] : [firstWrite]
+        let body = [ordinaryCall, call] + (mode.hasSuffix("Before") ? writes + literals : literals + writes) + [call, .returnUnit]
+        let caller = arena.appendDecl(.function(KIRFunction(symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"), params: [],
+            returnType: types.unitType, body: body, isSuspend: false, isInline: false)))
+        let module = KIRModule(files: [], arena: arena)
+        try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let final = try #require(arena.decl(caller)?.function?.body)
+        let calls = final.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(_, callee, args, _, _, _, _, _) = instruction, callee == bridge else {return nil}
+            return args
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy { ($0[1] != value) == expected })
+        let ordinary = try #require(loweringCalls(in: final).first { $0.callee == unrelated && $0.arguments.count == 3 })
+        #expect(ordinary.arguments == [flow, value, tag])
+    }
+
     @Test
     func testABILoweringBoxesAllPrimitiveTypesForAnyParameter() throws {
         let interner = StringInterner()

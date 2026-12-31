@@ -38,7 +38,8 @@ struct CancellationCatchIdentityTests {
         let known = KnownCompilerNames(interner: ctx.interner)
         let canonical = try #require(ctx.symbol("kotlin.coroutines.cancellation.CancellationException"))
         let shadow = try #require(ctx.symbol("shadow.CancellationException"))
-        let bound = sema.bindings.catchClauseBindings.values.compactMap { binding -> SymbolID? in
+        let userClauses = sema.bindings.catchClauseBindings.filter { isUserSourceExpr($0.key, in: ctx) }
+        let bound = userClauses.values.compactMap { binding -> SymbolID? in
             guard case let .classType(c) = sema.types.kind(of: binding.parameterType) else { return nil }
             return c.classSymbol
         }

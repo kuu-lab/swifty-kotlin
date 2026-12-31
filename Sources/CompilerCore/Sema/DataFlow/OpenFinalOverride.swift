@@ -29,10 +29,7 @@ extension OpenFinalOverrideContext {
             diagnostics: diagnostics,
             interner: interner,
             compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            declBySymbol: bindings.declarationsBySymbol()
         )
     }
 }

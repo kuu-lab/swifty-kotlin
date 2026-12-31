@@ -1,5 +1,12 @@
 
 extension LocalDeclTypeChecker {
+    private func failUnresolvedIndexedMember(
+        _ id: ExprID, message: String, range: SourceRange, ctx: TypeInferenceContext
+    ) -> TypeID {
+        ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", message, range: range)
+        return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema)
+    }
+
     func indexCallArguments(_ indices: [ExprID], types: [TypeID], ast: ASTModule) -> [CallArg] {
         zip(indices, types).map { index, type in
             let literal = driver.callChecker.integerLiteralValues(index, ast: ast)
@@ -426,24 +433,12 @@ extension LocalDeclTypeChecker {
             return finalType
         }
         guard !isCanonicalAtomicArrayReceiver(receiverType, sema: sema, interner: interner) else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0024",
-                "Unresolved member function 'get'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failUnresolvedIndexedMember(id, message: "Unresolved member function 'get'.", range: range, ctx: ctx)
         }
         guard let elementType = builtinArrayElementType(
             for: receiverType, sema: sema, interner: interner
         ) else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0024",
-                "Unresolved member function 'get'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failUnresolvedIndexedMember(id, message: "Unresolved member function 'get'.", range: range, ctx: ctx)
         }
         let finalType = safeChainResultType(elementType)
         sema.bindings.bindExprType(id, type: finalType)
@@ -849,22 +844,10 @@ extension LocalDeclTypeChecker {
             return sema.types.errorType
         }
         guard !isCanonicalAtomicArrayReceiver(receiverType, sema: sema, interner: interner) else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0024",
-                "Unresolved member function 'set'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failUnresolvedIndexedMember(id, message: "Unresolved member function 'set'.", range: range, ctx: ctx)
         }
         if sema.types.makeNonNullable(receiverType) == sema.types.stringType {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0024",
-                "Unresolved member function 'set'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failUnresolvedIndexedMember(id, message: "Unresolved member function 'set'.", range: range, ctx: ctx)
         }
         if let (_, receiverSymbol) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema) {
             let readOnlyFQNames: Set<[InternedString]> = Set(
@@ -873,13 +856,7 @@ extension LocalDeclTypeChecker {
                     .map { $0.split(separator: ".").map { interner.intern(String($0)) } }
             )
             if readOnlyFQNames.contains(receiverSymbol.fqName) {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "Unresolved member function 'set'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failUnresolvedIndexedMember(id, message: "Unresolved member function 'set'.", range: range, ctx: ctx)
             }
         }
         // The built-in array fallback only exists for genuine array receivers
@@ -889,13 +866,7 @@ extension LocalDeclTypeChecker {
         // instead of lowering to kk_array_set on a foreign object layout
         // (KUU-3667).
         guard isBuiltinArray else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0024",
-                "Unresolved member function 'set'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failUnresolvedIndexedMember(id, message: "Unresolved member function 'set'.", range: range, ctx: ctx)
         }
         driver.emitSubtypeConstraint(
             left: indexTypes[0],
