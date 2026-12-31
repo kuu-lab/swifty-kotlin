@@ -1419,6 +1419,12 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.CallableInvocationScopeFFI.compute": (
+        "CallableInvocationScopeScan", "kswiftk_lean_parser_callable_invocation_scope",
+        "kswiftk_lean_callable_invocation_scope_compute",
+        "ParserProofs.Runtime.CallableInvocationScopeFFI.query", "kswiftk_lean_callable_invocation_scope_query",
+        "invocationScope",
+    ),
     "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver": (
         "ImplicitPropertyReceiverScan", "kswiftk_lean_parser_select_implicit_property_receiver",
         "kswiftk_lean_implicit_property_receiver_select",
@@ -1484,6 +1490,7 @@ BORROWED_QUERY_SCAN_EXPORTS = {
 QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
 QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
 QUERY_RESULTS = {
+    "USize": ("size_t", "UInt", None),
     "IO (Option String)": ("void", "Void", None),
     "IO ByteArray": ("const uint8_t *", "UnsafeRawPointer?", None),
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
@@ -1622,6 +1629,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "invocationScope": (["USize", "UInt8"], "UInt8", ["USize", "UInt8", "USize"], "USize"),
         "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
         "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
@@ -1645,9 +1653,10 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
     c_types = QUERY_C_TYPES
-    swift_types = QUERY_SWIFT_TYPES
+    swift_types = {**QUERY_SWIFT_TYPES, "USize": "UInt"} if shape == "invocationScope" else QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "invocationScope": ("uint8_t", "UInt8", "UINT8_MAX"),
         "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
         "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1668,16 +1677,23 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
-    entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
-    entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
-    c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
+    # The shipped entry ABI orders the state, query and flags independently
+    # of Lean's context-first call. Use the same ordering in C and Swift.
+    def entry_signature(state, callback, flags):
+        if shape == "invocationScope":
+            return ", ".join([*flags, state, callback])
+        if query_last:
+            return ", ".join([state, *flags, callback])
+        return ", ".join([state, callback, *flags])
+
+    c_signature = entry_signature(f"{state_type}state", query_decl, [f"{c_types[ty]} {arg}" for ty, arg in entry_args])
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
         *borrowed_query_callback(context, query, "query", query_args, query_result, internal=shape == "wasmName"),
     ] if emit_adapter else []
     c.extend([
-        f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
+        f"{c_result} {entry}({c_signature}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ])
@@ -1694,23 +1710,47 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "wasmName"):
+    elif shape in ("identity", "wasmName", "invocationScope"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
     swift_query_args = "".join(f", {swift_types[ty]}" for ty, _ in query_args)
-    swift_entry_types = "".join(f", {swift_types[ty]}" for ty, _ in entry_args)
-    swift_entry_decls = "".join(f", _ {arg}: {swift_types[ty]}" for ty, arg in entry_args)
-    swift_entry_tail = f"{swift_entry_types}, Query" if query_last else f", Query{swift_entry_types}"
-    swift_call_decls = f"{swift_entry_decls}, _ query: Query" if query_last else f", _ query: Query{swift_entry_decls}"
-    swift_call_args = f"{entry_arg_names}, query" if query_last else f", query{entry_arg_names}"
+    swift_signature = entry_signature(swift_state, "Query", [swift_types[ty] for ty, _ in entry_args])
+    swift_call_decls = entry_signature(f"_ state: {swift_state}", "_ query: Query",
+                                       [f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args])
+    swift_call_args = entry_signature("state", "query", [arg for _, arg in entry_args])
     call = [
-        f"    func call(_ state: {swift_state}{swift_call_decls}) -> {swift_result} {{",
-        f"        entry(state{swift_call_args})",
+        f"    func call({swift_call_decls}) -> {swift_result} {{",
+        f"        entry({swift_call_args})",
         "    }",
     ]
-    if shape == "receiver":
+    if shape == "invocationScope":
+        call = """    enum Kind: UInt8 {
+        case hasNominalOwner = 0
+        case isMemberExtension = 1
+        case importCount = 2
+        case namedImport = 3
+        case isSamePackage = 4
+        case hasWildcardImport = 5
+    }
+
+    func call(isLocal: Bool, query: (Kind, Int) -> UInt) -> Int? {
+        let priority = withoutActuallyEscaping(query) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(isLocal ? 1 : 0, pointer) { state, tag, index in
+                    guard let kind = Kind(rawValue: tag) else {
+                        preconditionFailure("Invalid Lean callable invocation scope query")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Kind, Int) -> UInt).self).pointee
+                    return ask(kind, Int(index))
+                }
+            }
+        }
+        return priority <= 5 ? Int(priority) : nil
+    }
+""".splitlines()
+    elif shape == "receiver":
         call = """    enum Candidate: UInt8 {
         case backingFieldOwner = 0
         case extensionReceiver = 1
@@ -1762,7 +1802,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
-        f"    private typealias Entry = @convention(c) ({swift_state}{swift_entry_tail}) -> {swift_result}",
+        f"    private typealias Entry = @convention(c) ({swift_signature}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',

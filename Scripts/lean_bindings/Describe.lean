@@ -85,7 +85,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
     | _ => break
   match result with
   | .const value [] =>
-    unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
+    unless [``Bool, ``UInt8, ``UInt32, ``UInt64, ``USize].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
@@ -145,6 +145,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8"] && result == "UInt8" &&
+      queryParameters == ["USize", "UInt8", "USize"] && queryResult == "USize") ||
       (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
       (parameters == ["USize", "UInt64"] && result == "UInt64" &&
