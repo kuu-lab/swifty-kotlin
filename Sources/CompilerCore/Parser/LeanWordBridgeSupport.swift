@@ -216,7 +216,7 @@ extension LeanParser {
     /// `capacityBoost` covers outputs whose size depends on input values
     /// rather than input size (for example one pair per layout entry).
     static func runScan<Row: LeanScanRequest>(_ row: Row, capacityBoost: Int) -> Row.WordResult? {
-        guard let batch = typedWordBatchEntry else { return nil }
+        guard let batch = wordTransport?.invoke else { return nil }
         let input = row.encodeInvocationWords()
         // Variable-length outputs are bounded by the input word count plus
         // the fixed outputs and slack; an undersized buffer makes the Lean
