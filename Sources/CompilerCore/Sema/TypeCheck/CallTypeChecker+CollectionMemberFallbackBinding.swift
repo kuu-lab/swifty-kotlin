@@ -1220,51 +1220,47 @@ extension CallTypeChecker {
             }
             if memberName == knownNames.addAll,
                argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr),
-               let arrayMatch = allCandidates.first(where: { candidate in
-                   guard let signature = sema.symbols.functionSignature(for: candidate),
-                         let parameterType = signature.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isArrayLikeType(parameterType)
-               })
+               let firstArgExpr = args.first?.expr
             {
-                return arrayMatch
-            }
-            if memberName == knownNames.addAll,
-               argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               let firstArgType = sema.bindings.exprTypes[firstArgExpr],
-               receiverClassifier.isSequenceLikeType(firstArgType),
-               let sequenceMatch = allCandidates.first(where: { candidate in
-                   guard let sig = sema.symbols.functionSignature(for: candidate),
-                         sig.parameterTypes.count == 1,
-                         let firstParamType = sig.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isSequenceLikeType(firstParamType)
-               })
-            {
-                return sequenceMatch
-            }
-            if memberName == knownNames.addAll,
-               argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               receiverClassifier.isIterableLikeReceiver(receiverID: firstArgExpr),
-               !receiverClassifier.isCollectionLikeType(sema.bindings.exprTypes[firstArgExpr] ?? sema.types.anyType),
-               let iterableMatch = allCandidates.first(where: { candidate in
-                   guard let signature = sema.symbols.functionSignature(for: candidate),
-                         let parameterType = signature.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isExactIterableType(parameterType)
-               })
-            {
-                return iterableMatch
+                if receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr),
+                   let arrayMatch = allCandidates.first(where: { candidate in
+                       guard let signature = sema.symbols.functionSignature(for: candidate),
+                             let parameterType = signature.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isArrayLikeType(parameterType)
+                   })
+                {
+                    return arrayMatch
+                }
+                if let firstArgType = sema.bindings.exprTypes[firstArgExpr],
+                   receiverClassifier.isSequenceLikeType(firstArgType),
+                   let sequenceMatch = allCandidates.first(where: { candidate in
+                       guard let sig = sema.symbols.functionSignature(for: candidate),
+                             sig.parameterTypes.count == 1,
+                             let firstParamType = sig.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isSequenceLikeType(firstParamType)
+                   })
+                {
+                    return sequenceMatch
+                }
+                if receiverClassifier.isIterableLikeReceiver(receiverID: firstArgExpr),
+                   !receiverClassifier.isCollectionLikeType(sema.bindings.exprTypes[firstArgExpr] ?? sema.types.anyType),
+                   let iterableMatch = allCandidates.first(where: { candidate in
+                       guard let signature = sema.symbols.functionSignature(for: candidate),
+                             let parameterType = signature.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isExactIterableType(parameterType)
+                   })
+                {
+                    return iterableMatch
+                }
             }
 
         let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
