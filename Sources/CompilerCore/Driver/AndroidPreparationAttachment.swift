@@ -1,5 +1,30 @@
 import Foundation
 
+package struct AndroidToolchain: Sendable {
+    package let buildToolsDirectory: URL
+    package let d8Path: String
+    package let aapt2Path: String?
+    package let zipalignPath: String?
+    package let apksignerPath: String?
+    package let androidJarPath: String?
+
+    package init(
+        buildToolsDirectory: URL,
+        d8Path: String,
+        aapt2Path: String?,
+        zipalignPath: String?,
+        apksignerPath: String?,
+        androidJarPath: String?
+    ) {
+        self.buildToolsDirectory = buildToolsDirectory
+        self.d8Path = d8Path
+        self.aapt2Path = aapt2Path
+        self.zipalignPath = zipalignPath
+        self.apksignerPath = apksignerPath
+        self.androidJarPath = androidJarPath
+    }
+}
+
 /// Linked resources retain their private work directory and unsigned APK
 /// through final packaging. App classfiles remain separate from library
 /// classfiles so app resources stay eager and library resources are lazy.
