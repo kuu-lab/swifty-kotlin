@@ -1,6 +1,52 @@
 @testable import Runtime
 import Testing
 
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeReflectionHandleLifetimeTests {
+    @Test(arguments: [true, false])
+    func propertyFlagsRetainValidatedStubUntilLastOwnerDrops(isLateinit: Bool) {
+        // Independent registered stubs, not cached property identities.
+        let raw = registerRuntimeObject(RuntimeKPropertyStub(
+            name: 0, returnType: 0, isLateinit: isLateinit, isConst: !isLateinit
+        ))
+        var retained = runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self)
+        weak var observed: RuntimeKPropertyStub? = retained
+        #expect(retained?.isLateinit == isLateinit)
+        #expect(retained?.isConst == !isLateinit)
+        #expect(kk_kproperty_stub_is_lateinit(raw) == (isLateinit ? 1 : 0))
+        #expect(kk_kproperty_stub_is_const(raw) == (isLateinit ? 0 : 1))
+        #expect(runtimeReleaseObject(raw))
+        #expect(observed != nil)
+
+        withExtendedLifetime(retained) {
+            // The object remains alive, but its old handle is not registered.
+            #expect(runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self) == nil)
+            #expect(kk_kproperty_stub_is_lateinit(raw) == 0)
+            #expect(kk_kproperty_stub_is_const(raw) == 0)
+            #expect(retained?.isLateinit == isLateinit)
+            #expect(retained?.isConst == !isLateinit)
+        }
+        retained = nil
+        #expect(observed == nil)
+    }
+
+    @Test func reflectionLookupRejectsWrongTypeAndNormalizesTaggedHandle() throws {
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a property"))
+        defer { _ = runtimeReleaseObject(wrong) }
+        let tagged = kk_box_int(12_345)
+        defer { _ = runtimeReleaseObject(tagged) }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            #expect(runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self) == nil)
+            #expect(kk_kproperty_stub_is_lateinit(raw) == 0)
+            #expect(kk_kproperty_stub_is_const(raw) == 0)
+        }
+        let value = try #require(runtimeReflectionObject(from: tagged, as: RuntimeIntBox.self))
+        #expect(value.value == 12_345)
+    }
+}
+
 @Suite(.runtimeIsolation(.gcAndMetadata))
 struct RuntimeRegisteredReflectionHandleTests {
     @Test func ktypeArgumentsRequireRegisteredListEvenWhenObjectIsRetained() throws {
@@ -134,5 +180,96 @@ struct RuntimeRegisteredReflectionHandleTests {
             __kk_kclass_declared_member_functions(classRaws[0]), as: RuntimeListBox.self
         ))
         #expect(declared.elements == [members[0]])
+    }
+}
+
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeStringHandleResolutionTests {
+    @Test func registeredStringExtractionKeepsStrongReferenceAcrossUnregistration() throws {
+        let raw = registerRuntimeObject(RuntimeStringBox("A😀Z"))
+        let pointer = try #require(UnsafeMutableRawPointer(bitPattern: raw))
+        var retained = extractStringBox(from: pointer)
+        weak var observed: RuntimeStringBox? = retained
+        #expect(retained?.value == "A😀Z")
+        #expect(extractString(from: pointer) == "A😀Z")
+        #expect(runtimeStringOrBuilderUTF16Units(from: raw) == [0x41, 0xD83D, 0xDE00, 0x5A])
+
+        // Keep the actual object alive while proving registry membership still
+        // controls subsequent extraction. No freed address is dereferenced.
+        #expect(runtimeReleaseObject(raw))
+        #expect(observed != nil)
+        withExtendedLifetime(retained) {
+            #expect(extractStringBox(from: pointer) == nil)
+            #expect(extractString(from: pointer) == nil)
+            #expect(runtimeStringOrBuilderUTF16Units(from: raw) == nil)
+            #expect(retained?.utf16CodeUnits == [0x41, 0xD83D, 0xDE00, 0x5A])
+        }
+        retained = nil
+        #expect(observed == nil)
+    }
+
+    @Test func stringExtractionRejectsNullWrongTypeAndTaggedPrimitive() throws {
+        let wrong = registerRuntimeObject(RuntimeListBox(elements: []))
+        defer { _ = runtimeReleaseObject(wrong) }
+        // Outside the primitive identity-cache range; this test owns its handle.
+        let tagged = kk_box_int(12_345)
+        defer { _ = runtimeReleaseObject(tagged) }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+
+        #expect(extractStringBox(from: nil) == nil)
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            #expect(extractStringBox(from: UnsafeMutableRawPointer(bitPattern: raw)) == nil)
+            #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) == nil)
+            #expect(runtimeStringOrBuilderUTF16Units(from: raw) == nil)
+        }
+    }
+}
+
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeChannelHandleLifetimeTests {
+    @Test func channelLookupKeepsOwnerAliveButRejectsUnregisteredHandle() {
+        let raw = kk_channel_create(1)
+        var retained = runtimeChannelHandleObject(from: raw)
+        weak var observed: RuntimeChannelHandle? = retained
+        #expect(retained != nil)
+        #expect(runtimeReleaseObject(raw))
+        #expect(observed != nil)
+        withExtendedLifetime(retained) {
+            #expect(runtimeChannelHandleObject(from: raw) == nil)
+        }
+        retained = nil
+        #expect(observed == nil)
+    }
+
+    @Test func arrayElementReadRequiresRegisteredArrayAndValidIndex() throws {
+        let raw = kk_array_new(2)
+        _ = kk_array_set(raw, 0, 11, nil)
+        _ = kk_array_set(raw, 1, 22, nil)
+        let retained = try #require(resolveRuntimeHandle(raw, as: RuntimeArrayBox.self))
+        #expect(runtimeReadArrayElement(arrayRaw: raw, index: 0) == 11)
+        #expect(runtimeReadArrayElement(arrayRaw: raw, index: 1) == 22)
+        #expect(runtimeReadArrayElement(arrayRaw: raw, index: -1) == 0)
+        #expect(runtimeReadArrayElement(arrayRaw: raw, index: 2) == 0)
+        #expect(runtimeReleaseObject(raw))
+        // Hold the actual array alive; registry validation, not accidental
+        // dereference of freed memory, must reject the old handle.
+        withExtendedLifetime(retained) {
+            #expect(runtimeReadArrayElement(arrayRaw: raw, index: 0) == 0)
+            #expect(runtimeReadArrayElement(arrayRaw: raw, index: 1) == 0)
+            #expect(retained[0] == 11)
+            #expect(retained[1] == 22)
+        }
+    }
+
+    @Test func registeredLookupsRejectNullWrongTypeAndTaggedPrimitive() throws {
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a channel or array"))
+        defer { _ = runtimeReleaseObject(wrong) }
+        let tagged = kk_box_int(12_345)
+        defer { _ = runtimeReleaseObject(tagged) }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            #expect(runtimeChannelHandleObject(from: raw) == nil)
+            #expect(runtimeReadArrayElement(arrayRaw: raw, index: 0) == 0)
+        }
     }
 }
