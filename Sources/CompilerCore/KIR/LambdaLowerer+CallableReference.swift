@@ -1616,19 +1616,12 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.anyType
         let returnType = sema.types.stringType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let valueParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [valueParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let valueParam = thunk.valueParams[0]
         let paramExpr = thunk.loadParameter(valueParam)
         let stringResult = thunk.emit { body in
             let operand = needsHOFWrapper
@@ -1708,23 +1701,13 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.intType
         let returnType = functionType?.returnType ?? operandType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let lhsParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType, operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        let rhsParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 1),
-            type: operandType
-        )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [lhsParam, rhsParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let lhsParam = thunk.valueParams[0]
+        let rhsParam = thunk.valueParams[1]
         let lhsExpr = thunk.loadParameter(lhsParam)
         let rhsExpr = thunk.loadParameter(rhsParam)
         let opResult = thunk.emit { body in
@@ -1789,19 +1772,12 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.booleanType
         let returnType = functionType?.returnType ?? sema.types.booleanType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let valueParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [valueParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let valueParam = thunk.valueParams[0]
         let operandExpr = thunk.loadParameter(valueParam)
         let opResult = thunk.emit { body in
             let operand = normalizeHOFPrimitiveParameter(
