@@ -85,9 +85,7 @@ extension CallTypeChecker {
             ) ?? request.sema.types.intType
             // Without the authored bridge, retain the existing bare String
             // length intrinsic at the same member-priority tier.
-            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(result, for: request)
         }
 
         if memberProperty == nil,
@@ -108,9 +106,7 @@ extension CallTypeChecker {
                preferredSourcePackage: preferredSourcePackage
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(extensionPropertyType) : extensionPropertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(extensionPropertyType, for: request)
         }
         if let boundPropResult = isSuperCall
                ? driver.helpers.lookupMemberProperty(
@@ -220,9 +216,7 @@ extension CallTypeChecker {
                 nil
             }
             let propertyType = narrowedType ?? propResult.type
-            let finalType = request.safeCall ? request.sema.types.makeNullable(propertyType) : propertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(propertyType, for: request)
         }
         if let extensionPropertyType = resolveExtensionPropertyGetter(
                id: request.id,
@@ -233,9 +227,7 @@ extension CallTypeChecker {
                ctx: request.ctx
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(extensionPropertyType) : extensionPropertyType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(extensionPropertyType, for: request)
         }
         if !isSuperCall,
            let facade = request.sema.symbols.lookupByShortName(request.calleeName).first(where: { candidate in
@@ -278,9 +270,7 @@ extension CallTypeChecker {
                 diagnostic: nil
             )
             let resultType = bindCallAndResolveReturnType(request.id, chosen: facade, resolved: resolved, sema: request.sema)
-            let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(resultType, for: request)
         }
 
         return nil
@@ -355,9 +345,7 @@ extension CallTypeChecker {
                 } else {
                     resultType = request.sema.types.nullableAnyType
                 }
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(resultType, for: request)
             default:
                 break
             }
