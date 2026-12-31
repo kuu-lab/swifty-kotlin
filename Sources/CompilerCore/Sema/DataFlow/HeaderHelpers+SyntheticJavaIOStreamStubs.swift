@@ -1,3 +1,36 @@
+import RuntimeABI
+
+/// One declaration inventory for OutputStream virtual slots, bootstrap/source
+/// ownership, and the KIR bridge gate. Buffered members are not virtual slots.
+enum OutputStreamMemberContract {
+    enum MemberType {
+        case int, unit, string, bytes, list, output
+    }
+
+    typealias Row = (name: String, link: String, parameters: [(String, MemberType)],
+                     result: MemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+
+    static func virtual(_ slot: RuntimeOutputStreamVTableSlot) -> Row {
+        let link = slot.rootBridgeLinkName
+        switch slot {
+        case .description:
+            return ("toString", link, [], .string, true, true, false)
+        case .writeByte:
+            return ("write", link, [("value", .int)], .unit, true, false, false)
+        case .writeList:
+            return ("write", link, [("buffer", .list)], .unit, true, false, false)
+        case .writeByteArray:
+            return ("write", link, [("buffer", .bytes)], .unit, true, false, false)
+        case .writeRange:
+            return ("write", link, [("buffer", .bytes), ("offset", .int), ("length", .int)], .unit, true, false, false)
+        case .flush:
+            return ("flush", link, [], .unit, true, false, false)
+        case .close:
+            return ("close", link, [], .unit, true, true, false)
+        }
+    }
+}
+
 extension DataFlowSemaPhase {
 
     func registerSyntheticSystemMember(
@@ -557,11 +590,8 @@ extension DataFlowSemaPhase {
         }
 
         let outputStreamFQName = javaIOPkg + [interner.intern("OutputStream")]
-        enum OutputMemberType {
-            case int, unit, string, bytes, list, output
-        }
-        typealias OutputMember = (name: String, link: String, parameters: [(String, OutputMemberType)],
-                                  result: OutputMemberType, isOpen: Bool, isOverride: Bool, isFinal: Bool)
+        typealias OutputMemberType = OutputStreamMemberContract.MemberType
+        typealias OutputMember = OutputStreamMemberContract.Row
         func outputMember(_ name: String, _ link: String, _ parameters: [(String, OutputMemberType)] = [],
                           result: OutputMemberType = .unit, open: Bool = true,
                           override: Bool = false, final: Bool = false) -> OutputMember {
@@ -570,19 +600,18 @@ extension DataFlowSemaPhase {
         // One ordered inventory supplies both exact source ownership and
         // bootstrap registration. Preserve the original description position,
         // before the InputStream rows, and the remaining OutputStream phases.
-        let outputDescription = outputMember("toString", "__kk_io_stream_to_string", result: .string,
-                                              open: true, override: true)
+        let outputDescription = OutputStreamMemberContract.virtual(.description)
         let initialOutputRows = [
-            outputMember("write", "__kk_output_stream_write_byte", [("value", .int)]),
-            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .list)]),
+            OutputStreamMemberContract.virtual(.writeByte),
+            OutputStreamMemberContract.virtual(.writeList),
         ]
         let arrayOutputRows = [
-            outputMember("write", "__kk_output_stream_write_bytes", [("buffer", .bytes)]),
-            outputMember("write", "__kk_output_stream_write_range", [("buffer", .bytes), ("offset", .int), ("length", .int)]),
+            OutputStreamMemberContract.virtual(.writeByteArray),
+            OutputStreamMemberContract.virtual(.writeRange),
         ]
         let lifecycleOutputRows = [
-            outputMember("flush", "__kk_output_stream_flush"),
-            outputMember("close", "__kk_output_stream_close_throwing", override: true),
+            OutputStreamMemberContract.virtual(.flush),
+            OutputStreamMemberContract.virtual(.close),
         ]
         let bufferedOutputRows = [
             outputMember("buffered", "__kk_output_stream_buffered", result: .output, open: false),
