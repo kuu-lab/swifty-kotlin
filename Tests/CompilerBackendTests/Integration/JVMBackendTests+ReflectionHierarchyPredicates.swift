@@ -525,8 +525,14 @@ extension JVMBackendTests {
                 #expect(body.contains("descriptor: (Lkotlin/reflect/KFunction;)Lkotlin/Function;"))
             }
 
-            let officialNegative = try jvmTool("kotlinc", ["Wrong.kt", "-d", "wrong-reference.jar"], root: root)
-            #expect(officialNegative.exitCode != 0)
+            let officialNegative: CommandResult
+            do {
+                officialNegative = try jvmTool("kotlinc", ["Wrong.kt", "-d", "wrong-reference.jar"], root: root)
+            } catch let CommandRunnerError.nonZeroExit(result) {
+                officialNegative = result
+            }
+            try #require(officialNegative.exitCode != 0)
+            #expect(officialNegative.stderr.contains("return type mismatch"), "\(officialNegative.stderr)")
             let (_, negativeExit, negativeDiagnostics) = try m22Build(root: root,
                 sources: [("Wrong.kt", wrong)], name: mode == .jvmJar ? "wrong.jar" : "wrong-classes",
                 mode: mode, classpath: runtime)
