@@ -132,8 +132,7 @@ extension ExprLowerer {
                 // body resolves the class-level stub. Preserve the property
                 // symbol so EnumEntriesLoweringPass routes it to `entries$get`
                 // (KUU-3544).
-                let valueID = arena.appendExpr(.symbolRef(symbol), type: resultType)
-                instructions.append(.constValue(result: valueID, value: .symbolRef(symbol)))
+                let valueID = emitConstant(.symbolRef(symbol), type: resultType, arena: arena, into: &instructions)
                 return valueID
             }
             let result = arena.appendTemporary(type: resultType)
@@ -1086,8 +1085,7 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 )
-                let receiver = arena.appendExpr(.symbolRef(receiverSymbol), type: receiverType)
-                instructions.append(.constValue(result: receiver, value: .symbolRef(receiverSymbol)))
+                let receiver = emitConstant(.symbolRef(receiverSymbol), type: receiverType, arena: arena, into: &instructions)
                 let resultType = boundType
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
@@ -1197,8 +1195,7 @@ extension ExprLowerer {
                     instructions: &instructions
                 )
             }
-            let id = arena.appendExpr(.symbolRef(symbol), type: boundType)
-            instructions.append(.constValue(result: id, value: .symbolRef(symbol)))
+            let id = emitConstant(.symbolRef(symbol), type: boundType, arena: arena, into: &instructions)
             return id
         }
         let id = emitConstant(.unit, type: boundType ?? sema.types.errorType, arena: arena, into: &instructions)
