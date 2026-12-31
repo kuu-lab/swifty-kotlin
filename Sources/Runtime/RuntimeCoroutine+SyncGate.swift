@@ -73,13 +73,13 @@ private final class RuntimeCoroutineArgumentsSnapshot {
 
 final class RuntimeContinuationState: @unchecked Sendable {
     var functionID: Int64
-    var label: Int64
+    var label: Int64 = 0
     private let gcValuesLock = NSLock()
     private let gcRootStorage = RuntimeCoroutineRootStorage()
-    private var storedCompletion: Int64
+    private var storedCompletion: Int64 = 0
     private var storedThrownException: Int = 0
-    private var storedSpillSlots: [Int64: Int64]
-    private var storedLauncherArgs: [Int64: Int64]
+    private var storedSpillSlots: [Int64: Int64] = [:]
+    private var storedLauncherArgs: [Int64: Int64] = [:]
 
     var completion: Int64 {
         get {
@@ -150,7 +150,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
     private var orReturnBlockDepth = 0
     private var orReturnResumeDelivered = false
     private var cancellableDelivery: RuntimeCancellableContinuation?
-    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer]
+    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
     private static let taskStateLock = NSLock()
     nonisolated(unsafe) private static var taskStateMap: [RuntimeTaskKey: RuntimeContinuationState] = [:]
 
@@ -204,27 +204,12 @@ final class RuntimeContinuationState: @unchecked Sendable {
         }
     }
 
-    init(
-        functionID: Int64,
-        label: Int64 = 0,
-        completion: Int64 = 0,
-        spillSlots: [Int64: Int64] = [:],
-        launcherArgs: [Int64: Int64] = [:],
-        delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
-    ) {
+    init(functionID: Int64) {
         self.functionID = functionID
-        self.label = label
-        self.storedCompletion = completion
-        self.storedSpillSlots = spillSlots
-        self.storedLauncherArgs = launcherArgs
-        self.delayTimers = delayTimers
         RuntimeLiveHandles.register(self)
-        if completion != 0 || !spillSlots.isEmpty || !launcherArgs.isEmpty {
-            runtimeStorage.withGCLock { state in recordGCValuesLocked(state: &state) }
-        }
     }
 
-    // gcValuesLock and gcLock are held, except during initialization before publication.
+    // gcValuesLock and gcLock are held.
     private func recordGCValuesLocked(state: inout GCState) {
         let values = [Int(storedCompletion), storedThrownException]
             + storedSpillSlots.values.map(Int.init)
