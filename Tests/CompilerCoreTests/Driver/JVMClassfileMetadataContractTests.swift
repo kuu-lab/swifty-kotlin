@@ -25,7 +25,7 @@ struct JVMClassSignatureLeanTests {
 
     @Test
     func preservesBoundAndSupertypeOrderSemantics() throws {
-        let result = try JVMClassReader.classSignature(
+        let result = try LeanJVMRawClassfile.classSignature(
             "<A:Lpkg/Base;:Ljava/lang/Object;B:TC;>Lpkg/Super<TA;>;Lpkg/Outer.Inner<TB;>;Lpkg/Super<TB;>;"
         )
         #expect(result.parameters == ["A", "B"])
@@ -38,9 +38,9 @@ struct JVMClassSignatureLeanTests {
 
     @Test
     func absentSignatureAndOmittedBounds() throws {
-        let absent = try JVMClassReader.classSignature(nil)
+        let absent = try LeanJVMRawClassfile.classSignature(nil)
         #expect(absent.parameters.isEmpty && absent.bounds.isEmpty && absent.supertypes.isEmpty)
-        let unbounded = try JVMClassReader.classSignature("<A:T:Long:>Ljava/lang/Object;")
+        let unbounded = try LeanJVMRawClassfile.classSignature("<A:T:Long:>Ljava/lang/Object;")
         #expect(unbounded.parameters == ["A", "T", "Long"])
         #expect(unbounded.bounds.isEmpty && unbounded.supertypes.isEmpty)
     }
@@ -62,16 +62,16 @@ struct JVMClassSignatureLeanTests {
         func signature(_ dimensions: Int) -> String {
             "Lpkg/Super<+" + String(repeating: "[", count: dimensions) + "I>;"
         }
-        #expect(try JVMClassReader.classSignature(signature(62)).supertypes.count == 1)
+        #expect(try LeanJVMRawClassfile.classSignature(signature(62)).supertypes.count == 1)
         #expect(throws: JVMClassfileFormatError.self) {
-            try JVMClassReader.classSignature(signature(63))
+            try LeanJVMRawClassfile.classSignature(signature(63))
         }
     }
 
     @Test
     func manyShortSupertypesFitTheGeneratedScanBuffer() throws {
         let generic = "Lpkg/Generic<*>;"
-        let result = try JVMClassReader.classSignature(String(repeating: "Lx;", count: 256) + generic)
+        let result = try LeanJVMRawClassfile.classSignature(String(repeating: "Lx;", count: 256) + generic)
         #expect(result.supertypes == ["pkg/Generic": generic])
     }
 
