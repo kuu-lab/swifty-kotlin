@@ -216,6 +216,9 @@ extension CallTypeChecker {
                isContextualizableIntegerLiteral(elseExpr, ast: ctx.ast) {
                 return .integerLiterals(thenExpr, elseExpr)
             }
+            // The mixed callback retry must not run a provisional body in
+            // a live builder inference session.
+            guard ctx.builderInference == nil else { return nil }
             for (fixed, lambda) in [(thenExpr, elseExpr), (elseExpr, thenExpr)] {
                 guard case let .nameRef(name, _) = ctx.ast.arena.expr(fixed),
                       let local = locals[name], local.isInitialized, !local.isMutable,
@@ -407,6 +410,7 @@ extension CallTypeChecker {
                               function.receiver == nil, function.contextReceivers.isEmpty,
                               !function.isSuspend, function.nullability == .nonNull,
                               function.params.count == lambdaArity,
+                              function.returnType != ctx.sema.types.unitType,
                               !isUnusableEvidence(expected),
                               !ctx.sema.types.typeContainsAnyTypeParam(expected),
                               ctx.sema.types.isSubtype(fixedType, expected),
