@@ -167,6 +167,14 @@ final class RuntimeSetBox {
         return value
     }
 
+    private func replaceStorage(_ values: [RuntimeValue]) {
+        storage = values
+        if sorted {
+            storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
+        }
+        rebuildIndex()
+    }
+
     var values: [RuntimeValue] {
         get {
             readValues(
@@ -181,11 +189,7 @@ final class RuntimeSetBox {
         }
         set {
             guard viewParent == nil, backingMapRaw == nil, !isReadOnly else { return }
-            storage = newValue
-            if sorted {
-                storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
-            }
-            rebuildIndex()
+            replaceStorage(newValue)
         }
     }
 
@@ -195,11 +199,7 @@ final class RuntimeSetBox {
         }
         set {
             guard viewParent == nil, backingMapRaw == nil, !isReadOnly else { return }
-            storage = newValue.map { RuntimeValue(raw: $0) }
-            if sorted {
-                storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
-            }
-            rebuildIndex()
+            replaceStorage(newValue.map { RuntimeValue(raw: $0) })
         }
     }
 
@@ -622,14 +622,7 @@ final class RuntimeSetBox {
         guard !isEffectivelyReadOnly else {
             return false
         }
-        if viewParent != nil {
-            var removed = false
-            for entry in values where try shouldRemove(entry) {
-                removed = remove(rawValue: entry.legacyRawValue) || removed
-            }
-            return removed
-        }
-        if backingMapRaw != nil {
+        if viewParent != nil || backingMapRaw != nil {
             var removed = false
             for entry in values where try shouldRemove(entry) {
                 removed = remove(rawValue: entry.legacyRawValue) || removed
