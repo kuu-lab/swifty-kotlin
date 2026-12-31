@@ -1645,8 +1645,8 @@ final class JVMClasspathIndex {
             return rendered.split(separator: "<", maxSplits: 1).first.map(String.init) ?? rendered
         }
         if descriptor.hasPrefix("[") { return kotlinType(.reference(descriptor, nullable: false)) }
-        guard let row = Self.classMap.descriptors[descriptor], !row.tags.contains(.void) else { return nil }
-        return row[.primitive]
+        guard let row = Self.classMap.descriptors[descriptor], !row.isVoid else { return nil }
+        return row.primitive
     }
 
     private func kotlinFloatLiteral(_ value: Float) -> String {

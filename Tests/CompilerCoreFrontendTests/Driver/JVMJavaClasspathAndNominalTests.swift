@@ -316,8 +316,8 @@ struct JVMJavaToKotlinClassMapTests {
         #expect(map.primitiveTypes["V"] == "kotlin.Unit")
         #expect(map.primitiveArrayTypes["I"] == "kotlin.IntArray")
         #expect(map.primitiveArrayTypes["V"] == nil)
-        #expect(map.descriptors["V"]?.tags.contains(.void) == true)
-        #expect(map.descriptors["Z"]?.tags.contains(.void) == false)
+        #expect(map.descriptors["V"]?.isVoid == true)
+        #expect(map.descriptors["Z"]?.isVoid == false)
         #expect(map.primitiveArraysOfKotlinTypes["kotlin.Boolean"] == "kotlin.BooleanArray")
         #expect(map.primitiveArraysOfKotlinTypes["kotlin.Unit"] == nil)
         #expect(JVMClasspathIndex.primitiveArrays == [
