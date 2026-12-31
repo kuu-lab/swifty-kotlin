@@ -23,6 +23,42 @@ extension CallLowerer {
         }
     }
 
+    private func shouldFreezeSafeEqualityReceiver(
+        _ receiver: ExprID, raw: KIRExprID, member: ExprID, lhs: ExprID,
+        ast: ASTModule, sema: SemaModule, arena: KIRArena
+    ) -> Bool {
+        guard !sema.symbols.isRecordingOverloadReads,
+              needsEvaluationOrderFreeze(receiver, ast: ast, sema: sema),
+              expressionMayMutateState(lhs, ast: ast),
+              let local = sema.bindings.identifierSymbols[receiver],
+              driver.ctx.localValue(for: local) == raw,
+              let type = sema.bindings.exprTypes[receiver],
+              driver.ctx.localDeclaredType(for: local) == type,
+              arena.exprType(raw) == type,
+              case let .classType(instance) = sema.types.kind(of: type),
+              instance.nullability == .nullable,
+              let owner = sema.symbols.symbol(instance.classSymbol),
+              owner.kind == .class, !owner.flags.contains(.valueType),
+              !ast.arena.isExplicitCall(member),
+              let property = sema.bindings.identifierSymbol(for: member)
+                  ?? sema.bindings.callBindings[member]?.chosenCallee,
+              let declaration = sema.symbols.symbol(property), declaration.kind == .property,
+              // Open properties can dispatch through a getter even with a backing field.
+              declaration.flags.intersection([.openType, .abstractType]).isEmpty,
+              sema.symbols.parentSymbol(for: property) == instance.classSymbol,
+              sema.symbols.isSourceBackedSymbol(property),
+              !sema.symbols.isSyntheticStubSymbol(property),
+              sema.symbols.externalLinkNameIfKnown(for: property) == nil,
+              sema.symbols.extensionPropertyReceiverType(for: property) == nil,
+              !memberPropertyUsesAccessor(property, ast: ast, sema: sema),
+              let layout = sema.symbols.nominalLayout(for: instance.classSymbol),
+              layout.fieldOffsets[sema.symbols.backingFieldSymbol(for: property) ?? property] != nil
+        else { return false }
+        return driver.ctx.callableValueInfo(for: raw) == nil
+            && arena.callableValueInfo(for: raw) == nil
+            && arena.platformNullAssertMessages[raw] == nil
+            && !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+    }
 
     func lowerBinaryExpr(
         _ exprID: ExprID,
@@ -235,6 +271,11 @@ extension CallLowerer {
             ))
             instructions.append(.jump(endLabel))
             instructions.append(.label(nonNullLabel))
+            // The null check chose this receiver. Keep it for the property read
+            // even if the left operand reassigns the same local slot.
+            let memberReceiverID = safeArgs.isEmpty && shouldFreezeSafeEqualityReceiver(
+                safeReceiverExpr, raw: receiverID, member: rhs, lhs: lhs, ast: ast, sema: sema, arena: arena
+            ) ? freezeEvaluationOrderOperand(receiverID, arena: arena, instructions: &instructions) : receiverID
             rawLhsID = driver.lowerExpr(
                 lhs,
                 ast: ast,
@@ -256,7 +297,7 @@ extension CallLowerer {
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions,
-                precomputedReceiverID: receiverID
+                precomputedReceiverID: memberReceiverID
             )
         } else {
             rawLhsID = driver.lowerExpr(
