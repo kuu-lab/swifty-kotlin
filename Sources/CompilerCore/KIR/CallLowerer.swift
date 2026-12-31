@@ -169,6 +169,7 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        linkedOpenEndRange: Bool = false,
         instructions: inout C
     ) -> Int32? where C.Element == KIRInstruction {
         guard let chosenCallee,
@@ -182,16 +183,19 @@ extension CallLowerer {
             "kotlin", "ranges", "ClosedFloatingPointRange",
         ]
         let isClosedRange = owner == ["kotlin", "ranges", "ClosedRange"]
+        // Only the dedicated caller validates the linked OpenEndRange
+        // declaration and unknown carrier before requesting this probe.
+        let isLinkedOpenEndRange = linkedOpenEndRange && owner == ["kotlin", "ranges", "OpenEndRange"]
         let member = interner.resolve(calleeInfo.name)
         let probeName: String
         let arity: Int
         switch member {
         case "contains":
-            guard isClosedFloatingPointRange || isClosedRange else { return nil }
+            guard isClosedFloatingPointRange || isClosedRange || isLinkedOpenEndRange else { return nil }
             probeName = "__kk_floating_range_contains_or_null"
             arity = 1
         case "isEmpty":
-            guard isClosedFloatingPointRange || isClosedRange else { return nil }
+            guard isClosedFloatingPointRange || isClosedRange || isLinkedOpenEndRange else { return nil }
             probeName = "__kk_floating_range_isEmpty_or_null"
             arity = 0
         case "lessThanOrEquals":

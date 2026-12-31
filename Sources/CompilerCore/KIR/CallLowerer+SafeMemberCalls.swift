@@ -1483,7 +1483,18 @@ extension CallLowerer {
             let usesJavaIOStreamVirtualBridge = chosen.map {
                 isJavaIOStreamVirtualBridge($0, sema: sema, interner: interner)
             } ?? false
-            if !isSuperCall,
+            if hasExternalLink, !usesSpecializedRangeLink, dispatchReceiver == nil,
+               let linkedName = chosen.flatMap(sema.symbols.externalLinkName(for:)),
+               linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+               emitUnmarkedLinkedFloatingOpenRangeDispatch(
+                   chosenCallee: chosen, receiverExpr: receiverExpr,
+                   receiverType: nonNullSafeReceiverType, receiverID: loweredReceiverID,
+                   arguments: finalArguments, result: memberResult, isSuperCall: isSuperCall,
+                   sema: sema, arena: arena, interner: interner, instructions: &instructions
+               )
+            {
+                // The nullable receiver's merge/copy below is unchanged.
+            } else if !isSuperCall,
                !isRuntimeRangeReceiver,
                !usesSpecializedRangeLink,
                let chosen,

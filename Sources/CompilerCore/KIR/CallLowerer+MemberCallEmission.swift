@@ -1294,6 +1294,16 @@ extension CallLowerer {
                 isBroadcastChannelReceiverType($0, sema: sema, interner: interner)
             } == true
             && chosenCallee.map { isChannelRuntimeBridgeCallee($0, sema: sema) } == true
+        if loweredCalleeText == "__kk_range_contains" || loweredCalleeText == "__kk_range_isEmpty",
+           memberExtensionDispatchReceiver == nil, receiver.typeOverride == nil,
+           emitUnmarkedLinkedFloatingOpenRangeDispatch(
+               chosenCallee: chosenCallee, receiverExpr: receiver.expr,
+               receiverType: receiverType, receiverID: receiver.loweredID,
+               arguments: finalArguments, result: result, isSuperCall: isSuperCall,
+               sema: sema, arena: arena, interner: interner, instructions: &instructions
+           ) {
+            return
+        }
         if let chosenCallee,
            (loweredCallee == calleeName && !isRuntimeBridgedCallee)
            || usesBroadcastChannelVirtualBridge

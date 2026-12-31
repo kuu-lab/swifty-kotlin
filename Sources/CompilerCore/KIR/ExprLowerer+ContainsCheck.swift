@@ -138,6 +138,16 @@ extension ExprLowerer {
                !linkName.isEmpty
             {
                 let declaredLink = interner.intern(linkName)
+                if linkName == "__kk_range_contains",
+                   let receiverType = sema.bindings.exprTypes[containerExpr],
+                   driver.callLowerer.emitUnmarkedLinkedFloatingOpenRangeDispatch(
+                       chosenCallee: callBinding.chosenCallee, receiverExpr: containerExpr,
+                       receiverType: receiverType, receiverID: containerID,
+                       arguments: [containerID, elementID], result: resultID,
+                       sema: sema, arena: arena, interner: interner, instructions: &instructions
+                   ) {
+                    return
+                }
                 // As in direct and safe member calls, the selected OpenEndRange
                 // declaration's generic link can require a typed carrier ABI.
                 if linkName == "__kk_range_contains",
