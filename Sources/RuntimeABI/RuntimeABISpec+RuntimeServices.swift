@@ -1,51 +1,33 @@
 private let atomicABI = RuntimeABISectionBuilder("Atomic")
 
 public extension RuntimeABISpec {
-    static let atomicFunctions: [RuntimeABIFunctionSpec] = [
-        atomicABI.nt("kk_atomic_int_create", "initial"),
-        atomicABI.nt("__kk_atomic_int_load", "receiver"),
-        atomicABI.nt("__kk_atomic_int_store", "receiver value"),
-        atomicABI.nt("__kk_atomic_int_exchange", "receiver new"),
-        atomicABI.nt("kk_atomic_int_compareAndSet", "receiver expect update"),
-        atomicABI.nt("__kk_atomic_int_compareAndExchange", "receiver expect update"),
-
-        atomicABI.nt("__kk_atomic_int_fetchAndAdd", "receiver delta"),
-        atomicABI.nt("__kk_atomic_int_addAndFetch", "receiver delta"),
-        atomicABI.nt("__kk_atomic_int_fetchAndIncrement", "receiver"),
-        atomicABI.nt("__kk_atomic_int_fetchAndDecrement", "receiver"),
-        atomicABI.nt("__kk_atomic_int_incrementAndFetch", "receiver"),
-        atomicABI.nt("__kk_atomic_int_decrementAndFetch", "receiver"),
-        atomicABI.nt("kk_atomic_long_create", "initial"),
-        atomicABI.nt("__kk_atomic_long_load", "receiver"),
-        atomicABI.nt("__kk_atomic_long_store", "receiver value"),
-        atomicABI.nt("__kk_atomic_long_exchange", "receiver new"),
-        atomicABI.nt("kk_atomic_long_compareAndSet", "receiver expect update"),
-        atomicABI.nt("__kk_atomic_long_compareAndExchange", "receiver expect update"),
-
-        atomicABI.nt("__kk_atomic_long_fetchAndAdd", "receiver delta"),
-        atomicABI.nt("__kk_atomic_long_addAndFetch", "receiver delta"),
-        atomicABI.nt("__kk_atomic_long_fetchAndIncrement", "receiver"),
-        atomicABI.nt("__kk_atomic_long_fetchAndDecrement", "receiver"),
-        atomicABI.nt("__kk_atomic_long_incrementAndFetch", "receiver"),
-        atomicABI.nt("__kk_atomic_long_decrementAndFetch", "receiver"),
-        atomicABI.nt("kk_atomic_int_array_create", "size"),
-        atomicABI.nt("kk_atomic_int_array_size", "receiver"),
-        atomicABI.nt("__kk_atomic_int_array_load", "receiver index"),
-        atomicABI.nt("__kk_atomic_int_array_store", "receiver index value"),
-        atomicABI.nt("__kk_atomic_int_array_exchange", "receiver index newValue"),
-        atomicABI.nt("__kk_atomic_int_array_compareAndExchange", "receiver index expect update"),
-
-        atomicABI.nt("__kk_atomic_int_array_fetchAndAdd", "receiver index delta"),
-        atomicABI.nt("__kk_atomic_int_array_addAndFetch", "receiver index delta"),
-        atomicABI.nt("kk_atomic_long_array_create", "size"),
-        atomicABI.nt("kk_atomic_long_array_size", "receiver"),
-        atomicABI.nt("__kk_atomic_long_array_load", "receiver index"),
-        atomicABI.nt("__kk_atomic_long_array_store", "receiver index value"),
-        atomicABI.nt("__kk_atomic_long_array_exchange", "receiver index newValue"),
-        atomicABI.nt("__kk_atomic_long_array_compareAndExchange", "receiver index expect update"),
-
-        atomicABI.nt("__kk_atomic_long_array_fetchAndAdd", "receiver index delta"),
-        atomicABI.nt("__kk_atomic_long_array_addAndFetch", "receiver index delta"),
+    static let atomicFunctions: [RuntimeABIFunctionSpec] = ["int", "long"].flatMap { kind in
+        [
+            atomicABI.nt("kk_atomic_\(kind)_create", "initial"),
+            atomicABI.nt("__kk_atomic_\(kind)_load", "receiver"),
+            atomicABI.nt("__kk_atomic_\(kind)_store", "receiver value"),
+            atomicABI.nt("__kk_atomic_\(kind)_exchange", "receiver new"),
+            atomicABI.nt("kk_atomic_\(kind)_compareAndSet", "receiver expect update"),
+            atomicABI.nt("__kk_atomic_\(kind)_compareAndExchange", "receiver expect update"),
+            atomicABI.nt("__kk_atomic_\(kind)_fetchAndAdd", "receiver delta"),
+            atomicABI.nt("__kk_atomic_\(kind)_addAndFetch", "receiver delta"),
+            atomicABI.nt("__kk_atomic_\(kind)_fetchAndIncrement", "receiver"),
+            atomicABI.nt("__kk_atomic_\(kind)_fetchAndDecrement", "receiver"),
+            atomicABI.nt("__kk_atomic_\(kind)_incrementAndFetch", "receiver"),
+            atomicABI.nt("__kk_atomic_\(kind)_decrementAndFetch", "receiver"),
+        ]
+    } + ["int", "long"].flatMap { kind in
+        [
+            atomicABI.nt("kk_atomic_\(kind)_array_create", "size"),
+            atomicABI.nt("kk_atomic_\(kind)_array_size", "receiver"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_load", "receiver index"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_store", "receiver index value"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_exchange", "receiver index newValue"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_compareAndExchange", "receiver index expect update"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_fetchAndAdd", "receiver index delta"),
+            atomicABI.nt("__kk_atomic_\(kind)_array_addAndFetch", "receiver index delta"),
+        ]
+    } + [
         atomicABI.nt("kk_atomic_ref_array_exchangeAt", "receiver index newValue"),
 
         atomicABI.nt("kk_atomic_bool_create", "initial"),
