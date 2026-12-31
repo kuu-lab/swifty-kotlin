@@ -34,7 +34,9 @@ struct ImplicitMutableIteratorNominalAuthorityTests {
             classSymbol: nominal, args: [.out(types.intType)], nullability: .nonNull
         )))
         let iteratorName = interner.intern("iterator")
-        for receiverName in ["MutableList", "MutableSet", "MutableCollection"] {
+        // Only List and Collection have bootstrap nominal registrations.
+        // MutableSet is source-owned and requires an authored declaration.
+        for receiverName in ["MutableList", "MutableCollection"] {
             let receiverOwner = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern(receiverName)]))
             let receiver = types.make(.classType(ClassType(
                 classSymbol: receiverOwner, args: [.invariant(types.intType)], nullability: .nonNull
