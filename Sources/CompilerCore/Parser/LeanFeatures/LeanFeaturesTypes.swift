@@ -324,14 +324,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias TypeAnnotationScopeQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64) -> UInt64
-    private typealias TypeAnnotationScopeEmit = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> Void
-    private typealias TypeAnnotationScopeEntry = @convention(c) (
-        UnsafeMutableRawPointer, TypeAnnotationScopeQuery, TypeAnnotationScopeEmit, UInt32
-    ) -> UInt64
-
-    private static let typeAnnotationScopeEntry = featureSymbol(
-        "kswiftk_lean_parser_type_annotation_parameter_scope", as: TypeAnnotationScopeEntry.self
+    private static let typeAnnotationScopeEntry = TypeAnnotationScopeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private enum TypeAnnotationScopeOperation: UInt8 {
@@ -390,7 +384,7 @@ extension LeanParser {
         guard let entry = typeAnnotationScopeEntry else { return nil }
         let lookup = TypeAnnotationScopeLookup(symbols: symbols, types: types)
         let status = withExtendedLifetime(lookup) {
-            entry(
+            entry.call(
                 Unmanaged.passUnretained(lookup).toOpaque(),
                 { state, operation, index in
                     guard let operation = TypeAnnotationScopeOperation(rawValue: operation) else { return .max }

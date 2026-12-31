@@ -893,6 +893,32 @@ except ValueError as error:
 else:
     raise AssertionError("accepted omitted transform")
 
+annotation_scope_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.compute",
+                  "parameters": ["USize", "UInt32"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.query",
+                       "parameters": ["USize", "UInt8", "UInt64"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.emit",
+                       "parameters": ["USize", "UInt32", "UInt32"], "result": "IO Unit"}]},
+}
+Generate.generate([annotation_scope_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+assert ("uint64_t kswiftk_lean_parser_type_annotation_parameter_scope(void *state, "
+        "uint64_t (*query0)(void *, uint8_t, uint64_t), void (*query1)(void *, uint32_t, uint32_t), "
+        "uint32_t arg0)") in dispatch
+assert "struct TypeAnnotationScopeBorrowedMultiQueryScan: Sendable" in (out / "Generated.swift").read_text()
+bad = json.loads(json.dumps(annotation_scope_op))
+bad["signature"]["callbacks"][0]["parameters"][-1] = "UInt32"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan" in str(error)
+else:
+    raise AssertionError("accepted narrowed type annotation parameter indexes")
+
 array_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",
@@ -2206,6 +2232,21 @@ def acceptsFromSwift (context : USize) (site : UInt8)
   return if ← probeArgument context argumentCount hasReceiver then 1 else 0
 end ParserProofs.Runtime.FunctionCallableArgumentShapeFFI
 
+namespace ParserProofs.Runtime.TypeAnnotationParameterScopeFFI
+@[extern "kswiftk_lean_type_annotation_scope_query"]
+opaque query (context : USize) (operation : UInt8) (index : UInt64) : IO UInt64
+@[extern "kswiftk_lean_type_annotation_scope_emit"]
+opaque emit (context : USize) (name symbol : UInt32) : IO Unit
+@[export kswiftk_lean_type_annotation_scope_compute]
+def compute (context : USize) (first : UInt32) : IO UInt64 := do
+  if first == 0 then throw (IO.userError "test scope transport failure")
+  let owner ← query context 0 first.toUInt64
+  if owner == 0xffffffffffffffff then return owner
+  let entry ← query context 5 owner
+  emit context (entry >>> 32).toUInt32 entry.toUInt32
+  return 0
+end ParserProofs.Runtime.TypeAnnotationParameterScopeFFI
+
 namespace ParserProofs.Runtime.RuntimeArrayComponentFFI
 @[extern "kswiftk_lean_array_component_query"]
 opaque query (context : USize) (operation : UInt8) (id : UInt32) : IO UInt64
@@ -2777,6 +2818,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
+#describe borrowedMultiQueryScan ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.compute ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.query ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.RuntimeArrayComponentFFI.compute ParserProofs.Runtime.RuntimeArrayComponentFFI.query ParserProofs.Runtime.RuntimeArrayComponentFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord
@@ -2900,6 +2942,7 @@ extern lean_object *kswiftk_lean_component_extension_compute(size_t, size_t);
 extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, uint64_t);
 extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(uint8_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_function_callable_shape_accepts(size_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint64_t, uint64_t, uint64_t);
+extern lean_object *kswiftk_lean_type_annotation_scope_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_array_component_plan(size_t, uint32_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_object_outer_compute(size_t, uint64_t, uint64_t);
 extern uint8_t kswiftk_lean_nested_call_type_contains_compute(size_t, uint32_t, uint8_t, uint64_t);
@@ -3827,6 +3870,31 @@ withUnsafeMutablePointer(to: &shapeState) { state in
     state.pointee = ShapeState(tag: 1)
     precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,0,1,0,0,0,0,0,4) == 1)
     precondition(state.pointee.trace == [[0],[1,4,0]])
+}
+let annotationScopeScan = TypeAnnotationScopeBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct AnnotationScopeTrace {
+    var reads: [[UInt64]] = []
+    var writes: [[UInt32]] = []
+}
+var annotationScopeTrace = AnnotationScopeTrace()
+let scopeQuery: TypeAnnotationScopeBorrowedMultiQueryScan.Query0 = { pointer, operation, index in
+    pointer.assumingMemoryBound(to: AnnotationScopeTrace.self).pointee.reads.append([UInt64(operation), index])
+    if operation == 0 { return index == 1 ? .max : 0x1_0000_0001 }
+    return 0xffff_fffe_8000_0001
+}
+let scopeEmit: TypeAnnotationScopeBorrowedMultiQueryScan.Query1 = { pointer, name, symbol in
+    pointer.assumingMemoryBound(to: AnnotationScopeTrace.self).pointee.writes.append([name, symbol])
+}
+withUnsafeMutablePointer(to: &annotationScopeTrace) { state in
+    failPreparation(1)
+    precondition(annotationScopeScan.call(state, scopeQuery, scopeEmit, 2) == .max)
+    failPreparation(0)
+    precondition(annotationScopeScan.call(state, scopeQuery, scopeEmit, 0) == .max)
+    precondition(annotationScopeScan.call(state, scopeQuery, scopeEmit, 1) == .max)
+    precondition(state.pointee.writes.isEmpty)
+    precondition(annotationScopeScan.call(state, scopeQuery, scopeEmit, .max) == 0)
+    precondition(state.pointee.reads == [[0, 1], [0, UInt64(UInt32.max)], [5, 0x1_0000_0001]])
+    precondition(state.pointee.writes == [[0xffff_fffe, 0x8000_0001]])
 }
 let arrayScan = RuntimeArrayComponentBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
 struct ArrayState {
