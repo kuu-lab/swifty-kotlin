@@ -218,6 +218,13 @@ struct CatchParameterParsingTests {
             ([1, 5, 4, 2], 0, 0, 0, [true, true, true, false, false, true, false], 4),
             ([1, 5, 4, 0, 1, 2, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
             ([1, 3, 0, 5, 4, 0, 2], 2, 1, 1, [true, true, true, false, false, false, false], 7),
+            ([1, 5, 4, 0, 6, 2, 0], 0, 1, 1, [true, true, true, false, false, false, false], 6),
+            ([1, 3, 0, 5, 4, 0, 6, 2], 2, 1, 1, [true, true, true, false, false, false, false], 8),
+            ([1, 5, 4, 0, 6, 6, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
+            ([1, 5, 4, 0, 6, 5, 4, 0, 2], 0, 1, 1, [true, true, true, false, false, false, true], 9),
+            ([1, 5, 4, 0, 6], 0, 1, 1, [true, true, true, false, false, false, true], 5),
+            ([1, 5, 4, 6, 2], 0, 0, 0, [true, true, true, false, false, true, true], 5),
+            ([1, 5, 6, 2], 0, 0, 0, [true, true, false, false, true, false, true], 4),
         ]
         for (tokens, annotationWidth, typeWidth, typeSuccess, flags, consumed) in cases {
             let outcome = try #require(LeanParser.catchParameterScan(
@@ -239,6 +246,11 @@ struct CatchParameterParsingTests {
         "try { } catch (e: Exception, f: Exception) { }",
         "try { } catch (e: Exception { }",
         "try { } catch finally { }",
+        "try { } catch (e: Exception,,) { }",
+        "try { } catch (e: ,) { }",
+        "try { } catch (,e: Exception) { }",
+        "try { } catch (e,) { }",
+        "try { } catch (e: Exception, { }",
     ])
     func rejectsMalformedCatchParameter(_ source: String) throws {
         let lexed = lex(source)
@@ -262,6 +274,9 @@ struct CatchParameterParsingTests {
         "try { } catch (e: Exception) { } catch (f: Throwable) { }",
         "try { } catch (@Suppress(\"x\") e: Exception) { }",
         "try { } catch (e: Map<K, V>) { }",
+        "try { } catch (e: Exception,) { }",
+        "try { } catch (@Suppress(\"x\") e: Exception,) { }",
+        "try { } catch (e: Exception,) { } catch (`when`: Throwable,) { } finally { }",
     ])
     func acceptsWellFormedCatchParameter(_ source: String) throws {
         let lexed = lex(source)
@@ -274,6 +289,25 @@ struct CatchParameterParsingTests {
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("try {} catch (e: Exception) {}", true),
+        ("try {} catch (e: Exception,) {}", true),
+        ("try {} catch (@Suppress(\"x\") e: Exception,) {}", true),
+        ("try {} catch (e: Exception,) {} catch (`when`: Throwable,) {} finally {}", true),
+        ("try {} catch (e: Exception,,) {}", false),
+        ("try {} catch (e: Exception, f: Exception) {}", false),
+        ("try {} catch (e: ,) {}", false),
+        ("try {} catch (, e: Exception) {}", false),
+        ("try {} catch (e,) {}", false),
+        ("try {} catch (e: Exception, {}", false),
+    ])
+    func validatesSingleTrailingCatchParameterComma(expression: String, valid: Bool) throws {
+        let context = makeContextFromSource("fun main() { \(expression) }", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !valid, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [("e", "e"), ("`when`", "when"), ("`two words`", "two words")])

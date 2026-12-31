@@ -209,6 +209,11 @@ func runtimeSplitString(_ source: String, delimiter: String, limit: Int = 0) -> 
     runtimeSplitStringLimit(source, delimiter: delimiter, ignoreCase: false, limit: limit)
 }
 
+private func runtimeSupplementaryCodePoint(_ high: UInt16, _ low: UInt16) -> UInt32? {
+    guard (0xDC00 ... 0xDFFF).contains(low) else { return nil }
+    return 0x10000 + ((UInt32(high) - 0xD800) << 10) + (UInt32(low) - 0xDC00)
+}
+
 /// Index of the first occurrence of `needle` in `units` at or after `start`,
 /// comparing UTF-16 code units the way Kotlin's `indexOf` does. Foundation's
 /// `range(of:)` is unsuitable: it matches canonically equivalent sequences
@@ -230,6 +235,18 @@ private func runtimeIndexOfCodeUnits(
         while offset < needle.count {
             let lhs = units[candidate + offset]
             let rhs = needle[offset]
+            // String's ignore-case comparison uses complete supplementary code
+            // points, but a region may end between the two surrogate units.
+            // Only combine pairs wholly contained in this comparison span.
+            if ignoreCase, offset + 1 < needle.count,
+               (0xD800 ... 0xDBFF).contains(lhs), (0xD800 ... 0xDBFF).contains(rhs),
+               let lhsScalar = runtimeSupplementaryCodePoint(lhs, units[candidate + offset + 1]),
+               let rhsScalar = runtimeSupplementaryCodePoint(rhs, needle[offset + 1])
+            {
+                if !runtimeCodePointsEqualIgnoringCase(lhsScalar, rhsScalar) { break }
+                offset += 2
+                continue
+            }
             if lhs != rhs, !(ignoreCase && runtimeCharsEqualIgnoringCase(lhs, rhs)) { break }
             offset += 1
         }

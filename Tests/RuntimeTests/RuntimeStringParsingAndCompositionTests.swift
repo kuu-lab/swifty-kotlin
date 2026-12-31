@@ -368,6 +368,71 @@ struct RuntimeStringSplitJoinTests {
     }
 
     @Test
+    func testSplitAndReplaceIgnoreCaseSupplementaryCodePointBoundaries() {
+        let upper: [UInt16] = [0xD801, 0xDC00]
+        let lower: [UInt16] = [0xD801, 0xDC28]
+        typealias Case = (source: [UInt16], delimiter: [UInt16], ignoreCase: Int, limit: Int, expected: [[UInt16]])
+        let cases: [Case] = [
+            ([97] + upper + [98] + upper + [99], lower, 1, 0, [[97], [98], [99]]),
+            ([97] + lower + [98] + lower + [99], upper, 1, 0, [[97], [98], [99]]),
+            ([97] + upper + [98], lower, 1, 1, [[97] + upper + [98]]),
+            ([97] + upper + [98] + upper + [99], lower, 1, 2, [[97], [98] + upper + [99]]),
+            ([97] + upper + [98], lower, 0, 0, [[97] + upper + [98]]),
+            ([97] + upper + [98], upper, 1, 0, [[97], [98]]),
+            ([97] + upper + [65, 98], lower + [97], 1, 0, [[97], [98]]),
+            ([97, 0x130, 98], [105], 1, 0, [[97], [98]]),
+            ([97, 0xDF, 98], [83, 83], 1, 0, [[97, 0xDF, 98]]),
+            ([97, 101, 0x301, 98], [0xE9], 1, 0, [[97, 101, 0x301, 98]]),
+            ([97] + upper + [98], [0xD801], 1, 0, [[97], [0xDC00, 98]]),
+            ([97] + upper + [98], [0xDC00], 1, 0, [[97, 0xD801], [98]]),
+            ([97, 0xD801, 98], [0xD801], 1, 0, [[97], [98]]),
+            ([97] + upper + [98], [0xD801, 0xDC29], 1, 0, [[97] + upper + [98]]),
+            ([97] + upper + [98], [], 1, 0, [[], [97], [0xD801], [0xDC00], [98], []]),
+        ]
+        // For the same inputs, pinned Kotlin replace/replaceFirst results in
+        // (case-sensitive all, first; ignore-case all, first) order.
+        let replaceExpected: [[String]] = [
+            ["61,d801,dc00,62,d801,dc00,63", "61,d801,dc00,62,d801,dc00,63", "61,23,62,23,63", "61,23,62,d801,dc00,63"],
+            ["61,d801,dc28,62,d801,dc28,63", "61,d801,dc28,62,d801,dc28,63", "61,23,62,23,63", "61,23,62,d801,dc28,63"],
+            ["61,d801,dc00,62", "61,d801,dc00,62", "61,23,62", "61,23,62"],
+            ["61,d801,dc00,62,d801,dc00,63", "61,d801,dc00,62,d801,dc00,63", "61,23,62,23,63", "61,23,62,d801,dc00,63"],
+            ["61,d801,dc00,62", "61,d801,dc00,62", "61,23,62", "61,23,62"],
+            ["61,23,62", "61,23,62", "61,23,62", "61,23,62"],
+            ["61,d801,dc00,41,62", "61,d801,dc00,41,62", "61,23,62", "61,23,62"],
+            ["61,130,62", "61,130,62", "61,23,62", "61,23,62"],
+            ["61,df,62", "61,df,62", "61,df,62", "61,df,62"],
+            ["61,65,301,62", "61,65,301,62", "61,65,301,62", "61,65,301,62"],
+            ["61,23,dc00,62", "61,23,dc00,62", "61,23,dc00,62", "61,23,dc00,62"],
+            ["61,d801,23,62", "61,d801,23,62", "61,d801,23,62", "61,d801,23,62"],
+            ["61,23,62", "61,23,62", "61,23,62", "61,23,62"],
+            ["61,d801,dc00,62", "61,d801,dc00,62", "61,d801,dc00,62", "61,d801,dc00,62"],
+            ["23,61,23,d801,23,dc00,23,62,23", "23,61,d801,dc00,62", "23,61,23,d801,23,dc00,23,62,23", "23,61,d801,dc00,62"],
+        ]
+        #expect(cases.count == replaceExpected.count)
+        for (row, replacementResults) in zip(cases, replaceExpected) {
+            let result = splitLimit(
+                runtimeKotlinStringFromUTF16CodeUnits(row.source),
+                delimiter: runtimeKotlinStringFromUTF16CodeUnits(row.delimiter),
+                ignoreCase: row.ignoreCase, limit: row.limit
+            )
+            #expect(runtimeListBox(from: result)?.elements.map(runtimeStringUTF16CodeUnits) == row.expected)
+            let source = runtimeKotlinStringFromUTF16CodeUnits(row.source)
+            let delimiter = runtimeKotlinStringFromUTF16CodeUnits(row.delimiter)
+            var replacementIndex = 0
+            for ignoreCase in [false, true] {
+                for firstOnly in [false, true] {
+                    let replaced = runtimeReplacingStringCodeUnits(
+                        source, old: delimiter, new: "#", ignoreCase: ignoreCase, firstOnly: firstOnly
+                    )
+                    let units = runtimeKotlinStringUTF16CodeUnits(replaced)
+                    #expect(units.map { String($0, radix: 16) }.joined(separator: ",") == replacementResults[replacementIndex])
+                    replacementIndex += 1
+                }
+            }
+        }
+    }
+
+    @Test
     func testSplitEmptyDelimiterWithIgnoreCase() {
         let result = splitLimit("abc", delimiter: "", ignoreCase: 1, limit: 0)
         #expect(stringListElements(from: result) == ["", "a", "b", "c", ""])

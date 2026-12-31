@@ -25,6 +25,21 @@ extension BundledDeclarationIndex {
 }
 
 extension DataFlowSemaPhase {
+    @discardableResult
+    func attachReceiverForMemberLookup(
+        _ receiver: SymbolID, to function: SymbolID, symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        guard let declaration = symbols.symbol(function) else { return false }
+        if declaration.flags.contains(.operatorFunction),
+           declaration.name == interner.intern("get"),
+           let owner = symbols.symbol(receiver),
+           !declaration.fqName.dropLast().elementsEqual(owner.fqName) {
+            return false
+        }
+        symbols.setParentSymbol(receiver, for: function)
+        return true
+    }
+
     func validateConstPropertyDeclaration(
         _ propertyDecl: PropertyDecl,
         propertySymbol: SymbolID,

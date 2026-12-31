@@ -48,7 +48,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 // A declared index overload must undergo ordinary lexical
                 // selection, argument checking and deprecation diagnostics.
                 if hasDeclaredBundledExtensionForRecovery(
-                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel
+                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel,
+                    includesScopedOrdinaryImports: true
                 ) {
                     didReturnNil = true
                     return nil
@@ -352,7 +353,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     /// ordinary scoped candidate discovery for the actual receiver; the
     /// general resolver remains responsible for arguments and diagnostics.
     private func hasDeclaredBundledExtensionForRecovery(
-        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil
+        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil,
+        includesScopedOrdinaryImports: Bool = false
     ) -> Bool {
         guard ctx.builderInference == nil else { return false }
         if case .superRef = ast.arena.expr(receiverID) { return false }
@@ -370,6 +372,18 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 else { return false }
             }
             if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
+            // A real imported declaration with the matching stable source
+            // parameter contract also owns applicability and deprecation.
+            // Keep this decision in the existing lexical extension tier;
+            // do not treat arbitrary imported compatibility stubs as source.
+            if includesScopedOrdinaryImports,
+               ctx.cachedSymbol(candidate)?.flags.contains(.importedLibrary) == true,
+               sema.symbols.externalLinkName(for: candidate)?.isEmpty == false,
+               checker.isScopeExtensionCandidate(candidate, ctx: ctx),
+               ctx.scope.lookupMergingChain(calleeName).contains(candidate)
+            {
+                return true
+            }
             guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
             return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
         }

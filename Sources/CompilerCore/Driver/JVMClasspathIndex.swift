@@ -2698,11 +2698,9 @@ final class JVMClasspathIndex {
     private static let syntheticJavaNames: Set<String> = [
         // java.io stream/file surface synthesized for kotlin.io interop
         // (HeaderHelpers+SyntheticJavaIOStreamStubs).
-        "java/io/Closeable", "java/io/File", "java/io/InputStream",
-        "java/io/OutputStream",
-        "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
+        "java/io/Closeable", "java/io/File",
         "java/io/BufferedReader", "java/io/BufferedWriter",
-        "java/io/Reader", "java/io/Writer",
+        "java/io/Writer",
         // java.lang compatibility anchors.
         // ClassLoader is now imported from JDK metadata.
         // java.util anchor from the String/Char stub registrations.
@@ -3157,9 +3155,45 @@ final class JVMClasspathIndex {
             return count == 1 ? (selected, false) : (nil, true)
         }
 
+        return physicalInterfaceDefaultMethod(for: method, in: info, select: select)
+    }
+
+    /// Suspend calls retain their logical reference and let coroutine lowering
+    /// insert the continuation. Resolve only the physical helper host here;
+    /// never install this helper in importedDefaultMethods.
+    func physicalSuspendInterfaceDefaultMethod(
+        for symbol: SymbolID, name: String, descriptor: String
+    ) -> JVMForeignMethod? {
+        guard let logical = method(for: symbol), logical.isSuspend, logical.isInterface, !logical.isStatic,
+              let owner = hierarchyClasses[logical.owner], owner.isInterface,
+              let projectedOwner = classes[logical.owner], projectedOwner.isInterface
+        else { return nil }
+        let physicalDescriptor = logical.suspendABI.descriptor
+        func matches(_ candidate: JVMForeignMethod) -> Bool {
+            candidate.owner == logical.owner && candidate.name == logical.name
+                && candidate.descriptor == physicalDescriptor && !candidate.isStatic
+        }
+        let rawMethods = owner.methods.filter(matches)
+        let projectedMethods = projectedOwner.methods.filter(matches)
+        guard rawMethods.count == 1, projectedMethods.count == 1,
+              let raw = projectedMethods.first,
+              ordinaryInterfaceDefaultFunction(for: raw, suspend: true) != nil
+        else { return nil }
+
+        func select(in candidates: [JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool) {
+            let matches = candidates.filter { $0.isStatic && $0.name == name && $0.descriptor == descriptor }
+            return matches.count == 1 ? (matches.first, false) : (nil, matches.count > 1)
+        }
+        return physicalInterfaceDefaultMethod(for: raw, in: owner, select: select)
+    }
+
+    private func physicalInterfaceDefaultMethod(
+        for method: JVMForeignMethod, in info: JVMClassInfo,
+        select: ([JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool)
+    ) -> JVMForeignMethod? {
         // The declaration's own physical helper always takes precedence,
         // including compatibility-mode interfaces with both carriers.
-        let direct = select(in: info.defaultArgumentMethods)
+        let direct = select(info.defaultArgumentMethods)
         if let selected = direct.method { return selected }
         guard !direct.ambiguous else { return nil }
 
@@ -3182,7 +3216,7 @@ final class JVMClasspathIndex {
               let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
               case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
         else { return nil }
-        return select(in: helper.defaultArgumentMethods).method
+        return select(helper.defaultArgumentMethods).method
     }
 
     /// Generic signatures name the declaring class's own type variables
@@ -3700,13 +3734,21 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+            func importedType(_ type: TypeID, includingArrayElements: Bool = false) throws -> TypeID {
+                if case let .classType(nominal) = sema.types.kind(of: type),
+                   try Self.callableReferenceSupertype(nominal, sema: sema, ctx: ctx) != nil,
+                   kotlinFunction(method) != nil {
+                    return type
+                }
+                return platformType(type, array: array, types: sema.types, includingArrayElements: includingArrayElements)
+            }
+            let returnType = method.isConstructor ? signature.returnType : try importedType(signature.returnType, includingArrayElements: info.isKotlinFileFacade == nil)
             sema.symbols.setFunctionSignature(FunctionSignature(
-                receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
+                receiverType: try signature.receiverType.map { try importedType($0) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
-                contextParameterTypes: signature.contextParameterTypes, parameterTypes: signature.parameterTypes.map { type in
+                contextParameterTypes: signature.contextParameterTypes, parameterTypes: try signature.parameterTypes.map { type in
                     method.kotlinFunction != nil && sema.types.nullability(of: type) == .nullable
-                        ? type : platformType(type, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+                        ? type : try importedType(type, includingArrayElements: info.isKotlinFileFacade == nil)
                 },
                 returnType: returnType, isSuspend: signature.isSuspend, canThrow: false,
                 valueParameterSymbols: signature.valueParameterSymbols,
@@ -3893,6 +3935,9 @@ final class JVMClasspathIndex {
             guard let wrapper = wrappers[p.kotlinName] else { throw JVMFrontendError(message: "Unsupported boxed JVM primitive.") }
             return .reference("java/lang/" + wrapper, nullable: true, platform: n == .platformType)
         case let .classType(type):
+            if let base = try callableReferenceSupertype(type, sema: sema, ctx: ctx) {
+                return try Self.type(sema.types.make(.classType(base)), sema: sema, ctx: ctx)
+            }
             guard let symbol = sema.symbols.symbol(type.classSymbol) else { throw JVMClassfileFormatError() }
             let name = Self.binaryName(symbol.id, sema: sema, ctx: ctx)
             // Sema keeps `Any()` typed as the nominal kotlin.Any disguise

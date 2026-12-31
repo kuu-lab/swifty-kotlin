@@ -1,8 +1,8 @@
 @testable import CompilerCore
-
-#if canImport(Testing)
+import Foundation
 import Testing
 
+#if canImport(Testing)
 @Suite
 struct CodegenBackendIncrementExpressionPositionTests {
     @Test
@@ -33,3 +33,21 @@ struct CodegenBackendIncrementExpressionPositionTests {
     }
 }
 #endif
+
+extension CodegenBackendIncrementExpressionPositionTests {
+    @Test
+    func capturesAddressBeforeReadingAndPreservesIncrementDecrementResults() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent(
+            "Scripts/diff_cases/ast_incdec_evaluation_order.kt"
+        ), encoding: .utf8)
+        try assertKotlinOutput(
+            source,
+            moduleName: "IncrementDecrementEvaluationOrder",
+            expected: "",
+            includeStdlib: false
+        )
+    }
+}

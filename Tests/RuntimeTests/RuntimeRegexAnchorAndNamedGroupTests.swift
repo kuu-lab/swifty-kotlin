@@ -169,6 +169,46 @@ struct RuntimeRegexAnchorTests {
     }
 }
 
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeRegexMatchLifetimeTests {
+    @Test(arguments: ["a", ""])
+    func matchResultKeepsRegexAliveUntilLastResultDrops(pattern: String) throws {
+        let input = pattern.isEmpty ? "a" : "aba"
+        let regexRaw = makeRegex(pattern)
+        try #require(regexRaw != 0)
+        var regexRegistered = true
+        defer { if regexRegistered { _ = runtimeReleaseObject(regexRaw) } }
+        weak var observed = resolveRuntimeHandle(regexRaw, as: RuntimeRegexBox.self)
+        try #require(observed != nil)
+        let first = find(regexRaw: regexRaw, input: input)
+        try #require(first != runtimeNullSentinelInt)
+        var firstRegistered = true
+        defer { if firstRegistered { _ = runtimeReleaseObject(first) } }
+        #expect(__kk_match_result_group_start(first, 0) == 0)
+        #expect(runtimeString(__kk_match_result_group_value(first, 0)) == pattern)
+
+        // Retire only the original Regex registration. Never use that raw
+        // handle again; the still-registered MatchResult owns its matcher.
+        regexRegistered = false
+        try #require(runtimeReleaseObject(regexRaw))
+        #expect(observed != nil)
+        let next = __kk_match_result_next(first)
+        try #require(next != runtimeNullSentinelInt)
+        var nextRegistered = true
+        defer { if nextRegistered { _ = runtimeReleaseObject(next) } }
+        #expect(__kk_match_result_group_start(next, 0) == (pattern.isEmpty ? 1 : 2))
+        #expect(runtimeString(__kk_match_result_group_value(next, 0)) == pattern)
+
+        firstRegistered = false
+        try #require(runtimeReleaseObject(first))
+        #expect(observed != nil)
+        #expect(__kk_match_result_next(next) == runtimeNullSentinelInt)
+        nextRegistered = false
+        try #require(runtimeReleaseObject(next))
+        #expect(observed == nil)
+    }
+}
+
 @Suite(.serialized, .runtimeIsolation(.noReset))
 struct RuntimeRegexNamedGroupTests {
     private func groupIndex(_ matchRaw: Int, named name: String) -> Int {

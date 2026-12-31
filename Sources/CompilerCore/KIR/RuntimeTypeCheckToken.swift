@@ -121,8 +121,7 @@ enum RuntimeTypeCheckToken {
         // Tokens can contain a nominal ID in their upper bits. Use a Long
         // result so IntegerNarrowingPass does not truncate the bitwise OR.
         let tokenStorageType = sema.types.longType
-        let flag = arena.appendExpr(.intLiteral(nullableFlag), type: tokenStorageType)
-        instructions.append(.constValue(result: flag, value: .intLiteral(nullableFlag)))
+        let flag = emitConstant(.intLiteral(nullableFlag), type: tokenStorageType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: tokenStorageType)
         instructions.append(.call(
             callee: interner.intern("kk_bitwise_or"), arguments: [token, flag],

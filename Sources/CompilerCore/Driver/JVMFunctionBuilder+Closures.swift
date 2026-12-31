@@ -109,7 +109,10 @@ extension JVMFunctionBuilder {
             return returned
         }
         let boxedResult = program.erasedFunctionBoundaryBox(signature.returnType, carrier: result)
-        let returned = try jdkCall("kotlin/jvm/functions/Function" + String(parameters.count), "invoke", Array(repeating: object, count: parameters.count), object, receiver: function, arguments: args, interface: true, resolved: result == .unit || boxedResult != nil ? object : result)
+        let owner = "kotlin/jvm/functions/Function" + String(parameters.count)
+        let receiver = function.type.referenceName == "kotlin/reflect/KFunction"
+            ? try convert(function, to: .reference(owner, nullable: false)) : function
+        let returned = try jdkCall(owner, "invoke", Array(repeating: object, count: parameters.count), object, receiver: receiver, arguments: args, interface: true, resolved: result == .unit || boxedResult != nil ? object : result)
         if let boxedResult, let returned {
             // FunctionN already returned a nominal box. A regular conversion
             // from the Object carrier would box it again; cast, then unbox.
@@ -400,7 +403,7 @@ extension JVMFunctionBuilder {
         }
         if let destination, !captures.isEmpty,
            !function.isSuspend, !composable, destination.type.referenceName == functionInterface.referenceName,
-           tokenTypes.isEmpty, function.receiver == nil, function.contextReceivers.isEmpty, contextArguments.isEmpty {
+           tokenTypes.isEmpty, function.contextReceivers.isEmpty, contextArguments.isEmpty {
             let name = container + "$defaultLambda$" + String(number)
             // Kotlin's default-lambda inliner identifies constructor capture
             // fields by their physical names and direct assignments.

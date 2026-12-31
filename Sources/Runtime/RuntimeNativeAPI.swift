@@ -1366,7 +1366,7 @@ public func kk_worker_request_termination(_ workerHandle: Int, _ processSchedule
     worker.requestTermination(processScheduled: processScheduledRaw != 0)
     unregisterActiveWorker(handle: workerHandle)
     let futureHandle = kk_future_new()
-    _ = kk_future_complete(futureHandle, 1)
+    _ = kk_future_complete(futureHandle, kk_box_unit(0))
     return futureHandle
 }
 

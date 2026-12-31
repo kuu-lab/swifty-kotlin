@@ -53,28 +53,22 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
         symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
         types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
-        if !context.bundledIndex.containsSourceLinkedMemberProperty(
-            owner: testScopeFQName, name: interner.intern("testScheduler"), link: "kk_test_scope_scheduler"
+        for (name, type, link) in [
+            ("testScheduler", testSchedulerType, "kk_test_scope_scheduler"),
+            ("backgroundScope", coroutineScopeType, "kk_test_scope_background_scope"),
+        ] where !context.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: testScopeFQName, name: interner.intern(name), link: link
         ) {
             registerSyntheticObjectProperty(
                 ownerSymbol: testScopeSymbol,
                 ownerType: testScopeType,
-                name: "testScheduler",
-                propertyType: testSchedulerType,
-                externalLinkName: "kk_test_scope_scheduler",
+                name: name,
+                propertyType: type,
+                externalLinkName: link,
                 symbols: symbols,
                 interner: interner
             )
         }
-        registerSyntheticObjectProperty(
-            ownerSymbol: testScopeSymbol,
-            ownerType: testScopeType,
-            name: "backgroundScope",
-            propertyType: coroutineScopeType,
-            externalLinkName: "__kk_identity",
-            symbols: symbols,
-            interner: interner
-        )
     }
 
     func registerCoroutineSyncStubs(context: inout SyntheticCoroutineRegistryContext) {

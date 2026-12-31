@@ -85,8 +85,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("__kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("__kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),
@@ -149,12 +149,12 @@ public extension RuntimeABISpec {
     ]
 
     static let dispatchBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        delegateABI.nt("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
-        delegateABI.nt("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
-        delegateABI.nt("kk_vtable_lookup", "receiver slot"),
+        delegateABI.nt("__kk_itable_lookup", "receiver ifaceSlot methodSlot"),
+        delegateABI.nt("__kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
+        delegateABI.nt("__kk_vtable_lookup", "receiver slot"),
         // KUU-3910: guarded vtable lookup for `CoroutineDispatcher.isDispatchNeeded`
         // — native dispatcher objects have no Kotlin vtable, so they resolve the
         // source default while Kotlin dispatchers keep their vtable entry.
-        delegateABI.nt("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
+        delegateABI.nt("__kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
     ]
 }

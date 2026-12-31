@@ -549,6 +549,7 @@ extension TypeCheckHelpers {
             for candidate in members {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function, acceptsSymbol(symbol),
+                      !symbol.flags.contains(.requiresLexicalExtensionScope),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let signatureReceiverType = signature.receiverType
                 else {
@@ -1486,7 +1487,7 @@ extension TypeCheckHelpers {
         sema: SemaModule
     ) -> TypeID {
         let nonNullReceiver = nominalReceiverThroughTypeParameterBounds(
-            receiverType,
+            sema.types.nominalKClassReceiverType(receiverType) ?? receiverType,
             ownerSymbol: ownerSymbol,
             sema: sema
         )

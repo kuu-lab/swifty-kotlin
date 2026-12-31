@@ -773,6 +773,7 @@ struct TypeCheckScopeBuilder {
               symbol.kind == .function,
               symbol.flags.contains(.operatorFunction),
               symbol.flags.contains(.synthetic),
+              !symbol.flags.contains(.requiresLexicalExtensionScope),
               !sema.symbols.isSourceBackedSymbol(symbolID),
               let signature = sema.symbols.functionSignature(for: symbolID),
               signature.receiverType != nil

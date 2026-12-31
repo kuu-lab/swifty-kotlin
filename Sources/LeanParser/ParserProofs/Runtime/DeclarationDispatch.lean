@@ -398,12 +398,18 @@ def scanContextClauseBackwards (input : Input) (index depth : Nat) : Nat → Boo
 
 def endsWithContextClause (input : Input) (start : Nat) : Bool :=
   (input.get start).kind == .closeParen &&
+    (input.get (start + 1)).kind != .openParen &&
     scanContextClauseBackwards input (start + 1) 1 (input.count - start)
 
 theorem contextClauseRequiresFinalClose
     (notClose : (input.get start).kind ≠ .closeParen) :
     endsWithContextClause input start = false := by
   simp [endsWithContextClause, notClose]
+
+theorem contextClauseRejectsEmptyTail
+    (empty : (input.get (start + 1)).kind = .openParen) :
+    endsWithContextClause input start = false := by
+  simp [endsWithContextClause, empty]
 
 theorem contextClauseStopsAtNode (node : (input.get index).kind = .nonToken) :
     scanContextClauseBackwards input index depth fuel = false := by

@@ -23,7 +23,13 @@ import Testing
         ("make<out String>()", false),
         ("make<*> { 1 }", false),
         ("Box<*>?::get", false),
-        ("Outer.Box<*>::get", false),
+        ("Outer.Box<*>::get", true),
+        ("Outer.Box<out CharSequence>::get", true),
+        ("pkg.Outer.Box<List<*>>::get", true),
+        ("Outer.Sink<in String>::put", true),
+        ("Outer.Box<in >::get", false),
+        ("Outer.Box<*>::", false),
+        ("Outer.Box<*>::1", false),
         ("value?.Box<*>::get", false),
         ("make()<*>::get", false),
         ("list[0]<*>::get", false),
@@ -60,7 +66,7 @@ import Testing
         ("val f = Box<>?::read", false),
         ("val f = 1<String>?::read", false),
         ("val f = make()<String>?::read", false),
-        ("val f = Outer.Box<String>?::read", false),
+        ("val f = Outer.Box<String>?::read", true),
         ("val f = Box<String>?::read.", false),
     ])
     func validatesOuterNullableGenericMemberReferences(source: String, accepted: Bool) throws {

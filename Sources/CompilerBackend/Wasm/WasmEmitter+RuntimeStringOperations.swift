@@ -83,6 +83,14 @@ extension WasmRuntimeHelpers {
         code.i64Const(32)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(scratchLocal)
+        emitStoreStringLayout(
+            &code, dataLocal: dataLocal, charLenLocal: charLenLocal, byteLenLocal: byteLenLocal, scratchLocal: scratchLocal
+        )
+    }
+
+    private static func emitStoreStringLayout(
+        _ code: inout WasmCode, dataLocal: Int, charLenLocal: Int, byteLenLocal: Int, scratchLocal: Int
+    ) {
         emitStoreAtConst(&code, baseLocal: scratchLocal, byteOffset: L.typeIDOffset, value: L.stringTypeID)
         emitStoreAtConst(&code, baseLocal: scratchLocal, byteOffset: L.stringUTF16CacheOffset, value: 0)
         emitStoreAt(&code, baseLocal: scratchLocal, byteOffset: 0, valueLocal: dataLocal)
@@ -91,7 +99,7 @@ extension WasmRuntimeHelpers {
         code.localGet(scratchLocal)
     }
 
-    static func emitCharToUtf8(_ code: inout WasmCode, charLocal: Int, bufLocal: Int, lenLocal: Int) {
+    private static func emitCharUTF8Width(_ code: inout WasmCode, charLocal: Int) {
         code.localGet(charLocal)
         code.i64Const(0x80)
         code.op(WasmOpcode.i64LtU)
@@ -107,6 +115,10 @@ extension WasmRuntimeHelpers {
         code.i64Const(3)
         code.end()
         code.end()
+    }
+
+    static func emitCharToUtf8(_ code: inout WasmCode, charLocal: Int, bufLocal: Int, lenLocal: Int) {
+        emitCharUTF8Width(&code, charLocal: charLocal)
         code.localSet(lenLocal)
         code.localGet(bufLocal)
         code.op(WasmOpcode.i32WrapI64)
@@ -2188,6 +2200,194 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_matches", 5)
     }
 
+    private static func emitEmptyNeedleReplace(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount b: Int
+    ) {
+        let sourceEnd = b + 1, cursor = b + 2, insertionCursor = b + 3, insertionEnd = b + 5
+        let buffer = b + 6, unit = b + 7, previous = b + 8, bytes = b + 9, units = b + 10
+        let width = b + 11, object = b + 12, first = b + 13, scratch = b + 14
+
+        func trapIfTrue() {
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+        }
+        for (data, end) in [(b, sourceEnd), (b + 4, insertionEnd)] {
+            code.localGet(end)
+            code.i64Const(Int64(UInt32.max))
+            code.op(WasmOpcode.i64GtU)
+            code.localGet(data)
+            code.i64Const(1 << 32)
+            code.localGet(end)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i64GtU)
+            code.op(WasmOpcode.i32Or)
+            trapIfTrue()
+            code.localGet(end)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Shl)
+            code.localSet(end)
+        }
+        let insertionBytes = b, insertionUnits = b + 4
+
+        func step(_ string: Int, _ position: Int) {
+            code.localGet(string)
+            code.localGet(position)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+            code.localTee(unit)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            trapIfTrue()
+            code.localGet(unit)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            code.localSet(position)
+            code.localGet(unit)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+            code.localSet(unit)
+        }
+        func isPair(_ high: Int, _ low: Int) {
+            for (local, start) in [(high, Int64(0xD800)), (low, Int64(0xDC00))] {
+                code.localGet(local)
+                code.i64Const(start)
+                code.op(WasmOpcode.i64Sub)
+                code.i64Const(0x3FF)
+                code.op(WasmOpcode.i64LeU)
+            }
+            code.op(WasmOpcode.i32And)
+        }
+        func discountPair(_ high: Int, _ low: Int) {
+            isPair(high, low)
+            code.i64ExtendFromComparison()
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Shl)
+            code.op(WasmOpcode.i64Sub)
+        }
+        func countUnits(_ string: Int, end: Int, consume: () -> Void) {
+            code.i64Const(0)
+            code.localSet(cursor)
+            code.beginCountedLoop(index: cursor, limit: end, unsigned: true)
+            step(string, cursor)
+            code.localGet(bytes)
+            emitCharUTF8Width(&code, charLocal: unit)
+            code.op(WasmOpcode.i64Add)
+            discountPair(previous, unit)
+            consume()
+            code.localSet(bytes)
+            code.increment(units)
+            code.localGet(units)
+            code.i64Const(Int64(Int32.max))
+            code.op(WasmOpcode.i64GtU)
+            trapIfTrue()
+            code.br(0)
+            code.end()
+            code.end()
+        }
+        countUnits(2, end: insertionEnd) {
+            code.localGet(units)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.localGet(unit)
+            code.localSet(first)
+            code.end()
+            code.localGet(unit)
+            code.localSet(previous)
+        }
+        code.localGet(bytes)
+        code.localSet(insertionBytes)
+        code.localGet(units)
+        code.localSet(insertionUnits)
+        countUnits(0, end: sourceEnd) {
+            discountPair(unit, first)
+            code.localGet(insertionBytes)
+            code.op(WasmOpcode.i64Add)
+            code.localGet(units)
+            code.localGet(insertionUnits)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(units)
+            code.localGet(insertionUnits)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.localGet(unit)
+            code.localSet(previous)
+            code.end()
+        }
+        code.localGet(units)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(bytes)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.localTee(object)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(buffer)
+        let written = insertionBytes
+        for local in [cursor, insertionCursor, previous, written] {
+            code.i64Const(0)
+            code.localSet(local)
+        }
+        code.openBlock()
+        code.openLoop()
+        code.localGet(insertionCursor)
+        code.localGet(insertionEnd)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        step(2, insertionCursor)
+        code.elseBranch()
+        code.localGet(cursor)
+        code.localGet(sourceEnd)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(2)
+        step(0, cursor)
+        code.i64Const(0)
+        code.localSet(insertionCursor)
+        code.end()
+
+        isPair(previous, unit)
+        code.openIf()
+        code.localGet(written)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(written)
+        code.localGet(previous)
+        code.i64Const(0xD800)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(10)
+        code.op(WasmOpcode.i64Shl)
+        code.localGet(unit)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(0x10000 - 0xDC00)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(scratch)
+        emitFourByteUTF8Scalar(&code, buffer: buffer, byteOffset: written, scalar: scratch)
+        code.i64Const(4)
+        code.localSet(width)
+        code.elseBranch()
+        code.localGet(buffer)
+        code.localGet(written)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(scratch)
+        emitCharToUtf8(&code, charLocal: unit, bufLocal: scratch, lenLocal: width)
+        code.end()
+        code.localGet(written)
+        code.localGet(width)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(written)
+        code.localGet(unit)
+        code.localSet(previous)
+        code.br(0)
+        code.end()
+        code.end()
+        emitStoreStringLayout(&code, dataLocal: buffer, charLenLocal: units, byteLenLocal: bytes, scratchLocal: object)
+    }
+
     static func emitStringReplaceBody(
         _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int,
         charNeedles: Bool = false
@@ -2209,6 +2409,12 @@ extension WasmRuntimeHelpers {
         } else {
             emitLoadStringBytes(&code, string: 1, data: od, length: ol)
             emitLoadStringBytes(&code, string: 2, data: nd, length: nl)
+            code.localGet(ol)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            emitEmptyNeedleReplace(&code, ctx: ctx, argumentCount: argumentCount)
+            code.op(WasmOpcode.return)
+            code.end()
         }
         code.i64Const(0)
         code.localSet(cnt)
@@ -2227,13 +2433,6 @@ extension WasmRuntimeHelpers {
         code.increment(cnt)
         code.localGet(i)
         code.localGet(ol)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf(result: .i64)
-        code.localGet(ol)
-        code.elseBranch()
-        code.i64Const(1)
-        code.end()
         code.op(WasmOpcode.i64Add)
         code.localSet(i)
         code.elseBranch()
@@ -2275,27 +2474,8 @@ extension WasmRuntimeHelpers {
         emitByteStore(&code, bufLocal: buf, indexLocal: w, valueLocal: a)
         code.increment(w)
         code.endCountedLoop(index: j)
-        code.localGet(ol)
-        code.op(WasmOpcode.i64Eqz)
-        code.localGet(i)
-        code.localGet(sl)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.openIf()
-        emitByteAt(&code, dataLocal: sd, indexLocal: i)
-        code.localSet(a)
-        emitByteStore(&code, bufLocal: buf, indexLocal: w, valueLocal: a)
-        code.increment(w)
-        code.end()
         code.localGet(i)
         code.localGet(ol)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf(result: .i64)
-        code.localGet(ol)
-        code.elseBranch()
-        code.i64Const(1)
-        code.end()
         code.op(WasmOpcode.i64Add)
         code.localSet(i)
         code.elseBranch()

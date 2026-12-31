@@ -3260,6 +3260,15 @@ extension OverloadResolver {
             case .collapsibleMember:
                 // Imported singleton members are independently bound callables.
                 let symbol = candidate.symbol
+                if resolver.omittedDefaultCount(candidate) > 0,
+                   let owner = typeSystem.symbolTable?.parentSymbol(for: symbol),
+                   candidates.contains(where: {
+                       $0.instantiatedParameterTypes == candidate.instantiatedParameterTypes
+                           && $0.signature.parameterTypes != candidate.signature.parameterTypes
+                           && typeSystem.symbolTable?.parentSymbol(for: $0.symbol) == owner
+                   }) {
+                    return 0
+                }
                 return !call.boundObjectDispatchReceiverCandidates.contains(symbol)
                     && (!preserveMemberExtensionAmbiguity || typeSystem.symbolTable?.memberExtensionOwnerSymbol(for: symbol) == nil)
                     && resolver.isNominalMemberFunction(symbol, typeSystem: typeSystem) ? 1 : 0
