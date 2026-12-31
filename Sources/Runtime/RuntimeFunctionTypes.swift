@@ -500,12 +500,16 @@ private func runtimeCreateFunctionValue(
 /// that frame is an ordinary function, not a state machine. Drive the value
 /// synchronously through the suspend-value path with no caller continuation,
 /// which drains the body on the event loop and returns the final result.
-private func runtimeInvokeSuspendBoxIfNeeded(
+private func runtimeInvokeSpecialBoxIfNeeded(
     _ functionRaw: Int,
     arguments: [Int],
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
-    guard let box = runtimeFunctionValueBox(from: functionRaw), box.suspendEntryPoint != 0 else {
+    let target = resolveRuntimeObjectHandle(functionRaw)
+    if arguments.count == 1, let pointer = target as? RuntimeCPointerBox {
+        return runtimeInvokeCOpaquePointerCallback(pointer, argument: arguments[0], outThrown: outThrown)
+    }
+    guard let box = target as? RuntimeFunctionValueBox, box.suspendEntryPoint != 0 else {
         return nil
     }
     return runtimeInvokeSuspendFunction(
@@ -521,7 +525,7 @@ public func kk_function_invoke(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(functionRaw, arguments: [arg], outThrown: outThrown) {
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(functionRaw, arguments: [arg], outThrown: outThrown) {
                 return driven
             }
             guard let pair = runtimeFunctionInvocationPair(functionRaw, arity: 1, outThrown: outThrown) else { return 0 }
@@ -540,7 +544,7 @@ public func kk_function_invoke_0(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(functionRaw, arguments: [], outThrown: outThrown) {
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(functionRaw, arguments: [], outThrown: outThrown) {
                 return driven
             }
             guard let pair = runtimeFunctionInvocationPair(functionRaw, arity: 0, outThrown: outThrown) else { return 0 }
@@ -561,7 +565,7 @@ public func kk_function_invoke_2(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(functionRaw, arguments: [arg1, arg2], outThrown: outThrown) {
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(functionRaw, arguments: [arg1, arg2], outThrown: outThrown) {
                 return driven
             }
             guard let pair = runtimeFunctionInvocationPair(functionRaw, arity: 2, outThrown: outThrown) else { return 0 }
@@ -583,7 +587,7 @@ public func kk_function_invoke_3(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(functionRaw, arguments: [arg1, arg2, arg3], outThrown: outThrown) {
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(functionRaw, arguments: [arg1, arg2, arg3], outThrown: outThrown) {
                 return driven
             }
             guard let pair = runtimeFunctionInvocationPair(functionRaw, arity: 3, outThrown: outThrown) else { return 0 }
@@ -606,7 +610,7 @@ public func kk_function_invoke_4(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(
                 functionRaw, arguments: [arg1, arg2, arg3, arg4], outThrown: outThrown
             ) {
                 return driven
@@ -632,7 +636,7 @@ public func kk_function_invoke_5(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(
                 functionRaw, arguments: [arg1, arg2, arg3, arg4, arg5], outThrown: outThrown
             ) {
                 return driven
@@ -659,7 +663,7 @@ public func kk_function_invoke_6(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if runtimeFunctionNeedsDispatch(functionRaw) {
-            if let driven = runtimeInvokeSuspendBoxIfNeeded(
+            if let driven = runtimeInvokeSpecialBoxIfNeeded(
                 functionRaw, arguments: [arg1, arg2, arg3, arg4, arg5, arg6], outThrown: outThrown
             ) {
                 return driven
@@ -678,7 +682,7 @@ private func runtimeInvokeHighArityFunctionValue(
     arguments: [Int],
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    if let driven = runtimeInvokeSuspendBoxIfNeeded(functionRaw, arguments: arguments, outThrown: outThrown) {
+    if let driven = runtimeInvokeSpecialBoxIfNeeded(functionRaw, arguments: arguments, outThrown: outThrown) {
         return driven
     }
     if runtimeFunctionNeedsDispatch(functionRaw) {
