@@ -361,22 +361,26 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
     }
 
-    private func lowerSingleBindingLoopBody(
+    private enum LoopBindingRestoration {
+        case single(SymbolID?, KIRExprID?)
+        case multiple([(SymbolID, KIRExprID?)])
+    }
+
+    private func lowerLoopBody(
         _ bodyExpr: ExprID,
         continueLabel: Int32,
         breakLabel: Int32,
         label: InternedString?,
-        loopVariableSymbol: SymbolID?,
-        previousLoopValue: KIRExprID?,
+        restoration: LoopBindingRestoration,
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
@@ -398,11 +402,21 @@ extension ControlFlowLowerer {
         instructions.append(.jump(continueLabel))
         instructions.append(.label(breakLabel))
 
-        if let loopVariableSymbol {
-            if let previousLoopValue {
-                driver.ctx.setLocalValue(previousLoopValue, for: loopVariableSymbol)
+        func restore(_ symbol: SymbolID, _ previous: KIRExprID?) {
+            if let previous {
+                driver.ctx.setLocalValue(previous, for: symbol)
             } else {
-                driver.ctx.clearLocalValue(for: loopVariableSymbol)
+                driver.ctx.clearLocalValue(for: symbol)
+            }
+        }
+        switch restoration {
+        case let .single(symbol, previous):
+            if let symbol {
+                restore(symbol, previous)
+            }
+        case let .multiple(previousValues):
+            for (symbol, previous) in previousValues {
+                restore(symbol, previous)
             }
         }
 
@@ -654,9 +668,9 @@ extension ControlFlowLowerer {
         if let loopVariableSymbol {
             driver.ctx.setLocalValue(elementID, for: loopVariableSymbol)
         }
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -724,9 +738,9 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -837,9 +851,9 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(elementID, for: loopVariableSymbol)
         }
 
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -965,9 +979,9 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(nextValueID, for: loopVariableSymbol)
         }
 
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -1139,9 +1153,9 @@ extension ControlFlowLowerer {
             driver.ctx.setLocalValue(loopElementID, for: loopVariableSymbol)
         }
 
-        return lowerSingleBindingLoopBody(
+        return lowerLoopBody(
             bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel, label: label,
-            loopVariableSymbol: loopVariableSymbol, previousLoopValue: previousLoopValue,
+            restoration: .single(loopVariableSymbol, previousLoopValue),
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -1295,30 +1309,13 @@ extension ControlFlowLowerer {
             instructions: &instructions
         )
 
-        let loopLabel = ast.arena.loopLabel(for: exprID)
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel,
+            label: ast.arena.loopLabel(for: exprID), restoration: .multiple(previousValues),
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        for (symbol, previous) in previousValues {
-            if let previous {
-                driver.ctx.setLocalValue(previous, for: symbol)
-            } else {
-                driver.ctx.clearLocalValue(for: symbol)
-            }
-        }
-
-        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func lowerCustomForDestructuringExpr(
@@ -1366,30 +1363,13 @@ extension ControlFlowLowerer {
             instructions: &instructions
         )
 
-        let loopLabel = ast.arena.loopLabel(for: exprID)
-        driver.ctx.pushLoopControl(continueLabel: continueLabel, breakLabel: breakLabel, name: loopLabel)
-        _ = driver.lowerExpr(
-            bodyExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerLoopBody(
+            bodyExpr, continueLabel: continueLabel, breakLabel: breakLabel,
+            label: ast.arena.loopLabel(for: exprID), restoration: .multiple(previousValues),
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = driver.ctx.popLoopControl()
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(breakLabel))
-
-        for (symbol, previous) in previousValues {
-            if let previous {
-                driver.ctx.setLocalValue(previous, for: symbol)
-            } else {
-                driver.ctx.clearLocalValue(for: symbol)
-            }
-        }
-
-        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func bindForDestructuringComponents(
