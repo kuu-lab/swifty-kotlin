@@ -305,10 +305,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        let compareBySelectorArguments = resolveCompareBySelectorArguments(
-            calleeName: calleeName, args: args, ctx: ctx, locals: &locals
-        )
-
         if let inferred = inferCompareBySelectorsCall(
             id,
             args: args,
@@ -316,8 +312,7 @@ extension CallTypeChecker {
             locals: &locals,
             expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
+            calleeName: calleeName
         ) {
             return inferred
         }

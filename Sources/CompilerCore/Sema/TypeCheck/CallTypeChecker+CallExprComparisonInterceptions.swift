@@ -375,39 +375,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func resolveCompareBySelectorArguments(
-        calleeName: InternedString?,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> [Bool] {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let compareBySelectorArguments: [Bool]
-        if let calleeName,
-           calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending,
-           args.count == 2 || args.count == 3,
-           locals[calleeName] == nil
-        {
-            compareBySelectorArguments = args.map { argument -> Bool in
-                if isLambdaOrCallableRefArg(argument.expr, ast: ast) {
-                    return true
-                }
-                let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                guard case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(argumentType)) else {
-                    return false
-                }
-                return functionType.params.count == 1
-            }
-        } else {
-            compareBySelectorArguments = []
-        }
-        return compareBySelectorArguments
-    }
-
     func inferCompareBySelectorsCall(
         _ id: ExprID,
         args: [CallArgument],
@@ -415,20 +382,30 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         expectedType: TypeID?,
         explicitTypeArgs: [TypeID],
-        calleeName: InternedString?,
-        compareBySelectorArguments: [Bool]
+        calleeName: InternedString?
     ) -> TypeID? {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-
         if !args.contains(where: \.isSpread),
            let calleeName,
            args.count == 2 || args.count == 3,
            calleeName == knownNames.compareBy,
-           compareBySelectorArguments.allSatisfy({ $0 }),
+           explicitTypeArgs.count <= 1,
            locals[calleeName] == nil,
+           args.allSatisfy({ argument in
+               if case let .lambdaLiteral(params, _, _, _) = ctx.ast.arena.expr(argument.expr) {
+                   return params.count <= 1
+               }
+               if isLambdaOrCallableRefArg(argument.expr, ast: ctx.ast) {
+                   return true
+               }
+               let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+               guard case let .functionType(function) = sema.types.kind(of: sema.types.makeNonNullable(type))
+               else { return false }
+               return function.params.count == 1
+           }),
            sourceOrSyntheticStdlibFunctionSymbol(
                calleeName,
                fqComponents: ["kotlin", "comparisons", "compareBy"],
