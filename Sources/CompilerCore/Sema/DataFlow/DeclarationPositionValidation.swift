@@ -105,8 +105,9 @@ extension DataFlowSemaPhase {
         case .classDecl(let classDecl):
             let declPath = ownerPath + [classDecl.name]
             if classDecl.modifiers.contains(.enumModifier) {
-                validateEnumSupertypes(
-                    classDecl, ownerPath: ownerPath, file: file,
+                validateSupertypes(
+                    classDecl.superTypeEntries, fallbackRange: classDecl.range,
+                    declarationKind: .enumClass, ownerPath: ownerPath, file: file,
                     ast: ast, symbols: symbols, types: types,
                     diagnostics: diagnostics, interner: interner
                 )
@@ -146,8 +147,9 @@ extension DataFlowSemaPhase {
             }
         case .interfaceDecl(let interfaceDecl):
             let declPath = ownerPath + [interfaceDecl.name]
-            validateInterfaceSupertypes(
-                interfaceDecl, ownerPath: ownerPath, file: file,
+            validateSupertypes(
+                interfaceDecl.superTypeEntries, fallbackRange: interfaceDecl.range,
+                declarationKind: .interface, ownerPath: ownerPath, file: file,
                 ast: ast, symbols: symbols, types: types,
                 diagnostics: diagnostics, interner: interner
             )
@@ -177,8 +179,10 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func validateEnumSupertypes(
-        _ enumDecl: ClassDecl,
+    private func validateSupertypes(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange,
+        declarationKind: SupertypeValidationDeclarationKind,
         ownerPath: [InternedString],
         file: ASTFile,
         ast: ASTModule,
@@ -188,8 +192,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         let candidates = resolvedSupertypeCandidates(
-            enumDecl.superTypeEntries,
-            fallbackRange: enumDecl.range,
+            entries,
+            fallbackRange: fallbackRange,
             ownerPath: ownerPath,
             file: file,
             ast: ast,
@@ -198,34 +202,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         emitSupertypeDiagnosticPlan(
-            declarationKind: .enumClass,
-            candidates: candidates,
-            diagnostics: diagnostics
-        )
-    }
-
-    private func validateInterfaceSupertypes(
-        _ interfaceDecl: InterfaceDecl,
-        ownerPath: [InternedString],
-        file: ASTFile,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine?,
-        interner: StringInterner
-    ) {
-        let candidates = resolvedSupertypeCandidates(
-            interfaceDecl.superTypeEntries,
-            fallbackRange: interfaceDecl.range,
-            ownerPath: ownerPath,
-            file: file,
-            ast: ast,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        emitSupertypeDiagnosticPlan(
-            declarationKind: .interface,
+            declarationKind: declarationKind,
             candidates: candidates,
             diagnostics: diagnostics
         )
