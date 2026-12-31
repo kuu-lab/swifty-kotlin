@@ -637,7 +637,7 @@ extension LeanParser {
 // MARK: - TypeConstraintSupport
 
 package enum LeanGCRootLivenessPlanner {
-    private static let solve = LeanParser.featureSymbol("kswiftk_lean_parser_gc_root_liveness", as: LeanParser.WordPlan.self)
+    private static let solve = GCRootLivenessScan(resolve: LeanParser.resolveFeatureSymbol)
 
     package static func packedRows(
         rootCount: Int, blockStarts: [Int], successors: [[Int]], uses: [[Int]], defs: [[Int]]
@@ -670,12 +670,7 @@ package enum LeanGCRootLivenessPlanner {
             input[eventCountIndex] = UInt64(input.count - eventCountIndex - 1)
         }
         var output = [UInt64](repeating: 0, count: blockStarts.count * wordsPerBlock * 2)
-        let count = input.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { output in
-                solve(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
-        }
-        return count == UInt64(output.count) ? output : nil
+        return solve.call(input, output: &output) ? output : nil
     }
 }
 

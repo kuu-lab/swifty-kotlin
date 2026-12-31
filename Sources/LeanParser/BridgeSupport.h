@@ -59,6 +59,11 @@ KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *re
 
 typedef lean_object *(*kswiftk_lean_batch_compute)(size_t, size_t);
 
+// Borrow the input and live rows for one call. The kernel owns the zeroed summary rows.
+KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_bridge_run_gc_root_liveness(
+    const uint64_t *input, size_t count, uint64_t *output, size_t capacity,
+    kswiftk_lean_batch_compute compute);
+
 // Runs a batch ABI computation. See ParserProofs/README.md for the status codes.
 KSWIFTK_LEAN_INTERNAL int32_t kswiftk_lean_bridge_run_batch(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,

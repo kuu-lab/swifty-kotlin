@@ -2475,8 +2475,49 @@ def borrowed_entry_swift(name, entry, aliases, order, swift_types, swift_decls, 
     return swift
 
 
+def gc_root_liveness_scan(op):
+    # Mutating the two block-major bit matrices in place is part of this ABI.
+    # The bounded C kernel owns the scratch matrix and borrows the output.
+    namespace = "ParserProofs.Runtime.GCRootLivenessFFI."
+    callbacks = [
+        {"function": namespace + "input", "parameters": ["USize", "USize"], "result": "UInt64"},
+        {"function": namespace + "getWord", "parameters": ["USize", "Bool", "USize"], "result": "IO UInt64"},
+        {"function": namespace + "setWord", "parameters": ["USize", "Bool", "USize", "UInt64"], "result": "IO Unit"},
+    ]
+    if op != {"abi": "borrowedMultiQueryScan", "function": namespace + "compute",
+              "parameters": ["USize", "USize"], "result": "IO UInt64", "callbacks": callbacks}:
+        raise ValueError("unsupported GC root liveness buffer signature")
+    entry = "kswiftk_lean_parser_gc_root_liveness"
+    c = [
+        f"uint64_t {entry}(const uint64_t *input, size_t count, uint64_t *output, size_t capacity) {{",
+        "    return kswiftk_lean_bridge_run_gc_root_liveness(input, count, output, capacity,",
+        "        kswiftk_lean_gc_root_liveness_compute);",
+        "}",
+    ]
+    swift = [
+        "struct GCRootLivenessScan: Sendable {",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ input: [UInt64], output: inout [UInt64]) -> Bool {",
+        "        input.withUnsafeBufferPointer { words in",
+        "            output.withUnsafeMutableBufferPointer { rows in",
+        "                entry(words.baseAddress, words.count, rows.baseAddress, rows.count) == UInt64(rows.count)",
+        "            }",
+        "        }",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 def borrowed_multi_query_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.GCRootLivenessFFI.compute":
+        return gc_root_liveness_scan(op)
     transform = MULTI_QUERY_TRANSFORMS.get(function)
     keys = {"abi", "function", "parameters", "result", "callbacks"}
     if transform:
