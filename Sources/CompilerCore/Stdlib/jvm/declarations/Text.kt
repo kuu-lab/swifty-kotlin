@@ -16,8 +16,8 @@ fun String.prependIndent(indent: String = null!!): String = null!!
 fun String.trimMargin(marginPrefix: String = null!!): String = null!!
 fun String.replaceIndentByMargin(newIndent: String = null!!, marginPrefix: String = null!!): String = null!!
 fun CharSequence.lines(): List<String> = null!!
-fun String.split(vararg delimiters: String, ignoreCase: Boolean = null!!, limit: Int = null!!): List<String> = null!!
-fun String.split(vararg delimiters: Char, ignoreCase: Boolean = null!!, limit: Int = null!!): List<String> = null!!
+fun CharSequence.split(vararg delimiters: String, ignoreCase: Boolean = null!!, limit: Int = null!!): List<String> = null!!
+fun CharSequence.split(vararg delimiters: Char, ignoreCase: Boolean = null!!, limit: Int = null!!): List<String> = null!!
 fun String.equals(other: Any?): Boolean = null!!
 fun String?.equals(other: String?, ignoreCase: Boolean = null!!): Boolean = null!!
 fun String.toCharArray(startIndex: Int = null!!, endIndex: Int = null!!): CharArray = null!!
