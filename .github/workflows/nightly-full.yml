@@ -756,6 +756,7 @@ jobs:
           kotlin-version: ${{ env.KOTLIN_VERSION }}
           kotlin-compiler-sha256: ${{ env.KOTLIN_COMPILER_SHA256 }}
       - name: Verify prerequisites
+        id: native-diff-setup
         run: |
           java -version
           kotlinc -version
@@ -769,6 +770,14 @@ jobs:
           KSWIFTK_KIR_VERIFY: "1"
           DIFF_KSWIFTC_FLAGS: "${{ matrix.optimization_flags }} --no-incremental"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+      - name: Run Native time parity with the stdlib from source
+        if: ${{ !cancelled() && steps.native-diff-setup.outcome == 'success' }}
+        env:
+          DIFF_NATIVE_STDLIB_MODE: source
+          DIFF_KSWIFTC_FLAGS: "-${{ matrix.optimization }} --no-incremental"
+          DIFF_COMPILE_TIMEOUT: "300"
+          KSWIFTK_KIR_VERIFY: "1"
+        run: env -u DIFF_STDLIB_LIBRARY bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt
 
   # JVM backend lane: the same kotlinc reference outputs are compared against
   # kswiftc --emit jar artifacts executed with `java -Xverify:all -cp` on top
