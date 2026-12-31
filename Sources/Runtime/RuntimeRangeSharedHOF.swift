@@ -5,6 +5,7 @@ private typealias RuntimeRangeIndexedFoldLambda = @convention(c) (Int, Int, Int,
 
 protocol RuntimeRangeHOFKind {
     static func traverse(_ range: RuntimeRangeBox, _ body: (_ value: Int, _ index: Int) -> Bool) -> Bool
+    static func traverseReversed(_ range: RuntimeRangeBox, _ body: (Int) -> Bool) -> Bool
     static func isEmpty(_ range: RuntimeRangeBox) -> Bool
     static func doubleValue(_ value: Int) -> Double
     static func firstMatch(
@@ -26,6 +27,10 @@ protocol RuntimeRangeHOFKind {
 }
 
 enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
+    static func traverseReversed(_ range: RuntimeRangeBox, _ body: (Int) -> Bool) -> Bool {
+        runtimeSignedRangeTraverseReversed(range, body)
+    }
+
     static func traverse(_ range: RuntimeRangeBox, _ body: (Int, Int) -> Bool) -> Bool {
         runtimeSignedRangeTraverse(range, body)
     }
@@ -38,26 +43,6 @@ enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
         Double(value)
     }
 
-    static func firstMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int {
-        runtimeSignedRangeFirstMatch(range, fnPtr, closureRaw, outThrown, orNull: orNull)
-    }
-
-    static func lastMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int {
-        runtimeSignedRangeLastMatch(range, fnPtr, closureRaw, outThrown, orNull: orNull)
-    }
-
     static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
         runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
     }
@@ -68,6 +53,10 @@ enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
 }
 
 enum RuntimeUnsignedRangeHOFKind: RuntimeRangeHOFKind {
+    static func traverseReversed(_ range: RuntimeRangeBox, _ body: (Int) -> Bool) -> Bool {
+        runtimeUnsignedRangeTraverseReversed(range) { body(Int(bitPattern: $0)) }
+    }
+
     static func traverse(_ range: RuntimeRangeBox, _ body: (Int, Int) -> Bool) -> Bool {
         runtimeUnsignedRangeTraverse(range) { current, index in
             body(Int(bitPattern: current), index)
@@ -80,26 +69,6 @@ enum RuntimeUnsignedRangeHOFKind: RuntimeRangeHOFKind {
 
     static func doubleValue(_ value: Int) -> Double {
         Double(UInt(bitPattern: value))
-    }
-
-    static func firstMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int {
-        runtimeUnsignedRangeFirstMatch(range, fnPtr, closureRaw, outThrown, orNull: orNull)
-    }
-
-    static func lastMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int {
-        runtimeUnsignedRangeLastMatch(range, fnPtr, closureRaw, outThrown, orNull: orNull)
     }
 
     static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
@@ -192,6 +161,65 @@ private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
 }
 
 extension RuntimeRangeHOFKind {
+    static func firstMatch(
+        _ range: RuntimeRangeBox,
+        _ fnPtr: Int,
+        _ closureRaw: Int,
+        _ outThrown: UnsafeMutablePointer<Int>?,
+        orNull: Bool
+    ) -> Int {
+        match(range, fnPtr, closureRaw, outThrown, orNull: orNull, reversed: false)
+    }
+
+    static func lastMatch(
+        _ range: RuntimeRangeBox,
+        _ fnPtr: Int,
+        _ closureRaw: Int,
+        _ outThrown: UnsafeMutablePointer<Int>?,
+        orNull: Bool
+    ) -> Int {
+        match(range, fnPtr, closureRaw, outThrown, orNull: orNull, reversed: true)
+    }
+
+    private static func match(
+        _ range: RuntimeRangeBox,
+        _ fnPtr: Int,
+        _ closureRaw: Int,
+        _ outThrown: UnsafeMutablePointer<Int>?,
+        orNull: Bool,
+        reversed: Bool
+    ) -> Int {
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        var found = false
+        var match = 0
+        var didThrow = false
+        func visit(_ value: Int) -> Bool {
+            var thrown = 0
+            let result = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                didThrow = true
+                return false
+            }
+            if result != 0 {
+                found = true
+                match = value
+                return false
+            }
+            return true
+        }
+        if reversed {
+            _ = Self.traverseReversed(range, visit)
+        } else {
+            _ = Self.traverse(range) { value, _ in visit(value) }
+        }
+        if found { return orNull ? runtimeRangeErasedElement(match, kind: range.kind) : match }
+        if didThrow { return orNull ? runtimeNullSentinelInt : 0 }
+        if orNull { return runtimeNullSentinelInt }
+        outThrown?.pointee = runtimeAllocateNoSuchElementException(message: "No element matching the predicate was found.")
+        return 0
+    }
+
     static func toList(_ range: RuntimeRangeBox) -> Int {
         runtimeRangeElementList(runtimeRangeValues(Self.self, range), kind: range.kind)
     }
