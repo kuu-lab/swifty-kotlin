@@ -515,4 +515,40 @@ struct JVMClassReaderNestingTests {
             return
         }
     }
+
+    @Test
+    func decodedKotlinClassMetadataUsesIndependentPackageRecords() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinClassMetadata.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinClassMetadata.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunctionInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunctionInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinParameterInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinParameterInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinPropertyInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinPropertyInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTypeAliasInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTypeAliasInfo.self))
+        let unit: CompilerCore.JVMKotlinType = .named("kotlin/Unit", [], nullable: false)
+        let parameter: CompilerCore.JVMKotlinParameterInfo = CompilerJVMABI.JVMKotlinParameterInfo(
+            name: "value", type: unit, varargType: nil, hasDefault: true)
+        func function(_ name: String, physical: String, flags: Int) -> CompilerJVMABI.JVMKotlinFunctionInfo {
+            CompilerJVMABI.JVMKotlinFunctionInfo(name: name, jvmName: physical, descriptor: "(I)V", flags: flags,
+                typeParameters: [], receiver: nil, parameters: [parameter], result: unit)
+        }
+        let first = function("first", physical: "physical", flags: 6 | 256)
+        let other = function("other", physical: "other", flags: 4 | 32)
+        let last = function("last", physical: "physical", flags: 6 | 512 | 8192)
+        let property: CompilerCore.JVMKotlinPropertyInfo = CompilerJVMABI.JVMKotlinPropertyInfo(
+            flags: 32, getter: "getValue", setter: nil)
+        let alias: CompilerCore.JVMKotlinTypeAliasInfo = CompilerJVMABI.JVMKotlinTypeAliasInfo(
+            name: "Alias", typeParameters: [], underlyingType: unit, expandedType: nil,
+            isPublic: true, isProtected: false)
+        let metadata: CompilerCore.JVMKotlinClassMetadata = CompilerJVMABI.JVMKotlinClassMetadata(
+            classFlags: 6 << 6, companion: "Companion", typeParameters: [],
+            functions: [first, other, last], properties: [property], typeAliases: [alias], isPackage: false)
+        #expect(metadata.isCompanion && !metadata.isPackage)
+        #expect(metadata.functions.map(\.name) == ["first", "other", "last"])
+        #expect(metadata.functionIndicesByJVMName == ["physical": [0, 2], "other": [1]])
+        #expect(first.isPublic && first.isOperator)
+        #expect(other.isProtected && other.isAbstract)
+        #expect(last.isPublic && last.isInfix && last.isSuspend)
+        #expect(metadata.functions.first?.parameters.first?.hasDefault == true)
+        #expect(metadata.properties.first?.isAbstract == true && metadata.properties.first?.setter == nil)
+        #expect(metadata.typeAliases.first?.isPublic == true && metadata.typeAliases.first?.expandedType == nil)
+    }
 }
