@@ -353,23 +353,6 @@ public extension RuntimeABISpec {
 }
 
 extension StdlibSurfaceSpec {
-    static func list(
-        _ memberName: String,
-        _ arity: Int,
-        _ runtimeLinkName: String,
-        returnStrategy: StdlibSurfaceReturnStrategy,
-        lambdaExpectation: StdlibSurfaceLambdaExpectation
-    ) -> StdlibSurfaceSpec {
-        StdlibSurfaceSpec(
-            ownerKind: .list,
-            memberName: memberName,
-            arity: StdlibSurfaceArity(arity...arity),
-            runtimeLinkName: runtimeLinkName,
-            returnStrategy: returnStrategy,
-            lambdaExpectation: lambdaExpectation
-        )
-    }
-
     static func sequence(
         _ memberName: String,
         _ arity: Int,
@@ -386,12 +369,6 @@ extension StdlibSurfaceSpec {
             lambdaExpectation: lambdaExpectation
         )
     }
-}
-
-extension StdlibSurfaceSpec {
-    static let listHOFMembers: [StdlibSurfaceSpec] = [
-        list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-    ]
 }
 
 extension StdlibSurfaceSpec {
