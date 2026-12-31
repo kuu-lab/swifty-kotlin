@@ -30,11 +30,7 @@ public func __kk_uint_range_iterator(_ rangeRaw: Int) -> Int {
     )
 }
 
-@_cdecl("__kk_uint_range_hasNext")
-public func __kk_uint_range_hasNext(_ iterRaw: Int) -> Int {
-    let object = resolveRuntimeObjectHandle(iterRaw)
-    if object is RuntimeIteratorBuilderBox { return runtimeIteratorBuilderHasNext(iterRaw) }
-    guard let iterator = object as? RuntimeRangeIteratorBox else { return 0 }
+func runtimeUnsignedRangeIteratorHasNext(_ iterator: RuntimeRangeIteratorBox) -> Int {
     let current = UInt(bitPattern: iterator.current)
     let last = UInt(bitPattern: iterator.last)
     if iterator.step > 0 { return current <= last ? 1 : 0 }
@@ -42,11 +38,7 @@ public func __kk_uint_range_hasNext(_ iterRaw: Int) -> Int {
     return 0
 }
 
-@_cdecl("__kk_uint_range_next")
-public func __kk_uint_range_next(_ iterRaw: Int) -> Int {
-    let object = resolveRuntimeObjectHandle(iterRaw)
-    if object is RuntimeIteratorBuilderBox { return __kk_iterator_builder_next(iterRaw) }
-    guard let iterator = object as? RuntimeRangeIteratorBox else { return 0 }
+func runtimeUnsignedRangeIteratorNext(_ iterator: RuntimeRangeIteratorBox) -> Int {
     let current = iterator.current
     let uCurrent = UInt(bitPattern: current)
     if iterator.step > 0 {
@@ -61,6 +53,22 @@ public func __kk_uint_range_next(_ iterRaw: Int) -> Int {
         if overflow { iterator.step = 0; iterator.hasNextValue = false }
     }
     return current
+}
+
+@_cdecl("__kk_uint_range_hasNext")
+public func __kk_uint_range_hasNext(_ iterRaw: Int) -> Int {
+    let object = resolveRuntimeObjectHandle(iterRaw)
+    if object is RuntimeIteratorBuilderBox { return runtimeIteratorBuilderHasNext(iterRaw) }
+    guard let iterator = object as? RuntimeRangeIteratorBox else { return 0 }
+    return runtimeUnsignedRangeIteratorHasNext(iterator)
+}
+
+@_cdecl("__kk_uint_range_next")
+public func __kk_uint_range_next(_ iterRaw: Int) -> Int {
+    let object = resolveRuntimeObjectHandle(iterRaw)
+    if object is RuntimeIteratorBuilderBox { return __kk_iterator_builder_next(iterRaw) }
+    guard let iterator = object as? RuntimeRangeIteratorBox else { return 0 }
+    return runtimeUnsignedRangeIteratorNext(iterator)
 }
 
 
