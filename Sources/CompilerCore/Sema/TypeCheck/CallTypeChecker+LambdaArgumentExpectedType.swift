@@ -849,9 +849,6 @@ extension CallTypeChecker {
         return allSame ? firstType : nil
     }
 
-    static let inputOnlyExternalLinkNames: Set<String> = [
-    ]
-
     func lambdaParameterTypeForArgument(
         at index: Int,
         args: [CallArgument],
