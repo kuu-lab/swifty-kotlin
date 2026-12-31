@@ -670,6 +670,17 @@ extension DataFlowSemaPhase {
                 if stdlibArtifact { stdlibArtifactLoaded = false }
                 continue
             }
+            if stdlibArtifact, manifestInfo.hasPrecomputedSyntheticStubs,
+               let member = obsoletePrecomputedConversion(in: indexedFile, symbols: symbols, types: types)
+            {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Obsolete precomputed member '\(member)' in stdlib artifact at \(metadataPath) shadows a package extension. Rebuild the stdlib with --stdlib-only --emit library using this compiler.",
+                    range: nil
+                )
+                stdlibArtifactLoaded = false
+                continue
+            }
             cache?.cacheIndexedMetadataFile(indexedFile, metadataPath: metadataPath)
             KklibBatchSession.store(indexedFile, metadataPath: metadataPath)
             // Malformed records the eager registration pass used to
