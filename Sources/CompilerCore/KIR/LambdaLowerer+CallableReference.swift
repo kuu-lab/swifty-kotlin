@@ -41,9 +41,7 @@ extension LambdaLowerer {
         let callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
         let callableName = syntheticLambdaName(for: exprID, interner: interner)
         let contextInputCount = functionType.contextReceivers.count
-        let inputTypes = functionType.contextReceivers
-            + (functionType.receiver.map { [$0] } ?? [])
-            + functionType.params
+        let inputTypes = functionType.inputTypes
         let closureParam = needsHOFWrapper ? KIRParameter(
             symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
             type: sema.types.intType
@@ -1250,9 +1248,7 @@ extension LambdaLowerer {
             // (`receiver + contextParams + valueParams`). Keep both orders:
             // invocation order for the wrapper's parameter list, callee order
             // for the forwarded call arguments.
-            let invocationParamTypes = (functionType?.contextReceivers ?? [])
-                + (functionType?.receiver.map { [$0] } ?? [])
-                + (functionType?.params ?? [])
+            let invocationParamTypes = functionType?.inputTypes ?? []
             let contextReceiverCount = functionType?.contextReceivers.count ?? 0
             let returnType = functionType?.returnType ?? sema.types.anyType
 
