@@ -324,6 +324,14 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, !ctx.options.stdlibOnly,
+           ctx.options.stdlibLibraryPath == nil,
+           ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.origin(of: $0) == .bundledStdlib }) {
+            registerMissingPartialSourceStringComparison(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         if ctx.options.emit.isJVM {
