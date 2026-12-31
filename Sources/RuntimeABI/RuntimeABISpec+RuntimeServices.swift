@@ -245,6 +245,7 @@ public extension RuntimeABISpec {
         coroutineABI.th("kk_test_run_blocking", "contextRaw timeoutRaw entryPointRaw closureRaw outThrown"),
         coroutineABI.th("kk_test_run_blocking_with_cont", "contextRaw timeoutRaw entryPointRaw continuation scopeSlotRaw outThrown"),
         coroutineABI.nt("kk_test_scope_scheduler", "scopeHandle"),
+        coroutineABI.nt("kk_test_scope_background_scope", "scopeHandle"),
         testScopeCurrentTimeSpec,
         coroutineABI.nt("kk_test_scheduler_new"),
         testSchedulerCurrentTimeSpec,
