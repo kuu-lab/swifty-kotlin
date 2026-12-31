@@ -267,6 +267,28 @@ extension DataFlowSemaPhase {
         return parameter
     }
 
+    private func registerReflectValueParameter(
+        owner: SymbolID,
+        ownerFQName: [InternedString],
+        variance: TypeVariance,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> (SymbolID, TypeID) {
+        let valueName = interner.intern("V")
+        let valueFQ = ownerFQName + [valueName]
+        let valueParamSymbol = ensureReflectTypeParameter(
+            name: valueName, fqName: valueFQ, owner: owner, symbols: symbols
+        )
+        types.setNominalTypeParameterSymbols([valueParamSymbol], for: owner)
+        types.setNominalTypeParameterVariances([variance], for: owner)
+        let valueType = types.make(.typeParam(TypeParamType(
+            symbol: valueParamSymbol,
+            nullability: .nonNull
+        )))
+        return (valueParamSymbol, valueType)
+    }
+
     private func registerSyntheticKMutablePropertyStub(
         kMutablePropertySymbol: SymbolID,
         kPropertySymbol: SymbolID,
@@ -278,19 +300,10 @@ extension DataFlowSemaPhase {
             return
         }
 
-        let valueName = interner.intern("V")
-        let valueFQ = kMutablePropertyInfo.fqName + [valueName]
-        let valueParamSymbol = ensureReflectTypeParameter(
-            name: valueName, fqName: valueFQ, owner: kMutablePropertySymbol, symbols: symbols
+        let (_, valueType) = registerReflectValueParameter(
+            owner: kMutablePropertySymbol, ownerFQName: kMutablePropertyInfo.fqName,
+            variance: .invariant, symbols: symbols, types: types, interner: interner
         )
-
-        types.setNominalTypeParameterSymbols([valueParamSymbol], for: kMutablePropertySymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: kMutablePropertySymbol)
-
-        let valueType = types.make(.typeParam(TypeParamType(
-            symbol: valueParamSymbol,
-            nullability: .nonNull
-        )))
         addSyntheticDirectSupertypes([kPropertySymbol], to: kMutablePropertySymbol, symbols: symbols, types: types)
         let kPropertyArgs: [TypeArg] = [.invariant(valueType)]
         symbols.setSupertypeTypeArgs(kPropertyArgs, for: kMutablePropertySymbol, supertype: kPropertySymbol)
@@ -301,18 +314,10 @@ extension DataFlowSemaPhase {
         symbols.setParentSymbol(kMutablePropertySymbol, for: setterSymbol)
 
         guard let setterInfo = symbols.symbol(setterSymbol) else { return }
-        let setterValueName = interner.intern("V")
-        let setterValueFQ = setterInfo.fqName + [setterValueName]
-        let setterValueParamSymbol = ensureReflectTypeParameter(
-            name: setterValueName, fqName: setterValueFQ, owner: setterSymbol, symbols: symbols
+        let (_, setterValueType) = registerReflectValueParameter(
+            owner: setterSymbol, ownerFQName: setterInfo.fqName,
+            variance: .invariant, symbols: symbols, types: types, interner: interner
         )
-        types.setNominalTypeParameterSymbols([setterValueParamSymbol], for: setterSymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: setterSymbol)
-
-        let setterValueType = types.make(.typeParam(TypeParamType(
-            symbol: setterValueParamSymbol,
-            nullability: .nonNull
-        )))
 
         let function1FQName = [interner.intern("kotlin"), interner.intern("Function"), interner.intern("Function1")]
         if let function1Symbol = symbols.lookup(fqName: function1FQName) {
@@ -355,19 +360,10 @@ extension DataFlowSemaPhase {
         )
         guard let kProperty0Info = symbols.symbol(kProperty0Symbol) else { return }
 
-        let valueName = interner.intern("V")
-        let valueFQ = kProperty0Info.fqName + [valueName]
-        let valueParamSymbol = ensureReflectTypeParameter(
-            name: valueName, fqName: valueFQ, owner: kProperty0Symbol, symbols: symbols
+        let (valueParamSymbol, valueType) = registerReflectValueParameter(
+            owner: kProperty0Symbol, ownerFQName: kProperty0Info.fqName,
+            variance: .out, symbols: symbols, types: types, interner: interner
         )
-
-        types.setNominalTypeParameterSymbols([valueParamSymbol], for: kProperty0Symbol)
-        types.setNominalTypeParameterVariances([.out], for: kProperty0Symbol)
-
-        let valueType = types.make(.typeParam(TypeParamType(
-            symbol: valueParamSymbol,
-            nullability: .nonNull
-        )))
         addSyntheticDirectSupertypes([kPropertySymbol], to: kProperty0Symbol, symbols: symbols, types: types)
         let valueArgs: [TypeArg] = [.out(valueType)]
         symbols.setSupertypeTypeArgs(valueArgs, for: kProperty0Symbol, supertype: kPropertySymbol)
@@ -431,19 +427,10 @@ extension DataFlowSemaPhase {
             return
         }
 
-        let valueName = interner.intern("V")
-        let valueFQ = kMutableProperty0Info.fqName + [valueName]
-        let valueParamSymbol = ensureReflectTypeParameter(
-            name: valueName, fqName: valueFQ, owner: kMutableProperty0Symbol, symbols: symbols
+        let (valueParamSymbol, valueType) = registerReflectValueParameter(
+            owner: kMutableProperty0Symbol, ownerFQName: kMutableProperty0Info.fqName,
+            variance: .invariant, symbols: symbols, types: types, interner: interner
         )
-
-        types.setNominalTypeParameterSymbols([valueParamSymbol], for: kMutableProperty0Symbol)
-        types.setNominalTypeParameterVariances([.invariant], for: kMutableProperty0Symbol)
-
-        let valueType = types.make(.typeParam(TypeParamType(
-            symbol: valueParamSymbol,
-            nullability: .nonNull
-        )))
         addSyntheticDirectSupertypes(
             [kProperty0Symbol, kMutablePropertySymbol],
             to: kMutableProperty0Symbol,
