@@ -85,12 +85,9 @@ extension CallLowerer {
         arena: KIRArena, instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter)
-        if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-            return capturedToken
-        }
-        let token = arena.appendExpr(.symbolRef(tokenSymbol), type: tokenType())
-        instructions.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
-        return token
+        return driver.ctx.lowerCapturedOrSymbolReifiedToken(
+            tokenSymbol, tokenType: tokenType(), arena: arena, instructions: &instructions
+        )
     }
 
     private func emitReifiedEnumValues(
