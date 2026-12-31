@@ -389,6 +389,26 @@ public enum RuntimeRangeFactory: String, CaseIterable, Sendable {
     case doubleOpen = "__kk_double_rangeUntil"
 }
 
+/// Selectors for the existing boxed floating-range endpoint probe.
+/// Closed boxes retain the legacy contract: zero is start; any nonzero
+/// selector is endInclusive. Open boxes accept only the two explicit
+/// open-end selectors and return the null sentinel for every other value.
+public enum RuntimeFloatingRangeEndpointSelector: Int, Sendable {
+    case closedStart = 0
+    case closedEndInclusive = 1
+    case openStart = 2
+    case openEndExclusive = 3
+
+    public static func selectsStart(_ selector: Int, endExclusive: Bool) -> Bool? {
+        if !endExclusive { return selector == closedStart.rawValue }
+        switch selector {
+        case openStart.rawValue: return true
+        case openEndExclusive.rawValue: return false
+        default: return nil
+        }
+    }
+}
+
 private let rangeABI = RuntimeABISectionBuilder("Range")
 
 public extension RuntimeABISpec {

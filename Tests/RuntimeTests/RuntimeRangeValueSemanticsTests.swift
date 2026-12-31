@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 /// Runtime contracts for typed range value equality and hashing.
@@ -58,6 +59,37 @@ struct RuntimeRangeValueSemanticsTests {
         for raw in [runtimeNullSentinelInt, 0, kk_op_rangeTo(1, 2), kk_box_double(0),
                     __kk_double_rangeUntil(0, doubleEnd), __kk_float_rangeUntil(0, floatEnd)] {
             #expect(__kk_floating_range_endpoint_or_null(raw, 0) == runtimeNullSentinelInt)
+        }
+    }
+
+    @Test func floatingOpenEndpointSelectorsKeepClosedLegacyContract() {
+        let doubleStart = Int(bitPattern: UInt(Double(-0.0).bitPattern))
+        let doubleEnd = Int(bitPattern: UInt(Double.nan.bitPattern))
+        let floatStart = Int(Float(-0.0).bitPattern)
+        let floatEnd = Int(Float.infinity.bitPattern)
+        let closedDouble = __kk_double_rangeTo(doubleStart, doubleEnd)
+        let closedFloat = __kk_float_rangeTo(floatStart, floatEnd)
+        let openDouble = __kk_double_rangeUntil(doubleStart, doubleEnd)
+        let openFloat = __kk_float_rangeUntil(floatStart, floatEnd)
+        let openStart = RuntimeFloatingRangeEndpointSelector.openStart.rawValue
+        let openEnd = RuntimeFloatingRangeEndpointSelector.openEndExclusive.rawValue
+        for selector in [Int.min, -1, 0, 1, openStart, openEnd, 4, Int.max] {
+            #expect(kk_unbox_double(__kk_floating_range_endpoint_or_null(closedDouble, selector))
+                == (selector == 0 ? doubleStart : doubleEnd))
+            #expect(kk_unbox_float(__kk_floating_range_endpoint_or_null(closedFloat, selector))
+                == (selector == 0 ? floatStart : floatEnd))
+            if selector == openStart || selector == openEnd {
+                #expect(kk_unbox_double(__kk_floating_range_endpoint_or_null(openDouble, selector))
+                    == (selector == openStart ? doubleStart : doubleEnd))
+                #expect(kk_unbox_float(__kk_floating_range_endpoint_or_null(openFloat, selector))
+                    == (selector == openStart ? floatStart : floatEnd))
+            } else {
+                #expect(__kk_floating_range_endpoint_or_null(openDouble, selector) == runtimeNullSentinelInt)
+                #expect(__kk_floating_range_endpoint_or_null(openFloat, selector) == runtimeNullSentinelInt)
+            }
+            for raw in [runtimeNullSentinelInt, 0, kk_op_rangeTo(1, 2), kk_box_double(0)] {
+                #expect(__kk_floating_range_endpoint_or_null(raw, selector) == runtimeNullSentinelInt)
+            }
         }
     }
 

@@ -905,6 +905,21 @@ extension CallLowerer {
             return finishSafeMemberCall(enumProperty, emit: &instructions)
         }
 
+        if args.isEmpty, !ast.arena.isExplicitCall(exprID),
+           let property = sema.bindings.identifierSymbol(for: exprID)
+               ?? chosen.flatMap({ sema.symbols.accessorOwnerProperty(for: $0) }),
+           let endpoint = linkedFloatingOpenRangeEndpoint(
+               property: property, receiverType: nonNullSafeReceiverType, sema: sema, interner: interner
+           ),
+           let endpointValue = tryLowerInterfaceItablePropertyGetterRead(
+               propertySymbol: property, loweredReceiverID: loweredReceiverID,
+               resultType: sema.types.nullableAnyType, sema: sema, arena: arena,
+               interner: interner, openFloatingEndpoint: endpoint.selector, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(endpointValue, emit: &instructions)
+        }
+
         if args.isEmpty,
            let bridge = checkedCollectionSizeGetter(
                sema.bindings.identifierSymbol(for: exprID)
