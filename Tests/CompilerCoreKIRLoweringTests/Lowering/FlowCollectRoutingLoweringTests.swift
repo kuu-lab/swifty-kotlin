@@ -425,9 +425,24 @@ struct FlowCollectRoutingLoweringTests {
                 returnType: unitType, body: bodies[index], isSuspend: true, isInline: false
             )))
         }
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let unrelatedAlias = arena.appendTemporary()
+        let unrelatedBody: [KIRInstruction] = [
+            .constValue(result: referenced, value: .symbolRef(symbols[6])),
+            .copy(from: referenced, to: unrelatedAlias),
+            .returnUnit,
+        ]
+        let unrelatedFunction = KIRFunction(
+            symbol: SymbolID(rawValue: 100), name: interner.intern("unrelated"),
+            params: [], returnType: unitType, body: unrelatedBody, isSuspend: false, isInline: false
+        )
+        let unrelatedID = arena.appendDecl(.function(unrelatedFunction))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0),
+            decls: declarations + [unrelatedID])], arena: arena)
 
         CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+        let untouched = try #require(arena.decl(unrelatedID)?.function)
+        #expect(untouched.body == unrelatedFunction.body)
+        #expect(untouched.instructionLocations == unrelatedFunction.instructionLocations)
 
         for index in 2...6 {
             guard case let .function(function)? = arena.decl(declarations[index]) else {

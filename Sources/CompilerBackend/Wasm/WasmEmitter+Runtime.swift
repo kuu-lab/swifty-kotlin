@@ -24,7 +24,8 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register": 14,
         "__kk_kcallable_register_return_type": 15,
         "__kk_kcallable_register_annotation_factory": 16,
-        "__kk_kcallable_set_visibility": 19,
+        // KFunction and KProperty modifier records own 19 and 20.
+        "__kk_kcallable_set_visibility": 21,
     ]
 
     static let wasiClockBridgeArities = [
@@ -147,8 +148,6 @@ enum WasmRuntimeHelpers {
         "kk_object_register_vtable_method",
         "kk_object_register_itable_method",
         "kk_object_register_itable_iface",
-        "kk_type_register_super",
-        "kk_type_register_iface",
         "kk_op_is",
         "kk_op_cast",
         "kk_op_safe_cast",
@@ -320,10 +319,10 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register_annotation_factory",
         "__kk_kcallable_set_visibility",
         "kk_enum_box_ordinal",
-        "kk_enum_register_values",
-        "kk_enum_values_for_token",
-        "kk_enum_make_values_array",
-        "kk_enum_make_entries_list_cached",
+        "__kk_enum_register_values",
+        "__kk_enum_values_for_token",
+        "__kk_enum_make_values_array",
+        "__kk_enum_make_entries_list_cached",
         "kk_enum_valueOf_throw",
         "__kk_kproperty_stub_create_local",
         "__kk_kproperty_stub_create_member",
@@ -599,10 +598,16 @@ enum WasmRuntimeHelpers {
         "__kk_array_list_new_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_new_same_component": 2,
+        "__kk_type_register_super": 2,
+        "__kk_type_register_iface": 2,
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_uuid_fromLongs": 2,
+        "__kk_uuid_lexicalOrder": 0,
+        "__kk_wasm_uuid_compare": 2,
         "__kk_ktypeprojection_create_checked": 2,
+        "__kk_kcallable_set_visibility": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -1010,6 +1015,15 @@ enum WasmRuntimeHelpers {
         case "__kk_hash_map_storage":
             extraLocals = 1
             emitHashMapStorageBody(&code, ctx: ctx)
+        case "__kk_uuid_fromLongs":
+            extraLocals = 2
+            emitUuidFromLongsBody(&code, ctx: ctx)
+        case "__kk_uuid_lexicalOrder":
+            extraLocals = 1
+            emitComparatorFactoryBody(&code, ctx: ctx, descending: false, argumentCount: argumentCount)
+        case "__kk_wasm_uuid_compare":
+            extraLocals = 0
+            emitUuidCompareBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
@@ -1452,7 +1466,7 @@ enum WasmRuntimeHelpers {
         case "kk_object_register_itable_iface":
             extraLocals = 4
             emitRegisterItableIfaceBody(&code, ctx: ctx)
-        case "kk_type_register_super", "kk_type_register_iface":
+        case "__kk_type_register_super", "__kk_type_register_iface":
             extraLocals = 1
             emitRegisterTypeEdgeBody(&code, ctx: ctx)
         case "kk_op_is":
@@ -2428,19 +2442,19 @@ enum WasmRuntimeHelpers {
         case "kk_enum_box_ordinal":
             extraLocals = 3
             emitEnumBoxOrdinalBody(&code, ctx: ctx)
-        case "kk_enum_register_values":
+        case "__kk_enum_register_values":
             extraLocals = 1
             emitEnumRegisterValuesBody(&code, ctx: ctx)
-        case "kk_enum_values_for_token":
+        case "__kk_enum_values_for_token":
             extraLocals = 1
             emitEnumValuesForTokenBody(&code, ctx: ctx)
-        case "kk_enum_make_values_array":
+        case "__kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
         case "__kk_enum_entries_from_array":
             extraLocals = 2
             emitEnumEntriesFromArrayBody(&code, ctx: ctx)
-        case "kk_enum_make_entries_list_cached":
+        case "__kk_enum_make_entries_list_cached":
             extraLocals = 4
             emitEnumMakeEntriesListCachedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_enum_valueOf_throw":

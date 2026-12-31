@@ -85,8 +85,7 @@ extension ExprLowerer {
         let intType = sema.types.make(.primitive(.int, .nonNull))
 
         func emitLiteral(_ literal: Int64) -> KIRExprID {
-            let tokenExpr = arena.appendExpr(.intLiteral(literal), type: intType)
-            instructions.append(.constValue(result: tokenExpr, value: .intLiteral(literal)))
+            let tokenExpr = emitConstant(.intLiteral(literal), type: intType, arena: arena, into: &instructions)
             return tokenExpr
         }
 
@@ -184,8 +183,7 @@ extension ExprLowerer {
             )
         }
         let encoded = RuntimeTypeCheckToken.encode(type: targetType, sema: sema, interner: interner)
-        let tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)
-        instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encoded)))
+        let tokenExpr = emitConstant(.intLiteral(encoded), type: intType, arena: arena, into: &instructions)
         return tokenExpr
     }
 

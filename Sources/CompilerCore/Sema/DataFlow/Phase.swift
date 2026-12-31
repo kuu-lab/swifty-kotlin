@@ -52,8 +52,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
-                symbols: symbols,
-                types: types,
                 sourceManager: ctx.sourceManager,
                 interner: ctx.interner,
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
@@ -326,8 +324,25 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, !ctx.options.stdlibOnly,
+           ctx.options.stdlibLibraryPath == nil,
+           ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.origin(of: $0) == .bundledStdlib }) {
+            registerMissingPartialSourceStringComparison(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        if sema.isJVMStdlibBuild {
+            registerMissingJVMAbstractListMembers(
+                symbols: symbols, types: types, interner: ctx.interner, producerIndex: bundledIndex
+            )
+        }
+        if ctx.options.emit.isJVM {
+            registerImportedJVMOutputStreamListFallback(symbols: symbols, types: types,
+                interner: ctx.interner, jvmImports: ctx.jvmSemaImports)
+        }
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
@@ -335,7 +350,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
-        registerMissingCInteropLongToPointerFallback(
+        registerMissingCInteropPointerConversionFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
@@ -624,7 +639,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
 
         var importedStdlibKeys: Set<BundledMemberKey> = []
-        var cPointerExtensionScope: [BundledMemberKey: Bool] = [:]
         // Imports can claim existing symbols out of definition order. Keep
         // allSymbols' original order so lazy placeholder creation has the
         // same effect on subsequent parent fixups.
@@ -639,8 +653,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             // STDLIB-SHARED-012: Source-backed extension functions imported from a
             // stdlib artifact must be attached to their receiver nominal type so
             // collection/sequence member-call fallback resolution (which keys off
-            // parentSymbol == owner) can find them. CPointer.get remains in
-            // lexical extension scope to preserve operator precedence.
+            // parentSymbol == owner) can find them.
             //
             // Member extensions (`fun T.m(...)` declared inside a nominal type)
             // must keep their declaring owner as parent: re-parenting them to
@@ -660,15 +673,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 receiverSymbol = owner
             }
             guard nominalSymbol(for: Array(symbol.fqName.dropLast())) == nil else { continue }
-            let retained: Bool
-            if let cached = cPointerExtensionScope[key] {
-                retained = cached
-            } else {
-                retained = BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
-                cPointerExtensionScope[key] = retained
-            }
-            guard !retained else { continue }
-            symbols.setParentSymbol(receiverSymbol, for: symbol.id)
+            attachReceiverForMemberLookup(receiverSymbol, to: symbol.id, symbols: symbols, interner: interner)
         }
         var updatedIndex = bundledIndex
         updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys)
@@ -872,7 +877,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         withSubPhaseTiming("validateClassDelegation", timer: ctx.phaseTimer) {
             validateClassDelegation(
-                ast: ast, symbols: symbols, bindings: bindings, types: types,
+                ast: ast, sourceManager: ctx.sourceManager, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner
             )
         }

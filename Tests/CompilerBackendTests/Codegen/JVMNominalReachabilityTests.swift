@@ -91,6 +91,84 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func catalogCompanionRequiresExactResolvedFieldAndAbsentPhysicalOwner() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations
+        let sources = SourceManager()
+        let file = sources.addFile(path: "RenamedInstant.kt", contents: Data("""
+            package kotlin.time
+            class Instant { companion object { fun make(): Int = 1 } }
+            class Other { companion object { fun make(): Int = 2 } }
+            """.utf8), origin: .residualStdlib)
+        let user = sources.addFile(path: "<kswiftk-jvm>/instant.kt", contents: Data("""
+            package lookalike
+            class Instant { companion object { fun make(): Int = 3 } }
+            """.utf8), origin: .user)
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "CatalogCompanionField", inputs: [sources.path(of: file), sources.path(of: user)],
+                outputPath: "/virtual/classes", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+            sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        let entry = try #require(entries.first { $0.path == "declarations/Instant.kt" })
+        let binding = try #require(entry.textLibraryBinding)
+        let contract = try #require(binding.companionSingletonField)
+        context.jvmStdlibDeclarationFiles.insert(file)
+        context.jvmTextLibraryBindings[file] = binding
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let builder = try JVMProgramBuilder(context: context)
+        let instant = try #require(sema.symbols.lookup(fqName: ["kotlin", "time", "Instant"].map(context.interner.intern)))
+        let other = try #require(sema.symbols.lookup(fqName: ["kotlin", "time", "Other"].map(context.interner.intern)))
+        let lookalike = try #require(sema.symbols.lookup(fqName: ["lookalike", "Instant"].map(context.interner.intern)))
+        let field = try #require(try builder.catalogCompanionField(for: instant))
+        #expect(field.owner == "kotlin/time/Instant")
+        #expect(field.name == "Companion")
+        #expect(field.type.descriptor == "Lkotlin/time/Instant$Companion;")
+        #expect(field.access == 0x19)
+        #expect(try builder.catalogCompanionField(for: other) == nil)
+        #expect(try builder.catalogCompanionField(for: lookalike) == nil)
+
+        func bind(_ field: JVMTextLibrarySourceBinding.CompanionSingletonField?) {
+            context.jvmTextLibraryBindings[file] = JVMTextLibrarySourceBinding(
+                companionSingletonField: field, runtimeFacade: binding.runtimeFacade,
+                legacyFunctionFacade: binding.legacyFunctionFacade,
+                legacyFunctionFacadeOverrides: binding.legacyFunctionFacadeOverrides,
+                legacyTextLibraryBinding: binding.legacyTextLibraryBinding,
+                inlineBodyOnly: binding.inlineBodyOnly,
+                publicInlineFacadeReferences: binding.publicInlineFacadeReferences
+            )
+        }
+        for invalid in [
+            JVMTextLibrarySourceBinding.CompanionSingletonField(owner: "wrong/Instant", name: contract.name, companion: contract.companion),
+            .init(owner: contract.owner, name: "Wrong", companion: contract.companion),
+            .init(owner: contract.owner, name: contract.name, companion: "wrong/Companion"),
+        ] {
+            bind(invalid)
+            #expect(try builder.catalogCompanionField(for: instant) == nil)
+        }
+        bind(nil)
+        #expect(try builder.catalogCompanionField(for: instant) == nil)
+        bind(contract)
+        context.jvmStdlibDeclarationFiles.remove(file)
+        #expect(try builder.catalogCompanionField(for: instant) == nil)
+        context.jvmStdlibDeclarationFiles.insert(file)
+
+        // The presence of a physical class is authoritative even if its
+        // companion field is absent or mismatched.
+        let imports = JVMClasspathIndex()
+        context.jvmImports = imports
+        var physical = JVMClassInfo(name: contract.owner, flags: 1, superclass: "java/lang/Object", interfaces: [], methods: [])
+        imports.classes[contract.owner] = physical
+        #expect(try builder.catalogCompanionField(for: instant) == nil)
+        physical.fields = [JVMForeignField(name: contract.name, descriptor: "Ljava/lang/Object;", access: 0x19)]
+        imports.classes[contract.owner] = physical
+        #expect(try builder.catalogCompanionField(for: instant) == nil)
+    }
+
+    @Test
     func functionScopedInvisibleSuppressionBindsCatalogMember() throws {
         let sources = SourceManager()
         let declaration = sources.addFile(

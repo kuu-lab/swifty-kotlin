@@ -38,5 +38,58 @@ extension JVMBackendTests {
     }
 
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func arrayIsNotEmptyUsesInlineBodiesForEveryCarrier(mode: EmitMode, official: Bool) throws {
+        let source = """
+            fun read0(array: Array<out String>): Boolean = array.isNotEmpty()
+            fun read1(array: BooleanArray): Boolean = array.isNotEmpty()
+            fun read2(array: ByteArray): Boolean = array.isNotEmpty()
+            fun read3(array: CharArray): Boolean = array.isNotEmpty()
+            fun read4(array: DoubleArray): Boolean = array.isNotEmpty()
+            fun read5(array: FloatArray): Boolean = array.isNotEmpty()
+            fun read6(array: IntArray): Boolean = array.isNotEmpty()
+            fun read7(array: LongArray): Boolean = array.isNotEmpty()
+            fun read8(array: ShortArray): Boolean = array.isNotEmpty()
+            private var events = ""
+            fun receiver(size: Int): Array<String>? {
+                events += "R"
+                return if (size < 0) null else Array(size) { "x" }
+            }
+            class Namesake { fun isNotEmpty(): Boolean = false }
+            class ExtensionNamesake
+            fun ExtensionNamesake.isNotEmpty(): Boolean = true
+            fun main() {
+                for (size in 0..1) {
+                    println(read0(Array<String>(size) { "value" }))
+                    println(read1(BooleanArray(size)))
+                    println(read2(ByteArray(size)))
+                    println(read3(CharArray(size)))
+                    println(read4(DoubleArray(size)))
+                    println(read5(FloatArray(size)))
+                    println(read6(IntArray(size)))
+                    println(read7(LongArray(size)))
+                    println(read8(ShortArray(size)))
+                }
+                println(receiver(-1)?.isNotEmpty())
+                println(receiver(1)?.isNotEmpty())
+                println(events)
+                println(Namesake().isNotEmpty())
+                println(ExtensionNamesake().isNotEmpty())
+            }
+            """
+        let expected = String(repeating: "false\n", count: 9)
+            + String(repeating: "true\n", count: 9) + "null\ntrue\nRR\nfalse\ntrue\n"
+        try withWorkspace { root in
+            try runM11(source, expected: expected, mode: mode, root: root, useOfficialClasspath: official)
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let bytecode = try javap(["-c", "-p", "-classpath", artifact, "HelloKt"])
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            #expect(bytecode.stdout.split(whereSeparator: \.isWhitespace).filter { $0 == "arraylength" }.count == 11)
+            #expect(!bytecode.stdout.contains("ArraysKt.isNotEmpty"))
+            #expect(!bytecode.stdout.contains("ArraysKt___ArraysKt.isNotEmpty"))
+            #expect(bytecode.stdout.contains("Namesake.isNotEmpty:()Z"))
+        }
+    }
+
 }
 #endif

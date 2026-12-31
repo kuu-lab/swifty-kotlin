@@ -17,9 +17,8 @@ extension JVMClasspathIndex {
             let function = metadata.functions[index]
             guard function.isPublic || function.isProtected else { return nil }
             let parameterCount = kotlinFunctionParameterCount(function)
-            let exactComposeDescriptor = method.kotlinComposeABI != nil && function.descriptor == method.descriptor
             guard parameterCount == method.parameters.count
-                || exactComposeDescriptor
+                || (function.descriptor == method.descriptor && method.kotlinComposeABI != nil)
                 || isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return nil }
             return function
         }
@@ -57,16 +56,16 @@ extension JVMClasspathIndex {
         return method.descriptor == descriptor
     }
 
-    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
+    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod, suspend: Bool = false) -> JVMKotlinFunctionInfo? {
         guard !method.isStatic, !method.isSynthetic, !method.isHiddenByDeprecation,
-              method.kotlinSuspendFunction == nil, method.kotlinComposeABI == nil,
+              (method.kotlinSuspendFunction != nil) == suspend, method.kotlinComposeABI == nil,
               method.kotlinFunction?.contextParameters.isEmpty != false,
               let owner = declaringClass(for: method), owner.isInterface,
               let metadata = kotlinMetadata(owner) else { return nil }
         let matches = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
             let function = metadata.functions[index]
-            guard function.isPublic, !function.isSuspend, function.receiver == nil,
-                  function.parameters.count == method.parameters.count,
+            guard function.isPublic, function.isSuspend == suspend, function.receiver == nil,
+                  function.parameters.count == method.parameters.count - (suspend ? 1 : 0),
                   matchesKotlinFunctionDescriptor(function, method: method, metadata: metadata)
             else { return nil }
             return function
@@ -116,7 +115,7 @@ extension JVMClasspathIndex {
     func isComposeMemberABI(_ method: JVMForeignMethod, function: JVMKotlinFunctionInfo, parameterCount: Int) -> Bool {
         let suffix = method.parameters.dropFirst(parameterCount)
         let masks = suffix.dropFirst()
-        return LeanParser.isComposeMemberABI(ComposeMemberABIInput(
+        return LeanJVMComposeABI.isMemberABI(
             sourceParamCount: UInt64(parameterCount),
             valueParamCount: UInt64(function.parameters.count),
             maskCount: UInt64(masks.count),
@@ -126,7 +125,7 @@ extension JVMClasspathIndex {
             hasAnnotation: ComposePlugin.hasJVMComposableAnnotation(method.annotations),
             hasComposer: suffix.first?.referenceName == JVMCompose.composer,
             masksAreInt: masks.allSatisfy { $0 == .int }
-        ))
+        )
     }
 
     func composeCallbackParameters(_ method: JVMForeignMethod, descriptorTypes: [JVMValueType]) -> Set<Int>? {
@@ -137,7 +136,7 @@ extension JVMClasspathIndex {
             if case .function(_, _, _, _, false, _, true) = function.parameters[index].type { return true }
             return false
         })
-        return LeanParser.matchesComposeCallbackCarriers(
+        return LeanJVMComposeABI.matchesCallbackCarriers(
             physical: method.parameters, logical: descriptorTypes, callbacks: callbacks, leadingParameterCount: 0
         ) ? callbacks : nil
     }
@@ -366,6 +365,9 @@ extension JVMClasspathIndex {
                    let primitive = Self.primitiveArrays[short + "Array"] {
                     return boxed || nullable ? "Ljava/lang/\(wrapper);" : primitive.descriptor
                 }
+            }
+            if let arity = JVMStdlibCatalog.callableReferenceArity(name), arguments.count == arity + 1, !hasClassFile(name) {
+                return "Lkotlin/reflect/KFunction;"
             }
             if name == "kotlin/Any" { return "Ljava/lang/Object;" }
             if name == "kotlin/String" { return "Ljava/lang/String;" }

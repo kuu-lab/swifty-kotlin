@@ -569,9 +569,8 @@ extension ControlFlowTypeChecker {
 
                 if let subjectLocalBinding, subjectLocalBinding.isStable {
                     if let firstTrueState = trueFlowStates.first {
-                        var branchFlowState = firstTrueState
-                        for trueState in trueFlowStates.dropFirst() {
-                            branchFlowState = ctx.dataFlow.merge(branchFlowState, trueState)
+                        var branchFlowState = trueFlowStates.dropFirst().reduce(firstTrueState) {
+                            ctx.dataFlow.merge($0, $1)
                         }
 
                         if hasExplicitNullBranch, !isNullBranch,
@@ -708,10 +707,9 @@ extension ControlFlowTypeChecker {
             let allowsLegacyStatement = driver.compilationContext?.options.frontendFlags
                 .contains(CompilerOptions.legacyNonExhaustiveWhenFlag) == true
             if !isExhaustive,
-               isStatementContext,
-               allowsLegacyStatement || !ctx.dataFlow.subjectRequiresStatementExhaustiveness(subjectType: subjectType, sema: sema)
+               !(isStatementContext && (allowsLegacyStatement
+                   || !ctx.dataFlow.subjectRequiresStatementExhaustiveness(subjectType: subjectType, sema: sema)))
             {
-            } else if !isExhaustive {
                 let hasQualifiedObjectCondition = branches.contains { branch in
                     branch.conditions.contains { conditionID in
                         guard let conditionExpr = ast.arena.expr(conditionID) else {
@@ -794,9 +792,8 @@ extension ControlFlowTypeChecker {
                     }
                 }
                 if let firstTrue = trueStates.first {
-                    var joinedState = firstTrue
-                    for state in trueStates.dropFirst() {
-                        joinedState = ctx.dataFlow.merge(joinedState, state)
+                    let joinedState = trueStates.dropFirst().reduce(firstTrue) {
+                        ctx.dataFlow.merge($0, $1)
                     }
                     branchCtx = ctx.copying(flowState: joinedState)
                     branchLocals = locals

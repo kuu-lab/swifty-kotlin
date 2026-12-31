@@ -87,6 +87,16 @@ extension KotlinLexer {
                 "Unterminated backticked identifier.",
                 range: makeRange(start: start, end: end)
             )
+        } else if body.isEmpty {
+            diagnostics.error(
+                "KSWIFTK-LEX-0002", "Empty backticked identifier.",
+                range: makeRange(start: start, end: end)
+            )
+        } else if body.utf8.contains(where: { $0 == 0x0A || $0 == 0x0D }) {
+            diagnostics.error(
+                "KSWIFTK-LEX-0002", "Line break in backticked identifier.",
+                range: makeRange(start: start, end: end)
+            )
         }
         return Token(kind: .backtickedIdentifier(interner.intern(body)), range: makeRange(start: start, end: end), leadingTrivia: leadingTrivia)
     }

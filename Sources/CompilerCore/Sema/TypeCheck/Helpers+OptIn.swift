@@ -840,7 +840,7 @@ extension TypeCheckHelpers {
                     return symbol
                 }
 
-                if importDecl.path.last == shortName,
+                if importDecl.alias == nil, importDecl.path.last == shortName,
                    let symbol = annotationClassSymbol(at: importDecl.path)
                 {
                     return symbol
@@ -854,8 +854,10 @@ extension TypeCheckHelpers {
             }
         }
 
+        let aliasedPaths = file?.imports.filter { $0.alias != nil && $0.alias != shortName }.map(\.path) ?? []
         return ctx.sema.symbols.lookupByShortName(shortName).first {
-            ctx.sema.symbols.symbol($0)?.kind == .annotationClass
+            guard let symbol = ctx.sema.symbols.symbol($0), symbol.kind == .annotationClass else { return false }
+            return !aliasedPaths.contains(symbol.fqName)
         }
     }
 

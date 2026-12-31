@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private final class ChannelCancellationResult: @unchecked Sendable {
@@ -21,7 +22,81 @@ private func waitForCancellationWaiters(_ channel: RuntimeChannelHandle, sending
 }
 
 @Suite(.serialized)
+struct RuntimeChannelReceiveResultTests {
+    @Test(arguments: [false, true], [false, true])
+    func receiveResultPreservesBufferedValueAndTerminalCause(catching: Bool, cancelled: Bool) {
+        let cause = runtimeAllocateCancellationException(message: "terminal cause")
+        defer { _ = runtimeReleaseObject(cause) }
+        let channel = kk_channel_create(1)
+        defer { _ = runtimeReleaseObject(channel) }
+        func receiveBox() -> Int {
+            catching ? __kk_channel_receive_catching(channel, 0) : __kk_channel_try_receive(channel)
+        }
+        #expect(kk_channel_try_send(channel, 17) == kChannelResultSuccess)
+        let valueBox = receiveBox()
+        defer { _ = runtimeReleaseObject(valueBox) }
+        #expect(__kk_channel_result_status(valueBox) == kChannelResultSuccess)
+        #expect(__kk_channel_result_value_or_null(valueBox) == 17)
+        #expect(__kk_channel_result_cause(valueBox) == runtimeNullSentinelInt)
+
+        if cancelled {
+            #expect(__kk_channel_cancel_with_cause(channel, cause) == 1)
+        } else {
+            #expect(kk_channel_close_cause(channel, cause) == 1)
+        }
+        let closedBox = receiveBox()
+        defer { _ = runtimeReleaseObject(closedBox) }
+        #expect(__kk_channel_result_status(closedBox) == (catching && cancelled ? kChannelResultCancelled : kChannelResultClosed))
+        #expect(__kk_channel_result_value_or_null(closedBox) == runtimeNullSentinelInt)
+        #expect(__kk_channel_result_cause(closedBox) == cause)
+    }
+}
+
+@Suite(.serialized)
 struct RuntimeChannelJobCancellationTests {
+    @Test(arguments: [false, true], [(buffered: false, select: false), (buffered: false, select: true), (buffered: true, select: false), (buffered: true, select: true)])
+    func availableReceiveClaimsPendingSender(blocking: Bool, mode: (buffered: Bool, select: Bool)) throws {
+        let raw = kk_channel_create(mode.buffered ? 1 : 0)
+        let channel = try #require(runtimeChannelHandleObject(from: raw))
+        let done = DispatchGroup()
+        let sendResult = ChannelCancellationResult()
+        let state = __kk_select_state_new()
+        let clause = __kk_select_clause_new(state)
+        defer {
+            _ = channel.cancel()
+            #expect(done.wait(timeout: .now() + .seconds(2)) == .success)
+            _ = __kk_select_state_finish(state)
+            _ = runtimeReleaseObject(raw)
+        }
+        if mode.buffered { #expect(channel.trySend(10) == .success) }
+        if mode.select {
+            try #require(__kk_select_poll_send(raw, clause, 20) == kChannelResultFailed)
+            try #require(channel.selectWaiterCountsSnapshot().senders == 1)
+        } else {
+            done.enter()
+            DispatchQueue.global().async { sendResult.set(channel.send(20).rawValue); done.leave() }
+            try #require(waitForCancellationWaiters(channel, sending: true, count: 1))
+        }
+        func receiveValue() -> Int {
+            var value = 0
+            let status = blocking ? channel.receive(outValue: &value) : channel.tryReceive(outValue: &value)
+            #expect(status == .success)
+            return value
+        }
+        #expect(receiveValue() == (mode.buffered ? 10 : 20))
+        if mode.select {
+            #expect(__kk_select_selected_clause(state) == clause)
+            #expect(channel.selectWaiterCountsSnapshot().senders == 0)
+        } else {
+            #expect(done.wait(timeout: .now() + .seconds(2)) == .success)
+            #expect(sendResult.get() == kChannelResultSuccess)
+            #expect(channel.suspendedWaiterCountsSnapshot().senders == 0)
+        }
+        if mode.buffered { #expect(receiveValue() == 20) }
+        var scratch = 0
+        #expect(channel.tryReceive(outValue: &scratch) == .failed)
+    }
+
     @Test(arguments: [false, true], [false, true])
     func cancellationWakesOnlyTheSuspendedOperation(sending: Bool, ambientJob: Bool) {
         let channel = RuntimeChannelHandle(capacity: 0)
@@ -174,6 +249,82 @@ struct RuntimeProducerCompletionOrderingTests {
         let status = kk_channel_receive(channelRaw, 0, nil, &thrown)
         #expect(kk_channel_is_closed_token(status) == 1)
         #expect(thrown == cause)
+    }
+
+    @Test
+    func producerCreationHasNoDirectThrownResultChannel() throws {
+        for (name, secondParameter) in [("kk_produce", "capture0"),
+                                        ("kk_kxmini_produce_with_cont", "continuation")] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.parameters.map(\.name) == ["entryPointRaw", secondParameter])
+            #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
+            #expect(spec.returnType == .intptr)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let extern = try #require(RuntimeABIExterns.externDecl(named: name))
+            #expect(extern.parameterTypes == spec.parameterTypeStrings)
+        }
+        let checked = try #require(RuntimeABISpec.byName["kk_channel_receive"])
+        #expect(checked.isThrowing)
+        #expect(checked.parameters.last?.name == "outThrown")
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func producerCreationDefersScopeOutcomeToReceive(withContinuation: Bool, cancelled: Bool) throws {
+        let previousKey = RuntimeCoroutineScopeTaskKey.installedKey
+        let taskKey = RuntimeCoroutineScopeTaskKey.installFreshKey()
+        defer {
+            RuntimeCoroutineScope.removeScope(forTask: taskKey)
+            RuntimeCoroutineScopeTaskKey.restoreKey(previousKey)
+        }
+
+        let cause = runtimeAllocateCancellationException(message: "cancelled parent")
+        let causeRoot = RuntimeGCRootedValue(cause)
+        defer { withExtendedLifetime(causeRoot) {} }
+        let probe = ChannelCancellationResult()
+        let probeRaw = runtimeRegisterObject(probe)
+        let probeRoot = RuntimeGCRootedValue(probeRaw)
+        defer { withExtendedLifetime(probeRoot) {} }
+
+        let scope = RuntimeCoroutineScope()
+        let scheduler = try #require(resolveLiveRuntimeHandle(scope.schedulerForTest(), as: RuntimeTestScheduler.self))
+        RuntimeCoroutineScope.current = scope
+        if cancelled { scope.cancel(message: "cancelled parent", cause: cause) }
+        let producer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
+            let probeRaw = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+            resolveRuntimeHandle(probeRaw, as: ChannelCancellationResult.self)?.set(1)
+            thrown?.pointee = 0
+            return 0
+        }
+        let entry = unsafeBitCast(producer, to: Int.self)
+        let channelRaw: Int
+        if withContinuation {
+            let continuation = kk_coroutine_continuation_new(entry)
+            _ = kk_coroutine_launcher_arg_set(continuation, 1, Int64(probeRaw))
+            channelRaw = kk_kxmini_produce_with_cont(entry, continuation)
+        } else {
+            channelRaw = kk_produce(entry, probeRaw)
+        }
+        let channel = try #require(runtimeChannelHandleObject(from: channelRaw))
+        let channelRoot = RuntimeGCRootedValue(channelRaw)
+        defer { withExtendedLifetime(channelRoot) {} }
+        #expect(probe.get() == -1)
+        scheduler.runCurrent()
+        try #require(channel.isClosedForReceive)
+        #expect(channel.closeCauseSnapshot() == (cancelled ? cause : 0))
+        #expect(probe.get() == (cancelled ? -1 : 1))
+        var thrown = cancelled ? 0 : cause
+        let status = kk_channel_receive(channelRaw, 0, nil, &thrown)
+        #expect(kk_channel_is_closed_token(status) == 1)
+        if cancelled {
+            #expect(thrown == cause)
+        } else {
+            #expect(thrown != cause)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName
+                == "kotlinx.coroutines.channels.ClosedReceiveChannelException")
+        }
+        try #require(scope.activeChildDescriptions().isEmpty)
+        _ = scope.waitForChildren()
     }
 
     private func runProducerCompletionOrder(terminal: Int, failure: Int, expectedHandler: Int) throws {
@@ -329,5 +480,36 @@ struct RuntimeProducerChannelCancellationTests {
         #expect(job.cancellationSnapshot())
         #expect(scope.isCancelled)
         if explicitCause { #expect(job.cancellationCauseSnapshot() == cause) }
+    }
+}
+
+
+@Suite(.serialized)
+struct RuntimeChannelBufferPolicyTests {
+    @Test(arguments: [0, 1, 2], [1, 2])
+    func acceptedOverflowRetainsCorrectBufferedValue(route: Int, policy: Int) {
+        let channel = __kk_channel_create_with_policy(1, policy)
+        defer {
+            _ = kk_channel_close(channel)
+            _ = runtimeReleaseObject(channel)
+        }
+        #expect(kk_channel_try_send(channel, 10) == kChannelResultSuccess)
+        switch route {
+        case 0:
+            #expect(runtimeChannelHandleObject(from: channel)?.send(20) == .success)
+        case 1:
+            #expect(kk_channel_try_send(channel, 20) == kChannelResultSuccess)
+        default:
+            let state = __kk_select_state_new()
+            defer { _ = __kk_select_state_finish(state) }
+            let clause = __kk_select_clause_new(state)
+            #expect(__kk_select_poll_send(channel, clause, 20) == kChannelResultSuccess)
+            #expect(__kk_select_selected_clause(state) == clause)
+            #expect(__kk_select_poll_send(channel, clause, 99) == kChannelResultSuccess)
+        }
+        let result = __kk_channel_try_receive(channel)
+        #expect(__kk_channel_result_status(result) == kChannelResultSuccess)
+        #expect(__kk_channel_result_value_or_null(result) == (policy == 1 ? 20 : 10))
+        #expect(__kk_channel_result_status(__kk_channel_try_receive(channel)) == kChannelResultFailed)
     }
 }

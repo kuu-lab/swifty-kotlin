@@ -96,21 +96,19 @@ struct IterableRunningReduceDeclarationTests {
             else { continue }
             let member = ctx.interner.resolve(name)
             let receiverText = ctx.interner.resolve(receiverName)
-            let diagnostics = ctx.errorDiagnostics.filter {
-                $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
-            }
+            let diagnostics = ctx.errorDiagnostics.filter { $0.primaryRange == range }
             if member == "runningReduce", receiverText == "values" {
                 #expect(diagnostics.count == 1)
                 #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("overload") }.count == 1)
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 invalidRanges.append(range)
                 wrongLabelCalls += 1
                 continue
             }
             guard ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"].contains(member) else { continue }
             if receiverText == "badValues" {
-                #expect(diagnostics.contains {
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
-                })
+                #expect(diagnostics.map(\.code) == ["KSWIFTK-SEMA-0473"])
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 invalidRanges.append(range)
                 continue
             }
@@ -142,6 +140,7 @@ struct IterableRunningReduceDeclarationTests {
         #expect(contextualCalls == 2)
         #expect(wrongLabelCalls == 1)
         #expect(invalidRanges.count == 5)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
         })

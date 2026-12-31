@@ -539,3 +539,139 @@ struct RuntimeMutexTests {
         _ = __kk_select_state_finish(state)
     }
 }
+
+// Match the generated owner-lock suspend wrapper: receiver and owner are
+// launcher args 0 and 1; only its internal state-machine entry takes a continuation.
+private let sourceMutexLockEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, outThrown in
+    let receiver = Int(kk_coroutine_launcher_arg_get(continuation, 0))
+    let owner = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+    guard let box = resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self) else {
+        return kk_coroutine_state_exit(continuation, -1)
+    }
+    if kk_coroutine_state_enter(continuation, 9320) == 0 {
+        box.elements[1] += 1
+        box.elements[3] = owner
+        if box.elements[0] != 0 {
+            _ = kk_coroutine_state_set_label(continuation, 1)
+            if box.elements[0] == 2 {
+                guard let job = RuntimeJobHandle.current else {
+                    return kk_coroutine_state_exit(continuation, -3)
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { _ = job.cancel() }
+                return kk_kxmini_delay(100, continuation)
+            }
+            return kk_kxmini_delay(20, continuation)
+        }
+    }
+    if kk_coroutine_check_cancellation(continuation, outThrown) != 0 {
+        return kk_coroutine_state_exit(continuation, 0)
+    }
+    outThrown?.pointee = box.elements[2]
+    return kk_coroutine_state_exit(continuation, box.elements[2] == 0 ? kk_box_unit(0) : 0)
+}
+
+private let sourceMutexLockWrapper: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, owner, outThrown in
+    let entry = unsafeBitCast(sourceMutexLockEntry, to: Int.self)
+    let child = kk_coroutine_continuation_new(entry)
+    _ = kk_coroutine_launcher_arg_set(child, 0, Int64(receiver))
+    _ = kk_coroutine_launcher_arg_set(child, 1, Int64(owner))
+    return kk_coroutine_call_suspend_wrapper(entry, child, outThrown)
+}
+
+private let sourceMutexLockCaller: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, outThrown in
+    let receiver = Int(kk_coroutine_launcher_arg_get(continuation, 0))
+    let owner = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+    guard let box = resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self) else {
+        return kk_coroutine_state_exit(continuation, -1)
+    }
+    if kk_coroutine_state_enter(continuation, 9321) == 0 {
+        _ = kk_coroutine_state_set_label(continuation, 1)
+        let result = __kk_mutex_lock_owner(receiver, owner, continuation, outThrown)
+        if result == Int(bitPattern: kk_coroutine_suspended()) {
+            box.elements[4] += 1
+            return result
+        }
+        if result != 0 || (outThrown?.pointee ?? 0) != 0 {
+            return kk_coroutine_state_exit(continuation, 0)
+        }
+    }
+    let thrown = kk_coroutine_state_get_thrown_exception(continuation)
+    outThrown?.pointee = thrown
+    return kk_coroutine_state_exit(continuation, thrown == 0 ? 77 : 0)
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeSourceMutexLockOwnerTests {
+    private func withSourceLock(
+        mode: Int, throwsError: Bool,
+        body: (Int, RuntimeObjectBox, Int, Int) throws -> Void
+    ) throws {
+        let receiver = kk_object_new(5, 0)
+        let receiverPin = kk_pin_object(receiver)
+        defer { _ = kk_unpin_object(receiverPin) }
+        let owner = kk_object_new(2, 0)
+        let ownerPin = kk_pin_object(owner)
+        defer { _ = kk_unpin_object(ownerPin) }
+        let box = try #require(resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self))
+        let exception = throwsError ? runtimeAllocateIllegalStateException(message: "custom lock") : 0
+        let exceptionPin = exception == 0 ? 0 : kk_pin_object(exception)
+        defer { if exceptionPin != 0 { _ = kk_unpin_object(exceptionPin) } }
+        box.elements[0] = mode
+        box.elements[2] = exception
+
+        let interfaceID = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Mutex"))
+        _ = kk_object_register_itable_iface(receiver, interfaceID, 3)
+        _ = kk_object_register_itable_method(
+            receiver, 3, RuntimeSynchronizationInterfaceSlots.Mutex.lockOwner,
+            unsafeBitCast(sourceMutexLockWrapper, to: Int.self)
+        )
+        try body(receiver, box, owner, exception)
+    }
+
+    private func runSourceLockCaller(_ receiver: Int, owner: Int, thrown: inout Int) -> Int {
+        let entry = unsafeBitCast(sourceMutexLockCaller, to: Int.self)
+        let caller = kk_coroutine_continuation_new(entry)
+        _ = kk_coroutine_launcher_arg_set(caller, 0, Int64(receiver))
+        _ = kk_coroutine_launcher_arg_set(caller, 1, Int64(owner))
+        return kk_kxmini_run_blocking_with_cont(entry, caller, &thrown)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func blockingOwnerLockKeepsOwnerAndOptionalThrownChannel(delays: Bool, throwsError: Bool) throws {
+        try withSourceLock(mode: delays ? 1 : 0, throwsError: throwsError) { receiver, box, owner, exception in
+            try #require(RuntimeContinuationState.current == nil)
+            var thrown = 99
+            #expect(__kk_mutex_lock_owner(receiver, owner, 0, &thrown) == 0)
+            #expect(thrown == exception)
+            #expect(box.elements[1] == 1)
+            #expect(box.elements[3] == owner)
+            #expect(__kk_mutex_lock_owner(receiver, 0, 0, nil) == 0)
+            #expect(box.elements[1] == 2)
+            #expect(box.elements[3] == runtimeNullSentinelInt)
+            #expect(box.elements[4] == 0)
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func ordinaryOwnerLockResumesAndTransfersTheOriginalThrowable(delays: Bool, throwsError: Bool) throws {
+        try withSourceLock(mode: delays ? 1 : 0, throwsError: throwsError) { receiver, box, owner, exception in
+            var thrown = 0
+            #expect(runSourceLockCaller(receiver, owner: owner, thrown: &thrown) == (throwsError ? 0 : 77))
+            #expect(thrown == exception)
+            #expect(box.elements[1] == 1)
+            #expect(box.elements[3] == owner)
+            #expect(box.elements[4] == ((delays || throwsError) ? 1 : 0))
+        }
+    }
+
+    @Test func cancelledSourceOwnerLockResumesTheCallingCoroutine() throws {
+        try withSourceLock(mode: 2, throwsError: false) { receiver, box, _, _ in
+            var thrown = 0
+            #expect(runSourceLockCaller(receiver, owner: runtimeNullSentinelInt, thrown: &thrown) == 0)
+            #expect(kk_is_cancellation_exception(thrown) == 1)
+            #expect(box.elements[1] == 1)
+            #expect(box.elements[3] == runtimeNullSentinelInt)
+            #expect(box.elements[4] == 1)
+        }
+    }
+}

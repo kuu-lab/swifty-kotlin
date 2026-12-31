@@ -38,8 +38,7 @@ extension ExprLowerer {
         guard let cellExpr = driver.ctx.mutableCaptureCell(for: symbol) else {
             return nil
         }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: resultType)
         instructions.append(.call(callee: interner.intern("kk_array_get_inbounds"), arguments: [cellExpr, zeroExpr], result: result, canThrow: false))
         return result
@@ -56,8 +55,7 @@ extension ExprLowerer {
         guard let cellExpr = driver.ctx.mutableCaptureCell(for: symbol) else {
             return false
         }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let cellContentType = driver.ctx.localDeclaredType(for: symbol)
             ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
         let storedValueID: KIRExprID

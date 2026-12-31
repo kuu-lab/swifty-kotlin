@@ -6,6 +6,7 @@ final class RuntimeTestScheduler: @unchecked Sendable {
     private struct ScheduledTask {
         let timeMillis: Int64
         let order: UInt64
+        let isBackground: Bool
         let action: @Sendable () -> Void
     }
 
@@ -15,6 +16,9 @@ final class RuntimeTestScheduler: @unchecked Sendable {
     private var scheduledTasks: [ScheduledTask] = []
     private weak var boundEventLoop: RuntimeEventLoop?
     private var autoPumpArmed = false
+    private var backgroundHandle = 0
+    private var backgroundFailures: [Int] = []
+    private var finished = false
 
     init() {
         RuntimeLiveHandles.register(self)
@@ -44,13 +48,55 @@ final class RuntimeTestScheduler: @unchecked Sendable {
         lock.unlock()
     }
 
-    func schedule(after millis: Int64, action: @escaping @Sendable () -> Void) {
+    func backgroundScope(for owner: RuntimeCoroutineScope, scheduler: Int) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        if backgroundHandle == 0 {
+            let supervisor = RuntimeJobHandle()
+            supervisor.isSupervisorMarker = true
+            // The supervisor has no executing body to finish a cancelling job.
+            supervisor.markScheduled()
+            let handler = RuntimeExceptionHandlerBox { [weak self] _, exception in
+                guard let self else { return }
+                self.lock.lock()
+                self.backgroundFailures.append(exception)
+                self.lock.unlock()
+            }
+            let context = owner.context.plus(RuntimeCoroutineContext(
+                exceptionHandler: handler, jobHandleRaw: supervisor.identityHandle
+            ))
+            let background = RuntimeCoroutineScope(
+                testBackgroundContext: context, scheduler: scheduler, supervisor: supervisor
+            )
+            if finished { background.cancel() }
+            backgroundHandle = runtimeRegisterObject(background)
+        }
+        return backgroundHandle
+    }
+
+    func finishBackground() -> [Int] {
+        lock.lock()
+        finished = true
+        let handle = backgroundHandle
+        lock.unlock()
+        guard let background = runtimeCoroutineScope(from: handle) else { return [] }
+
+        background.cancel()
+        _ = background.waitForChildren(releaseOriginalHandles: false)
+        lock.lock()
+        defer { lock.unlock() }
+        scheduledTasks.removeAll { $0.isBackground }
+        return backgroundFailures
+    }
+
+    func schedule(after millis: Int64, scope: RuntimeCoroutineScope? = nil, action: @escaping @Sendable () -> Void) {
         lock.lock()
         let delay = max(0, millis)
         let dueTime = _currentTimeMillis.addingReportingOverflow(delay)
         scheduledTasks.append(ScheduledTask(
             timeMillis: dueTime.overflow ? Int64.max : dueTime.partialValue,
             order: nextTaskOrder,
+            isBackground: scope?.isTestBackgroundWork == true,
             action: action
         ))
         nextTaskOrder &+= 1
@@ -94,7 +140,9 @@ final class RuntimeTestScheduler: @unchecked Sendable {
 
     func advanceUntilIdle() {
         drainReadyCoroutines()
-        while let task = takeNextTask(through: Int64.max, includingEndpoint: true) {
+        // Run due background work in order, but stop once only background
+        // events remain. runCurrent and advanceTimeBy still process both.
+        while let task = takeNextTask(through: Int64.max, includingEndpoint: true, requireForeground: true) {
             run(task.action)
             drainReadyCoroutines()
         }
@@ -133,9 +181,12 @@ final class RuntimeTestScheduler: @unchecked Sendable {
         action()
     }
 
-    private func takeNextTask(through limit: Int64, includingEndpoint: Bool) -> ScheduledTask? {
+    private func takeNextTask(
+        through limit: Int64, includingEndpoint: Bool, requireForeground: Bool = false
+    ) -> ScheduledTask? {
         lock.lock()
         defer { lock.unlock() }
+        if requireForeground, !scheduledTasks.contains(where: { !$0.isBackground }) { return nil }
         guard let nextIndex = scheduledTasks.indices.min(by: { lhs, rhs in
             let left = scheduledTasks[lhs]
             let right = scheduledTasks[rhs]
@@ -180,6 +231,18 @@ public func kk_test_scope_scheduler(_ scopeHandle: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_test_scope_scheduler received invalid scope handle")
     }
     return scope.schedulerForTest()
+}
+
+@_cdecl("kk_test_scope_background_scope")
+public func kk_test_scope_background_scope(_ scopeHandle: Int) -> Int {
+    guard let scope = runtimeCoroutineScope(from: scopeHandle) else {
+        runtimeStructuredPanic("TestScope.backgroundScope received an invalid scope")
+    }
+    let handle = scope.schedulerForTest()
+    guard let scheduler = resolveLiveRuntimeHandle(handle, as: RuntimeTestScheduler.self) else {
+        runtimeStructuredPanic("TestScope.backgroundScope received an invalid scheduler")
+    }
+    return scheduler.backgroundScope(for: scope, scheduler: handle)
 }
 
 @_cdecl("kk_test_scope_current_time")
@@ -363,6 +426,29 @@ private func runtimeMintTestScope(contextRaw: Int) -> Int {
     return handle
 }
 
+private func runtimeJoinTestChildren(
+    _ scope: RuntimeCoroutineScope, bodyFailure: Int, suppressed: inout [Int]
+) -> Int {
+    let scheduler = scope.testSchedulerIfPresent()
+    if bodyFailure == 0 {
+        scheduler?.advanceUntilIdle()
+    } else {
+        scope.cancel()
+    }
+    var childFailure = scope.waitForChildren(releaseOriginalHandles: false)
+    if childFailure != 0 { suppressed.append(childFailure) }
+    for failure in scheduler?.finishBackground() ?? [] {
+        suppressed.append(failure)
+        let primary = bodyFailure == 0 ? childFailure : bodyFailure
+        if primary == 0 {
+            childFailure = failure
+        } else if failure != primary {
+            _ = __kk_throwable_appendSuppressed(primary, failure)
+        }
+    }
+    return childFailure
+}
+
 @_cdecl("kk_test_scope_new_with_context")
 public func kk_test_scope_new_with_context(_ contextRaw: Int) -> Int {
     return runtimeMintTestScope(contextRaw: contextRaw)
@@ -442,17 +528,7 @@ public func kk_test_run_blocking(
             // packed-shape expansion `__kk_produce_launch` performs: 0 → none, a
             // packed env object (kk_object_new(2+N, classID: 0), captures at
             // slots 2..) → N captures, anything else → a single raw capture.
-            let captures: [Int]
-            if closureRaw == 0 {
-                captures = []
-            } else if let envBox = resolveRuntimeHandle(closureRaw, as: RuntimeObjectBox.self),
-                      envBox.classID == 0,
-                      envBox.elements.count > 2
-            {
-                captures = Array(envBox.elements.dropFirst(2))
-            } else {
-                captures = [closureRaw]
-            }
+            let captures = runtimeExpandPackedCaptures(closureRaw)
             result = runtimeInvokeSuspendLauncherThunk(
                 entryPointRaw: entryPointRaw,
                 receiver: scopeHandle,
@@ -465,16 +541,7 @@ public func kk_test_run_blocking(
         if thrown != 0, thrown != scope.cancellationCause {
             suppressed.append(thrown)
         }
-        if thrown != 0 {
-            scope.cancel()
-        }
-        if thrown == 0 {
-            scope.testSchedulerIfPresent()?.advanceUntilIdle()
-        }
-        let childThrown = scope.waitForChildren(releaseOriginalHandles: false)
-        if childThrown != 0 {
-            suppressed.append(childThrown)
-        }
+        let childThrown = runtimeJoinTestChildren(scope, bodyFailure: thrown, suppressed: &suppressed)
         if watchdog.fired {
             outThrown?.pointee = runtimeRunTestTimeoutError(
                 watchdog: watchdog, timeoutText: timeoutText, suppressed: suppressed
@@ -562,15 +629,7 @@ public func kk_test_run_blocking_with_cont(
         if bodyThrown != 0, bodyThrown != scope.cancellationCause {
             suppressed.append(bodyThrown)
         }
-        if bodyThrown != 0 {
-            scope.cancel()
-        } else {
-            scope.testSchedulerIfPresent()?.advanceUntilIdle()
-        }
-        let childThrown = scope.waitForChildren(releaseOriginalHandles: false)
-        if childThrown != 0 {
-            suppressed.append(childThrown)
-        }
+        let childThrown = runtimeJoinTestChildren(scope, bodyFailure: bodyThrown, suppressed: &suppressed)
         if watchdog.fired {
             outThrown?.pointee = runtimeRunTestTimeoutError(
                 watchdog: watchdog, timeoutText: timeoutText, suppressed: suppressed

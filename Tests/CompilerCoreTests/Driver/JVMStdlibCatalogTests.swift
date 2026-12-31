@@ -101,6 +101,7 @@ struct JVMStdlibCatalogTests {
             "declarations/SequenceHigherOrderFunctions.kt",
             "kotlin/collections/ListSortBy.kt",
             "declarations/GroupingAggregate.kt",
+            "declarations/ArrayIsNotEmptyInline.kt",
         ]
         #expect(Set(entries.map(\.path)) == expected)
         #expect(entries.count == expected.count)
@@ -245,6 +246,21 @@ struct JVMStdlibCatalogTests {
         #expect(actual == expected)
         #expect(entries.allSatisfy { $0.runtimeFacade == nil })
         #expect(entries.first { $0.path == "declarations/Regex.kt" }?.legacyFunctionFacadeOverrides == ["get": "kotlin/text/jdk8/RegexExtensionsJDK8Kt"])
+    }
+
+    @Test
+    func orderFactoriesUseExactPublicFacadeOverrides() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.runtimeFacade != nil && $0.legacyFunctionFacadeOverrides != nil
+        }
+        let declaration = try #require(entries.first)
+        #expect(entries.count == 1)
+        #expect(declaration.path == "kotlin/comparisons/ComparisonFactories.kt")
+        #expect(declaration.runtimeFacade == "kotlin/comparisons/ComparisonsKt__ComparisonsKt")
+        #expect(declaration.legacyFunctionFacadeOverrides == [
+            "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+            "reverseOrder": "kotlin/comparisons/ComparisonsKt",
+        ])
     }
 
     @Test
@@ -491,17 +507,24 @@ struct JVMStdlibCatalogTests {
         let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
                                      diagnostics: DiagnosticEngine(), interner: StringInterner())
         let manifest = try JVMStdlibCatalog.manifest()
-        let owner = ["kotlin", "collections", "AbstractList"]
-        let entries = manifest.declarations.filter { $0.preserveAuthoredMemberSignaturesFor?.contains(owner) == true }
-        #expect(entries.count == 1)
-        let entry = try #require(entries.first)
-        #expect(entry.path == "declarations/AbstractList.kt")
+        let expected: [([String], String)] = [
+            (["kotlin", "collections", "AbstractList"], "declarations/AbstractList.kt"),
+            (["kotlin", "Result", "Companion"], "declarations/Result.kt"),
+        ]
         try JVMStdlibCatalog.injectDeclarations(into: ctx)
-        let files = ctx.jvmStdlibDeclarationFiles.filter { ctx.sourceManager.path(of: $0) == entry.virtualPath }
-        #expect(files.count == 1)
-        let file = try #require(files.first)
-        #expect(ctx.jvmCatalogAuthoredMemberSignatureOwners == [file: [owner]])
-        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: file, ownerFQName: owner.map(ctx.interner.intern), in: ctx))
+        var expectedOwners: [FileID: Set<[String]>] = [:]
+        for (owner, path) in expected {
+            let entries = manifest.declarations.filter { $0.preserveAuthoredMemberSignaturesFor?.contains(owner) == true }
+            #expect(entries.count == 1)
+            let entry = try #require(entries.first)
+            #expect(entry.path == path)
+            let files = ctx.jvmStdlibDeclarationFiles.filter { ctx.sourceManager.path(of: $0) == entry.virtualPath }
+            #expect(files.count == 1)
+            let file = try #require(files.first)
+            expectedOwners[file] = [owner]
+            #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: file, ownerFQName: owner.map(ctx.interner.intern), in: ctx))
+        }
+        #expect(ctx.jvmCatalogAuthoredMemberSignatureOwners == expectedOwners)
     }
 
     @Test
@@ -780,7 +803,7 @@ struct JVMStdlibCatalogTests {
         let expectedBindings = context.jvmStdlibDeclarationFiles.filter { file in
             guard let entry = declarationsByPath[sources.path(of: file)] else { return false }
             return entry.runtimeFacade != nil || entry.legacyFunctionFacade != nil
-                || entry.legacyTextLibraryBinding != nil
+                || entry.legacyTextLibraryBinding != nil || entry.companionSingletonField != nil
                 || (entry.excludeFromStdlibBuild && entry.legacyInlineBodyOnly == true)
         }
         #expect(Set(context.jvmTextLibraryBindings.keys) == Set(expectedBindings))
@@ -790,6 +813,7 @@ struct JVMStdlibCatalogTests {
         for file in expectedBindings {
             let actual = try #require(context.jvmTextLibraryBindings[file])
             let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
+            #expect(actual.companionSingletonField == manifestEntry.companionSingletonField)
             #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
             #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
             #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)
@@ -816,6 +840,12 @@ struct JVMStdlibCatalogTests {
     @Test(arguments: [
         ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
         ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = 1..5 step amount", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..<5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).toString()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun step(x: Int) = x; fun test() = step(1)", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
     ])

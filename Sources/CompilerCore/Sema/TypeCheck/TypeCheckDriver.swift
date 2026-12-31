@@ -251,7 +251,7 @@ final class TypeCheckDriver {
         expectedType: TypeID? = nil,
         isStatementContext: Bool = false,
         inferLambdaResultType: Bool = false,
-        isExplicitSamConstructorArgument: Bool = false
+        isSamConversionArgument: Bool = false
     ) -> TypeID {
         sema.types.attribution?.increment(.exprInferences)
         if let subjectType = ctx.whenSubjectTypes[id] {
@@ -267,7 +267,7 @@ final class TypeCheckDriver {
         let type = exprChecker.inferExpr(
             id, ctx: ctx, locals: &locals, expectedType: expectedType,
             isStatementContext: isStatementContext, inferLambdaResultType: inferLambdaResultType,
-            isExplicitSamConstructorArgument: isExplicitSamConstructorArgument
+            isSamConversionArgument: isSamConversionArgument
         )
         if let expectedType {
             recordExpectedTypeBindings(id, inferredType: type, expectedType: expectedType)

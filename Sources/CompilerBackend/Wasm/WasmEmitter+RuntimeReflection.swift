@@ -843,11 +843,11 @@ extension WasmRuntimeHelpers {
         code.localSet(boxLocal)
         code.i64Const(lazyImplTID)
         code.i64Const(lazyTID)
-        emitHelperCall(&code, ctx: ctx, "kk_type_register_iface", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_type_register_iface", 2)
         code.op(WasmOpcode.drop)
         code.i64Const(lazyImplTID)
         code.i64Const(anyTID)
-        emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
         code.op(WasmOpcode.drop)
         code.localGet(boxLocal)
         code.i64Const(lazyTID)
@@ -1014,7 +1014,7 @@ extension WasmRuntimeHelpers {
         // nine kind/nullability bits (same encoding as the Wasm is check).
         code.i64Const(9)
         code.op(WasmOpcode.i64ShrU)
-        emitHelperCall(&code, ctx: ctx, "kk_enum_make_values_array", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_enum_make_values_array", 3)
     }
 
     private static func emitEnumSafeCount(_ code: inout WasmCode, safeLocal: Int) {

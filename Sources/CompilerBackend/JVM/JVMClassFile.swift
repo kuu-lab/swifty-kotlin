@@ -143,24 +143,27 @@ enum JVMClassFile {
             (try pool.utf8(component.name), try pool.utf8(component.type.descriptor), try component.genericSignature.map { try pool.utf8($0) })
         }
         let relevantInnerClasses = try classIndex.relevant(owner: name, root: rootClassName, references: pool.referencedClassNames)
-        let innerName = try relevantInnerClasses.isEmpty ? nil : pool.utf8("InnerClasses")
-        let innerIndices = try relevantInnerClasses.map { entry in
-            (
-                try pool.classInfo(entry.0),
-                try entry.1.map { try pool.classInfo($0) } ?? 0,
-                try entry.2.map { try pool.utf8($0) } ?? 0,
-                entry.3
-            )
+        let innerAttribute: (name: UInt16, indices: [(UInt16, UInt16, UInt16, UInt16)])?
+        if relevantInnerClasses.isEmpty {
+            innerAttribute = nil
+        } else {
+            let name = try pool.utf8("InnerClasses")
+            let indices = try relevantInnerClasses.map { entry in
+                (
+                    try pool.classInfo(entry.0),
+                    try entry.1.map { try pool.classInfo($0) } ?? 0,
+                    try entry.2.map { try pool.utf8($0) } ?? 0,
+                    entry.3
+                )
+            }
+            innerAttribute = (name, indices)
         }
-        let enclosingMethodName = try enclosingMethod == nil ? nil : pool.utf8("EnclosingMethod")
-        let enclosingMethodIndices = try enclosingMethod.map { method in
+        let enclosingAttribute = try enclosingMethod.map { method in
+            let name = try pool.utf8("EnclosingMethod")
             let methodIndex = try method.name == "<clinit>"
                 ? 0
                 : pool.nameAndType(method.name, method.descriptor)
-            return (
-                try pool.classInfo(method.owner),
-                methodIndex
-            )
+            return (name: name, owner: try pool.classInfo(method.owner), method: methodIndex)
         }
         let bootstrapAttribute = try pool.bootstrapMethodsAttribute()
         var bytes = JVMBytes()
@@ -203,18 +206,18 @@ enum JVMClassFile {
             }
             if let generic { bytes.attribute(signatureName, index: generic) }
         }
-        let classAttributeCount = 1 + classAnnotations.count + typeParameterAttributes.count + (classSignature == nil ? 0 : 1) + (relevantInnerClasses.isEmpty ? 0 : 1) + (enclosingMethod == nil ? 0 : 1) + (bootstrapAttribute == nil ? 0 : 1) + (recordAttributeName == nil ? 0 : 1)
+        let classAttributeCount = 1 + classAnnotations.count + typeParameterAttributes.count + (classSignature == nil ? 0 : 1) + (innerAttribute == nil ? 0 : 1) + (enclosingAttribute == nil ? 0 : 1) + (bootstrapAttribute == nil ? 0 : 1) + (recordAttributeName == nil ? 0 : 1)
         guard classAttributeCount <= 65_535 else { throw JVMEmissionError.limit("JVM class attribute count exceeds the classfile limit.") }
         bytes.u2(UInt16(classAttributeCount)); bytes.attribute(sourceName, index: sourceIndex)
         for (name, data) in classAnnotations { bytes.attribute(name, data) }
         for (name, data) in typeParameterAttributes { bytes.attribute(name, data) }
         if let classSignature { bytes.attribute(signatureName, index: classSignature) }
-        if !relevantInnerClasses.isEmpty {
-            bytes.attributeHeader(innerName!, length: UInt32(2 + 8 * innerIndices.count)); bytes.u2(UInt16(innerIndices.count))
-            for entry in innerIndices { bytes.u2(entry.0); bytes.u2(entry.1); bytes.u2(entry.2); bytes.u2(entry.3) }
+        if let innerAttribute {
+            bytes.attributeHeader(innerAttribute.name, length: UInt32(2 + 8 * innerAttribute.indices.count)); bytes.u2(UInt16(innerAttribute.indices.count))
+            for entry in innerAttribute.indices { bytes.u2(entry.0); bytes.u2(entry.1); bytes.u2(entry.2); bytes.u2(entry.3) }
         }
-        if let enclosingMethodIndices {
-            bytes.attributeHeader(enclosingMethodName!, length: 4); bytes.u2(enclosingMethodIndices.0); bytes.u2(enclosingMethodIndices.1)
+        if let enclosingAttribute {
+            bytes.attributeHeader(enclosingAttribute.name, length: 4); bytes.u2(enclosingAttribute.owner); bytes.u2(enclosingAttribute.method)
         }
         if let bootstrapAttribute {
             guard let size = UInt32(exactly: bootstrapAttribute.data.count) else { throw JVMEmissionError.limit("JVM BootstrapMethods attribute exceeds the classfile size limit.") }

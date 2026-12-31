@@ -98,10 +98,16 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// builtin nominal during source, bare and imported stdlib bootstrap;
     /// no additional kklib schema field is required.
     static let opaqueRuntimeHandle = SymbolFlags(rawValue: UInt64(1) << 39)
+    /// Compiler-only provenance of a concrete operator fallback registered
+    /// after exact ordinary source/imported header ownership checks. Never
+    /// read from .kklib metadata; a consumer re-establishes the fallback.
+    /// Retire with the corresponding residual registration path.
+    static let postHeaderLinkedConcreteOperatorFallback = SymbolFlags(rawValue: UInt64(1) << 40)
     /// Trusted source-only declaration of a storage-free linked external
     /// getter on a final class. Imported layouts retain their own recorded
     /// field contract; this classification is not reconstructed from links.
     static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
+    static let generatedAnnotationValueMethod = SymbolFlags(rawValue: UInt64(1) << 42)
 }
 
 extension SymbolFlags {
@@ -140,6 +146,42 @@ public struct SemanticSymbol: Sendable {
     /// after header collection stored the default.
     public var visibility: Visibility
     public var flags: SymbolFlags
+}
+
+enum GeneratedAnnotationValueMethod: String {
+    case equals, hashCode, toString
+}
+
+extension SemanticSymbol {
+    func generatedAnnotationValueMethod(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> GeneratedAnnotationValueMethod? {
+        guard flags.contains([.synthetic, .overrideMember, .generatedAnnotationValueMethod]),
+              flags.intersection([.static, .memberExtension, .extensionMemberAlias, .localFunction, .importedLibrary]).isEmpty,
+              kind == .function, visibility == .public, declSite == nil,
+              let ownerID = symbols.parentSymbol(for: id),
+              let owner = symbols.symbol(ownerID), owner.kind == .annotationClass,
+              fqName == owner.fqName + [name],
+              let method = GeneratedAnnotationValueMethod(rawValue: interner.resolve(name)),
+              let signature = symbols.functionSignature(for: id),
+              let receiver = signature.receiverType,
+              case let .classType(nominal) = types.kind(of: receiver),
+              nominal.classSymbol == ownerID, nominal.nullability == .nonNull,
+              signature.typeParameterSymbols == types.nominalTypeParameterSymbols(for: ownerID),
+              signature.classTypeParameterCount == signature.typeParameterSymbols.count,
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              !signature.isSuspend, !signature.valueParameterIsVararg.contains(true),
+              !signature.valueParameterHasDefaultValues.contains(true)
+        else { return nil }
+        let expected: ([TypeID], TypeID) = switch method {
+        case .equals: ([types.nullableAnyType], types.booleanType)
+        case .hashCode: ([], types.intType)
+        case .toString: ([], types.stringType)
+        }
+        return signature.parameterTypes == expected.0 && signature.returnType == expected.1 ? method : nil
+    }
 }
 
 func isCompatibleExpectActualPair(
