@@ -392,5 +392,76 @@ extension JVMBackendTests {
         }
     }
 
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func functionModifierFlagsUseDeclaredClassfileGetters(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package flagprobe
+                import kotlin.reflect.KFunction
+                fun infixFlag(value: KFunction<*>): Boolean = value.isInfix
+                fun externalFlag(value: KFunction<*>): Boolean = value.isExternal
+                fun inlineFlag(value: KFunction<*>): Boolean = value.isInline
+                fun operatorFlag(value: KFunction<*>): Boolean = value.isOperator
+                class Local { val isInfix: Boolean = true; val isExternal: Boolean = false }
+                fun localInfix(value: Local): Boolean = value.isInfix
+                fun localExternal(value: Local): Boolean = value.isExternal
+                """
+            let driver = """
+                import flagprobe.*
+                fun ordinary(value: Int): Int = value
+                infix fun Int.mark(value: Int): Int = this + value
+                external fun nativeFlag(value: Int): Int
+                inline fun inlined(value: Int): Int = value
+                class Operator { operator fun plus(value: Int): Int = value }
+                val property: Int get() = 3
+                fun main() {
+                    println("ordinary:${infixFlag(::ordinary)}:${externalFlag(::ordinary)}")
+                    println("infix:${infixFlag(Int::mark)}:${externalFlag(Int::mark)}")
+                    println("external:${infixFlag(::nativeFlag)}:${externalFlag(::nativeFlag)}")
+                    println("getter:${infixFlag((::property).getter)}:${externalFlag((::property).getter)}")
+                    println("inline:${inlineFlag(::inlined)}:${infixFlag(::inlined)}")
+                    println("operator:${operatorFlag(Operator::plus)}:${externalFlag(Operator::plus)}")
+                    println("local:${localInfix(Local())}:${localExternal(Local())}")
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "ordinary:false:false\ninfix:true:false\nexternal:false:true\ngetter:false:false\ninline:true:false\noperator:true:false\nlocal:true:false\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "flags.jar" : "flags-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "flagprobe.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            for (method, member) in [("infixFlag", "isInfix"), ("externalFlag", "isExternal"),
+                                     ("inlineFlag", "isInline"), ("operatorFlag", "isOperator")] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("InterfaceMethod kotlin/reflect/KFunction." + member + ":()Z"))
+            }
+            for method in ["localInfix", "localExternal"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(!body.contains("kotlin/reflect/KFunction"))
+            }
+        }
+    }
+
 }
 #endif
