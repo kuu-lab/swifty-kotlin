@@ -112,6 +112,169 @@ struct JVMCatalogJDKNominalBindingTests {
         }
     }
 
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "compatibility", "authored"])
+    func outputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.OutputStream
+            class WarningBox<T>
+            fun writes(out: OutputStream, bytes: ByteArray) {
+                out.write(1); out.write(bytes); out.write(bytes, 0, 1)
+                out.flush(); out.close()
+            }
+            """
+        case "alias":
+            source = "import java.io.OutputStream as Sink\nfun write(out: Sink) { out.write(1) }"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass OutputStream { fun write(value: Int) {} }\nfun call(out: OutputStream) { out.write(1) }"
+        case "compatibility":
+            source = "import java.io.OutputStream\nfun write(out: OutputStream, bytes: List<Int>) { out.write(bytes); out.buffered(); out.buffered(8) }"
+        default:
+            source = """
+            import java.io.OutputStream
+            class Tracking : OutputStream() {
+                override fun write(value: Int) {}
+                override fun toString(): String = "authored"
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("OutputStreamProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "OutputStreamOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let overlapWarnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+        }
+        #expect(overlapWarnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "OutputStream"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let file = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = file.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        #expect(links.contains("__kk_output_stream_write_bytes"))
+        #expect(links.contains("__kk_output_stream_buffered"))
+        #expect(links.contains("__kk_output_stream_buffered_sized"))
+        if physical {
+            let ownerFile = try #require(file)
+            let sourceClassName = imports.sourceClassName(file: ownerFile)
+            #expect(sourceClassName == "java/io/OutputStream")
+            let actual = members.compactMap { id -> String? in
+                guard let sourceFile = sema.symbols.sourceFileID(for: id),
+                      imports.declarationFiles.contains(sourceFile),
+                      let method = imports.method(for: id), method.owner == "java/io/OutputStream" else { return nil }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            let retainedList = members.filter {
+                sema.symbols.externalLinkName(for: $0) == "__kk_output_stream_write_bytes"
+            }
+            try #require(retainedList.count == 1)
+            let listMember = try #require(retainedList.first)
+            let listSignature = try #require(sema.symbols.functionSignature(for: listMember))
+            let listOwner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(context.interner.intern)))
+            let listType = sema.types.make(.classType(ClassType(
+                classSymbol: listOwner, args: [.out(sema.types.intType)], nullability: .nonNull
+            )))
+            #expect(listSignature.parameterTypes == [listType])
+            let listIsSourceBacked = sema.symbols.isSourceBackedSymbol(listMember)
+            #expect(!listIsSourceBacked)
+            if mode == "compatibility" {
+                let ast = try #require(context.ast)
+                let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+                    guard case let .memberCall(_, name, _, _, range) = expr,
+                          context.sourceManager.origin(of: range.start.file) == .user,
+                          context.interner.resolve(name) == "write" else { return nil }
+                    return ExprID(rawValue: Int32(index))
+                }
+                let call = try #require(calls.first)
+                let selected = sema.bindings.callBinding(for: call)?.chosenCallee
+                #expect(selected == listMember)
+            }
+            for method in ["write(I)V", "write([B)V", "write([BII)V", "flush()V", "close()V"] {
+                #expect(actual.contains(method))
+            }
+            #expect(!links.contains("__kk_io_stream_to_string"))
+            #expect(!links.contains("__kk_output_stream_write_byte"))
+            #expect(!links.contains("__kk_output_stream_write_range"))
+            #expect(!links.contains("__kk_output_stream_flush"))
+            #expect(!links.contains("__kk_output_stream_close_throwing"))
+            if mode == "explicit" {
+                // A true same-signature duplicate and an unknown argument
+                // must still warn on the actual imported classfile owner.
+                let write = try #require(members.first { id in
+                    imports.method(for: id)?.descriptor == "(I)V"
+                        && imports.method(for: id)?.name == "write"
+                })
+                let signature = try #require(sema.symbols.functionSignature(for: write))
+                let name = context.interner.intern("write")
+                let ownerName = try #require(sema.symbols.symbol(owner)?.fqName)
+                let duplicate = sema.symbols.define(kind: .function, name: name,
+                    fqName: ownerName + [name], declSite: nil, visibility: .public, flags: [.synthetic])
+                sema.symbols.setParentSymbol(owner, for: duplicate)
+                sema.symbols.setExternalLinkName("diagnostic-only-duplicate", for: duplicate)
+                for parameterType in [signature.parameterTypes[0], sema.types.errorType] {
+                    sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                        parameterTypes: [parameterType], returnType: signature.returnType), for: duplicate)
+                    let diagnostics = DiagnosticEngine()
+                    sema.bundledIndex.warnSyntheticOverlaps(symbols: sema.symbols, types: sema.types,
+                        diagnostics: diagnostics, interner: context.interner, sourceManager: context.sourceManager)
+                    let warnings = diagnostics.diagnostics.filter {
+                        $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+                    }
+                    #expect(warnings.count == 1)
+                }
+                // A final generic root is not a disjointness proof: the
+                // two projections can share WarningBox<Nothing>, even
+                // though neither projected type is a subtype of the other.
+                let box = try #require(sema.symbols.lookupNominal(
+                    fqName: [context.interner.intern("WarningBox")]))
+                let left = sema.types.make(.classType(ClassType(
+                    classSymbol: box, args: [.out(sema.types.intType)])))
+                let right = sema.types.make(.classType(ClassType(
+                    classSymbol: box, args: [.out(sema.types.longType)])))
+                let leftSubtype = sema.types.isSubtype(left, right)
+                let rightSubtype = sema.types.isSubtype(right, left)
+                #expect(!leftSubtype && !rightSubtype)
+                sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                    parameterTypes: [left], returnType: signature.returnType), for: write)
+                defer { sema.symbols.setFunctionSignature(signature, for: write) }
+                sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                    parameterTypes: [right], returnType: signature.returnType), for: duplicate)
+                let diagnostics = DiagnosticEngine()
+                sema.bundledIndex.warnSyntheticOverlaps(symbols: sema.symbols, types: sema.types,
+                    diagnostics: diagnostics, interner: context.interner, sourceManager: context.sourceManager)
+                let warnings = diagnostics.diagnostics.filter {
+                    $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+                }
+                #expect(warnings.count == 1)
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func linkedJDKOwnersFollowActualCatalogFileIdentity(stdlibOnly: Bool) throws {
         let context = makeContext(stdlibOnly: stdlibOnly)

@@ -71,6 +71,48 @@ extension JVMBackendTests {
         }
     }
 
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func outputStreamUsesPhysicalWriteAndLifecycleMethods(mode: EmitMode) throws {
+        let source = """
+            import java.io.OutputStream
+            class Tracking : OutputStream() {
+                var trace: Int = 0
+                var flushed: Boolean = false
+                var closed: Boolean = false
+                override fun write(value: Int) { trace = trace * 10 + value }
+                override fun flush() { flushed = true }
+                override fun close() { closed = true }
+                override fun toString(): String = "authored"
+            }
+            fun main() {
+                val actual = Tracking()
+                val base: OutputStream = actual
+                base.write(1)
+                base.write(byteArrayOf(2, 3))
+                base.write(byteArrayOf(4, 5, 6), 1, 1)
+                base.flush()
+                base.close()
+                println(actual.trace)
+                println(actual.flushed)
+                println(actual.closed)
+                println(base.toString())
+            }
+            """
+        let expected = "1235\ntrue\ntrue\nauthored\n"
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode,
+                classpath: runtime.components(separatedBy: ":"), javaOptions: ["-Xverify:all"])
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let disassembly = try javap(["-p", "-c", "-classpath", artifact.path, "HelloKt"])
+            try #require(disassembly.exitCode == 0, "\(disassembly.stderr)")
+            for method in ["write:(I)V", "write:([B)V", "write:([BII)V", "flush:()V", "close:()V"] {
+                #expect(disassembly.stdout.contains("java/io/OutputStream.\(method)"))
+            }
+        }
+    }
+
     func runM11(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL, useOfficialClasspath: Bool = false) throws {
         let runtime = try m11Runtime()
         let classpath = useOfficialClasspath ? runtime.components(separatedBy: ":") : []
