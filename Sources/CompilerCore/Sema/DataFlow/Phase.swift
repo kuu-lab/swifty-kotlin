@@ -882,7 +882,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         withSubPhaseTiming("validateClassDelegation", timer: ctx.phaseTimer) {
             validateClassDelegation(
-                ast: ast, symbols: symbols, bindings: bindings, types: types,
+                ast: ast, sourceManager: ctx.sourceManager, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner
             )
         }
