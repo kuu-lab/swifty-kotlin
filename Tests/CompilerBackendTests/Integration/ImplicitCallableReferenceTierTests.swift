@@ -76,7 +76,20 @@ struct ImplicitCallableReferenceTierTests {
             try #require(calls.count == 1)
             let call = calls[0]
             if owner.isEmpty {
-                #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0473"])
+                // The outer function-valued parameter supplies an ordinary
+                // callable-reference expectation; retain its specific diagnostic
+                // as well as the enclosing call's argument mismatch.
+                guard case let .call(_, _, arguments, callRange) = ast.arena.expr(call),
+                      arguments.count == 1,
+                      case let .callableRef(_, referenceName, _) = ast.arena.expr(arguments[0].expr),
+                      ctx.interner.resolve(referenceName) == "wrong"
+                else {
+                    Issue.record("Expected the exact incompatible callable reference")
+                    continue
+                }
+                let referenceRange = try #require(ast.arena.exprRange(arguments[0].expr))
+                #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-TYPE-0001", "KSWIFTK-SEMA-0473"])
+                #expect(ctx.errorDiagnostics.map(\.primaryRange) == [referenceRange, callRange].map(Optional.some))
                 #expect(sema.bindings.callBinding(for: call) == nil)
                 #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
                 continue
