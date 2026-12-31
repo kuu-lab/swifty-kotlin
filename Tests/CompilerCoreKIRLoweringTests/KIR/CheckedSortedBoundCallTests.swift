@@ -10,7 +10,18 @@ struct CheckedSortedBoundCallTests {
     func sourceDeclaredRuntimeCallsCarryAndRethrowABIChannel() throws {
         let path = "checked-runtime-probe.kt"
         let manager = SourceManager()
-        _ = manager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        _ = manager.addFile(path: path, contents: Data("""
+        import kotlin.internal.CheckedSet
+        import kotlin.internal.CheckedMap
+        fun main() {}
+        fun probe(set: CheckedSet, map: CheckedMap) {
+            set.headSet(2); set.tailSet(1); set.subSet(1, 2)
+            map.headMap(2); map.tailMap(1); map.subMap(1, 2)
+            set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
+            map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
+            set.first(); set.last(); set.pollFirst(); set.pollLast(); set.descendingIterator(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
+        }
+        """.utf8))
         _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
         package kotlin.internal
         interface CheckedSet {
@@ -66,13 +77,6 @@ struct CheckedSortedBoundCallTests {
             fun pollFirstEntry(): Any?
             @KsSymbolName("__kk_sorted_map_poll_last_entry")
             fun pollLastEntry(): Any?
-        }
-        fun probe(set: CheckedSet, map: CheckedMap) {
-            set.headSet(2); set.tailSet(1); set.subSet(1, 2)
-            map.headMap(2); map.tailMap(1); map.subMap(1, 2)
-            set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
-            map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
-            set.first(); set.last(); set.pollFirst(); set.pollLast(); set.descendingIterator(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
         }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
