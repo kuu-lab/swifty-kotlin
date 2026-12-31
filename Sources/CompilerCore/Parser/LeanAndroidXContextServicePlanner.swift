@@ -46,9 +46,9 @@ package enum LeanAndroidXContextServicePlanner {
     }
 
     package static func classpathPlan(
-        facade: JVMClassInfo?,
+        facade: CompilerJVMABI.JVMClassInfo?,
         contextPresent: Bool,
-        compat: JVMClassInfo?
+        compat: CompilerJVMABI.JVMClassInfo?
     ) -> ClasspathPlan {
         var bytes: [UInt8] = []
         JVMClasspathScanEncoding.appendU64(&bytes, 1)
