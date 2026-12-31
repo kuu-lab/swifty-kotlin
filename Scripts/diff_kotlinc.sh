@@ -32,7 +32,8 @@ when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
 DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
-DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
+DIFF_STDLIB_LIBRARY, DIFF_NATIVE_EXPECT_STDOUT (single Native file, raw bytes,
+empty stderr and exit 0), DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
@@ -47,6 +48,11 @@ USAGE
 
 if [[ $# -eq 1 && "$1" == "--help" ]]; then usage; exit 0; fi
 if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
+if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]] &&
+   [[ "$DIFF_BACKEND" != native || ! -f "$1" || ! -f "$DIFF_NATIVE_EXPECT_STDOUT" ]]; then
+  echo "DIFF_NATIVE_EXPECT_STDOUT requires a single Native input and an expected stdout file" >&2
+  exit 1
+fi
 if [[ "$DIFF_BACKEND" == wasm-js ]]; then
   exec python3 "$SCRIPT_DIR/diff_wasm_js_exports.py" "$1"
 fi
@@ -954,6 +960,15 @@ run_case() {
       "DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity" || return 1
     expect_stderr_empty=1
   fi
+  if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]]; then
+    if [[ $expected_exit -ne 0 ]]; then
+      echo "FAIL $file (DIFF_NATIVE_EXPECT_STDOUT requires exit 0)"
+      return 1
+    fi
+    validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
+      "DIFF_NATIVE_EXPECT_STDOUT requires a passing Native runtime case" || return 1
+    expect_stderr_empty=1
+  fi
   local parity_mode=""
   if [[ "$DIFF_BACKEND" == jvm ]] && ! parity_mode="$(jvm_runtime_parity_mode "$file")"; then
     echo "FAIL $file (could not read JVM runtime parity marker)"
@@ -1159,6 +1174,16 @@ run_case() {
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
+    if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" && $ref_run -eq 0 && $candidate_run -eq 0 ]]; then
+      local actual
+      for actual in reference candidate; do
+        if ! cmp -s "$DIFF_NATIVE_EXPECT_STDOUT" "$dir/$actual.stdout"; then
+          echo "FAIL $file ($actual raw stdout differs from $DIFF_NATIVE_EXPECT_STDOUT)"
+          diff -u "$DIFF_NATIVE_EXPECT_STDOUT" "$dir/$actual.stdout" || true
+          return 1
+        fi
+      done
+    fi
     # run_case is used in a conditional, so errexit cannot protect these
     # transformations. A failed normalization is not an output comparison.
     if ! tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized" ||
