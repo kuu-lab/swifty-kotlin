@@ -28,15 +28,15 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_set_visibility": 21,
     ]
 
-    static let wasiClockBridgeArities = [
-        "__kk_time_source_monotonic_mark_now": 1,
-        "__kk_time_mark_now_reading_nanos": 0,
-        "kk_clock_system_now": 0,
-        "__kk_system_currentTimeMillis": 0,
-        "__kk_system_getTimeMillis": 0,
-        "__kk_system_nanoTime": 0,
-        "__kk_system_getTimeNanos": 0,
-        "__kk_system_getTimeMicros": 0,
+    static let clockBridges: [String: (arity: Int, jsClock: WasmJSClock?)] = [
+        "__kk_time_source_monotonic_mark_now": (1, .monotonic),
+        "__kk_time_mark_now_reading_nanos": (0, .monotonic),
+        "kk_clock_system_now": (0, nil),
+        "__kk_system_currentTimeMillis": (0, nil),
+        "__kk_system_getTimeMillis": (0, nil),
+        "__kk_system_nanoTime": (0, nil),
+        "__kk_system_getTimeNanos": (0, nil),
+        "__kk_system_getTimeMicros": (0, nil),
     ]
 
     static let instantAccessorOffsets = [
@@ -800,7 +800,7 @@ enum WasmRuntimeHelpers {
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
             || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
-            || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
+            || functionCalleeNames.contains(name) || clockBridges[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || noOpRuntimeCallees.contains(name)
             || channelResultHelperArities[name] != nil
@@ -815,6 +815,7 @@ enum WasmRuntimeHelpers {
         if let arity = channelResultHelperArities[name] { return argumentCount == arity }
         if kclassMetadataFlagMasks[name] != nil { return argumentCount == 1 }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if let bridge = clockBridges[name] { return argumentCount == bridge.arity }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
         if kfunctionModifierFlagMasks[name] != nil { return argumentCount == 1 }
@@ -2159,11 +2160,9 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
             code.i64Store(offset: 0)
             code.localGet(0)
-        case let name where wasiClockBridgeArities[name] != nil:
-            guard ctx.clockTimeGetImport != nil,
-                  wasiClockBridgeArities[name] == argumentCount
-            else {
-                failureReason = wasiClockBridgeArities[name] != argumentCount ? .invalidArity : ctx.unavailableHostReason
+        case let name where clockBridges[name] != nil:
+            guard clockBridges[name]?.arity == argumentCount, ctx.hasClockImport(for: name) else {
+                failureReason = clockBridges[name]?.arity != argumentCount ? .invalidArity : ctx.unavailableHostReason
                 return nil
             }
             let instant = name == "kk_clock_system_now"
@@ -2262,13 +2261,20 @@ enum WasmRuntimeHelpers {
             code.i32Const(address)
             code.i64Load(offset: 0)
         case "$__kk_wasm_monotonic_now":
-            guard ctx.clockTimeGetImport != nil, argumentCount == 0 else {
-                failureReason = argumentCount != 0 ? .invalidArity : ctx.unavailableHostReason
+            guard argumentCount == 0 else {
+                failureReason = .invalidArity
                 return nil
             }
             extraLocals = 1
-            code.i64Const(1) // WASI CLOCKID_MONOTONIC
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+            if let clock = ctx.jsClockImports[.monotonic] {
+                code.call(clock)
+            } else if ctx.clockTimeGetImport != nil {
+                code.i64Const(1)
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+            } else {
+                failureReason = ctx.unavailableHostReason
+                return nil
+            }
             code.localTee(0)
             code.i64Const(Int64.max)
             code.op(WasmOpcode.i64GtU)

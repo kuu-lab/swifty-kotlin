@@ -69,6 +69,12 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
     }
 }
 
+public enum WasmJSClock: String, CaseIterable, Sendable {
+    case monotonic = "wasm-js-monotonic-clock"
+
+    var importName: String { "monotonic_nanos" }
+}
+
 public enum WasmStubReason: String, Sendable {
     case unknownCallee
     case targetUnavailable
@@ -142,6 +148,7 @@ final class WasmModuleContext {
     private(set) var stubCalleeByFunctionIndex: [Int: String] = [:]
     var notes: [String] = []
     var clockTimeGetImport: Int?
+    var jsClockImports: [WasmJSClock: Int] = [:]
     var randomGetImport: Int?
     var fdCloseImport: Int?
     var fdReadImport: Int?
@@ -1277,24 +1284,37 @@ final class WasmModuleContext {
         return procExitImport
     }
 
-    func registerWASIHostBridgeImports(for functions: [KIRFunction]) {
+    func registerHostBridgeImports(for functions: [KIRFunction], jsClocks: Set<WasmJSClock>) {
+        guard isWASI || (target.isWasmJS && !jsClocks.isEmpty) else { return }
+        let clocks = WasmRuntimeHelpers.clockBridges
         func usedRuntimeBridges(in names: Set<String>) -> Set<String> {
             let lookup = Dictionary(uniqueKeysWithValues: names.map { (interner.intern($0), $0) })
             var used: Set<String> = []
-            func recordLink(_ symbol: SymbolID?) {
+            func record(_ name: String, arity: Int? = nil) {
+                if let arity, let clock = clocks[name], clock.arity != arity { return }
+                used.insert(name)
+            }
+            func recordLink(_ symbol: SymbolID?, arity: Int? = nil) {
                 guard let symbol,
                       let link = symbols?.externalLinkNameIfKnown(for: symbol),
                       names.contains(link)
                 else { return }
-                used.insert(link)
+                record(link, arity: arity)
             }
             for function in functions {
                 for instruction in function.body {
                     switch instruction {
-                    case let .call(symbol, callee, _, _, _, _, _, _),
-                         let .virtualCall(symbol, callee, _, _, _, _, _, _):
-                        if let name = lookup[callee] { used.insert(name) }
-                        recordLink(symbol)
+                    case let .call(symbol, callee, args, _, _, _, _, _):
+                        if let name = lookup[callee] {
+                            if let symbol, symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(symbol, named: callee) == true {
+                                continue
+                            }
+                            record(name, arity: args.count)
+                        }
+                        recordLink(symbol, arity: args.count)
+                    case let .virtualCall(symbol, callee, _, args, _, _, _, _):
+                        if let name = lookup[callee] { record(name, arity: args.count + 1) }
+                        recordLink(symbol, arity: args.count + 1)
                     case let .constValue(_, .externSymbolAddress(name)):
                         if let name = lookup[name] { used.insert(name) }
                     case let .constValue(_, .symbolRef(symbol)):
@@ -1307,7 +1327,20 @@ final class WasmModuleContext {
             }
             return used
         }
-        let clockNames = Set(WasmRuntimeHelpers.wasiClockBridgeArities.keys)
+        if !isWASI {
+            let names = Set(clocks.compactMap { name, bridge -> String? in
+                guard let clock = bridge.jsClock, jsClocks.contains(clock) else { return nil }
+                return name
+            })
+            let imports = Set(usedRuntimeBridges(in: names).compactMap { clocks[$0]?.jsClock })
+            for clock in WasmJSClock.allCases where imports.contains(clock) {
+                jsClockImports[clock] = module.addImportFunction(
+                    module: "kswiftk", name: clock.importName, type: .i64Signature(0)
+                )
+            }
+            return
+        }
+        let clockNames = Set(clocks.keys)
         let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
         let closeName = WasmRuntimeHelpers.wasiCloseBridge
         let readName = WasmRuntimeHelpers.wasiReadBridge
@@ -1376,10 +1409,16 @@ final class WasmModuleContext {
         isWASI ? .hostImportUnavailable : .targetUnavailable
     }
 
+    func hasClockImport(for name: String) -> Bool {
+        if isWASI { return clockTimeGetImport != nil }
+        guard let clock = WasmRuntimeHelpers.clockBridges[name]?.jsClock else { return false }
+        return jsClockImports[clock] != nil
+    }
+
     private func hostBridgeFailureReason(for name: String, argumentCount: Int) -> WasmStubReason? {
         let requirement: (arity: Int, available: Bool)
-        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name] {
-            requirement = (arity, clockTimeGetImport != nil)
+        if let bridge = WasmRuntimeHelpers.clockBridges[name] {
+            requirement = (bridge.arity, hasClockImport(for: name))
         } else if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil {
             requirement = (1, true)
         } else {
@@ -1492,7 +1531,8 @@ public struct WasmEmitter {
         entrySymbol: SymbolID?,
         target: TargetTriple,
         diagnostics: DiagnosticEngine?,
-        assertionsMode: AssertionsMode = .jvm
+        assertionsMode: AssertionsMode = .jvm,
+        jsClocks: Set<WasmJSClock> = []
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
@@ -1507,8 +1547,8 @@ public struct WasmEmitter {
         if ctx.isWASI {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
-            ctx.registerWASIHostBridgeImports(for: functions)
         }
+        ctx.registerHostBridgeImports(for: functions, jsClocks: jsClocks)
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and
         // itable memory is zero-initialised, so an unwritten slot reads back
