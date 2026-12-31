@@ -465,12 +465,11 @@ extension CallTypeChecker {
 
                 // A concrete plain function value must accept every fixed
                 // input and its own accumulator result on the next iteration.
-                // Keep contextual lambdas, references, generic and receiver
-                // functions on their existing inference path.
+                // Keep contextual expressions (including branches), generic
+                // and receiver functions on their existing inference path.
                 if case .functionType = sema.types.kind(of: inferredTransformType),
                    operation.receiver == nil, operation.contextReceivers.isEmpty,
-                   ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef != true,
-                   !isInferableNestedCallExpr(lambdaArgExpr, ast: ctx.ast),
+                   hasFixedRangeFoldValueType(lambdaArgExpr, ast: ctx.ast),
                    !sema.types.typeContainsAnyTypeParamIncludingCaptured(inferredTransformType),
                    !typeContainsErrorType(inferredTransformType, sema: sema)
                 {
@@ -488,7 +487,7 @@ extension CallTypeChecker {
                     // its provisional type as a generic accumulator constraint.
                     let initialExpr = args[1 - callbackIndex].expr
                     if let initial = sema.bindings.exprType(for: initialExpr),
-                       hasFixedRangeFoldInitialType(initialExpr, ast: ctx.ast),
+                       hasFixedRangeFoldValueType(initialExpr, ast: ctx.ast),
                        !sema.types.typeContainsAnyTypeParamIncludingCaptured(initial),
                        !typeContainsErrorType(initial, sema: sema),
                        !sema.bindings.isRangeExpr(initialExpr)
@@ -623,7 +622,7 @@ extension CallTypeChecker {
         return finalType
     }
 
-    private func hasFixedRangeFoldInitialType(_ expression: ExprID, ast: ASTModule) -> Bool {
+    private func hasFixedRangeFoldValueType(_ expression: ExprID, ast: ASTModule) -> Bool {
         switch ast.arena.expr(expression) {
         case .nameRef, .asCast, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
              .floatLiteral, .doubleLiteral, .charLiteral, .nullLiteral, .boolLiteral,

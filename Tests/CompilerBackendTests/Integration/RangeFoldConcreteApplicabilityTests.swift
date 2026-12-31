@@ -14,6 +14,12 @@ struct RangeFoldConcreteApplicabilityTests {
         fun badRepeat(op:(String,Long)->Int):Any=(1L..3L).fold("s",op)
         fun badSafe(op:(Any,String)->Any):Any?=(1L..3L)?.fold(0,op)
         fun badNamed(op:(Any,String)->Any):Any=(1L..3L).fold(operation=op,initial=0)
+        const val N = 0
+        fun constant(op:(Long,Long)->Long):Any=(1L..3L).fold(N,op)
+        fun variable(n:Int,op:(Long,Long)->Long):Any=(1L..3L).fold(n,op)
+        fun local(op:(Long,Long)->Long):Any { val n=0; return (1L..3L).fold(n,op) }
+        fun byteConst(op:(Byte,Long)->Byte):Any=(1L..3L).fold(N,op)
+        fun cast(o:(Long,Long)->Long):Any=(1L..3L).fold(0 as Int,o)
         """
     private static let valid = """
         fun valid(op:(String,Long)->String):Any=(1L..3L).fold("s",op)
@@ -33,6 +39,11 @@ struct RangeFoldConcreteApplicabilityTests {
         fun ref(acc:Any,element:Long):Any=acc
         fun reference():Any=(1L..3L).fold(0,::ref)
         fun lambda():Any=(1L..3L).fold(0){a,b->a}
+        fun branch(flag:Boolean,op:(String,Long)->String):Any=(1L..3L).fold("a",if(flag) op else {a,b->a})
+        fun justBranches(flag:Boolean):Any=(1L..3L).fold("a",if(flag) {a:String,b:Long->a} else {a:String,b:Long->a})
+        fun <T> factory(value:T):T=value
+        fun genericCall(op:(String,Long)->String):Any=(1L..3L).fold("a",factory(op))
+        fun contextInitialExpression(op:(Long,Long)->Long):Any=(1L..3L).fold(1+2,op)
         """
 
     @Test
@@ -41,10 +52,10 @@ struct RangeFoldConcreteApplicabilityTests {
         try CompilerTestSupport.runSema(invalid)
         let sema = try #require(invalid.sema)
         let ids = try foldCalls(invalid)
-        #expect(ids.count == 7)
+        #expect(ids.count == 12)
         let ast = try #require(invalid.ast)
         let errors = invalid.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(errors.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 7))
+        #expect(errors.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 12))
         #expect(Set(errors.compactMap(\.primaryRange)) == Set(ids.compactMap(ast.arena.exprRange)))
         for id in ids {
             #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
@@ -57,12 +68,13 @@ struct RangeFoldConcreteApplicabilityTests {
         let validSema = try #require(valid.sema)
         let types = validSema.types
         let validIDs = try foldCalls(valid)
-        #expect(validIDs.count == 16)
+        #expect(validIDs.count == 20)
         #expect(validIDs.compactMap { validSema.bindings.exprType(for: $0) } == [
             types.stringType, types.anyType, types.anyType, types.anyType, types.anyType,
             types.nullableAnyType, types.anyType,
             types.anyType, types.anyType, types.anyType, types.uintType,
             types.anyType, types.anyType, types.makeNullable(types.stringType), types.anyType, types.anyType,
+            types.anyType, types.stringType, types.stringType, types.anyType,
         ])
         #expect(validIDs.allSatisfy { validSema.bindings.callBinding(for: $0) == nil })
     }
