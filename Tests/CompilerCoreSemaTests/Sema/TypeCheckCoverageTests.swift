@@ -682,6 +682,14 @@ extension TypeCheckHelpersCoverageTests {
     func testResolveAnnotatedExtensionFunctionTypeVariants() {
         let fixture = makeHelpersFixture()
         let helpers = TypeCheckHelpers()
+        let location = CompilerCore.SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let markerName = fixture.interner.intern("ExtensionFunctionType")
+        let marker = fixture.symbols.define(
+            kind: .annotationClass, name: markerName, fqName: [fixture.interner.intern("kotlin"), markerName],
+            declSite: nil, visibility: .public
+        )
+        fixture.symbols.markImportedStdlibSymbol(marker)
 
         let function2Name = fixture.interner.intern("Function2")
         _ = fixture.symbols.define(
@@ -719,7 +727,8 @@ extension TypeCheckHelpersCoverageTests {
             ast: fixture.ast,
             sema: fixture.sema,
             interner: fixture.interner,
-            diagnostics: fixture.diagnostics
+            diagnostics: fixture.diagnostics,
+            usageRange: site
         )
 
         if case let .functionType(ft) = fixture.types.kind(of: resolved) {
@@ -743,7 +752,8 @@ extension TypeCheckHelpersCoverageTests {
             ast: fixture.ast,
             sema: fixture.sema,
             interner: fixture.interner,
-            diagnostics: fixture.diagnostics
+            diagnostics: fixture.diagnostics,
+            usageRange: site
         )
 
         #expect(invalidResult == fixture.types.errorType)

@@ -370,6 +370,51 @@ package enum LeanJVMRawClassfile {
         return Int(result.length)
     }
 
+    package static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
+        guard let signature else { return ([], [:], [:]) }
+        let bytes = Array(signature.utf8)
+        // Each four-word span accounts for at least two signature bytes.
+        let scan = requireLeanResult(LeanParser.runScan(
+            JVMClassSignatureScanInput(bytes: bytes),
+            capacityBoost: 2 * bytes.count
+        ))
+        let spans = scan.spans
+        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw JVMClassfileFormatError() }
+
+        var names: [String] = []
+        var bounds: [String: [String]] = [:]
+        var supertypes: [String: String] = [:]
+        for index in stride(from: 0, to: spans.count, by: 4) {
+            guard let start = Int(exactly: spans[index + 1]),
+                  let end = Int(exactly: spans[index + 2]),
+                  start < end, end <= bytes.count
+            else { throw JVMClassfileFormatError() }
+
+            switch spans[index] {
+            case 0:
+                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
+            case 1:
+                guard let name = names.last else { throw JVMClassfileFormatError() }
+                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
+                // The first bound decides the erased type of the parameter, so a
+                // leading `Ljava/lang/Object;` must be kept — dropping it would
+                // shift the erasure onto a later interface bound (e.g. Runnable).
+                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
+                    bounds[name, default: []].append(bound)
+                }
+            case 2:
+                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw JVMClassfileFormatError() }
+                if keyEnd == 0 { continue }
+                guard start + 1 < keyEnd, keyEnd < end else { throw JVMClassfileFormatError() }
+                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
+                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
+            default:
+                throw JVMClassfileFormatError()
+            }
+        }
+        return (names, bounds, supertypes)
+    }
+
     private static func scanJVMRawLayout(
         _ scanner: JVMRawBorrowedByteEventScan?,
         _ bytes: [UInt8],

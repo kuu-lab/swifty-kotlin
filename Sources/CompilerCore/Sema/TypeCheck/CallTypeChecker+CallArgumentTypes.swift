@@ -476,11 +476,10 @@ extension CallTypeChecker {
                   symbol.kind == .local || symbol.kind == .valueParameter,
                   sema.bindings.identifierSymbol(for: args[sibling].expr) == local.symbol,
                   let actualType = inferredNonLambdaArgTypes[sibling], actualType == local.type,
-                  // A mutable local can still prove this fixed signature when
-                  // its effective type is exactly its declared storage type.
-                  // A flow-narrowed wider storage type is not such evidence.
                   !local.isMutable || (symbol.kind == .local
-                      && sema.symbols.propertyType(for: local.symbol) == actualType),
+                      && mutableNumericSiblingStorageProvidesFixedSignature(
+                          local.symbol, actualType: actualType, ctx: ctx
+                      )),
                   case let .functionType(actual) = types.kind(of: actualType),
                   actual.receiver == nil, actual.contextReceivers.isEmpty,
                   !actual.isSuspend, !actual.isCallableReference, actual.throws.isEmpty,
@@ -503,6 +502,24 @@ extension CallTypeChecker {
               !types.typeContainsAnyTypeParam(concrete)
         else { return nil }
         return concrete
+    }
+
+    private func mutableNumericSiblingStorageProvidesFixedSignature(
+        _ symbol: SymbolID, actualType: TypeID, ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard let storage = sema.symbols.propertyType(for: symbol) else { return false }
+        if storage == actualType { return true }
+        // Only the outer nullability may differ, and only when the existing
+        // flow analysis proves the initialized local is never reassigned.
+        // This is not evidence for arbitrary wider or captured storage.
+        guard case let .functionType(declared) = sema.types.kind(of: storage),
+              declared.nullability == .nullable,
+              let declaration = ctx.dataFlow.localDeclarations[symbol],
+              ctx.dataFlow.localStability.isNeverReassigned(declaration),
+              !ctx.dataFlow.localStability.isMutatedInClosure(declaration, sema: sema)
+        else { return false }
+        return sema.types.makeNonNullable(storage) == actualType
     }
 
     func uniformUnsignedLiteralParameterType(

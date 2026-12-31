@@ -1,19 +1,27 @@
-enum LeanJVMRangeStepPlanner {
-    typealias Progression = LeanBindings.JVMRangeStepPlan.Progression
-    typealias ArgumentAction = LeanBindings.JVMRangeStepPlan.ArgumentAction
+import CompilerJVMABI
 
-    enum Literal: Equatable {
+package enum LeanJVMRangeStepPlanner {
+    package enum Progression: Equatable {
+        case int, long, char
+    }
+
+    package enum ArgumentAction: Equatable {
+        case convert, intLiteralAsInt, intLiteralAsLong, longLiteralAsLong
+        case intLiteralOutOfRange, longLiteralRequiresLong, valueRequiresInt, valueRequiresLong
+    }
+
+    package enum Literal: Equatable {
         case other
         case int(Int64)
         case long(Int64)
     }
 
-    struct Plan: Equatable {
-        let progression: Progression
-        let argumentAction: ArgumentAction
+    package struct Plan: Equatable {
+        package let progression: Progression
+        package let argumentAction: ArgumentAction
     }
 
-    static func plan(
+    package static func plan(
         receiverType: JVMValueType?,
         isCharRangeExpr: Bool = false,
         isUnsignedRangeExpr: Bool = false,
@@ -62,12 +70,27 @@ enum LeanJVMRangeStepPlanner {
             valueBits: UInt64(bitPattern: value)
         )), let progression = result.progression, let argumentAction = result.argumentAction else { return nil }
 
-        return Plan(progression: progression, argumentAction: argumentAction)
+        let semanticProgression: Progression = switch progression {
+        case .int: .int
+        case .long: .long
+        case .char: .char
+        }
+        let semanticAction: ArgumentAction = switch argumentAction {
+        case .convert: .convert
+        case .intLiteralAsInt: .intLiteralAsInt
+        case .intLiteralAsLong: .intLiteralAsLong
+        case .longLiteralAsLong: .longLiteralAsLong
+        case .intLiteralOutOfRange: .intLiteralOutOfRange
+        case .longLiteralRequiresLong: .longLiteralRequiresLong
+        case .valueRequiresInt: .valueRequiresInt
+        case .valueRequiresLong: .valueRequiresLong
+        }
+        return Plan(progression: semanticProgression, argumentAction: semanticAction)
     }
 }
 
-extension LeanBindings.JVMRangeStepPlan.Progression {
-    var referenceName: String {
+extension LeanJVMRangeStepPlanner.Progression {
+    package var referenceName: String {
         switch self {
         case .int: "IntProgression"
         case .long: "LongProgression"
@@ -75,7 +98,7 @@ extension LeanBindings.JVMRangeStepPlan.Progression {
         }
     }
 
-    var stepType: JVMValueType {
+    package var stepType: JVMValueType {
         self == .long ? .long : .int
     }
 }
