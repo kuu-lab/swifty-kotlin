@@ -275,7 +275,13 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        symbols.insertFlags([.abstractType, .openType], for: readerSymbol)
+        // Physical JVM Reader declarations own their overloads, flags and
+        // hierarchy; retain the bootstrap only when that owner is absent.
+        let importedReaderOwner = isJVMTarget
+            && symbols.sourceFileID(for: readerSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
+        if !importedReaderOwner {
+            symbols.insertFlags([.abstractType, .openType], for: readerSymbol)
+        }
         let bufferedReaderSymbol = ensureClassSymbol(
             named: "BufferedReader",
             in: javaIOPkg,
@@ -320,8 +326,10 @@ extension DataFlowSemaPhase {
         }
 
         let readerCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
-        symbols.setDirectSupertypes([readerCloseableSymbol], for: readerSymbol)
-        types.setNominalDirectSupertypes([readerCloseableSymbol], for: readerSymbol)
+        if !importedReaderOwner {
+            symbols.setDirectSupertypes([readerCloseableSymbol], for: readerSymbol)
+            types.setNominalDirectSupertypes([readerCloseableSymbol], for: readerSymbol)
+        }
         symbols.setDirectSupertypes([readerSymbol, readerCloseableSymbol], for: bufferedReaderSymbol)
         types.setNominalDirectSupertypes([readerSymbol, readerCloseableSymbol], for: bufferedReaderSymbol)
 
@@ -337,7 +345,7 @@ extension DataFlowSemaPhase {
         let sourceOwnsReader = bundledIndex.containsNominal(fqName: readerFQName)
             && bundledIndex.contains(owner: readerFQName, name: interner.intern("read"), arity: 3)
             && bundledIndex.contains(owner: readerFQName, name: interner.intern("read"), arity: 1)
-        if !sourceOwnsReader, let charArraySymbol = symbols.lookup(fqName: charArrayFQName) {
+        if !sourceOwnsReader, !importedReaderOwner, let charArraySymbol = symbols.lookup(fqName: charArrayFQName) {
             let charArrayType = types.make(.classType(ClassType(
                 classSymbol: charArraySymbol, args: [], nullability: .nonNull
             )))

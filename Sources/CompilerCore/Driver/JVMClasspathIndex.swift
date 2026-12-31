@@ -2701,7 +2701,7 @@ final class JVMClasspathIndex {
         "java/io/Closeable", "java/io/File",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
-        "java/io/Reader", "java/io/Writer",
+        "java/io/Writer",
         // java.lang compatibility anchors.
         // ClassLoader is now imported from JDK metadata.
         // java.util anchor from the String/Char stub registrations.
