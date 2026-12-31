@@ -298,6 +298,7 @@ open CatchTypeResolution
 @[extern "kswiftk_lean_catch_type_lookup"]
 opaque query (context : USize) (operation : UInt8) (index : USize) : IO UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.CatchTypeResolutionFFI.compute ParserProofs.Runtime.CatchTypeResolutionFFI.query
 @[export kswiftk_lean_catch_type_resolution_compute]
 def compute (context pathLength : USize) (hasType typeResolved : UInt8) : IO UInt64 := do
   let lookup : Lookup → IO Bool := fun step => do

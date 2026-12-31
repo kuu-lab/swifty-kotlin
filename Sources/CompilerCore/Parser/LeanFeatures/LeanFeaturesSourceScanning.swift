@@ -671,13 +671,7 @@ extension LeanParser {
         case resolved = 2
     }
 
-    private typealias CatchTypeQuery = @convention(c) (UnsafeRawPointer, UInt8, Int) -> UInt8
-    private typealias CatchTypeEntry = @convention(c) (
-        UnsafeRawPointer, CatchTypeQuery, Int, UInt8, UInt8
-    ) -> UInt64
-    private static let catchTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_catch_type_resolution", as: CatchTypeEntry.self
-    )
+    private static let catchTypeEntry = CatchTypeBorrowedQueryScan(resolve: resolveFeatureSymbol)
 
     static func resolveCatchType(
         hasType: Bool,
@@ -688,7 +682,7 @@ extension LeanParser {
         guard let entry = catchTypeEntry else { return nil }
         return withoutActuallyEscaping(lookup) { callback in
             withUnsafePointer(to: callback) { state in
-                let result = entry(state, { state, operation, index in
+                let result = entry.call(state, { state, operation, index in
                     let lookup = state.assumingMemoryBound(to: ((CatchTypeLookup) -> Bool).self).pointee
                     switch operation {
                     case 0: return lookup(.exact) ? 1 : 0
