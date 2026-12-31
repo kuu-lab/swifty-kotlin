@@ -1237,6 +1237,16 @@ func runtimeProducerScopeForChannelHandle(_ raw: Int) -> RuntimeCoroutineScope? 
     runtimeChannelHandleObject(from: raw)?.producerScope
 }
 
+/// Preserve the existing raw Channel ABI contract: only a zero pointer is
+/// rejected here; positional registration probes remain at their callers.
+@inline(__always)
+private func runtimeRequireChannel(_ handle: Int, caller: StaticString) -> RuntimeChannelHandle {
+    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(caller) received invalid channel handle")
+    }
+    return Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+}
+
 private func runtimeResolveChannelCall(_ handle: Int, _ value: Int) -> (channel: RuntimeChannelHandle, value: Int) {
     let resolvedHandle: Int
     let resolvedValue: Int
@@ -1248,10 +1258,7 @@ private func runtimeResolveChannelCall(_ handle: Int, _ value: Int) -> (channel:
         resolvedValue = value
     }
 
-    guard let resolvedPtr = UnsafeMutableRawPointer(bitPattern: resolvedHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: channel ABI received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(resolvedPtr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(resolvedHandle, caller: "channel ABI")
     return (channel, resolvedValue)
 }
 
@@ -1320,10 +1327,7 @@ public func kk_channel_send(
             resolvedValue = value
         }
 
-        guard let resolvedPtr = UnsafeMutableRawPointer(bitPattern: resolvedHandle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_send received invalid channel handle")
-        }
-        let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(resolvedPtr).takeUnretainedValue()
+        let channel = runtimeRequireChannel(resolvedHandle, caller: "kk_channel_send")
         var suspendedResult = 0
         let status = channel.send(resolvedValue, continuation: continuation, suspendedResult: &suspendedResult)
         if suspendedResult != 0 { return suspendedResult }
@@ -1348,10 +1352,7 @@ public func kk_channel_receive(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_receive received invalid channel handle")
-        }
-        let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let channel = runtimeRequireChannel(handle, caller: "kk_channel_receive")
         let status: ChannelOperationStatus
         if let outValue {
             status = channel.receive(continuation: continuation, outValue: outValue)
@@ -1369,10 +1370,7 @@ public func kk_channel_receive(
 
 @_cdecl("kk_channel_close")
 public func kk_channel_close(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_close received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_close")
     return channel.close() ? 1 : 0
 }
 
@@ -1417,45 +1415,30 @@ public func kk_channel_is_closed_token(_ status: Int) -> Int {
 
 @_cdecl("kk_channel_is_closed_for_receive")
 public func kk_channel_is_closed_for_receive(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_closed_for_receive received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_closed_for_receive")
     return channel.isClosedForReceive ? 1 : 0
 }
 
 @_cdecl("kk_channel_is_closed_for_send")
 public func kk_channel_is_closed_for_send(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_closed_for_send received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_closed_for_send")
     return channel.isClosedSnapshot() ? 1 : 0
 }
 
 @_cdecl("kk_channel_is_empty")
 public func kk_channel_is_empty(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_empty received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_empty")
     return channel.isEmptySnapshot() ? 1 : 0
 }
 
 public func kk_channel_close_cause(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_close_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_close_cause")
     return channel.closeCauseSnapshot()
 }
 
 @_cdecl("__kk_channel_close_cause")
 public func kk_channel_close_cause(_ handle: Int, _ cause: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_close_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "__kk_channel_close_cause")
     return channel.close(cause: cause) ? 1 : 0
 }
 
@@ -1466,10 +1449,7 @@ public func __kk_channel_cancel(_ handle: Int) -> Int {
 
 @_cdecl("__kk_channel_cancel_with_cause")
 public func __kk_channel_cancel_with_cause(_ handle: Int, _ cause: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_cancel_with_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "__kk_channel_cancel_with_cause")
     let didCancel = channel.cancel(cause: cause)
     // ProducerCoroutine.cancel cancels its Job even when the underlying
     // channel was already closed normally by the producer body.
