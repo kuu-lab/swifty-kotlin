@@ -77,7 +77,8 @@ final class RuntimeMatchResultBox {
     let namedGroupNames: Set<String>
     let inputString: String?
     let matchEndOffset: Int
-    weak var regexBox: RuntimeRegexBox?
+    // A MatchResult can continue even after its original Regex handle retires.
+    let regexBox: RuntimeRegexBox?
 
     init(
         value: String,
