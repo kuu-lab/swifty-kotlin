@@ -334,6 +334,11 @@ struct TypeCheckHelpers {
         else {
             return false
         }
+        // Only a retained scalar carrier needs this element-width recovery.
+        // An actual nominal range result owns its ordinary subtype relation.
+        if case .classType = sema.types.kind(of: bodyType) {
+            return false
+        }
         let actualElement = rangeExprActualElementType(
             for: bodyExprID, bodyType: bodyType, sema: sema, interner: interner
         )
