@@ -125,12 +125,13 @@ public func kk_sequence_mapNotNull(
     }
 }
 
-@_cdecl("kk_sequence_firstNotNullOf")
-public func kk_sequence_firstNotNullOf(
+private func runtimeSequenceFirstNotNullOf(
     _ seqRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    orNull: Bool,
+    caller: StaticString
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
@@ -154,7 +155,7 @@ public func kk_sequence_firstNotNullOf(
         if let seq = runtimeSequenceBox(from: seqRaw) {
             runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
         } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
+            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
                 // swiftlint:disable:next for_where
                 if !visit(elem) { break }
             }
@@ -163,11 +164,21 @@ public func kk_sequence_firstNotNullOf(
         if let outThrown, outThrown.pointee != 0 {
             return handleCollectionLambdaThrow(outThrown.pointee, outThrown)
         }
-        if !found {
+        if !found && !orNull {
             return handleCollectionLambdaThrow(runtimeAllocateNoSuchElementException(message: kSequenceNoNonNullTransformResult), outThrown)
         }
         return result
     }
+}
+
+@_cdecl("kk_sequence_firstNotNullOf")
+public func kk_sequence_firstNotNullOf(
+    _ seqRaw: Int,
+    _ fnPtr: Int,
+    _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeSequenceFirstNotNullOf(seqRaw, fnPtr, closureRaw, outThrown, orNull: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_firstNotNullOfOrNull")
@@ -177,37 +188,7 @@ public func kk_sequence_firstNotNullOfOrNull(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var result = runtimeNullSentinelInt
-        let visit: (Int) -> Bool = { elem in
-            var thrown = 0
-            let transformed = lambda(closureRaw, elem, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return false
-            }
-            if let normalized = runtimeMapNotNullResultValue(transformed) {
-                result = normalized
-                return false
-            }
-            return true
-        }
-
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-                // swiftlint:disable:next for_where
-                if !visit(elem) { break }
-            }
-        }
-
-        if let outThrown, outThrown.pointee != 0 {
-            return handleCollectionLambdaThrow(outThrown.pointee, outThrown)
-        }
-        return result
-    }
+    runtimeSequenceFirstNotNullOf(seqRaw, fnPtr, closureRaw, outThrown, orNull: true, caller: #function)
 }
 
 @_cdecl("kk_sequence_filterNotNull")
