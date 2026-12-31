@@ -302,7 +302,7 @@ struct SequencePredicateSentinelTests {
 
 @Suite
 struct SequenceTerminalFallbackTests {
-    @Test(arguments: ["firstOrNull", "count", "unzip"])
+    @Test(arguments: ["firstOrNull", "unzip"])
     func receiverOnlyFallbackKeepsTheRawThrowingEffect(_ member: String) throws {
         let element = switch member {
         case "unzip": "Pair<Int, Int>"

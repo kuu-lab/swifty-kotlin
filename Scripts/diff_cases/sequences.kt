@@ -5838,7 +5838,38 @@ private fun caseSequenceTakeDirectNext() {
     }
 }
 
+private fun caseSequenceDeclaredCount(size: Int) {
+    var opens = 0
+    var checks = 0
+    var reads = 0
+    val source: Sequence<Int?> = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            opens++
+            return object : Iterator<Int?> {
+                private var index = 0
+                override fun hasNext(): Boolean {
+                    checks++
+                    return index < size
+                }
+                override fun next(): Int? {
+                    reads++
+                    index++
+                    return if (index == 2) 7 else null
+                }
+            }
+        }
+    }
+    println(opens)
+    println(source.count())
+    println(opens)
+    println(checks)
+    println(reads)
+    println(source.count { it == null })
+}
+
 private fun caseEdgeSequenceTerminalOps() {
+    caseSequenceDeclaredCount(0)
+    caseSequenceDeclaredCount(3)
     println("[sequence_signed_aggregate_boundaries]")
     println(sequenceOf(1, 2, 3, 4).sum())
     println(emptySequence<Int>().sum())
