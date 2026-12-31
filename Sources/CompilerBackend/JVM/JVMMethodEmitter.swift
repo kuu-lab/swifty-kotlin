@@ -25,6 +25,7 @@ final class JVMMethodEmitter {
     let owner: String
     let pool: JVMConstantPool
     private let escapesInline: Bool
+    private let compactLocals: Bool
     var assembler = JVMAssembler()
     var handlerStacks: [Int: String] = [:]
     var preservedHandlerSlots: [Int: Set<Int>] = [:]
@@ -34,9 +35,10 @@ final class JVMMethodEmitter {
     var frameUninitialized: [Int: [Int: Int]] = [:]
     var inlineAllocations: [Int: String] = [:]
 
-    init(function: JVMFunction, owner: String, pool: JVMConstantPool, escapesInline: Bool = false) {
+    init(function: JVMFunction, owner: String, pool: JVMConstantPool, escapesInline: Bool = false, optimization: OptimizationLevel = .O0) {
         self.function = function; self.owner = owner; self.pool = pool
         self.escapesInline = escapesInline
+        compactLocals = optimization == .O2
     }
     // InlineOnly is a Kotlin source-visibility contract, not a private Kotlin declaration.
     // Keep JVMFunction's logical visibility for metadata; hide only the real implementation method.
@@ -56,7 +58,18 @@ final class JVMMethodEmitter {
             ? access & 0xFF7F
             : access
     }
-    func local(_ opcode: UInt8, _ slot: Int) {
+    private func local(_ value: JVMValue, base: UInt8, compactBase: UInt8) {
+        guard value.type.stackType != .unit else { return }
+        let family = familyOffset(value.type)
+        let slot = value.slot
+        // JVMS §6.5 gives each load/store family four single-byte forms.
+        // For long and double the index is the first slot of the pair.
+        // Select the encoding before the assembler records any later PCs.
+        if compactLocals, (0...3).contains(slot) {
+            assembler.code.u1(compactBase + 4 * family + UInt8(slot))
+            return
+        }
+        let opcode = base + family
         if slot > 255 { assembler.code.u1(0xC4); assembler.code.u1(opcode); assembler.code.u2(UInt16(slot)) }
         else { assembler.code.u1(opcode); assembler.code.u1(UInt8(slot)) }
     }
@@ -70,10 +83,10 @@ final class JVMMethodEmitter {
         }
     }
     func load(_ value: JVMValue) {
-        if value.type.stackType != .unit { local(0x15 + familyOffset(value.type), value.slot) }
+        local(value, base: 0x15, compactBase: 0x1A)
     }
     func store(_ value: JVMValue) {
-        if value.type.stackType != .unit { local(0x36 + familyOffset(value.type), value.slot) }
+        local(value, base: 0x36, compactBase: 0x3B)
     }
     func invoke(_ owner: String, _ name: String, _ descriptor: String, staticBody: Bool = true) throws {
         assembler.code.u1(staticBody ? 0xB8 : 0xB6)
