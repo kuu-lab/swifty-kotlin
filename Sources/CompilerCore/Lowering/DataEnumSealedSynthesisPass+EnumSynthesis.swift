@@ -147,7 +147,7 @@ extension DataEnumSealedSynthesisPass {
 
         let listExpr = module.arena.appendTemporary(type: returnType
         )
-        body.append(.call(callee: interner.intern("kk_enum_make_values_array"), arguments: [arrayExpr, countExpr, classIDExpr], result: listExpr, canThrow: false))
+        body.append(.call(callee: interner.intern("__kk_enum_make_values_array"), arguments: [arrayExpr, countExpr, classIDExpr], result: listExpr, canThrow: false))
 
         body.append(.returnValue(listExpr))
 
@@ -251,7 +251,7 @@ extension DataEnumSealedSynthesisPass {
         let listExpr = module.arena.appendTemporary(type: returnType
         )
         body.append(.call(
-            callee: interner.intern("kk_enum_make_entries_list_cached"),
+            callee: interner.intern("__kk_enum_make_entries_list_cached"),
             arguments: [arrayExpr, countExpr, classIDExpr],
             result: listExpr,
             canThrow: false
@@ -992,7 +992,7 @@ extension DataEnumSealedSynthesisPass {
             ))
         }
         body.append(.call(
-            callee: interner.intern("kk_enum_register_values"),
+            callee: interner.intern("__kk_enum_register_values"),
             arguments: [typeTokenExpr, valuesArray, valuesCount],
             result: nil,
             canThrow: false

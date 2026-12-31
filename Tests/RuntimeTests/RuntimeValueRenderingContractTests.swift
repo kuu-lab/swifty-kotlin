@@ -95,6 +95,28 @@ struct RuntimeFunctionStringTests {
         #expect(extractString(from: kk_any_to_string(raw, 0)) == text)
     }
 }
+
+@Suite
+struct RuntimePanicTests {
+    @Test
+    func testRuntimePanicMessageIncludesDiagnosticCodeAndPayload() {
+        let message = "panic payload"
+        let rendered = message.withCString { cstr in
+            runtimePanicMessage(fromCString: cstr)
+        }
+        #expect(rendered.contains(runtimePanicDiagnosticCode))
+        #expect(rendered.contains(message))
+    }
+
+    @Test
+    func testRuntimeStructuredPanicMessageIncludesDiagnosticCodeAndPayload() {
+        let payload = "structured panic payload"
+        let rendered = runtimeStructuredPanicMessage(payload)
+        #expect(rendered.contains(runtimePanicDiagnosticCode))
+        #expect(rendered.contains(payload))
+        #expect(rendered.hasPrefix("KSwiftK panic ["))
+    }
+}
 #endif
 
 @testable import Runtime

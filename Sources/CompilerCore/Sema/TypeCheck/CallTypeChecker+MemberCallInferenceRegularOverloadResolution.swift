@@ -117,7 +117,36 @@ extension CallTypeChecker {
         } else {
             hasClosedBoundedExtension = false
         }
-        if !hasSourceBackedCandidate, !hasClosedBoundedExtension,
+        // A compatibility stub whose parameters cannot map this named call
+        // must not preempt a genuinely applicable ordinary extension. Reuse
+        // the existing migration authority and scope/applicability probe;
+        // the normal member-to-extension resolution still owns the binding,
+        // substitution, ambiguity and declaration diagnostics.
+        let hasApplicableNamedSourceExtension = !hasSourceBackedCandidate
+            && !hasClosedBoundedExtension
+            && !isClassNameReceiver && !isSuperCall
+            && request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
+            && request.args.count == 1
+            && request.args[0].label != nil
+            && !request.args[0].isSpread && !request.args[0].isTrailingLambda
+            && !candidates.isEmpty
+            && candidates.allSatisfy { candidate in
+                guard request.sema.symbols.isSyntheticStubSymbol(candidate),
+                      let signature = request.sema.symbols.functionSignature(for: candidate)
+                else { return false }
+                return parameterMappingForCallArguments(
+                    request.args, in: signature, callRange: request.range, ctx: request.ctx
+                ) == nil
+            }
+            && hasApplicableScopedCollectionExtension(
+                callID: request.id, named: request.calleeName, args: request.args,
+                receiverType: lookupReceiverType, safeCall: request.safeCall,
+                ctx: request.ctx, locals: locals,
+                resolvedExplicitTypeArgs: request.explicitTypeArgs,
+                includesBundledDeclarations: true,
+                preinferredArgumentExpr: request.args[0].expr
+            )
+        if !hasSourceBackedCandidate, !hasClosedBoundedExtension, !hasApplicableNamedSourceExtension,
            let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,

@@ -61,7 +61,7 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
-        guard let comparatorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinComparatorFQName) else {
+        guard let comparatorSymbol = lookupStdlibSymbol(knownNames.kotlinComparatorFQName, symbols: sema.symbols) else {
             return
         }
 
@@ -375,39 +375,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func resolveCompareBySelectorArguments(
-        calleeName: InternedString?,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> [Bool] {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let compareBySelectorArguments: [Bool]
-        if let calleeName,
-           calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending,
-           args.count == 2 || args.count == 3,
-           locals[calleeName] == nil
-        {
-            compareBySelectorArguments = args.map { argument -> Bool in
-                if isLambdaOrCallableRefArg(argument.expr, ast: ast) {
-                    return true
-                }
-                let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                guard case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(argumentType)) else {
-                    return false
-                }
-                return functionType.params.count == 1
-            }
-        } else {
-            compareBySelectorArguments = []
-        }
-        return compareBySelectorArguments
-    }
-
     func inferCompareBySelectorsCall(
         _ id: ExprID,
         args: [CallArgument],
@@ -415,20 +382,30 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         expectedType: TypeID?,
         explicitTypeArgs: [TypeID],
-        calleeName: InternedString?,
-        compareBySelectorArguments: [Bool]
+        calleeName: InternedString?
     ) -> TypeID? {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-
         if !args.contains(where: \.isSpread),
            let calleeName,
            args.count == 2 || args.count == 3,
            calleeName == knownNames.compareBy,
-           compareBySelectorArguments.allSatisfy({ $0 }),
+           explicitTypeArgs.count <= 1,
            locals[calleeName] == nil,
+           args.allSatisfy({ argument in
+               if case let .lambdaLiteral(params, _, _, _) = ctx.ast.arena.expr(argument.expr) {
+                   return params.count <= 1
+               }
+               if isLambdaOrCallableRefArg(argument.expr, ast: ctx.ast) {
+                   return true
+               }
+               let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+               guard case let .functionType(function) = sema.types.kind(of: sema.types.makeNonNullable(type))
+               else { return false }
+               return function.params.count == 1
+           }),
            sourceOrSyntheticStdlibFunctionSymbol(
                calleeName,
                fqComponents: ["kotlin", "comparisons", "compareBy"],
@@ -436,7 +413,7 @@ extension CallTypeChecker {
            ) != nil
         {
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+            let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             let elementType = comparisonElementType(
                 explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
             )
@@ -470,83 +447,6 @@ extension CallTypeChecker {
                         if case .functionType = sema.types.kind(of: paramType) { return true }
                         return false
                     }
-            }
-        }
-        return nil
-    }
-
-    func inferCompareByPairCall(
-        _ id: ExprID,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        calleeName: InternedString?,
-        compareBySelectorArguments: [Bool]
-    ) -> TypeID? {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        if !args.contains(where: \.isSpread),
-           let calleeName,
-           args.count == 2,
-           calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending,
-           compareBySelectorArguments.first == false,
-           locals[calleeName] == nil,
-           sourceOrSyntheticStdlibFunctionSymbol(
-               calleeName,
-               fqComponents: ["kotlin", "comparisons", interner.resolve(calleeName)],
-               ctx: ctx
-           ) != nil
-        {
-            let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
-            let elementType = comparisonElementType(
-                explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
-            )
-            let keyType: TypeID = if let explicit = resolvedExplicitTypeArgument(at: 1, in: explicitTypeArgs) {
-                explicit
-            } else {
-                sema.types.anyType
-            }
-            let keyComparatorType = comparatorType(for: keyType, symbol: comparatorSymbol, sema: sema)
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: keyComparatorType)
-
-            let selectorExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [elementType],
-                returnType: keyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), case .lambdaLiteral = lambdaExpr {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
-
-            return bindComparatorFactoryResult(
-                id, calleeName: calleeName, elementType: elementType,
-                comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
-                makeBinding: { chosen in
-                    return CallBinding(
-                        chosenCallee: chosen,
-                        substitutedTypeArguments: [elementType, keyType],
-                        parameterMapping: [0: 0, 1: 1]
-                    )
-                }
-            ) { candidate in
-                guard let sig = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      sig.parameterTypes.count == 2,
-                      !sig.valueParameterIsVararg.contains(true),
-                      let comparatorSymbol,
-                      case let .classType(firstParameter) = sema.types.kind(of: sig.parameterTypes[0]),
-                      firstParameter.classSymbol == comparatorSymbol,
-                      case .functionType = sema.types.kind(of: sig.parameterTypes[1])
-                else { return false }
-                return true
             }
         }
         return nil
@@ -591,7 +491,7 @@ extension CallTypeChecker {
             }
 
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+            let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             return bindComparatorFactoryResult(
                 id, calleeName: calleeName, elementType: elementType,
                 comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -657,7 +557,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-                let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+                let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
                 return bindComparatorFactoryResult(
                     id, calleeName: calleeName, elementType: elementType,
                     comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -697,17 +597,29 @@ extension CallTypeChecker {
         {
             let calleeNameStr = interner.resolve(calleeName)
             if (calleeNameStr == "naturalOrder" || calleeNameStr == "reverseOrder"),
-               sourceOrSyntheticStdlibFunctionSymbol(
+               let declaration = sourceOrSyntheticStdlibFunctionSymbol(
                    calleeName,
                    fqComponents: ["kotlin", "comparisons", calleeNameStr],
                    ctx: ctx
-               ) != nil {
+               ) {
+                // The JVM declaration's return type expands kotlin.Comparator
+                // to java.util.Comparator. Let ordinary overload resolution
+                // own that type, its bounds, and explicit argument arity.
+                if sema.requiresResolvedLibraryCalls,
+                   sema.symbols.isSourceBackedSymbol(declaration),
+                   !sema.symbols.isSyntheticStubSymbol(declaration),
+                   let signature = sema.symbols.functionSignature(for: declaration),
+                   signature.receiverType == nil,
+                   signature.parameterTypes.isEmpty,
+                   signature.typeParameterSymbols.count == 1 {
+                    return nil
+                }
                 let elementType = comparisonElementType(
                     explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
                 )
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-                let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+                let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
                 return bindComparatorFactoryResult(
                     id, calleeName: calleeName, elementType: elementType,
                     comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -769,7 +681,7 @@ extension CallTypeChecker {
             }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             if let comparatorArgType,
-               let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+               let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             {
                 let nonNullComparatorArgType = sema.types.makeNonNullable(comparatorArgType)
                 let inferredKeyType: TypeID? = if case let .classType(classType) = sema.types.kind(of: nonNullComparatorArgType),

@@ -149,7 +149,7 @@ private struct JVMSourceGrammar {
         try require(.symbol(.lParen))
         repeat {
             try type()
-        } while take(.symbol(.comma))
+        } while take(.symbol(.comma)) && kind != .symbol(.rParen)
         try require(.symbol(.rParen))
         if !isSuspend { _ = take(.keyword(.suspend)) }
         try functionTypeWithOptionalReceiver()
@@ -279,16 +279,14 @@ private struct JVMSourceGrammar {
     mutating func contextParameters() throws {
         try require(.softKeyword(.context))
         try require(.symbol(.lParen))
-        if !take(.symbol(.rParen)) {
-            repeat {
-                while kind == .symbol(.at) { try annotation() }
-                while take(.keyword(.crossinline)) || take(.keyword(.noinline)) {}
-                try name()
-                try require(.symbol(.colon))
-                try type()
-            } while take(.symbol(.comma)) && kind != .symbol(.rParen)
-            try require(.symbol(.rParen))
-        }
+        repeat {
+            while kind == .symbol(.at) { try annotation() }
+            while take(.keyword(.crossinline)) || take(.keyword(.noinline)) {}
+            try name()
+            try require(.symbol(.colon))
+            try type()
+        } while take(.symbol(.comma)) && kind != .symbol(.rParen)
+        try require(.symbol(.rParen))
     }
     mutating func argument() throws {
         if kind.isLabelName, tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.assign) { index += 2 }
@@ -685,6 +683,7 @@ private struct JVMSourceGrammar {
                 try require(.symbol(.lParen))
                 while kind == .symbol(.at) { try annotation() }
                 try name(); try require(.symbol(.colon)); try type()
+                _ = take(.symbol(.comma))
                 try require(.symbol(.rParen)); try block()
             }
             if take(.keyword(.finally)) { handled = true; try block() }
@@ -788,9 +787,14 @@ private struct JVMSourceGrammar {
                 let saved = index
                 do {
                     index += 1
-                    repeat { try type() } while take(.symbol(.comma))
+                    repeat { try type() } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
+                    let trailingComma = tokens[index - 1].kind == .symbol(.comma)
                     try require(.symbol(.greaterThan))
-                    if saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName,
+                    if trailingComma {
+                        guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
+                        continue
+                    }
+                    if isDottedNameReceiver(from: receiverStart, to: saved),
                        kind == .symbol(.question), !newlineBeforeCurrent(),
                        tokens.indices.contains(index + 2),
                        tokens[index + 1].kind == .symbol(.doubleColon),
@@ -807,7 +811,7 @@ private struct JVMSourceGrammar {
                                     && isDottedNameReceiver(from: receiverStart, to: saved)))) else { throw Unsupported() }
                 } catch {
                     index = saved
-                    guard saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName else { break }
+                    guard isDottedNameReceiver(from: receiverStart, to: saved) else { break }
                     var reference = self
                     guard (try? reference.typeArgumentsIfPresent(allowTrailingComma: false)) != nil,
                           reference.kind == .symbol(.doubleColon),

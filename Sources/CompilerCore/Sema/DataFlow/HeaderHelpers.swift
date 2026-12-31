@@ -1266,9 +1266,11 @@ extension DataFlowSemaPhase {
         scope: Scope?,
         interner: StringInterner
     ) {
+        let memberFlags = symbols.symbol(ownerSymbol)?.kind == .annotationClass
+            ? flags.union(.generatedAnnotationValueMethod) : flags
         let funcSymbol = symbols.define(
             kind: .function, name: name, fqName: fqName,
-            declSite: nil, visibility: .public, flags: flags
+            declSite: nil, visibility: .public, flags: memberFlags
         )
         symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
         let parameterTypes: [TypeID]

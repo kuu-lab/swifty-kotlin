@@ -106,6 +106,14 @@ public struct JVMForeignMethod: Sendable {
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
 
+    package var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
+
+    package static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
+        JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
+                         parameters: parameters, result: .reference(owner, nullable: false), isStatic: false,
+                         isInterface: false, isAbstract: false)
+    }
+
     package func withOwner(_ owner: String) -> JVMForeignMethod {
         var method = self
         method.owner = owner

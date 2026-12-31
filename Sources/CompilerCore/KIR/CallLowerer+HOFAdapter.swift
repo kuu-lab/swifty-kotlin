@@ -58,8 +58,7 @@ extension CallLowerer {
         }
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         var callArguments = callableInfo.hasClosureParam ? [closureExpr] : appendCallableCaptureLoads(
             callableInfo: callableInfo,
@@ -72,8 +71,7 @@ extension CallLowerer {
 
         let boxingCalleeTable = BoxingCalleeTable(interner: interner)
         for (index, param) in valueParams.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             let lambdaParamType = allValueTypes[index]
             var forwardedParamExpr = paramExpr
             var emittedBoundaryCheckcast = false

@@ -52,8 +52,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
-                symbols: symbols,
-                types: types,
                 sourceManager: ctx.sourceManager,
                 interner: ctx.interner,
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
@@ -326,8 +324,20 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, !ctx.options.stdlibOnly,
+           ctx.options.stdlibLibraryPath == nil,
+           ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.origin(of: $0) == .bundledStdlib }) {
+            registerMissingPartialSourceStringComparison(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        if ctx.options.emit.isJVM {
+            registerImportedJVMOutputStreamListFallback(symbols: symbols, types: types,
+                interner: ctx.interner, jvmImports: ctx.jvmSemaImports)
+        }
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
@@ -335,7 +345,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
-        registerMissingCInteropLongToPointerFallback(
+        registerMissingCInteropPointerConversionFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
@@ -872,7 +882,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         withSubPhaseTiming("validateClassDelegation", timer: ctx.phaseTimer) {
             validateClassDelegation(
-                ast: ast, symbols: symbols, bindings: bindings, types: types,
+                ast: ast, sourceManager: ctx.sourceManager, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner
             )
         }

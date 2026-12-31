@@ -154,13 +154,14 @@ public func kk_sequence_count(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
 }
 
 
-private func runtimeSequenceVisitLegacy(
+func runtimeSequenceVisitLegacy(
     _ seqRaw: Int,
     caller: StaticString,
+    outThrown: UnsafeMutablePointer<Int>? = nil,
     _ visit: @escaping (Int) -> Bool
 ) {
     if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil, yield: visit)
+        runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
     } else {
         for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
             if !visit(elem) { break }
@@ -172,7 +173,7 @@ private func runtimeSequenceVisitLegacy(
 public func kk_sequence_contains(_ seqRaw: Int, _ element: Int) -> Int {
     var found = false
     runtimeSequenceVisitLegacy(seqRaw, caller: #function) { elem in
-        if runtimeLookupValuesEqual(elem, element) {
+        if runtimeLookupValuesEqual(element, elem) {
             found = true
             return false
         }
@@ -187,7 +188,7 @@ private func runtimeSequenceLookupIndex(
     var index = -1
     var currentIndex = 0
     runtimeSequenceVisitLegacy(seqRaw, caller: caller) { elem in
-        if runtimeLookupValuesEqual(elem, element) {
+        if runtimeLookupValuesEqual(element, elem) {
             index = currentIndex
             if !last { return false }
         }
@@ -586,14 +587,7 @@ public func kk_sequence_reduce(
             return true
         }
 
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function) {
-                // swiftlint:disable:next for_where
-                if !visit(elem) { break }
-            }
-        }
+        runtimeSequenceVisitLegacy(seqRaw, caller: #function, outThrown: outThrown, visit)
 
         if let outThrown, outThrown.pointee != 0 { return 0 }
         if !hasAccumulator {

@@ -375,3 +375,42 @@ struct RuntimeLegacyKFunctionCallGuardTests {
         #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "call guard probe")
     }
 }
+
+@Suite(.runtimeIsolation(.metadataOnly, resetAdditionalState: { kk_runtime_reset_delegate() }))
+struct RuntimeCallableMetadataReleaseTests {
+    @Test(arguments: [false, true])
+    func releasedPropertyOwnerDropsOnlyItsOwnCallableMetadata(cached: Bool) {
+        let name = runtimeMakeStringRaw("owned property")
+        let type = runtimeMakeStringRaw("kotlin.Int")
+        let otherName = runtimeMakeStringRaw("live property")
+        let property = cached
+            ? kk_kproperty_stub_create_cached(name, type, runtimeMakeStringRaw("owned property identity"))
+            : kk_kproperty_stub_create(name, type)
+        let other = kk_kproperty_stub_create(otherName, type)
+        let rawEntry: KKThunkEntryPoint = { _ in 1 }
+        let entry = unsafeBitCast(rawEntry, to: Int.self)
+        let entryName = runtimeMakeStringRaw("raw function")
+        _ = kk_callable_ref_tag_kproperty(property, name, type, 0)
+        _ = kk_callable_ref_tag_kproperty(other, otherName, type, 0)
+        _ = kk_callable_ref_tag_kfunction(entry, entryName, type, 0, 0)
+        #expect(__kk_kcallable_get_name(property) == name)
+        #expect(__kk_kcallable_get_name(other) == otherName)
+        #expect(__kk_kcallable_get_name(entry) == entryName)
+        #expect(runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[property] != nil })
+
+        if cached {
+            kk_runtime_reset_metadata()
+        } else {
+            #expect(runtimeReleaseObject(property))
+        }
+        // Inspect registry and metadata by integer key only, before allocating
+        // any replacement. Never call through or dereference the released owner.
+        #expect(!isRegisteredRuntimeObjectPointer(property))
+        #expect(runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[property] == nil })
+        #expect(runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[other]?.nameRaw == otherName })
+        #expect(runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[entry]?.nameRaw == entryName })
+        #expect(__kk_kcallable_get_name(other) == otherName)
+        #expect(__kk_kcallable_get_name(entry) == entryName)
+        #expect(runtimeReleaseObject(other))
+    }
+}

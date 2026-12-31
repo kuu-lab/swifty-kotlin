@@ -77,7 +77,8 @@ final class RuntimeMatchResultBox {
     let namedGroupNames: Set<String>
     let inputString: String?
     let matchEndOffset: Int
-    weak var regexBox: RuntimeRegexBox?
+    // A MatchResult can continue even after its original Regex handle retires.
+    let regexBox: RuntimeRegexBox?
 
     init(
         value: String,
@@ -1010,23 +1011,20 @@ public func kk_regex_create_flat(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeRegexCreate(
-            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
-            outThrown: outThrown
+        try runtimeRegexCreate(
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
         )
     }
 }
 
 
-private func runtimeRegexCreate(pattern: String, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let regex = try? compileRegexPattern(pattern, options: []) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "Illegal pattern: \(pattern)"
-            ))
-        }
-        return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
+private func runtimeRegexCreate(pattern: String) throws -> Int {
+    guard let regex = try? compileRegexPattern(pattern, options: []) else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+            message: "Illegal pattern: \(pattern)"
+        ))
     }
+    return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
 }
 
 @_cdecl("__kk_string_matches_regex_flat")
@@ -1400,18 +1398,16 @@ public func kk_string_toRegex_with_option_flat(
 }
 
 private func runtimeRegexCreateWithOption(pattern: String, optionRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let ordinal = Int(kk_unbox_int(optionRaw))
-        guard let box = createRegexBox(
-            pattern: pattern,
-            options: nsRegexOption(fromOrdinal: ordinal),
-            optionOrdinals: [ordinal],
-            outThrown: outThrown
-        ) else {
-            return 0
-        }
-        return registerRuntimeObject(box)
+    let ordinal = Int(kk_unbox_int(optionRaw))
+    guard let box = createRegexBox(
+        pattern: pattern,
+        options: nsRegexOption(fromOrdinal: ordinal),
+        optionOrdinals: [ordinal],
+        outThrown: outThrown
+    ) else {
+        return 0
     }
+    return registerRuntimeObject(box)
 }
 
 
@@ -1452,23 +1448,21 @@ public func kk_string_toRegex_with_options_flat(
 }
 
 private func runtimeRegexCreateWithOptions(pattern: String, optionsSetRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        var combined: NSRegularExpression.Options = []
-        var storedOrdinals: Set<Int> = []
-        if let setBox = runtimeSetBox(from: optionsSetRaw) {
-            for element in setBox.elements {
-                let ordinal = Int(kk_unbox_int(element))
-                storedOrdinals.insert(ordinal)
-                combined.insert(nsRegexOption(fromOrdinal: ordinal))
-            }
+    var combined: NSRegularExpression.Options = []
+    var storedOrdinals: Set<Int> = []
+    if let setBox = runtimeSetBox(from: optionsSetRaw) {
+        for element in setBox.elements {
+            let ordinal = Int(kk_unbox_int(element))
+            storedOrdinals.insert(ordinal)
+            combined.insert(nsRegexOption(fromOrdinal: ordinal))
         }
-        guard let box = createRegexBox(
-            pattern: pattern, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
-        ) else {
-            return 0
-        }
-        return registerRuntimeObject(box)
     }
+    guard let box = createRegexBox(
+        pattern: pattern, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
+    ) else {
+        return 0
+    }
+    return registerRuntimeObject(box)
 }
 
 @_cdecl("__kk_regex_containsMatchIn_flat")
