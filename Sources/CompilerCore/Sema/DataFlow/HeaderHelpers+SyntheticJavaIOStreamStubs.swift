@@ -537,6 +537,8 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        let importedOutputStreamOwner = isJVMTarget
+            && symbols.sourceFileID(for: outputStreamSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
         if let javaIOPkgSymbol {
             symbols.setParentSymbol(javaIOPkgSymbol, for: inputStreamSymbol)
             symbols.setParentSymbol(javaIOPkgSymbol, for: byteArrayInputStreamSymbol)
@@ -558,15 +560,19 @@ extension DataFlowSemaPhase {
         if !importedInputStreamOwner {
             symbols.insertFlags([.abstractType, .openType], for: inputStreamSymbol)
         }
-        symbols.insertFlags([.abstractType, .openType], for: outputStreamSymbol)
+        if !importedOutputStreamOwner {
+            symbols.insertFlags([.abstractType, .openType], for: outputStreamSymbol)
+        }
 
         let streamCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
         if !importedInputStreamOwner {
             symbols.setDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
             types.setNominalDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
         }
-        symbols.setDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
-        types.setNominalDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
+        if !importedOutputStreamOwner {
+            symbols.setDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
+            types.setNominalDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
+        }
         symbols.setDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         let nullableInputStreamType = types.makeNullable(inputStreamType)
@@ -812,7 +818,7 @@ extension DataFlowSemaPhase {
             }
         }
         registerInputFallback([description])
-        registerOutputFallback([outputDescription])
+        if !importedOutputStreamOwner { registerOutputFallback([outputDescription]) }
         registerInputFallback(initialRows)
 
         if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
@@ -873,14 +879,19 @@ extension DataFlowSemaPhase {
         )
 
         if !sourceOwnsOutputStream {
-            registerOutputFallback(initialOutputRows)
-            if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
-                let byteArrayType = types.make(.classType(ClassType(
-                    classSymbol: byteArraySymbol, args: [], nullability: .nonNull
-                )))
-                registerOutputFallback(arrayOutputRows, byteArrayParameterType: byteArrayType)
+            // The actual classfile owns the three JDK write descriptors and
+            // lifecycle methods. The synthetic-only List row must wait until
+            // ordinary classfile headers have been collected.
+            if !importedOutputStreamOwner {
+                registerOutputFallback(initialOutputRows)
+                if let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
+                    let byteArrayType = types.make(.classType(ClassType(
+                        classSymbol: byteArraySymbol, args: [], nullability: .nonNull
+                    )))
+                    registerOutputFallback(arrayOutputRows, byteArrayParameterType: byteArrayType)
+                }
+                registerOutputFallback(lifecycleOutputRows)
             }
-            registerOutputFallback(lifecycleOutputRows)
 
             // The ordinary authored description is open, but the legacy bootstrap
             // retains its old final/direct ABI until its target contract is proven.
@@ -1010,6 +1021,7 @@ extension DataFlowSemaPhase {
             (outputStreamSymbol, Set(["write", "flush", "close"])),
         ] {
             if owner == inputStreamSymbol, importedInputStreamOwner { continue }
+            if owner == outputStreamSymbol, importedOutputStreamOwner { continue }
             for member in symbols.children(of: owner) {
                 guard let info = symbols.symbol(member), info.kind == .function,
                       names.contains(interner.resolve(info.name)) else { continue }
@@ -1017,6 +1029,38 @@ extension DataFlowSemaPhase {
             }
         }
 
+    }
+
+    /// The existing synthetic List<Int> overload is not a JVM classfile
+    /// method. Register it after ordinary headers so same-arity placeholder
+    /// reuse cannot claim it for the real write(Int) method.
+    func registerImportedJVMOutputStreamListFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        jvmImports: (any JVMSemaClasspathAttachment)?
+    ) {
+        let fqName = ["java", "io", "OutputStream"].map(interner.intern)
+        guard let owner = symbols.lookupNominal(fqName: fqName),
+              let file = symbols.sourceFileID(for: owner),
+              jvmImports?.declarationFiles.contains(file) == true else { return }
+        let ownerType = types.make(.classType(ClassType(
+            classSymbol: owner, args: [], nullability: .nonNull
+        )))
+        let listType: TypeID = if let list = resolveListSymbol(symbols: symbols, interner: interner) {
+            types.make(.classType(ClassType(
+                classSymbol: list, args: [.out(types.intType)], nullability: .nonNull
+            )))
+        } else { types.anyType }
+        let row = OutputStreamMemberContract.virtual(.writeList)
+        registerFileMemberFunction(named: row.name, externalLinkName: row.link,
+            ownerSymbol: owner, ownerType: ownerType, parameters: [(row.parameters[0].0, listType)],
+            returnType: types.unitType, symbols: symbols, interner: interner)
+        for member in symbols.children(of: owner) {
+            guard symbols.symbol(member)?.flags.contains(.synthetic) == true,
+                  symbols.externalLinkName(for: member) == row.link,
+                  symbols.functionSignature(for: member)?.parameterTypes == [listType]
+            else { continue }
+            symbols.insertFlags(.openType, for: member)
+        }
     }
 
     func registerMissingStringByteInputStreamFallback(

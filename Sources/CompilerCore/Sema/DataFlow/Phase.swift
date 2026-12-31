@@ -326,6 +326,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        if ctx.options.emit.isJVM {
+            registerImportedJVMOutputStreamListFallback(symbols: symbols, types: types,
+                interner: ctx.interner, jvmImports: ctx.jvmSemaImports)
+        }
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
