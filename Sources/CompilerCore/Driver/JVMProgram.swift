@@ -25,6 +25,9 @@ public enum JVMInstruction {
     case unary(UnaryOp, JVMValue, JVMValue)
     case call(JVMFunctionReference, [JVMValue], JVMValue?)
     case invokeDynamic(name: String, descriptor: String, captures: [JVMValue], samDescriptor: String, implementation: JVMFunctionReference, instantiatedDescriptor: String, result: JVMValue)
+    /// A generated default lambda's constructor and assignment are one
+    /// physical bytecode region recognized by the Kotlin inliner.
+    case inlineDefaultLambdaConstruction(JVMForeignMethod, captures: [JVMValue], destination: JVMValue)
     case allocate(String, JVMValue)
     case initializeClass(String)
     case abandonAllocations([JVMValue])
