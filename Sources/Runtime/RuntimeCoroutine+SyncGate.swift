@@ -1005,38 +1005,6 @@ final class RuntimeCoroutineResultStorage: @unchecked Sendable {
     }
 }
 
-private final class RuntimeTaskAwaitSnapshot: @unchecked Sendable {
-    private let lock = NSLock()
-    private let gcRootStorage = RuntimeCoroutineRootStorage()
-    private var result: Int = 0
-    private var thrownException: Int = 0
-
-    func store(result: Int, thrownException: Int) {
-        lock.lock()
-        runtimeStorage.withGCLock { state in
-            self.result = result
-            self.thrownException = thrownException
-            runtimeRecordCoroutineHeapRootsLocked(
-                [result, thrownException], storage: gcRootStorage, state: &state
-            )
-        }
-        lock.unlock()
-    }
-
-    func load() -> RuntimeTaskAwaitOutcome {
-        let threadID = runtimeGCCurrentThreadID()
-        lock.lock()
-        let value = result
-        let thrown = thrownException
-        runtimeStorage.withGCLock { state in
-            runtimeRecordShadowHandoffLocked(value, threadID: threadID, state: &state)
-            runtimeRecordShadowHandoffLocked(thrown, threadID: threadID, state: &state)
-        }
-        lock.unlock()
-        return .completed(result: value, thrownException: thrown)
-    }
-}
-
 final class RuntimeAsyncTask: @unchecked Sendable {
     let completionJob = RuntimeJobHandle()
     private let atomicStart: Bool
@@ -1305,14 +1273,14 @@ final class RuntimeAsyncTask: @unchecked Sendable {
         // gets a chance to run and signal completion.
         RuntimePendingLaunchQueue.flush()
         let gate = DispatchSemaphore(value: 0)
-        let snapshot = RuntimeTaskAwaitSnapshot()
+        let snapshot = RuntimeCoroutineResultStorage()
         // Same reasoning as RuntimeJobHandle.join(): when the caller is draining
         // a runBlocking event loop, the awaited body is probably queued on it,
         // so drain rather than park.
         let completed = RuntimeCompletionFlag()
         let callerLoop = RuntimeEventLoop.current
         addCompletionResumer { result, thrown in
-            snapshot.store(result: propagateFailure ? result : 0, thrownException: propagateFailure ? thrown : 0)
+            snapshot.store(result: propagateFailure ? result : 0, thrown: propagateFailure ? thrown : 0)
             completed.set()
             gate.signal()
             callerLoop?.wake()
@@ -1322,7 +1290,8 @@ final class RuntimeAsyncTask: @unchecked Sendable {
         } else {
             runtimeWaitDrainingEventLoop(gate)
         }
-        return snapshot.load()
+        let outcome = snapshot.load()
+        return .completed(result: outcome.result, thrownException: outcome.thrown)
     }
 
     func awaitResult() -> Int {
