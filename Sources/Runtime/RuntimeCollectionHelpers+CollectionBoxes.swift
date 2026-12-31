@@ -222,43 +222,28 @@ func runtimeArrayDequeBox(from rawValue: Int) -> RuntimeArrayDequeBox? {
 }
 
 func runtimeCollectionElements(from rawValue: Int) -> [Int]? {
-    if let listBox = runtimeListBox(from: rawValue) {
-        return listBox.elements
-    }
-    if let setBox = runtimeSetBox(from: rawValue) {
-        return setBox.elements
-    }
-    return nil
+    runtimeListBox(from: rawValue)?.elements ?? runtimeSetBox(from: rawValue)?.elements
 }
 
 func runtimeCollectionValues(from rawValue: Int) -> [RuntimeValue]? {
-    if let listBox = runtimeListBox(from: rawValue) {
-        return listBox.values
-    }
-    if let setBox = runtimeSetBox(from: rawValue) {
-        return setBox.values
-    }
-    return nil
+    runtimeListBox(from: rawValue)?.values ?? runtimeSetBox(from: rawValue)?.values
 }
 
 func runtimeCollectionOrArrayElements(from rawValue: Int) -> [Int]? {
-    if let elements = runtimeCollectionElements(from: rawValue) {
-        return elements
-    }
-    if let elements = runtimeSequenceSourceElements(from: rawValue) {
-        return elements
-    }
-    return nil
+    runtimeCollectionElements(from: rawValue) ?? runtimeSequenceSourceElements(from: rawValue)
 }
 
 func runtimeCollectionOrArrayValues(from rawValue: Int) -> [RuntimeValue]? {
-    if let values = runtimeCollectionValues(from: rawValue) {
-        return values
+    runtimeCollectionValues(from: rawValue) ?? runtimeSequenceSourceValues(from: rawValue)
+}
+
+@inline(__always)
+private func runtimeIndexingIterableValues(from rawValue: Int) -> [RuntimeValue]? {
+    guard let indexingIterable = runtimeIndexingIterableBox(from: rawValue),
+          let list = runtimeListBox(from: indexingIterable.listRaw) else { return nil }
+    return list.values.enumerated().map { index, element in
+        RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: element))
     }
-    if let values = runtimeSequenceSourceValues(from: rawValue) {
-        return values
-    }
-    return nil
 }
 
 func runtimeCheckedCollectionConversionValues(
@@ -269,12 +254,8 @@ func runtimeCheckedCollectionConversionValues(
     if let values = runtimeCollectionValues(from: rawValue) {
         return values
     }
-    if let indexingIterable = runtimeIndexingIterableBox(from: rawValue),
-       let list = runtimeListBox(from: indexingIterable.listRaw)
-    {
-        return list.values.enumerated().map { index, element in
-            RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: element))
-        }
+    if let values = runtimeIndexingIterableValues(from: rawValue) {
+        return values
     }
     if runtimeSequenceBox(from: rawValue) != nil || runtimeHasSourceSequenceIterator(rawValue)
         || runtimeRangeBox(from: rawValue) != nil || runtimeArrayBoxExcludingObjects(from: rawValue) != nil
@@ -303,12 +284,8 @@ func runtimeIterableValues(from rawValue: Int) -> [RuntimeValue]? {
     if let values = runtimeCollectionValues(from: rawValue) {
         return values
     }
-    if let indexingIterable = runtimeIndexingIterableBox(from: rawValue),
-       let list = runtimeListBox(from: indexingIterable.listRaw)
-    {
-        return list.values.enumerated().map { index, element in
-            RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: element))
-        }
+    if let values = runtimeIndexingIterableValues(from: rawValue) {
+        return values
     }
     if let values = runtimeSequenceSourceValues(from: rawValue) {
         return values
