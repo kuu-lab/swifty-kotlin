@@ -829,6 +829,7 @@ jobs:
           kotlinc -version
           "$KSWIFTC" --version || true
       - name: Build and statically validate the JVM stdlib jar
+        id: jvm-stdlib
         run: |
           mkdir -p "$RUNNER_TEMP/jvm-stdlib"
           "$KSWIFTC" --stdlib-only --emit jar -o "$RUNNER_TEMP/jvm-stdlib/kswiftk-stdlib.jar"
@@ -837,6 +838,15 @@ jobs:
       - name: Run kotlinc E2E diff through the JVM backend
         env:
           DIFF_BACKEND: jvm
+          DIFF_JVM_STDLIB_JAR: ${{ runner.temp }}/jvm-stdlib/kswiftk-stdlib.jar
+          DIFF_COMPILE_TIMEOUT: "300"
+          DIFF_RUN_TIMEOUT: "30"
+        run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+      - name: Verify JVM O2 four-way class and jar parity
+        if: ${{ !cancelled() && steps.jvm-stdlib.outcome == 'success' }}
+        env:
+          DIFF_BACKEND: jvm
+          DIFF_JVM_OPTIMIZATION: O2
           DIFF_JVM_STDLIB_JAR: ${{ runner.temp }}/jvm-stdlib/kswiftk-stdlib.jar
           DIFF_COMPILE_TIMEOUT: "300"
           DIFF_RUN_TIMEOUT: "30"

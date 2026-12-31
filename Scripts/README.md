@@ -322,6 +322,11 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+For explicit JVM optimization, set `DIFF_JVM_OPTIMIZATION=O0` or
+`DIFF_JVM_OPTIMIZATION=O2` with `DIFF_BACKEND=jvm`. This selects the
+[four-way class and JAR profiles](diff_cases/README.md#jvm-optimization-parity)
+and requires fixed compiler flags and classpaths. Leave the setting unset to
+run every JVM profile at its existing default.
 
 To verify a source-backed Native case independently of cached/fresh artifacts,
 opt in with `DIFF_NATIVE_STDLIB_MODE=source`. The runner uses

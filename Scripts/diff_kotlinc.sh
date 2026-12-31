@@ -32,7 +32,7 @@ when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
 DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
-DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
+DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR, DIFF_JVM_OPTIMIZATION (O0|O2),
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
@@ -40,6 +40,8 @@ KOTLINC_COROUTINES_JAR, DIFF_ORACLE_CACHE_DIR (optional private reference cache)
 Cache only deterministic cases explicitly marked DIFF_CACHE_REFERENCE; compile_fail,
 XFAIL, external classpath, strict JVM parity and wasm-js never use it. Candidate
 compilation and execution always run. Use a private local directory (mode 0700).
+DIFF_JVM_OPTIMIZATION selects only four-way class and jar parity profiles.
+It cannot be combined with compiler flags or classpath overrides.
 wasm-js is an opt-in no-stdlib, zero-argument Long export lane (Node only);
 use DIFF_WASM_JS_EXPORT: <function> and DIFF_SKIP_NATIVE. O0/O2 by default.
 USAGE
@@ -47,6 +49,23 @@ USAGE
 
 if [[ $# -eq 1 && "$1" == "--help" ]]; then usage; exit 0; fi
 if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
+declare -a JVM_OPTIMIZATION_FLAGS=()
+if [[ ${DIFF_JVM_OPTIMIZATION+x} ]]; then
+  if [[ "$DIFF_BACKEND" != jvm ]]; then
+    echo "DIFF_JVM_OPTIMIZATION requires DIFF_BACKEND=jvm" >&2
+    exit 1
+  fi
+  case "$DIFF_JVM_OPTIMIZATION" in
+    O0|O2) JVM_OPTIMIZATION_FLAGS=("-$DIFF_JVM_OPTIMIZATION") ;;
+    *) echo "Invalid DIFF_JVM_OPTIMIZATION (expected O0 or O2)" >&2; exit 1 ;;
+  esac
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ||
+        -n "$JAVA_OPTS" || -n "$JDK_JAVA_OPTIONS" || -n "$JAVA_TOOL_OPTIONS" ||
+        -n "$_JAVA_OPTIONS" || -n "$JDK_AOT_VM_OPTIONS" ]]; then
+    echo "DIFF_JVM_OPTIMIZATION uses fixed compiler options and classpaths" >&2
+    exit 1
+  fi
+fi
 if [[ "$DIFF_BACKEND" == wasm-js ]]; then
   exec python3 "$SCRIPT_DIR/diff_wasm_js_exports.py" "$1"
 fi
@@ -58,6 +77,14 @@ case "$DIFF_PARALLEL_NATIVE_COMPILE" in 0|1) ;; *) echo "Invalid DIFF_PARALLEL_N
 case "$DIFF_NATIVE_STDLIB_MODE" in artifact|source) ;; *) echo "Invalid DIFF_NATIVE_STDLIB_MODE: $DIFF_NATIVE_STDLIB_MODE" >&2; exit 1 ;; esac
 declare -a CANDIDATE_FLAGS=()
 if [[ -n "$DIFF_KSWIFTC_FLAGS" ]]; then read -r -a CANDIDATE_FLAGS <<< "$DIFF_KSWIFTC_FLAGS"; fi
+if [[ "$DIFF_BACKEND" == jvm ]]; then
+  for flag in "${CANDIDATE_FLAGS[@]}"; do
+    if [[ "$flag" == -O* ]]; then
+      echo "Use DIFF_JVM_OPTIMIZATION instead of optimization flags in DIFF_KSWIFTC_FLAGS" >&2
+      exit 1
+    fi
+  done
+fi
 if [[ "$DIFF_NATIVE_STDLIB_MODE" == source ]]; then
   if [[ "$DIFF_BACKEND" != native || -n "${DIFF_STDLIB_LIBRARY:-}" ]]; then
     echo "DIFF_NATIVE_STDLIB_MODE=source requires the native backend without DIFF_STDLIB_LIBRARY" >&2
@@ -140,9 +167,19 @@ backend_case() {
   fi
   if [[ "$DIFF_BACKEND" == native ]]; then
     [[ "$status" == 1 ]]
+  elif [[ "$status" == 0 && -n "${DIFF_JVM_OPTIMIZATION:-}" ]]; then
+    # Reject broken headers even when their profile would otherwise be skipped.
+    validate_jvm_runtime_parity_marker "$file" || return 2
+    local mode
+    mode="$(jvm_runtime_parity_mode "$file")" || return 2
+    jvm_optimization_profile "$mode"
   else
     [[ "$status" == 0 ]]
   fi
+}
+
+jvm_optimization_profile() {
+  [[ "$1" == class || "$1" == jar ]]
 }
 
 jvm_runtime_parity_mode() {
@@ -334,10 +371,13 @@ for file in "${CASES[@]}"; do
   fi
   selected=$((selected + 1))
   if [[ "$DIFF_BACKEND" == jvm ]]; then
-    validate_jvm_runtime_parity_marker "$file" || exit 1
+    if [[ -z "${DIFF_JVM_OPTIMIZATION:-}" ]]; then
+      validate_jvm_runtime_parity_marker "$file" || exit 1
+    fi
     mode="$(jvm_runtime_parity_mode "$file")"
     if ! jvm_uses_only_official_runtime "$mode"; then requires_jvm_stdlib=1; fi
-    if [[ "$mode" == own-class-with-official-reference ]]; then continue; fi
+    # These fixed classpaths never include a separate coroutine dependency.
+    if [[ "$mode" == own-class-with-official-reference || -n "${DIFF_JVM_OPTIMIZATION:-}" ]]; then continue; fi
   fi
   if [[ $requires_coroutines -eq 0 ]]; then
     coroutine_status=0
@@ -352,7 +392,7 @@ done
 if [[ $selected -eq 0 ]]; then
   for file in "${CASES[@]}"; do echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"; done
   echo "Summary: total=0 failed=0 passed=0 xfailed=0 skipped=${#CASES[@]}"
-  echo "No cases selected for DIFF_BACKEND=$DIFF_BACKEND" >&2
+  echo "No cases selected for DIFF_BACKEND=$DIFF_BACKEND${DIFF_JVM_OPTIMIZATION:+ (DIFF_JVM_OPTIMIZATION requires four-way class or jar parity)}" >&2
   exit 1
 fi
 # An invalid explicit Wasm artifact should never trigger dependency fetches
@@ -824,6 +864,10 @@ run_jvm_runtime_parity() {
   esac
   local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
+  if [[ -n "${DIFF_JVM_OPTIMIZATION:-}" && "$dir" == *:* ]]; then
+    echo "FAIL $file (ambiguous JVM optimization output classpath)"
+    return 1
+  fi
   official="$(official_jvm_runtime "$file" libexec)" || return 1
   # Each official JAR path shares the same home; a second delimiter
   # therefore means a literal path would be split into other classpath entries.
@@ -857,7 +901,7 @@ run_jvm_runtime_parity() {
     candidate="$dir/candidate-$pairing"
     if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
-        "${CANDIDATE_FLAGS[@]}" "$dir/hello.kt" -o "$candidate" \
+        "${CANDIDATE_FLAGS[@]}" "${JVM_OPTIMIZATION_FLAGS[@]}" "$dir/hello.kt" -o "$candidate" \
         >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || {
       report_jvm_compile_failure "$file" "kswiftc producer, $pairing runtime compilation" "$?" "$dir/candidate-compile.err"
       return 1
@@ -869,7 +913,7 @@ run_jvm_runtime_parity() {
       jvm_same_stdout "$file" "$tag stdout differs" "$dir/reference.jar-official.stdout" "$dir/$tag.stdout" || return 1
     done
   done
-  echo "PASS $file (JVM runtime parity, $mode)"
+  echo "PASS $file (JVM runtime parity, $mode${DIFF_JVM_OPTIMIZATION:+, $DIFF_JVM_OPTIMIZATION})"
 }
 
 # A runtime expectation is incompatible with compile-fail, XFAIL, or
@@ -957,6 +1001,10 @@ run_case() {
   local parity_mode=""
   if [[ "$DIFF_BACKEND" == jvm ]] && ! parity_mode="$(jvm_runtime_parity_mode "$file")"; then
     echo "FAIL $file (could not read JVM runtime parity marker)"
+    return 1
+  fi
+  if [[ -n "${DIFF_JVM_OPTIMIZATION:-}" ]] && ! jvm_optimization_profile "$parity_mode"; then
+    echo "FAIL $file (DIFF_JVM_OPTIMIZATION requires four-way class or jar parity)"
     return 1
   fi
   if [[ -n "$parity_mode" ]]; then
