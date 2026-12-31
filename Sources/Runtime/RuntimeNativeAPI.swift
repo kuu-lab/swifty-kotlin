@@ -573,20 +573,11 @@ final class RuntimeCValuesBox: @unchecked Sendable {
     private static let ulongVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ULongVar")
 
     convenience init(bytes: [Int]) {
-        self.init(bytes: bytes, pointeeTypeID: cinteropByteVarTypeID)
+        self.init(bytes, as: Int8.self, pointeeTypeID: cinteropByteVarTypeID)
     }
 
     convenience init(ubytes: [Int]) {
-        self.init(bytes: ubytes, pointeeTypeID: Self.ubyteVarTypeID)
-    }
-
-    private init(bytes: [Int], pointeeTypeID: Int64) {
-        self.pointeeTypeID = pointeeTypeID
-        let count = bytes.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count))
-        for (i, b) in bytes.enumerated() {
-            storage[i] = Int8(truncatingIfNeeded: b)
-        }
+        self.init(ubytes, as: Int8.self, pointeeTypeID: Self.ubyteVarTypeID)
     }
 
     convenience init(ulongs: [Int]) {
