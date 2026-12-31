@@ -786,6 +786,11 @@ final class JVMClasspathIndex {
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
+    private func isLoweredValueClassMember(_ method: JVMForeignMethod) -> Bool {
+        method.kotlinFunction?.valueOperatorParameterDescriptors != nil
+            || method.kotlinFunction?.valueMemberParameterDescriptors != nil
+    }
+
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
         if isExcludedByFrameworkClasspathRules(method) { return false }
         let exposedName = memberSourceName(for: method)
@@ -811,7 +816,7 @@ final class JVMClasspathIndex {
             }
         }
         if let function = method.kotlinFunction {
-            if function.valueOperatorParameterDescriptors != nil {
+            if isLoweredValueClassMember(method) {
                 return method.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType(method.result)
             }
             if function.isSuspend {
@@ -1468,7 +1473,22 @@ final class JVMClasspathIndex {
             }
             return parameter
         }.joined(separator: ", ")
-        let declaration = visibility + "annotation class `\(short)`(" + parameters + ")"
+        // Kotlin generic annotations carry both real classfile binders and
+        // typed metadata. Java annotations cannot declare type parameters.
+        // Keep the ordinary nominal rendering only when both authorities
+        // agree and all declared bounds can be represented.
+        var typeParameters = ""
+        var constraints = ""
+        if info.hasKotlinMetadata, !info.classTypeParameterNames.isEmpty,
+           let metadata = kotlinMetadata(info),
+           metadata.typeParameters.map(\.name) == info.classTypeParameterNames {
+            let bounds = classTypeParameterBounds(info).bounds
+            if bounds.count == metadata.typeParameters.reduce(0, { $0 + $1.bounds.count }) {
+                typeParameters = typeParameterDeclaration(info)
+                if !bounds.isEmpty { constraints = " where " + bounds.joined(separator: ", ") }
+            }
+        }
+        let declaration = visibility + "annotation class `\(short)`" + typeParameters + "(" + parameters + ")" + constraints
         let memberIndentation = indentation + "    "
         var body = nestedClassDeclarations(of: info.name, indentation: memberIndentation)
         let constants = info.fields.compactMap { constantFieldDeclaration($0, sourceName: $0.name) }
@@ -1698,7 +1718,6 @@ final class JVMClasspathIndex {
         // Java list subinterfaces (e.g. Android's ObservableList) use the
         // same List nominal as generic signatures and Kotlin source.
         covered.insert("java/util/List")
-        covered.formUnion(JVMFrameworkClasspathExposureRules.coveredLibraryNominals)
         return covered
     }
 
@@ -1935,7 +1954,18 @@ final class JVMClasspathIndex {
     // nominal header. Callers supply that ordered, receiver-filtered view.
     private func renderMemberDeclarations(info: JVMClassInfo, exposedMembers own: [JVMForeignMethod],
         metadata: JVMKotlinClassMetadata?, allowsCompanion: Bool, projectsKotlinObject: Bool) -> String {
-        let statics = own.filter { $0.isStatic && $0.kotlinFunction?.valueOperatorParameterDescriptors == nil }
+        // The class graph has finished its inherited-member projection
+        // before source rendering. Reuse the owner's exact hierarchy result
+        // on demand instead of traversing it again for each member.
+        var concurrentMapOwner: Bool?
+        func ownerIsConcurrentMap() -> Bool {
+            if let concurrentMapOwner { return concurrentMapOwner }
+            let value = isJavaConcurrentMapClass(info.name)
+            concurrentMapOwner = value
+            return value
+        }
+
+        let statics = own.filter { $0.isStatic && !isLoweredValueClassMember($0) }
         let kotlinProperties = info.isInterface ? kotlinMetadata(info)?.properties ?? [] : []
         func isKotlinPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
             kotlinProperties.contains { $0.getter == method.name || $0.setter == method.name }
@@ -1991,7 +2021,7 @@ final class JVMClasspathIndex {
             // Java synthetic properties require a value-producing getter.
             // Kotlin's own metadata remains authoritative for Kotlin members.
             if isJavaDeclaration && method.result == .unit { return nil }
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 switch method.name {
                 case "keySet": return ("keys", nil)
                 case "values": return ("values", nil)
@@ -2207,8 +2237,9 @@ final class JVMClasspathIndex {
             }
             source += "constructor(" + declarations.joined(separator: ", ") + ") : this() {}\n"
         }
-        for method in own where method.kotlinFunction?.valueOperatorParameterDescriptors != nil {
-            if info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
+        for method in own where isLoweredValueClassMember(method) {
+            if method.kotlinFunction?.valueOperatorParameterDescriptors != nil,
+               info.kotlinComparableSupertype != nil, method.sourceName == "compareTo" {
                 source += "override "
             }
             source += "external " + functionDeclaration(method) + "\n"
@@ -2268,7 +2299,7 @@ final class JVMClasspathIndex {
             if !info.isInterface { source += "external " }
             let javaTypeParameterResult: String? = {
                 guard usesKotlinMetadata, method.kotlinSuspendFunction == nil,
-                      isJavaConcurrentMapClass(info.name), method.name == "get",
+                      ownerIsConcurrentMap(), method.name == "get",
                       method.sourceParameters.count == 1,
                       method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;" else { return nil }
                 let value = info.classTypeParameterNames.count > 1 ? info.classTypeParameterNames[1] : "kotlin.Any"
@@ -2317,7 +2348,7 @@ final class JVMClasspathIndex {
                     && shape.setterName.map({ !ancestorHasSetter($0, type: erasedType) }) != false
                     && requiredProps[propertyName]?.isVar != true)
             var propertyType = canUseGenericType ? genericType ?? erasedType : erasedType
-            if isJavaConcurrentMapClass(info.name) {
+            if ownerIsConcurrentMap() {
                 let typeParameters = info.classTypeParameterNames
                 let key = typeParameters.count > 0 ? typeParameters[0] : "kotlin.Any"
                 let value = typeParameters.count > 1 ? typeParameters[1] : "kotlin.Any"
@@ -2339,7 +2370,7 @@ final class JVMClasspathIndex {
             var modifiers = ""
             if getter.isProtected && !info.isInterface { modifiers += "protected " }
             if !info.isInterface && getter.isFinal { modifiers += "final " }
-            let isConcurrentMapView = isJavaConcurrentMapClass(info.name)
+            let isConcurrentMapView = ownerIsConcurrentMap()
                 && ["keys", "values", "entries", "size"].contains(propertyName)
             if isConcurrentMapView { modifiers += "override " }
             else if overridesParent(getter, in: info) { modifiers += "override " }

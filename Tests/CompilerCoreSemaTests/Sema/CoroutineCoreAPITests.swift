@@ -27,6 +27,8 @@ struct CoroutineAPIShapeTests {
             declSite: nil, visibility: .public, flags: [.synthetic]
         )
         let extensionPath = [packageName, interner.intern("extensionMember")]
+        let topLevelPath = [packageName, interner.intern("topLevel")]
+        let factorySuffix = "$factoryFirst"
         let constructorPath = [ownerName, interner.intern("<init>")]
         for _ in 0 ..< 2 {
             phase.registerSyntheticCoroutineMember(
@@ -39,29 +41,41 @@ struct CoroutineAPIShapeTests {
                 externalLinkName: "testExtension", returnType: types.unitType,
                 parameters: parameters, symbols: symbols, interner: interner
             )
+            phase.registerSyntheticCoroutineTopLevelFunction(
+                named: "topLevel", packageFQName: [packageName],
+                parameters: parameters, returnType: types.unitType,
+                externalLinkName: "testTopLevel", valueParameterFQNameSuffixes: [factorySuffix],
+                symbols: symbols, interner: interner
+            )
             phase.registerSyntheticCoroutineConstructor(
                 ownerSymbol: owner, ownerType: ownerType, externalLinkName: "testConstructor",
                 parameters: parameters, symbols: symbols, interner: interner
             )
-            for path in [memberPath, extensionPath, constructorPath] {
+            for path in [memberPath, extensionPath, topLevelPath, constructorPath] {
                 let candidates = symbols.lookupAll(fqName: path)
                 try #require(candidates.count == 1)
                 let function = try #require(candidates.first)
                 let signature = try #require(symbols.functionSignature(for: function))
+                if path == extensionPath || path == topLevelPath {
+                    #expect(symbols.symbol(function)?.flags == [.synthetic])
+                    #expect(symbols.externalLinkName(for: function) == (path == topLevelPath ? "testTopLevel" : "testExtension"))
+                }
                 #expect(signature.parameterTypes == parameters.map(\.type))
                 #expect(signature.valueParameterHasDefaultValues == [false, false])
                 #expect(signature.valueParameterIsVararg == [false, false])
                 try #require(signature.valueParameterSymbols.count == parameters.count)
-                for (parameter, symbolID) in zip(parameters, signature.valueParameterSymbols) {
+                for (index, pair) in zip(parameters, signature.valueParameterSymbols).enumerated() {
+                    let (parameter, symbolID) = pair
                     let symbol = try #require(symbols.symbol(symbolID))
                     let name = interner.intern(parameter.name)
                     #expect(symbol.kind == .valueParameter)
                     #expect(symbol.visibility == .private)
                     #expect(symbol.flags == [.synthetic])
                     #expect(symbol.name == name)
-                    #expect(symbol.fqName == path + [name])
+                    let suffix = path == topLevelPath && index == 0 ? interner.intern(factorySuffix) : name
+                    #expect(symbol.fqName == path + [suffix])
                     #expect(symbols.parentSymbol(for: symbolID) == function)
-                    #expect(symbols.lookupAll(fqName: path + [name]) == [symbolID])
+                    #expect(symbols.lookupAll(fqName: path + [suffix]) == [symbolID])
                 }
             }
         }
@@ -744,8 +758,8 @@ struct CoroutineContextElementKeySourceTests {
 }
 
 extension CoroutineAPIShapeTests {
-    @Test
-    func bootstrapLauncherScopeBlocksKeepAllSevenSignatures() throws {
+    @Test(arguments: [false, true])
+    func bootstrapLauncherScopeBlocksKeepExactSignatures(hasSourceWithContext: Bool) throws {
         let phase = DataFlowSemaPhase()
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -759,27 +773,58 @@ extension CoroutineAPIShapeTests {
             BundledSyntheticStubRegistration.types = previousTypes
             BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
         }
-        BundledSyntheticStubRegistration.bundledIndex = .empty
+        let withContextPath = ["kotlinx", "coroutines", "withContext"].map(interner.intern)
+        let index = hasSourceWithContext ? BundledDeclarationIndex(keys: [
+            BundledMemberKey(ownerFQName: Array(withContextPath.dropLast()), name: withContextPath.last!, arity: 2),
+        ]) : .empty
+        BundledSyntheticStubRegistration.bundledIndex = index
         BundledSyntheticStubRegistration.types = types
         BundledSyntheticStubRegistration.skippedCount = 0
         var context = SyntheticCoroutineRegistryContext(
             symbols: symbols, types: types, interner: interner,
-            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+            bundledIndex: index, projectsCoroutineContextIsActive: false
         )
         phase.registerCoroutinePackageTree(context: &context)
         phase.registerChannelAndFlowPackages(context: &context)
         phase.registerCoreCoroutineTypes(context: &context)
         phase.registerCoroutineNominalTypes(context: &context)
+        phase.registerContinuationStubs(context: &context)
         let scopeType = try #require(context.coroutineScopeType)
         let rows: [(name: String, parameterNames: [[String]])] = [
             ("runBlocking", [["block"]]),
             ("launch", [["block"], ["context", "block"], ["start", "block"]]),
             ("async", [["block"], ["start", "block"]]),
-            ("withContext", [["context", "block"]]),
-        ]
+        ] + (hasSourceWithContext ? [] : [("withContext", [["context", "block"]])])
         var previousIDs: [SymbolID] = []
-        for _ in 0 ..< 2 {
+        for pass in 0 ..< 2 {
             phase.registerCoroutineLauncherStubs(context: &context)
+            let before = symbols.lookupAll(fqName: withContextPath)
+            let signatures = before.map { symbols.functionSignature(for: $0) }
+            #expect(before.count == (hasSourceWithContext ? 0 : 1))
+            if let function = before.first {
+                let signature = try #require(symbols.functionSignature(for: function))
+                #expect(signature.parameterTypes.first == context.kotlinCoroutineContextType)
+                #expect(signature.typeParameterSymbols.count == 1)
+                #expect(signature.typeParameterSymbols.allSatisfy { symbols.parentSymbol(for: $0) == function })
+            }
+            if pass == 0 {
+                phase.registerCoroutineContextHierarchy(context: &context)
+                phase.registerCoroutineContextElements(context: &context, isWasmTarget: false)
+            }
+            phase.registerCoroutineBuilderStubs(context: &context)
+            #expect(symbols.lookupAll(fqName: withContextPath) == before)
+            #expect(before.map { symbols.functionSignature(for: $0) } == signatures)
+            let flowPath = context.flowPkg + [interner.intern("flow")]
+            let flow = symbols.lookupAll(fqName: flowPath)
+            try #require(flow.count == 1)
+            let flowID = try #require(flow.first)
+            #expect(symbols.externalLinkName(for: flowID) == "kk_flow_create")
+            let afterIDs = symbols.allSymbols().map(\.id)
+            phase.registerCoroutineBuilderStubs(context: &context)
+            #expect(symbols.allSymbols().map(\.id) == afterIDs)
+            #expect(symbols.lookupAll(fqName: flowPath) == flow)
+            #expect(symbols.lookupAll(fqName: withContextPath) == before)
+            #expect(before.map { symbols.functionSignature(for: $0) } == signatures)
             var ids: [SymbolID] = []
             for row in rows {
                 let path = context.coroutinesPkg + [interner.intern(row.name)]
@@ -816,8 +861,8 @@ extension CoroutineAPIShapeTests {
             let dispatcherMethod = dispatcherMethods[0]
             #expect(symbols.isSyntheticStubSymbol(dispatcherMethod))
             #expect(symbols.externalLinkName(for: dispatcherMethod) == "kk_continuation_interceptor_intercept_continuation")
-            #expect(ids.count == 7)
-            #expect(Set(ids).count == 7)
+            #expect(ids.count == (hasSourceWithContext ? 6 : 7))
+            #expect(Set(ids).count == ids.count)
             if !previousIDs.isEmpty {
                 #expect(ids == previousIDs)
             }

@@ -652,12 +652,36 @@ extension CallTypeChecker {
         default:
             samFTTypeID
         }
-        _ = driver.inferExpr(
+        // Preserve the nominal expected type and SAM conversion bindings. The
+        // explicit adaptation intent is local to this argument inference, not
+        // the general call-argument marker shared by the overload solver.
+        let actualArgumentType = driver.inferExpr(
             argExpr,
             ctx: ctx,
             locals: &locals,
-            expectedType: argExpectedType
+            expectedType: argExpectedType,
+            isExplicitSamConstructorArgument: true
         )
+        // A property reference keeps its actual reflective type when it cannot
+        // match the contextual SAM signature. Do not mark a failed adaptation
+        // as successful or hide the mismatch behind the constructor's type.
+        if sema.bindings.callableRefKind(for: argExpr) == .propertyRef,
+           actualArgumentType != sema.types.errorType,
+           !sema.types.typeContainsAnyTypeParam(interfaceType),
+           !sema.types.typeContainsAnyTypeParam(actualArgumentType),
+           actualArgumentType != interfaceType,
+           !sema.types.isSubtype(actualArgumentType, samFTTypeID),
+           !sema.types.isSubtype(
+               actualArgumentType,
+               driver.helpers.contextFlattenedFunctionType(samFTTypeID, sema: sema)
+           )
+        {
+            sema.diagnostics.error(
+                "KSWIFTK-SEMA-0473", "Argument type mismatch.",
+                range: ctx.ast.arena.exprRange(argExpr)
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
 
         sema.bindings.markSamConversion(argExpr)
         sema.bindings.bindSamUnderlyingFunctionType(

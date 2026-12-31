@@ -782,6 +782,55 @@ extension CallTypeChecker {
                 collectSetterCandidate(from: candidate, requireSynthetic: true)
             }
         }
+        // An applicable read-only ordinary property from the winning scope
+        // cannot disappear just because it has no setter. In particular, a
+        // wildcard extension must not replace an explicitly imported val.
+        if selectedProperty == nil,
+           !setterCandidates.isEmpty,
+           !requireCompanionExtension,
+           scopedCandidates.count == 1,
+           let property = scopedCandidates.first,
+           let declaration = sema.symbols.symbol(property),
+           declaration.kind == .property,
+           !declaration.flags.contains(.mutable),
+           sema.symbols.isSourceBackedSymbol(property),
+           !sema.symbols.isSyntheticStubSymbol(property),
+           !ctx.isCandidateBlockedByDslMarker(property),
+           !isHiddenByDeprecationOrVersionAnnotation(property, symbols: sema.symbols),
+           isAccessibleFromLexicalScope(declaration),
+           sema.symbols.memberExtensionOwnerSymbol(for: property) == nil,
+           isExtensionPropertyPackageReachable(property, named: calleeName, ctx: ctx),
+           let getter = sema.symbols.extensionPropertyGetterAccessor(for: property),
+           sema.symbols.extensionPropertyReceiverType(for: property) != nil,
+           setterCandidates.allSatisfy({ setter in
+               guard let lower = propertyForSetter[setter],
+                     reachableScopeCandidates.contains(lower),
+                     sema.symbols.isSourceBackedSymbol(lower),
+                     !sema.symbols.isSyntheticStubSymbol(lower),
+                     sema.symbols.memberExtensionOwnerSymbol(for: lower) == nil
+               else { return false }
+               return isExtensionPropertyPackageReachable(lower, named: calleeName, ctx: ctx)
+           }),
+           ctx.valueScopeLookup(calleeName, matching: {
+               $0 == property || propertyForSetter.values.contains($0)
+           }).matches == [property]
+        {
+            let selected = ctx.resolver.resolveCall(
+                candidates: [getter],
+                call: CallExpr(
+                    range: range, calleeName: calleeName, args: [],
+                    dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil,
+                implicitReceiverType: receiverType,
+                ctx: sema
+            )
+            if selected.diagnostic == nil, selected.chosenCallee == getter {
+                _ = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: nil)
+                sema.diagnostics.error("KSWIFTK-SEMA-0014", "Val cannot be reassigned.", range: range)
+                return nil
+            }
+        }
         if declaredGetters.count > 1,
            setterCandidates.allSatisfy({ setter in
                propertyForSetter[setter].map(propertyForGetter.values.contains) == true

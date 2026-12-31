@@ -214,5 +214,66 @@ struct FlowTransformResolutionTests {
         #expect(calls.allSatisfy { $0.parameterMapping == [0: 0] })
     }
 
+    @Test
+    func vendoredFlowNominalOwnsBothDeclaredCollectReferences() throws {
+        let ctx = try semaContext(from: """
+        package kotlinx.coroutines.flow
+        public interface Flow<out T> {
+            suspend fun collect(collector: FlowCollector<T>)
+        }
+        public fun interface FlowCollector<in T> {
+            suspend fun emit(value: T)
+        }
+        public suspend fun <T> Flow<T>.collect(collector: suspend (T) -> Unit) {}
+        fun <T> reference(source: Flow<T>): suspend (suspend (T) -> Unit) -> Unit = source::collect
+        fun <T> memberReference(source: Flow<T>): suspend (FlowCollector<T>) -> Unit = source::collect
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let packageFQName = ["kotlinx", "coroutines", "flow"].map(ctx.interner.intern)
+        let ownerFQName = packageFQName + [ctx.interner.intern("Flow")]
+        let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+        #expect(sema.symbols.lookupAll(fqName: ownerFQName).count == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        #expect(!sema.symbols.isSyntheticStubSymbol(owner))
+        let memberFQName = ownerFQName + [ctx.interner.intern("collect")]
+        let extensionFQName = packageFQName + [ctx.interner.intern("collect")]
+        #expect(sema.symbols.lookupAll(fqName: memberFQName).count == 1)
+        var selections: [SymbolID] = []
+        for i in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(i))
+            guard case let .callableRef(_, member, _) = ast.arena.expr(id),
+                  ctx.interner.resolve(member) == "collect"
+            else { continue }
+            let selected = try #require(sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                ?? sema.bindings.identifierSymbol(for: id))
+            #expect(sema.symbols.isSourceBackedSymbol(selected))
+            #expect(!sema.symbols.isSyntheticStubSymbol(selected))
+            selections.append(selected)
+        }
+        #expect(selections.count == 2)
+        #expect(selections.compactMap { sema.symbols.symbol($0)?.fqName } == [extensionFQName, memberFQName])
+    }
+
+    @Test
+    func absentFlowDeclarationRetainsBootstrapCollectReference() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.*
+        fun reference(source: Flow<Int>): suspend (suspend (Int) -> Unit) -> Unit = source::collect
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let refs = ast.arena.exprs.indices.compactMap { i -> SymbolID? in
+            let id = ExprID(rawValue: Int32(i))
+            guard case .callableRef = ast.arena.expr(id) else { return nil }
+            return sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                ?? sema.bindings.identifierSymbol(for: id)
+        }
+        let reference = try #require(refs.first)
+        #expect(refs.count == 1)
+        #expect(sema.symbols.isSyntheticStubSymbol(reference))
+        #expect(sema.symbols.externalLinkName(for: reference) == "kk_flow_collect")
+    }
+
 }
 #endif

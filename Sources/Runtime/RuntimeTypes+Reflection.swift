@@ -264,17 +264,10 @@ final class RuntimeKConstructorRegistry: @unchecked Sendable {
     func primaryConstructor(for classRaw: Int) -> Int? {
         lock.lock()
         defer { lock.unlock() }
-        let constructors = constructorsByClassRaw[classRaw] ?? []
-        for constructorRaw in constructors {
-            guard let ptr = UnsafeMutableRawPointer(bitPattern: constructorRaw),
-                  let box = tryCast(ptr, to: RuntimeKConstructorBox.self),
-                  box.isPrimary
-            else {
-                continue
-            }
-            return constructorRaw
+        return constructorsByClassRaw[classRaw]?.first { constructorRaw in
+            UnsafeMutableRawPointer(bitPattern: constructorRaw)
+                .flatMap { tryCast($0, to: RuntimeKConstructorBox.self) }?.isPrimary == true
         }
-        return nil
     }
 
     func reset() {

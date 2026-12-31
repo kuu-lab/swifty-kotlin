@@ -40,30 +40,13 @@ private func runtimeLaunchLazy(
     }
 
     job.installLazyStartBody { [entryPointRaw, continuation, callerScope, callerJob] in
-        let workItem = DispatchWorkItem {
-            job.markStarted()
-            if job.cancellationSnapshot() {
-                _ = job.complete(with: 0)
-                return
-            }
-            runtimeStartLaunchedBody(
-                entryPointRaw: entryPointRaw,
-                continuation: continuation,
-                scope: callerScope,
-                job: callerJob
-            ) { result, thrown in
-                if thrown != 0 {
-                    runtimeCompleteLaunchJobExceptionally(
-                        job, with: thrown, parentJob: callerJob, parentScope: callerScope
-                    )
-                } else {
-                    _ = job.complete(with: result)
-                }
-            }
-        }
-        job.dispatchWorkItem = workItem
-        job.markScheduled()
-        RuntimePendingLaunchQueue.enqueue(job: job, workItem: workItem)
+        runtimeEnqueueEagerLaunch(
+            entryPointRaw: entryPointRaw,
+            continuation: continuation,
+            job: job,
+            callerScope: callerScope,
+            callerJob: callerJob
+        )
     }
     return Int(bitPattern: jobPtr)
 }
@@ -621,80 +604,24 @@ public func kk_kxmini_produce_with_cont(_ entryPointRaw: Int, _ continuation: In
 
 @_cdecl("kk_kxmini_launch_with_dispatcher")
 public func kk_kxmini_launch_with_dispatcher(_ entryPointRaw: Int, _ functionID: Int, _ dispatcherRaw: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
-    let continuation = kk_coroutine_continuation_new(functionID)
-    if let state = runtimeContinuationState(from: continuation) {
-        job.continuationState = state
-        state.jobHandle = job
-    }
-
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    let dispatcher = runtimeResolveDispatcher(from: dispatcherRaw)
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-        // KUU-2687: the body's coroutineContext carries the launch dispatcher
-        // (a limited view keeps its own element) so suspensions resume through
-        // its gate instead of an unbounded fallback queue.
-        contState.builderContext = resolveToCoroutineContext(dispatcherRaw)
-    }
-
-    let workItem = DispatchWorkItem {
-        job.markStarted()
-        if job.cancellationSnapshot() {
-            _ = job.complete(with: 0)
-            return
-        }
-        let savedDispatcher = RuntimeDispatcher.current
-        RuntimeDispatcher.current = dispatcher
-        defer { RuntimeDispatcher.current = savedDispatcher }
-        // KUU-2687: async drive — the work item must return when the body
-        // suspends so a limited view releases its permit for the resumption.
-        runtimeStartLaunchedBody(
-            entryPointRaw: entryPointRaw,
-            continuation: continuation,
-            scope: callerScope,
-            job: callerJob
-        ) { result, thrown in
-            if thrown != 0 {
-                runtimeCompleteLaunchJobExceptionally(
-                    job, with: thrown, parentJob: callerJob, parentScope: callerScope
-                )
-            } else {
-                _ = job.complete(with: result)
-            }
-        }
-    }
-    job.dispatchWorkItem = workItem
-    job.markScheduled()
-    // Route through `dispatchAsync` so limited-parallelism views gate the
-    // first burst; the box keeps DispatchWorkItem cancellation skip semantics.
-    let boxedWorkItem = RuntimeWorkItemBox(workItem)
-    dispatcher.dispatchAsync {
-        boxedWorkItem.performUnlessCancelled()
-    }
-    return Int(bitPattern: jobPtr)
+    runtimeLaunchWithDispatcher(entryPointRaw: entryPointRaw, continuation: kk_coroutine_continuation_new(functionID), dispatcherRaw: dispatcherRaw)
 }
 
 @_cdecl("kk_kxmini_launch_with_dispatcher_and_cont")
 public func kk_kxmini_launch_with_dispatcher_and_cont(_ entryPointRaw: Int, _ continuation: Int, _ dispatcherRaw: Int) -> Int {
+    runtimeLaunchWithDispatcher(entryPointRaw: entryPointRaw, continuation: continuation, dispatcherRaw: dispatcherRaw)
+}
+
+private func runtimeLaunchWithDispatcher(
+    entryPointRaw: Int, continuation makeContinuation: @autoclosure () -> Int, dispatcherRaw: Int
+) -> Int {
     let job = RuntimeJobHandle()
     job.debugName = "StandaloneCoroutine"
     let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
     runtimeStorage.withGCLock { state in
         state.objectPointers.insert(UInt(bitPattern: jobPtr))
     }
+    let continuation = makeContinuation()
 
     if let contState = runtimeContinuationState(from: continuation) {
         job.continuationState = contState

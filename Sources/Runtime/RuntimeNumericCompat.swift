@@ -5,14 +5,6 @@
     import Glibc
 #endif
 
-private func runtimeCanonicalSignedInt(_ value: Int) -> Int {
-    guard value != runtimeNullSentinelInt else { return value }
-    if runtimeIsRegisteredObjectPointer(UInt(bitPattern: value)) {
-        return value
-    }
-    return Int(Int32(truncatingIfNeeded: value))
-}
-
 private func runtimeSignedIntEqualityValue(_ value: Int) -> Int {
     guard value != runtimeNullSentinelInt else { return value }
     guard let pointer = UnsafeMutableRawPointer(bitPattern: value),
@@ -482,14 +474,9 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
             } else {
                 objBox.values.dropFirst(2).filter { $0.anyFallbackTag != 0 }
             }
-            guard let firstField = fields.first else {
-                return 0
-            }
-            var hash = Int32(truncatingIfNeeded: runtimeStoredValueHash(firstField))
-            for field in fields.dropFirst() {
-                hash = 31 &* hash &+ Int32(truncatingIfNeeded: runtimeStoredValueHash(field))
-            }
-            return Int(hash)
+            return Int(fields.reduce(Int32(0)) { hash, field in
+                31 &* hash &+ Int32(truncatingIfNeeded: runtimeStoredValueHash(field))
+            })
         }
 
         return Int(bitPattern: pointer)
@@ -614,7 +601,7 @@ public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
 func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let tag32 = Int32(truncatingIfNeeded: tag)
     if tag32 == 14 {
-        return Int(Int32(truncatingIfNeeded: runtimeCanonicalSignedInt(kk_unbox_int_static(value))))
+        return Int(Int32(truncatingIfNeeded: kk_unbox_int_static(value)))
     }
     return Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, tag32, outThrown: outThrown)))
 }

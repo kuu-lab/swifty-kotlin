@@ -86,67 +86,71 @@ struct JVMKotlinMetadataPayload {
         return (declaration.int32(1) ?? 0) & (7 << 6) == (5 << 6)
     }
 
-    private func directSupertypes(byteLimit: Int) throws
-        -> (names: JVMMetadataNames, types: TypeTable, supertypes: [(type: ProtoFields, nullable: Bool)])?
-    {
+    func directSupertypes(byteLimit: Int) throws -> DirectSupertypes? {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return nil }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var types = try TypeTable(declaration.message(30))
         types.parameterNames = try Self.classTypeParameters(declaration, names: names)
         let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
         let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
-        return (names, types, inline + indexed)
+        return DirectSupertypes(names: names, types: types, supertypes: inline + indexed)
     }
 
     func readOnlyCollectionSupertypes(byteLimit: Int) throws -> [String: String] {
-        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
-        let collectionNames: Set<String> = ["Collection", "List", "Map", "Set"]
-        var result: [String: String] = [:]
-        for type in supertypes {
-            guard let name = try names.resolve(type.type.int32(6)), name.hasPrefix("kotlin/collections/"),
-                  let short = name.split(separator: "/").last.map(String.init), collectionNames.contains(short),
-                  let carrier = JVMClasspathIndex.collectionNames[short],
-                  let source = try Self.sourceType(type, types: types, names: names) else { continue }
-            result[carrier] = source
-        }
-        return result
+        try directSupertypes(byteLimit: byteLimit)?.readOnlyCollectionSupertypes() ?? [:]
     }
 
-    func parameterizedSupertypes(byteLimit: Int) throws -> [String: [String]] {
-        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
-        var result: [String: [String]] = [:]
-        for type in supertypes where type.type.has(2) {
-            guard let name = try names.resolve(type.type.int32(6)), !name.hasPrefix("kotlin/") else { continue }
-            let arguments = try type.type.messages(2)
-            let rendered = try arguments.compactMap { try Self.argumentSource($0, types: types, names: names, depth: 0) }
-            if rendered.count == arguments.count { result[name.replacingOccurrences(of: ".", with: "$")] = rendered }
-        }
-        return result
-    }
+    struct DirectSupertypes {
+        fileprivate let names: JVMMetadataNames
+        fileprivate let types: TypeTable
+        fileprivate let supertypes: [(type: ProtoFields, nullable: Bool)]
 
-    /// All direct supertypes rendered as Kotlin source types, keyed by the
-    /// metadata class name (slash-separated packages, dot-separated nesting).
-    /// Unlike `parameterizedSupertypes` this keeps `kotlin.*` entries and
-    /// non-parameterized types: classpath stubs need them to re-attach Kotlin
-    /// hierarchy edges (e.g. `CoroutineDispatcher : AbstractCoroutineContextElement`)
-    /// whose classes exist only as bundled-stdlib sources, not on the classpath.
-    func kotlinSupertypes(byteLimit: Int) throws -> [String: String] {
-        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
-        var result: [String: String] = [:]
-        for type in supertypes {
-            guard let name = try names.resolve(type.type.int32(6)),
-                  let source = try Self.sourceType(type, types: types, names: names) else { continue }
-            result[name] = source
+        func readOnlyCollectionSupertypes() throws -> [String: String] {
+            let collectionNames: Set<String> = ["Collection", "List", "Map", "Set"]
+            var result: [String: String] = [:]
+            for type in supertypes {
+                guard let name = try names.resolve(type.type.int32(6)), name.hasPrefix("kotlin/collections/"),
+                      let short = name.split(separator: "/").last.map(String.init), collectionNames.contains(short),
+                      let carrier = JVMClasspathIndex.collectionNames[short],
+                      let source = try JVMKotlinMetadataPayload.sourceType(type, types: types, names: names) else { continue }
+                result[carrier] = source
+            }
+            return result
         }
-        return result
-    }
 
-    func comparableSupertype(byteLimit: Int) throws -> String? {
-        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return nil }
-        for type in supertypes where try names.resolve(type.type.int32(6)) == "kotlin/Comparable" {
-            return try Self.sourceType(type, types: types, names: names)
+        func parameterizedSupertypes() throws -> [String: [String]] {
+            var result: [String: [String]] = [:]
+            for type in supertypes where type.type.has(2) {
+                guard let name = try names.resolve(type.type.int32(6)), !name.hasPrefix("kotlin/") else { continue }
+                let arguments = try type.type.messages(2)
+                let rendered = try arguments.compactMap { try JVMKotlinMetadataPayload.argumentSource($0, types: types, names: names, depth: 0) }
+                if rendered.count == arguments.count { result[name.replacingOccurrences(of: ".", with: "$")] = rendered }
+            }
+            return result
         }
-        return nil
+
+        /// All direct supertypes rendered as Kotlin source types, keyed by the
+        /// metadata class name (slash-separated packages, dot-separated nesting).
+        /// Unlike `parameterizedSupertypes` this keeps `kotlin.*` entries and
+        /// non-parameterized types: classpath stubs need them to re-attach Kotlin
+        /// hierarchy edges (e.g. `CoroutineDispatcher : AbstractCoroutineContextElement`)
+        /// whose classes exist only as bundled-stdlib sources, not on the classpath.
+        func kotlinSupertypes() throws -> [String: String] {
+            var result: [String: String] = [:]
+            for type in supertypes {
+                guard let name = try names.resolve(type.type.int32(6)),
+                      let source = try JVMKotlinMetadataPayload.sourceType(type, types: types, names: names) else { continue }
+                result[name] = source
+            }
+            return result
+        }
+
+        func comparableSupertype() throws -> String? {
+            for type in supertypes where try names.resolve(type.type.int32(6)) == "kotlin/Comparable" {
+                return try JVMKotlinMetadataPayload.sourceType(type, types: types, names: names)
+            }
+            return nil
+        }
     }
 
     private static func classTypeParameters(_ declaration: ProtoFields, names: JVMMetadataNames) throws -> [Int32: String] {

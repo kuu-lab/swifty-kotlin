@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     private static let byteOutputBufferOffset: Int64 = 16
@@ -99,33 +100,33 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
         }
-        for (slot, helper, arity) in [
-            (0, "__kk_bytearray_output_stream_to_string", 1),
-            (1, "__kk_output_stream_write_byte", 2),
-            (2, "__kk_output_stream_write_bytes", 2),
-            (3, "__kk_output_stream_write_bytes", 2),
-            (4, "__kk_output_stream_write_range", 4),
-            (5, "__kk_output_stream_flush", 1),
-            (6, "__kk_output_stream_close_throwing", 1),
-        ] {
-            let tableSlot = Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
+        func bridgeTableSlot(_ slot: RuntimeOutputStreamVTableSlot) -> Int64 {
+            let link = slot.byteArrayBridgeLinkName
+            guard let spec = RuntimeABISpec.byName[link] else {
+                preconditionFailure("Missing OutputStream ABI for \(link)")
+            }
+            let hasOutThrown = spec.parameters.last?.type == .nullableIntptrPointer
+            precondition(spec.isThrowing == hasOutThrown)
+            let arity = spec.parameters.count - (hasOutThrown ? 1 : 0)
+            return Int64(ctx.module.tableSlot(
+                forFunction: ctx.emittedHelperIndex(for: link, argumentCount: arity)
             ))
+        }
+        for slot in RuntimeOutputStreamVTableSlot.allCases {
+            let tableSlot = bridgeTableSlot(slot)
             code.localGet(object)
-            code.i64Const(Int64(slot))
+            code.i64Const(Int64(slot.rawValue))
             code.i64Const(tableSlot)
             emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
-            if slot == 0 {
+            if slot == .description {
                 code.localGet(object)
                 code.i64Const(tableSlot)
                 emitHelperCall(&code, ctx: ctx, "kk_object_register_any_to_string", 2)
                 code.op(WasmOpcode.drop)
             }
         }
-        let closeSlot = Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(
-            for: "__kk_output_stream_close_throwing", argumentCount: 1
-        )))
+        let closeSlot = bridgeTableSlot(.close)
         code.localGet(object)
         code.i64Const(0)
         code.i64Const(0)

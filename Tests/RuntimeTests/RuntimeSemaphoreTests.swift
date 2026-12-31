@@ -265,6 +265,25 @@ struct RuntimeSourceSemaphoreAcquireTests {
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeSemaphoreOrdinaryMembersTests {
+    @Test func synchronizationFactoriesPreserveRegisteredNativeBoxIdentity() {
+        let mutex = __kk_mutex_create()
+        let semaphore = __kk_semaphore_create(2)
+        #expect(resolveRuntimeHandle(mutex, as: RuntimeMutexHandle.self) != nil)
+        #expect(resolveRuntimeHandle(semaphore, as: RuntimeSemaphoreHandle.self) != nil)
+        for raw in [mutex, semaphore] {
+            let key = UInt(bitPattern: raw)
+            runtimeStorage.withGCLock { state in
+                #expect(state.objectPointers.contains(key))
+                #expect(!state.managedObjectPointers.contains(key))
+                #expect(state.retainedObjectHeapFields[key] == nil)
+            }
+            #expect(runtimeObjectTypeID(rawValue: raw) == nil)
+        }
+        #expect(__kk_mutex_tryLock(mutex) == 1)
+        #expect(kk_mutex_unlock(mutex) == 0)
+        #expect(__kk_semaphore_availablePermits(semaphore) == 2)
+    }
+
     @Test func factoryHandleRegistersCheckedOrdinaryMembersAndRetainsRawABI() throws {
         let handle = __kk_semaphore_create(2)
         let interface = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"))

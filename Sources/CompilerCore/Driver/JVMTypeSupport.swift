@@ -81,6 +81,19 @@ extension JVMProgramBuilder {
         return component
     }
 
+    /// The physical Compose callback is the logical function followed by the
+    /// existing hidden composer inputs. Only root, non-null, ordinary
+    /// callbacks with a known final result have a supported signature plan.
+    func composeCallbackCarrier(_ id: TypeID) -> (arity: Int, carrier: JVMValueType)? {
+        guard case let .functionType(type) = sema.types.kind(of: id),
+              type.nullability == .nonNull, !type.isSuspend, type.contextReceivers.isEmpty,
+              argumentIsDefinitelyFinal(type.returnType) else { return nil }
+        let logicalArity = type.params.count + (type.receiver == nil ? 0 : 1)
+        guard logicalArity <= 20 else { return nil }
+        let arity = logicalArity + JVMCompose.suffix.count
+        return (arity, .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false))
+    }
+
     func kotlinType(_ id: TypeID) throws -> JVMKotlinType {
         if sema.types.nullability(of: id) == .platformType {
             return .flexible(try kotlinType(sema.types.withNullability(.nonNull, for: id)), try kotlinType(sema.types.withNullability(.nullable, for: id)))
@@ -126,7 +139,8 @@ extension JVMProgramBuilder {
         _ id: TypeID, boxed: Bool = false, parameterPosition: Bool = false,
         boxedGenericArgument: Bool = false,
         sourceType: TypeRefID? = nil, sourceFile: ASTFile? = nil,
-        suppressWildcards: Bool = false, unsuppressWildcards: Bool = false
+        suppressWildcards: Bool = false, unsuppressWildcards: Bool = false,
+        composableCallbackCarrier: JVMValueType? = nil
     ) throws -> String {
         var source = sourceType
         var suppress = suppressWildcards
@@ -139,9 +153,12 @@ extension JVMProgramBuilder {
             source = base
         }
         let useWildcards = (parameterPosition || unsuppress) && !suppress
+        if composableCallbackCarrier != nil, composeCallbackCarrier(id)?.carrier != composableCallbackCarrier {
+            throw JVMFrontendError(message: "Unsupported JVM @Composable parameter signature.")
+        }
         switch sema.types.kind(of: id) {
         case let .functionType(f):
-            let name = try type(id).referenceName!
+            let name = try composableCallbackCarrier?.referenceName ?? type(id).referenceName!
             let params = f.contextReceivers + [f.receiver].compactMap { $0 } + f.params
             let sourceParameters: [TypeRefID]
             let sourceResult: TypeRefID?
@@ -157,7 +174,7 @@ extension JVMProgramBuilder {
                 if case .unit = sema.types.kind(of: type) { return "Lkotlin/Unit;" }
                 return try signatureType(type, boxed: true, boxedGenericArgument: true, sourceType: source, sourceFile: sourceFile)
             }
-            func wildcard(_ prefix: String, for source: TypeRefID?) -> String {
+            func wildcard(_ prefix: String, for source: TypeRefID?, allowImplicit: Bool = true) -> String {
                 var ref = source
                 while let id = ref, case let .annotated(base, annotations) = ast.arena.typeRef(id) {
                     if let suppression = wildcardSuppression(annotations, in: sourceFile) {
@@ -166,16 +183,23 @@ extension JVMProgramBuilder {
                     if wildcardForcing(annotations, in: sourceFile) == true { return prefix }
                     ref = base
                 }
-                return useWildcards ? prefix : ""
+                return useWildcards && allowImplicit ? prefix : ""
             }
-            let parameterSignatures = try params.enumerated().map { index, type in
+            var parameterSignatures = try params.enumerated().map { index, type in
                 let source = sourceParameters.indices.contains(index) ? sourceParameters[index] : nil
                 return wildcard("-", for: source) + (try argument(type, source: source))
             }.joined()
+            if composableCallbackCarrier != nil {
+                // These are physical inputs, not part of the logical Kotlin
+                // callback type or source parameter annotation list.
+                parameterSignatures += JVMCompose.suffix.map {
+                    (useWildcards ? "-" : "") + $0.boxedCarrier.descriptor
+                }.joined()
+            }
             let result = try argument(f.returnType, source: sourceResult)
             let resultSignature = f.isSuspend
                 ? "-Lkotlin/coroutines/Continuation<-" + result + ">;Ljava/lang/Object;"
-                : wildcard("+", for: sourceResult) + result
+                : wildcard("+", for: sourceResult, allowImplicit: composableCallbackCarrier == nil) + result
             return "L" + name + "<" + parameterSignatures + resultSignature + ">;"
         case let .kClassType(t): return "Lkotlin/reflect/KClass<" + (try signatureType(t.argument, boxed: true, boxedGenericArgument: true)) + ">;"
         case let .typeParam(t): return "T" + context.interner.resolve(sema.symbols.symbol(t.symbol)!.name) + ";"
@@ -466,10 +490,32 @@ extension JVMProgramBuilder {
         let declarationSuppression = sourceDeclaration.flatMap { declarationWildcardSuppression(for: $0.key) }
         let parameterSignatures = try signature.parameterTypes.enumerated().map { index, type in
             let source = declaration?.valueParams[index].type
+            var composableCarrier: JVMValueType?
+            if let symbol = sourceDeclaration?.key, jvmComposableFunctions.contains(symbol),
+               signature.valueParameterSymbols.indices.contains(index),
+               sema.composableFunctionParameters.contains(signature.valueParameterSymbols[index]) {
+                guard let declaration, declaration.receiverType == nil,
+                      signature.receiverType == nil, signature.contextParameterTypes.isEmpty,
+                      signature.typeParameterSymbols.isEmpty,
+                      !declaration.isSuspend, !declaration.isInline, !declaration.isTailrec,
+                      !declaration.valueParams.contains(where: { $0.isVararg || $0.hasDefaultValue }),
+                      let plan = composeCallbackCarrier(type),
+                      f.reference.parameters.count == signature.parameterTypes.count + JVMCompose.suffix.count,
+                      f.reference.parameters[index] == plan.carrier,
+                      Array(f.reference.parameters.dropFirst(signature.parameterTypes.count)) == JVMCompose.suffix,
+                      case let .function(values, result, receiver, nullable, suspend, context, _) = f.kotlinParameters[index]
+                else { throw JVMFrontendError(message: "Unsupported JVM @Composable parameter signature.") }
+                composableCarrier = plan.carrier
+                // The Kotlin metadata retains the logical callback shape; the
+                // hidden composer arguments exist only in its JVM carrier.
+                f.kotlinParameters[index] = .function(values, result, receiver: receiver,
+                    nullable: nullable, isSuspend: suspend, context: context, isComposable: true)
+            }
             return try signatureType(
                 type, parameterPosition: true, sourceType: source, sourceFile: sourceFile,
                 suppressWildcards: declarationSuppression == true,
-                unsuppressWildcards: declarationSuppression == false
+                unsuppressWildcards: declarationSuppression == false,
+                composableCallbackCarrier: composableCarrier
             )
         }
         let receiverSignature = try f.kotlinReceiver == nil ? "" : signatureType(

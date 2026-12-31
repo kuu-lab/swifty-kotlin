@@ -151,6 +151,46 @@ struct RuntimeCoroutineContextElementTests {
         #expect(resolveToCoroutineContext(empty).orderedElements.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func emptyContextCacheDoesNotReturnInvalidatedNominalHandle(releaseSingleton: Bool) throws {
+        let emptyType = runtimeStableNominalTypeID(fqName: "kotlin.coroutines.EmptyCoroutineContext")
+        let empty = kk_object_new(0, Int(emptyType))
+        let name = kk_coroutine_name_create(runtimeMakeStringRaw("empty reuse"))
+        let nameKey = kk_coroutine_name_key()
+        var released = false
+        defer {
+            if !released { _ = runtimeReleaseObject(empty) }
+            _ = runtimeReleaseObject(name)
+        }
+        #expect(resolveToCoroutineContext(empty).orderedElements.isEmpty)
+        #expect(kk_context_minusKey(name, nameKey) == empty)
+        #expect(kk_context_plus(name, empty) == name)
+
+        if releaseSingleton {
+            try #require(runtimeReleaseObject(empty))
+            released = true
+            #expect(!isRegisteredRuntimeObjectPointer(empty))
+        } else {
+            kk_runtime_reset_metadata()
+            #expect(isRegisteredRuntimeObjectPointer(empty))
+        }
+        #expect(runtimeObjectTypeID(rawValue: empty) == nil)
+        let emptied = kk_context_minusKey(name, nameKey)
+        // In the release case the allocator can reuse an address; prove a live
+        // genuine empty result before reading it rather than dereferencing the old raw.
+        try #require(isRegisteredRuntimeObjectPointer(emptied))
+        if !releaseSingleton { #expect(emptied != empty) }
+        defer { if emptied != empty || released { _ = runtimeReleaseObject(emptied) } }
+        #expect(resolveToCoroutineContext(emptied).orderedElements.isEmpty)
+        #expect(kk_context_get(emptied, nameKey) == runtimeNullSentinelInt)
+        #expect(runtimeRenderAnyForPrint(emptied) == "EmptyCoroutineContext")
+
+        let next = kk_object_new(0, Int(emptyType))
+        defer { _ = runtimeReleaseObject(next) }
+        #expect(kk_context_minusKey(name, nameKey) == next)
+        #expect(kk_context_plus(name, next) == name)
+    }
+
     @Test func inheritedExceptionHandlerKeyPreservesNominalTypeBeforeDirectAccess() throws {
         let handler = kk_exception_handler_create(0)
         let elementTypeID = Int(runtimeStableNominalTypeID(fqName: "kotlin.coroutines.CoroutineContext.Element"))

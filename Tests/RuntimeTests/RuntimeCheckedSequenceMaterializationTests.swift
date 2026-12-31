@@ -1,8 +1,10 @@
 @testable import Runtime
 import Testing
 
-private let checkedSequenceID = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
-private let checkedIteratorID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator")
+enum RuntimeCheckedSequenceMaterializationNominals {
+    static let sequence = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
+    static let iterator = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator")
+}
 
 private let checkedSourceIterator: KKFunctionEntryPoint1 = { receiver, outThrown in
     let failure = kk_array_get(receiver, 1, nil)
@@ -39,17 +41,51 @@ private func sourceSequence(value: Int, failure: Int, phase: Int) -> (Int, Int) 
     _ = kk_array_set(iterator, 1, 0, nil)
     _ = kk_array_set(iterator, 2, failure, nil)
     _ = kk_array_set(iterator, 3, phase, nil)
-    runtimeRegisterObjectType(rawValue: iterator, classID: checkedIteratorID)
-    _ = kk_object_register_itable_iface(iterator, Int(checkedIteratorID), 0)
+    runtimeRegisterObjectType(rawValue: iterator, classID: RuntimeCheckedSequenceMaterializationNominals.iterator)
+    _ = kk_object_register_itable_iface(iterator, Int(RuntimeCheckedSequenceMaterializationNominals.iterator), 0)
     _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(checkedSourceHasNext, to: Int.self))
     _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(checkedSourceNext, to: Int.self))
     let seq = kk_object_new(2, 0)
     _ = kk_array_set(seq, 0, iterator, nil)
     _ = kk_array_set(seq, 1, phase == 3 ? failure : 0, nil)
-    runtimeRegisterObjectType(rawValue: seq, classID: checkedSequenceID)
-    _ = kk_object_register_itable_iface(seq, Int(checkedSequenceID), 0)
+    runtimeRegisterObjectType(rawValue: seq, classID: RuntimeCheckedSequenceMaterializationNominals.sequence)
+    _ = kk_object_register_itable_iface(seq, Int(RuntimeCheckedSequenceMaterializationNominals.sequence), 0)
     _ = kk_object_register_itable_method(seq, 0, 0, unsafeBitCast(checkedSourceIterator, to: Int.self))
     return (seq, iterator)
+}
+
+private func yieldRangeBetweenValues(_ builder: Int, checked: Bool, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    _ = __kk_sequence_builder_yield(builder, 1)
+    let range = kk_op_rangeTo(2, 3)
+    let root = RuntimeGCRootedValue(range)
+    defer { withExtendedLifetime(root) {} }
+    if checked {
+        _ = __kk_sequence_builder_yieldAll_checked(builder, range, outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+    } else {
+        _ = __kk_sequence_builder_yieldAll(builder, range)
+    }
+    _ = __kk_sequence_builder_yield(builder, 4)
+    return 0
+}
+
+// Trace the callback arguments, not just a commutative checksum. Return a boxed
+// Long to capture the existing accumulator unboxing between successive calls.
+private func traceRightReduction(
+    _ context: Int, index: Int, value: Int, accumulator: Int,
+    thrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let count = kk_array_get(context, 0, nil)
+    _ = kk_array_set(context, 0, count + 1, nil)
+    _ = kk_array_set(context, 2 + count * 3, index, nil)
+    _ = kk_array_set(context, 3 + count * 3, value, nil)
+    _ = kk_array_set(context, 4 + count * 3, accumulator, nil)
+    let failure = kk_array_get(context, 1, nil)
+    if value == 2 && failure != 0 {
+        thrown?.pointee = failure
+        return kk_box_long(999)
+    }
+    return kk_box_long(accumulator * 10 + value)
 }
 
 // Lifetime probe source fields: failure, collection phase (0 = fresh iterator,
@@ -96,8 +132,8 @@ private let toListLifetimeNext: KKFunctionEntryPoint1 = { receiver, outThrown in
 private let toListLifetimeIterator: KKFunctionEntryPoint1 = { source, outThrown in
     let iterator = kk_object_new(2, 0)
     _ = kk_array_set(iterator, 0, source, nil)
-    runtimeRegisterObjectType(rawValue: iterator, classID: checkedIteratorID)
-    _ = kk_object_register_itable_iface(iterator, Int(checkedIteratorID), 0)
+    runtimeRegisterObjectType(rawValue: iterator, classID: RuntimeCheckedSequenceMaterializationNominals.iterator)
+    _ = kk_object_register_itable_iface(iterator, Int(RuntimeCheckedSequenceMaterializationNominals.iterator), 0)
     _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(toListLifetimeHasNext, to: Int.self))
     _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(toListLifetimeNext, to: Int.self))
     _ = kk_array_set(source, 2, kk_weak_ref_create(iterator), nil)
@@ -111,14 +147,126 @@ private let toListLifetimeIterator: KKFunctionEntryPoint1 = { source, outThrown 
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedSequenceMaterializationTests {
+    @Test(arguments: [false, true], [false, true])
+    func rightReductionPreservesCallbackTrace(indexed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let context = runtimeTestMakeArray([0, fails ? failure : 0] + Array(repeating: -1, count: 9))
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer { withExtendedLifetime(contextRoot) {} }
+        let plain: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, acc, thrown in
+            traceRightReduction(ctx, index: -1, value: value, accumulator: acc, thrown: thrown)
+        }
+        let withIndex: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, index, value, acc, thrown in
+            traceRightReduction(ctx, index: index, value: value, accumulator: acc, thrown: thrown)
+        }
+        let callback = indexed ? unsafeBitCast(withIndex, to: Int.self) : unsafeBitCast(plain, to: Int.self)
+        let calls = indexed
+            ? [kk_sequence_reduceRightIndexed, kk_sequence_reduceRightIndexedOrNull]
+            : [kk_sequence_reduceRight, kk_sequence_reduceRightOrNull]
+        for call in calls {
+            _ = kk_array_set(context, 0, 0, nil)
+            for offset in 2 ..< 11 { _ = kk_array_set(context, offset, -1, nil) }
+            let sequence = kk_sequence_from_list(runtimeTestMakeList([1, 2, 3, kk_box_long(4)]))
+            let sequenceRoot = RuntimeGCRootedValue(sequence)
+            var thrown = 123
+            let result = call(sequence, callback, context, &thrown)
+            withExtendedLifetime(sequenceRoot) {}
+            #expect(result == (fails ? 0 : 4321))
+            #expect(thrown == (fails ? failure : 0))
+            #expect(kk_array_get(context, 0, nil) == (fails ? 2 : 3))
+            let trace = (2 ..< 11).map { kk_array_get(context, $0, nil) }
+            #expect(trace == [
+                indexed ? 2 : -1, 3, 4,
+                indexed ? 1 : -1, 2, 43,
+                indexed && !fails ? 0 : -1, fails ? -1 : 1, fails ? -1 : 432,
+            ])
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func legacyAndCheckedYieldAllKeepBothLiveBuilderKinds(iteratorBuilder: Bool, checked: Bool) {
+        let sequenceProducer: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { mode, builder, thrown in
+            yieldRangeBetweenValues(builder, checked: mode != 0, outThrown: thrown)
+        }
+        let legacyIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: false, outThrown: thrown)
+        }
+        let checkedIteratorProducer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            yieldRangeBetweenValues(builder, checked: true, outThrown: thrown)
+        }
+        var thrown = 0
+        if iteratorBuilder {
+            let source = __kk_iterator_builder_build(unsafeBitCast(checked ? checkedIteratorProducer : legacyIteratorProducer, to: Int.self))
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            var values: [Int] = []
+            while kk_iterator_hasNext(source, &thrown) != 0 {
+                #expect(kk_iterator_hasNext(source, &thrown) == 1)
+                values.append(kk_unbox_int(kk_iterator_next(source, &thrown)))
+            }
+            #expect(values == [1, 2, 3, 4])
+        } else {
+            let source = __kk_sequence_builder_build(unsafeBitCast(sequenceProducer, to: Int.self), checked ? 1 : 0)
+            let root = RuntimeGCRootedValue(source)
+            defer { withExtendedLifetime(root) {} }
+            let values = runtimeTestListElements(kk_sequence_to_list(source, &thrown))
+            #expect(values.map(kk_unbox_int) == [1, 2, 3, 4])
+        }
+        #expect(thrown == 0)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func anyAndNoneKeepPredicateOrderAndFailureDefaults(sequence: Bool, negated: Bool) {
+        let call = negated ? kk_sequence_none : kk_sequence_any
+        let failure = kk_illegal_state_exception_new()
+        let context = runtimeTestMakeArray([0, 0, 0, failure])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, thrown in
+            _ = kk_array_set(ctx, 0, kk_array_get(ctx, 0, nil) * 10 + value, nil)
+            if value == kk_array_get(ctx, 2, nil) {
+                thrown?.pointee = kk_array_get(ctx, 3, nil)
+                return 0
+            }
+            thrown?.pointee = 0
+            return kk_box_bool(value == kk_array_get(ctx, 1, nil) ? 1 : 0)
+        }
+        let fn = unsafeBitCast(callback, to: Int.self)
+        func input(_ elements: [Int]) -> Int {
+            let list = runtimeTestMakeList(elements)
+            return sequence ? kk_sequence_from_list(list) : list
+        }
+        let cases: [(match: Int, fail: Int, matched: Bool, trace: Int)] = [
+            (2, 0, true, 12), (0, 0, false, 1234), (3, 2, false, 12),
+        ]
+        for entry in cases {
+            for checked in [false, true] {
+                _ = kk_array_set(context, 0, 0, nil)
+                _ = kk_array_set(context, 1, entry.match, nil)
+                _ = kk_array_set(context, 2, entry.fail, nil)
+                let source = input([1, 2, 3, 4])
+                var thrown = 123
+                let result = checked ? call(source, fn, context, &thrown) : call(source, fn, context, nil)
+                #expect(maybeUnbox(result) == (entry.matched != negated ? 1 : 0))
+                #expect(kk_array_get(context, 0, nil) == entry.trace)
+                if checked {
+                    #expect(thrown == (entry.fail == 0 ? 0 : failure))
+                }
+            }
+        }
+        for empty in [false, true] {
+            var thrown = 123
+            #expect(maybeUnbox(call(input(empty ? [] : [1]), 0, 0, &thrown)) == (!empty != negated ? 1 : 0))
+            #expect(thrown == 0)
+        }
+    }
+
     @Test(arguments: [0, 2, 3, 4])
     func sourceToListKeepsFreshIteratorAndPreviouslyReturnedElementAliveAtProbe(phase: Int) throws {
         let source = kk_object_new(7, 0)
         let marker = kk_illegal_state_exception_new()
         _ = kk_array_set(source, 0, marker, nil)
         _ = kk_array_set(source, 1, phase, nil)
-        runtimeRegisterObjectType(rawValue: source, classID: checkedSequenceID)
-        _ = kk_object_register_itable_iface(source, Int(checkedSequenceID), 0)
+        runtimeRegisterObjectType(rawValue: source, classID: RuntimeCheckedSequenceMaterializationNominals.sequence)
+        _ = kk_object_register_itable_iface(source, Int(RuntimeCheckedSequenceMaterializationNominals.sequence), 0)
         _ = kk_object_register_itable_method(source, 0, 0, unsafeBitCast(toListLifetimeIterator, to: Int.self))
         let roots = [source, marker].map(RuntimeGCRootedValue.init)
         defer {
@@ -244,6 +392,44 @@ struct RuntimeCheckedSequenceMaterializationTests {
     }
 
     @Test(arguments: [false, true], [false, true])
+    func delegatedIteratorCreationKeepsInitialFailureAndLazyConsumption(transformed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        var roots = [RuntimeGCRootedValue(failure)]
+        defer { withExtendedLifetime(roots) {} }
+        let (source, originalIterator) = sourceSequence(value: 7, failure: failure, phase: fails ? 3 : 0)
+        roots.append(RuntimeGCRootedValue(source))
+        roots.append(RuntimeGCRootedValue(originalIterator))
+        var steps: [SequenceStepKind] = [.delegatedSource(raw: source)]
+        if transformed {
+            let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, raw, thrown in
+                thrown?.pointee = 0
+                return raw + 1
+            }
+            steps.append(.mapStep(fnPtr: unsafeBitCast(transform, to: Int.self), closureRaw: 0))
+        }
+        let seq = registerRuntimeObject(RuntimeSequenceBox(steps: steps))
+        roots.append(RuntimeGCRootedValue(seq))
+        var thrown = 123
+        let iterator = kk_sequence_box_iterator(seq, &thrown)
+        #expect(kk_array_get(originalIterator, 1, nil) == 0)
+        if fails {
+            #expect(iterator == 0)
+            #expect(thrown == failure)
+            return
+        }
+        roots.append(RuntimeGCRootedValue(iterator))
+        #expect(iterator != 0 && thrown == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(kk_array_get(originalIterator, 1, nil) == (transformed ? 1 : 0))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (transformed ? 8 : 7))
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_array_get(originalIterator, 1, nil) == 2)
+        #expect(thrown == 0)
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func flatMapCheckedMaterializationStopsAfterNestedFailure(indexed: Bool, fails: Bool) {
         let failure = kk_illegal_state_exception_new()
         let failureRoot = RuntimeGCRootedValue(failure)
@@ -350,6 +536,24 @@ struct RuntimeCheckedSequenceMaterializationTests {
 
     }
 
+    @Test(arguments: [false, true])
+    func plainMaterializationStillHonorsOutstandingException(typedValues: Bool) {
+        let step: SequenceStepKind = typedValues
+            ? .valueSource(values: [.init(raw: 17), .init(raw: 19)])
+            : .source(elements: [17, 19])
+        let sequence = RuntimeSequenceBox(steps: [step])
+        var thrown = 0
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [17, 19])
+        #expect(thrown == 0)
+        let failure = kk_illegal_state_exception_new()
+        let root = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(root) {} }
+        thrown = failure
+        #expect(evaluateSequence(sequence, outThrown: &thrown) == [])
+        #expect(thrown == failure)
+        #expect(evaluateSequence(sequence, outThrown: nil) == [17, 19])
+    }
+
     @Test
     func compatibilityTerminalsPreserveNormalPairsAndCopiedValues() {
         let pair = kk_pair_new(7, 9)
@@ -411,6 +615,8 @@ struct RuntimeCheckedSequenceMaterializationTests {
         #expect(values == expected.map { $0 + 10 })
         #expect(kk_array_get(context, 0, nil) == expected.count)
     }
+
+
 }
 
 extension RuntimeCheckedSequenceMaterializationTests {

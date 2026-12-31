@@ -768,6 +768,8 @@ struct MetadataState {
     // Enum Class handles outlive the boxed entry used to obtain javaClass.
     var enumClassifierIDs: Set<Int64> = []
     var objectTypeByPointer: [UInt: Int64] = [:]
+    // Discovered source singleton: its identity is valid only alongside its nominal metadata.
+    var emptyCoroutineContextRaw: Int?
     /// Nominal type IDs that belong to value classes — every class ID
     /// `kk_tag_value_class_box`/`kk_value_class_box` has tagged a box with.
     /// `objectTypeByPointer` also tags lists, map entries, iterators and other
@@ -1939,6 +1941,9 @@ private func removeRuntimeObjectMetadata<Keys: Collection>(
         }
         state.kTypeParameterCache = state.kTypeParameterCache.filter { _, raw in
             !contains(UInt(bitPattern: raw))
+        }
+        if let raw = state.emptyCoroutineContextRaw, contains(UInt(bitPattern: raw)) {
+            state.emptyCoroutineContextRaw = nil
         }
         for key in keys {
             state.objectTypeByPointer.removeValue(forKey: key)

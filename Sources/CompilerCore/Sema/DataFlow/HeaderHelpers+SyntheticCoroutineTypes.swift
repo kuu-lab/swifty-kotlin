@@ -21,21 +21,10 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let kotlinResultTypeParamName = interner.intern("T")
-        let kotlinResultFQName = kotlinPkg + [interner.intern("Result")]
-        let kotlinResultTypeParamFQName = kotlinResultFQName + [kotlinResultTypeParamName]
-        let kotlinResultTypeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: kotlinResultTypeParamFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: kotlinResultTypeParamName,
-                fqName: kotlinResultTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let kotlinResultTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: kotlinPkg + [interner.intern("Result")],
+            symbols: symbols, interner: interner
+        )
         symbols.setParentSymbol(kotlinResultSymbol, for: kotlinResultTypeParamSymbol)
         let kotlinResultTType = types.make(.typeParam(TypeParamType(
             symbol: kotlinResultTypeParamSymbol,
@@ -71,23 +60,10 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let suspendFunctionTypeParamName = interner.intern("R")
-        let suspendFunctionTypeParamFQName = kotlinCoroutinesPkg + [
-            interner.intern("SuspendFunction"),
-            suspendFunctionTypeParamName,
-        ]
-        let suspendFunctionTypeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: suspendFunctionTypeParamFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: suspendFunctionTypeParamName,
-                fqName: suspendFunctionTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let suspendFunctionTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "R", in: kotlinCoroutinesPkg + [interner.intern("SuspendFunction")],
+            symbols: symbols, interner: interner
+        )
         symbols.setParentSymbol(suspendFunctionSymbol, for: suspendFunctionTypeParamSymbol)
         let suspendFunctionReturnType = types.make(.typeParam(TypeParamType(
             symbol: suspendFunctionTypeParamSymbol,
@@ -101,20 +77,10 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterSymbols([suspendFunctionTypeParamSymbol], for: suspendFunctionSymbol)
         types.setNominalTypeParameterVariances([.out], for: suspendFunctionSymbol)
         symbols.setPropertyType(suspendFunctionType, for: suspendFunctionSymbol)
-        let continuationTypeParamName = interner.intern("T")
-        let continuationTypeParamFQName = kotlinCoroutinesPkg + [interner.intern("Continuation"), continuationTypeParamName]
-        let continuationTypeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: continuationTypeParamFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: continuationTypeParamName,
-                fqName: continuationTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let continuationTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: kotlinCoroutinesPkg + [interner.intern("Continuation")],
+            symbols: symbols, interner: interner
+        )
         symbols.setParentSymbol(continuationSymbol, for: continuationTypeParamSymbol)
         let continuationTType = types.make(.typeParam(TypeParamType(
             symbol: continuationTypeParamSymbol,
@@ -233,34 +199,12 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        func declareFlowFamilyTypeParameter(
-            owner: SymbolID,
-            ownerFQName: [InternedString],
-            variance: TypeVariance
-        ) -> SymbolID {
-            let typeParamName = interner.intern("T")
-            let typeParamFQName = ownerFQName + [typeParamName]
-            let typeParamSymbol: SymbolID = if let existing = symbols.lookup(fqName: typeParamFQName) {
-                existing
-            } else {
-                symbols.define(
-                    kind: .typeParameter,
-                    name: typeParamName,
-                    fqName: typeParamFQName,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: []
-                )
-            }
-            types.setNominalTypeParameterSymbols([typeParamSymbol], for: owner)
-            types.setNominalTypeParameterVariances([variance], for: owner)
-            return typeParamSymbol
-        }
-        let flowTypeParamSymbol = declareFlowFamilyTypeParameter(
-            owner: flowInterfaceSymbol,
-            ownerFQName: flowPkg + [interner.intern("Flow")],
-            variance: .out
+        let flowTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: flowPkg + [interner.intern("Flow")],
+            symbols: symbols, interner: interner
         )
+        types.setNominalTypeParameterSymbols([flowTypeParamSymbol], for: flowInterfaceSymbol)
+        types.setNominalTypeParameterVariances([.out], for: flowInterfaceSymbol)
         let dispatcherSymbol = ensureClassSymbol(
             named: "CoroutineDispatcher",
             in: coroutinesPkg,

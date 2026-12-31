@@ -48,6 +48,16 @@ func runtime_test_dispatcher_observe_entry(
     return kk_coroutine_state_exit(continuation, tag)
 }
 
+// A user symbol sharing the helper name prefix must remain visible.
+@inline(never)
+private func runtimeLaunchWithDispatcherUserBody(
+    _ entryRaw: Int, _ functionID: Int, _ continuation: Int, _ dispatcher: Int, withContinuation: Bool
+) -> Int {
+    withContinuation
+        ? kk_kxmini_launch_with_dispatcher_and_cont(entryRaw, continuation, dispatcher)
+        : kk_kxmini_launch_with_dispatcher(entryRaw, functionID, dispatcher)
+}
+
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeDispatcherTests {
     @Test func dispatcherNamesPreserveNumericValues() {
@@ -391,6 +401,98 @@ struct RuntimeDispatcherTests {
                 "parallelism=1 must serialize work, observed \(probe.maxRunning)")
         #expect(probe.order == [0, 1, 2],
                 "pending queue must be FIFO, observed \(probe.order)")
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func launchEntriesPreserveLimitedDispatcherContextAndCancellation(
+        withContinuation: Bool, cancelBeforeDispatch: Bool
+    ) throws {
+        let viewHandle = kk_dispatcher_limited_parallelism(kk_dispatcher_default(), 1, 0)
+        let view = runtimeResolveDispatcher(from: viewHandle)
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let drained = DispatchSemaphore(value: 0)
+        view.dispatchAsync {
+            entered.signal()
+            _ = release.wait(timeout: .now() + 5)
+        }
+        var released = false
+        defer { if !released { release.signal() } }
+        try #require(entered.wait(timeout: .now() + 2) == .success)
+
+        let previousCreation = kk_debug_probes_get_creation_stack_traces()
+        let previousSanitize = kk_debug_probes_get_sanitize_stack_traces()
+        _ = kk_debug_probes_install()
+        defer {
+            _ = kk_debug_probes_uninstall()
+            _ = kk_debug_probes_set_creation_stack_traces(previousCreation)
+            _ = kk_debug_probes_set_sanitize_stack_traces(previousSanitize)
+        }
+        _ = kk_debug_probes_set_creation_stack_traces(1)
+        let entry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, outThrown in
+            guard let state = runtimeContinuationState(from: continuation),
+                  let dispatcher = state.builderContext?.dispatcherElementHandle,
+                  RuntimeDispatcher.current === runtimeResolveDispatcher(from: dispatcher)
+            else { return kk_coroutine_state_exit(continuation, -1) }
+            outThrown?.pointee = 0
+            return kk_coroutine_state_exit(continuation, Int(kk_coroutine_launcher_arg_get(continuation, 0)) + 42)
+        }
+        let rawEntry = unsafeBitCast(entry, to: Int.self)
+        let functionID = 9132
+        let continuation = withContinuation ? kk_coroutine_continuation_new(functionID) : 0
+        let provided = runtimeContinuationState(from: continuation)
+        if withContinuation { _ = kk_coroutine_launcher_arg_set(continuation, 0, 63) }
+        let handle = runtimeLaunchWithDispatcherUserBody(
+            rawEntry, functionID, continuation, viewHandle, withContinuation: withContinuation
+        )
+        let job = try #require(runtimeJobHandle(from: handle))
+        defer { if !job.completedSnapshot() { _ = kk_job_cancel(handle) } }
+        let state = try #require(job.continuationState)
+        #expect(state.functionID == Int64(functionID))
+        #expect(state.jobHandle === job)
+        if withContinuation { #expect(state === provided) }
+        #expect(state.builderContext?.dispatcherElementHandle == viewHandle)
+        #expect(!job.completedSnapshot())
+
+        func frames(sanitize: Int) throws -> [String] {
+            _ = kk_debug_probes_set_sanitize_stack_traces(sanitize)
+            let snapshot = kk_debug_probes_snapshot_create()
+            defer { _ = kk_debug_probes_snapshot_release(snapshot) }
+            try #require(kk_debug_probes_snapshot_count(snapshot) == 1)
+            return try (0..<kk_debug_probes_snapshot_creation_trace_count(snapshot, 0)).map {
+                try #require(runtimeStringFromRaw(kk_debug_probes_snapshot_creation_trace_at(snapshot, 0, $0)))
+            }
+        }
+        let raw = try frames(sanitize: 0)
+        let sanitized = try frames(sanitize: 1)
+        #expect(!raw.isEmpty)
+        #expect(!sanitized.isEmpty)
+        let helperFrames = raw.filter {
+            $0.contains("runtimeLaunchWithDispatcher") && !$0.contains("runtimeLaunchWithDispatcherUserBody")
+        }
+        let userFrames = raw.filter { $0.contains("runtimeLaunchWithDispatcherUserBody") }
+        #if os(macOS)
+        #expect(!helperFrames.isEmpty)
+        #expect(!userFrames.isEmpty)
+        #endif
+        #expect(helperFrames.allSatisfy { !sanitized.contains($0) })
+        #expect(userFrames.allSatisfy { sanitized.contains($0) })
+        #expect(sanitized.allSatisfy { raw.contains($0) })
+
+        let completed = DispatchSemaphore(value: 0)
+        job.addJoinResumer { _ in completed.signal() }
+        if cancelBeforeDispatch { _ = kk_job_cancel(handle) }
+        view.dispatchAsync { drained.signal() }
+        release.signal()
+        released = true
+        try #require(completed.wait(timeout: .now() + 2) == .success)
+        try #require(drained.wait(timeout: .now() + 2) == .success)
+        #expect(kk_job_is_completed(handle) == 1)
+        if cancelBeforeDispatch {
+            #expect(kk_job_is_cancelled(handle) == 1)
+        } else {
+            #expect(kk_job_join(handle, 0) == (withContinuation ? 105 : 42))
+        }
     }
 
     @Test func limitedDispatcherAllowsTwoConcurrentAtParallelismTwo() {

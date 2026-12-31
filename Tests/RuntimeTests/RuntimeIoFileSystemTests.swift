@@ -172,6 +172,53 @@ struct RuntimeIoFileSystemTests {
         #expect(thrown == 0)
     }
 
+    @Test(arguments: [false, true])
+    func byteTransferPreservesOffsetsSignedBytesAndListUnboxing(useList: Bool) throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("transfer")
+        func storage(_ values: [Int]) -> Int {
+            if useList {
+                return registerRuntimeObject(RuntimeListBox(elements: values.map(kk_box_int)))
+            }
+            let raw = kk_array_new(values.count)
+            for (index, value) in values.enumerated() {
+                _ = kk_array_set(raw, index, value, nil)
+            }
+            return raw
+        }
+        let source = storage([11, 0, 0x1FF, -128, 0x41, 22])
+        var thrown = 0
+        let writeFd = __kk_io_fs_open_write(runtimeMakeStringRaw(file.path), 0, &thrown)
+        try #require(writeFd >= 0 && thrown == 0)
+        do {
+            defer { _ = __kk_io_fs_close(writeFd, nil) }
+            #expect(__kk_io_fs_write(writeFd, source, 1, 4, &thrown) == 0)
+            #expect(thrown == 0)
+            #expect(__kk_io_fs_write(writeFd, source, Int.max, 0, &thrown) == 0)
+            #expect(thrown == 0)
+        }
+        #expect(try Data(contentsOf: file) == Data([0, 0xFF, 0x80, 0x41]))
+
+        let destination = storage([77, 77, 77, 77, 77, 77])
+        let readFd = __kk_io_fs_open_read(runtimeMakeStringRaw(file.path), &thrown)
+        try #require(readFd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(readFd, nil) }
+        #expect(__kk_io_fs_read(readFd, destination, 1, 4, &thrown) == 4)
+        #expect(thrown == 0)
+        let expected = [77, 0, -1, -128, 0x41, 77]
+        if useList {
+            let list = try #require(runtimeListBox(from: destination))
+            #expect((0..<list.count).map { kk_unbox_int(list[$0]) } == expected)
+        } else {
+            #expect((0..<expected.count).map { kk_array_get(destination, $0, nil) } == expected)
+        }
+        #expect(__kk_io_fs_read(readFd, destination, 1, 4, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_io_fs_read(readFd, destination, Int.max, 0, &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
     @Test func overflowingByteRangesThrowWithoutReadingOrWriting() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -231,6 +278,34 @@ struct RuntimeIoFileSystemTests {
         #expect(kk_array_get(destination, data.count + 2, &thrown) == 77)
         #expect(__kk_io_fs_read(fd, destination, 2, data.count, &thrown) == 0)
         #expect(thrown == 0)
+    }
+
+    @Test func fileFailuresRetainOperationAndCapturedErrnoMessage() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let missing = root.appendingPathComponent("missing")
+        let file = root.appendingPathComponent("file")
+        try Data([65]).write(to: file)
+        let absent = runtimeMakeStringRaw(missing.path)
+        var thrown = 0
+        let notFound = String(cString: strerror(ENOENT))
+        _ = __kk_io_fs_delete(absent, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Delete failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_list(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Directory lookup failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_resolve(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Resolve failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_open_read(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Open failed for \(missing.path): \(notFound)")
+        let fd = __kk_io_fs_open_read(runtimeMakeStringRaw(file.path), &thrown)
+        try #require(fd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(fd, nil) }
+        let scratch = runtimeMakeArrayRaw([90])
+        _ = __kk_io_fs_write(fd, scratch, 0, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Write failed: \(String(cString: strerror(EBADF)))")
+        #expect(try Data(contentsOf: file) == Data([65]))
+        _ = __kk_io_fs_read(-1, scratch, 0, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Stream Closed")
     }
 
     @Test func openFailuresThrowFileNotFoundAndClosedDescriptorsThrowIOException() throws {
@@ -324,6 +399,47 @@ struct RuntimeFileCreationPermissionsTests {
         try #require(existingChannel >= 0 && thrown == 0)
         #expect(close(Int32(existingChannel)) == 0)
         #expect(try permissions(channelFile) == 0o664)
+    }
+
+    @Test
+    func processRedirectReadsFileAndRejectsMalformedDirections() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("input")
+        let output = root.appendingPathComponent("output")
+        let bytes = Data([0x00, 0x41, 0xFF, 0x0A])
+        try bytes.write(to: input)
+        let command = runtimeMakeStringRaw("/bin/cat")
+        func start(_ specs: [String]) -> Int {
+            let redirects = kk_array_new(specs.count)
+            for (index, spec) in specs.enumerated() {
+                _ = kk_array_set(redirects, index, runtimeMakeStringRaw(spec), nil)
+            }
+            return __kk_process_start_full(command, runtimeNullSentinelInt, runtimeNullSentinelInt, redirects, 0)
+        }
+
+        let handle = start(["R" + input.path, "W" + output.path, "D"])
+        try #require(handle != 0)
+        let finished = __kk_process_wait_for_timeout(handle, 5_000_000_000)
+        if finished != 1 { __kk_process_destroy_forcibly(handle) }
+        try #require(finished == 1)
+        #expect(__kk_process_wait_for(handle) == 0)
+        #expect(try Data(contentsOf: output) == bytes)
+
+        for specs in [
+            ["R", "W" + output.path, "D"],
+            ["D", "W", "D"],
+            ["D", "A", "D"],
+            ["W" + input.path, "D", "D"],
+            ["A" + input.path, "D", "D"],
+            ["D", "R" + input.path, "D"],
+        ] {
+            let unexpected = start(specs)
+            if unexpected != 0 { __kk_process_destroy_forcibly(unexpected) }
+            #expect(unexpected == 0)
+        }
+        #expect(try Data(contentsOf: input) == bytes)
+        #expect(try Data(contentsOf: output) == bytes)
     }
 
     @Test

@@ -106,6 +106,24 @@ extension ExpectActualCompatibilityTests {
 }
 
 extension ExpectActualCompatibilityTests {
+    @Test
+    func leanFunctionSignatureQueryPreservesBindingAndReturnDeferral() {
+        for deferReturnType in [false, true] {
+            var trace: [[Int]] = []
+            let matched = LeanParser.matchExpectActualFunctionSignature(
+                expectTypeParameterCount: 2, actualTypeParameterCount: 2,
+                deferReturnType: deferReturnType
+            ) { stage, index in
+                trace.append([Int(stage.rawValue), index])
+                return stage != .returnType
+            }
+            #expect(matched == deferReturnType)
+            let common = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0],
+                          [6, 0], [6, 1], [7, 0], [8, 0], [9, 0], [10, 0]]
+            #expect(trace == (deferReturnType ? common : common + [[11, 0]]))
+        }
+    }
+
     @Test func leanFunctionSignaturePairsOwnerAndCallableTypeParameters() throws {
         let ctx = try semaContext(
             from: [

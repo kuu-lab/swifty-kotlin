@@ -281,11 +281,17 @@ private func hasStdlibExtensionDeclarationAuthority(
         } == true)
 }
 
-/// An explicit package import can retain a linked, concrete operator fallback
-/// only when a trusted linked sibling exists and every ordinary peer is
-/// provably a different overload. Do not change default import precedence.
+/// Explicit imports require a trusted linked sibling and every visible
+/// ordinary peer to be distinct. The bundled overlap warning only compares
+/// trusted stdlib declarations: an unrelated project symbol cannot establish
+/// or erase bundled ownership. Neither changes default-import precedence.
+enum LinkedConcreteOperatorDistinctnessUse {
+    case explicitWildcard, bundledOverlapWarning
+}
+
 func hasOnlyDistinctLinkedConcreteOperatorOverloads(
-    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?
+    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?,
+    use: LinkedConcreteOperatorDistinctnessUse = .explicitWildcard
 ) -> Bool {
     guard let declaration = symbols.symbol(fallback), declaration.kind == .function,
           declaration.flags.contains(.synthetic), declaration.flags.contains(.operatorFunction),
@@ -302,10 +308,17 @@ func hasOnlyDistinctLinkedConcreteOperatorOverloads(
         id != fallback && symbols.symbol(id)?.kind == .function
             && symbols.isSourceBackedSymbol(id) && !symbols.isSyntheticStubSymbol(id)
     }
-    guard ordinary.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
-    return ordinary.allSatisfy { id in
+    let bundled = ordinary.filter { id in
+        guard let peer = symbols.symbol(id) else { return false }
+        return hasStdlibExtensionDeclarationAuthority(id, declaration: peer, symbols: symbols, sourceManager: sourceManager)
+    }
+    guard !bundled.isEmpty else { return false }
+    if use == .explicitWildcard {
+        guard bundled.count == ordinary.count,
+              bundled.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
+    }
+    return bundled.allSatisfy { id in
         guard let peer = symbols.symbol(id), peer.flags.contains(.operatorFunction),
-              hasStdlibExtensionDeclarationAuthority(id, declaration: peer, symbols: symbols, sourceManager: sourceManager),
               let right = symbols.functionSignature(for: id), let rightReceiver = right.receiverType,
               right.classTypeParameterCount == 0, right.contextReceiverTypes.isEmpty,
               right.contextParameterTypes.isEmpty, !right.isSuspend,
@@ -314,6 +327,9 @@ func hasOnlyDistinctLinkedConcreteOperatorOverloads(
         else { return false }
         if types.areDistinctConcreteInvariantExtensionReceivers(leftReceiver, rightReceiver)
             || types.haveDistinctInvariantReceiverArgumentNominals(leftReceiver, rightReceiver) {
+            return true
+        }
+        if isConcreteNullableOperatorShapeSpecialization(fallback: left, ordinary: right, types: types) {
             return true
         }
         guard leftReceiver == rightReceiver, left.returnType == right.returnType,
@@ -326,4 +342,46 @@ func hasOnlyDistinctLinkedConcreteOperatorOverloads(
             return true
         }
     }
+}
+
+
+/// Exact pairwise proof for source shadowing. Do not scan the entire
+/// overload family again for every candidate in the scope lookup.
+func areDistinctLinkedConcreteNullableOperatorOverloads(
+    fallback: SemanticSymbol, fallbackSignature: FunctionSignature,
+    ordinary: SemanticSymbol, ordinarySignature: FunctionSignature,
+    symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?
+) -> Bool {
+    guard fallback.id != ordinary.id, fallback.kind == .function, ordinary.kind == .function,
+          fallback.flags.contains(.synthetic), fallback.flags.contains(.operatorFunction),
+          fallback.declSite == nil, !fallback.flags.contains(.importedLibrary),
+          ordinary.flags.contains(.operatorFunction), ordinary.fqName == fallback.fqName,
+          isConcreteNullableOperatorShapeSpecialization(fallback: fallbackSignature, ordinary: ordinarySignature, types: types),
+          symbols.externalLinkName(for: fallback.id)?.isEmpty == false,
+          symbols.isSourceBackedSymbol(ordinary.id), !symbols.isSyntheticStubSymbol(ordinary.id)
+    else { return false }
+    return hasStdlibExtensionDeclarationAuthority(ordinary.id, declaration: ordinary,
+        symbols: symbols, sourceManager: sourceManager)
+}
+
+/// Nullable and non-null receiver-return operators are distinct overload
+/// identities, even though their applicability overlaps for non-null callers.
+/// Keep the proof confined to actual fixed primitive index shape.
+private func isConcreteNullableOperatorShapeSpecialization(
+    fallback left: FunctionSignature, ordinary right: FunctionSignature, types: TypeSystem
+) -> Bool {
+    guard left.typeParameterSymbols.isEmpty, right.typeParameterSymbols.isEmpty,
+          left.classTypeParameterCount == 0, right.classTypeParameterCount == 0,
+          left.contextReceiverTypes.isEmpty, right.contextReceiverTypes.isEmpty,
+          left.contextParameterTypes.isEmpty, right.contextParameterTypes.isEmpty,
+          !left.isSuspend, !right.isSuspend,
+          !left.valueParameterHasDefaultValues.contains(true), !right.valueParameterHasDefaultValues.contains(true),
+          !left.valueParameterIsVararg.contains(true), !right.valueParameterIsVararg.contains(true),
+          let leftReceiver = left.receiverType, let rightReceiver = right.receiverType,
+          left.returnType == leftReceiver, right.returnType == rightReceiver,
+          left.parameterTypes.count == 1, right.parameterTypes.count == 1,
+          case .primitive(_, .nonNull) = types.kind(of: left.parameterTypes[0]),
+          case .primitive(_, .nonNull) = types.kind(of: right.parameterTypes[0])
+    else { return false }
+    return types.isConcreteNullableReceiverSpecialization(fallback: leftReceiver, ordinary: rightReceiver)
 }

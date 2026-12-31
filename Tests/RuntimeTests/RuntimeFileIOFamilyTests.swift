@@ -23,6 +23,18 @@ struct RuntimeFileIOTests {
         }
     }
 
+    @Test func fileConstructorsKeepExistingUnicodeDecodingWithoutFileAccess() {
+        // The runtime String retains isolated UTF-16 surrogates, while File
+        // paths project them to Unicode text. Embedded NUL remains lexical.
+        let malformed = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits([65, 0xD800, 0, 66]))
+        let expected = "A\u{FFFD}\0B"
+        #expect(readString(__kk_file_path(__kk_file_new(malformed))) == expected)
+        #expect(readString(__kk_file_path(__kk_file_new_parent_child(malformed, runtimeStringRaw("child"))))
+            == expected + "/child")
+        #expect(readString(__kk_file_path(__kk_file_new_parent_child(runtimeStringRaw("parent"), malformed)))
+            == "parent/" + expected)
+    }
+
     @Test func testReadTextReturnsUtf8Contents() throws {
         let fileURL = try makeTempFile(contents: "alpha\nbeta")
         defer { try? FileManager.default.removeItem(at: fileURL) }

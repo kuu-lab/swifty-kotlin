@@ -48,7 +48,7 @@ extension CoroutineLoweringPass {
             return .fresh
         }
         if runtimeFlowFactoryNames.contains(name) || linkName.map(runtimeFlowFactoryNames.contains) == true
-            || (name == "flow" && !hasRealDeclaration(symbol, in: ctx)) {
+            || (name == "flow" && !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx)) {
             return .fresh
         }
         return symbol.map(FlowCallOwnership.inferred) ?? .borrowed
@@ -173,7 +173,7 @@ extension CoroutineLoweringPass {
                         words.append(contentsOf: [2, value])
                     }
                 }
-                for argument in escapingFlowArguments(symbol, callee, arguments, ctx: ctx) {
+                for argument in escapingFlowArguments(symbol, callee, arguments, module: module, ctx: ctx) {
                     words.append(contentsOf: [6, valueIndex(argument)])
                 }
             case let .constValue(value, _), let .loadGlobal(value, _):
@@ -187,7 +187,7 @@ extension CoroutineLoweringPass {
             case let .storeGlobal(value, _):
                 words.append(contentsOf: [6, valueIndex(value)])
             case let .virtualCall(symbol, callee, receiver, arguments, _, _, _, _):
-                if !isFlowBorrowingCall(symbol, callee, ctx: ctx) {
+                if !isFlowBorrowingCall(symbol, callee, module: module, ctx: ctx) {
                     words.append(contentsOf: [6, valueIndex(receiver)])
                     for argument in arguments {
                         words.append(contentsOf: [6, valueIndex(argument)])
@@ -201,19 +201,21 @@ extension CoroutineLoweringPass {
         words[header + 1] = UInt64(words.count - header - 2)
     }
 
-    private func isFlowBorrowingCall(_ symbol: SymbolID?, _ callee: InternedString, ctx: KIRContext) -> Bool {
+    private func isFlowBorrowingCall(
+        _ symbol: SymbolID?, _ callee: InternedString, module: KIRModule, ctx: KIRContext
+    ) -> Bool {
         let name = ctx.interner.resolve(callee)
         if runtimeFlowBorrowerNames.contains(name) { return true }
         guard runtimeFlowTerminalNames.contains(name) else { return false }
-        if !hasRealDeclaration(symbol, in: ctx) { return true }
+        if !FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx) { return true }
         guard let symbol, let info = ctx.sema?.symbols.symbol(symbol) else { return false }
         return info.fqName.starts(with: KnownCompilerNames(interner: ctx.interner).kotlinxCoroutinesFlowPackageFQName)
     }
 
     private func escapingFlowArguments(
-        _ symbol: SymbolID?, _ callee: InternedString, _ arguments: [KIRExprID], ctx: KIRContext
+        _ symbol: SymbolID?, _ callee: InternedString, _ arguments: [KIRExprID], module: KIRModule, ctx: KIRContext
     ) -> Set<KIRExprID> {
-        guard isFlowBorrowingCall(symbol, callee, ctx: ctx) else { return Set(arguments) }
+        guard isFlowBorrowingCall(symbol, callee, module: module, ctx: ctx) else { return Set(arguments) }
         if ctx.interner.resolve(callee) == "kk_flow_emit"
             || symbol.flatMap({ ctx.sema?.symbols.externalLinkName(for: $0) }) == "kk_flow_emit" {
             return Set(arguments.dropFirst())
@@ -244,7 +246,7 @@ extension CoroutineLoweringPass {
             successors[target].insert(source)
         }
         var families: [KIRExprID: Set<KIRExprID>] = [:]
-        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for root in roots.sorted(by: { $0.rawValue < $1.rawValue }) where families[root] == nil {
             guard let rootIndex = expressionIndex[root] else { return nil }
             let rootedOrder = [rootIndex] + expressions.indices.filter { $0 != rootIndex }
             var rootedIndexByExpression = Array(repeating: 0, count: expressions.count)
@@ -255,7 +257,12 @@ extension CoroutineLoweringPass {
                 successors[expression].map { rootedIndexByExpression[$0] }.sorted()
             }
             let reachable = requireLeanResult(LeanParser.reachableGraphNodeOrder(graph))
-            families[root] = Set(reachable.map { expressions[rootedOrder[$0]] })
+            let family = Set(reachable.map { expressions[rootedOrder[$0]] })
+            // Copy edges are symmetric. Every root in this reachable set has
+            // exactly the same family, regardless of the rooted permutation.
+            for aliasRoot in family where roots.contains(aliasRoot) {
+                families[aliasRoot] = family
+            }
         }
         return families
     }
@@ -384,12 +391,12 @@ extension CoroutineLoweringPass {
                  .beginFinallyGuard, .endFinallyGuard:
                 escaping = []
             case let .call(symbol, callee, arguments, _, _, _, _, _):
-                escaping = escapingFlowArguments(symbol, callee, arguments, ctx: ctx)
+                escaping = escapingFlowArguments(symbol, callee, arguments, module: module, ctx: ctx)
                 if asyncBoundaryCallees.contains(callee) {
                     escaping.formUnion(capturedArguments(of: arguments))
                 }
             case let .virtualCall(symbol, callee, receiver, arguments, _, _, _, _):
-                escaping = isFlowBorrowingCall(symbol, callee, ctx: ctx) ? [] : Set([receiver] + arguments)
+                escaping = isFlowBorrowingCall(symbol, callee, module: module, ctx: ctx) ? [] : Set([receiver] + arguments)
                 if asyncBoundaryCallees.contains(callee) {
                     escaping.formUnion(capturedArguments(of: [receiver] + arguments))
                 }

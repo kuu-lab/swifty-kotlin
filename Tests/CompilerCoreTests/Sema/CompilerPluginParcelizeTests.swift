@@ -57,6 +57,111 @@ struct CompilerPluginParcelizeTests {
     }
 
     @Test
+    func genericNestedPluginMembersKeepOwnTypeArguments() throws {
+        let serialization = """
+        package kotlinx.serialization
+        annotation class Serializable
+        interface KSerializer<T>
+        """
+        let source = """
+        package com.example
+        import android.os.Parcelable
+        import kotlinx.parcelize.Parcelize
+        import kotlinx.serialization.Serializable
+        class Outer<T> {
+            @Serializable class Serial<A, B>(val first: A, val second: B)
+            @Parcelize class Parcelled<A, B>(val first: A, val second: B) : Parcelable
+        }
+        """
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, serialization, source],
+                                  emit: .kirDump, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let types = sema.types
+        let outer = try #require(ctx.symbol("com.example.Outer"))
+        let serial = try #require(ctx.symbol("com.example.Outer.Serial"))
+        let parcelled = try #require(ctx.symbol("com.example.Outer.Parcelled"))
+        #expect(types.nominalTypeParameterSymbols(for: outer).count == 1)
+        func checkType(_ type: TypeID, nominal: SymbolID, parameters: [SymbolID]) {
+            guard case let .classType(klass) = types.kind(of: type) else {
+                Issue.record("Expected a nominal self type")
+                return
+            }
+            #expect(klass.classSymbol == nominal)
+            #expect(klass.enclosingTypeArgs.isEmpty)
+            #expect(klass.nullability == .nonNull)
+            #expect(klass.args.count == parameters.count)
+            for (arg, expected) in zip(klass.args, parameters) {
+                guard case let .invariant(argType) = arg,
+                      case let .typeParam(param) = types.kind(of: argType) else {
+                    Issue.record("Expected invariant declared type parameter")
+                    continue
+                }
+                #expect(param.symbol == expected)
+            }
+        }
+        let serialParameters = types.nominalTypeParameterSymbols(for: serial)
+        #expect(serialParameters.count == 2)
+        let serialInfo = try #require(sema.serializationClasses[serial])
+        let serializer = try #require(serialInfo.generatedSerializerClass)
+        let ctor = try #require(serialInfo.serializerConstructor)
+        let ctorSignature = try #require(symbols.functionSignature(for: ctor))
+        #expect(ctorSignature.typeParameterSymbols == serialParameters)
+        #expect(ctorSignature.classTypeParameterCount == 2)
+        checkType(ctorSignature.returnType, nominal: serializer, parameters: serialParameters)
+        let companionSerializer = try #require(serialInfo.companionSerializerMethod)
+        let companionSignature = try #require(symbols.functionSignature(for: companionSerializer))
+        #expect(companionSignature.typeParameterSymbols == serialParameters)
+        #expect(companionSignature.parameterTypes.count == 2)
+        guard case let .classType(serializerType) = types.kind(of: companionSignature.returnType),
+              case let .invariant(serialType)? = serializerType.args.first else {
+            Issue.record("Expected KSerializer<Serial<A, B>>")
+            return
+        }
+        checkType(serialType, nominal: serial, parameters: serialParameters)
+
+        let parcelParameters = types.nominalTypeParameterSymbols(for: parcelled)
+        #expect(parcelParameters.count == 2)
+        let parcelInfo = try #require(sema.parcelizeClasses[parcelled])
+        let desc = try #require(parcelInfo.describeContentsMethod)
+        let descSignature = try #require(symbols.functionSignature(for: desc))
+        #expect(descSignature.typeParameterSymbols == parcelParameters)
+        #expect(descSignature.classTypeParameterCount == 2)
+        checkType(try #require(descSignature.receiverType), nominal: parcelled, parameters: parcelParameters)
+        let create = try #require(parcelInfo.createFromParcelMethod)
+        let createSignature = try #require(symbols.functionSignature(for: create))
+        #expect(createSignature.typeParameterSymbols == parcelParameters)
+        checkType(createSignature.returnType, nominal: parcelled, parameters: parcelParameters)
+    }
+
+    @Test
+    func annotatedGenericInnerClassesRemainUnsupported() throws {
+        let serialization = """
+        package kotlinx.serialization
+        annotation class Serializable
+        interface KSerializer<T>
+        """
+        let source = """
+        package com.example
+        import android.os.Parcelable
+        import kotlinx.parcelize.Parcelize
+        import kotlinx.serialization.Serializable
+        class Outer<T> {
+            @Serializable inner class Serial<A>(val value: A)
+            @Parcelize inner class Parcelled<A>(val value: A) : Parcelable
+        }
+        """
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, serialization, source],
+                                  expecting: [.anySeverity("KSWIFTK-SEMA-0486", atLeast: true),
+                                              .anySeverity("KSWIFTK-SEMA-0488", atLeast: true)],
+                                  emit: .kirDump, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        #expect(sema.serializationClasses[try #require(ctx.symbol("com.example.Outer.Serial"))] == nil)
+        #expect(sema.parcelizeClasses[try #require(ctx.symbol("com.example.Outer.Parcelled"))] == nil)
+    }
+
+    @Test
     func testGeneratesDescribeContentsAndWriteToParcel() throws {
         let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, validParcelizeSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
