@@ -670,6 +670,28 @@ public func __kk_bignum_divide(
     }
 }
 
+private func runtimeShouldIncrementBigDecimal(
+    roundingMode: Int,
+    negative: Bool,
+    halfComparison: @autoclosure () -> Int,
+    lastDigitOdd: @autoclosure () -> Bool
+) throws -> Bool {
+    switch roundingMode {
+    case 0: return true
+    case 1: return false
+    case 2: return !negative
+    case 3: return negative
+    case 4, 5, 6:
+        let half = halfComparison()
+        if half != 0 { return half > 0 }
+        if roundingMode == 4 { return true }
+        if roundingMode == 5 { return false }
+        return lastDigitOdd()
+    case 7: throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
+    default: throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
+    }
+}
+
 private func runtimeRoundedQuotient(
     _ numerator: String,
     _ denominator: String,
@@ -678,34 +700,12 @@ private func runtimeRoundedQuotient(
 ) throws -> String {
     let (quotient, remainder) = runtimeDivideMagnitudes(numerator, denominator)
     guard remainder != "0" else { return quotient }
-    let shouldIncrement: Bool
-    switch roundingMode {
-    case 0: shouldIncrement = true
-    case 1: shouldIncrement = false
-    case 2: shouldIncrement = !negative
-    case 3: shouldIncrement = negative
-    case 4, 5, 6:
-        let halfComparison = runtimeCompareMagnitudes(
-            runtimeAddMagnitudes(remainder, remainder),
-            denominator
-        )
-        if halfComparison > 0 {
-            shouldIncrement = true
-        } else if halfComparison < 0 {
-            shouldIncrement = false
-        } else if roundingMode == 4 {
-            shouldIncrement = true
-        } else if roundingMode == 5 {
-            shouldIncrement = false
-        } else {
-            let lastDigit = quotient.utf8.last! - 48
-            shouldIncrement = lastDigit % 2 != 0
-        }
-    case 7:
-        throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
-    default:
-        throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
-    }
+    let shouldIncrement = try runtimeShouldIncrementBigDecimal(
+        roundingMode: roundingMode,
+        negative: negative,
+        halfComparison: runtimeCompareMagnitudes(runtimeAddMagnitudes(remainder, remainder), denominator),
+        lastDigitOdd: (quotient.utf8.last! - 48) % 2 != 0
+    )
     return shouldIncrement ? runtimeAddMagnitudes(quotient, "1") : quotient
 }
 
@@ -796,18 +796,12 @@ private func runtimeSetBigDecimalScale(
         offsetBy: min(split + 1, value.digits.utf8.count)
     )).contains(where: { $0 != 48 })
 
-    let shouldIncrement: Bool
-    switch roundingMode {
-    case 0: shouldIncrement = true
-    case 1: shouldIncrement = false
-    case 2: shouldIncrement = !value.negative
-    case 3: shouldIncrement = value.negative
-    case 4: shouldIncrement = discardedIsHalfOrMore
-    case 5: shouldIncrement = discardedIsHalfOrMore && !exactlyHalf
-    case 6: shouldIncrement = discardedIsHalfOrMore && (!exactlyHalf || (kept.utf8.last! - 48) % 2 != 0)
-    case 7: throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
-    default: throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
-    }
+    let shouldIncrement = try runtimeShouldIncrementBigDecimal(
+        roundingMode: roundingMode,
+        negative: value.negative,
+        halfComparison: discardedIsHalfOrMore ? (exactlyHalf ? 0 : 1) : -1,
+        lastDigitOdd: (kept.utf8.last! - 48) % 2 != 0
+    )
     return RuntimeBigDecimalParts(
         digits: shouldIncrement ? runtimeAddMagnitudes(kept, "1") : kept,
         negative: value.negative,
