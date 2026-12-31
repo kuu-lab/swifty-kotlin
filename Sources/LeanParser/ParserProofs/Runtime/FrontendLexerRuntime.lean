@@ -266,10 +266,12 @@ end ParserProofs.Runtime.LexerUTF8Scalar
 
 
 
-namespace LexerTrivia.FFI
+namespace ParserProofs.Runtime.LexerTriviaFFI
+
+open LexerTrivia
 
 @[extern "kswiftk_lean_lexer_trivia_byte"]
-private opaque byteAt (base count index : USize) : UInt8
+opaque byteAt (base count index : USize) : UInt8
 
 private def kindCode : Kind → UInt64
   | .stop => 0
@@ -280,12 +282,13 @@ private def kindCode : Kind → UInt64
   | .lineComment => 5
   | .blockComment => 6
 
+-- @describe borrowedByteScan ParserProofs.Runtime.LexerTriviaFFI.scanBytes ParserProofs.Runtime.LexerTriviaFFI.byteAt
 @[export kswiftk_lean_lexer_trivia_scan]
 def scanBytes (base count start : USize) : UInt64 :=
   scanWith (fun i => byteAt base count i.toUSize) count.toNat start.toNat fun kind endOffset =>
     (endOffset.toUInt64 <<< 3) ||| kindCode kind
 
-end LexerTrivia.FFI
+end ParserProofs.Runtime.LexerTriviaFFI
 
 
 set_option warningAsError true

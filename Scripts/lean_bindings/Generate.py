@@ -2645,6 +2645,9 @@ BORROWED_BYTE_DIGESTS = {
 
 
 PACKED_BYTE_SCANS = {
+    "ParserProofs.Runtime.LexerTriviaFFI.scanBytes": (
+        "LexerTriviaScan", "kswiftk_lean_parser_lexer_trivia", "kswiftk_lean_lexer_trivia", 3, ">",
+    ),
     "ParserProofs.Runtime.BacktickedIdentifierFFI.scanBytes": (
         "BacktickedIdentifierScan", "kswiftk_lean_parser_backticked_identifier_scan",
         "kswiftk_lean_backticked_identifier", 1, ">=",
@@ -2674,6 +2677,18 @@ def borrowed_byte_scan(op):
         f"    return {prefix}_scan((size_t)bytes, count, start);",
         "}",
     ]
+    if name == "LexerTriviaScan":
+        result = "(kind: UInt8, end: Int)"
+        guard = "start >= 0, start <= bytes.count"
+        decode = ["        return (UInt8(encoded & 7), end)"]
+    else:
+        result = "(end: Int, needsDiagnostic: Bool)"
+        guard = "start > 0, start <= bytes.count, bytes.count < Int.max"
+        decode = [
+            "        let needsDiagnostic = encoded & 1 != 0",
+            "        guard needsDiagnostic ? end == bytes.count : (start < end && end <= bytes.count) else { return nil }",
+            "        return (end, needsDiagnostic)",
+        ]
     swift = [
         f"struct {name}: Sendable {{",
         "    private typealias Entry = @convention(c) (UnsafeRawPointer?, Int, Int) -> UInt64",
@@ -2682,13 +2697,11 @@ def borrowed_byte_scan(op):
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        "    func call(_ bytes: UnsafeRawBufferPointer, at start: Int) -> (end: Int, needsDiagnostic: Bool)? {",
-        "        guard start > 0, start <= bytes.count, bytes.count < Int.max else { return nil }",
+        f"    func call(_ bytes: UnsafeRawBufferPointer, at start: Int) -> {result}? {{",
+        f"        guard {guard} else {{ return nil }}",
         "        let encoded = entry(bytes.baseAddress, bytes.count, start)",
         f"        guard encoded != UInt64.max, let end = Int(exactly: encoded >> {bits}) else {{ return nil }}",
-        "        let needsDiagnostic = encoded & 1 != 0",
-        "        guard needsDiagnostic ? end == bytes.count : (start < end && end <= bytes.count) else { return nil }",
-        "        return (end, needsDiagnostic)",
+        *decode,
         "    }",
         "}",
     ]
