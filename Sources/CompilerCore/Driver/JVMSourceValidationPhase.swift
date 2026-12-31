@@ -149,7 +149,7 @@ private struct JVMSourceGrammar {
         try require(.symbol(.lParen))
         repeat {
             try type()
-        } while take(.symbol(.comma))
+        } while take(.symbol(.comma)) && kind != .symbol(.rParen)
         try require(.symbol(.rParen))
         if !isSuspend { _ = take(.keyword(.suspend)) }
         try functionTypeWithOptionalReceiver()
