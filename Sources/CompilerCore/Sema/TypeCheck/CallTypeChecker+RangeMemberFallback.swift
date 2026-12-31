@@ -197,7 +197,8 @@ extension CallTypeChecker {
             return nil
         }
 
-        if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
+        if ctx.ast.arena.isExplicitCall(id),
+           let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
