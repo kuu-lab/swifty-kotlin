@@ -85,7 +85,7 @@ struct ScopeSamPropertyReferenceTests {
         #expect(result == (mode == "near" ? "String" : "Int"))
     }
 
-    func propertyReferenceContext(imported: Bool, source: String) throws -> CompilationContext {
+    func propertyReferenceContext(imported: Bool, source: String, nearProperty: Bool = true) throws -> CompilationContext {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let artifact = directory.appendingPathComponent("ScopeSam.kklib")
@@ -113,7 +113,7 @@ struct ScopeSamPropertyReferenceTests {
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             package app
             import lib.*
-            val V.item: String get() = "near"
+            \(nearProperty ? #"val V.item: String get() = "near""# : "")
             \(source)
             """.utf8))
         try runSema(ctx)
