@@ -4585,6 +4585,16 @@ private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
     val values: Array<Any> = arrayOf(1, "two", 3)
     println(values.asSequence().filterIsInstance<Int>().toList())
     println(values.asSequence().filterIsInstance<String>().toList())
+
+    val captured = values.asSequence()
+    val first = captured.iterator()
+    val second = captured.iterator()
+    println(first.next())
+    values[0] = "changed"
+    println(second.next())
+    println(first.next())
+    values[1] = "updated"
+    println(second.next())
 }
 
 private fun caseArtifactSequenceReduceSharedPath() {
