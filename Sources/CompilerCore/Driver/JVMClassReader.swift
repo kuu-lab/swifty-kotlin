@@ -325,51 +325,6 @@ struct JVMClassReader {
         return LeanParser.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
     }
 
-    static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
-        guard let signature else { return ([], [:], [:]) }
-        let bytes = Array(signature.utf8)
-        // Each four-word span accounts for at least two signature bytes.
-        let scan = requireLeanResult(LeanParser.runScan(
-            JVMClassSignatureScanInput(bytes: bytes),
-            capacityBoost: 2 * bytes.count
-        ))
-        let spans = scan.spans
-        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw Invalid() }
-
-        var names: [String] = []
-        var bounds: [String: [String]] = [:]
-        var supertypes: [String: String] = [:]
-        for index in stride(from: 0, to: spans.count, by: 4) {
-            guard let start = Int(exactly: spans[index + 1]),
-                  let end = Int(exactly: spans[index + 2]),
-                  start < end, end <= bytes.count
-            else { throw Invalid() }
-
-            switch spans[index] {
-            case 0:
-                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
-            case 1:
-                guard let name = names.last else { throw Invalid() }
-                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
-                // The first bound decides the erased type of the parameter, so a
-                // leading `Ljava/lang/Object;` must be kept — dropping it would
-                // shift the erasure onto a later interface bound (e.g. Runnable).
-                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
-                    bounds[name, default: []].append(bound)
-                }
-            case 2:
-                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw Invalid() }
-                if keyEnd == 0 { continue }
-                guard start + 1 < keyEnd, keyEnd < end else { throw Invalid() }
-                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
-                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
-            default:
-                throw Invalid()
-            }
-        }
-        return (names, bounds, supertypes)
-    }
-
     private mutating func readModifiedUTF8(length: Int) throws -> String {
         guard length <= bytes.count - offset else { throw Invalid() }
         let end = offset + length
@@ -674,7 +629,7 @@ struct JVMClassReader {
                 }
             }
         }
-        let classSignature = try Self.classSignature(classAttributes.signature)
+        let classSignature = try LeanJVMRawClassfile.classSignature(classAttributes.signature)
         var info = JVMClassInfo(
             name: name,
             flags: flags,
