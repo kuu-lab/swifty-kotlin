@@ -1627,38 +1627,28 @@ extension DataFlowSemaPhase {
 
             let valuesName = interner.intern("values")
             let valuesFQName = enumFQName + [valuesName]
-            if !bundledIndex.contains(ownerFQName: enumFQName, name: valuesName, arity: 0),
-               let existingValues = symbols.lookupAll(fqName: valuesFQName)
-                   .compactMap({ symbols.symbol($0) })
-                   .first(where: { $0.kind == .function })
-            {
-                symbols.setParentSymbol(enumSymbol, for: existingValues.id)
-            } else if !bundledIndex.contains(ownerFQName: enumFQName, name: valuesName, arity: 0),
-                      symbols.lookupAll(fqName: valuesFQName).allSatisfy({
-                          symbols.symbol($0)?.kind != .function
-                      }), let arraySymbol {
-                let arrayType = types.make(.classType(ClassType(
-                    classSymbol: arraySymbol,
-                    args: [.invariant(enumType)],
-                    nullability: .nonNull
-                )))
-                let valuesSymbol = symbols.define(
-                    kind: .function,
-                    name: valuesName,
-                    fqName: valuesFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic, .static]
-                )
-                symbols.setParentSymbol(enumSymbol, for: valuesSymbol)
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        parameterTypes: [],
-                        returnType: arrayType,
-                        isSuspend: false
-                    ),
-                    for: valuesSymbol
-                )
+            if !bundledIndex.contains(ownerFQName: enumFQName, name: valuesName, arity: 0), let arraySymbol {
+                let restoreValues = {
+                    let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [.invariant(enumType)])))
+                    if let existing = symbols.generatedEnumFunction(
+                        owner: enumSymbol, name: valuesName, parameterTypes: [], returnType: arrayType
+                    ) {
+                        symbols.insertFlags(.static, for: existing)
+                        return
+                    }
+                    let valuesSymbol = symbols.define(
+                        kind: .function, name: valuesName, fqName: valuesFQName,
+                        declSite: nil, visibility: .public, flags: [.synthetic, .static]
+                    )
+                    symbols.setParentSymbol(enumSymbol, for: valuesSymbol)
+                    symbols.setFunctionSignature(
+                        FunctionSignature(parameterTypes: [], returnType: arrayType, isSuspend: false),
+                        for: valuesSymbol
+                    )
+                }
+                if !symbols.deferWorkUntilImportedMemberMaterializes(at: valuesFQName, work: restoreValues) {
+                    restoreValues()
+                }
             }
 
             let companionSymbol: SymbolID
@@ -1691,51 +1681,16 @@ extension DataFlowSemaPhase {
                 }
                 symbols.setCompanionObjectSymbol(companionSymbol, for: enumSymbol)
             }
-            guard let companionInfo = symbols.symbol(companionSymbol) else {
-                continue
-            }
-            let companionFQName = companionInfo.fqName
-            let companionType = types.make(.classType(ClassType(
-                classSymbol: companionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-
             let valueOfName = interner.intern("valueOf")
-            let valueOfFQName = companionFQName + [valueOfName]
-            if symbols.lookupAll(fqName: valueOfFQName).allSatisfy({
-                symbols.symbol($0)?.kind != .function
-            }) {
-                let paramName = interner.intern("name")
-                let paramSymbol = symbols.define(
-                    kind: .valueParameter,
-                    name: paramName,
-                    fqName: valueOfFQName + [paramName],
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-                let valueOfSymbol = symbols.define(
-                    kind: .function,
-                    name: valueOfName,
-                    fqName: valueOfFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic, .static]
-                )
-                symbols.setParentSymbol(companionSymbol, for: valueOfSymbol)
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        receiverType: companionType,
-                        parameterTypes: [stringType],
-                        returnType: enumType,
-                        isSuspend: false,
-                        valueParameterSymbols: [paramSymbol],
-                        valueParameterHasDefaultValues: [false],
-                        valueParameterIsVararg: [false]
-                    ),
-                    for: valueOfSymbol
-                )
+            if !bundledIndex.contains(ownerFQName: enumFQName, name: valueOfName, arity: 1) {
+                let restoreValueOf = {
+                    _ = symbols.registerEnumValueOf(
+                        owner: enumSymbol, enumType: enumType, types: types, interner: interner
+                    )
+                }
+                if !symbols.deferWorkUntilImportedMemberMaterializes(at: enumFQName + [valueOfName], work: restoreValueOf) {
+                    restoreValueOf()
+                }
             }
 
             // Mirror the source-path registration: Kotlin's synthetic

@@ -8,6 +8,7 @@ struct EnumEntriesRewriteTests {
         case syntheticWithBothGetters
         case syntheticWithCompanionGetter
         case syntheticWithoutGetter
+        case mismatchedGetter
         case syntheticWithoutEnumOwner
         case userDeclared
         case differentName
@@ -51,6 +52,16 @@ struct EnumEntriesRewriteTests {
                 kind: .function, name: getterName, fqName: [enumName, companionName, getterName],
                 declSite: nil, visibility: .public
             )
+
+        symbols.setPropertyType(types.anyType, for: property)
+        for (getter, owner) in [(classGetter, enumSymbol), (companionGetter, companion)] {
+            guard let getter else { continue }
+            symbols.setParentSymbol(owner, for: getter)
+            symbols.insertFlags([.synthetic, .static], for: getter)
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: [], returnType: entries == .mismatchedGetter ? types.intType : types.anyType
+            ), for: getter)
+        }
 
         let arena = KIRArena()
         let callResult = arena.appendExpr(.symbolRef(property), type: types.anyType)

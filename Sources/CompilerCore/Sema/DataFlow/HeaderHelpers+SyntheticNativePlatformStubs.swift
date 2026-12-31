@@ -259,40 +259,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let valueOfName = interner.intern("valueOf")
-        let valueOfFQName = enumInfo.fqName + [valueOfName]
-        if symbols.lookupAll(fqName: valueOfFQName).allSatisfy({ symbols.symbol($0)?.kind != .function }) {
-            let parameterName = interner.intern("value")
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: valueOfFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            let valueOfSymbol = symbols.define(
-                kind: .function,
-                name: valueOfName,
-                fqName: valueOfFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .static]
-            )
-            symbols.setParentSymbol(enumSymbol, for: valueOfSymbol)
-            symbols.setParentSymbol(valueOfSymbol, for: parameterSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    parameterTypes: [types.stringType],
-                    returnType: enumType,
-                    isSuspend: false,
-                    valueParameterSymbols: [parameterSymbol],
-                    valueParameterHasDefaultValues: [false],
-                    valueParameterIsVararg: [false]
-                ),
-                for: valueOfSymbol
-            )
-        }
+        symbols.registerEnumValueOf(owner: enumSymbol, enumType: enumType, types: types, interner: interner)
 
         let enumEntriesFQName = [
             interner.intern("kotlin"),

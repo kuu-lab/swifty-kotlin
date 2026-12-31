@@ -5,6 +5,57 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [false, true])
+    func enumLookupInvokesTheSelectedClassOrCompanionDescriptor(imported: Bool) throws {
+        let producer = """
+        package model
+        enum class Color {
+            RED, BLUE;
+            companion object Factory {
+                fun valueOf(text: String): Color = RED
+                fun valueOf(code: Int): Color = BLUE
+            }
+        }
+        """
+        let consumer = """
+        import model.Color
+        fun main() {
+            val fromName: (String) -> Color = Color::valueOf
+            val fromCode: (Int) -> Color = Color::valueOf
+            val fromText: (String) -> Color = Color.Factory::valueOf
+            println(Color.valueOf(value = "BLUE").name)
+            println(Color.valueOf(text = "BLUE").name)
+            println(Color.valueOf(0).name)
+            println(enumValueOf<Color>("BLUE").name)
+            println(fromName("BLUE").name)
+            println(fromCode(0).name)
+            println(fromText("BLUE").name)
+            try {
+                Color.valueOf("missing")
+            } catch (e: IllegalArgumentException) {
+                println("missing")
+            }
+        }
+        """
+        try withWorkspace { root in
+            var sources = [("Main.kt", consumer)]
+            var classpath: [String] = []
+            if imported {
+                let library = try m22Build(root: root, sources: [("Color.kt", producer)], name: "model.jar")
+                try #require(library.1 == 0, "\(library.2.map(\.message))")
+                classpath.append(library.0.path)
+            } else {
+                sources.insert(("Color.kt", producer), at: 0)
+            }
+            let app = try m22Build(root: root, sources: sources, name: "app.jar", classpath: classpath)
+            try #require(app.1 == 0, "\(app.2.map(\.message))")
+            let paths = [app.0.path] + classpath + [try m11Runtime()]
+            let run = try java(["-Xverify:all", "-cp", paths.joined(separator: ":"), "MainKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "BLUE\nRED\nBLUE\nBLUE\nBLUE\nBLUE\nRED\nmissing\n")
+        }
+    }
+
     @Test
     func reifiedEnumValuesExecuteAndExposeJavaArrays() throws {
         let library = try ownStdlibLibrary()

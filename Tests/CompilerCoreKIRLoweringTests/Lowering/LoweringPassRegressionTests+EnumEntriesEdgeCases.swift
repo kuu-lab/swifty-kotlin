@@ -340,11 +340,16 @@ extension LoweringPassRegressionTests {
             let valueOf = try #require(kirCalls(in: lookup).first { call in
                 call.symbol.flatMap { sema.symbols.name(of: $0) } == ctx.interner.intern("valueOf")
             })
-            try #require(valueOf.arguments.count == 2)
+            try #require(valueOf.arguments.count == 1)
+            let target = try #require(valueOf.symbol)
+            let signature = try #require(sema.symbols.functionSignature(for: target))
+            #expect(signature.receiverType == nil)
+            #expect(signature.parameterTypes == [sema.types.stringType])
             let result = try #require(valueOf.result)
             let type = try #require(module.arena.exprType(result))
             let (_, symbol) = try #require(resolveClassTypeSymbol(type, sema: sema))
             #expect(ctx.interner.resolve(symbol.name) == "Color")
+            #expect(sema.symbols.parentSymbol(for: target) == symbol.id)
         }
     }
 

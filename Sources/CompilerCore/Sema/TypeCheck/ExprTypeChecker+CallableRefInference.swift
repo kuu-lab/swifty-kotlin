@@ -136,39 +136,6 @@ extension ExprTypeChecker {
             && sema.symbols.symbol(classType.classSymbol)?.kind == .enumClass)
     }
 
-    private func enumCompanionValueOfCallableReference(
-        named member: InternedString,
-        receiverType: TypeID,
-        isUnboundTypeReceiver: Bool,
-        ctx: TypeInferenceContext
-    ) -> (receiverType: TypeID, candidates: [SymbolID])? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard isUnboundTypeReceiver,
-              member == interner.intern("valueOf"),
-              let (_, enumSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              enumSymbol.kind == .enumClass,
-              let companionSymbol = sema.symbols.companionObjectSymbol(for: enumSymbol.id)
-        else {
-            return nil
-        }
-
-        let companionType = sema.symbols.propertyType(for: companionSymbol)
-            ?? sema.types.make(.classType(ClassType(
-                classSymbol: companionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        let candidates = driver.helpers.collectMemberFunctionCandidates(
-            named: member,
-            receiverType: companionType,
-            sema: sema,
-            interner: interner
-        )
-        guard !candidates.isEmpty else { return nil }
-        return (companionType, candidates)
-    }
-
     private func companionMemberCallableReference(
         named member: InternedString,
         receiverType: TypeID,
@@ -211,8 +178,9 @@ extension ExprTypeChecker {
                 interner: interner
             )
         }
-        guard !candidates.isEmpty else { return nil }
-        return (companionType, candidates)
+        let visible = ctx.filterByVisibility(candidates).visible
+        guard !visible.isEmpty else { return nil }
+        return (companionType, visible)
     }
 
     private func importedCompanionExtensionReceiverSymbol(
@@ -760,6 +728,7 @@ extension ExprTypeChecker {
         var unboundInnerConstructorReceiverType: TypeID?
         var isImplicitlyBoundMember = false
         var hasExplicitMemberCandidates = false
+        var isStaticEnumReference = false
         var companionCallableReferenceReceiverType: TypeID?
         var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, type: TypeID)?
         if let effectiveReceiverType {
@@ -800,21 +769,14 @@ extension ExprTypeChecker {
                     interner: interner
                 )
             }
-            let enumCompanionValueOf = memberCandidates.isEmpty
-                ? enumCompanionValueOfCallableReference(
+            let visibleMembers = ctx.filterByVisibility(memberCandidates).visible
+            let companionCallableReference = visibleMembers.isEmpty
+                ? companionMemberCallableReference(
                     named: member,
                     receiverType: nonNullReceiver,
                     isUnboundTypeReceiver: unboundClassType != nil,
                     ctx: ctx
                 )
-                : nil
-            let companionCallableReference = memberCandidates.isEmpty
-                ? (enumCompanionValueOf ?? companionMemberCallableReference(
-                    named: member,
-                    receiverType: nonNullReceiver,
-                    isUnboundTypeReceiver: unboundClassType != nil,
-                    ctx: ctx
-                ))
                 : nil
             let memberProperty = driver.helpers.lookupMemberProperty(
                 named: member,
@@ -978,8 +940,23 @@ extension ExprTypeChecker {
                 )
                 return contextual.isEmpty ? nearest : contextual
             }
-            if !memberCandidates.isEmpty {
-                candidates = memberCandidates
+            if let unboundClassType,
+               let (_, owner) = resolveClassTypeSymbol(unboundClassType, sema: sema),
+               let target = sema.symbols.generatedEnumStaticFunction(
+                   for: owner.id, named: member, types: sema.types, interner: interner
+               ),
+               let signature = sema.symbols.functionSignature(for: target),
+               driver.helpers.contextualCallableReferenceBinding(
+                   for: signature, targetSymbol: target, bindReceiver: false,
+                   expectedFunctionType: expectedFunctionType, interner: interner,
+                   enclosingInferenceParameters: ctx.callableReferenceInferenceParameters, sema: sema
+               ) != nil
+            {
+                candidates = [target]
+                hasExplicitMemberCandidates = true
+                isStaticEnumReference = true
+            } else if !visibleMembers.isEmpty {
+                candidates = visibleMembers
                 hasExplicitMemberCandidates = true
                 if unboundClassType != nil,
                    let memberProperty,
@@ -1725,7 +1702,7 @@ extension ExprTypeChecker {
         var unboundCallableReceiverType: TypeID?
         if let unboundInnerConstructorReceiverType {
             unboundCallableReceiverType = unboundInnerConstructorReceiverType
-        } else if !isBoundReceiver, !isConstructorReference {
+        } else if !isBoundReceiver, !isConstructorReference, !isStaticEnumReference {
             unboundCallableReceiverType = unboundClassType
         } else {
             unboundCallableReceiverType = nil
@@ -1838,7 +1815,7 @@ extension ExprTypeChecker {
             importedObjectCallableReferenceReceiver.type
         } else if let companionCallableReferenceReceiverType {
             companionCallableReferenceReceiverType
-        } else if receiver != nil && !isConstructorReference {
+        } else if receiver != nil && !isConstructorReference && !isStaticEnumReference {
             effectiveReceiverType
         } else {
             nil
@@ -2080,7 +2057,7 @@ extension ExprTypeChecker {
                         ? sema.types.makeNonNullable(unboundClassType)
                         : (companionType ?? sema.types.makeNonNullable(unboundClassType))
                 }
-                let boundPool = boundMembers + boundExtensions + boundCompanionExtensions
+                let boundPool = ctx.filterByVisibility(boundMembers).visible + boundExtensions + boundCompanionExtensions
                 if boundPool.count == 1 {
                     driver.inferFunctionReturnTypesIfNeeded(for: boundPool)
                 }
