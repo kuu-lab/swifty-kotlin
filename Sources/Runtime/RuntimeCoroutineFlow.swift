@@ -116,7 +116,6 @@ private func runtimeFlowChannelNeedsEventBatch(_ ops: [RuntimeFlowOp]) -> Bool {
 private enum RuntimeFlowSource {
     case emitter(fnPtr: Int, templateState: RuntimeContinuationState?)
     case channelProducer(RuntimeChannelProducer)
-    case fixed([RuntimeFlowEvent])
     case merge([Int])
     case zip(Int, Int, Int)
     case combine(Int, Int, Int)
@@ -171,7 +170,6 @@ final class RuntimeFlowCollectContext {
     // reaches that builder instead of re-entering this collect context.
     let parentEmitContext: RuntimeFlowCollectContext?
     let startedAt = DispatchTime.now().uptimeNanoseconds
-    var emittedValues: [Int] = []
     var emittedEvents: [RuntimeFlowEvent] = []
     var cancelled = false
     var failure = 0 {
@@ -198,7 +196,6 @@ final class RuntimeFlowCollectContext {
 private final class RuntimeFlowHandle {
     let source: RuntimeFlowSource
     let opChain: [RuntimeFlowOp]
-    let fixedValues: [Int]?
 
     var emitterFnPtr: Int {
         if case let .emitter(emitterFnPtr, _) = source {
@@ -214,33 +211,16 @@ private final class RuntimeFlowHandle {
         return nil
     }
 
-    init(source: RuntimeFlowSource, opChain: [RuntimeFlowOp] = [], fixedValues: [Int]? = nil) {
+    init(source: RuntimeFlowSource, opChain: [RuntimeFlowOp] = []) {
         self.source = source
         self.opChain = opChain
-        self.fixedValues = fixedValues
     }
 
-    convenience init(
-        emitterFnPtr: Int,
-        emitterContinuation: Int = 0,
-        opChain: [RuntimeFlowOp] = [],
-        fixedValues: [Int]? = nil
-    ) {
-        if let fixedValues {
-            let fixedEvents = fixedValues.enumerated().map { index, value in
-                RuntimeFlowEvent(value: value, timestamp: UInt64(index))
-            }
-            self.init(source: .fixed(fixedEvents), opChain: opChain, fixedValues: fixedValues)
-        } else {
-            let templateState = runtimeContinuationState(from: emitterContinuation)
-            self.init(
-                source: .emitter(fnPtr: emitterFnPtr, templateState: templateState),
-                opChain: opChain,
-                fixedValues: nil
-            )
-            if templateState != nil {
-                _ = kk_coroutine_state_exit(emitterContinuation, 0)
-            }
+    convenience init(emitterFnPtr: Int, emitterContinuation: Int) {
+        let templateState = runtimeContinuationState(from: emitterContinuation)
+        self.init(source: .emitter(fnPtr: emitterFnPtr, templateState: templateState))
+        if templateState != nil {
+            _ = kk_coroutine_state_exit(emitterContinuation, 0)
         }
     }
 }
@@ -864,16 +844,6 @@ private func runtimeFlowRunSourceStage(
         }
     }
 
-    if let fixedValues = flow.fixedValues {
-        for value in fixedValues {
-            // swiftlint:disable:next for_where
-            if processValue(value) == runtimeFlowStopSentinel {
-                break
-            }
-        }
-        return RuntimeFlowExecutionResult(values: emitted, failure: failure)
-    }
-
     if case let .channelProducer(producer) = flow.source {
         let channelHandle = producer.start()
         var stopped = false
@@ -1129,7 +1099,7 @@ private func runtimeFlowEvaluate(flow: RuntimeFlowHandle) -> RuntimeFlowExecutio
 
 private func runtimeFlowHasAdvancedSource(_ flow: RuntimeFlowHandle) -> Bool {
     switch flow.source {
-    case .emitter, .channelProducer, .fixed:
+    case .emitter, .channelProducer:
         return false
     default:
         return true
@@ -1501,59 +1471,6 @@ private func runtimeFlowCollectStreaming(
             owningContext: context
         )
         return delivered && !runtimeFlowTakeExhausted(ops: ops, takeCounters: takeCounters)
-    }
-
-    if let fixedValues = flow.fixedValues {
-        if hasStreamLevelOps {
-            let events = fixedValues.enumerated().map { index, value in
-                RuntimeFlowEvent(value: value, timestamp: UInt64(index))
-            }
-            let processedEvents = runtimeFlowApplyStreamOps(events, ops: ops) ?? events
-            for event in processedEvents {
-                let result = runtimeFlowApplyOpsLazy(
-                    event.value,
-                    ops: ops,
-                    takeCounters: &takeCounters,
-                    lastValues: &lastValues
-                )
-                switch result {
-                case .emit(let value):
-                    if !deliverValue(value) {
-                        return context.rootedFailure()
-                    }
-                case .filtered:
-                    continue
-                case let .thrown(failure):
-                    return failure
-                case .done:
-                    return 0
-                }
-            }
-            return 0
-        }
-
-        for value in fixedValues {
-            let result = runtimeFlowApplyOpsLazy(
-                value,
-                ops: ops,
-                takeCounters: &takeCounters,
-                lastValues: &lastValues
-            )
-
-            switch result {
-            case .emit(let value):
-                if !deliverValue(value) {
-                    return context.rootedFailure()
-                }
-            case .filtered:
-                continue
-            case let .thrown(failure):
-                return failure
-            case .done:
-                return 0
-            }
-        }
-        return 0
     }
 
     if case let .channelProducer(producer) = flow.source {
@@ -2076,7 +1993,6 @@ public func __kk_flow_stopped() -> Int {
 private let runtimeFlowStopSentinel: Int = __kk_flow_stopped()
 
 private func runtimeFlowRecordEmission(_ context: RuntimeFlowCollectContext, value: Int, timestamp: UInt64) -> Int? {
-    context.emittedValues.append(value)
     context.emittedEvents.append(RuntimeFlowEvent(value: value, timestamp: timestamp))
     return context.emitHandler?(value)
 }
@@ -2085,17 +2001,15 @@ private func runtimeFlowRecordEmission(_ context: RuntimeFlowCollectContext, val
 public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         if Int64(tag) == RuntimeFlowTag.emit.rawValue {
-            let context = runtimeFlowCurrentEmitContext()
-            if context?.cancelled == true {
-                outThrown?.pointee = context?.rootedFailure() ?? 0
+            guard let context = runtimeFlowCurrentEmitContext() else { return value }
+            if context.cancelled {
+                outThrown?.pointee = context.rootedFailure()
                 return runtimeFlowStopSentinel
             }
-            if let context, !context.cancelled {
-                let timestamp = DispatchTime.now().uptimeNanoseconds - context.startedAt
-                if let result = runtimeFlowRecordEmission(context, value: value, timestamp: timestamp) {
-                    outThrown?.pointee = context.rootedFailure()
-                    return result
-                }
+            let timestamp = DispatchTime.now().uptimeNanoseconds - context.startedAt
+            if let result = runtimeFlowRecordEmission(context, value: value, timestamp: timestamp) {
+                outThrown?.pointee = context.rootedFailure()
+                return result
             }
             return value
         }
@@ -2107,8 +2021,7 @@ public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrow
         }
         let derived = RuntimeFlowHandle(
             source: flow.source,
-            opChain: flow.opChain + [RuntimeFlowOp(kind: opKind, argument: value)],
-            fixedValues: flow.fixedValues
+            opChain: flow.opChain + [RuntimeFlowOp(kind: opKind, argument: value)]
         )
         return runtimeRegisterFlowHandle(derived)
     }
