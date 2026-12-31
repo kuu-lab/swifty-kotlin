@@ -2434,6 +2434,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.AliasParameterVariance.compute": (
+        "AliasParameterVarianceBorrowedMultiQueryScan", "kswiftk_lean_parser_alias_parameter_variance",
+        "kswiftk_lean_alias_parameter_variance_compute", ["UInt32", "UInt32", "UInt64"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.AliasParameterVariance.loadNode", "kswiftk_lean_alias_parameter_load", ["UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.AliasParameterVariance.readChild", "kswiftk_lean_alias_parameter_read_child", ["USize"], "IO UInt64"),
+        ],
+        ["arg0", "arg1", "arg2", "state", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.InheritedPropertyVisibilityFFI.compute": (
         "InheritedPropertyVisibilityBorrowedMultiQueryScan", "kswiftk_lean_parser_inherited_property_visibility",
         "kswiftk_lean_inherited_property_compute", ["UInt32"], "IO UInt64",
@@ -2737,6 +2746,7 @@ BORROWED_WORD_OUTPUT_HELPER = [
 # A legacy preparation-first entry may never invoke a host callback. Keep
 # unused nil callbacks legal, guard invoked callbacks in the adapter.
 MULTI_QUERY_LAZY_PREPARATION = {
+    "ParserProofs.Runtime.AliasParameterVariance.compute",
     "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve",
 }
 

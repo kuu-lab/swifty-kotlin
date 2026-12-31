@@ -104,6 +104,7 @@ private def load (context : USize) (type : UInt32) : IO Node := do
     edges := decodeEdge word :: edges
   return .branches edges.reverse
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.AliasParameterVariance.compute ParserProofs.Runtime.AliasParameterVariance.loadNode ParserProofs.Runtime.AliasParameterVariance.readChild
 @[export kswiftk_lean_alias_parameter_variance_compute]
 def compute (context : USize) (root parameter : UInt32) (maxDepth : UInt64) : IO UInt64 := do
   let mask ← positions (load context) parameter (maxDepth.toNat + 1) .out root
