@@ -131,7 +131,7 @@ extension CallTypeChecker {
                 // kotlinx-coroutines' `FlowCollector<R>.combineInternal` in
                 // `flow.internal` must not stay hidden behind the bundled
                 // stdlib's internal `flow.combineInternal` (KUU-4262).
-                let blocked = Set(allCallCandidates).union(invis.map(\.id))
+                let blocked = Set(allCallCandidates)
                 let outerTierCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
                     guard !blocked.contains(candidate),
                           let symbol = ctx.cachedSymbol(candidate),
@@ -858,23 +858,20 @@ extension CallTypeChecker {
                     }
                 }
                 let expandedClassType: ClassType?
-                if let expanded = driver.helpers.expandTypeAlias(
+                let expanded = driver.helpers.expandTypeAlias(
                     aliasSym,
                     typeArgs: aliasTypeArgs,
                     sema: sema,
                     visited: [],
                     depth: 0,
                     diagnostics: ctx.sema.diagnostics
-                ) {
-                    switch sema.types.kind(of: expanded) {
-                    case let .classType(classType):
-                        expandedClassType = classType
-                    case .any:
-                        expandedClassType = sema.types.anyClassSymbol.map { ClassType(classSymbol: $0) }
-                    default:
-                        expandedClassType = nil
-                    }
-                } else {
+                )
+                switch expanded.map({ sema.types.kind(of: $0) }) {
+                case let .classType(classType)?:
+                    expandedClassType = classType
+                case .any?:
+                    expandedClassType = sema.types.anyClassSymbol.map { ClassType(classSymbol: $0) }
+                default:
                     expandedClassType = nil
                 }
                 if let classType = expandedClassType {
