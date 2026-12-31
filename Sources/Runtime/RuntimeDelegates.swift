@@ -225,26 +225,27 @@ public func kk_kproperty_stub_create_cached(
 private let kLocalDelegatedCallUnsupportedMessage =
     "call/callBy are not supported for this declaration."
 
-/// itable signature for `get`/`invoke`/`getDelegate` (arity 0): the emitted
-/// virtual call passes the receiver plus the appended thrown channel.
-private let runtimeLocalDelegatedPropertyGet: @convention(c) (
-    Int,
-    UnsafeMutablePointer<Int>?
-) -> Int = { _, thrown in
+private func runtimeThrowLocalDelegatedUnsupported(_ thrown: UnsafeMutablePointer<Int>?) -> Int {
     thrown?.pointee = runtimeAllocateUnsupportedOperationException(
         message: kLocalDelegatedCallUnsupportedMessage
     )
     return runtimeNullSentinelInt
 }
 
+/// itable signature for `get`/`invoke`/`getDelegate` (arity 0): the emitted
+/// virtual call passes the receiver plus the appended thrown channel.
+private let runtimeLocalDelegatedPropertyGet: @convention(c) (
+    Int,
+    UnsafeMutablePointer<Int>?
+) -> Int = { _, thrown in
+    runtimeThrowLocalDelegatedUnsupported(thrown)
+}
+
 private let runtimeLocalDelegatedPropertyInvoke: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, thrown in
-    thrown?.pointee = runtimeAllocateUnsupportedOperationException(
-        message: kLocalDelegatedCallUnsupportedMessage
-    )
-    return runtimeNullSentinelInt
+    runtimeThrowLocalDelegatedUnsupported(thrown)
 }
 
 private let runtimeLocalDelegatedPropertyGetDelegate: @convention(c) (
@@ -260,10 +261,7 @@ private let runtimeLocalDelegatedPropertySet: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, _, thrown in
-    thrown?.pointee = runtimeAllocateUnsupportedOperationException(
-        message: kLocalDelegatedCallUnsupportedMessage
-    )
-    return runtimeNullSentinelInt
+    runtimeThrowLocalDelegatedUnsupported(thrown)
 }
 
 /// The thrown channel of `invokeCallable`: (environment, arguments, mask,
@@ -273,20 +271,14 @@ private let runtimeLocalDelegatedAccessorCall: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, _, _, thrown in
-    thrown?.pointee = runtimeAllocateUnsupportedOperationException(
-        message: kLocalDelegatedCallUnsupportedMessage
-    )
-    return runtimeNullSentinelInt
+    runtimeThrowLocalDelegatedUnsupported(thrown)
 }
 
 private let runtimeLocalDelegatedAccessorInvoke0: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, thrown in
-    thrown?.pointee = runtimeAllocateUnsupportedOperationException(
-        message: kLocalDelegatedCallUnsupportedMessage
-    )
-    return runtimeNullSentinelInt
+    runtimeThrowLocalDelegatedUnsupported(thrown)
 }
 
 private let runtimeLocalDelegatedAccessorInvoke1: @convention(c) (
@@ -294,10 +286,7 @@ private let runtimeLocalDelegatedAccessorInvoke1: @convention(c) (
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, _, thrown in
-    thrown?.pointee = runtimeAllocateUnsupportedOperationException(
-        message: kLocalDelegatedCallUnsupportedMessage
-    )
-    return runtimeNullSentinelInt
+    runtimeThrowLocalDelegatedUnsupported(thrown)
 }
 
 /// KProperty0's itable slots (own methods get/getDelegate/invoke in
