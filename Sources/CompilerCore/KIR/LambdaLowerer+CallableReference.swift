@@ -1383,12 +1383,10 @@ extension LambdaLowerer {
                 case .unit, .nothing(.nonNull):
                     body.append(.returnUnit)
                 case .nothing(.nullable), .nothing(.platformType):
-                    let nullValue = arena.appendExpr(.null, type: fallbackReturnType)
-                    body.append(.constValue(result: nullValue, value: .null))
+                    let nullValue = emitConstant(.null, type: fallbackReturnType, arena: arena, into: &body)
                     body.append(.returnValue(nullValue))
                 default:
-                    let zero = arena.appendExpr(.intLiteral(0), type: fallbackReturnType)
-                    body.append(.constValue(result: zero, value: .intLiteral(0)))
+                    let zero = emitConstant(.intLiteral(0), type: fallbackReturnType, arena: arena, into: &body)
                     body.append(.returnValue(zero))
                 }
             }
@@ -1958,11 +1956,7 @@ extension LambdaLowerer {
         let metadataName = targetSymbol.flatMap { sema.symbols.symbol($0)?.kind } == .constructor
             ? interner.intern("<init>")
             : memberName
-        let nameExpr = arena.appendExpr(
-            .stringLiteral(metadataName),
-            type: sema.types.stringType
-        )
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(metadataName)))
+        let nameExpr = emitConstant(.stringLiteral(metadataName), type: sema.types.stringType, arena: arena, into: &instructions)
 
         let fallbackReturnType: TypeID = if case let .functionType(functionType) = sema.types.kind(of: callableType) {
             functionType.returnType
@@ -1973,14 +1967,7 @@ extension LambdaLowerer {
         let returnTypeName = interner.intern(
             sema.types.displayName(of: returnType, symbols: sema.symbols, interner: interner)
         )
-        let returnTypeExpr = arena.appendExpr(
-            .stringLiteral(returnTypeName),
-            type: sema.types.stringType
-        )
-        instructions.append(.constValue(
-            result: returnTypeExpr,
-            value: .stringLiteral(returnTypeName)
-        ))
+        let returnTypeExpr = emitConstant(.stringLiteral(returnTypeName), type: sema.types.stringType, arena: arena, into: &instructions)
 
         let arityExpr = emitConstant(.intLiteral(arity), type: sema.types.intType, arena: arena, into: &instructions)
 
