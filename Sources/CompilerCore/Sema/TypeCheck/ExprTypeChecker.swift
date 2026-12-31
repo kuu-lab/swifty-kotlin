@@ -89,7 +89,6 @@ final class ExprTypeChecker {
         }
 
         let boolType = sema.types.booleanType
-        let intType = sema.types.intType
         let longType = sema.types.longType
         let floatType = sema.types.floatType
         let doubleType = sema.types.doubleType
