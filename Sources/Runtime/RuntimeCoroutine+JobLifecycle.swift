@@ -138,7 +138,6 @@ private func runtimeJoinJob(_ jobHandle: Int, _ continuation: Int) -> Int {
     // skip its own release for a joined handle, so simply not releasing here just leaves
     // the handle allocated for the life of the process (an intentional, bounded leak)
     // instead of freeing memory a still-live Kotlin variable can reach.
-    let releaseHandle: @Sendable () -> Void = {}
     if continuation != 0, let callerState = runtimeContinuationState(from: continuation) {
         switch handle {
         case .job(let job):
@@ -146,16 +145,14 @@ private func runtimeJoinJob(_ jobHandle: Int, _ continuation: Int) -> Int {
             if !job.completedSnapshot() {
                 job.addJoinResumer { value in
                     callerState.resume(with: value)
-                    releaseHandle()
                 }
                 return Int(bitPattern: kk_coroutine_suspended())
             }
         case .task(let task):
-            switch task.awaitResult(callerState: callerState, afterResume: releaseHandle, propagateFailure: false) {
+            switch task.awaitResult(callerState: callerState, propagateFailure: false) {
             case .suspended:
                 return Int(bitPattern: kk_coroutine_suspended())
             case .completed(let result, _):
-                releaseHandle()
                 return result
             }
         case .other:

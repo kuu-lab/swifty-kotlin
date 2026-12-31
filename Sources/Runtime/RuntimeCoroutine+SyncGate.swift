@@ -1232,7 +1232,6 @@ final class RuntimeAsyncTask: @unchecked Sendable {
 
     func awaitResult(
         callerState: RuntimeContinuationState?,
-        afterResume: (@Sendable () -> Void)? = nil,
         propagateFailure: Bool = true
     ) -> RuntimeTaskAwaitOutcome {
         startIfNeeded()
@@ -1262,7 +1261,6 @@ final class RuntimeAsyncTask: @unchecked Sendable {
                 } else {
                     callerState.resume(with: propagateFailure ? result : 0)
                 }
-                afterResume?()
             }
             return .suspended
         }

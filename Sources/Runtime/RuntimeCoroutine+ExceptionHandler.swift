@@ -318,7 +318,7 @@ public func kk_kxmini_async_await(_ handle: Int, _ continuation: Int) -> Int {
     // after this call, and releasing here would leave that reference dangling.
 
     if continuation != 0, let callerState = runtimeContinuationState(from: continuation) {
-        switch task.awaitResult(callerState: callerState, afterResume: {}) {
+        switch task.awaitResult(callerState: callerState) {
         case .suspended:
             return Int(bitPattern: kk_coroutine_suspended())
         case .completed(let result, let thrown):
