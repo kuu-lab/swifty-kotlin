@@ -2096,10 +2096,13 @@ extension DataFlowSemaPhase {
             isExtensionProperty: extensionReceiverType != nil
         )
         symbols.setParentSymbol(classSymbol, for: forwardingSymbol)
-        let forwardedPropertyType = substituteDelegationType(
-            propertyType, substitution: substitution,
-            typeVarBySymbol: typeVarBySymbol, types: types
-        )
+        func substitute(_ type: TypeID) -> TypeID {
+            substituteDelegationType(
+                type, substitution: substitution,
+                typeVarBySymbol: typeVarBySymbol, types: types
+            )
+        }
+        let forwardedPropertyType = substitute(propertyType)
         symbols.setPropertyType(forwardedPropertyType, for: forwardingSymbol)
         symbols.setPropertyHasCustomGetter(true, for: forwardingSymbol)
 
@@ -2129,17 +2132,9 @@ extension DataFlowSemaPhase {
                 let sourceSignature = sourceAccessor.flatMap { symbols.functionSignature(for: $0) }
                 let signature = FunctionSignature(
                     receiverType: extensionReceiverType,
-                    contextReceiverTypes: (sourceSignature?.contextReceiverTypes ?? []).map {
-                        substituteDelegationType(
-                            $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                        )
-                    },
+                    contextReceiverTypes: (sourceSignature?.contextReceiverTypes ?? []).map(substitute),
                     contextParameterSymbols: sourceSignature?.contextParameterSymbols ?? [],
-                    contextParameterTypes: (sourceSignature?.contextParameterTypes ?? []).map {
-                        substituteDelegationType(
-                            $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                        )
-                    },
+                    contextParameterTypes: (sourceSignature?.contextParameterTypes ?? []).map(substitute),
                     parameterTypes: isSetter ? [forwardedPropertyType] : [],
                     returnType: isSetter ? types.unitType : forwardedPropertyType,
                     canThrow: true,
@@ -2198,12 +2193,7 @@ extension DataFlowSemaPhase {
             return
         }
 
-        let overriddenMembers = collectOverriddenMemberNames(
-            for: symbol,
-            decl: decl,
-            ast: ast,
-            symbols: symbols
-        )
+        let overriddenMembers = collectOverriddenMemberNames(decl: decl, ast: ast)
         let missingMembers = unimplementedAbstractMembers(
             for: symbol,
             overriddenMembers: overriddenMembers,
@@ -2249,11 +2239,9 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func collectOverriddenMemberNames(
-        for _: SymbolID,
+    private func collectOverriddenMemberNames(
         decl: Decl,
-        ast: ASTModule,
-        symbols _: SymbolTable
+        ast: ASTModule
     ) -> Set<MemberRequirementKey> {
         var overriddenMembers: Set<MemberRequirementKey> = []
 
