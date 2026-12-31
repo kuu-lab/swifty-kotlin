@@ -78,20 +78,11 @@ extension JVMFunctionBuilder {
         let resolvedReceiver: JVMValue?
         switch callPlan.receiverSource {
         case .providedValue:
-            guard let receiverValue else {
-                preconditionFailure("Lean selected a provided ComponentActivity receiver without a value")
-            }
-            resolvedReceiver = receiverValue
+            resolvedReceiver = requireLeanResult(receiverValue)
         case .expression:
-            guard let receiver else {
-                preconditionFailure("Lean selected a source ComponentActivity receiver without an expression")
-            }
-            resolvedReceiver = try requireValue(receiver)
+            resolvedReceiver = try requireValue(requireLeanResult(receiver))
         case .implicitExtension:
-            guard let implicitReceiver else {
-                preconditionFailure("Lean selected an implicit ComponentActivity receiver without a value")
-            }
-            resolvedReceiver = implicitReceiver
+            resolvedReceiver = requireLeanResult(implicitReceiver)
         case .none:
             resolvedReceiver = nil
         }
