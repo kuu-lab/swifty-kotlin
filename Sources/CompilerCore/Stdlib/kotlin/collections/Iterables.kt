@@ -830,18 +830,16 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?):
 // parameters, so the source-backed surface keeps the no-transform and
 // non-null-transform paths as separate overloads while preserving the same
 // defaults and behavior.
-// Shared by Sequence.joinTo/joinToString (SequenceAggregateHOF.kt,
-// kotlin.sequences), which only needs iterator() (KSP-621, KSP-1350).
+// Iterable.joinTo and both joinToString receivers must append the prefix
+// before acquiring the iterator, since either operation can have side effects.
 internal fun <T, A : Appendable> appendJoinToAppendablePlain(
     iterator: Iterator<T>,
     buffer: A,
     separator: CharSequence,
-    prefix: CharSequence,
     postfix: CharSequence,
     limit: Int,
     truncated: CharSequence
 ): A {
-    buffer.append(prefix)
     var count = 0
     while (iterator.hasNext()) {
         val element = iterator.next()
@@ -865,13 +863,11 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
     iterator: Iterator<T>,
     buffer: A,
     separator: CharSequence,
-    prefix: CharSequence,
     postfix: CharSequence,
     limit: Int,
     truncated: CharSequence,
     transform: (T) -> CharSequence
 ): A {
-    buffer.append(prefix)
     var count = 0
     while (iterator.hasNext()) {
         val element = iterator.next()
@@ -895,7 +891,10 @@ public fun <T, A : Appendable> Iterable<T>.joinTo(
     postfix: CharSequence = "",
     limit: Int = -1,
     truncated: CharSequence = "..."
-): A = appendJoinToAppendablePlain(this.iterator(), buffer, separator, prefix, postfix, limit, truncated)
+): A {
+    buffer.append(prefix)
+    return appendJoinToAppendablePlain(this.iterator(), buffer, separator, postfix, limit, truncated)
+}
 
 @IgnorableReturnValue
 public fun <T, A : Appendable> Iterable<T>.joinTo(
@@ -906,7 +905,10 @@ public fun <T, A : Appendable> Iterable<T>.joinTo(
     limit: Int = -1,
     truncated: CharSequence = "...",
     transform: (T) -> CharSequence
-): A = appendJoinToAppendableTransform(this.iterator(), buffer, separator, prefix, postfix, limit, truncated, transform)
+): A {
+    buffer.append(prefix)
+    return appendJoinToAppendableTransform(this.iterator(), buffer, separator, postfix, limit, truncated, transform)
+}
 
 public fun <T> Iterable<T>.joinToString(
     separator: CharSequence = ", ",
@@ -914,7 +916,11 @@ public fun <T> Iterable<T>.joinToString(
     postfix: CharSequence = "",
     limit: Int = -1,
     truncated: CharSequence = "..."
-): String = appendJoinToAppendablePlain(this.iterator(), StringBuilder(), separator, prefix, postfix, limit, truncated).toString()
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendablePlain(this.iterator(), buffer, separator, postfix, limit, truncated).toString()
+}
 
 public fun <T> Iterable<T>.joinToString(
     separator: CharSequence = ", ",
@@ -923,7 +929,11 @@ public fun <T> Iterable<T>.joinToString(
     limit: Int = -1,
     truncated: CharSequence = "...",
     transform: (T) -> CharSequence
-): String = appendJoinToAppendableTransform(this.iterator(), StringBuilder(), separator, prefix, postfix, limit, truncated, transform).toString()
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendableTransform(this.iterator(), buffer, separator, postfix, limit, truncated, transform).toString()
+}
 
 public fun <T> Iterable<T>.reduceRight(operation: (T, T) -> T): T {
     val list = this.toMutableList()

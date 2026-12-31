@@ -98,6 +98,7 @@ extension CallTypeChecker {
             candidates = preferCollectionToListCandidates(
                 candidates,
                 receiverType: lookupReceiverType,
+                argumentCount: request.args.count,
                 sema: request.sema,
                 interner: request.interner
             )

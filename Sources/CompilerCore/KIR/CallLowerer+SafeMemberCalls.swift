@@ -910,6 +910,21 @@ extension CallLowerer {
             return finishSafeMemberCall(enumProperty, emit: &instructions)
         }
 
+        if args.isEmpty, !ast.arena.isExplicitCall(exprID),
+           let property = sema.bindings.identifierSymbol(for: exprID)
+               ?? chosen.flatMap({ sema.symbols.accessorOwnerProperty(for: $0) }),
+           let endpoint = linkedFloatingOpenRangeEndpoint(
+               property: property, receiverType: nonNullSafeReceiverType, sema: sema, interner: interner
+           ),
+           let endpointValue = tryLowerInterfaceItablePropertyGetterRead(
+               propertySymbol: property, loweredReceiverID: loweredReceiverID,
+               resultType: sema.types.nullableAnyType, sema: sema, arena: arena,
+               interner: interner, openFloatingEndpoint: endpoint.selector, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(endpointValue, emit: &instructions)
+        }
+
         if args.isEmpty,
            let bridge = checkedCollectionSizeGetter(
                sema.bindings.identifierSymbol(for: exprID)
@@ -1362,6 +1377,20 @@ extension CallLowerer {
                 isSuperCall: isSuperCall
             ))
         } else {
+            if dispatchReceiver == nil,
+               let linkedName = chosen.flatMap(sema.symbols.externalLinkName(for:)),
+               linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+               emitLinkedFloatingOpenRangeDispatch(
+                   chosenCallee: chosen, receiverExpr: receiverExpr,
+                   receiverType: nonNullSafeReceiverType, receiverID: loweredReceiverID, ast: ast,
+                   arguments: finalArguments, result: memberResult, isSuperCall: isSuperCall,
+                   sema: sema, arena: arena, interner: interner, instructions: &instructions
+               )
+            {
+                // This selected member returns Boolean, not Nothing, and the
+                // receiver null guard has already run before argument evaluation.
+                return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
+            }
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
             // is a narrow Sema-set flag for collection HOFs, not a general "is this
