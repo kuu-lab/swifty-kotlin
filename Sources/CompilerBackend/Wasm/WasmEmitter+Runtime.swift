@@ -24,7 +24,8 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register": 14,
         "__kk_kcallable_register_return_type": 15,
         "__kk_kcallable_register_annotation_factory": 16,
-        "__kk_kcallable_set_visibility": 19,
+        // KFunction and KProperty modifier records own 19 and 20.
+        "__kk_kcallable_set_visibility": 21,
     ]
 
     static let wasiClockBridgeArities = [
