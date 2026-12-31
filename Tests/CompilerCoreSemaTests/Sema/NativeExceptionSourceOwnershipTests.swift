@@ -23,8 +23,9 @@ struct NativeUnhandledExceptionHookSourceOwnershipTests {
         }
     }
 
-    @Test func sourceHooksPreserveAbiAndThrowingContract() throws {
-        let ctx = makeContextFromSource("""
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
+    func hooksPreserveAbiAndThrowingContract(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
         import kotlin.native.ReportUnhandledExceptionHook
         import kotlin.native.getUnhandledExceptionHook
@@ -38,14 +39,6 @@ struct NativeUnhandledExceptionHookSourceOwnershipTests {
         fun process(error: Throwable) { processUnhandledException(throwable = error) }
         fun terminate(error: Throwable): Nothing = terminateWithUnhandledException(throwable = error)
         """)
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["experimental/ExperimentalNativeApi.kt", "internal/Annotations.kt",
-                     "IgnorableReturnValue.kt", "native/Runtime.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
-        try runSema(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let native = ["kotlin", "native"].map(ctx.interner.intern)
         let alias = try #require(sema.symbols.lookup(fqName: native + [ctx.interner.intern("ReportUnhandledExceptionHook")]))
@@ -56,6 +49,7 @@ struct NativeUnhandledExceptionHookSourceOwnershipTests {
             #expect(candidates.count == 1)
             let symbol = try #require(candidates.first)
             let declaration = try #require(sema.symbols.symbol(symbol))
+            #expect(mode.matchesOrigin(of: symbol, in: ctx))
             #expect(!declaration.flags.contains(.synthetic))
             #expect(sema.symbols.externalLinkName(for: symbol) == link)
             let signature = try #require(sema.symbols.functionSignature(for: symbol))

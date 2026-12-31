@@ -722,16 +722,6 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeIdentityHashCodeStub(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        registerSyntheticNativeByteArrayAccessorStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
     }
 }
 

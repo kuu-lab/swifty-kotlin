@@ -444,6 +444,53 @@ final class DataFlowSemaPhase: CompilerPhase {
         ctx.storeSema(sema)
     }
 
+    private func patchSourceBackedNativeUnhandledExceptionHookContract(
+        symbols: SymbolTable,
+        interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex
+    ) {
+        let nativePkg = ["kotlin", "native"].map(interner.intern)
+        let functionName = interner.intern("processUnhandledException")
+        guard bundledIndex.contains(ownerFQName: nativePkg, name: functionName, arity: 1),
+              let functionSymbol = symbols.lookup(fqName: nativePkg + [functionName])
+        else { return }
+        if symbols.deferUntilAfterImportedShellMaterializes(functionSymbol, work: { [self] in
+            patchSourceBackedNativeUnhandledExceptionHookContract(
+                symbols: symbols,
+                interner: interner,
+                bundledIndex: bundledIndex
+            )
+        }) {
+            return
+        }
+        guard let signature = symbols.functionSignature(for: functionSymbol) else {
+            return
+        }
+
+        symbols.insertFlags([.throwingFunction], for: functionSymbol)
+        guard !signature.canThrow else { return }
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                receiverType: signature.receiverType,
+                parameterTypes: signature.parameterTypes,
+                returnType: signature.returnType,
+                isSuspend: signature.isSuspend,
+                canThrow: true,
+                valueParameterSymbols: signature.valueParameterSymbols,
+                valueParameterHasDefaultValues: signature.valueParameterHasDefaultValues,
+                valueParameterIsVararg: signature.valueParameterIsVararg,
+                valueParameterAllowsNonLocalReturn: signature.valueParameterAllowsNonLocalReturn,
+                hasStableParameterNames: signature.hasStableParameterNames,
+                typeParameterSymbols: signature.typeParameterSymbols,
+                reifiedTypeParameterIndices: signature.reifiedTypeParameterIndices,
+                typeParameterUpperBounds: signature.typeParameterUpperBounds,
+                typeParameterUpperBoundsList: signature.typeParameterUpperBoundsList,
+                classTypeParameterCount: signature.classTypeParameterCount
+            ),
+            for: functionSymbol
+        )
+    }
+
     private func registerBuiltinArraySizeProperties(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
