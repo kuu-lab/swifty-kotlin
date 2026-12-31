@@ -139,37 +139,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    typealias JVMMutableCollectionSelection = LeanBindings.JVMTypeCheckSelection.MutableCollectionKind
-    typealias JVMCastSelectionRoute = LeanBindings.JVMTypeCheckSelection.CastRoute
-    typealias JVMInstanceCheckSelectionRoute = LeanBindings.JVMTypeCheckSelection.InstanceCheckRoute
-
-    static func jvmMutableCollectionSelection(kind: String) -> JVMMutableCollectionSelection? {
-        switch kind {
-        case "MutableIterable": .mutableIterable
-        case "MutableIterator": .mutableIterator
-        case "MutableCollection": .mutableCollection
-        case "MutableList": .mutableList
-        case "MutableSet": .mutableSet
-        case "MutableMap": .mutableMap
-        default: nil
-        }
-    }
-
-    private static let jvmCastSelectionBinding = JVMCastSelectionScalar(resolve: resolveFeatureSymbol)
-    private static let jvmInstanceCheckSelectionBinding = JVMInstanceCheckSelectionScalar(resolve: resolveFeatureSymbol)
-
-    static func jvmCastSelection(_ input: JVMCastSelectionInput) -> (route: JVMCastSelectionRoute, inlineOperation: UInt8) {
-        let output = requireLeanResult(jvmCastSelectionBinding?.call(input))
-        return (output.route, output.inlineOperation)
-    }
-
-    static func jvmInstanceCheckSelection(_ input: JVMInstanceCheckSelectionInput) -> (route: JVMInstanceCheckSelectionRoute, nullIsInstance: Bool) {
-        let output = requireLeanResult(jvmInstanceCheckSelectionBinding?.call(input))
-        return (output.route, output.nullIsInstance)
-    }
-}
-
-extension LeanParser {
     private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
 
     static func jvmVarargCopiesSpreadArray(spread: Bool, componentIsReference: Bool) -> Bool? {
