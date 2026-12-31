@@ -8,22 +8,6 @@ protocol RuntimeRangeHOFKind {
     static func traverseReversed(_ range: RuntimeRangeBox, _ body: (Int) -> Bool) -> Bool
     static func isEmpty(_ range: RuntimeRangeBox) -> Bool
     static func doubleValue(_ value: Int) -> Double
-    static func firstMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int
-    static func lastMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int
 }
 
 enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
@@ -41,14 +25,6 @@ enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
 
     static func doubleValue(_ value: Int) -> Double {
         Double(value)
-    }
-
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
-    }
-
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
     }
 }
 
@@ -69,14 +45,6 @@ enum RuntimeUnsignedRangeHOFKind: RuntimeRangeHOFKind {
 
     static func doubleValue(_ value: Int) -> Double {
         Double(UInt(bitPattern: value))
-    }
-
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
-    }
-
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
     }
 }
 
@@ -161,6 +129,14 @@ private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
 }
 
 extension RuntimeRangeHOFKind {
+    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
+        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
+    }
+
+    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
+    }
+
     static func firstMatch(
         _ range: RuntimeRangeBox,
         _ fnPtr: Int,
