@@ -127,6 +127,89 @@ extension LeanParser {
 
 /// Package-level classfile scan ABI. Consumers provide name matching, not an IR constant pool.
 package enum LeanJVMRawClassfile {
+    package struct ConstantPoolLayout {
+        package let end: Int
+        package let sizes: [UInt64]
+    }
+
+    package static func scanConstantPool(_ bytes: [UInt8], at start: Int) -> ConstantPoolLayout? {
+        guard bytes.indices.contains(start),
+              let scan = LeanParser.runScan(
+                  JVMConstantPoolScanInput(bytes: bytes, start: UInt64(start)),
+                  capacityBoost: min((bytes.count - start) / 3, Int(UInt16.max))
+              ),
+              let end = Int(exactly: scan.endOffset),
+              end <= bytes.count, start <= end - 2 else { return nil }
+        return ConstantPoolLayout(end: end, sizes: scan.sizes)
+    }
+
+    /// Keep the packed reference words behind the classfile ABI. Callers see
+    /// only the text index, member indices, and UTF-8 payload offset.
+    package struct ConstantPoolReferencePlan: Sendable {
+        package enum TextKind {
+            case utf8
+            case className
+            case string
+
+            fileprivate var wireTag: UInt64 {
+                switch self {
+                case .utf8: 1
+                case .className: 7
+                case .string: 8
+                }
+            }
+        }
+
+        package let dataOffset: UInt8
+        fileprivate let references: [UInt64]
+
+        private func word(_ index: Int, kind: UInt64) -> UInt64? {
+            guard references.indices.contains(index) else { return nil }
+            let word = references[index]
+            return word >> 48 == kind ? word : nil
+        }
+
+        package func textIndex(_ index: Int, kind: TextKind) -> Int? {
+            guard let word = word(index, kind: kind.wireTag) else { return nil }
+            return Int(UInt16(truncatingIfNeeded: word))
+        }
+
+        package func memberIndices(_ index: Int) -> (owner: Int, name: Int, descriptor: Int)? {
+            guard let word = word(index, kind: 9) else { return nil }
+            return (
+                Int(UInt16(truncatingIfNeeded: word >> 32)),
+                Int(UInt16(truncatingIfNeeded: word >> 16)),
+                Int(UInt16(truncatingIfNeeded: word))
+            )
+        }
+    }
+
+    /// Build the same ordered prefix rows during the caller's existing pool
+    /// walk. No raw generated types or packed rows escape this package API.
+    package struct ConstantPoolReferenceRows {
+        private var prefixes: [UInt64] = [0]
+
+        package init(reserving count: Int) {
+            prefixes.reserveCapacity(count)
+        }
+
+        package mutating func append(_ entry: ArraySlice<UInt8>) {
+            var prefix: UInt64 = 0
+            // The Lean input keeps the tag in bits 32–39, followed by the first four bytes.
+            for (position, byte) in entry.prefix(5).enumerated() {
+                prefix |= UInt64(byte) << ((4 - position) * 8)
+            }
+            prefixes.append(prefix)
+        }
+
+        package func finish() -> ConstantPoolReferencePlan? {
+            guard prefixes.count > 1 else { return nil }
+            let plan = requireLeanResult(LeanParser.runScan(JVMRawConstantPoolPlanInput(prefixes: prefixes)))
+            precondition(plan.references.count == prefixes.count)
+            return ConstantPoolReferencePlan(dataOffset: plan.dataOffset, references: plan.references)
+        }
+    }
+
     package struct JVMRawMethodLayout {
         package struct Attribute {
             package let nameIndex: Int
