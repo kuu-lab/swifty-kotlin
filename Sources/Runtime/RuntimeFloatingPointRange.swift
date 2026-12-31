@@ -46,13 +46,11 @@ private func runtimeCoerceInError(minimum: String, maximum: String) -> Int {
 }
 
 private func doubleValue(from bits: Int) -> Double {
-    if let pointer = UnsafeMutableRawPointer(bitPattern: bits),
-       runtimeIsObjectPointer(pointer)
-    {
-        if let box = tryCast(pointer, to: RuntimeDoubleBox.self) {
+    if let object = resolveRuntimeObjectHandle(bits) {
+        if let box = object as? RuntimeDoubleBox {
             return box.value
         }
-        if let box = tryCast(pointer, to: RuntimeFloatBox.self) {
+        if let box = object as? RuntimeFloatBox {
             return Double(box.value)
         }
     }
@@ -60,13 +58,11 @@ private func doubleValue(from bits: Int) -> Double {
 }
 
 private func floatValue(from bits: Int) -> Float {
-    if let pointer = UnsafeMutableRawPointer(bitPattern: bits),
-       runtimeIsObjectPointer(pointer)
-    {
-        if let box = tryCast(pointer, to: RuntimeFloatBox.self) {
+    if let object = resolveRuntimeObjectHandle(bits) {
+        if let box = object as? RuntimeFloatBox {
             return box.value
         }
-        if let box = tryCast(pointer, to: RuntimeDoubleBox.self) {
+        if let box = object as? RuntimeDoubleBox {
             return Float(box.value)
         }
     }
