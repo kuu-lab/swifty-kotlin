@@ -548,13 +548,8 @@ extension LeanParser {
         case declaresReceiver, isHidden, isAccessible, isReplacedExpect, receiverMatches, isDslBlocked, isViable
     }
 
-    private typealias IndexedExtensionQuery = @convention(c) (UnsafeRawPointer, Int) -> UInt8
-    private typealias IndexedExtensionEntry = @convention(c) (
-        UInt8, Int, UnsafeRawPointer, IndexedExtensionQuery
-    ) -> UInt8
-
-    private static let indexedExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_indexed_operator_extension", as: IndexedExtensionEntry.self
+    private static let indexedExtensionEntry = IndexedOperatorExtensionBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func indexedOperatorExtension(
@@ -570,7 +565,7 @@ extension LeanParser {
         }
         let result = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { state in
-                entry(mode.rawValue, argument, state) { state, index in
+                entry.call(mode.rawValue, argument, state) { state, index in
                     let query = state.assumingMemoryBound(to: ((Int) -> Bool).self).pointee
                     return query(index) ? 1 : 0
                 }

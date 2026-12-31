@@ -1449,6 +1449,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
         "kswiftk_lean_jvm_context_probe", "context",
     ),
+    "ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute": (
+        "IndexedOperatorExtensionBorrowedQueryScan", "kswiftk_lean_parser_indexed_operator_extension",
+        "kswiftk_lean_indexed_operator_extension_compute", "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
+        "kswiftk_lean_indexed_operator_extension_query", "indexed",
+    ),
     "ParserProofs.Runtime.MethodIdentity.compute": (
         "MethodIdentityBorrowedQueryScan", "kswiftk_lean_method_identity",
         "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
@@ -1617,6 +1622,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "indexed": (["UInt8", "USize", "USize"], "UInt8", ["USize", "USize"], "UInt8"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
         "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
         "aliasTarget": (["USize", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
@@ -1628,7 +1634,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
     mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember")
-    query_last = shape == "decision"
+    context_slot = len(entry_parameters) - 1 if shape == "indexed" else 0
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
     c_types = QUERY_C_TYPES
@@ -1640,6 +1646,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "indexed": ("uint8_t", "UInt8", "UINT8_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
         "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
         "aliasTarget": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1648,26 +1655,33 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     # The shipped pure identity entry places wildcards after lhs/rhs; Lean
     # takes it first. This explicit permutation is part of the legacy ABI map.
-    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
+    operand_types = entry_parameters[:context_slot] + entry_parameters[context_slot + 1:]
+    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(operand_types)]
     entry_order = [1, 2, 0] if shape == "identity" else list(range(len(compute_args)))
     entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
-    entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
-    entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
-    c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
+    def host_parameters(state, callback, operands):
+        if shape == "indexed":
+            return ", ".join([*operands, state, callback])
+        if shape == "decision":
+            return ", ".join([state, *operands, callback])
+        return ", ".join([state, callback, *operands])
+
+    c_parameters = host_parameters(f"{state_type}state", query_decl, [f"{c_types[ty]} {arg}" for ty, arg in entry_args])
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
         *borrowed_query_callback(context, query, "query", query_args, query_result),
     ] if emit_adapter else []
     c.extend([
-        f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
+        f"{c_result} {entry}({c_parameters}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ])
-    compute_arg_names = "".join(f", {arg}" for _, arg in compute_args)
-    compute_call = f"{compute}((size_t)&callbacks{compute_arg_names})"
+    compute_arg_names = [arg for _, arg in compute_args]
+    compute_arg_names.insert(context_slot, "(size_t)&callbacks")
+    compute_call = f"{compute}({', '.join(compute_arg_names)})"
     if shape == "status":
         c.extend([f"    lean_object *result = {compute_call};", "    uint8_t succeeded = lean_io_result_is_ok(result);",
                   "    lean_dec(result);", "    return succeeded;"])
@@ -1679,28 +1693,28 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape == "identity":
+    elif shape in ("identity", "indexed"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
     swift_query_args = "".join(f", {swift_types[ty]}" for ty, _ in query_args)
-    swift_entry_types = "".join(f", {swift_types[ty]}" for ty, _ in entry_args)
-    swift_entry_decls = "".join(f", _ {arg}: {swift_types[ty]}" for ty, arg in entry_args)
-    swift_entry_tail = f"{swift_entry_types}, Query" if query_last else f", Query{swift_entry_types}"
-    swift_call_decls = f"{swift_entry_decls}, _ query: Query" if query_last else f", _ query: Query{swift_entry_decls}"
-    swift_call_args = f"{entry_arg_names}, query" if query_last else f", query{entry_arg_names}"
+    swift_entry_types = host_parameters(swift_state, "Query", [swift_types[ty] for ty, _ in entry_args])
+    swift_call_decls = host_parameters(f"_ state: {swift_state}", "_ query: Query", [
+        f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args
+    ])
+    swift_call_args = host_parameters("state", "query", [arg for _, arg in entry_args])
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
-        f"    private typealias Entry = @convention(c) ({swift_state}{swift_entry_tail}) -> {swift_result}",
+        f"    private typealias Entry = @convention(c) ({swift_entry_types}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        f"    func call(_ state: {swift_state}{swift_call_decls}) -> {swift_result} {{",
-        f"        entry(state{swift_call_args})",
+        f"    func call({swift_call_decls}) -> {swift_result} {{",
+        f"        entry({swift_call_args})",
         "    }",
         "}",
     ]

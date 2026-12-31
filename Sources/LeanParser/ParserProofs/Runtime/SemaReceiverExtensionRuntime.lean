@@ -384,6 +384,7 @@ def factIndex : CandidateFact → USize
   | .isHidden => 6 | .isAccessible => 7 | .isReplacedExpect => 8
   | .receiverMatches => 9 | .isDslBlocked => 10 | .isViable => 11
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute ParserProofs.Runtime.IndexedOperatorExtensionFFI.query
 @[export kswiftk_lean_indexed_operator_extension_compute]
 def compute (mode : UInt8) (argument context : USize) : UInt8 :=
   let lookup := fun index => query context index != 0
