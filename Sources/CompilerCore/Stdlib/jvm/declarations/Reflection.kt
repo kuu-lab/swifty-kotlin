@@ -2,6 +2,7 @@ package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
     val isSuspend: Boolean
+    val typeParameters: List<KTypeParameter>
     val name: String
     val parameters: List<KParameter>
     val returnType: KType

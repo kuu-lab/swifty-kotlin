@@ -79,6 +79,81 @@ extension JVMBackendTests {
         }
     }
 
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func callableTypeParametersUseDeclaredClassfileGetter(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package probe
+                import kotlin.reflect.KCallable
+                import kotlin.reflect.KFunction
+                import kotlin.reflect.KProperty0
+                import kotlin.reflect.KTypeParameter
+                fun base(value: KCallable<*>): List<KTypeParameter> = value.typeParameters
+                fun function(value: KFunction<*>): List<KTypeParameter> = value.typeParameters
+                fun property(value: KProperty0<*>): List<KTypeParameter> = value.typeParameters
+                class Local { val typeParameters: Int = 13 }
+                fun local(value: Local): Int = value.typeParameters
+                """
+            let driver = """
+                import probe.*
+                import kotlin.reflect.KFunction1
+                import kotlin.reflect.KFunction2
+                import kotlin.reflect.KTypeParameter
+                fun ordinary(value: Int): Int = value
+                fun <T : CharSequence> generic(value: T): T = value
+                fun <A, B : Comparable<B>> two(a: A, b: B): B = b
+                val property: Int get() = 3
+                fun render(value: List<KTypeParameter>): String = value.joinToString(";") {
+                    "${it.name}:${it.variance}:${it.isReified}:${it.upperBounds.joinToString(",")}"
+                }
+                fun main() {
+                    val one: KFunction1<String, String> = ::generic
+                    val pair: KFunction2<Int, String, String> = ::two
+                    println("ordinary:${render(base(::ordinary))}")
+                    println("generic:${render(base(one))}")
+                    println("pair:${render(base(pair))}")
+                    println("property:${render(base(::property))}")
+                    println("getter:${render(base((::property).getter))}")
+                    println("count:${function(one).size}:${function(pair).size}:${function(::ordinary).size}")
+                    println("propertyCount:${probe.property(::property).size}")
+                    println("local:${local(Local())}")
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "ordinary:\ngeneric:T:INVARIANT:false:kotlin.CharSequence\npair:A:INVARIANT:false:kotlin.Any?;B:INVARIANT:false:kotlin.Comparable<B>\nproperty:\ngetter:\ncount:1:2:0\npropertyCount:0\nlocal:13\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "consumer.jar" : "consumer-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "probe.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            for method in ["base", "function", "property"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("InterfaceMethod kotlin/reflect/KCallable.getTypeParameters:()Ljava/util/List;"))
+            }
+            let local = try #require(listing.stdout.components(separatedBy: " local(").dropFirst().first)
+            #expect(!local.contains("kotlin/reflect/KCallable.getTypeParameters"))
+        }
+    }
+
     @Test(arguments: [
         "import kotlin.reflect.full.*",
         "import kotlin.reflect.full.isSubclassOf\nimport kotlin.reflect.full.isSuperclassOf",
