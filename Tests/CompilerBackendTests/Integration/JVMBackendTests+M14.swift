@@ -104,5 +104,78 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func officialKotlinConsumesCapturedInlineDefaultLambda(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            package captures
+            inline fun captured(x: Int = 21, f: () -> Int = { x }): Int = f()
+            inline fun wide(n: Long = 9000000000L, t: String = "value", f: () -> String = { t + n }): String = f()
+            class Box(val n: Int) {
+                inline fun member(x: Int = 21, f: () -> Int = { n + x }): Int = f()
+            }
+            inline fun String.receiver(f: () -> String = { this }): String = f()
+            """, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import captures.*
+            fun main() {
+                println(captured()); println(captured(42)); println(captured(30) { 100 })
+                println(wide()); println(wide(3L, "x")); println(wide(f = { "explicit" }))
+                println(Box(4).member()); println(Box(4).member(2)); println(Box(4).member(2) { 8 })
+                println("receiver".receiver()); println("receiver".receiver { "explicit" })
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let output = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime, "ConsumerKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "21\n42\n100\nvalue9000000000\nx3\nexplicit\n25\n6\n8\nreceiver\nexplicit\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func inlineDefaultLambdaConstructorHasAtomicPhysicalShape() throws {
+        let input = JVMValue(slot: 0, type: .int)
+        let output = JVMValue(slot: 1, type: .reference("kotlin/jvm/functions/Function0", nullable: false))
+        let constructor = JVMForeignMethod.constructor(of: "Sample$defaultLambda$1", parameters: [.int])
+        var function = JVMFunction(
+            reference: JVMFunctionReference(name: "test", parameters: [input.type, output.type], result: .unit),
+            isPrivate: false, locals: [input, output], parameterCount: 2,
+            instructions: [], parameterNames: [], isInternal: false
+        )
+        function.isInline = true
+        let instruction = JVMInstruction.inlineDefaultLambdaConstruction(constructor, captures: [input], destination: output)
+        let emitter = JVMMethodEmitter(function: function, owner: "Sample", pool: JVMConstantPool())
+        try emitter.emit(instruction)
+        let code = Array(emitter.assembler.code.data)
+        try #require(code.count == 11)
+        #expect([code[0], code[3], code[4], code[5], code[6], code[9], code[10]]
+            == [0xBB, 0x59, 0x15, 0, 0xB7, 0x3A, 1])
+
+        let wrongInput = JVMValue(slot: 0, type: .long)
+        let wrongOutput = JVMValue(slot: 2, type: output.type)
+        let invalid: [JVMInstruction] = [
+            .inlineDefaultLambdaConstruction(constructor, captures: [], destination: output),
+            .inlineDefaultLambdaConstruction(constructor, captures: [wrongInput], destination: output),
+            .inlineDefaultLambdaConstruction(constructor, captures: [input], destination: wrongOutput),
+            .inlineDefaultLambdaConstruction(
+                JVMForeignMethod.constructor(of: "Sample$defaultLambda$2", parameters: [output.type]),
+                captures: [output], destination: output
+            )
+        ]
+        for entry in invalid {
+            let rejected = JVMMethodEmitter(function: function, owner: "Sample", pool: JVMConstantPool())
+            #expect(throws: JVMEmissionError.self) { try rejected.emit(entry) }
+            #expect(rejected.assembler.code.data.isEmpty)
+        }
+        function.isInline = false
+        let rejected = JVMMethodEmitter(function: function, owner: "Sample", pool: JVMConstantPool())
+        #expect(throws: JVMEmissionError.self) { try rejected.emit(instruction) }
+        #expect(rejected.assembler.code.data.isEmpty)
+    }
+
 }
 #endif
