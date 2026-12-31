@@ -472,8 +472,8 @@ public fun Iterable<Double>.average(): Double {
     }
     return if (count == 0) Double.NaN else sum / count
 }
-//@ only @bundled
 
+//@ only @bundled
 @Suppress("UNCHECKED_CAST")
 public inline fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T {
     var last: T? = null
@@ -1231,27 +1231,39 @@ public inline fun <T, R> Iterable<T>.minOfWithOrNull(comparator: Comparator<in R
 }
 
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Double>.minOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var minValue = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         minValue = comparisonMinOf(minValue, iterator.next())
+//@ else
+        minValue = kotlin.math.min(minValue, iterator.next())
+//@ end
     }
     return minValue
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Float>.minOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var minValue = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         minValue = comparisonMinOf(minValue, iterator.next())
+//@ else
+        minValue = kotlin.math.min(minValue, iterator.next())
+//@ end
     }
     return minValue
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
 public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     val iterator = iterator()
@@ -1471,29 +1483,41 @@ public inline fun <T, R> Iterable<T>.maxOfWithOrNull(comparator: Comparator<in R
 }
 
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Double>.maxOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
         val e = iterator.next()
+//@ only @bundled
         max = kk_max_double(max, e)
+//@ else
+        max = kotlin.math.max(max, e)
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Float>.maxOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
         val e = iterator.next()
+//@ only @bundled
         max = kk_max_float(max, e)
+//@ else
+        max = kotlin.math.max(max, e)
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
 public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     val iterator = iterator()

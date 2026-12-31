@@ -131,6 +131,52 @@ extension JVMBackendTests {
         )
     }
 
+    @Test
+    func floatingExtremaKeepNaNAndSignedZeroForIterablesAndSequences() throws {
+        let source = """
+        fun doubles(values: Iterable<Double>) {
+            println(values.minOrNull())
+            println(values.maxOrNull())
+        }
+
+        fun floats(values: Iterable<Float>) {
+            println(values.minOrNull())
+            println(values.maxOrNull())
+        }
+
+        fun doubleSequence(values: Sequence<Double>) {
+            println(values.minOrNull())
+            println(values.maxOrNull())
+        }
+
+        fun floatSequence(values: Sequence<Float>) {
+            println(values.minOrNull())
+            println(values.maxOrNull())
+        }
+
+        fun main() {
+            doubles(emptyList<Double>())
+            doubles(listOf(0.0, -0.0))
+            doubles(listOf(-0.0, 0.0))
+            doubles(listOf(1.0, Double.NaN, -1.0))
+            floats(emptyList<Float>())
+            floats(listOf(0.0f, -0.0f))
+            floats(listOf(-0.0f, 0.0f))
+            floats(listOf(1.0f, Float.NaN, -1.0f))
+            doubleSequence(emptySequence<Double>())
+            doubleSequence(sequenceOf(0.0, -0.0))
+            doubleSequence(sequenceOf(-0.0, 0.0))
+            doubleSequence(sequenceOf(1.0, Double.NaN, -1.0))
+            floatSequence(emptySequence<Float>())
+            floatSequence(sequenceOf(0.0f, -0.0f))
+            floatSequence(sequenceOf(-0.0f, 0.0f))
+            floatSequence(sequenceOf(1.0f, Float.NaN, -1.0f))
+        }
+        """
+        let expected = String(repeating: "null\nnull\n-0.0\n0.0\n-0.0\n0.0\nNaN\nNaN\n", count: 4)
+        try runRuntimeParity(source, expected: expected)
+    }
+
     private func verifyIterableNumericClients(
         _ source: String, javaSource: String, prefix: String, methods: [(String, String)],
         expected: String, extra: String, facade: String = "CollectionsKt"
