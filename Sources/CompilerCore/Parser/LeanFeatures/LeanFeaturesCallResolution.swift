@@ -454,8 +454,22 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    static func matchesComposeCallbackCarriers(
+package enum LeanJVMComposeABI {
+    private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    package static func isMemberABI(
+        sourceParamCount: UInt64, valueParamCount: UInt64, maskCount: UInt64,
+        hasDefault: Bool, isStatic: Bool, isSuspend: Bool,
+        hasAnnotation: Bool, hasComposer: Bool, masksAreInt: Bool
+    ) -> Bool {
+        requireLeanResult(composeMemberABIScalarBinding?.call(ComposeMemberABIInput(
+            sourceParamCount: sourceParamCount, valueParamCount: valueParamCount, maskCount: maskCount,
+            hasDefault: hasDefault, isStatic: isStatic, isSuspend: isSuspend,
+            hasAnnotation: hasAnnotation, hasComposer: hasComposer, masksAreInt: masksAreInt
+        ))).valid
+    }
+
+    package static func matchesCallbackCarriers(
         physical: [JVMValueType], logical: [JVMValueType], callbacks: Set<Int>, leadingParameterCount: Int
     ) -> Bool {
         guard physical.count == logical.count, !physical.isEmpty, !callbacks.isEmpty else { return false }
@@ -467,7 +481,7 @@ extension LeanParser {
             words.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
         words.append(contentsOf: callbacks.map { UInt64(UInt(bitPattern: $0)) })
-        let result = requireLeanResult(runScan(ComposeCallbackCarriersInput(
+        let result = requireLeanResult(LeanParser.runScan(ComposeCallbackCarriersInput(
             words: words, leading: UInt64(UInt(bitPattern: leadingParameterCount))
         )))
         precondition(result.valid, "Lean did not return a valid Compose callback carrier match.")
