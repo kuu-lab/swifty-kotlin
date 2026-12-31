@@ -61,7 +61,7 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
-        guard let comparatorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinComparatorFQName) else {
+        guard let comparatorSymbol = lookupStdlibSymbol(knownNames.kotlinComparatorFQName, symbols: sema.symbols) else {
             return
         }
 
@@ -436,7 +436,7 @@ extension CallTypeChecker {
            ) != nil
         {
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+            let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             let elementType = comparisonElementType(
                 explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
             )
@@ -503,7 +503,7 @@ extension CallTypeChecker {
            ) != nil
         {
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+            let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             let elementType = comparisonElementType(
                 explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
             )
@@ -591,7 +591,7 @@ extension CallTypeChecker {
             }
 
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+            let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             return bindComparatorFactoryResult(
                 id, calleeName: calleeName, elementType: elementType,
                 comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -657,7 +657,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-                let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+                let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
                 return bindComparatorFactoryResult(
                     id, calleeName: calleeName, elementType: elementType,
                     comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -707,7 +707,7 @@ extension CallTypeChecker {
                 )
 
                 let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-                let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+                let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
                 return bindComparatorFactoryResult(
                     id, calleeName: calleeName, elementType: elementType,
                     comparatorSymbol: comparatorSymbol, sema: sema, interner: interner,
@@ -769,7 +769,7 @@ extension CallTypeChecker {
             }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             if let comparatorArgType,
-               let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName)
+               let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols)
             {
                 let nonNullComparatorArgType = sema.types.makeNonNullable(comparatorArgType)
                 let inferredKeyType: TypeID? = if case let .classType(classType) = sema.types.kind(of: nonNullComparatorArgType),
