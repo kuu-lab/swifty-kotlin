@@ -309,7 +309,10 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
-  let shapes := if callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"] then
+  let spanScan := callbacks.size == 2 && parameters == ["USize", "USize"]
+  let shapes := if spanScan then
+    #[ (["USize", "USize"], "UInt8"), (["USize", "USize", "USize"], "BaseIO UInt8") ]
+  else if callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"] then
     #[ (["USize", "USize"], "UInt8"), (["USize", "UInt64"], "BaseIO UInt8") ]
   else if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
     #[ (["USize", "UInt64"], "UInt8"),
@@ -321,7 +324,8 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
        (["USize", "USize", "USize"], "IO Unit"),
        (["USize", "USize", "USize", "USize", "USize"], "IO Unit") ]
   else #[]
-  let expectedResult := if callbacks.size == 2 then "BaseIO UInt64" else "IO UInt64"
+  let expectedResult :=
+    if spanScan then "BaseIO UInt8" else if callbacks.size == 2 then "BaseIO UInt64" else "IO UInt64"
   unless !shapes.isEmpty && result == expectedResult do
     throwError "borrowedByteEventScan requires an audited operation shape"
   let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback

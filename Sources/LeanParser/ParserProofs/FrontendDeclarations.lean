@@ -714,42 +714,42 @@ private def isPart (byte : UInt8) : Bool :=
 private def isQuotedBody (byte : UInt8) : Bool :=
   byte != BacktickedIdentifier.delimiter && byte != 0x0A
 
-@[inline] private def scanWhile (bytes : ByteArray) (accept : UInt8 → Bool)
+@[inline] private def scanWhile (read : Nat → UInt8) (accept : UInt8 → Bool)
     (position remaining : Nat) : Nat :=
-  LexerTrivia.scanRun (fun index => accept bytes[index]!) position remaining
+  LexerTrivia.scanRun (fun index => accept (read index)) position remaining
 
-private theorem scanWhileBounds (bytes : ByteArray) (accept : UInt8 → Bool)
+private theorem scanWhileBounds (read : Nat → UInt8) (accept : UInt8 → Bool)
     (position remaining : Nat) :
-    position ≤ scanWhile bytes accept position remaining ∧
-      scanWhile bytes accept position remaining ≤ position + remaining :=
-  let spec := LexerTrivia.scanRun_spec (fun index => accept bytes[index]!) position remaining
+    position ≤ scanWhile read accept position remaining ∧
+      scanWhile read accept position remaining ≤ position + remaining :=
+  let spec := LexerTrivia.scanRun_spec (fun index => accept (read index)) position remaining
   ⟨spec.1, spec.2.1⟩
 
-private def collect (bytes : ByteArray) (position : Nat) (spans : Array (Nat × Nat)) :
+@[specialize] private def collect (read : Nat → UInt8) (size : Nat) (position : Nat) (spans : Array (Nat × Nat)) :
     Array (Nat × Nat) :=
-  if position < bytes.size then
-    let byte := bytes[position]!
+  if position < size then
+    let byte := read position
     let next := position + 1
     if byte == BacktickedIdentifier.delimiter then
-      let close := scanWhile bytes isQuotedBody next (bytes.size - next)
-      if close < bytes.size && bytes[close]! == BacktickedIdentifier.delimiter then
-        have := (scanWhileBounds bytes isQuotedBody (position + 1) (bytes.size - (position + 1))).1
-        collect bytes (close + 1) (spans.push (next, close))
+      let close := scanWhile read isQuotedBody next (size - next)
+      if close < size && read close == BacktickedIdentifier.delimiter then
+        have := (scanWhileBounds read isQuotedBody (position + 1) (size - (position + 1))).1
+        collect read size (close + 1) (spans.push (next, close))
       else
-        collect bytes next spans
+        collect read size next spans
     else if isStart byte then
-      let close := scanWhile bytes isPart next (bytes.size - next)
-      have := (scanWhileBounds bytes isPart (position + 1) (bytes.size - (position + 1))).1
-      collect bytes close (spans.push (position, close))
+      let close := scanWhile read isPart next (size - next)
+      have := (scanWhileBounds read isPart (position + 1) (size - (position + 1))).1
+      collect read size close (spans.push (position, close))
     else
-      collect bytes next spans
+      collect read size next spans
   else spans
-termination_by bytes.size - position
+termination_by size - position
 decreasing_by all_goals (simp_wf; omega)
 
-private theorem collectBounds (bytes : ByteArray) (position : Nat) (spans : Array (Nat × Nat))
-    (valid : ∀ span ∈ spans, span.1 ≤ span.2 ∧ span.2 ≤ bytes.size) :
-    ∀ span ∈ collect bytes position spans, span.1 ≤ span.2 ∧ span.2 ≤ bytes.size := by
+private theorem collectBounds (read : Nat → UInt8) (size : Nat) (position : Nat) (spans : Array (Nat × Nat))
+    (valid : ∀ span ∈ spans, span.1 ≤ span.2 ∧ span.2 ≤ size) :
+    ∀ span ∈ collect read size position spans, span.1 ≤ span.2 ∧ span.2 ≤ size := by
   fun_induction collect
   case case1 =>
     rename_i position spans inBounds byte quoted next close closes lower ih
@@ -770,9 +770,9 @@ private theorem collectBounds (bytes : ByteArray) (position : Nat) (spans : Arra
     rw [Array.mem_push] at member
     rcases member with member | rfl
     · exact valid span member
-    · have upper := (scanWhileBounds bytes isPart next (bytes.size - next)).2
+    · have upper := (scanWhileBounds read isPart next (size - next)).2
       dsimp [next] at upper
-      change position ≤ close ∧ close ≤ bytes.size
+      change position ≤ close ∧ close ≤ size
       dsimp only [close, next] at upper ⊢
       omega
   case case4 =>
@@ -780,12 +780,19 @@ private theorem collectBounds (bytes : ByteArray) (position : Nat) (spans : Arra
     exact ih valid
   case case5 => exact valid
 
+@[inline] def scanInput (size : Nat) (read : Nat → UInt8) : Array (Nat × Nat) :=
+  collect read size 0 #[]
+
+theorem scanInputBounds (size : Nat) (read : Nat → UInt8) (span : Nat × Nat)
+    (member : span ∈ scanInput size read) : span.1 ≤ span.2 ∧ span.2 ≤ size :=
+  collectBounds read size 0 #[] (by simp) span member
+
 def scan (bytes : ByteArray) : Array (Nat × Nat) :=
-  collect bytes 0 #[]
+  scanInput bytes.size (fun index => bytes[index]!)
 
 theorem spanBounds (bytes : ByteArray) (span : Nat × Nat) (member : span ∈ scan bytes) :
     span.1 ≤ span.2 ∧ span.2 ≤ bytes.size :=
-  collectBounds bytes 0 #[] (by simp) span member
+  scanInputBounds bytes.size (fun index => bytes[index]!) span member
 
 end ParserProofs.DeclarationIdentifiers
 

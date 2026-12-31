@@ -3043,8 +3043,75 @@ struct NumericLiteralByteScan: Sendable {
     return c, swift
 
 
+def declaration_identifier_scan(op):
+    namespace = "ParserProofs.Runtime.DeclarationIdentifiersFFI."
+    callbacks = [
+        {"function": namespace + "byteAt", "parameters": ["USize"] * 2, "result": "UInt8"},
+        {"function": namespace + "emit", "parameters": ["USize"] * 3, "result": "BaseIO UInt8"},
+    ]
+    if op != {"abi": "borrowedByteEventScan", "function": namespace + "identifierSpans",
+              "parameters": ["USize", "USize"], "result": "BaseIO UInt8", "callbacks": callbacks}:
+        raise ValueError("unsupported declaration identifier callback signature")
+    c = """
+typedef void (*kswiftk_identifier_span_fn)(const void *, size_t, size_t);
+typedef struct {
+    const uint8_t *bytes;
+    size_t count;
+    const void *state;
+    kswiftk_identifier_span_fn emit;
+    bool invalid;
+} kswiftk_identifier_scan;
+
+uint8_t kswiftk_lean_declaration_identifier_byte_at(size_t context, size_t index) {
+    kswiftk_identifier_scan *io = (kswiftk_identifier_scan *)context;
+    return kswiftk_borrowed_byte_at(io->bytes, io->count, index, &io->invalid);
+}
+
+uint8_t kswiftk_lean_declaration_identifier_emit(size_t context, size_t start, size_t stop) {
+    const kswiftk_identifier_scan *io = (const kswiftk_identifier_scan *)context;
+    if (io->invalid || start > stop || stop > io->count) return 0;
+    io->emit(io->state, start, stop);
+    return 1;
+}
+
+uint8_t kswiftk_lean_parser_declaration_scan_identifiers(
+    const uint8_t *bytes, size_t count, const void *state, kswiftk_identifier_span_fn emit
+) {
+    if ((count && !bytes) || !state || !emit || !kswiftk_lean_bridge_prepare_thread()) return 0;
+    kswiftk_identifier_scan io = {bytes, count, state, emit, false};
+    return kswiftk_lean_declaration_scan_identifiers((size_t)&io, count) && !io.invalid;
+}
+""".splitlines()
+    swift = """
+struct DeclarationIdentifierByteScan: Sendable {
+    private typealias Emit = @convention(c) (UnsafeRawPointer, Int, Int) -> Void
+    private typealias Entry = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeRawPointer, Emit) -> UInt8
+    private typealias Sink = (Range<Int>) -> Void
+    private let entry: Entry
+
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_declaration_scan_identifiers") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+
+    func call(_ bytes: UnsafeBufferPointer<UInt8>, emit: (Range<Int>) -> Void) -> Bool {
+        withoutActuallyEscaping(emit) { sink in
+            withUnsafePointer(to: sink) { state in
+                entry(bytes.baseAddress, bytes.count, state) { context, start, stop in
+                    context.assumingMemoryBound(to: Sink.self).pointee(start ..< stop)
+                } == 1
+            }
+        }
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_byte_event_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.DeclarationIdentifiersFFI.identifierSpans":
+        return declaration_identifier_scan(op)
     if function == "ParserProofs.Runtime.NumericLiteralScanFFI.scan":
         return numeric_literal_scan(op)
     if (function not in BORROWED_BYTE_EVENT_SCAN_EXPORTS

@@ -936,6 +936,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong ZIP entry width")
 
+identifier_prefix = "ParserProofs.Runtime.DeclarationIdentifiersFFI."
+identifier_op = {
+    "module": "ParserProofs.Runtime.FrontendDeclarationsRuntime",
+    "signature": {"abi": "borrowedByteEventScan", "function": identifier_prefix + "identifierSpans",
+                  "parameters": ["USize"] * 2, "result": "BaseIO UInt8",
+                  "callbacks": [
+                      {"function": identifier_prefix + "byteAt", "parameters": ["USize"] * 2, "result": "UInt8"},
+                      {"function": identifier_prefix + "emit", "parameters": ["USize"] * 3, "result": "BaseIO UInt8"},
+                  ]},
+}
+Generate.generate([identifier_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_declaration_scan_identifiers(" in dispatch
+assert "kswiftk_borrowed_byte_at(" in dispatch and "start > stop || stop > io->count" in dispatch
+assert "kswiftk_lean_bridge_copy_bytes" not in dispatch
+assert "struct DeclarationIdentifierByteScan: Sendable" in swift
+assert "emit: (Range<Int>) -> Void" in swift
+for index, field, value in [(0, "result", "UInt64"), (0, "parameters", ["USize", "UInt64"]),
+                            (1, "result", "IO UInt8"), (1, "parameters", ["USize", "UInt64"])]:
+    bad = json.loads(json.dumps(identifier_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported declaration identifier callback signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid identifier callback: {index} {field}={value}")
+
 numeric_prefix = "ParserProofs.Runtime.NumericLiteralScanFFI."
 numeric_op = {
     "module": "ParserProofs.Runtime.NumericLiteralScanFFI",

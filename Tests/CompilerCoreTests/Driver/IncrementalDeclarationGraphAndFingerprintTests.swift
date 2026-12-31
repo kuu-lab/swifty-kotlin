@@ -6,6 +6,16 @@ import Testing
 
 @Suite(.serialized)
 struct DeclarationGraphBuilderTests {
+    @Test
+    func identifiersUseSliceRelativeOffsetsAndDecodeMalformedBytes() {
+        let prefixed = Data("skip:42alpha `two words` 名 `` tail".utf8)
+        let slice = prefixed.dropFirst(5)
+        #expect(LeanParser.declarationIdentifiers(in: slice) == Set(["alpha", "two words", "名", "", "tail"]))
+        #expect(LeanParser.declarationIdentifiers(in: Data()) == Set<String>())
+        #expect(LeanParser.declarationIdentifiers(in: Data([0xFF, 0x78, 0x2E, 0xFF, 0x78])) == Set(["\u{FFFD}x"]))
+        #expect(LeanParser.declarationIdentifiers(in: Data("`unclosed\nnext".utf8)) == Set(["unclosed", "next"]))
+    }
+
     private func graph(_ source: String, padding: Int = 0) throws -> DeclarationDependencyGraph {
         let dir = NSTemporaryDirectory() + "kswk-decl-fixed"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
