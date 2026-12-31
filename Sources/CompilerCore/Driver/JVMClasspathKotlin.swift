@@ -56,16 +56,16 @@ extension JVMClasspathIndex {
         return method.descriptor == descriptor
     }
 
-    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod) -> JVMKotlinFunctionInfo? {
+    func ordinaryInterfaceDefaultFunction(for method: JVMForeignMethod, suspend: Bool = false) -> JVMKotlinFunctionInfo? {
         guard !method.isStatic, !method.isSynthetic, !method.isHiddenByDeprecation,
-              method.kotlinSuspendFunction == nil, method.kotlinComposeABI == nil,
+              (method.kotlinSuspendFunction != nil) == suspend, method.kotlinComposeABI == nil,
               method.kotlinFunction?.contextParameters.isEmpty != false,
               let owner = declaringClass(for: method), owner.isInterface,
               let metadata = kotlinMetadata(owner) else { return nil }
         let matches = (metadata.functionIndicesByJVMName[method.name] ?? []).compactMap { index -> JVMKotlinFunctionInfo? in
             let function = metadata.functions[index]
-            guard function.isPublic, !function.isSuspend, function.receiver == nil,
-                  function.parameters.count == method.parameters.count,
+            guard function.isPublic, function.isSuspend == suspend, function.receiver == nil,
+                  function.parameters.count == method.parameters.count - (suspend ? 1 : 0),
                   matchesKotlinFunctionDescriptor(function, method: method, metadata: metadata)
             else { return nil }
             return function

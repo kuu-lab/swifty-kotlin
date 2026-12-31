@@ -92,6 +92,21 @@ extension JVMBackendTests {
 
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func ordinaryGenericCallTrailingComma(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                fun <T> consume(block: () -> T): T = block()
+                fun <T> identity(value: T): T = value
+                fun main() {
+                    println(consume<Int,> { 1 })
+                    println(identity<String,>("x"))
+                    println(consume<List<Int>,> { listOf(2) }.size)
+                }
+                """, expected: "1\nx\n1\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func directGenericNullablePayloadCallableReference(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""

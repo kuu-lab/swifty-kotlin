@@ -788,8 +788,13 @@ private struct JVMSourceGrammar {
                 let saved = index
                 do {
                     index += 1
-                    repeat { try type() } while take(.symbol(.comma))
+                    repeat { try type() } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
+                    let trailingComma = tokens[index - 1].kind == .symbol(.comma)
                     try require(.symbol(.greaterThan))
+                    if trailingComma {
+                        guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
+                        continue
+                    }
                     if saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName,
                        kind == .symbol(.question), !newlineBeforeCurrent(),
                        tokens.indices.contains(index + 2),

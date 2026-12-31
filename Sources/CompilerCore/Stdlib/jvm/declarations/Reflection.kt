@@ -2,6 +2,7 @@ package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
     val isSuspend: Boolean
+    val typeParameters: List<KTypeParameter>
     val name: String
     val parameters: List<KParameter>
     val returnType: KType
@@ -35,7 +36,6 @@ interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
 interface KProperty2<D, E, out V>: KProperty<V>, (D, E) -> V {
     fun get(receiver1: D, receiver2: E): V
     fun getDelegate(receiver1: D, receiver2: E): Any?
-    override operator fun invoke(p1: D, p2: E): V
     override val getter: Getter<D, E, V>
     interface Getter<D, E, out V>: KProperty.Getter<V>, (D, E) -> V
 }
