@@ -36,8 +36,7 @@ extension CallLowerer {
         ).first {
             return [boxed, argument]
         }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         return [zeroExpr, argument]
     }
 
@@ -214,8 +213,7 @@ extension CallLowerer {
             let nonLocalReturnLabel = driver.ctx.makeLoopLabel()
             let nonLocalReturnValue = arena.appendTemporary(type: nil)
             let returningNonLocally = arena.appendTemporary(type: sema.types.booleanType)
-            let notReturning = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-            instructions.append(.constValue(result: notReturning, value: .boolLiteral(false)))
+            let notReturning = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &instructions)
             instructions.append(.copy(from: notReturning, to: returningNonLocally))
             instructions.append(.beginNonLocalReturnScope(value: nonLocalReturnValue, target: nonLocalReturnLabel))
 
