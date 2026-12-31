@@ -6,6 +6,9 @@ import kotlin.Comparator
 @kotlin.jvm.JvmName("naturalOrder")
 public fun <T : Comparable<T>> naturalOrderFacade(): Comparator<T> = naturalOrderComparator<T>()
 
+@kotlin.jvm.JvmName("reverseOrder")
+public fun <T : Comparable<T>> reverseOrderFacade(): Comparator<T> = reverseOrder<T>()
+
 @kotlin.jvm.JvmName("compareBy")
 public fun <T> compareByFacade(vararg selectors: (T) -> Comparable<*>?): Comparator<T> = compareBySelectors(selectors)
 

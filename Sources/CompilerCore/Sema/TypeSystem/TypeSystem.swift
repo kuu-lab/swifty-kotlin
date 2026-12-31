@@ -914,6 +914,14 @@ public final class TypeSystem {
         make(.kClassType(KClassType(argument: argument, nullability: nullability)))
     }
 
+    func nominalKClassReceiverType(_ type: TypeID) -> TypeID? {
+        guard case let .kClassType(reference) = kind(of: type),
+              let symbol = kClassInterfaceSymbol else { return nil }
+        return make(.classType(ClassType(
+            classSymbol: symbol, args: [.invariant(reference.argument)], nullability: reference.nullability
+        )))
+    }
+
     public func liftedNominalSupertypeArgs(
         from child: SymbolID,
         childArgs: [TypeArg],

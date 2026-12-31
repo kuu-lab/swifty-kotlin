@@ -172,7 +172,7 @@ extension StdlibArtifactRegressionTests {
         #expect(findAllKIRFunctions(in: module).contains { function in
             function.body.contains { instruction in
                 guard case let .call(nil, callee, _, _, _, _, _, _) = instruction else { return false }
-                return producer.interner.resolve(callee) == "kk_enum_values_for_token"
+                return producer.interner.resolve(callee) == "__kk_enum_values_for_token"
             }
         })
         try CodegenPhase().run(producer)

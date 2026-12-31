@@ -961,14 +961,51 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    /// Cached per-feature resolution of the generated scalar binding. A
-    /// missing symbol disables only this planner and leaves the Swift
-    /// compatibility decision in place.
-    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? = ReifiedPatchPlanScalar(resolve: resolveFeatureSymbol)
+package enum LeanJVMReifiedPatchPlan {
+    package enum Action: Equatable {
+        case anewarray
+        case checkcast
+        case checkcastNotNull
+        case safeCastHelper
+        case instanceOf
+        case isOrNullHelper
+        case ldcClass
+        case typeOfHelper
+        case rejectMissingTypeArgument
+        case rejectTypeOfArray
+        case rejectTypeOfNullStackMap
+        case rejectUnsupportedForm
+        case rejectUnsupportedClassType
+    }
 
-    static func reifiedPatchPlanAction(_ input: ReifiedPatchPlanInput) -> LeanBindings.ReifiedPatchPlan.PatchAction? {
-        reifiedPatchPlanScalarBinding?.call(input)?.action
+    private static let reifiedPatchPlanScalarBinding: ReifiedPatchPlanScalar? =
+        ReifiedPatchPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    package static func action(
+        operation: UInt8, placeholderOpcode: UInt8, dimensions: UInt8,
+        hasTypeArgument: Bool, typeNullable: Bool, markerNullable: Bool,
+        classCheckSupported: Bool, stackMapHasNull: Bool
+    ) -> Action? {
+        guard let action = reifiedPatchPlanScalarBinding?.call(ReifiedPatchPlanInput(
+            operation: operation, placeholderOpcode: placeholderOpcode, dimensions: dimensions,
+            hasTypeArgument: hasTypeArgument, typeNullable: typeNullable, markerNullable: markerNullable,
+            classCheckSupported: classCheckSupported, stackMapHasNull: stackMapHasNull
+        ))?.action else { return nil }
+        return switch action {
+        case .anewarray: .anewarray
+        case .checkcast: .checkcast
+        case .checkcastNotNull: .checkcastNotNull
+        case .safeCastHelper: .safeCastHelper
+        case .instanceOf: .instanceOf
+        case .isOrNullHelper: .isOrNullHelper
+        case .ldcClass: .ldcClass
+        case .typeOfHelper: .typeOfHelper
+        case .rejectMissingTypeArgument: .rejectMissingTypeArgument
+        case .rejectTypeOfArray: .rejectTypeOfArray
+        case .rejectTypeOfNullStackMap: .rejectTypeOfNullStackMap
+        case .rejectUnsupportedForm: .rejectUnsupportedForm
+        case .rejectUnsupportedClassType: .rejectUnsupportedClassType
+        }
     }
 }
 

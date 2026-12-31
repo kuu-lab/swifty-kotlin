@@ -1270,7 +1270,7 @@ struct WasmCodegenTests {
             println(interner.intern("__kk_println_raw"), s1),
             .constValue(result: child, value: .intLiteral(100)),
             .constValue(result: parent, value: .intLiteral(200)),
-            .call(symbol: nil, callee: interner.intern("kk_type_register_super"),
+            .call(symbol: nil, callee: interner.intern("__kk_type_register_super"),
                   arguments: [child, parent], result: nil,
                   canThrow: false, thrownResult: nil),
             .constValue(result: token, value: .intLiteral(nominalToken)),
@@ -1314,7 +1314,7 @@ struct WasmCodegenTests {
         let entryName = value(.stringLiteral(interner.intern("ONE")))
         let declaredClass = value(.intLiteral(100))
         let ancestor = value(.intLiteral(200))
-        _ = call("kk_type_register_super", [declaredClass, ancestor])
+        _ = call("__kk_type_register_super", [declaredClass, ancestor])
         let boxed = call("kk_enum_box_ordinal", [ordinal, entryName, declaredClass])
         let null = value(.null)
         let cases: [(KIRExprID, Int64)] = [
@@ -1561,12 +1561,12 @@ struct WasmCodegenTests {
         // A token record may also cache an enum entries list. Its storage
         // must not alias the cast-name slot, even if both share one token.
         let values = call("kk_array_new", [int(1)])
-        let cached = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cached = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cached]))
         // The registration may be emitted with the nullable target token.
         // It must be found both by that target and by a non-null source.
         _ = call("__kk_kclass_register_cast_name", [token(localID, nullable: true), string("sample.cast$Hidden")])
-        let cachedAgain = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cachedAgain = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cachedAgain]))
         report(call("kk_op_eq", [cached, cachedAgain]))
         let plain = call("kk_object_new", [int(2), int(plainID)])

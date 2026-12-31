@@ -405,6 +405,7 @@ extension CallTypeChecker {
                 memberCandidates = preferCollectionToListCandidates(
                     memberCandidates,
                     receiverType: nonNullReceiver,
+                    argumentCount: args.count,
                     sema: sema,
                     interner: interner
                 )
