@@ -403,22 +403,9 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         return .failed
     }
 
-    func receive(continuation: Int = 0, outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
-        lock.lock()
-
-        if isCancelled(continuation: continuation) {
-            lock.unlock()
-            return .cancelled
-        }
-
-        // Cancelled channel -- fail immediately with the cancellation
-        // cause, even if elements remain buffered (JVM `cancel` discards
-        // pending elements).
-        if cancelled {
-            lock.unlock()
-            return .cancelled
-        }
-
+    /// Caller holds the channel lock. A successful take releases it exactly
+    /// once before resuming a sender; failure leaves the lock with the caller.
+    private func takeAvailableValueAndUnlock(_ outValue: UnsafeMutablePointer<Int>) -> Bool {
         if let value = buffer.dequeue() {
             if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
                 switch senderEntry {
@@ -435,7 +422,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 lock.unlock()
             }
             outValue.pointee = value
-            return .success
+            return true
         }
 
         if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
@@ -451,8 +438,28 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 lock.unlock()
                 outValue.pointee = value
             }
-            return .success
+            return true
         }
+        return false
+    }
+
+    func receive(continuation: Int = 0, outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
+        lock.lock()
+
+        if isCancelled(continuation: continuation) {
+            lock.unlock()
+            return .cancelled
+        }
+
+        // Cancelled channel -- fail immediately with the cancellation
+        // cause, even if elements remain buffered (JVM `cancel` discards
+        // pending elements).
+        if cancelled {
+            lock.unlock()
+            return .cancelled
+        }
+
+        if takeAvailableValueAndUnlock(outValue) { return .success }
 
         if closed {
             lock.unlock()
@@ -505,40 +512,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     func tryReceive(outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
         lock.lock()
 
-        if let value = buffer.dequeue() {
-            if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
-                switch senderEntry {
-                case .suspended(let sender):
-                    buffer.enqueue(sender.value)
-                    sender.delivered = true
-                    lock.unlock()
-                    resumeSender(sender)
-                case .select(let waiter):
-                    buffer.enqueue(waiter.value)
-                    lock.unlock()
-                }
-            } else {
-                lock.unlock()
-            }
-            outValue.pointee = value
-            return .success
-        }
-
-        if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
-            switch senderEntry {
-            case .suspended(let sender):
-                let value = sender.rootedValue()
-                sender.delivered = true
-                lock.unlock()
-                resumeSender(sender)
-                outValue.pointee = value
-            case .select(let waiter):
-                let value = waiter.rootedValue()
-                lock.unlock()
-                outValue.pointee = value
-            }
-            return .success
-        }
+        if takeAvailableValueAndUnlock(outValue) { return .success }
 
         if closed {
             lock.unlock()
