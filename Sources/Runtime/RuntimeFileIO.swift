@@ -1047,6 +1047,24 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
     return stream.available()
 }
 
+private func runtimeSkipSourceInput(_ source: RuntimeSourceInputStream, count: Int) throws -> Int {
+    guard count > 0 else { return 0 }
+    let capacity = min(count, 2048)
+    let buffer = RuntimeGCRootedValue(runtimeMakeIoReadByteArray(Array(repeating: 0, count: capacity)))
+    defer { withExtendedLifetime(buffer) {} }
+    var skipped = 0
+    while skipped < count {
+        var failure = 0
+        let progress = source.readRangeVirtually(
+            buffer.value, offset: 0, count: min(count - skipped, capacity), outThrown: &failure
+        )
+        if failure != 0 { throw RuntimeThrownHandle(failure) }
+        if progress <= 0 { break }
+        skipped += progress
+    }
+    return skipped
+}
+
 @_cdecl("__kk_input_stream_skip")
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
@@ -1062,6 +1080,9 @@ public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrow
             return skipped
         }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
+            if let source = RuntimeSourceInputStream(raw: streamRaw) {
+                return try runtimeSkipSourceInput(source, count: countRaw)
+            }
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_skip received invalid InputStream handle")
         }
         let result = stream.skip(countRaw)
