@@ -7,6 +7,7 @@
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/IterableFlatDestinations.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
+    "kotlin/collections/ArrayRequireNoNulls.kt",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
     "kotlin/collections/CollectionNullableEnds.kt",
@@ -1760,6 +1761,7 @@
       "path": "kotlin/collections/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
