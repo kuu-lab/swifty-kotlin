@@ -206,12 +206,7 @@ public func kk_iterable_all(_ iterableRaw: Int, _ fnPtr: Int, _ closureRaw: Int,
 public func kk_list_bridge_zip(_ listRaw: Int, _ otherRaw: Int) -> Int {
     guard let lhs = runtimeCollectionOrArrayElements(from: listRaw) else { invalidContainerPanic(#function, "collection") }
     guard let rhs = runtimeCollectionOrArrayElements(from: otherRaw) else { invalidContainerPanic(#function, "collection") }
-    let count = min(lhs.count, rhs.count)
-    var pairs: [Int] = []
-    pairs.reserveCapacity(count)
-    for index in 0 ..< count {
-        pairs.append(kk_pair_new(lhs[index], rhs[index]))
-    }
+    let pairs = zip(lhs, rhs).map { kk_pair_new($0, $1) }
     return registerRuntimeObject(RuntimeListBox(elements: pairs))
 }
 
@@ -407,14 +402,7 @@ public func kk_list_bridge_windowed_transform(
 @_cdecl("__kk_list_zipWithNext")
 public func kk_list_bridge_zipWithNext(_ listRaw: Int) -> Int {
     guard let elems = runtimeCollectionOrArrayElements(from: listRaw) else { invalidContainerPanic(#function, "collection") }
-    guard elems.count >= 2 else {
-        return registerRuntimeObject(RuntimeListBox(elements: []))
-    }
-    var pairs: [Int] = []
-    pairs.reserveCapacity(elems.count - 1)
-    for i in 0 ..< elems.count - 1 {
-        pairs.append(kk_pair_new(elems[i], elems[i + 1]))
-    }
+    let pairs = zip(elems, elems.dropFirst()).map { kk_pair_new($0, $1) }
     return registerRuntimeObject(RuntimeListBox(elements: pairs))
 }
 

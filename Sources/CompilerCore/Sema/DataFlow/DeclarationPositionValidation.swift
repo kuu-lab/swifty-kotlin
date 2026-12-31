@@ -22,10 +22,7 @@ extension DataFlowSemaPhase {
         expectActualCandidates: ExpectActualCandidates,
         fullValueClassesEnabled: Bool = false
     ) {
-        let symbolToDecl = Dictionary(
-            bindings.declSymbols.map { ($0.value, $0.key) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let symbolToDecl = bindings.declarationsBySymbol()
         for file in ast.sortedFiles {
             if sourceManager.origin(of: file.fileID)?.isBundledStdlib == true {
                 continue

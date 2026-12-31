@@ -15,10 +15,19 @@ struct RangeFunctionScopeTests {
     func doesNotSelectUnimportedRangeFunction() throws {
         let ctx = try semaContext(from: [Self.range, Self.extensionSource, """
         fun check(range: IntRange): String = range.take(1)
-        """], expecting: [.anySeverity("KSWIFTK-SEMA-0469")])
+        """], expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function 'take'.", count: 1)])
         let sema = try #require(ctx.sema)
         let extensionSymbol = try #require(sema.symbols.lookup(fqName: ["other", "take"].map(ctx.interner.intern)))
         #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == extensionSymbol })
+        let ast = try #require(ctx.ast)
+        let call = try #require(firstExprID(in: ast) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return name == ctx.interner.intern("take")
+        })
+        let diagnostic = try #require(ctx.errorDiagnostics.first)
+        #expect(diagnostic.primaryRange == ast.arena.exprRange(call))
+        #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
+        #expect(sema.bindings.callBinding(for: call) == nil)
     }
 
     @Test

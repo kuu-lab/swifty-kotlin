@@ -310,15 +310,6 @@ extension CallTypeChecker {
         }
     }
 
-    func resolvedCollectionElementType(
-        receiverID: ExprID,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        ctx: TypeInferenceContext) -> TypeID {
-        getCollectionElementType(receiverType, sema: sema, interner: interner)
-    }
-
     /// Retained toCollection calls have one destination value and the
     /// declared MutableCollection<in T> bound. Both recovery entry points
     /// must establish that contract before returning the destination type.

@@ -110,8 +110,10 @@ struct AndroidXContextServiceTests {
             facadeMethods.append(method(owner: facadeOwner, descriptor: entryDescriptor, isStatic: entryStatic))
         }
         let compatOwner = JVMAndroidXContextService.compat
+        var facade = classInfo(owner: facadeOwner, methods: facadeMethods, facade: facadeStatus)
+        facade.hasKotlinMetadata = true
         return (
-            facade: classInfo(owner: facadeOwner, methods: facadeMethods, facade: facadeStatus),
+            facade: facade,
             compat: classInfo(
                 owner: compatOwner,
                 methods: compatMethods ?? [method(owner: compatOwner, descriptor: compatDescriptor, isStatic: true)]
@@ -186,6 +188,14 @@ struct AndroidXContextServiceTests {
         let source = String(decoding: context.sourceManager.contents(of: file), as: UTF8.self)
         #expect(source.contains("package androidx.core.content"))
         #expect(source.contains("inline fun <reified T : Any> android.content.Context.getSystemService(): T? = null"))
+
+        var metadataMissing = inputs.facade
+        metadataMissing.hasKotlinMetadata = false
+        let nonKotlinFacade = indexWith(facade: metadataMissing, compat: inputs.compat)
+        AndroidXContextServicePlugin().injectSyntheticJVMDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: nonKotlinFacade, sourceManager: context.sourceManager)
+        )
+        #expect(nonKotlinFacade.pluginFile(for: AndroidXContextServicePlugin.syntheticFileKey) == nil)
 
         let missingContext = indexWith(facade: inputs.facade, contextPresent: false, compat: inputs.compat)
         AndroidXContextServicePlugin().injectSyntheticJVMDeclarations(

@@ -1,5 +1,29 @@
 import RuntimeABI
 
+/// Emit a stored field read after receiver and layout resolution. Some
+/// implicit-name routes already allocated the result before resolving outer
+/// receivers; retain that expression identity rather than allocating again.
+func emitStoredPropertyFieldRead(
+    receiver: KIRExprID, fieldOffset: Int, propertySymbol: SymbolID,
+    resultType: TypeID, preallocatedResult: KIRExprID? = nil,
+    sema: SemaModule, arena: KIRArena, interner: StringInterner,
+    instructions: inout [KIRInstruction]
+) -> KIRExprID {
+    let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
+    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+    let result = preallocatedResult ?? arena.appendTemporary(type: resultType)
+    instructions.append(.call(
+        callee: interner.intern("kk_array_get_inbounds"),
+        arguments: [receiver, offsetExpr],
+        result: result,
+        canThrow: false
+    ))
+    return wrapLateinitReadIfNeeded(
+        result, symbol: propertySymbol, sema: sema, arena: arena,
+        interner: interner, instructions: &instructions
+    )
+}
+
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
@@ -517,23 +541,10 @@ extension CallLowerer {
             return nil
         }
 
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-
-        let result = arena.appendTemporary(type: resultType)
-        instructions.append(.call(
-            callee: interner.intern("kk_array_get_inbounds"),
-            arguments: [loweredReceiverID, offsetExpr],
-            result: result,
-            canThrow: false
-        ))
-        return wrapLateinitReadIfNeeded(
-            result,
-            symbol: propertySymbol,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        return emitStoredPropertyFieldRead(
+            receiver: loweredReceiverID, fieldOffset: fieldOffset, propertySymbol: propertySymbol,
+            resultType: resultType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
     }
 
@@ -997,23 +1008,10 @@ extension CallLowerer {
             return nil
         }
 
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-
-        let result = arena.appendTemporary(type: propertyCallResultType)
-        instructions.append(.call(
-            callee: interner.intern("kk_array_get_inbounds"),
-            arguments: [loweredReceiverID, offsetExpr],
-            result: result,
-            canThrow: false
-        ))
-        return wrapLateinitReadIfNeeded(
-            result,
-            symbol: propertySymbol,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        return emitStoredPropertyFieldRead(
+            receiver: loweredReceiverID, fieldOffset: fieldOffset, propertySymbol: propertySymbol,
+            resultType: propertyCallResultType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
     }
 
