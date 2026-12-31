@@ -829,9 +829,7 @@ extension ExprLowerer {
                    ?? sema.symbols.constValueExprKind(for: symbol),
                !symInfo.flags.contains(.mutable)
             {
-                let id = arena.appendExpr(constant, type: boundType)
-                instructions.append(.constValue(result: id, value: constant))
-                return id
+                return emitConstant(constant, type: boundType, arena: arena, into: &instructions)
             }
             let externalPropertyOwnerKind = sema.symbols.parentSymbol(for: symbol).flatMap {
                 sema.symbols.symbol($0)?.kind
