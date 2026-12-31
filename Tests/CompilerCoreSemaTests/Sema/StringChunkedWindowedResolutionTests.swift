@@ -251,3 +251,111 @@ struct StringWindowedTransformResolutionTests {
         #expect(typeArguments == [[sema.types.makeNullable(sema.types.intType)], [sema.types.charType], []])
     }
 }
+
+@Suite
+struct BootstrapListWindowedArgumentTests {
+    @Test
+    func nullableSafeWindowedUsesTheSameTypedSlots() throws {
+        _ = try semaContext(from: """
+        fun typed(xs: List<Int>?, op:(List<Int>)->String): List<String>? =
+            xs?.windowed(size=2, transform=op)
+        fun reordered(xs: List<Int>?, op:(List<Int>)->String): List<String>? =
+            xs?.windowed(transform=op, size=2)
+        fun scalar(xs: List<Int>?): List<List<Int>>? = xs?.windowed(size=2)
+        fun nullable(xs: List<Int>?, op:(List<Int>)->String?): List<String?>? =
+            xs?.windowed(size=2, transform=op)
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun wrong(xs:List<Int>?, op:(String)->String) = xs?.windowed(size=2, transform=op)
+        fun positional(xs:List<Int>?, op:(List<Int>)->String) = xs?.windowed(2,op)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+    }
+
+    @Test
+    func typedTransformsMapThroughNamedAndPositionalSlots() throws {
+        _ = try semaContext(from: """
+        fun typed(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(size=2, transform=op)
+        fun reordered(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(transform=op, size=2)
+        fun full(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(2,1,false,op)
+        fun factory(): (List<Int>)->String = { "v" }
+        fun withFactory(xs: List<Int>): List<String> = xs.windowed(2, transform=factory())
+        fun nullable(xs: List<Int>, op:(List<Int>)->String?): List<String?> =
+            xs.windowed(size=2, transform=op)
+        fun scalar(xs: List<Int>): List<List<Int>> = xs.windowed(size=2, step=1)
+        fun literal(xs: List<Int>): List<String> = xs.windowed(2) { "v" }
+        private fun text(xs: List<Int>): String = "v"
+        fun reference(xs: List<Int>): List<String> = xs.windowed(2, transform=::text)
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func invalidWindowedOperandsCannotBecomeRuntimeStep() throws {
+        _ = try semaContext(from: """
+        fun positional(xs:List<Int>, op:(List<Int>)->String) = xs.windowed(2,op)
+        fun domain(xs:List<Int>, op:(String)->String) = xs.windowed(size=2, transform=op)
+        fun wrongLabel(xs:List<Int>, op:(List<Int>)->String) = xs.windowed(size=2, bad=op)
+        fun nullable(xs:List<Int>, op:((List<Int>)->String)?) = xs.windowed(size=2, transform=op)
+        fun scalar(xs:List<Int>) = xs.windowed(size=2, step="x")
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)], includeStdlib: false)
+    }
+}
+
+@Suite
+struct BootstrapListChunkedArgumentTests {
+    @Test
+    func typedChunkedUsesSameMappedSlotsInDirectAndSafeCalls() throws {
+        _ = try semaContext(from: """
+        fun positional(xs: List<Int>, op:(List<Int>)->String): List<String> = xs.chunked(2, op)
+        fun named(xs: List<Int>, op:(List<Int>)->String): List<String> = xs.chunked(transform=op, size=2)
+        fun safe(xs: List<Int>?, op:(List<Int>)->String): List<String>? = xs?.chunked(transform=op, size=2)
+        fun nullable(xs: List<Int>?, op:(List<Int>)->String?): List<String?>? = xs?.chunked(2, op)
+        fun plain(xs: List<Int>?): List<List<Int>>? = xs?.chunked(size=2)
+        fun literal(xs: List<Int>): List<String> = xs.chunked(2) { "x" }
+        fun factory(): (List<Int>)->String = { "v" }
+        fun made(xs: List<Int>): List<String> = xs.chunked(transform=factory(), size=2)
+        private fun text(xs: List<Int>): String = "v"
+        fun reference(xs: List<Int>): List<String> = xs.chunked(2, ::text)
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func visibleContextualExtensionsOwnOnlyMatchingChunkedShapes() throws {
+        let ctx = try semaContext(from: """
+            fun Iterable<Int>.chunked(other: Int, transform: (List<Int>) -> String): String = transform(null!!)
+            fun Iterable<Int>.chunked(size: Int, extra: Int, transform: (List<Int>) -> String): String = "extra"
+            fun Iterable<Int>.chunked(size: String, transform: (List<Int>) -> String): String = "text"
+            fun declared(xs: List<Int>): String = xs.chunked(other = 2) { "own" }
+            fun declaredSafe(xs: List<Int>?): String? = xs?.chunked(other = 2) { "own" }
+            fun bare(xs: List<Int>): List<String> = xs.chunked(size = 2) { "raw" }
+            fun bareSafe(xs: List<Int>?): List<String>? = xs?.chunked(size = 2) { "raw" }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ids = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            switch ast.arena.exprs[index] {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "chunked" ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+        #expect(ids.count == 4)
+        let selected = ids.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(selected.count == 2)
+        #expect(selected.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+    }
+
+    @Test
+    func invalidChunkedOperandsDoNotBecomeRuntimeArguments() throws {
+        _ = try semaContext(from: """
+        fun domain(xs:List<Int>, op:(String)->String) = xs.chunked(2,op)
+        fun wrongLabel(xs:List<Int>) = xs.chunked(width=2)
+        fun size(xs:List<Int>) = xs.chunked("two")
+        fun nullable(xs:List<Int>, op:((List<Int>)->String)?) = xs.chunked(size=2, transform=op)
+        fun tooMany(xs:List<Int>) = xs.chunked(2,3,4)
+        fun missing(xs:List<Int>, op:(List<Int>)->String) = xs.chunked(transform=op)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
+}
