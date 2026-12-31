@@ -718,10 +718,18 @@ extension CallTypeChecker {
                        resultNominal.args.allSatisfy({ if case .invariant = $0 { return true }; return false }),
                        let signature = sema.symbols.functionSignature(for: candidate),
                        signature.receiverType == nil, signature.classTypeParameterCount == 0,
+                       !args.contains(where: \.isSpread),
+                       case let .classType(declaredResult) = sema.types.kind(of: signature.returnType),
+                       declaredResult.classSymbol == resultNominal.classSymbol,
+                       declaredResult.args.count == resultNominal.args.count,
                        let mapping = parameterMappingForCallArguments(
                            args, in: signature, callRange: callRange, ctx: ctx
                        ),
                        mapping.count == args.count,
+                       mapping.values.allSatisfy({ position in
+                           !signature.valueParameterIsVararg.indices.contains(position)
+                               || !signature.valueParameterIsVararg[position]
+                       }),
                        inferredNonLambdaArgTypes.keys.contains(where: { sibling in
                            sibling != index
                                && mapping[sibling] != nil
@@ -736,6 +744,14 @@ extension CallTypeChecker {
                        ordinary.params.count == 1,
                        case let .typeParam(input) = sema.types.kind(of: ordinary.params[0]),
                        signature.typeParameterSymbols.contains(input.symbol),
+                       let resultPosition = declaredResult.args.firstIndex(where: {
+                           $0.projectionComponents.type == ordinary.params[0]
+                       }),
+                       let expectedInput = resultNominal.args[resultPosition].projectionComponents.type,
+                       declaredResult.args.indices.allSatisfy({ position in
+                           declaredResult.args[position].projectionComponents.type != ordinary.params[0]
+                               || resultNominal.args[position].projectionComponents.type == expectedInput
+                       }),
                        let specializedType = contextualLambdaExpectedTypeForCandidate(
                            signature: signature, argumentIndex: index, argumentLabel: argument.label,
                            args: args, inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
@@ -743,7 +759,7 @@ extension CallTypeChecker {
                        ),
                        case let .functionType(specialized) = sema.types.kind(of: specializedType),
                        specialized.receiver == nil, specialized.contextReceivers.isEmpty,
-                       specialized.params.count == 1,
+                       specialized.params.count == 1, specialized.params[0] == expectedInput,
                        !typeContainsErrorType(specialized.params[0], sema: sema),
                        !sema.types.typeContainsAnyTypeParam(specialized.params[0])
                     {
