@@ -97,7 +97,7 @@ final class ExprTypeChecker {
 
         switch expr {
         case let .intLiteral(value, _):
-            let literalType = intLiteralType(expectedType: expectedType, sema: sema, literalValue: value)
+            let literalType = Self.intLiteralType(expectedType: expectedType, sema: sema, literalValue: value)
             sema.bindings.bindExprType(id, type: literalType)
             return literalType
 
@@ -463,7 +463,7 @@ final class ExprTypeChecker {
             case .unaryPlus, .unaryMinus:
                 if case let .intLiteral(literalValue, _) = ast.arena.expr(operandID) {
                     let foldedValue = op == .unaryMinus ? -literalValue : literalValue
-                    type = intLiteralType(
+                    type = Self.intLiteralType(
                         expectedType: expectedType,
                         sema: sema,
                         literalValue: foldedValue
@@ -2132,7 +2132,7 @@ final class ExprTypeChecker {
               primitive == .long || primitive == .byte || primitive == .short,
               let value = driver.callChecker.integerConstantExpressionValue(id, ast: ctx.ast)
         else { return nil }
-        let widenedType = intLiteralType(
+        let widenedType = Self.intLiteralType(
             expectedType: expectedType, sema: sema, literalValue: value
         )
         guard widenedType != sema.types.intType else { return nil }
@@ -2152,7 +2152,7 @@ final class ExprTypeChecker {
         return widenedType
     }
 
-    private func intLiteralType(expectedType: TypeID?, sema: SemaModule, literalValue: Int64) -> TypeID {
+    static func intLiteralType(expectedType: TypeID?, sema: SemaModule, literalValue: Int64) -> TypeID {
         let inferredType = literalValue >= Int64(Int32.min) && literalValue <= Int64(Int32.max)
             ? sema.types.intType
             : sema.types.longType
