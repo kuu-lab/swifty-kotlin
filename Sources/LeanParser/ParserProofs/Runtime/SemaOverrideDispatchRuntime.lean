@@ -298,6 +298,7 @@ def acceptsProbedArgument (tag : UInt8) (first second : UInt64) : Bool :=
     | 7 => .unsignedIntegerLiteral first.toNat (integerParameter second)
     | _ => .incompatible)
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 @[export kswiftk_lean_function_callable_shape_accepts]
 def acceptsFromSwift (context : USize) (site : UInt8)
     (hasReceiver nonNull hasTypeArguments hasLabels hasSpread : Bool)
@@ -475,6 +476,7 @@ decreasing_by exact extendPairPathDecreases path lhs rhs cycle
 def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   typesMatchOnPath emptyPairPath ctx wildcards lhs rhs
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   typesMatch context wildcards lhs rhs

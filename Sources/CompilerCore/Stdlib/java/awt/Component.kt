@@ -54,9 +54,7 @@ public open class GraphicsEnvironment {
 
 private fun isHeadlessEnvironment(): Boolean = awtIsHeadless() != 0
 
-public class PointerInfo internal constructor(private val locationPoint: Point) {
-    public val location: Point get() = locationPoint
-}
+public class PointerInfo internal constructor(public val location: Point)
 
 public object MouseInfo {
 
@@ -266,7 +264,6 @@ public open class Container : Component() {
 
 public open class Window : Container() {
     private var windowListeners = mutableListOf<WindowListener>()
-    private var packed = false
 
     public constructor() {
         if (GraphicsEnvironment.isHeadless()) throw HeadlessException()
@@ -302,9 +299,7 @@ public open class Window : Container() {
         if (e is WindowEvent) processWindowEvent(e) else super.processEvent(e)
     }
 
-    public open fun pack() {
-        packed = true
-    }
+    public open fun pack() = Unit
 
     public open fun setLocationRelativeTo(c: Component?) = Unit
 

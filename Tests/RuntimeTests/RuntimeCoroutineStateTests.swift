@@ -33,6 +33,9 @@ private final class ResumerProbe: @unchecked Sendable {
     var thrown: Int { lock.lock(); defer { lock.unlock() }; return thrownValue }
 }
 
+// Shared by the serialized lazy and eager launch matrices below.
+private let launchFailureProbe = ResumerProbe()
+
 private func makeRuntimeString(_ value: String) -> Int {
     let box = RuntimeStringBox(value)
     let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
@@ -233,9 +236,9 @@ struct RuntimeCoroutineStateTests {
         #expect(kk_job_join(jobHandle, 0) == 7)
     }
 
-    @Test(arguments: [false, true], [false, true])
+    @Test(arguments: [false, true], ["success", "failure", "cancel"])
     func lazyLaunchEntriesPreserveDeferredStartAndParentAttachment(
-        withContinuation: Bool, cancelBeforeStart: Bool
+        withContinuation: Bool, outcome: String
     ) throws {
         let savedState = RuntimeContinuationState.current
         let savedScope = RuntimeCoroutineScope.current
@@ -254,13 +257,21 @@ struct RuntimeCoroutineStateTests {
         }
 
         let baseline = runtimeCoroutineTestState.launchEventCountSnapshot()
-        let entry: RuntimeTestSuspendEntry = { continuation, outThrown in
+        launchFailureProbe.record(result: 0, thrown: 0)
+        let successEntry: RuntimeTestSuspendEntry = { continuation, outThrown in
             let captured = kk_coroutine_launcher_arg_get(continuation, 0)
             runtimeCoroutineTestState.recordLaunchEvent()
             outThrown?.pointee = 0
             return kk_coroutine_state_exit(continuation, Int(captured) + 7)
         }
-        let entryRaw = unsafeBitCast(entry, to: Int.self)
+        let failureEntry: RuntimeTestSuspendEntry = { _, outThrown in
+            runtimeCoroutineTestState.recordLaunchEvent()
+            let thrown = runtimeAllocateThrowable(message: "lazy launch fixture")
+            launchFailureProbe.record(result: 0, thrown: thrown)
+            outThrown?.pointee = thrown
+            return 0
+        }
+        let entryRaw = unsafeBitCast(outcome == "failure" ? failureEntry : successEntry, to: Int.self)
         let functionID = 9130
         let providedContinuation = withContinuation ? kk_coroutine_continuation_new(functionID) : 0
         let providedState = runtimeContinuationState(from: providedContinuation)
@@ -287,22 +298,32 @@ struct RuntimeCoroutineStateTests {
 
         let completed = DispatchSemaphore(value: 0)
         job.addJoinResumer { _ in completed.signal() }
-        if cancelBeforeStart {
+        if outcome == "cancel" {
             _ = kk_job_cancel(handle)
             #expect(kk_job_start(handle) == 0)
             try #require(completed.wait(timeout: .now() + 2) == .success)
             #expect(kk_job_is_cancelled(handle) == 1)
             #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
             _ = kk_job_join(handle, 0)
+            #expect(scope.childFailureSnapshot() == 0)
         } else {
             #expect(kk_job_start(handle) == 1)
             #expect(kk_job_start(handle) == 0)
             try #require(completed.wait(timeout: .now() + 2) == .success)
-            #expect(kk_job_join(handle, 0) == (withContinuation ? 70 : 7))
+            let result = kk_job_join(handle, 0)
+            if outcome == "failure" {
+                let thrown = launchFailureProbe.thrown
+                try #require(thrown != 0)
+                #expect(result == thrown)
+                #expect(kk_job_is_failed(handle) == 1)
+                #expect(scope.childFailureSnapshot() == thrown)
+            } else {
+                #expect(result == (withContinuation ? 70 : 7))
+                #expect(scope.childFailureSnapshot() == 0)
+            }
             #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline + 1)
         }
         #expect(kk_job_is_completed(handle) == 1)
-        #expect(scope.childFailureSnapshot() == 0)
     }
 
     @Test(arguments: [false, true])
@@ -338,6 +359,7 @@ struct RuntimeCoroutineStateTests {
         let sanitized = try frames(sanitize: 1)
         #expect(!raw.isEmpty)
         #expect(!sanitized.isEmpty)
+        #expect(!raw.contains { $0.contains("runtimeEnqueueEagerLaunch") })
         let helperFrames = raw.filter {
             $0.contains("runtimeLaunchLazy") && !$0.contains("runtimeLaunchLazyUserBody")
         }
@@ -1211,6 +1233,145 @@ struct RuntimeCoroutineStateTests {
         _ = kk_job_join(jobHandle, 0)
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - startTime.uptimeNanoseconds) / 1_000_000_000
         #expect(elapsed < 2.0, "Coroutine should stop promptly after context cancel")
+    }
+
+    @Test(arguments: ["functionID", "continuation", "handler", "nilHandler"],
+                    ["success", "failure", "cancel"])
+    func eagerLaunchEntriesPreserveQueuedBodyAndHandler(
+        route: String, outcome: String
+    ) throws {
+        let savedState = RuntimeContinuationState.current
+        let savedScope = RuntimeCoroutineScope.current
+        let savedJob = RuntimeJobHandle.current
+        let savedLoop = RuntimeEventLoop.current
+        RuntimeContinuationState.current = nil
+        RuntimeCoroutineScope.current = nil
+        RuntimeJobHandle.current = nil
+        RuntimeEventLoop.current = nil
+        let scope = RuntimeCoroutineScope()
+        let parent = scope.installJob()
+        RuntimeCoroutineScope.current = scope
+        RuntimeJobHandle.current = parent
+        defer {
+            RuntimeContinuationState.current = savedState
+            RuntimeCoroutineScope.current = savedScope
+            RuntimeJobHandle.current = savedJob
+            RuntimeEventLoop.current = savedLoop
+        }
+
+        let previousCreation = kk_debug_probes_get_creation_stack_traces()
+        let previousSanitize = kk_debug_probes_get_sanitize_stack_traces()
+        _ = kk_debug_probes_install()
+        _ = kk_debug_probes_set_creation_stack_traces(1)
+        _ = kk_debug_probes_set_sanitize_stack_traces(0)
+        defer {
+            _ = kk_debug_probes_uninstall()
+            _ = kk_debug_probes_set_creation_stack_traces(previousCreation)
+            _ = kk_debug_probes_set_sanitize_stack_traces(previousSanitize)
+        }
+
+        let baseline = runtimeCoroutineTestState.launchEventCountSnapshot()
+        launchFailureProbe.record(result: 0, thrown: 0)
+        let successEntry: RuntimeTestSuspendEntry = { continuation, outThrown in
+            runtimeCoroutineTestState.recordLaunchEvent()
+            outThrown?.pointee = 0
+            return kk_coroutine_state_exit(continuation, Int(kk_coroutine_launcher_arg_get(continuation, 0)) + 7)
+        }
+        let failureEntry: RuntimeTestSuspendEntry = { _, outThrown in
+            runtimeCoroutineTestState.recordLaunchEvent()
+            let thrown = runtimeAllocateThrowable(message: "eager launch fixture")
+            launchFailureProbe.record(result: 0, thrown: thrown)
+            outThrown?.pointee = thrown
+            return 0
+        }
+        let entryRaw = unsafeBitCast(outcome == "failure" ? failureEntry : successEntry, to: Int.self)
+        let functionID = 9133
+        let continuation = route == "continuation" ? kk_coroutine_continuation_new(functionID) : 0
+        let providedState = runtimeContinuationState(from: continuation)
+        if route == "continuation" { _ = kk_coroutine_launcher_arg_set(continuation, 0, 63) }
+        let handlerProbe = ResumerProbe()
+        let handler = route == "handler"
+            ? runtimeRegisterExceptionHandler(RuntimeExceptionHandlerBox { context, thrown in
+                handlerProbe.record(result: context, thrown: thrown)
+            })
+            : 0
+
+        RuntimeCoroutineBurstDepth.enter()
+        defer {
+            RuntimePendingLaunchQueue.flush()
+            RuntimeCoroutineBurstDepth.exit()
+        }
+        let handle: Int
+        switch route {
+        case "functionID":
+            handle = kk_kxmini_launch(entryRaw, functionID)
+        case "continuation":
+            handle = kk_kxmini_launch_with_cont(entryRaw, continuation)
+        default:
+            handle = kk_kxmini_launch_with_exception_handler(entryRaw, functionID, handler)
+        }
+        let job = try #require(runtimeJobHandle(from: handle))
+        defer {
+            if !job.completedSnapshot() { _ = kk_job_cancel(handle) }
+            if job.completedSnapshot() { _ = scope.waitForChildren(releaseOriginalHandles: false) }
+        }
+        let state = try #require(job.continuationState)
+        #expect(state.functionID == Int64(functionID))
+        if route == "continuation" { #expect(state === providedState) }
+        #expect(state.jobHandle === job)
+        #expect(state.scope === scope)
+        #expect(job.parentSnapshot() === parent)
+        #expect(parent.registeredChildrenSnapshot() == [handle])
+        #expect(kk_job_is_active(handle) == 1)
+        #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline)
+
+        // The internal shared enqueue helper must never enter the creation
+        // trace, because registration (which captures it) precedes scheduling.
+        let snapshot = kk_debug_probes_snapshot_create()
+        defer { _ = kk_debug_probes_snapshot_release(snapshot) }
+        try #require(kk_debug_probes_snapshot_count(snapshot) == 1)
+        let frames = try (0..<kk_debug_probes_snapshot_creation_trace_count(snapshot, 0)).map {
+            try #require(runtimeStringFromRaw(kk_debug_probes_snapshot_creation_trace_at(snapshot, 0, $0)))
+        }
+        #expect(!frames.isEmpty)
+        #expect(!frames.contains { $0.contains("runtimeEnqueueEagerLaunch") })
+        #if os(macOS)
+        #expect(frames.contains { $0.contains("kk_kxmini_launch") })
+        #endif
+
+        let completed = DispatchSemaphore(value: 0)
+        job.addJoinResumer { _ in completed.signal() }
+        if outcome == "cancel" { _ = kk_job_cancel(handle) }
+        RuntimePendingLaunchQueue.flush()
+        try #require(completed.wait(timeout: .now() + 2) == .success)
+        let result = kk_job_join(handle, 0)
+        #expect(kk_job_is_completed(handle) == 1)
+        #expect(runtimeCoroutineTestState.launchEventCountSnapshot() == baseline + (outcome == "cancel" ? 0 : 1))
+        if outcome == "cancel" {
+            #expect(kk_job_is_cancelled(handle) == 1)
+            #expect(!handlerProbe.fired)
+            #expect(scope.childFailureSnapshot() == 0)
+        } else if outcome == "failure" {
+            let thrown = launchFailureProbe.thrown
+            try #require(thrown != 0)
+            if route == "handler" {
+                #expect(handlerProbe.fired)
+                #expect(handlerProbe.result == 0)
+                #expect(handlerProbe.thrown == thrown)
+                #expect(result == 0)
+                #expect(kk_job_is_failed(handle) == 0)
+                #expect(scope.childFailureSnapshot() == 0)
+            } else {
+                #expect(!handlerProbe.fired)
+                #expect(result == thrown)
+                #expect(kk_job_is_failed(handle) == 1)
+                #expect(scope.childFailureSnapshot() == thrown)
+            }
+        } else {
+            #expect(result == (route == "continuation" ? 70 : 7))
+            #expect(!handlerProbe.fired)
+            #expect(scope.childFailureSnapshot() == 0)
+        }
     }
 
     @Test func testJobStateMachineTransitionsAndAwaitCompletion() {

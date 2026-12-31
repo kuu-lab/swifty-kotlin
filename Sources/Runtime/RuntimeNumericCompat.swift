@@ -5,14 +5,6 @@
     import Glibc
 #endif
 
-private func runtimeCanonicalSignedInt(_ value: Int) -> Int {
-    guard value != runtimeNullSentinelInt else { return value }
-    if runtimeIsRegisteredObjectPointer(UInt(bitPattern: value)) {
-        return value
-    }
-    return Int(Int32(truncatingIfNeeded: value))
-}
-
 private func runtimeSignedIntEqualityValue(_ value: Int) -> Int {
     guard value != runtimeNullSentinelInt else { return value }
     guard let pointer = UnsafeMutableRawPointer(bitPattern: value),
@@ -482,14 +474,9 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
             } else {
                 objBox.values.dropFirst(2).filter { $0.anyFallbackTag != 0 }
             }
-            guard let firstField = fields.first else {
-                return 0
-            }
-            var hash = Int32(truncatingIfNeeded: runtimeStoredValueHash(firstField))
-            for field in fields.dropFirst() {
-                hash = 31 &* hash &+ Int32(truncatingIfNeeded: runtimeStoredValueHash(field))
-            }
-            return Int(hash)
+            return Int(fields.reduce(Int32(0)) { hash, field in
+                31 &* hash &+ Int32(truncatingIfNeeded: runtimeStoredValueHash(field))
+            })
         }
 
         return Int(bitPattern: pointer)
@@ -614,7 +601,7 @@ public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
 func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let tag32 = Int32(truncatingIfNeeded: tag)
     if tag32 == 14 {
-        return Int(Int32(truncatingIfNeeded: runtimeCanonicalSignedInt(kk_unbox_int_static(value))))
+        return Int(Int32(truncatingIfNeeded: kk_unbox_int_static(value)))
     }
     return Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, tag32, outThrown: outThrown)))
 }
@@ -639,6 +626,27 @@ func runtimeValueHash(_ value: Int) -> Int {
 
 @_cdecl("kk_any_equals")
 public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) -> Int {
+    kk_box_bool(runtimeTaggedAnyEquals(lhs, lhsTag, rhs, rhsTag, outThrown: nil) ? 1 : 0)
+}
+
+@_cdecl("__kk_any_equals_throwing")
+public func __kk_any_equals_throwing(
+    _ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    outThrown?.pointee = 0
+    let equal = runtimeTaggedAnyEquals(lhs, lhsTag, rhs, rhsTag, outThrown: outThrown)
+    if let outThrown, outThrown.pointee != 0 { return kk_box_bool(0) }
+    return kk_box_bool(equal ? 1 : 0)
+}
+
+// The explicit Any.equals contract is tagged, unlike structural equality:
+// raw Int normalization, numeric kind identity and Float/Double.equals all
+// depend on these tags. Keep the same implementation for both ABI entries.
+private func runtimeTaggedAnyEquals(
+    _ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Bool {
     let lhsTag = Int32(truncatingIfNeeded: lhsTag)
     let rhsTag = Int32(truncatingIfNeeded: rhsTag)
     // Equality must preserve live object handles long enough for nominal
@@ -646,28 +654,28 @@ public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) 
     let lhs = lhsTag == 14 ? runtimeSignedIntEqualityValue(lhs) : lhs
     let rhs = rhsTag == 14 ? runtimeSignedIntEqualityValue(rhs) : rhs
     if let lhsRange = runtimeRangeBox(from: lhs), let rhsRange = runtimeRangeBox(from: rhs) {
-        return kk_box_bool(runtimeRangesEqual(lhsRange, rhsRange) ? 1 : 0)
+        return runtimeRangesEqual(lhsRange, rhsRange)
     }
-    if let overridden = runtimeObjectEqualsOverride(lhs, rhs) {
-        return kk_box_bool(overridden ? 1 : 0)
+    if let overridden = runtimeObjectEqualsOverride(lhs, rhs, outThrown: outThrown) {
+        return overridden
     }
     let lhsKind = lhsTag == 14 ? 1 : runtimeAnyKind(lhs, lhsTag)
     let rhsKind = rhsTag == 14 ? 1 : runtimeAnyKind(rhs, rhsTag)
     if lhsKind != rhsKind {
-        return kk_box_bool(0)
+        return false
     }
     if lhsKind == 5, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
         let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
         let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_box_bool(kk_float_equals(lhsBits, rhsBits))
+        return kk_float_equals(lhsBits, rhsBits) != 0
     }
     if lhsKind == 6, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
         let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
         let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_box_bool(kk_double_equals(lhsBits, rhsBits))
+        return kk_double_equals(lhsBits, rhsBits) != 0
     }
-    let equal = runtimeAnyObjectEquality(lhs, rhs) ?? runtimeValuesEqual(lhs, rhs)
-    return kk_box_bool(equal ? 1 : 0)
+    return runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown)
+        ?? runtimeValuesEqual(lhs, rhs, outThrown: outThrown)
 }
 
 private func runtimeThrowableToStringOverride(_ raw: Int, outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer? {

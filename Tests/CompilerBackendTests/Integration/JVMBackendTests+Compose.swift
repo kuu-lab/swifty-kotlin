@@ -1,9 +1,156 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerBackend
 import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func describedComposableCallbacksPreserveLogicalAndPhysicalTypes() throws {
+        try withWorkspace { root in
+            let dependency = try composeJVMFixture(root)
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let source = root.appendingPathComponent("SignatureProbe.kt")
+            try """
+                import androidx.compose.runtime.Composable
+                @Composable fun direct(content: @Composable () -> Unit) {}
+                @Composable fun withArg(content: @Composable (String) -> String) {}
+                @Composable fun receiver(content: @Composable String.() -> Unit) {}
+                @Composable fun ordinary(content: () -> Unit) {}
+                @Composable @JvmSuppressWildcards fun suppress(content: @Composable () -> Unit) {}
+                """.write(to: source, atomically: true, encoding: .utf8)
+            let frontend = CompilerDriver().runFrontend(options: CompilerOptions(
+                moduleName: "SignatureProbe", inputs: [source.path], outputPath: root.appendingPathComponent("unused.jar").path,
+                emit: .jvmJar, target: .hostDefault(), jvmClasspath: [dependency.path] + runtime
+            ))
+            // The source-admission gate is deliberately still closed. Exercise
+            // the description boundary with real selected declarations and the
+            // physical callback shape, not a new source-lowering route.
+            #expect(frontend.diagnostics.filter { $0.severity == .error }.map(\.message) == [
+                "JVM @Composable supports ordinary top-level functions with at most ten parameters and without vararg parameters."
+            ])
+            let context = frontend.context
+            let sema = try #require(context.sema)
+            let ast = try #require(context.ast)
+            let builder = try JVMProgramBuilder(context: context)
+            let suffix = "L" + JVMCompose.composer + ";I)V"
+            let hidden = "-L" + JVMCompose.composer + ";-Ljava/lang/Integer;"
+            let expected: [String: (arity: Int, generic: String, composable: Bool)] = [
+                "direct": (2, "(Lkotlin/jvm/functions/Function2<" + hidden + "Lkotlin/Unit;>;" + suffix, true),
+                "withArg": (3, "(Lkotlin/jvm/functions/Function3<-Ljava/lang/String;" + hidden + "Ljava/lang/String;>;" + suffix, true),
+                "receiver": (3, "(Lkotlin/jvm/functions/Function3<-Ljava/lang/String;" + hidden + "Lkotlin/Unit;>;" + suffix, true),
+                "ordinary": (0, "(Lkotlin/jvm/functions/Function0<+Lkotlin/Unit;>;" + suffix, false),
+                "suppress": (2, "(Lkotlin/jvm/functions/Function2<L" + JVMCompose.composer + ";Ljava/lang/Integer;Lkotlin/Unit;>;" + suffix, true),
+            ]
+
+            var functions: [JVMFunction] = []
+            for (id, symbol) in sema.bindings.declSymbols {
+                guard case let .funDecl(declaration) = ast.arena.decl(id),
+                      context.sourceManager.origin(of: declaration.range.start.file) == .user,
+                      let signature = sema.symbols.functionSignature(for: symbol),
+                      sema.composableFunctions.contains(symbol) else { continue }
+                let name = context.interner.resolve(declaration.name)
+                let contract = try #require(expected[name])
+                let parameter = try #require(signature.valueParameterSymbols.first)
+                #expect(sema.composableFunctionParameters.contains(parameter) == contract.composable)
+                if contract.composable {
+                    #expect(throws: JVMFrontendError.self) {
+                        try builder.functionReference(declaration, symbol: symbol, member: false, allowComposable: true)
+                    }
+                }
+                let carrier = JVMValueType.reference("kotlin/jvm/functions/Function" + String(contract.arity), nullable: false)
+                let physical = [carrier] + JVMCompose.suffix
+                let reference = JVMFunctionReference(name: name, parameters: physical, result: .unit)
+                var function = JVMFunction(reference: reference, isPrivate: false,
+                    locals: physical.enumerated().map { JVMValue(slot: $0.offset, type: $0.element) },
+                    parameterCount: physical.count, instructions: [.returnValue(nil)],
+                    parameterNames: ["content"], isInternal: false)
+                function.access = 0x0009
+                function.checksParameters = false
+                builder.jvmComposableFunctions.insert(symbol)
+                if name == "direct" {
+                    var wrong = function
+                    wrong.reference = JVMFunctionReference(name: name,
+                        parameters: [.reference("kotlin/jvm/functions/Function0", nullable: false)] + JVMCompose.suffix,
+                        result: .unit)
+                    #expect(throws: JVMFrontendError.self) {
+                        try builder.describe(wrong, signature: signature, parameters: declaration.typeParams,
+                                             sourceDeclaration: (symbol, declaration))
+                    }
+                }
+                let described = try builder.describe(function, signature: signature, parameters: declaration.typeParams,
+                    sourceDeclaration: (symbol, declaration))
+                #expect(described.reference.descriptor == reference.descriptor)
+                #expect(described.genericSignature == contract.generic)
+                functions.append(described)
+            }
+            #expect(Set(functions.map { $0.reference.name }) == Set(expected.keys))
+
+            // Explicitly unsupported semantic shapes must not produce a
+            // physical carrier plan, independently of the closed source gate.
+            let unsupported = [
+                FunctionType(params: [], returnType: sema.types.unitType, nullability: .nullable),
+                FunctionType(params: [], returnType: sema.types.unitType, isSuspend: true),
+                FunctionType(contextReceivers: [sema.types.stringType], params: [], returnType: sema.types.unitType),
+                FunctionType(params: [], returnType: sema.types.anyType),
+                FunctionType(params: Array(repeating: sema.types.stringType, count: 21), returnType: sema.types.unitType),
+            ]
+            for type in unsupported {
+                #expect(builder.composeCallbackCarrier(sema.types.make(.functionType(type))) == nil)
+            }
+
+            let program = JVMProgram(internalClassName: "fixture/SignatureProbeKt", sourceFileName: "SignatureProbe.kt",
+                functions: functions.sorted { $0.reference.name < $1.reference.name }, hasMain: false, moduleName: "SignatureProbe")
+            let bytes = try JVMClassFile.emit(program, classIndex: JVMClassFile.ClassIndex(program))
+            var reader = JVMClassReader(bytes: Array(bytes))
+            let info = try reader.read()
+            let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
+            let metadata = try #require(try JVMKotlinClassMetadata.read(annotation))
+            for (name, contract) in expected {
+                let physical = try #require(info.methods.first { $0.name == name })
+                #expect(physical.descriptor == "(Lkotlin/jvm/functions/Function" + String(contract.arity) + ";" + suffix)
+                #expect(physical.genericSignature == contract.generic)
+                let logical = try #require(metadata.functions.first { $0.name == name })
+                let parameter = try #require(logical.parameters.first)
+                guard case let .function(values, _, receiver, nullable, suspend, contexts, composable) = parameter.type else {
+                    Issue.record("Expected structured source callback for \(name)")
+                    continue
+                }
+                #expect(composable == contract.composable)
+                #expect(values.count == (name == "withArg" ? 1 : 0))
+                #expect((receiver != nil) == (name == "receiver"))
+                #expect(!nullable && !suspend && contexts.isEmpty)
+            }
+
+            let classes = root.appendingPathComponent("signature-classes/fixture", isDirectory: true)
+            try FileManager.default.createDirectory(at: classes, withIntermediateDirectories: true)
+            try bytes.write(to: classes.appendingPathComponent("SignatureProbeKt.class"))
+            let driver = """
+                import java.lang.reflect.*;
+                public final class SignatureReflection {
+                    public static void main(String[] args) throws Exception {
+                        for (Method method : Class.forName("fixture.SignatureProbeKt").getDeclaredMethods()) {
+                            Type generic = method.getGenericParameterTypes()[0];
+                            if (!(generic instanceof ParameterizedType)
+                                || !((ParameterizedType) generic).getRawType().equals(method.getParameterTypes()[0]))
+                                throw new AssertionError(method.getName());
+                        }
+                        System.out.println("signature");
+                    }
+                }
+                """
+            try driver.write(to: root.appendingPathComponent("SignatureReflection.java"), atomically: true, encoding: .utf8)
+            let compiled = try jvmTool("javac", ["-d", "driver", "SignatureReflection.java"], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let classpath = ([root.appendingPathComponent("signature-classes").path, root.appendingPathComponent("driver").path,
+                dependency.path] + runtime).joined(separator: ":")
+            let run = try java(["-Xverify:all", "-cp", classpath, "SignatureReflection"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "signature\n")
+            #expect(run.stderr.isEmpty)
+        }
+    }
+
     @Test
     func jvmComposableCallsThreadComposerAndCloseGroups() throws {
         try withWorkspace { root in

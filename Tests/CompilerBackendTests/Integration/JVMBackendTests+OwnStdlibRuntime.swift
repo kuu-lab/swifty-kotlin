@@ -2067,33 +2067,52 @@ extension JVMBackendTests {
     }
 
     @Test
-    func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
+    func ownStdlibMapOrEmptyKeepsInlineOnlyPhysicalABIAndKotlinSemantics() throws {
         let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
         try withWorkspace { root in
-            let source = #"""
-            import java.util.LinkedHashMap;
-            import java.util.Map;
-            import kotlin.collections.MapsKt;
-            public final class MapOrEmptyABI {
-                public static void main(String[] args) {
-                    Map<Integer, CharSequence> absent = MapsKt.<Integer, CharSequence>orEmpty(null);
-                    Map<Integer, String> provided = new LinkedHashMap<>();
-                    provided.put(7, null);
-                    Map<Integer, CharSequence> retained = MapsKt.<Integer, CharSequence>orEmpty(provided);
-                    System.out.println(absent == MapsKt.<Integer, CharSequence>emptyMap());
-                    System.out.println((Object) retained == provided);
-                    System.out.println(retained);
+            // Kotlin's InlineOnly implementation is private in both runtimes;
+            // the public Kotlin declaration is exercised by a separate consumer.
+            let signature = "<K:Ljava/lang/Object;V:Ljava/lang/Object;>(Ljava/util/Map<TK;+TV;>;)Ljava/util/Map<TK;TV;>;"
+            for (runtime, owner) in [
+                (library.path, "kotlin.collections.MapsKt"),
+                (official, "kotlin.collections.MapsKt__MapsKt")
+            ] {
+                let abi = try javap(["-v", "-p", "-classpath", runtime, owner])
+                let lines = abi.stdout.components(separatedBy: "\n")
+                let methods = lines.indices.filter {
+                    lines[$0].hasPrefix("  ") && !lines[$0].hasPrefix("   ") && lines[$0].contains(" orEmpty(")
                 }
+                try #require(methods.count == 1)
+                let method = lines.dropFirst(methods[0]).prefix(while: { !$0.isEmpty }).joined(separator: "\n")
+                #expect(method.contains("descriptor: (Ljava/util/Map;)Ljava/util/Map;"))
+                #expect(method.contains("flags: (0x001a) ACC_PRIVATE, ACC_STATIC, ACC_FINAL"))
+                #expect(method.contains("kotlin.internal.InlineOnly"))
+                #expect(method.contains(signature))
             }
-            """#
-            let file = root.appendingPathComponent("MapOrEmptyABI.java")
-            try source.write(to: file, atomically: true, encoding: .utf8)
-            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let execution = try java(["-cp", root.path + ":" + library.path, "MapOrEmptyABI"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "true\ntrue\n{7=null}\n")
-            #expect(execution.stderr.isEmpty)
+
+            let source = """
+            fun main() {
+                val absent: Map<Int, CharSequence>? = null
+                val provided: Map<Int, String?> = linkedMapOf(7 to null)
+                val retained: Map<Int, CharSequence?> = provided.orEmpty()
+                println(absent.orEmpty() === emptyMap<Int, CharSequence>())
+                println(retained === provided)
+                println(retained)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            for (name, runtime) in [("own", library.path), ("official", official)] {
+                let artifact = root.appendingPathComponent(name + ".jar")
+                let compiled = try jvmTool("kotlinc", [
+                    "-no-stdlib", "-no-reflect", "-cp", runtime, "Consumer.kt", "-d", artifact.path
+                ], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let execution = try java(["-cp", artifact.path + ":" + runtime, "ConsumerKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "true\ntrue\n{7=null}\n")
+                #expect(execution.stderr.isEmpty)
+            }
         }
     }
 

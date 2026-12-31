@@ -105,6 +105,21 @@ struct CompilerPluginSemaContext {
     let pluginConfig: CompilerPluginConfig
     var lombokConfigSnapshot: LombokConfigSnapshot? = nil
     let sema: SemaModule
+
+    /// Preserve the own-then-enclosing type interning order and the
+    /// enclosing-then-own signature parameter order used by both plugins.
+    func nominalSelfType(for symbol: SymbolID) -> (nominal: ClassType, ownParameters: [SymbolID], parameters: [SymbolID]) {
+        let ownParameters = types.nominalTypeParameterSymbols(for: symbol)
+        let enclosingParameters = types.enclosingTypeParameterSymbols(for: symbol)
+        let parameters = enclosingParameters + ownParameters
+        let nominal = ClassType(
+            classSymbol: symbol,
+            args: ownParameters.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
+            enclosingTypeArgs: enclosingParameters.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
+            nullability: .nonNull
+        )
+        return (nominal, ownParameters, parameters)
+    }
 }
 
 extension SymbolTable {

@@ -299,15 +299,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             // Real Iterable/Map declarations own callback applicability and
             // contextual lambda/reference inference, including the receiver's
-            // declared type substitutions and inline non-local return rules.
-            // Keep the remaining source-free/safe compatibility paths intact.
-            let usesOrdinaryCallbackShape = ast.arena.expr(args[0].expr).map { argument in
-                if case .nameRef = argument { return true }
-                return argument.isLambdaOrCallableRef
-            } ?? false
-            if !safeCall,
-               usesOrdinaryCallbackShape,
-               let (nominalReceiver, _) = resolveClassTypeSymbol(
+            // declared type substitutions, safe access and inline non-local
+            // return rules. Keep the source-free/nonnominal recovery intact.
+            if let (nominalReceiver, _) = resolveClassTypeSymbol(
                    sema.types.makeNonNullable(receiverType), sema: sema),
                let declaredOwner = sema.symbols.lookupNominal(fqName: isMapReceiver
                    ? knownNames.kotlinCollectionsMapFQName : knownNames.kotlinCollectionsIterableFQName),

@@ -550,12 +550,13 @@ extension CallLowerer {
             instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
             let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
             instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_equals"),
+            emitTaggedAnyEquality(
+                chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
+                receiverType: anyFallbackReceiverType,
                 arguments: [loweredReceiverID, receiverTagID, equalsArgID, argTagID],
-                result: result,
-                canThrow: false
-            ))
+                boxedResult: result, sema: sema, arena: arena, interner: interner,
+                instructions: &instructions.instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
@@ -577,7 +578,7 @@ extension CallLowerer {
             if let plan = primitiveMemberConversionPlan(
                 calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
                 types: sema.types, interner: interner
-            ) {
+            ), !selectedOrdinaryConversionRequiresInvocation(selectedNumericCallee, sema: sema) {
                 let nonNullLabel = driver.ctx.makeLoopLabel()
                 let endLabel = driver.ctx.makeLoopLabel()
                 instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
@@ -1604,7 +1605,7 @@ extension CallLowerer {
         case ["java", "io", "InputStream"]:
             return linkName.hasPrefix("__kk_input_stream_")
         case ["java", "io", "OutputStream"]:
-            return linkName.hasPrefix("__kk_output_stream_")
+            return linkName.hasPrefix("__kk_output_stream_") || linkName == "__kk_io_stream_to_string"
         case ["java", "io", "Writer"], ["java", "io", "BufferedWriter"]:
             // Writer-family members all link to the shared __kk_buffered_writer_*
             // bridges, which accept any RuntimeJavaWriter handle. Covering
@@ -1775,6 +1776,9 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> KIRDispatchKind? {
-        resolveVirtualDispatchKind(callee: callee, receiverTypeID: receiverTypeID, sema: sema, interner: interner)
+        resolveVirtualDispatchKind(
+            callee: callee, receiverTypeID: receiverTypeID, sema: sema,
+            interner: interner, sourceManager: driver.ctx.sourceManager
+        )
     }
 }

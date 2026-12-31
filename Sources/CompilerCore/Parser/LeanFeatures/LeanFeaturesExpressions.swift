@@ -5,14 +5,8 @@ import Foundation
 extension LeanParser {
     typealias ComponentExtensionFacts = (isFunction: Bool, isOperator: Bool, receiverMatches: Bool)
 
-    private typealias LoadComponentFallback = @convention(c) (UnsafeMutableRawPointer) -> Int
-    private typealias ReadComponentCandidate = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias SelectComponentExtension = @convention(c) (
-        UnsafeMutableRawPointer, Int, LoadComponentFallback, ReadComponentCandidate
-    ) -> UInt64
-
-    private static let componentExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_select_component_extension", as: SelectComponentExtension.self
+    private static let componentExtensionEntry = ComponentExtensionBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ComponentExtensionInput {
@@ -29,7 +23,7 @@ extension LeanParser {
         let select = requireLeanResult(componentExtensionEntry)
         var input = ComponentExtensionInput(candidates: scoped, fallback: fallback, facts: facts)
         let selected = withUnsafeMutablePointer(to: &input) { pointer in
-            select(
+            select.call(
                 UnsafeMutableRawPointer(pointer), scoped.count,
                 { context in
                     let input = context.assumingMemoryBound(to: ComponentExtensionInput.self)

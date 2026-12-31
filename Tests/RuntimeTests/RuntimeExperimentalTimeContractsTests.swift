@@ -1,9 +1,22 @@
+import Dispatch
 import Foundation
 @testable import Runtime
 import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeExperimentalTimeTests {
+    @Test func monotonicClockClampingPreservesUnsignedBoundaryAndActualReading() {
+        let maximum = UInt64(Int64.max)
+        for raw in [UInt64(0), 1, maximum - 1, maximum, maximum + 1, UInt64.max] {
+            let previous = raw <= maximum ? Int64(raw) : Int64.max
+            #expect(Int64(clamping: raw) == previous)
+        }
+        let before = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
+        let reading = runtimeMonotonicNowNanoseconds()
+        let after = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
+        #expect(before <= reading && reading <= after)
+    }
+
     @Test func boxedTimeMarkReaderPreservesExactReadings() {
         for reading in [Int.min, -1, 0, 1, Int.max] {
             let mark = __kk_time_mark_from_reading_nanos(reading)

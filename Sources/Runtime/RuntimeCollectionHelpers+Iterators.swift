@@ -236,20 +236,8 @@ private func registerMutableIteratorItable(
     _ = kk_object_register_itable_method(raw, ifaceSlot, 0, removePtr)
 }
 
-private func registerIterableItable(raw: Int, ifaceSlot: Int = 0) {
-    _ = kk_object_register_itable_iface(raw, Int(runtimeIterableInterfaceTypeID), ifaceSlot)
-    let iteratorPtr = unsafeBitCast(runtimeIterableIteratorThunk, to: Int.self)
-    _ = kk_object_register_itable_method(raw, ifaceSlot, 0, iteratorPtr)
-}
-
-private func registerMutableIterableItable(raw: Int, ifaceSlot: Int = 2) {
-    _ = kk_object_register_itable_iface(raw, Int(runtimeMutableIterableInterfaceTypeID), ifaceSlot)
-    let iteratorPtr = unsafeBitCast(runtimeIterableIteratorThunk, to: Int.self)
-    _ = kk_object_register_itable_method(raw, ifaceSlot, 0, iteratorPtr)
-}
-
-private func registerSequenceItable(raw: Int, ifaceSlot: Int = 1) {
-    _ = kk_object_register_itable_iface(raw, Int(runtimeSequenceInterfaceTypeID), ifaceSlot)
+private func registerIteratorFactory(raw: Int, interfaceTypeID: Int64, ifaceSlot: Int) {
+    _ = kk_object_register_itable_iface(raw, Int(interfaceTypeID), ifaceSlot)
     let iteratorPtr = unsafeBitCast(runtimeIterableIteratorThunk, to: Int.self)
     _ = kk_object_register_itable_method(raw, ifaceSlot, 0, iteratorPtr)
 }
@@ -271,25 +259,23 @@ private func maybeRegisterCollectionIterableItable(raw: Int, box: AnyObject) {
     // reach the same runtime-backed iterator. `is` checks still consult the
     // nominal class hierarchy, so this does not make `List`/`Set` report as
     // `Sequence`.
-    if box is RuntimeArrayDequeBox {
-        runtimeRegisterObjectType(rawValue: raw, classID: arrayDequeRuntimeTypeID)
-        registerIterableItable(raw: raw, ifaceSlot: 0)
-        registerSequenceItable(raw: raw, ifaceSlot: 1)
-        registerMutableIterableItable(raw: raw, ifaceSlot: 2)
-    } else if box is RuntimeListBox {
-        runtimeRegisterObjectType(rawValue: raw, classID: listRuntimeTypeID)
-        registerIterableItable(raw: raw, ifaceSlot: 0)
-        registerSequenceItable(raw: raw, ifaceSlot: 1)
-        registerMutableIterableItable(raw: raw, ifaceSlot: 2)
-    } else if box is RuntimeSetBox {
-        runtimeRegisterObjectType(rawValue: raw, classID: setRuntimeTypeID)
-        registerIterableItable(raw: raw, ifaceSlot: 0)
-        registerSequenceItable(raw: raw, ifaceSlot: 1)
-        registerMutableIterableItable(raw: raw, ifaceSlot: 2)
+    let classID: Int64? = switch box {
+    case is RuntimeArrayDequeBox: arrayDequeRuntimeTypeID
+    case is RuntimeListBox: listRuntimeTypeID
+    case is RuntimeSetBox: setRuntimeTypeID
+    default: nil
+    }
+    guard classID != nil || type(of: box) == RuntimeArrayBox.self else { return }
+    if let classID {
+        runtimeRegisterObjectType(rawValue: raw, classID: classID)
+    }
+    registerIteratorFactory(raw: raw, interfaceTypeID: runtimeIterableInterfaceTypeID, ifaceSlot: 0)
+    registerIteratorFactory(raw: raw, interfaceTypeID: runtimeSequenceInterfaceTypeID, ifaceSlot: 1)
+    if classID != nil {
+        registerIteratorFactory(raw: raw, interfaceTypeID: runtimeMutableIterableInterfaceTypeID, ifaceSlot: 2)
+    }
+    if box is RuntimeSetBox {
         registerRuntimeSetMemberItables(raw: raw)
-    } else if type(of: box) == RuntimeArrayBox.self {
-        registerIterableItable(raw: raw, ifaceSlot: 0)
-        registerSequenceItable(raw: raw, ifaceSlot: 1)
     }
 }
 

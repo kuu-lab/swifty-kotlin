@@ -5,6 +5,46 @@ import Testing
 @Suite(.runtimeIsolation(.gcAndMetadata))
 struct RuntimeIsCheckCollectionBoxTests {
     @Test
+    func collectionTypeEdgesAndListViewFlagsSurviveMetadataReset() {
+        func id(_ name: String) -> Int64 {
+            runtimeStableNominalTypeID(fqName: "kotlin.collections." + name)
+        }
+        let singleParents = [
+            id("Collection"): Set([id("Iterable")]),
+            id("List"): Set([id("Collection")]),
+            id("Set"): Set([id("Collection")]),
+            id("MutableSet"): Set([id("MutableCollection")]),
+            id("__KSwiftKMutableMapViewCollection"): Set([id("MutableCollection")]),
+        ]
+        var expected = singleParents
+        for flags in 0..<4 {
+            let mutable = flags & 1 != 0
+            let randomAccess = flags & 2 != 0
+            let viewID = runtimeListViewTypeID(mutable: mutable, randomAccess: randomAccess)
+            #expect(viewID == id("__KSwiftKListView\(flags)"))
+            let decoded = runtimeListViewTypeIDFlags(viewID)
+            #expect(decoded?.mutable == mutable)
+            #expect(decoded?.randomAccess == randomAccess)
+            var parents = Set([id(mutable ? "MutableList" : "List")])
+            if mutable { parents.insert(id("MutableCollection")) }
+            if randomAccess { parents.insert(id("RandomAccess")) }
+            expected[viewID] = parents
+        }
+        func snapshot() -> [Int64: Set<Int64>] {
+            runtimeStorage.withMetadataLock { state in
+                expected.keys.reduce(into: [:]) { result, typeID in
+                    result[typeID] = state.typeParents[typeID] ?? []
+                }
+            }
+        }
+        let before = snapshot()
+        #expect(before == expected)
+        kk_runtime_reset_metadata()
+        #expect(snapshot() == before)
+        #expect(snapshot() == expected)
+    }
+
+    @Test
     func hashSetSubclassesAttachBackingStorage() throws {
         let subclassID = runtimeStableNominalTypeID(fqName: "test.HashSetSubclass")
         runtimeRegisterTypeEdge(childTypeID: subclassID, parentTypeID: hashSetRuntimeTypeID)
@@ -426,6 +466,64 @@ struct RuntimeIsCheckCollectionBoxTests {
             #expect(kk_op_is(raw, token("kotlin.collections.Iterator")) == 0)
         }
         #expect(kk_op_is(map, token("kotlin.collections.Iterable")) == 0)
+    }
+
+    @Test
+    func registeredIteratorFactoriesKeepPerKindSlotsAndNominalIdentity() throws {
+        let iterableID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
+        let sequenceID = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
+        let mutableIterableID = runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableIterable")
+        let collectionID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
+        let setID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Set")
+        let deque = RuntimeArrayDequeBox(capacity: 1)
+        deque.pushLast(RuntimeValue(raw: 17))
+        let array = kk_array_new(1)
+        _ = kk_array_set(array, 0, 17, nil)
+        let boxes: [(Int, Int64?)] = [
+            (registerRuntimeObject(deque), arrayDequeRuntimeTypeID),
+            (registerRuntimeObject(RuntimeListBox(elements: [17])), listRuntimeTypeID),
+            (registerRuntimeObject(RuntimeSetBox(elements: [17])), setRuntimeTypeID),
+            (array, nil),
+        ]
+        for (raw, classID) in boxes {
+            #expect(runtimeObjectTypeID(rawValue: raw) == classID)
+            #expect(kk_op_is(raw, token("kotlin.sequences.Sequence")) == 0)
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: iterableID) == 0)
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: sequenceID) == 1)
+            let mutableSlot = runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: mutableIterableID)
+            #expect(mutableSlot == (classID == nil ? nil : 2))
+            let isSet = classID == setRuntimeTypeID
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: collectionID) == (isSet ? 3 : nil))
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: setID) == (isSet ? 4 : nil))
+
+            let iterableFactory = kk_itable_lookup_dynamic(raw, Int(iterableID), 0)
+            try #require(iterableFactory != 0)
+            let interfaces = classID == nil ? [iterableID, sequenceID] : [iterableID, sequenceID, mutableIterableID]
+            for interfaceID in interfaces {
+                let factory = kk_itable_lookup_dynamic(raw, Int(interfaceID), 0)
+                try #require(factory != 0)
+                #expect(factory == iterableFactory)
+                let iterator = unsafeBitCast(factory, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+                var thrown = -1
+                let iter = iterator(raw, &thrown)
+                #expect(thrown == 0)
+                #expect(kk_iterator_hasNext(iter, &thrown) == 1)
+                #expect(kk_iterator_next(iter, &thrown) == 17)
+                #expect(kk_iterator_hasNext(iter, &thrown) == 0)
+                #expect(thrown == 0)
+            }
+            if classID == nil {
+                #expect(kk_itable_lookup_dynamic(raw, Int(mutableIterableID), 0) == 0)
+            }
+        }
+        let map = registerRuntimeObject(RuntimeMapBox(keys: [17], values: [19]))
+        let ordinaryObject = kk_object_new(1, 0)
+        for raw in [map, ordinaryObject] {
+            for interfaceID in [iterableID, sequenceID, mutableIterableID] {
+                #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: interfaceID) == nil)
+                #expect(kk_itable_lookup_dynamic(raw, Int(interfaceID), 0) == 0)
+            }
+        }
     }
 
     @Test

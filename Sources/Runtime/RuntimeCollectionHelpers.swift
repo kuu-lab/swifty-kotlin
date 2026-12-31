@@ -1,11 +1,13 @@
-private let collectionRuntimeTypeID: Int64 = {
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
-    runtimeRegisterTypeEdge(
-        childTypeID: id,
-        parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
-    )
+private func registerCollectionTypeID(fqName: String, parentTypeID: @autoclosure () -> Int64) -> Int64 {
+    let id = runtimeStableNominalTypeID(fqName: fqName)
+    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: parentTypeID())
     return id
-}()
+}
+
+private let collectionRuntimeTypeID = registerCollectionTypeID(
+    fqName: "kotlin.collections.Collection",
+    parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
+)
 
 private let mutableCollectionRuntimeTypeID: Int64 = {
     let mutableIterable = runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableIterable")
@@ -19,11 +21,9 @@ private let mutableCollectionRuntimeTypeID: Int64 = {
     return id
 }()
 
-let listRuntimeTypeID: Int64 = {
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.List")
-    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: collectionRuntimeTypeID)
-    return id
-}()
+let listRuntimeTypeID = registerCollectionTypeID(
+    fqName: "kotlin.collections.List", parentTypeID: collectionRuntimeTypeID
+)
 
 let mutableListRuntimeTypeID: Int64 = {
     let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableList")
@@ -62,10 +62,9 @@ private let randomAccessRuntimeTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.RandomAccess"
 )
 
-private let listViewRuntimeTypeIDs: [Int64] = (0..<4).map { flags in
+private func registerListViewTypeEdges(id: Int64, flags: Int) {
     let mutable = flags & 1 != 0
     let randomAccess = flags & 2 != 0
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.__KSwiftKListView\(flags)")
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: mutable ? mutableListRuntimeTypeID : listRuntimeTypeID)
     if mutable {
         runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: runtimeMutableCollectionInterfaceTypeID)
@@ -73,6 +72,11 @@ private let listViewRuntimeTypeIDs: [Int64] = (0..<4).map { flags in
     if randomAccess {
         runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: randomAccessRuntimeTypeID)
     }
+}
+
+private let listViewRuntimeTypeIDs: [Int64] = (0..<4).map { flags in
+    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.__KSwiftKListView\(flags)")
+    registerListViewTypeEdges(id: id, flags: flags)
     return id
 }
 
@@ -137,17 +141,13 @@ let arraysBackedListRuntimeTypeID: Int64 = {
     return id
 }()
 
-private let mutableSetRuntimeTypeID: Int64 = {
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet")
-    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: mutableCollectionRuntimeTypeID)
-    return id
-}()
+private let mutableSetRuntimeTypeID = registerCollectionTypeID(
+    fqName: "kotlin.collections.MutableSet", parentTypeID: mutableCollectionRuntimeTypeID
+)
 
-let setRuntimeTypeID: Int64 = {
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.Set")
-    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: collectionRuntimeTypeID)
-    return id
-}()
+let setRuntimeTypeID = registerCollectionTypeID(
+    fqName: "kotlin.collections.Set", parentTypeID: collectionRuntimeTypeID
+)
 
 /// `Map.keys`/`Map.entries` views are write-through `java.util.*Map$*Set`
 /// impls on the JVM — every one of them answers `is MutableSet` /
@@ -190,11 +190,9 @@ func runtimeIsJvmErasedSetAssignable(
 /// `Collection`/`Iterable` without claiming `List` (KUU-4144). `emptyMap()`'s
 /// values view keeps the `List` tag because `EmptyList` answers `is List`
 /// true on the JVM.
-let mutableMapViewCollectionRuntimeTypeID: Int64 = {
-    let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.__KSwiftKMutableMapViewCollection")
-    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: mutableCollectionRuntimeTypeID)
-    return id
-}()
+let mutableMapViewCollectionRuntimeTypeID = registerCollectionTypeID(
+    fqName: "kotlin.collections.__KSwiftKMutableMapViewCollection", parentTypeID: mutableCollectionRuntimeTypeID
+)
 
 /// `Map`/`MutableMap` erase to `java.util.Map` the same way: the unmodifiable
 /// `Collections$SingletonMap` backing `mapOf(pair)` answers `is MutableMap`
@@ -321,17 +319,8 @@ func runtimeRegisterCollectionTypeEdges() {
     runtimeRegisterTypeEdge(childTypeID: mutableListRuntimeTypeID, parentTypeID: listRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: mutableListRuntimeTypeID, parentTypeID: mutableCollectionRuntimeTypeID)
 
-    for flags in 0 ..< listViewRuntimeTypeIDs.count {
-        let mutable = flags & 1 != 0
-        let randomAccess = flags & 2 != 0
-        let id = listViewRuntimeTypeIDs[flags]
-        runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: mutable ? mutableListRuntimeTypeID : listRuntimeTypeID)
-        if mutable {
-            runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: runtimeMutableCollectionInterfaceTypeID)
-        }
-        if randomAccess {
-            runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: randomAccessRuntimeTypeID)
-        }
+    for (flags, id) in listViewRuntimeTypeIDs.enumerated() {
+        registerListViewTypeEdges(id: id, flags: flags)
     }
 
     runtimeRegisterTypeEdge(childTypeID: arrayListRuntimeTypeID, parentTypeID: mutableListRuntimeTypeID)

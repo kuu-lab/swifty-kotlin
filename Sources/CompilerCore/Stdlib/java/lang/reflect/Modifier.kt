@@ -44,13 +44,12 @@ public class Modifier private constructor() {
             if (isAbstract(modifiers)) parts.add("abstract")
             if (isStatic(modifiers)) parts.add("static")
             if (isFinal(modifiers)) parts.add("final")
+            if (isTransient(modifiers)) parts.add("transient")
+            if (isVolatile(modifiers)) parts.add("volatile")
             if (isSynchronized(modifiers)) parts.add("synchronized")
             if (isNative(modifiers)) parts.add("native")
             if (isStrict(modifiers)) parts.add("strictfp")
-            if (isTransient(modifiers)) parts.add("transient")
-            if (isVolatile(modifiers)) parts.add("volatile")
             if (isInterface(modifiers)) parts.add("interface")
-            if (isAnnotation(modifiers)) parts.add("annotation")
             return parts.joinToString(" ")
         }
     }

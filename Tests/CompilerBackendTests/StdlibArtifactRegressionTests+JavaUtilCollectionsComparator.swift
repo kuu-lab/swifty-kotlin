@@ -13,7 +13,7 @@ extension StdlibArtifactRegressionTests {
         for libraryPath in [nil, artifactPath] {
             try withTemporaryFile(contents: source) { input in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
                 try runToKIR(context)
                 try assertNoDiagnosticErrors(context)
@@ -36,7 +36,7 @@ extension StdlibArtifactRegressionTests {
         for libraryPath in [nil, artifactPath] {
             try withTemporaryFile(contents: source) { input in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
                 try runToKIR(context)
                 try assertNoDiagnosticErrors(context)
@@ -59,7 +59,7 @@ extension StdlibArtifactRegressionTests {
         for libraryPath in [nil, artifactPath] {
             try withTemporaryFile(contents: source) { input in
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = javaCollectionsContext(input: input, output: output, libraryPath: libraryPath, optLevel: OptimizationLevel.O0)
                 try runToKIR(context)
                 try assertNoDiagnosticErrors(context)
@@ -365,7 +365,7 @@ private func runJavaUtilComparatorConsumer(
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .path
-        defer { try? FileManager.default.removeItem(atPath: outputBase) }
+        defer { removeTestExecutable(atPath: outputBase) }
 
         let context = CompilationContext(
             options: CompilerOptions(

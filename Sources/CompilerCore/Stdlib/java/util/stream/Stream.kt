@@ -1,5 +1,6 @@
 package java.util.stream
 
+import java.util.Collections
 import java.util.Comparator
 import java.util.Optional
 import java.util.function.Consumer
@@ -80,7 +81,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
     public fun noneMatch(predicate: Predicate<T>): Boolean =
         consume().none { predicate.test(it) }
 
-    public fun toList(): List<T> = consume().toMutableList()
+    public fun toList(): List<T> = Collections.unmodifiableList(consume().toMutableList())
 
     public fun <A, R> collect(collector: Collector<in T, A, R>): R = collector.collect(consume().toList())
 

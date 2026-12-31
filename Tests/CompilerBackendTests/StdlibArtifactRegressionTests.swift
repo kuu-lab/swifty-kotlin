@@ -22,6 +22,9 @@ struct StdlibArtifactRegressionTests {
         let artifactBase = try stdlibArtifactFixtureTemporaryRoot()
             .appendingPathComponent(UUID().uuidString)
             .path
+        if ProcessInfo.processInfo.environment["KSWIFTK_TEST_ARTIFACT_TMPDIR"] == nil {
+            TestProcessArtifacts.shared.removeAtExit(artifactBase + ".kklib")
+        }
         let ctx = CompilerTestSupport.makeCompilationContext(
             inputs: [],
             moduleName: "KSwiftKStdlib",
@@ -72,7 +75,7 @@ struct StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { inputPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
 
             if useDriver {
                 let options = CompilerOptions(

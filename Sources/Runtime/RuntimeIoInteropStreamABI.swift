@@ -1,15 +1,5 @@
 import Foundation
 
-private func ioInteropInput(_ raw: Int) -> RuntimeInputStreamBox? {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return tryCast(pointer, to: RuntimeInputStreamBox.self)
-}
-
-private func ioInteropOutput(_ raw: Int) -> RuntimeOutputStreamBox? {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return tryCast(pointer, to: RuntimeOutputStreamBox.self)
-}
-
 @_cdecl("__kk_input_stream_read_range")
 public func __kk_input_stream_read_range(
     _ stream: Int, _ bytes: Int, _ offset: Int, _ count: Int, _ outThrown: UnsafeMutablePointer<Int>?
@@ -28,7 +18,7 @@ public func __kk_input_stream_read_range(
         if let source = RuntimeSourceInputStream(raw: stream) {
             return try source.readDefaultRange(bytes, offset: offset, count: count)
         }
-        guard let input = ioInteropInput(stream) else {
+        guard let input = runtimeInputStreamBox(from: stream) else {
             fatalError("KSwiftK panic: invalid InputStream handle")
         }
         let array = runtimeArrayBox(from: bytes)
@@ -75,7 +65,7 @@ public func __kk_output_stream_write_range(
     _ stream: Int, _ bytes: Int, _ offset: Int, _ count: Int, _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard let output = ioInteropOutput(stream) else {
+        guard let output = runtimeOutputStreamBox(from: stream) else {
             fatalError("KSwiftK panic: invalid OutputStream handle")
         }
         do {
@@ -136,7 +126,7 @@ public func __kk_input_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeM
 @_cdecl("__kk_output_stream_close_throwing")
 public func __kk_output_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard let output = ioInteropOutput(stream) else { fatalError("KSwiftK panic: invalid OutputStream handle") }
+        guard let output = runtimeOutputStreamBox(from: stream) else { fatalError("KSwiftK panic: invalid OutputStream handle") }
         do { try output.closeThrowing() }
         catch let error as RuntimeKotlinThrownError { throw RuntimeThrownHandle(error.thrownRaw) }
         catch { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }

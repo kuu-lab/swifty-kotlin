@@ -14,7 +14,7 @@ extension StdlibArtifactRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
 
             let context = CompilationContext(
                 options: CompilerOptions(

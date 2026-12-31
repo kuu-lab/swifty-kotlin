@@ -53,7 +53,7 @@ struct CodegenBackendSystemInTests {
         try withTemporaryFile(contents: source) { inputPath in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
+            defer { removeTestExecutable(atPath: output) }
             let ctx = try runCodegenPipeline(
                 inputPath: inputPath,
                 moduleName: "KUU2017SystemIn",

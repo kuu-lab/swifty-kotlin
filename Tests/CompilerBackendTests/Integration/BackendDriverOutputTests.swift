@@ -30,6 +30,7 @@ struct BackendDriverOutputTests {
     @Test func testEmitExecutableFailsWithoutMainFunction() throws {
         let source = "fun notMain() {}"
         let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { removeTestExecutable(atPath: outputURL.path) }
 
         try withTemporaryFile(contents: source) { tempSourcePath in
             let options = makeTestOptions(
@@ -50,8 +51,7 @@ struct BackendDriverOutputTests {
                 .appendingPathComponent(UUID().uuidString)
                 .path
             defer {
-                try? fileManager.removeItem(atPath: outputBase)
-                try? fileManager.removeItem(atPath: outputBase + ".o")
+                removeTestExecutable(atPath: outputBase)
             }
 
             let options = makeTestOptions(

@@ -416,8 +416,12 @@ struct IndexedMemberExtensionScopeTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let extensionCalls = sema.bindings.callBindings.values.compactMap { binding -> (String, SymbolID)? in
-            guard let owner = sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee),
+        let ast = try #require(ctx.ast)
+        let extensionCalls = sema.bindings.callBindings.compactMap { entry -> (String, SymbolID)? in
+            let binding = entry.value
+            guard let range = ast.arena.exprRange(entry.key),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  let owner = sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee),
                   let symbol = sema.symbols.symbol(binding.chosenCallee)
             else {
                 return nil

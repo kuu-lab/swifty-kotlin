@@ -75,7 +75,7 @@ struct ConsolePrintPrimitiveLoweringTests {
     func testPrimitivePrintlnOutput(optimization: String) throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            defer { try? FileManager.default.removeItem(at: output) }
+            defer { removeTestExecutable(atPath: output.path) }
             let options = CompilerOptions(
                 moduleName: "ConsolePrintPrimitive", inputs: [path], outputPath: output.path,
                 emit: .executable, target: .hostDefault(), optLevel: optimization == "O2" ? .O2 : .O0,

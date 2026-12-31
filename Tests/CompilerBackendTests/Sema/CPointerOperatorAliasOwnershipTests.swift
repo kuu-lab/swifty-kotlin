@@ -38,7 +38,7 @@ struct CPointerOperatorAliasOwnershipTests {
         .init(nominal: "DoubleVar", value: "Double", linkSuffix: "double", generic: false),
     ]
 
-    private func addFixtures(to ctx: CompilationContext, mode: Mode) throws {
+    private func addFixtures(to ctx: CompilationContext, mode: Mode, missingNullableByteLong: Bool = false) throws {
         let sources = try BundledStdlib.collectBundledStdlibSources()
         let annotations = try #require(sources.first { $0.path == "__bundled_kotlin/internal/Annotations.kt" })
         _ = ctx.sourceManager.addFile(path: annotations.path, contents: annotations.contents, origin: .bundledStdlib)
@@ -69,6 +69,14 @@ struct CPointerOperatorAliasOwnershipTests {
                     """
                 try #require(text.components(separatedBy: row).count == 2)
                 text = text.replacingOccurrences(of: row, with: "")
+            }
+            if missingNullableByteLong, name == "CPointerPrimitiveArithmetic.kt" {
+                let absent = """
+                    @kotlin.internal.KsSymbolName("kk_cpointer_plus")
+                    public external operator fun kotlinx.cinterop.CPointer<kotlinx.cinterop.ByteVarOf<kotlin.Byte>>?.plus(index: kotlin.Long): kotlinx.cinterop.CPointer<kotlinx.cinterop.ByteVarOf<kotlin.Byte>>?
+                    """
+                try #require(text.components(separatedBy: absent).count == 2)
+                text = text.replacingOccurrences(of: absent, with: "")
             }
             _ = ctx.sourceManager.addFile(path: file.path, contents: Data(text.utf8), origin: .bundledStdlib)
         }
@@ -298,4 +306,91 @@ extension CPointerOperatorAliasOwnershipTests {
         #expect(pointerWarnings.isEmpty == untrustedPeer, "\(pointerWarnings)")
     }
 
+}
+
+
+extension CPointerOperatorAliasOwnershipTests {
+    @Test(arguments: [false, true])
+    func missingNullableByteLongBesideAppleSpecialization(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("MissingPointerOperators.kklib")
+        if imported {
+            let producer = makeCompilationContext(inputs: [], moduleName: "MissingPointerOperators", emit: .library,
+                outputPath: library.path, includeStdlib: false, stdlibOnly: true)
+            try addFixtures(to: producer, mode: .canonicalArtifact, missingNullableByteLong: true)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        let path = "/virtual/missing-nullable-byte-long.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? library.path : nil)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            import kotlinx.cinterop.plus as shift
+            fun missingByteDirect(p: CPointer<ByteVar>?, i: Long): CPointer<ByteVar>? = p.plus(index = i)
+            fun missingByteAlias(p: CPointer<ByteVar>?, i: Long): CPointer<ByteVar>? = p.shift(index = i)
+            fun missingByteOperator(p: CPointer<ByteVar>?, i: Long): CPointer<ByteVar>? = p + i
+            fun appleNonNull(p: CPointer<ByteVar>, i: Long): CPointer<ByteVar> = p.plus(index = i)
+            """.utf8))
+        if !imported { try addFixtures(to: ctx, mode: .canonicalSource, missingNullableByteLong: true) }
+        try runToKIR(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlinx.cinterop.CPointer")
+                && $0.message.contains("'plus'")
+        })
+        let appleCall = try #require(ast.sortedFiles.flatMap(\.topLevelDecls).compactMap { decl -> ExprID? in
+            guard case let .funDecl(function) = ast.arena.decl(decl),
+                  ctx.interner.resolve(function.name) == "appleNonNull",
+                  case let .expr(expr, _) = function.body else { return nil }
+            return expr
+        }.first)
+        let chosen = try #require(sema.bindings.callBinding(for: appleCall)?.chosenCallee)
+        let appleSignature = try #require(sema.symbols.functionSignature(for: chosen))
+        let appleReceiver = try #require(appleSignature.receiverType)
+        #expect(sema.types.makeNonNullable(appleReceiver) == appleReceiver)
+        #expect(appleSignature.returnType == appleReceiver)
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        #expect(sema.symbols.symbol(chosen)?.flags.contains(.extensionMemberAlias) == false)
+        let row = try #require(rows.first { $0.value == "Byte" })
+        let parts = try rowTypes(row, index: "Long", in: ctx, sema: sema)
+        let candidates = sema.symbols.lookupAll(fqName: ["kotlinx", "cinterop", "plus"].map(ctx.interner.intern)).filter { id in
+            guard sema.symbols.externalLinkName(for: id) == "kk_cpointer_plus",
+                let signature = sema.symbols.functionSignature(for: id) else { return false }
+            return signature.receiverType == parts.nullable && signature.parameterTypes == [parts.argument]
+                && signature.returnType == parts.nullable
+        }
+        #expect(candidates.count == 1)
+        let fallback = try #require(candidates.first)
+        #expect(sema.symbols.isSyntheticStubSymbol(fallback) || sema.symbols.isImportedStdlibSymbol(fallback))
+        let file = try #require(ast.sortedFiles.first { ctx.sourceManager.path(of: $0.fileID) == path })
+        let scopes = TypeCheckScopeBuilder().buildFileScopes(ast: ast, sema: sema, interner: ctx.interner, sourceManager: ctx.sourceManager)
+        let scope = try #require(scopes[file.fileID.rawValue])
+        let inference = TypeInferenceContext(ast: ast, sema: sema, resolver: OverloadResolver(), dataFlow: DataFlowAnalyzer(),
+            interner: ctx.interner, scope: scope, implicitReceiverType: nil, loopDepth: 0,
+            loopLabelStack: [], lambdaLabelStack: [], exportBlockLocalsForExpr: nil,
+            flowState: DataFlowState(), currentFileID: file.fileID, enclosingClassSymbol: nil,
+            visibilityChecker: VisibilityChecker(symbols: sema.symbols, sourceManager: ctx.sourceManager, interner: ctx.interner),
+            outerReceiverTypes: [], semaCacheContext: nil, useNewInference: false,
+            useUnrestrictedBuilderInference: false, useProperTypeInferenceConstraintsProcessing: false,
+            globalOptInMarkerNames: [])
+        #expect(scope.lookupMergingChain(ctx.interner.intern("plus")).contains(fallback))
+        #expect(scope.lookupMergingChain(ctx.interner.intern("shift")).contains(fallback))
+        #expect(!inference.isImportedSymbolShadowedBySource(fallback))
+        for name in ["missingByteDirect", "missingByteAlias", "missingByteOperator"] {
+            let function = try #require(findAllKIRFunctions(in: module).first(where: { ctx.interner.resolve($0.name) == name }))
+            let calls = function.body.compactMap { instruction -> SymbolID? in
+                guard case let .call(symbol?, callee, arguments, _, canThrow, _, _, _) = instruction,
+                    ctx.interner.resolve(callee) == "kk_cpointer_plus", arguments.count == 2, !canThrow else { return nil }
+                return symbol
+            }
+            #expect(calls == [fallback], "\(imported) \(name)")
+        }
+    }
 }

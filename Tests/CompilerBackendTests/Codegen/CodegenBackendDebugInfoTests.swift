@@ -14,6 +14,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = CompilerOptions(
                 moduleName: "DebugObj",
                 inputs: [path],
@@ -34,6 +35,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
 
             let noDebugBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: noDebugBase) }
             let noDebugOptions = CompilerOptions(
                 moduleName: "NoDebugObj",
                 inputs: [path],

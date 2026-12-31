@@ -1,6 +1,5 @@
 package java.awt.image
 
-import java.awt.Color
 import java.awt.Image
 
 public interface ImageObserver {
@@ -20,7 +19,6 @@ public interface ImageObserver {
 public open class BufferedImage : java.awt.Image() {
     public val imageType: Int
     private val raster: IntArray
-    private var graphics: java.awt.Graphics? = null
 
     public constructor(width: Int, height: Int, imageType: Int) {
         if (width <= 0 || height <= 0) throw IllegalArgumentException("Width ($width) and height ($height) must be > 0")
@@ -40,14 +38,14 @@ public open class BufferedImage : java.awt.Image() {
     public fun getType(): Int = imageType
 
     public fun getRGB(x: Int, y: Int): Int {
-        if (x < 0 || y < 0 || x >= internalWidth || y >= internalHeight) {
+        if (!inBounds(x, y)) {
             throw ArrayIndexOutOfBoundsException("Coordinate out of bounds!")
         }
         return raster[y * internalWidth + x]
     }
 
     public fun setRGB(x: Int, y: Int, rgb: Int) {
-        if (x < 0 || y < 0 || x >= internalWidth || y >= internalHeight) {
+        if (!inBounds(x, y)) {
             throw ArrayIndexOutOfBoundsException("Coordinate out of bounds!")
         }
         raster[y * internalWidth + x] = rgb
@@ -85,11 +83,7 @@ public open class BufferedImage : java.awt.Image() {
         return sub
     }
 
-    public fun createGraphics(): java.awt.Graphics {
-        val g = java.awt.RasterGraphics(this)
-        graphics = g
-        return g
-    }
+    public fun createGraphics(): java.awt.Graphics = java.awt.RasterGraphics(this)
 
     public override fun getGraphics(): java.awt.Graphics = createGraphics()
 
@@ -116,5 +110,3 @@ public open class BufferedImage : java.awt.Image() {
         public const val TYPE_BYTE_INDEXED: Int = 13
     }
 }
-
-internal fun argbOf(color: Color): Int = color.rgb

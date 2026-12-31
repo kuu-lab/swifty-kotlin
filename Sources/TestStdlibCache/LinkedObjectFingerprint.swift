@@ -20,6 +20,7 @@ enum LinkedObjectFingerprint {
         "CSHA256",
         "CompilerBackend",
         "CompilerCore",
+        "CompilerJVMABI",
         "CompilerProcessSupport",
         "CompilerSyntaxModel",
         "RuntimeABI",

@@ -70,7 +70,7 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
 
         let outputPath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: outputPath) }
+        defer { removeTestExecutable(atPath: outputPath) }
         try withTemporaryFile(contents: source) { path in
             let options = CompilerOptions(
                 moduleName: "InheritedContextMemberExtensionInsideRunLambda",
@@ -184,6 +184,7 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
 
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = CompilerOptions(
                 moduleName: "ContextFunctionInvokeArity",
                 inputs: [path],

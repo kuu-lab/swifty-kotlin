@@ -718,11 +718,11 @@ private func runtimeJavaSupertypeIsInterface(_ baseName: String) -> Bool {
     return runtimeJavaInterfaceNominalNames.contains(baseName)
 }
 
-private func runtimeJavaClassHandle(forSupertypeName baseName: String) -> Int {
-    let token = runtimeTypeToken(forQualifiedName: baseName)
+func runtimeJavaClassHandle(forQualifiedName name: String) -> Int {
+    let token = runtimeTypeToken(forQualifiedName: name)
     return runtimeJavaClassHandle(
         typeToken: Int(truncatingIfNeeded: token),
-        nameHint: runtimeMakeStringRaw(baseName)
+        nameHint: runtimeMakeStringRaw(name)
     )
 }
 
@@ -751,7 +751,7 @@ public func __kk_class_superclass(_ classRaw: Int) -> Int {
     for display in runtimeJavaDirectSupertypeNames(of: box) {
         let baseName = runtimeJavaSupertypeBaseName(display)
         guard !baseName.isEmpty, !runtimeJavaSupertypeIsInterface(baseName) else { continue }
-        return runtimeJavaClassHandle(forSupertypeName: baseName)
+        return runtimeJavaClassHandle(forQualifiedName: baseName)
     }
     return runtimeJavaObjectClassHandle()
 }
@@ -775,7 +775,7 @@ public func __kk_class_interfaces(_ classRaw: Int) -> Int {
     }
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
     return runtimeJavaTypedArray(elementTypeID: classTypeID, count: interfaceNames.count) { index in
-        runtimeJavaClassHandle(forSupertypeName: interfaceNames[index])
+        runtimeJavaClassHandle(forQualifiedName: interfaceNames[index])
     }
 }
 
@@ -836,10 +836,7 @@ private func runtimeJavaComponentClassHandle(forDescriptor descriptor: String) -
             return __kk_kclass_java_object_type(__kk_kclass_create(Int(primitiveBase), 0))
         }
         let kotlinName = runtimeKotlinClassName(forJavaClassName: binaryName)
-        return runtimeJavaClassHandle(
-            typeToken: Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: kotlinName)),
-            nameHint: runtimeMakeStringRaw(kotlinName)
-        )
+        return runtimeJavaClassHandle(forQualifiedName: kotlinName)
     }
     let primitiveBase: Int64
     switch component.first {

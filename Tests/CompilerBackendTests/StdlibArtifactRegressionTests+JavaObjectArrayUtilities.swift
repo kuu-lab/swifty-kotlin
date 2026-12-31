@@ -35,7 +35,7 @@ extension StdlibArtifactRegressionTests {
             for level in [OptimizationLevel.O0, .O2] {
                 let output = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let context = try runCodegenPipeline(
                     inputPath: path,
                     moduleName: "JavaObjectsDeepEquals",
@@ -130,8 +130,7 @@ private func runJavaUtilArraysConsumer(
             .appendingPathComponent(UUID().uuidString)
             .path
         defer {
-            try? FileManager.default.removeItem(atPath: outputPath)
-            try? FileManager.default.removeItem(atPath: outputPath + ".o")
+            removeTestExecutable(atPath: outputPath)
         }
 
         let context = CompilationContext(

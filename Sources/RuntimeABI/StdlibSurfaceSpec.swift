@@ -1,8 +1,3 @@
-public enum StdlibSurfacePackage: String, Equatable, Hashable, Sendable {
-    case kotlinCollections = "kotlin.collections"
-    case kotlinSequences = "kotlin.sequences"
-}
-
 public enum StdlibSurfaceOwnerKind: String, CaseIterable, Equatable, Hashable, Sendable {
     case list
     case set
@@ -30,43 +25,23 @@ public enum StdlibSurfaceReturnStrategy: String, Equatable, Hashable, Sendable {
     case receiver
     case receiverElement
     case nullableReceiverElement
-    case destinationArgument
     case unit
     case boolean
     case int
-    case double
-    case list
-    case set
-    case map
     case sequence
 }
 
 public enum StdlibSurfaceLambdaReturnStrategy: String, Equatable, Hashable, Sendable {
-    case any
-    case nullableAny
     case boolean
-    case int
-    case double
     case unit
-    case destinationElement
-    case destinationMapKey
-    case destinationMapValue
-    case collectionOfDestinationElement
-    case pairOfDestinationKeyValue
 }
 
 public enum StdlibSurfaceLambdaExpectation: Equatable, Hashable, Sendable {
     case none
     case receiverElement(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
-    case indexedReceiverElement(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
-    case destinationElement(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
-    case indexedDestinationElement(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
-    case mapKey(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
-    case mapValue(argumentIndex: Int, returnStrategy: StdlibSurfaceLambdaReturnStrategy)
 }
 
 public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
-    public let package: StdlibSurfacePackage
     public let ownerKind: StdlibSurfaceOwnerKind
     public let memberName: String
     public let arity: StdlibSurfaceArity
@@ -75,7 +50,7 @@ public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
     public let lambdaExpectation: StdlibSurfaceLambdaExpectation
 
     public static let collectionHOFMembers: [StdlibSurfaceSpec] =
-        listHOFMembers + setHOFMembers + mapHOFMembers + sequenceHOFMembers
+        listHOFMembers + sequenceHOFMembers
 
     public static func collectionHOFSpecs(
         ownerKind: StdlibSurfaceOwnerKind,
@@ -93,14 +68,5 @@ public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
     ) -> StdlibSurfaceSpec? {
         collectionHOFSpecs(ownerKind: ownerKind, memberName: memberName)
             .first { $0.arity.accepts(arity) }
-    }
-
-    public static func collectionHOFRuntimeLinkName(
-        ownerKind: StdlibSurfaceOwnerKind,
-        memberName: String,
-        arity: Int,
-        fallback: String
-    ) -> String {
-        collectionHOFMember(ownerKind: ownerKind, memberName: memberName, arity: arity)?.runtimeLinkName ?? fallback
     }
 }

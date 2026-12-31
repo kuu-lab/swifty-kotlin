@@ -415,7 +415,11 @@ public final class CompilerDriver {
         executePhases(ctx: ctx, phases: backendPhases(), incrementalEnabled: false)
         let isTemporaryOutput = ctx.options.frontendFlags.contains("run-temp-output")
         defer {
-            if isTemporaryOutput { try? FileManager.default.removeItem(atPath: ctx.options.outputPath) }
+            if isTemporaryOutput {
+                for suffix in ["", ".o", ".o.objects"] {
+                    try? FileManager.default.removeItem(atPath: ctx.options.outputPath + suffix)
+                }
+            }
         }
         guard !ctx.diagnostics.hasError else { return nil }
         let process = Process()

@@ -179,7 +179,8 @@
       "path": "declarations/Random.kt",
       "virtualPath": "<kswiftk-jvm>/random.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/random/RandomKt"
+      "runtimeFacade": "kotlin/random/RandomKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/PlatformRandom.kt",
@@ -275,7 +276,8 @@
       "path": "declarations/Instant.kt",
       "virtualPath": "<kswiftk-jvm>/instant.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/time/InstantKt"
+      "runtimeFacade": "kotlin/time/InstantKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/InstantConversions.kt",
@@ -327,6 +329,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/io/ByteStreamsKt",
       "consumerIdentifiers": ["readBytes"]
+    },
+    {
+      "path": "declarations/ByteArrayInputStream.kt",
+      "virtualPath": "<kswiftk-jvm>/bytearray-inputstream-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
+      "consumerIdentifiers": ["inputStream"],
+      "requiredJDKClasses": ["java/io/ByteArrayInputStream", "java/io/InputStream"]
     },
     {
       "path": "declarations/ByteStreams.kt",
@@ -2942,7 +2952,8 @@
       "path": "declarations/Grouping.kt",
       "virtualPath": "<kswiftk-jvm>/grouping.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/collections/CollectionsKt"
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/GroupingEachCount.kt",

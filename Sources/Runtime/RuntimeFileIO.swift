@@ -127,21 +127,6 @@ private func runtimeOptionalFileBoxArgument(_ raw: Int) -> RuntimeFileBox? {
     return runtimeFileBox(from: raw)
 }
 
-private func runtimeDeprecatedTempRootDirectory(directoryRaw: Int) -> String {
-    if let directory = runtimeOptionalFileBoxArgument(directoryRaw) {
-        return directory.path
-    }
-    return NSTemporaryDirectory()
-}
-
-private func runtimeDeprecatedTempPrefix(_ raw: Int) -> String {
-    runtimeOptionalFileIOStringArgument(raw) ?? "tmp"
-}
-
-private func runtimeDeprecatedTempSuffix(_ raw: Int, default defaultValue: String) -> String {
-    runtimeOptionalFileIOStringArgument(raw) ?? defaultValue
-}
-
 // Each user-supplied fragment must be a single path component. A literal
 // dot within a name is fine; a parent-directory segment is not.
 private func runtimeValidateTempNameFragment(_ fragment: String) throws {
@@ -202,30 +187,17 @@ func runtimeCreateExclusiveTempPath(
     ))
 }
 
-private func runtimeCreateDeprecatedTempFile(
+private func runtimeCreateDeprecatedTempEntry(
     prefixRaw: Int,
     suffixRaw: Int,
-    directoryRaw: Int
+    directoryRaw: Int,
+    isDirectory: Bool
 ) throws -> Int {
     let fullPath = try runtimeCreateExclusiveTempPath(
-        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
-        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
-        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
-        isDirectory: false
-    )
-    return registerRuntimeObject(RuntimeFileBox(fullPath))
-}
-
-private func runtimeCreateDeprecatedTempDirectory(
-    prefixRaw: Int,
-    suffixRaw: Int,
-    directoryRaw: Int
-) throws -> Int {
-    let fullPath = try runtimeCreateExclusiveTempPath(
-        rootDirectory: runtimeDeprecatedTempRootDirectory(directoryRaw: directoryRaw),
-        prefix: runtimeDeprecatedTempPrefix(prefixRaw),
-        suffix: runtimeDeprecatedTempSuffix(suffixRaw, default: ".tmp"),
-        isDirectory: true
+        rootDirectory: runtimeOptionalFileBoxArgument(directoryRaw)?.path ?? NSTemporaryDirectory(),
+        prefix: runtimeOptionalFileIOStringArgument(prefixRaw) ?? "tmp",
+        suffix: runtimeOptionalFileIOStringArgument(suffixRaw) ?? ".tmp",
+        isDirectory: isDirectory
     )
     return registerRuntimeObject(RuntimeFileBox(fullPath))
 }
@@ -233,10 +205,11 @@ private func runtimeCreateDeprecatedTempDirectory(
 @_cdecl("__kk_io_createTempDir_default")
 public func __kk_io_createTempDir_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: runtimeNullSentinelInt,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -244,10 +217,11 @@ public func __kk_io_createTempDir_default(_ outThrown: UnsafeMutablePointer<Int>
 @_cdecl("__kk_io_createTempDir_prefix")
 public func __kk_io_createTempDir_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -255,10 +229,11 @@ public func __kk_io_createTempDir_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMu
 @_cdecl("__kk_io_createTempDir_prefix_suffix")
 public func __kk_io_createTempDir_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: true
         )
     }
 }
@@ -266,10 +241,11 @@ public func __kk_io_createTempDir_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: I
 @_cdecl("__kk_io_createTempDir")
 public func __kk_io_createTempDir(_ prefixRaw: Int, _ suffixRaw: Int, _ directoryRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempDirectory(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: directoryRaw
+            directoryRaw: directoryRaw,
+            isDirectory: true
         )
     }
 }
@@ -277,10 +253,11 @@ public func __kk_io_createTempDir(_ prefixRaw: Int, _ suffixRaw: Int, _ director
 @_cdecl("__kk_io_createTempFile_default")
 public func __kk_io_createTempFile_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: runtimeNullSentinelInt,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -288,10 +265,11 @@ public func __kk_io_createTempFile_default(_ outThrown: UnsafeMutablePointer<Int
 @_cdecl("__kk_io_createTempFile_prefix")
 public func __kk_io_createTempFile_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -299,10 +277,11 @@ public func __kk_io_createTempFile_prefix(_ prefixRaw: Int, _ outThrown: UnsafeM
 @_cdecl("__kk_io_createTempFile_prefix_suffix")
 public func __kk_io_createTempFile_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt
+            directoryRaw: runtimeNullSentinelInt,
+            isDirectory: false
         )
     }
 }
@@ -310,10 +289,11 @@ public func __kk_io_createTempFile_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: 
 @_cdecl("__kk_io_createTempFile")
 public func __kk_io_createTempFile(_ prefixRaw: Int, _ suffixRaw: Int, _ directoryRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempFile(
+        try runtimeCreateDeprecatedTempEntry(
             prefixRaw: prefixRaw,
             suffixRaw: suffixRaw,
-            directoryRaw: directoryRaw
+            directoryRaw: directoryRaw,
+            isDirectory: false
         )
     }
 }
@@ -361,9 +341,7 @@ private func runtimeResolveJavaFilePath(parent: String, child: String) -> String
 
 @_cdecl("__kk_file_new")
 public func __kk_file_new(_ pathRaw: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: pathRaw),
-          let path = extractString(from: ptr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let path = runtimeOptionalFileIOStringArgument(pathRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new received invalid path")
     }
     return registerRuntimeObject(RuntimeFileBox(runtimeNormalizeJavaFilePath(path)))
@@ -371,14 +349,10 @@ public func __kk_file_new(_ pathRaw: Int) -> Int {
 
 @_cdecl("__kk_file_new_parent_child")
 public func __kk_file_new_parent_child(_ parentRaw: Int, _ childRaw: Int) -> Int {
-    guard let parentPtr = UnsafeMutableRawPointer(bitPattern: parentRaw),
-          let parent = extractString(from: parentPtr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let parent = runtimeOptionalFileIOStringArgument(parentRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid parent")
     }
-    guard let childPtr = UnsafeMutableRawPointer(bitPattern: childRaw),
-          let child = extractString(from: childPtr).map(KotlinStringSurrogateEncoding.unicodeString)
-    else {
+    guard let child = runtimeOptionalFileIOStringArgument(childRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid child")
     }
     let path = runtimeResolveJavaFilePath(parent: parent, child: child)
@@ -521,7 +495,7 @@ func runtimeReaderCharSource(from raw: Int) -> (any RuntimeReaderCharSource)? {
     return runtimeKotlinReaderCharSource(from: raw)
 }
 
-private func runtimeInputStreamBox(from raw: Int) -> RuntimeInputStreamBox? {
+func runtimeInputStreamBox(from raw: Int) -> RuntimeInputStreamBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(ptr, to: RuntimeInputStreamBox.self)
 }
@@ -776,13 +750,7 @@ public func __kk_reader_read_range(
             array[offset + copied] = value
             copied += 1
         }
-        if copied == 0 {
-            if let kotlinSource = source as? RuntimeKotlinReaderCharSource, kotlinSource.thrown != 0 {
-                throw RuntimeThrownHandle(kotlinSource.thrown)
-            }
-            return -1
-        }
-        return copied
+        return copied == 0 ? -1 : copied
     }
 }
 
@@ -885,6 +853,18 @@ private func runtimeJavaWriterOperation(_ operation: () throws -> Void) throws {
     }
 }
 
+// Legacy write/flush exports preserve a Kotlin callback throwable, but
+// remap every other Swift error (including RuntimeThrownHandle) to IOException.
+private func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
+    do {
+        try operation()
+    } catch let failure as RuntimeKotlinThrownError {
+        throw RuntimeThrownHandle(failure.thrownRaw)
+    } catch {
+        throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
+    }
+}
+
 @_cdecl("__kk_buffered_writer_write")
 public func __kk_buffered_writer_write(_ writerRaw: Int, _ textRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -943,13 +923,7 @@ public func __kk_buffered_writer_new_line(_ writerRaw: Int, _ outThrown: UnsafeM
         guard let writer = runtimeBufferedWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_new_line received invalid BufferedWriter handle")
         }
-        do {
-            try writer.newLine()
-        } catch let failure as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(failure.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try writer.newLine() }
         return 0
     }
 }
@@ -957,21 +931,10 @@ public func __kk_buffered_writer_new_line(_ writerRaw: Int, _ outThrown: UnsafeM
 @_cdecl("__kk_buffered_writer_flush")
 public func __kk_buffered_writer_flush(_ writerRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        let writer: any RuntimeJavaWriter
-        if let bufferedWriter = runtimeBufferedWriterBox(from: writerRaw) {
-            writer = bufferedWriter
-        } else if let stringWriter = runtimeStringWriterBox(from: writerRaw) {
-            writer = stringWriter
-        } else {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_writer_flush received invalid Writer handle")
         }
-        do {
-            try writer.flush()
-        } catch let failure as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(failure.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try writer.flush() }
         return 0
     }
 }
@@ -1088,7 +1051,7 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
         if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.skipChecked(countRaw) }
-        if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
+        if runtimeIsDelegatingInputStream(streamRaw) {
             var skipped = 0
             while skipped < max(0, countRaw) {
                 let value = __kk_input_stream_read(streamRaw, outThrown)
@@ -1161,9 +1124,7 @@ public func __kk_input_stream_readAllBytes(_ streamRaw: Int, _ outThrown: Unsafe
             runtimePropagateInputStreamError(stream, outThrown)
             return runtimeMakeIoReadByteArray(bytes)
         }
-        if let ptr = UnsafeMutableRawPointer(bitPattern: streamRaw),
-           let sequenceStream = tryCast(ptr, to: RuntimeSequenceInputStreamBox.self)
-        {
+        if let sequenceStream = runtimeSequenceInputStreamBox(from: streamRaw) {
             let bytes = sequenceStream.readAllBytes(outThrown)
             return runtimeMakeIoReadByteArray(bytes)
         }
@@ -1177,7 +1138,7 @@ public func __kk_input_stream_mark(_ streamRaw: Int, _ readLimitRaw: Int) -> Int
         buffered.mark(readLimit: readLimitRaw)
         return 0
     }
-    if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil { return 0 }
+    if runtimeIsDelegatingInputStream(streamRaw) { return 0 }
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_mark received invalid InputStream handle")
     }
@@ -1192,7 +1153,7 @@ public func __kk_input_stream_reset(_ streamRaw: Int, _ outThrown: UnsafeMutable
             try buffered.resetChecked()
             return 0
         }
-        if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
+        if runtimeIsDelegatingInputStream(streamRaw) {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "mark/reset not supported"))
         }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
@@ -1207,7 +1168,7 @@ public func __kk_input_stream_reset(_ streamRaw: Int, _ outThrown: UnsafeMutable
 
 @_cdecl("__kk_input_stream_mark_supported")
 public func __kk_input_stream_mark_supported(_ streamRaw: Int) -> Int {
-    if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil { return kk_box_bool(0) }
+    if runtimeIsDelegatingInputStream(streamRaw) { return kk_box_bool(0) }
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_mark_supported received invalid InputStream handle")
     }
@@ -1231,7 +1192,7 @@ public func __kk_input_stream_copyTo(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: kk_box_long(0)) {
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil else {
+        guard runtimeIsUnbufferedInputStream(streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_copyTo received invalid InputStream handle")
         }
         guard let outputStream = runtimeOutputStreamBox(from: outStreamRaw) else {
@@ -1276,8 +1237,7 @@ public func __kk_input_stream_buffered_default(_ streamRaw: Int, _ outThrown: Un
 public func __kk_input_stream_buffered(_ streamRaw: Int, _ bufferSizeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         if runtimeBufferedInputStreamBox(from: streamRaw) != nil { return streamRaw }
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil
-            || runtimeSequenceInputStreamBox(from: streamRaw) != nil else {
+        guard runtimeIsUnbufferedInputStream(streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_buffered received invalid InputStream handle")
         }
         guard bufferSizeRaw > 0 else {
@@ -1301,12 +1261,22 @@ private func runtimeSequenceInputStreamBox(from raw: Int) -> RuntimeSequenceInpu
     return tryCast(ptr, to: RuntimeSequenceInputStreamBox.self)
 }
 
+private func runtimeIsDelegatingInputStream(_ raw: Int) -> Bool {
+    runtimeKotlinInputStream(from: raw) != nil || runtimeSequenceInputStreamBox(from: raw) != nil
+}
+
+// Unlike BufferedInputStream's idempotent wrapping check, these callers
+// accept only the three original raw stream box kinds.
+private func runtimeIsUnbufferedInputStream(_ raw: Int) -> Bool {
+    runtimeInputStreamBox(from: raw) != nil || runtimeIsDelegatingInputStream(raw)
+}
+
 @_cdecl("__kk_sequence_input_stream_new")
 public func __kk_sequence_input_stream_new(_ firstRaw: Int, _ secondRaw: Int) -> Int {
-    guard runtimeInputStreamBox(from: firstRaw) != nil || runtimeKotlinInputStream(from: firstRaw) != nil || runtimeSequenceInputStreamBox(from: firstRaw) != nil else {
+    guard runtimeIsUnbufferedInputStream(firstRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_input_stream_new: invalid first InputStream handle")
     }
-    guard runtimeInputStreamBox(from: secondRaw) != nil || runtimeKotlinInputStream(from: secondRaw) != nil || runtimeSequenceInputStreamBox(from: secondRaw) != nil else {
+    guard runtimeIsUnbufferedInputStream(secondRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_sequence_input_stream_new: invalid second InputStream handle")
     }
     return runtimeRegisterIoStream(RuntimeSequenceInputStreamBox(first: firstRaw, second: secondRaw), fqName: "java.io.SequenceInputStream", input: true)
@@ -1328,13 +1298,7 @@ public func __kk_output_stream_write_byte(_ streamRaw: Int, _ valueRaw: Int, _ o
         guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_write_byte received invalid OutputStream handle")
         }
-        do {
-            try stream.writeByte(valueRaw)
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.writeByte(valueRaw) }
         return 0
     }
 }
@@ -1348,13 +1312,7 @@ public func __kk_output_stream_write_bytes(_ streamRaw: Int, _ bytesRaw: Int, _ 
         guard let bytes = runtimeByteArrayBytes(from: bytesRaw) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "expected ByteArray/List<Int> buffer"))
         }
-        do {
-            try stream.write(Data(bytes))
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.write(Data(bytes)) }
         return 0
     }
 }
@@ -1365,13 +1323,7 @@ public func __kk_output_stream_flush(_ streamRaw: Int, _ outThrown: UnsafeMutabl
         guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_flush received invalid OutputStream handle")
         }
-        do {
-            try stream.flush()
-        } catch let kotlinThrown as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(kotlinThrown.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
-        }
+        try runtimeLegacyIOOperation { try stream.flush() }
         return 0
     }
 }
@@ -1476,8 +1428,7 @@ public func __kk_reader_copyTo(
         guard let source = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Reader handle")
         }
-        guard let writer = runtimeBufferedWriterBox(from: writerRaw).map({ $0 as any RuntimeJavaWriter })
-            ?? runtimeStringWriterBox(from: writerRaw).map({ $0 as any RuntimeJavaWriter }) else {
+        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Writer handle")
         }
 
@@ -1486,6 +1437,16 @@ public func __kk_reader_copyTo(
                 message: "bufferSize must be positive (was \(bufferSizeRaw))"
             )
             return kk_box_long(0)
+        }
+
+        func writeChunk(_ text: String) -> Bool {
+            do {
+                try writer.write(text)
+                return true
+            } catch {
+                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
+                return false
+            }
         }
 
         if let kotlinSource = source as? RuntimeKotlinReaderCharSource {
@@ -1505,23 +1466,13 @@ public func __kk_reader_copyTo(
                 copied += 1
 
                 if pendingUnits.count >= bufferSizeRaw {
-                    do {
-                        try writer.write(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits))
-                    } catch {
-                        outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                        return kk_box_long(copied)
-                    }
+                    guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
                     pendingUnits.removeAll(keepingCapacity: true)
                 }
             }
 
             if !pendingUnits.isEmpty {
-                do {
-                    try writer.write(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits))
-                } catch {
-                    outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                    return kk_box_long(copied)
-                }
+                guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
             }
 
             if kotlinSource.thrown != 0 {
@@ -1549,23 +1500,13 @@ public func __kk_reader_copyTo(
             copied += 1
 
             if pending.count >= bufferSizeRaw {
-                do {
-                    try writer.write(String(pending))
-                } catch {
-                    outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                    return kk_box_long(copied)
-                }
+                guard writeChunk(String(pending)) else { return kk_box_long(copied) }
                 pending.removeAll(keepingCapacity: true)
             }
         }
 
         if !pending.isEmpty {
-            do {
-                try writer.write(String(pending))
-            } catch {
-                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                return kk_box_long(copied)
-            }
+            guard writeChunk(String(pending)) else { return kk_box_long(copied) }
         }
 
         return kk_box_long(copied)

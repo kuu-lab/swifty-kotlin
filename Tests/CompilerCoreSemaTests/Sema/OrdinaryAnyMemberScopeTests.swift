@@ -132,6 +132,33 @@ struct OrdinaryAnyMemberScopeTests {
     }
 
     @Test
+    func nullableAnyBarePropertyAccessRequiresFunctionInvocation() throws {
+        let ctx = try semaContext(from: """
+        fun hash(value: Any?): Int = value.hashCode
+        fun string(value: String?): String = value.toString
+        """, expecting: [.error(count: 2)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+    }
+
+    @Test
+    func nullableAnyBareExplicitInvocationsRetainCompatibility() throws {
+        _ = try semaContext(from: """
+        fun directHash(value: Any?): Int = value.hashCode()
+        fun directString(value: String?): String = value.toString()
+        fun <T> genericHash(value: T): Int = value.hashCode()
+        fun <T> genericString(value: T): String = value.toString()
+        fun nullHash(): Int = null.hashCode()
+        fun nullString(): String = null.toString()
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun Any?.hashCode(marker: Int = 7): String = "default"
+        fun String?.toString(vararg marker: Int): String = "vararg"
+        fun hash(value: Any?): String = value.hashCode()
+        fun string(value: String?): String = value.toString()
+        """, includeStdlib: false)
+    }
+
+    @Test
     func unconstrainedTypeParameterDoesNotGainNonNullEquals() throws {
         let ctx = try semaContext(from: """
         fun <T> probe(value: T): Boolean = value.equals(null)

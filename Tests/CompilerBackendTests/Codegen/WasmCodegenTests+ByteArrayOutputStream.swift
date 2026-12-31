@@ -40,6 +40,7 @@ extension WasmCodegenTests {
             ("message", "__kk_throwable_message", 1, false),
             ("is", "kk_op_is", 2, false),
             ("reserveObject", "kk_object_new", 2, false),
+            ("list", "__kk_singleton_list_of", 1, false),
         ]
         for wrapper in wrappers.prefix(11) {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity))
@@ -78,6 +79,7 @@ extension WasmCodegenTests {
         let virtuals: [(name: String, arity: Int, dispatch: KIRDispatchKind)] = [
             ("virtualDescription", 1, .vtable(slot: 0)),
             ("virtualWriteByte", 2, .vtable(slot: 1)),
+            ("virtualWriteList", 2, .vtable(slot: 2)),
             ("virtualWriteBytes", 2, .vtable(slot: 3)),
             ("virtualWriteRange", 4, .vtable(slot: 4)),
             ("virtualFlush", 1, .vtable(slot: 5)),
@@ -170,6 +172,11 @@ extension WasmCodegenTests {
         }
         const huge=e.stream(2147483647n),oom=e.lastError();check(huge===0n && oom && e.typeID(oom)===e.type6(),'OOM type');
         const before=read(e.snapshot(d)).join(',');
+        // Slot 2 retains the existing rejection of an actual List box in
+        // Wasm; unlike Native it is not a byte-array storage carrier.
+        e.virtualWriteList(d,e.list(42n));const listErr=e.lastError();
+        check(listErr && e.typeID(listErr)===e.type4(),'virtual List carrier rejection');
+        check(read(e.snapshot(d)).join(',')===before,'virtual List rejection mutated bytes');
         e.writeBytes(d,e.reserveObject(4n,123n));const bad=e.lastError();check(bad && e.typeID(bad)===e.type4(),'non-byte buffer');check(read(e.snapshot(d)).join(',')===before,'invalid buffer mutated');
         for(const wrong of [0n,-(1n<<63n),bytes([1]),e.reserveObject(4n,999n)]){
          for(const invoke of [()=>e.snapshot(wrong),()=>e.writeByte(wrong,1n),()=>e.flush(wrong),()=>e.close(wrong),()=>e.description(wrong),()=>e.virtualDescription(wrong)]){
