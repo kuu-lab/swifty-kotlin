@@ -218,11 +218,7 @@ extension CallTypeChecker {
             return sema.types.makeNullable(receiverElementType)
         }
 
-        if memberName == knownNames.elementAtOrElse {
-            return receiverElementType
-        }
-
-        if memberName == knownNames.min {
+        if memberName == knownNames.elementAtOrElse || memberName == knownNames.min {
             return receiverElementType
         }
 
@@ -259,15 +255,7 @@ extension CallTypeChecker {
         }
 
         let listPreservingMembers = knownNames.listPreservingMembers
-        if memberName == knownNames.shuffled, isSequenceReceiver {
-            return makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        }
-        if memberName == knownNames.sorted || memberName == knownNames.sortedDescending,
+        if memberName == knownNames.shuffled || memberName == knownNames.sorted || memberName == knownNames.sortedDescending,
            isSequenceReceiver
         {
             return makeSyntheticSequenceType(

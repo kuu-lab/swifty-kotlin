@@ -81,11 +81,8 @@ extension LeanParser {
         guard let result = runScan(TypeSignatureEncodeInput(words: input), capacityBoost: input.count),
               result.valid,
               let count = Int(exactly: result.byteCount),
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let bytes = unpackBytes(result.packedBytes[...], count: count)
         else { return nil }
-        let bytes = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: bytes, as: UTF8.self)
     }
 }
