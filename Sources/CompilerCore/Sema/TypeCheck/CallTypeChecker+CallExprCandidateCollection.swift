@@ -595,10 +595,13 @@ extension CallTypeChecker {
                 }
             }
             if !resolvedFromLocalShadow, locals[calleeName] == nil,
-               applicableHiddenNominalPrecedesScopeCandidates(
+               (applicableHiddenNominalPrecedesScopeCandidates(
                    candidates, named: calleeName, args: args, range: range,
                    explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
-               )
+               ) || applicableHiddenDefaultImportExtensionPrecedesScopeCandidates(
+                   candidates, named: calleeName, args: args, range: range,
+                   explicitTypeArgs: explicitTypeArgs, tower: tower, ctx: ctx, locals: locals
+               ))
             {
                 return reportHiddenImplicitDslCall(id, name: calleeName, range: range, ctx: ctx)
             }
