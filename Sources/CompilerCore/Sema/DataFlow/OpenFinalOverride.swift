@@ -1989,13 +1989,6 @@ extension DataFlowSemaPhase {
     /// fixed, known member set. Synthetic shells and nominals with pending
     /// imported metadata may hide members the BFS cannot see, so an absent
     /// namesake is not proof that the member overrides nothing.
-    /// A synthetic shell claimed by a bundled/user source declaration keeps
-    /// `declSite == nil` unless its FQName sits on the
-    /// `shouldRestoreDeclSiteForReusableSyntheticSymbol` compatibility
-    /// list, but `setSourceFileID` still marks it as source-owned — its
-    /// member list then comes from the source declaration, so it counts as
-    /// complete here without changing `isSourceBackedSymbol` globally
-    /// (KUU-4170: bundled `kotlin.Enum` keeps enum-entry 'overrides
     private func hasCompleteInheritedMemberIndex(
         for ownerSymbol: SymbolID,
         ctx: OpenFinalOverrideContext
