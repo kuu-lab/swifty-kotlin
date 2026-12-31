@@ -279,12 +279,12 @@ extension JVMProgramBuilder {
     private func reifiedTypeLeaf(
         _ root: TypeID,
         specializeElement: (TypeID) -> TypeID
-    ) -> (step: LeanParser.JVMReifiedTypeStep, type: TypeID, arrayDepth: Int) {
+    ) -> (step: LeanJVMReifiedTypePlanner.Step, type: TypeID, arrayDepth: Int) {
         var type = root
         var arrayDepth = 0
         while true {
             let (shape, element) = reifiedTypeShape(type)
-            let step = LeanParser.jvmReifiedTypeStep(for: shape)
+            let step = LeanJVMReifiedTypePlanner.step(for: shape)
             guard step == .visitElement else { return (step, type, arrayDepth) }
             guard let element else {
                 preconditionFailure("A reified array traversal requires an element type.")
@@ -294,7 +294,7 @@ extension JVMProgramBuilder {
         }
     }
 
-    private func reifiedTypeShape(_ type: TypeID) -> (LeanParser.JVMReifiedTypeShape, TypeID?) {
+    private func reifiedTypeShape(_ type: TypeID) -> (LeanJVMReifiedTypePlanner.Shape, TypeID?) {
         switch sema.types.kind(of: type) {
         case .typeParam:
             return (isReifiedParameter(type) ? .reifiedParameter : .plainParameter, nil)
