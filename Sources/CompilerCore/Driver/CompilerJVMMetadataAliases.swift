@@ -24,3 +24,9 @@ public typealias JVMForeignMethod = CompilerJVMABI.JVMForeignMethod
 // Decoder/reader clients in this package retain their existing Core names.
 typealias JVMKotlinClassProperty = CompilerJVMABI.JVMKotlinClassProperty
 typealias JVMKotlinFieldProperty = CompilerJVMABI.JVMKotlinFieldProperty
+
+// Raw classfile inventory retained under the existing package reader names.
+typealias JVMClassInfo = CompilerJVMABI.JVMClassInfo
+typealias JVMInnerClassInfo = CompilerJVMABI.JVMInnerClassInfo
+typealias JVMForeignField = CompilerJVMABI.JVMForeignField
+typealias JVMFieldConstant = CompilerJVMABI.JVMFieldConstant

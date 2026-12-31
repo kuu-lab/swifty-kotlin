@@ -474,6 +474,42 @@ struct JVMClassReaderNestingTests {
 
 @Suite struct JVMSharedMetadataCarrierTests {
     @Test
+    func rawClassfileInventoryUsesIndependentPackageCarriers() throws {
+        #expect(ObjectIdentifier(CompilerCore.JVMClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMClassInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMInnerClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMInnerClassInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMForeignField.self) == ObjectIdentifier(CompilerJVMABI.JVMForeignField.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMFieldConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMFieldConstant.self))
+        let field: CompilerCore.JVMForeignField = CompilerJVMABI.JVMForeignField(
+            name: "count", descriptor: "I", access: 0x0019, constantValue: .int(7))
+        let nested: CompilerCore.JVMInnerClassInfo = CompilerJVMABI.JVMInnerClassInfo(
+            name: "fixture/Owner$Nested", outerName: "fixture/Owner", innerName: "Nested", access: 0x0009)
+        var info: CompilerCore.JVMClassInfo = CompilerJVMABI.JVMClassInfo(
+            name: "fixture/Owner", flags: 0x2201, superclass: "java/lang/Object",
+            interfaces: ["fixture/Contract"], methods: [], fields: [field],
+            innerClasses: [nested], hasInnerClassesAttribute: true,
+            annotations: [CompilerJVMABI.JVMAnnotation(
+                descriptor: "Ljava/lang/annotation/Repeatable;", values: [("value", .classType("Lfixture/Container;"))])])
+        #expect(info.isInterface && info.isAnnotation && info.hasInnerClassesAttribute)
+        #expect(info.repeatableAnnotationContainer == "fixture/Container")
+        #expect(info.innerClasses.first?.outerName == "fixture/Owner")
+        #expect(info.fields.first?.isStatic == true && info.fields.first?.isPublic == true)
+        #expect(info.fields.first?.isFinal == true && !info.isRuntimeStaticField(field))
+        guard case .int(7)? = info.fields.first?.constantValue else {
+            Issue.record("Expected unchanged raw field constant")
+            return
+        }
+        #expect(info.defaultArgumentMethods.isEmpty && info.kotlinMemberProperties.isEmpty)
+        #expect(info.isKotlinFileFacade == nil && info.genericSignature == nil)
+        #expect(!info.hasKotlinMetadata && !info.hasEnclosingMethod)
+        info.fields[0].constantValue = nil
+        #expect(info.isRuntimeStaticField(info.fields[0]))
+        let instance = CompilerJVMABI.JVMForeignField(name: "instance", descriptor: "I", access: 1)
+        #expect(info.isRuntimeInstanceField(instance))
+        info.kotlinHiddenProperties.insert(instance.name)
+        #expect(!info.isRuntimeInstanceField(instance))
+    }
+
+    @Test
     func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))
