@@ -525,6 +525,11 @@ extension CallTypeChecker {
             sema: sema,
             interner: ctx.interner
         )
+        // This compatibility probe must not reintroduce a declaration the
+        // ordinary receiver scope already excludes by visibility.
+        candidates = ctx.filterByVisibility(
+            candidates, protectedAccessReceiverType: receiverType, usageRange: range
+        ).visible
         guard !candidates.isEmpty else { return nil }
         let usesMutableCollectionIterator = name == "iterator"
             && (
