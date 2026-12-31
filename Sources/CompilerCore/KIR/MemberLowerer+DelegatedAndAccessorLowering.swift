@@ -1,32 +1,5 @@
 
 extension MemberLowerer {
-    func lowerMemberDecls(
-        memberFunctions: [DeclID],
-        memberProperties: [DeclID],
-        nestedClasses: [DeclID],
-        nestedObjects: [DeclID],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        compilationCtx: CompilationContext? = nil,
-        isInterfaceContext: Bool = false
-    ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
-        lowerMemberDecls(
-            memberFunctions: memberFunctions,
-            memberProperties: memberProperties,
-            nestedClasses: nestedClasses,
-            nestedObjects: nestedObjects,
-            shared: KIRLoweringSharedContext(
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            ),
-            compilationCtx: compilationCtx,
-            isInterfaceContext: isInterfaceContext
-        )
-    }
-
     func lowerDelegateAccessor(
         propertySymbol: SymbolID,
         propertyType: TypeID,
