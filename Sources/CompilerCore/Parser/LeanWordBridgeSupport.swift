@@ -99,18 +99,12 @@ extension LeanParser {
         }
     }
 
-    private typealias TypedWordBatch = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    private static let typedWordBatchEntry = featureSymbol(
-        "kswiftk_typed_invoke", as: TypedWordBatch.self
-    )
-
     /// Runs one batch of rows of a single word-ABI operation through the
     /// generated typed dispatch. Returns nil when the binding or the
     /// operation is unavailable; individual rows are otherwise decoded in
     /// order.
     static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.Result]? {
-        guard let batch = typedWordBatchEntry, !rows.isEmpty,
+        guard let batch = wordTransport?.invoke, !rows.isEmpty,
               Row.inputWidth >= 0, Row.outputWidth >= 0
         else { return nil }
         let (inputRows, inputRowsOverflow) = rows.count.multipliedReportingOverflow(by: Row.inputWidth)
