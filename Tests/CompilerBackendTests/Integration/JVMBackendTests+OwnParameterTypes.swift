@@ -31,20 +31,20 @@ extension JVMBackendTests {
                 set(value) {}
 
             fun describe(c: KCallable<*>) {
-                println(c.parameters.joinToString(" | ") { "${it.kind}=${it.type}" })
+                System.out.println(c.parameters.joinToString(" | ") { "${it.kind}=${it.type}" })
             }
             fun main() {
                 describe(::plain)
                 describe(::refs)
                 val p = ::plain.parameters
-                println(p.map { "${it.index}:${it.name}:${it.type.isMarkedNullable}:${it.isVararg}" })
-                println(p[0].type.classifier == Int::class)
-                println(p[1].type.classifier == String::class)
-                println(p[2].type.arguments.single().type!!.arguments.single().type == p[1].type)
-                println(p[3].type.arguments.single().variance)
-                println(::refs.parameters.last().type.arguments.single().variance)
-                println(p[4].type == ::refs.parameters.first().type)
-                println(p == ::plain.parameters && p[2].type.hashCode() == ::plain.parameters[2].type.hashCode())
+                System.out.println(p.map { "${it.index}:${it.name}:${it.type.isMarkedNullable}:${it.isVararg}" })
+                System.out.println(p[0].type.classifier == Int::class)
+                System.out.println(p[1].type.classifier == String::class)
+                System.out.println(p[2].type.arguments.single().type!!.arguments.single().type == p[1].type)
+                System.out.println(p[3].type.arguments.single().variance)
+                System.out.println(::refs.parameters.last().type.arguments.single().variance)
+                System.out.println(p[4].type == ::refs.parameters.first().type)
+                System.out.println(p == ::plain.parameters && p[2].type.hashCode() == ::plain.parameters[2].type.hashCode())
                 val box = Box<String>("a", listOf("a"))
                 describe(Box::class.constructors.single())
                 describe(Tag::class.constructors.single())
@@ -52,8 +52,8 @@ extension JVMBackendTests {
                 describe(box::accept)
                 val shadow = Box::class.members.first { it.name == "shadow" }
                 describe(shadow)
-                println(shadow.parameters[1].type.classifier == shadow.typeParameters.single())
-                println(shadow.parameters[0].type.arguments.single().type!!.classifier == shadow.parameters[1].type.classifier)
+                System.out.println(shadow.parameters[1].type.classifier == shadow.typeParameters.single())
+                System.out.println(shadow.parameters[0].type.arguments.single().type!!.classifier == shadow.parameters[1].type.classifier)
                 describe(String?::lengthOr)
                 describe("x"::lengthOr)
                 describe(Box::class.members.first { it.name == "report" })
@@ -66,15 +66,15 @@ extension JVMBackendTests {
                 describe(String::detail.setter)
                 describe("x"::detail.setter)
                 describe(Int::detail.setter)
-                println(box::accept.callBy(mapOf(box::accept.parameters[0] to listOf("a"))))
-                println("x"::lengthOr.callBy(emptyMap()))
+                System.out.println(box::accept.callBy(mapOf(box::accept.parameters[0] to listOf("a"))))
+                System.out.println("x"::lengthOr.callBy(emptyMap()))
             }
             """#.write(to: root.appendingPathComponent("ParameterTypes.kt"), atomically: true, encoding: .utf8)
             try """
             fun Int.zero(x: Int): Int = this + x
             fun main() {
-                println(Int::zero.parameters.map { it.type })
-                println(Int::zero.call(1, 2))
+                System.out.println(Int::zero.parameters.map { it.type })
+                System.out.println(Int::zero.call(1, 2))
             }
             """.write(to: root.appendingPathComponent("Zero.kt"), atomically: true, encoding: .utf8)
             try """
@@ -88,7 +88,7 @@ extension JVMBackendTests {
             fun main() {
                 for (p in JavaTypes<String>::inspect.parameters) {
                     val t = p.type
-                    println("$t ${t.isMarkedNullable} ${t.arguments.map { it.variance }} ${p.isVararg}")
+                    System.out.println("$t ${t.isMarkedNullable} ${t.arguments.map { it.variance }} ${p.isVararg}")
                 }
             }
             """#.write(to: root.appendingPathComponent("JavaProbe.kt"), atomically: true, encoding: .utf8)
