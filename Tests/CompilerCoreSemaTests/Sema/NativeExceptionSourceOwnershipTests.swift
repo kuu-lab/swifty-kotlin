@@ -43,14 +43,14 @@ struct NativeUnhandledExceptionHookSourceOwnershipTests {
         let native = ["kotlin", "native"].map(ctx.interner.intern)
         let alias = try #require(sema.symbols.lookup(fqName: native + [ctx.interner.intern("ReportUnhandledExceptionHook")]))
         #expect(sema.symbols.symbol(alias)?.kind == .typeAlias)
-        #expect(sema.symbols.symbol(alias)?.flags.contains(.synthetic) == false)
+        #expect(sema.symbols.isSourceBackedSymbol(alias))
+        #expect(sema.symbols.isImportedStdlibSymbol(alias) == (mode == .artifact))
         for (name, link) in links {
             let candidates = sema.symbols.lookupAll(fqName: native + [ctx.interner.intern(name)])
             #expect(candidates.count == 1)
             let symbol = try #require(candidates.first)
             let declaration = try #require(sema.symbols.symbol(symbol))
             #expect(mode.matchesOrigin(of: symbol, in: ctx))
-            #expect(!declaration.flags.contains(.synthetic))
             #expect(sema.symbols.externalLinkName(for: symbol) == link)
             let signature = try #require(sema.symbols.functionSignature(for: symbol))
             if name == "processUnhandledException" {
