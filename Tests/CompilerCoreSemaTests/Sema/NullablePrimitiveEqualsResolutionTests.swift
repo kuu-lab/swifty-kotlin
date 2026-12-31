@@ -1,22 +1,18 @@
 #if canImport(Testing)
 import Foundation
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite
 struct NullablePrimitiveEqualsResolutionTests {
     private func makeContext(_ source: String) throws -> CompilationContext {
         let path = "nullable-primitive-equals.kt"
-        let manager = SourceManager()
-        _ = manager.addFile(path: path, contents: Data(source.utf8))
-        let ctx = CompilationContext(
-            options: CompilerOptions(
-                moduleName: "NullablePrimitiveEquals", inputs: [path],
-                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
-                includeStdlib: false, allowDefaultStdlibLibrary: false
-            ),
-            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        let ctx = makeCompilationContext(
+            inputs: [path], moduleName: "NullablePrimitiveEquals", outputPath: "unused.kir",
+            includeStdlib: false, allowDefaultStdlibLibrary: false
         )
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runFrontendSyntaxPhases(ctx)
         try SemaPhase().run(ctx)
         return ctx
