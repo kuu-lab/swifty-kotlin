@@ -1852,9 +1852,7 @@ final class JVMClasspathIndex {
                 }
                 for (property, getter) in topLevelProperties {
                     let receiver = property.receiver.map { kotlinKeywordEscapedType($0) + "." } ?? ""
-                    let isComposable = ComposePlugin.hasJVMComposableAnnotation(getter.annotations)
-                    let isReadOnly = isComposable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
-                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable, readOnly: isReadOnly)
+                    let annotation = JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .fileFacade) ?? ""
                     let (generics, whereClause) = kotlinTypeParameterSyntax(property.typeParameters)
                     source += "val \(generics)\(receiver)`\(property.name)`: \(kotlinKeywordEscapedType(property.result))\(whereClause) \(annotation)get() = null!!\n"
                 }
@@ -2426,14 +2424,12 @@ final class JVMClasspathIndex {
             } else if !info.isInterface && !getter.isFinal {
                 source += "open "
             }
-            let composable = getter.composePropertyABI(hasReceiver: false)
-            let readonly = composable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
-            let annotations = ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly)
+            let annotations = JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .nominalMember)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
-            if !info.isInterface || composable {
-                source += "\(annotations) get() = null!!"
+            if !info.isInterface || annotations != nil {
+                source += "\(annotations ?? "") get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
                     source += setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"
