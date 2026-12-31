@@ -196,7 +196,7 @@ extension CallTypeChecker {
         } else {
             ctx.scope.lookupMergingChain(calleeName)
         }
-        let preferredOrdinaryProperty = if invocationCandidateFilter == nil, bindExpression, bindCall {
+        let preferredOrdinaryProperty: SymbolID? = if invocationCandidateFilter == nil, bindExpression, bindCall {
             preferredExplicitOrdinaryExtensionProperty(
                 over: initialScopeCandidates, named: calleeName, receiverType: receiverType,
                 range: range, ctx: ctx
