@@ -839,6 +839,44 @@ for index, field, value in (
     else:
         raise AssertionError("accepted wrong object literal operator query ABI")
 
+property_prefix = "ParserProofs.Runtime.InheritedPropertyVisibilityFFI."
+property_op = {
+    "module": "ParserProofs.Runtime.SemaPropertiesDelegatesRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": property_prefix + "compute",
+                  "parameters": ["USize", "UInt32"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": property_prefix + "readFact",
+                       "parameters": ["USize", "UInt32", "UInt8"], "result": "IO UInt64"},
+                      {"function": property_prefix + "readIDs",
+                       "parameters": ["USize", "UInt32", "Bool"], "result": "IO (Array UInt32)"},
+                  ]},
+}
+Generate.generate([property_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!query0 || !query1 || !read1 || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_inherited_property_compute((size_t)&callbacks, arg0))" in dispatch
+assert "size_t count = callbacks->query1(callbacks->state, owner, matches);" in dispatch
+assert "lean_array_push(array, lean_box_uint32(callbacks->read1(callbacks->state, i)))" in dispatch
+assert "struct InheritedPropertyVisibilityBorrowedMultiQueryScan: Sendable" in swift
+assert "(UnsafeMutableRawPointer, Query0, Query1, Read1, UInt32) -> UInt64" in swift
+assert "typealias Query1 = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int" in swift
+assert "typealias Read1 = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32" in swift
+for index, field, value in (
+    (0, "parameters", ["USize", "UInt32", "Bool"]),
+    (0, "result", "IO UInt32"),
+    (1, "parameters", ["USize", "UInt32", "UInt8"]),
+    (1, "result", "IO (Array UInt64)"),
+):
+    bad = json.loads(json.dumps(property_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong inherited property visibility query ABI")
+
 component_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",

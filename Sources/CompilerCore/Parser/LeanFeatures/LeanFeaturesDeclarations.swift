@@ -559,15 +559,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ReadPropertyFact = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> UInt64
-    private typealias LoadPropertyIDs = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int
-    private typealias ReadPropertyID = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias ResolvePropertyVisibility = @convention(c) (
-        UnsafeMutableRawPointer, ReadPropertyFact, LoadPropertyIDs, ReadPropertyID, UInt32
-    ) -> UInt64
-
-    private static let resolvePropertyVisibility = featureSymbol(
-        "kswiftk_lean_parser_inherited_property_visibility", as: ResolvePropertyVisibility.self
+    private static let resolvePropertyVisibility = InheritedPropertyVisibilityBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private enum PropertyFact: UInt8 {
@@ -611,7 +604,7 @@ extension LeanParser {
         let resolve = requireLeanResult(resolvePropertyVisibility)
         let lookup = PropertyVisibilityLookup(symbols: symbols, sourceProperty: sourceProperty)
         let code = withExtendedLifetime(lookup) {
-            resolve(
+            resolve.call(
                 Unmanaged.passUnretained(lookup).toOpaque(),
                 { context, node, field in
                     let lookup = Unmanaged<PropertyVisibilityLookup>.fromOpaque(context).takeUnretainedValue()
