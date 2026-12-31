@@ -9,7 +9,7 @@ interface KCallable<out R>: KAnnotatedElement {
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R>, kotlin.Function<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean
