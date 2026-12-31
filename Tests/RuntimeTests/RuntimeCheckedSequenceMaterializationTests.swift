@@ -179,20 +179,20 @@ private let listShapeNext: KKFunctionEntryPoint1 = { receiver, outThrown in
 private func listShapeSource(
     limit: Int, first: Int = runtimeNullSentinelInt, throwProbe: Int = 0,
     falseProbe: Int = 0, throwNext: Int = 0, failure: Int = 0,
-    iteratorType: Int64 = checkedIteratorID
+    iteratorType: Int64 = RuntimeCheckedSequenceMaterializationNominals.iterator
 ) -> (Int, Int) {
     let iterator = kk_object_new(9, 0)
     for (index, value) in [first, 0, limit, 0, throwProbe, falseProbe, throwNext, failure, 0].enumerated() {
         _ = kk_array_set(iterator, index, value, nil)
     }
     runtimeRegisterObjectType(rawValue: iterator, classID: iteratorType)
-    _ = kk_object_register_itable_iface(iterator, Int(checkedIteratorID), 0)
+    _ = kk_object_register_itable_iface(iterator, Int(RuntimeCheckedSequenceMaterializationNominals.iterator), 0)
     _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(listShapeHasNext, to: Int.self))
     _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(listShapeNext, to: Int.self))
     let sequence = kk_object_new(3, 0)
     _ = kk_array_set(sequence, 0, iterator, nil)
-    runtimeRegisterObjectType(rawValue: sequence, classID: checkedSequenceID)
-    _ = kk_object_register_itable_iface(sequence, Int(checkedSequenceID), 0)
+    runtimeRegisterObjectType(rawValue: sequence, classID: RuntimeCheckedSequenceMaterializationNominals.sequence)
+    _ = kk_object_register_itable_iface(sequence, Int(RuntimeCheckedSequenceMaterializationNominals.sequence), 0)
     _ = kk_object_register_itable_method(sequence, 0, 0, unsafeBitCast(listShapeSourceIterator, to: Int.self))
     return (sequence, iterator)
 }
