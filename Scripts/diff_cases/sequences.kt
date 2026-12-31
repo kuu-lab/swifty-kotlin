@@ -2695,6 +2695,24 @@ private fun caseMigratedSequenceJoinToDispatchesToUserAppendable() {
     target.append('!')
     target.append("xyz", 1, 2)
     println(buffer.toString())
+    val prefix = object : CharSequence {
+        override val length: Int get() = 1
+        override fun get(index: Int): Char {
+            println("prefix")
+            return '<'
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            "<".subSequence(startIndex, endIndex)
+    }
+    val observed = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            println("iterator")
+            return sequenceOf(1, 2).iterator()
+        }
+    }
+    println(observed.joinToString("|", prefix, ">"))
+    println(observed.joinToString("|", prefix, ">") { "t:$it" })
+    println(observed.joinTo(buffer, "|", prefix, ">") === buffer)
 }
 
 private fun case_sequence_join_to_ksp621() {

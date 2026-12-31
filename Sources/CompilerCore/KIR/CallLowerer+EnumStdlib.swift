@@ -66,7 +66,7 @@ extension CallLowerer {
             instructions.append(.call(callee: interner.intern("kk_op_ushr"), arguments: [token, shift],
                                       result: classID, canThrow: false))
             let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-            instructions.append(.call(callee: interner.intern("kk_enum_make_entries_list_cached"),
+            instructions.append(.call(callee: interner.intern("__kk_enum_make_entries_list_cached"),
                                       arguments: [array, count, classID], result: result, canThrow: false))
             return result
         }
@@ -122,9 +122,9 @@ extension CallLowerer {
         let runtimeCalleeName: String
         switch plan {
         case .enumValues:
-            runtimeCalleeName = "kk_enum_make_values_array"
+            runtimeCalleeName = "__kk_enum_make_values_array"
         case .enumEntries:
-            runtimeCalleeName = "kk_enum_make_entries_list_cached"
+            runtimeCalleeName = "__kk_enum_make_entries_list_cached"
         default:
             return nil
         }

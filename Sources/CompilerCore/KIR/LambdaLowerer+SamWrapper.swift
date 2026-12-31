@@ -306,7 +306,7 @@ extension LambdaLowerer {
         let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: sema.types.intType, arena: arena, into: &instructions)
         let registerResult = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
-            callee: interner.intern("kk_type_register_iface"),
+            callee: interner.intern("__kk_type_register_iface"),
             arguments: [childTypeExpr, interfaceTypeExpr],
             result: registerResult,
             canThrow: false

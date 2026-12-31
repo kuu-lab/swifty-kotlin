@@ -396,15 +396,19 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
             registerRangeTypeEdgesOnce()
             return assignable(from: runtimeRangeBoxNominalTypeID(rangeBox.kind))
         }
-        let isFloatingRangeBox = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-                ? tryCast(ptr, to: RuntimeDoubleRangeBox.self) != nil
-                    || tryCast(ptr, to: RuntimeFloatRangeBox.self) != nil
-                : false
+        let floatingRangeEndExclusive: Bool? = runtimeStorage.withGCLock { state in
+            guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
+                return nil
+            }
+            return tryCast(ptr, to: RuntimeDoubleRangeBox.self)?.endExclusive
+                ?? tryCast(ptr, to: RuntimeFloatRangeBox.self)?.endExclusive
         }
-        if isFloatingRangeBox {
+        if let endExclusive = floatingRangeEndExclusive {
             registerRangeTypeEdgesOnce()
-            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.ranges.ClosedFloatingPointRange"))
+            let qualifiedName = endExclusive
+                ? "kotlin.ranges.OpenEndRange"
+                : "kotlin.ranges.ClosedFloatingPointRange"
+            return assignable(from: runtimeStableNominalTypeID(fqName: qualifiedName))
         }
         // Range iterator handles (`(1..5).iterator()`) are likewise registered
         // without object type metadata. They are typed `kotlin.collections.Iterator`

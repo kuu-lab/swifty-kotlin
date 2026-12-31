@@ -249,6 +249,21 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func orderFactoriesUseExactPublicFacadeOverrides() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.runtimeFacade != nil && $0.legacyFunctionFacadeOverrides != nil
+        }
+        let declaration = try #require(entries.first)
+        #expect(entries.count == 1)
+        #expect(declaration.path == "kotlin/comparisons/ComparisonFactories.kt")
+        #expect(declaration.runtimeFacade == "kotlin/comparisons/ComparisonsKt__ComparisonsKt")
+        #expect(declaration.legacyFunctionFacadeOverrides == [
+            "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+            "reverseOrder": "kotlin/comparisons/ComparisonsKt",
+        ])
+    }
+
+    @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })
@@ -825,6 +840,12 @@ struct JVMStdlibCatalogTests {
     @Test(arguments: [
         ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
         ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = 1..5 step amount", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..<5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).toString()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun step(x: Int) = x; fun test() = step(1)", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
     ])
