@@ -174,8 +174,7 @@ extension CollectionLiteralConstructionLoweringPass {
         case .listNext: runtimeCallee = lookup.kkListIteratorNextName
         case .mapNext: runtimeCallee = lookup.kkMapIteratorNextName
         case .ulongRangeNext: runtimeCallee = lookup.kkULongRangeNextName
-        case .builderNext: runtimeCallee = lookup.kkIteratorBuilderNextName
-        case .iteratorNext: runtimeCallee = lookup.kkIteratorNextName
+        case .builderNext, .iteratorNext: runtimeCallee = lookup.kkIteratorNextName
         }
 
         let bridgeCanThrow = plan.thrownChannel == .preserve && canThrow
