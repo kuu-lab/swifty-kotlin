@@ -97,6 +97,65 @@ extension RuntimeAnyEqualityTests {
     }
 
     @Test(arguments: [2, 3])
+    func listBackedRemoveUsesTheNeedleAsEqualsReceiver(needleValue: Int) throws {
+        func key(_ value: Int) -> Int {
+            let raw = kk_object_new(2, 0x51_82)
+            _ = kk_array_set(raw, 0, value, nil)
+            _ = kk_array_set(raw, 1, 0, nil)
+            _ = kk_object_register_equals_override(raw, unsafeBitCast(arrayLookupCountingEquals, to: Int.self))
+            _ = kk_object_register_hashcode_override(raw, unsafeBitCast(arrayLookupStableHash, to: Int.self))
+            return raw
+        }
+        func remove(_ raw: Int, _ needle: Int, listDispatch: Bool) throws -> Int {
+            var thrown = runtimeAllocateIllegalStateException(message: "stale")
+            let result = listDispatch
+                ? kk_mutable_list_remove_dispatch(raw, needle, &thrown)
+                : kk_mutable_collection_remove_throwing(raw, needle, &thrown)
+            try #require(thrown == 0)
+            return kk_unbox_bool(result)
+        }
+        for kind in ["collection", "list", "values", "identityValues"] {
+            let first = key(1), second = key(2), duplicate = key(2), needle = key(needleValue)
+            let items = [first, second, duplicate]
+            let identity = kind == "identityValues"
+            let map: Int?
+            let raw: Int
+            if kind == "values" || identity {
+                let mapRaw = registerRuntimeObject(RuntimeMapBox(keys: [1, 2, 3], values: items, usesReferenceEquality: identity))
+                map = mapRaw
+                raw = kk_map_values(mapRaw)
+            } else {
+                map = nil
+                raw = kk_array_list_of(runtimeMakeArrayRaw(items), 3)
+            }
+            let hit = !identity && needleValue == 2
+            #expect(try remove(raw, needle, listDispatch: kind == "list") == (hit ? 1 : 0))
+            #expect(kk_array_get(needle, 1, nil) == (identity ? 0 : hit ? 2 : 3))
+            #expect(items.map { kk_array_get($0, 1, nil) } == [0, 0, 0])
+            let list = try #require(runtimeListBox(from: raw))
+            #expect(list.elements == (hit ? [first, duplicate] : items))
+            if let map {
+                #expect(runtimeMapBox(from: map)?.keys == (hit ? [1, 3] : [1, 2, 3]))
+            }
+            // Same-handle lookup does not invoke the equality override, even
+            // for reference-equality map values views.
+            _ = kk_array_set(first, 1, 0, nil)
+            #expect(try remove(raw, first, listDispatch: kind == "list") == 1)
+            #expect(kk_array_get(first, 1, nil) == 0)
+        }
+
+        for listDispatch in [false, true] {
+            let null = runtimeNullSentinelInt
+            let raw = kk_array_list_of(runtimeMakeArrayRaw([null]), 1)
+            #expect(try remove(raw, null, listDispatch: listDispatch) == 1)
+            #expect(try remove(raw, null, listDispatch: listDispatch) == 0)
+            let entry = kk_enum_box_ordinal(1, runtimeMakeStringRaw("ONE"), Int(runtimeStableNominalTypeID(fqName: "test.ListRemoveEnum")))
+            #expect(try remove(kk_array_list_of(runtimeMakeArrayRaw([entry]), 1), 1, listDispatch: listDispatch) == 1)
+            #expect(try remove(kk_array_list_of(runtimeMakeArrayRaw([1]), 1), entry, listDispatch: listDispatch) == 1)
+        }
+    }
+
+    @Test(arguments: [2, 3])
     func arrayLookupUsesTheNeedleAsEqualsReceiver(needleValue: Int) {
         func key(_ value: Int) -> Int {
             let raw = kk_object_new(2, 0x51_79)
