@@ -578,6 +578,29 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testIterableSignedSumsApplyTheAliasesOnlyToTheJVMFacade() throws {
+        let path = "kotlin/collections/IterableSignedSums.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let bundled = try Self.bundledNativeSources.get()
+        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/IterableSignedSums.kt" })
+        let native = String(decoding: source.contents, as: UTF8.self)
+        let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(!native.contains("JvmName"))
+        #expect(jvm.contains("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
+        let shared = jvm.split(separator: "\n").filter { !$0.contains("JvmName") }
+        #expect(shared == native.split(separator: "\n"))
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double"] {
+            let result = type == "Byte" || type == "Short" ? "Int" : type
+            #expect(jvm.contains("@kotlin.jvm.JvmName(\"sumOf\(type)\")\npublic fun Iterable<\(type)>.sum(): \(result)"))
+        }
+    }
+
+    @Test
     func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let native = try Self.bundledNativeSources.get()

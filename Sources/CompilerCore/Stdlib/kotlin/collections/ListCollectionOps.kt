@@ -135,42 +135,6 @@ public inline fun <T, K> Iterable<T>.distinctBy(selector: (T) -> K): List<T> {
 // JVM-only @JvmName aliases are intentionally omitted: KSwiftK targets Native,
 // where overload identity is represented by the full Kotlin signature/mangler.
 
-public fun Iterable<Byte>.sum(): Int {
-    var sum = 0
-    for (element in this) sum += element
-    return sum
-}
-
-public fun Iterable<Double>.sum(): Double {
-    var sum = 0.0
-    for (element in this) sum += element
-    return sum
-}
-
-public fun Iterable<Float>.sum(): Float {
-    var sum = 0.0f
-    for (element in this) sum += element
-    return sum
-}
-
-public fun Iterable<Int>.sum(): Int {
-    var sum = 0
-    for (element in this) sum += element
-    return sum
-}
-
-public fun Iterable<Long>.sum(): Long {
-    var sum = 0L
-    for (element in this) sum += element
-    return sum
-}
-
-public fun Iterable<Short>.sum(): Int {
-    var sum = 0
-    for (element in this) sum += element
-    return sum
-}
-
 public fun Iterable<UByte>.sum(): UInt {
     var sum = 0u
     for (element in this) sum += element
