@@ -369,8 +369,63 @@ private let sourceListIteratorFailure: @convention(c) (Int, UnsafeMutablePointer
     return 0
 }
 
+private let sourceBidirectionalIterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in
+    kk_list_listIterator(runtimeMakeListRaw([40]))
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedListIteratorTests {
+    private func registerListIterator(
+        _ receiver: Int,
+        _ method: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+    ) {
+        let listID = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.List"))
+        _ = kk_object_register_itable_iface(receiver, listID, 1)
+        _ = kk_object_register_itable_method(
+            receiver, 1, RuntimeCollectionInterfaceSlots.List.listIterator, unsafeBitCast(method, to: Int.self)
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func listIteratorUsesItsOwnOverrideAndPreservesTheLegacyBackingCall(backed: Bool) {
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)
+        registerListIterator(custom, sourceBidirectionalIterator)
+        var thrown = 99
+        let cursor = kk_list_listIterator_checked(custom, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 40)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 40)
+        #expect(thrown == 0)
+        let ordinary = kk_list_iterator_checked(custom, &thrown)
+        #expect(kk_iterator_next(ordinary, &thrown) == 9)
+        if backed {
+            #expect(kk_iterator_next(kk_list_listIterator(custom), &thrown) == 3)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func listIteratorDoesNotFallBackWhenTheOverrideThrows(backed: Bool) {
+        let failure = runtimeAllocateIllegalStateException(message: "list iterator")
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed, exception: failure)
+        registerListIterator(custom, sourceListIteratorFailure)
+        var thrown = 99
+        #expect(kk_list_listIterator_checked(custom, &thrown) == 0)
+        #expect(thrown == failure)
+    }
+
+    @Test
+    func listIteratorFallsBackOnlyForNativeLists() throws {
+        var thrown = 99
+        let cursor = kk_list_listIterator_checked(runtimeMakeListRaw([17]), &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 17)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 17)
+        #expect(thrown == 0)
+        #expect(kk_list_listIterator_checked(kk_object_new(0, 0), &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeIllegalStateExceptionBox.self))
+    }
+
     @Test(arguments: [false, true])
     func checkedIteratorUsesSourceOverrideEvenWithListBacking(backed: Bool) {
         let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)

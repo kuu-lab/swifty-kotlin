@@ -146,6 +146,17 @@ func runtimeSourceListGet(
     )
 }
 
+@inline(__always)
+func runtimeSourceListIterator(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall0(
+        rawValue,
+        interfaceTypeID: runtimeListGetInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.List.listIterator,
+        context: "List.listIterator dispatch",
+        outThrown: outThrown
+    )
+}
+
 /// List.listIterator(index) is slot 1 of List's own methods.
 @inline(__always)
 func runtimeSourceListIteratorAt(

@@ -581,6 +581,16 @@ public func kk_list_listIterator(_ listRaw: Int) -> Int {
     return raw
 }
 
+@_cdecl("__kk_list_listIterator_checked")
+public func kk_list_listIterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceListIterator(listRaw, outThrown: $0) },
+        native: { runtimeListBox(from: listRaw) == nil ? nil : kk_list_listIterator(listRaw) },
+        missingMessage: "List.listIterator is unavailable"
+    )
+}
+
 @_cdecl("__kk_mutable_list_listIterator")
 public func kk_mutable_list_listIterator(_ listRaw: Int) -> Int {
     if runtimeListBox(from: listRaw) == nil,
