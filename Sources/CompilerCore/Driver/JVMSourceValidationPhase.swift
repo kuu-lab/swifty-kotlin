@@ -795,7 +795,7 @@ private struct JVMSourceGrammar {
                         guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
                         continue
                     }
-                    if saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName,
+                    if isDottedNameReceiver(from: receiverStart, to: saved),
                        kind == .symbol(.question), !newlineBeforeCurrent(),
                        tokens.indices.contains(index + 2),
                        tokens[index + 1].kind == .symbol(.doubleColon),

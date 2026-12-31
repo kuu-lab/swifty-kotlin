@@ -272,6 +272,21 @@ extension JVMBackendTests {
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func qualifiedOuterNullableGenericCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Outer { class Box<T>(val value: T) }
+                fun Outer.Box<String>?.read(): String = this?.value ?: "none"
+                fun main() {
+                    val ref = Outer.Box<String>?::read
+                    println(ref(Outer.Box("x")))
+                    println(ref(null))
+                }
+                """, expected: "x\nnone\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func directOuterNullableGenericCallableReference(mode: EmitMode) throws {
         try withWorkspace { root in
             try runM11("""
