@@ -1,7 +1,6 @@
 import Foundation
 
-/// Typed Swift façade for the Lean AndroidX Context service classpath and
-/// lowering plans. Scan bytes are little-endian and mirror the runtime parser:
+/// Typed Swift façade for the Lean AndroidX Context service classpath plan. Scan bytes are little-endian and mirror the runtime parser:
 /// schema, facade class input, Context presence, then the ContextCompat class
 /// input. Strings are UInt64 byte lengths followed by UTF-8 bytes.
 enum LeanAndroidXContextServicePlanner {
@@ -14,9 +13,6 @@ enum LeanAndroidXContextServicePlanner {
         case missingCompatMethod = 5
     }
 
-    typealias ReceiverSource = LeanBindings.AndroidXContextService.ReceiverSource
-    typealias CallError = LeanBindings.AndroidXContextService.CallError
-
     struct EntryIdentity: Equatable {
         let entryShape: Bool
         let staticEntry: Bool
@@ -28,16 +24,6 @@ enum LeanAndroidXContextServicePlanner {
         let entryIndex: Int?
         let methodIndex: Int?
         let observations: UInt64
-    }
-
-    struct CallPlan: Equatable {
-        let apply: Bool
-        let error: CallError
-        let receiverSource: ReceiverSource
-        let argumentCount: UInt64
-        let receiverFirst: Bool
-        let classTokenSecond: Bool
-        let usesExpressionType: Bool
     }
 
     static func entryIdentity(owner: String, name: String, descriptor: String, isStatic: Bool) -> EntryIdentity {
@@ -73,29 +59,6 @@ enum LeanAndroidXContextServicePlanner {
             entryIndex: JVMClasspathScanEncoding.decodeIndex(result.entryPlusOne),
             methodIndex: JVMClasspathScanEncoding.decodeIndex(result.methodPlusOne),
             observations: result.observations
-        )
-    }
-
-    static func callPlan(
-        hasProvidedValue: Bool,
-        hasReceiverExpression: Bool,
-        hasImplicitExtension: Bool,
-        hasReifiedType: Bool
-    ) -> CallPlan {
-        let result = requireLeanResult(LeanParser.runWordBatch([AndroidXContextServiceCallPlanInput(
-            hasProvidedValue: hasProvidedValue,
-            hasReceiverExpression: hasReceiverExpression,
-            hasImplicitExtension: hasImplicitExtension,
-            hasReifiedType: hasReifiedType
-        )])?.first)
-        return CallPlan(
-            apply: result.apply,
-            error: result.error,
-            receiverSource: result.receiverSource,
-            argumentCount: result.argumentCount,
-            receiverFirst: result.receiverFirst,
-            classTokenSecond: result.classTokenSecond,
-            usesExpressionType: result.usesExpressionType
         )
     }
 }

@@ -71,7 +71,7 @@ extension JVMFunctionBuilder {
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let method = imports.contextServiceMethod else { return nil }
         let implicitReceiver = implicitExtensionReceiver(id)
-        let callPlan = LeanAndroidXContextServicePlanner.callPlan(
+        let callPlan = LeanAndroidXContextServiceCallPlan.plan(
             hasProvidedValue: receiverValue != nil,
             hasReceiverExpression: receiver != nil,
             hasImplicitExtension: implicitReceiver != nil,
