@@ -1561,12 +1561,12 @@ struct WasmCodegenTests {
         // A token record may also cache an enum entries list. Its storage
         // must not alias the cast-name slot, even if both share one token.
         let values = call("kk_array_new", [int(1)])
-        let cached = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cached = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cached]))
         // The registration may be emitted with the nullable target token.
         // It must be found both by that target and by a non-null source.
         _ = call("__kk_kclass_register_cast_name", [token(localID, nullable: true), string("sample.cast$Hidden")])
-        let cachedAgain = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cachedAgain = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cachedAgain]))
         report(call("kk_op_eq", [cached, cachedAgain]))
         let plain = call("kk_object_new", [int(2), int(plainID)])
