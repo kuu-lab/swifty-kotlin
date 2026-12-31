@@ -175,6 +175,52 @@ struct RuntimeSystemArrayCopyTests {
     }
 
     @Test
+    func referenceCopyStopsAtFirstIncompatibleElementAndPreservesOverlap() throws {
+        func referenceArray(_ values: [Int], component: Int) -> Int {
+            let array = kk_array_new(values.count)
+            _ = __kk_array_tag_component(array, __kk_array_component_type(component, 0))
+            for (index, value) in values.enumerated() {
+                var thrown = -1
+                _ = kk_array_set(array, index, value, &thrown)
+                #expect(thrown == 0)
+            }
+            return array
+        }
+        let null = runtimeNullSentinelInt
+        let text = runtimeMakeStringRaw("new")
+        let marker = runtimeMakeStringRaw("old")
+        let source = referenceArray([null, text, kk_box_int(7), text], component: Int(RuntimeTypeTokenEncoding.anyBase))
+        let destination = referenceArray(Array(repeating: marker, count: 4), component: Int(RuntimeTypeTokenEncoding.stringBase))
+        var thrown = -1
+        #expect(kk_system_arraycopy(source, 0, destination, 0, 4, &thrown) == 0)
+        #expect(try requireThrownBox(thrown).exceptionFQName == "kotlin.ArrayStoreException")
+        #expect((0..<4).map { element(destination, $0) } == [null, text, marker, marker])
+        #expect(kk_system_arraycopy(destination, 0, destination, 1, 3, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect((0..<4).map { element(destination, $0) } == [null, null, text, marker])
+        #expect(kk_system_arraycopy(destination, 1, destination, 0, 3, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect((0..<4).map { element(destination, $0) } == [null, text, marker, marker])
+    }
+
+    @Test
+    func primitiveCopyOverlapAndZeroLengthKindMismatch() throws {
+        let array = makeArray([1, 2, 3, 4])
+        var thrown = -1
+        #expect(kk_system_arraycopy(array, 0, array, 1, 3, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect((0..<4).map { element(array, $0) } == [1, 1, 2, 3])
+        #expect(kk_system_arraycopy(array, 1, array, 0, 3, nil) == 0)
+        #expect((0..<4).map { element(array, $0) } == [1, 2, 3, 3])
+        let other = kk_array_new(1)
+        _ = kk_array_tag_type(other, Int(runtimeStableNominalTypeID(fqName: "kotlin.LongArray")))
+        #expect(kk_system_arraycopy(array, 0, other, 0, 0, &thrown) == 0)
+        #expect(try requireThrownBox(thrown).exceptionFQName == "kotlin.ArrayStoreException")
+        #expect(kk_system_arraycopy(array, 4, array, 4, 0, &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func nullSourceReturnsZeroAndSetsNullPointerException() throws {
         let destination = makeArray([1])
         var thrown = 0
