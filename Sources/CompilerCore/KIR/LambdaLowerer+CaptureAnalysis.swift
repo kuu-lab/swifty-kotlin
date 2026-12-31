@@ -393,71 +393,9 @@ extension LambdaLowerer {
                     referenced.append(symbol)
                 }
             }
-            let constructorArgExprs: [ExprID]
-            let memberFunctionDecls: [DeclID]
-            let memberPropertyDecls: [DeclID]
-            let initBlocks: [FunctionBody]
-            switch decl {
-            case let .objectDecl(objectDecl):
-                constructorArgExprs = objectDecl.superTypeConstructorArgs.map(\.expr)
-                memberFunctionDecls = objectDecl.memberFunctions
-                memberPropertyDecls = objectDecl.memberProperties
-                initBlocks = []
-            case let .classDecl(classDecl):
-                constructorArgExprs = classDecl.superTypeEntries
-                    .flatMap(\.constructorArgs).map(\.expr)
-                memberFunctionDecls = classDecl.memberFunctions
-                memberPropertyDecls = classDecl.memberProperties
-                initBlocks = classDecl.initBlocks + classDecl.enumEntries.flatMap(\.initBlocks)
-            default:
-                constructorArgExprs = []
-                memberFunctionDecls = []
-                memberPropertyDecls = []
-                initBlocks = []
-            }
-            for argExpr in constructorArgExprs {
-                collectBoundIdentifierSymbols(
-                    in: argExpr, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                )
-            }
-            for memberFunctionID in memberFunctionDecls {
-                guard let memberDecl = ast.arena.decl(memberFunctionID),
-                      case let .funDecl(memberFunction) = memberDecl
-                else {
-                    continue
-                }
-                for rootExprID in accessorBodyRootExprs(memberFunction.body) {
-                    collectBoundIdentifierSymbols(
-                        in: rootExprID, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                    )
-                }
-            }
-            for propertyID in memberPropertyDecls {
-                guard let propertyDecl = ast.arena.decl(propertyID),
-                      case let .propertyDecl(property) = propertyDecl
-                else {
-                    continue
-                }
-                if let initializer = property.initializer {
-                    collectBoundIdentifierSymbols(
-                        in: initializer, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                    )
-                }
-                for accessorBody in [property.getter?.body, property.setter?.body] {
-                    guard let accessorBody else { continue }
-                    for rootExprID in accessorBodyRootExprs(accessorBody) {
-                        collectBoundIdentifierSymbols(
-                            in: rootExprID, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                        )
-                    }
-                }
-            }
-            for initBlock in initBlocks {
-                for rootExprID in accessorBodyRootExprs(initBlock) {
-                    collectBoundIdentifierSymbols(
-                        in: rootExprID, ast: ast, sema: sema, referenced: &referenced, seen: &seen
-                    )
-                }
+            _ = visitLocalNominalCaptureChildren(of: decl, ast: ast) { child in
+                collectBoundIdentifierSymbols(in: child, ast: ast, sema: sema, referenced: &referenced, seen: &seen)
+                return false
             }
 
         case let .call(calleeExpr, _, args, _):
@@ -594,69 +532,8 @@ extension LambdaLowerer {
             guard let decl = ast.arena.decl(declID) else {
                 return false
             }
-            let constructorArgExprs: [ExprID]
-            let memberFunctionDecls: [DeclID]
-            let memberPropertyDecls: [DeclID]
-            let initBlocks: [FunctionBody]
-            switch decl {
-            case let .objectDecl(objectDecl):
-                constructorArgExprs = objectDecl.superTypeConstructorArgs.map(\.expr)
-                memberFunctionDecls = objectDecl.memberFunctions
-                memberPropertyDecls = objectDecl.memberProperties
-                initBlocks = []
-            case let .classDecl(classDecl):
-                constructorArgExprs = classDecl.superTypeEntries
-                    .flatMap(\.constructorArgs).map(\.expr)
-                memberFunctionDecls = classDecl.memberFunctions
-                memberPropertyDecls = classDecl.memberProperties
-                initBlocks = classDecl.initBlocks + classDecl.enumEntries.flatMap(\.initBlocks)
-            default:
-                constructorArgExprs = []
-                memberFunctionDecls = []
-                memberPropertyDecls = []
-                initBlocks = []
-            }
-            if constructorArgExprs.contains(where: {
-                containsImplicitReceiverReference(in: $0, ast: ast)
-            }) {
-                return true
-            }
-            for memberFunctionID in memberFunctionDecls {
-                guard let memberDecl = ast.arena.decl(memberFunctionID),
-                      case let .funDecl(memberFunction) = memberDecl
-                else {
-                    continue
-                }
-                if accessorBodyRootExprs(memberFunction.body).contains(where: {
-                    containsImplicitReceiverReference(in: $0, ast: ast)
-                }) {
-                    return true
-                }
-            }
-            for propertyID in memberPropertyDecls {
-                guard let propertyDecl = ast.arena.decl(propertyID),
-                      case let .propertyDecl(property) = propertyDecl
-                else {
-                    continue
-                }
-                if let initializer = property.initializer,
-                   containsImplicitReceiverReference(in: initializer, ast: ast)
-                {
-                    return true
-                }
-                for accessorBody in [property.getter?.body, property.setter?.body] {
-                    guard let accessorBody else { continue }
-                    if accessorBodyRootExprs(accessorBody).contains(where: {
-                        containsImplicitReceiverReference(in: $0, ast: ast)
-                    }) {
-                        return true
-                    }
-                }
-            }
-            return initBlocks.contains { initBlock in
-                accessorBodyRootExprs(initBlock).contains {
-                    containsImplicitReceiverReference(in: $0, ast: ast)
-                }
+            return visitLocalNominalCaptureChildren(of: decl, ast: ast) { child in
+                containsImplicitReceiverReference(in: child, ast: ast)
             }
 
         case let .call(calleeExpr, _, args, _):
@@ -688,6 +565,77 @@ extension LambdaLowerer {
         default:
             return visitCaptureChildren(of: expr) { child in
                 containsImplicitReceiverReference(in: child, ast: ast)
+            }
+        }
+    }
+
+    /// Visits only the local nominal declaration's roots, in capture order.
+    /// Delegate expressions remain outside this traversal. A true result stops visiting.
+    private func visitLocalNominalCaptureChildren(
+        of decl: Decl, ast: ASTModule, visit: (ExprID) -> Bool
+    ) -> Bool {
+        let constructorArgExprs: [ExprID]
+        let memberFunctionDecls: [DeclID]
+        let memberPropertyDecls: [DeclID]
+        let initBlocks: [FunctionBody]
+        switch decl {
+        case let .objectDecl(objectDecl):
+            constructorArgExprs = objectDecl.superTypeConstructorArgs.map(\.expr)
+            memberFunctionDecls = objectDecl.memberFunctions
+            memberPropertyDecls = objectDecl.memberProperties
+            initBlocks = []
+        case let .classDecl(classDecl):
+            constructorArgExprs = classDecl.superTypeEntries
+                .flatMap(\.constructorArgs).map(\.expr)
+            memberFunctionDecls = classDecl.memberFunctions
+            memberPropertyDecls = classDecl.memberProperties
+            initBlocks = classDecl.initBlocks + classDecl.enumEntries.flatMap(\.initBlocks)
+        default:
+            constructorArgExprs = []
+            memberFunctionDecls = []
+            memberPropertyDecls = []
+            initBlocks = []
+        }
+        if constructorArgExprs.contains(where: {
+            visit($0)
+        }) {
+            return true
+        }
+        for memberFunctionID in memberFunctionDecls {
+            guard let memberDecl = ast.arena.decl(memberFunctionID),
+                  case let .funDecl(memberFunction) = memberDecl
+            else {
+                continue
+            }
+            if accessorBodyRootExprs(memberFunction.body).contains(where: {
+                visit($0)
+            }) {
+                return true
+            }
+        }
+        for propertyID in memberPropertyDecls {
+            guard let propertyDecl = ast.arena.decl(propertyID),
+                  case let .propertyDecl(property) = propertyDecl
+            else {
+                continue
+            }
+            if let initializer = property.initializer,
+               visit(initializer)
+            {
+                return true
+            }
+            for accessorBody in [property.getter?.body, property.setter?.body] {
+                guard let accessorBody else { continue }
+                if accessorBodyRootExprs(accessorBody).contains(where: {
+                    visit($0)
+                }) {
+                    return true
+                }
+            }
+        }
+        return initBlocks.contains { initBlock in
+            accessorBodyRootExprs(initBlock).contains {
+                visit($0)
             }
         }
     }
