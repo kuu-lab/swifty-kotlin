@@ -20,11 +20,13 @@ public fun runTest(
     context: CoroutineContext = EmptyCoroutineContext,
     timeout: Duration = 60.seconds,
     testBody: suspend TestScope.() -> Unit
-): TestResult = runTestImpl(context, timeout, testBody)
+): TestResult {
+    @KsSymbolName("kk_test_run_blocking")
+    external fun runTestImpl(
+        context: CoroutineContext,
+        timeout: Duration,
+        testBody: suspend TestScope.() -> Unit
+    ): TestResult
 
-@KsSymbolName("kk_test_run_blocking")
-private external fun runTestImpl(
-    context: CoroutineContext,
-    timeout: Duration,
-    testBody: suspend TestScope.() -> Unit
-): TestResult
+    return runTestImpl(context, timeout, testBody)
+}

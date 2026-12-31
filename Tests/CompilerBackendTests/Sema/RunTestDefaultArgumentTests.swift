@@ -39,6 +39,25 @@ struct RunTestDefaultArgumentTests {
     fun explicit(body: suspend TestScope.() -> Unit) { runTest(timeout = 60.seconds, testBody = body) }
     """
 
+    @Test
+    func localExternalLinksAreReservedForBundledDeclarations() throws {
+        let ctx = makeContextFromSource("""
+        fun probe(value: Int): Int {
+            @kotlin.internal.KsSymbolName("private_test_bridge")
+            external fun localBridge(input: Int): Int
+            return localBridge(value)
+        }
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0007" && $0.message.contains("@KsSymbolName")
+        })
+        let sema = try #require(ctx.sema)
+        #expect(!sema.symbols.allSymbols().contains {
+            sema.symbols.externalLinkNameIfKnown(for: $0.id) == "private_test_bridge"
+        })
+    }
+
     @Test(arguments: [false, true])
     func authoredDefaultsSurviveSourceAndLibraryCalls(artifact: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
@@ -62,6 +81,7 @@ struct RunTestDefaultArgumentTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("kotlinx.coroutines.test.runTest"))
+        #expect(ctx.symbol("kotlinx.coroutines.test.runTestImpl") == nil)
         let signature = try #require(sema.symbols.functionSignature(for: symbol))
         #expect(signature.valueParameterHasDefaultValues == [true, true, false])
         let module = try #require(ctx.kir)
