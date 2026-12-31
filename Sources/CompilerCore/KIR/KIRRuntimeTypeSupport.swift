@@ -1,5 +1,15 @@
 import RuntimeABI
 
+extension KIRLoweringContext {
+    func lowerCapturedOrSymbolReifiedToken(
+        _ tokenSymbol: SymbolID, tokenType: @autoclosure () -> TypeID,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        if let captured = localValue(for: tokenSymbol) { return captured }
+        return emitConstant(.symbolRef(tokenSymbol), type: tokenType(), arena: arena, into: &instructions)
+    }
+}
+
 typealias KIRRuntimeRangeFactory = RuntimeRangeFactory
 
 enum KIRDefaultFieldInitializer {

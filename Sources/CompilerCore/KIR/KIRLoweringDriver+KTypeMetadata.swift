@@ -36,9 +36,9 @@ extension KIRLoweringDriver {
         func makeTypeTokenExpr(for type: TypeID) -> KIRExprID {
             if case let .typeParam(typeParameter) = sema.types.kind(of: type) {
                 let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParameter.symbol)
-                if let captured = ctx.localValue(for: tokenSymbol) { return captured }
-                let tokenExpr = emitConstant(.symbolRef(tokenSymbol), type: intType, arena: arena, into: &instructions)
-                return tokenExpr
+                return ctx.lowerCapturedOrSymbolReifiedToken(
+                    tokenSymbol, tokenType: intType, arena: arena, instructions: &instructions
+                )
             }
             return integer(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner))
         }
