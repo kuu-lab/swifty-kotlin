@@ -11,6 +11,9 @@ extension WasmLibraryBodyImportTests {
             enum class Shade { LIGHT, DARK }
             private fun seed(): String = "marked"
             private val marker = seed()
+            private fun initialIndex(): Int = 1
+            private val index = initialIndex()
+            fun selected(): Shade = select(index)
             fun select(index: Int): Shade = Shade.entries[index]
             fun readMarker(): String = marker
             """
@@ -19,7 +22,7 @@ extension WasmLibraryBodyImportTests {
                 if (readMarker() != "marked") null!!
                 if (select(0).ordinal != 0) null!!
                 if (select(1).ordinal != 1) null!!
-                if (select(1).name != "DARK") null!!
+                if (selected().name != "DARK") null!!
             }
             """
         let libraryPath = try compileWasmLibrary(moduleName: "ShadeLib", source: source)
@@ -29,6 +32,7 @@ extension WasmLibraryBodyImportTests {
             moduleName: "ImportedShade",
             source: """
                 import sample.select
+                import sample.selected
                 import sample.readMarker
 
                 \(entry)

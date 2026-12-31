@@ -650,7 +650,14 @@ final class WasmFunctionEmission {
     }
 
     private func storeOrDrop(_ result: KIRExprID) {
-        if let local = localIndexByExpr[result.rawValue] {
+        if case let .symbolRef(symbol) = arena.expr(result),
+           paramLocalBySymbol[symbol.rawValue] == nil,
+           let global = ctx.globalIndexBySymbol[symbol] {
+            if let local = localIndexByExpr[result.rawValue] {
+                code.localTee(local)
+            }
+            code.globalSet(global)
+        } else if let local = localIndexByExpr[result.rawValue] {
             code.localSet(local)
         } else {
             code.op(WasmOpcode.drop)
@@ -711,16 +718,7 @@ final class WasmFunctionEmission {
 
         case let .copy(from, to):
             resolveValue(from)
-            if case let .symbolRef(symbol) = arena.expr(to),
-               paramLocalBySymbol[symbol.rawValue] == nil,
-               let global = ctx.globalIndexBySymbol[symbol] {
-                if let local = localIndexByExpr[to.rawValue] {
-                    code.localTee(local)
-                }
-                code.globalSet(global)
-            } else {
-                storeOrDrop(to)
-            }
+            storeOrDrop(to)
 
         case let .storeGlobal(value, symbol):
             resolveValue(value)
