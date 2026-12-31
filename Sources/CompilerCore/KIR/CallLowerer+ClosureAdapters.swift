@@ -848,7 +848,7 @@ extension CallLowerer {
         callableInfo: KIRCallableValueInfo,
         valueParamTypes: [TypeID],
         returnType: TypeID,
-        boxCallee: InternedString,
+        boxPlan: BoxingPlan,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner
@@ -902,7 +902,7 @@ extension CallLowerer {
 
         let boxedResult = arena.appendTemporary(type: returnType)
         emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
+            boxPlan: boxPlan,
             value: callResult,
             rawSourceKind: sema.types.kind(of: returnType),
             result: boxedResult,
@@ -1111,7 +1111,7 @@ extension CallLowerer {
         instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
         if let nextFunctionType = sema.bindings.exprTypes[argExprID],
            case let .functionType(nextFT) = sema.types.kind(of: nextFunctionType),
-           let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
+           let boxPlan = BoxingCalleeTable(interner: interner).boxingPlan(
                for: resolveValueClassKind(
                    sema.types.kind(of: nextFT.returnType),
                    types: sema.types,
@@ -1124,7 +1124,7 @@ extension CallLowerer {
                 callableInfo: callableInfo,
                 valueParamTypes: nextFT.params,
                 returnType: nextFT.returnType,
-                boxCallee: boxCallee,
+                boxPlan: boxPlan,
                 sema: sema,
                 arena: arena,
                 interner: interner

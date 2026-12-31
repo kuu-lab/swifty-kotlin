@@ -22,7 +22,7 @@ extension CollectionLiteralConstructionLoweringPass {
             if boxPrimitiveElements,
                let types = ctx.sema?.types,
                let argumentType = module.arena.exprType(argument),
-               let boxCallee = primitiveBoxCalleeName(
+               let boxPlan = primitiveBoxingPlan(
                    for: argumentType,
                    types: types,
                    symbols: ctx.sema?.symbols,
@@ -31,7 +31,7 @@ extension CollectionLiteralConstructionLoweringPass {
             {
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
                 emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
+                    boxPlan: boxPlan,
                     value: argument,
                     rawSourceKind: types.kind(of: argumentType),
                     result: boxedResult,

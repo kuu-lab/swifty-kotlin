@@ -437,14 +437,14 @@ extension CollectionLiteralConstructionLoweringPass {
         return last
     }
 
-    func primitiveBoxCalleeName(
+    func primitiveBoxingPlan(
         for type: TypeID,
         types: TypeSystem,
         symbols: SymbolTable? = nil,
         interner: StringInterner
-    ) -> InternedString? {
+    ) -> BoxingPlan? {
         let kind = resolveValueClassKind(types.kind(of: type), types: types, symbols: symbols)
-        return BoxingCalleeTable(interner: interner).boxCallee(for: kind, requireNonNull: false)
+        return BoxingCalleeTable(interner: interner).boxingPlan(for: kind, requireNonNull: false)
     }
 
     func isStdlibCollectionFactory(

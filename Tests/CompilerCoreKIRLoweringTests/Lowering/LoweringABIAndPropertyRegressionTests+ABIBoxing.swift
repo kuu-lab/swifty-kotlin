@@ -18,12 +18,12 @@ extension LoweringABIAndPropertyRegressionTests {
         let enumType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
         let pass = ABILoweringPass()
         let table = BoxingCalleeTable(interner: interner)
-        let boxed = pass.boxingCallee(
+        let boxed = pass.boxingPlan(
             argType: enumType, paramType: types.anyType, callee: interner.intern(callee),
             types: types, interner: interner, boxingCalleeTable: table, symbols: symbols,
             boxTypeParamBoundary: true
         )
-        let insertion = pass.boxingCallee(
+        let insertion = pass.boxingPlan(
             argType: enumType, paramType: types.anyType, callee: interner.intern("__kk_mutable_set_add"),
             types: types, interner: interner, boxingCalleeTable: table, symbols: symbols,
             boxTypeParamBoundary: true
@@ -217,7 +217,7 @@ extension LoweringABIAndPropertyRegressionTests {
 
         var instructions: [KIRInstruction] = []
         let first = pass.emitBoxedTemporary(
-            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            boxPlan: BoxingPlan(callee), value: operand, rawSourceKind: readKind(),
             resultType: types.anyType, types: types, symbols: nil,
             interner: interner, arena: arena, sema: nil, cache: nil, into: &instructions
         )
@@ -229,7 +229,7 @@ extension LoweringABIAndPropertyRegressionTests {
         let range = makeRange()
         located.currentSourceRange = range
         let second = pass.emitBoxedTemporary(
-            boxCallee: callee, value: operand, rawSourceKind: readKind(),
+            boxPlan: BoxingPlan(callee), value: operand, rawSourceKind: readKind(),
             resultType: types.anyType, types: types, symbols: nil,
             interner: interner, arena: arena, sema: nil, cache: nil, into: &located
         )
