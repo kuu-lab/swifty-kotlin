@@ -269,12 +269,11 @@ extension CallLowerer {
         if calleeStr == "callBy", let arg = args.first {
             let map = driver.exprLowerer.lowerExpr(arg.expr, ast: ast, sema: sema, arena: arena, interner: interner,
                                                 propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions)
-            let result = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(callee: interner.intern("__kk_kcallable_call_by"), arguments: [receiverID, map],
-                                      result: result, canThrow: true))
-            let typed = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-            instructions.append(.copy(from: result, to: typed))
-            return typed
+            return emitReflectionCall(
+                "__kk_kcallable_call_by", arguments: [receiverID, map],
+                resultType: sema.bindings.exprTypes[exprID],
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         var argExprs: [KIRExprID] = []
@@ -343,12 +342,11 @@ extension CallLowerer {
             intType: sema.types.intType, anyType: sema.types.anyType, types: sema.types, symbols: sema.symbols,
             instructions: &instructions
         )
-        let raw = arena.appendTemporary(type: sema.types.anyType)
-        instructions.append(.call(callee: interner.intern("__kk_kcallable_call"), arguments: [receiverID, list],
-                                  result: raw, canThrow: true))
-        let typed = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-        instructions.append(.copy(from: raw, to: typed))
-        return typed
+        return emitReflectionCall(
+            "__kk_kcallable_call", arguments: [receiverID, list],
+            resultType: sema.bindings.exprTypes[exprID],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
 
     }
 
@@ -565,10 +563,10 @@ extension CallLowerer {
         return (receiver, interfaceTypeIDExpr, methodSlotExpr)
     }
 
-    private func emitKPropertyReflectionCall(
+    private func emitReflectionCall(
         _ callee: String,
         arguments: @autoclosure () -> [KIRExprID],
-        exprID: ExprID,
+        resultType: @autoclosure () -> TypeID?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
@@ -581,7 +579,7 @@ extension CallLowerer {
             result: rawResult,
             canThrow: true
         ))
-        let typedResult = arena.appendTemporary(type: sema.bindings.exprTypes[exprID] ?? sema.types.anyType)
+        let typedResult = arena.appendTemporary(type: resultType())
         instructions.append(.copy(from: rawResult, to: typedResult))
         return typedResult
     }
@@ -606,11 +604,11 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         ) else { return nil }
-        return emitKPropertyReflectionCall(
+        return emitReflectionCall(
             "__kk_kproperty0_get",
             arguments: [receiver, interfaceTypeIDExpr, methodSlotExpr],
-            exprID: exprID, sema: sema, arena: arena, interner: interner,
-            instructions: &instructions
+            resultType: sema.bindings.exprTypes[exprID] ?? sema.types.anyType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
     }
 
@@ -666,11 +664,11 @@ extension CallLowerer {
             forwardedArgs.append(placeholder)
         }
         let arityExpr = emitConstant(.intLiteral(Int64(args.count)), type: sema.types.intType, arena: arena, into: &instructions)
-        return emitKPropertyReflectionCall(
+        return emitReflectionCall(
             "__kk_kproperty_get_delegate",
             arguments: [receiver, interfaceTypeIDExpr, methodSlotExpr, forwardedArgs[0], forwardedArgs[1], arityExpr],
-            exprID: exprID, sema: sema, arena: arena, interner: interner,
-            instructions: &instructions
+            resultType: sema.bindings.exprTypes[exprID] ?? sema.types.anyType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
     }
 }
