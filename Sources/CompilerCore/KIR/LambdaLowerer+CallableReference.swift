@@ -346,22 +346,10 @@ extension LambdaLowerer {
                 + (sema.symbols.memberExtensionOwnerSymbol(for: targetSymbol) == nil ? 0 : 1)
         } ?? (samMethodReceiverType == nil ? 0 : 1)
         let valueReceiverCount = max(0, targetReceiverCount - captureRefExprs.count)
-        var receiverArguments: [KIRExprID] = []
-        var contextArguments: [KIRExprID] = []
-        var valueArguments: [KIRExprID] = []
-        for (index, valueRef) in valueRefExprs.enumerated() {
-            if index < targetContextCount {
-                contextArguments.append(valueRef)
-            } else if index < targetContextCount + valueReceiverCount {
-                receiverArguments.append(valueRef)
-            } else {
-                valueArguments.append(valueRef)
-            }
-        }
         var callArguments: [KIRExprID] = captureRefExprs
-        callArguments.append(contentsOf: receiverArguments)
-        callArguments.append(contentsOf: contextArguments)
-        callArguments.append(contentsOf: valueArguments)
+        callArguments.append(contentsOf: valueRefExprs.dropFirst(targetContextCount).prefix(valueReceiverCount))
+        callArguments.append(contentsOf: valueRefExprs.prefix(targetContextCount))
+        callArguments.append(contentsOf: valueRefExprs.dropFirst(targetContextCount + valueReceiverCount))
         let callResult = arena.appendTemporary(type: returnType)
         let callee = targetName ?? callableTargetName(for: targetSymbol, sema: sema, interner: interner)
         thunk.emit { body in
