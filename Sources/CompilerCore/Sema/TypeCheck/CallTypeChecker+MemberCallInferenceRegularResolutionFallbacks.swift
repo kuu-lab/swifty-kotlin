@@ -23,6 +23,29 @@ extension CallTypeChecker {
         }
     }
 
+    private func probeLiteralAwareMemberFallback(
+        _ request: MemberCallInferenceRequest,
+        candidates: [SymbolID],
+        argumentTypes: [TypeID],
+        expectedType: TypeID?,
+        receiverType: @autoclosure () -> TypeID
+    ) -> ResolvedCall {
+        let probeArgs = literalAwareMemberFallbackArguments(request, types: argumentTypes)
+        return request.ctx.resolver.resolveCall(
+            candidates: candidates,
+            call: CallExpr(
+                range: request.range,
+                calleeName: request.calleeName,
+                args: probeArgs,
+                explicitTypeArgs: request.explicitTypeArgs,
+                dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
+            ),
+            expectedType: expectedType,
+            implicitReceiverType: receiverType(),
+            ctx: request.ctx.sema
+        )
+    }
+
     func handleRegularMemberResolutionDiagnostic(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -139,19 +162,10 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
-                    let probe = request.ctx.resolver.resolveCall(
-                        candidates: candidates,
-                        call: CallExpr(
-                            range: request.range,
-                            calleeName: request.calleeName,
-                            args: probeArgs,
-                            explicitTypeArgs: request.explicitTypeArgs,
-                            dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                        ),
+                    let probe = probeLiteralAwareMemberFallback(
+                        request, candidates: candidates, argumentTypes: preparedArgs.argTypes,
                         expectedType: nil,
-                        implicitReceiverType: request.sema.types.makeNonNullable(effectiveReceiverType),
-                        ctx: request.ctx.sema
+                        receiverType: request.sema.types.makeNonNullable(effectiveReceiverType)
                     )
                     if probe.chosenCallee != nil {
                         return true
@@ -166,19 +180,10 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
-                    let probe = request.ctx.resolver.resolveCall(
-                        candidates: candidates,
-                        call: CallExpr(
-                            range: request.range,
-                            calleeName: request.calleeName,
-                            args: probeArgs,
-                            explicitTypeArgs: request.explicitTypeArgs,
-                            dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                        ),
+                    let probe = probeLiteralAwareMemberFallback(
+                        request, candidates: candidates, argumentTypes: preparedArgs.argTypes,
                         expectedType: request.expectedType,
-                        implicitReceiverType: request.sema.types.makeNonNullable(effectiveReceiverType),
-                        ctx: request.ctx.sema
+                        receiverType: request.sema.types.makeNonNullable(effectiveReceiverType)
                     )
                     return probe.chosenCallee != nil
                 }()
@@ -336,19 +341,9 @@ extension CallTypeChecker {
         case .resolveAccessible:
             accessibleCandidates = candidateSelection.accessibleIndexes.map { declaredCandidates[$0] }
         }
-        let probeArgs = literalAwareMemberFallbackArguments(request, types: argumentTypes)
-        let probe = request.ctx.resolver.resolveCall(
-            candidates: accessibleCandidates,
-            call: CallExpr(
-                range: request.range,
-                calleeName: request.calleeName,
-                args: probeArgs,
-                explicitTypeArgs: request.explicitTypeArgs,
-                dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            ),
-            expectedType: nil,
-            implicitReceiverType: declaredMemberLookupType,
-            ctx: sema
+        let probe = probeLiteralAwareMemberFallback(
+            request, candidates: accessibleCandidates, argumentTypes: argumentTypes,
+            expectedType: nil, receiverType: declaredMemberLookupType
         )
         switch LeanParser.definitelyNullReceiverResolverOutcome(
             chosenCallee: probe.chosenCallee != nil,
