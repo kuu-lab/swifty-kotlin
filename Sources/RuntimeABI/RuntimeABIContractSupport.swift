@@ -203,6 +203,7 @@ public extension RuntimeABISpec {
     static let suspendFunctionCreateSpec: RuntimeABIFunctionSpec = abiCoroutine.nt("kk_suspend_function_create", "bodyRaw closureRaw arity entryPointRaw")
     static let suspendFunctionInvoke3Spec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke_3", "functionRaw arg1 arg2 arg3 continuation outThrown")
 
+    static let functionValuePair = abiDelegateFunctions.nt("kk_function_value_pair", "functionRaw outClosure:nullableIntptrPointer")
     static let delegateFunctions: [RuntimeABIFunctionSpec] = [
         abiDelegateFunctions.nt("__kk_lazy_sync_lock", "handle"),
         abiDelegateFunctions.nt("__kk_lazy_sync_unlock", "handle"),
@@ -223,6 +224,7 @@ public extension RuntimeABISpec {
     } + [
         abiDelegateFunctions.th("kk_function_create_0", "bodyRaw closureRaw outThrown"),
         abiDelegateFunctions.th("kk_function_create_1", "bodyRaw closureRaw outThrown"),
+        functionValuePair,
         abiDelegateFunctions.nt("kk_function_value_fn_ptr", "functionRaw"),
         abiDelegateFunctions.nt("kk_function_value_closure_raw", "functionRaw"),
         abiDelegateFunctions.th("kk_function_create_2", "bodyRaw closureRaw outThrown"),
