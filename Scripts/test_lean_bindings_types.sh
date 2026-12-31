@@ -469,6 +469,39 @@ for key, value in (("parameters", ["USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
 
+inline_op = {
+    "module": "ParserProofs.Runtime.InlineLoweringRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.InlineUnboxedArgumentFFI.compute",
+                  "parameters": ["USize", "UInt64", "UInt32", "UInt64"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.InlineUnboxedArgumentFFI.readCallee",
+                       "parameters": ["USize", "UInt64"], "result": "UInt32"},
+                      {"function": "ParserProofs.Runtime.InlineUnboxedArgumentFFI.readDefinitionWord",
+                       "parameters": ["USize", "UInt64", "UInt32"], "result": "UInt64"},
+                  ]},
+}
+Generate.generate([inline_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "const void *state, size_t arg0, uint32_t arg1, uint64_t (*query1)(const void *, size_t, uint32_t), const uint32_t *words, size_t arg2" in dispatch
+assert "kswiftk_lean_inline_argument_read_definition(size_t context, uint64_t input0, uint32_t input1)" in dispatch
+assert "struct InlineUnboxedArgumentScan: Sendable" in swift
+assert "case copy(UInt32), call(UInt32)" in swift
+assert "typealias Query1 = @convention(c) (UnsafeRawPointer, Int, UInt32) -> UInt64" in swift
+assert "func call<Instruction>" in swift and "instructions.withUnsafeBufferPointer" in swift
+for index, field, value in [(0, "result", "UInt64"), (0, "parameters", ["USize", "USize"]),
+                            (1, "result", "UInt32"), (1, "parameters", ["USize", "UInt64"])]:
+    bad = json.loads(json.dumps(inline_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid inline definition callback: {index} {field}={value}")
+
+
 arrow_op = {
     "module": "ParserProofs.Runtime.LambdaRuntime",
     "signature": {"abi": "borrowedMultiQueryScan",
