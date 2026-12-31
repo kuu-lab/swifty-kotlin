@@ -157,10 +157,7 @@ struct BareGenericCastTests {
 @Suite
 struct BareGenericTypeAliasTypeCheckTests {
     private func contextWithoutStdlib(_ source: String) throws -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
         return ctx
     }
