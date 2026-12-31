@@ -43,29 +43,6 @@ private final class Observed: @unchecked Sendable {
     var depths: [Int] = []
 }
 
-private func withDummyTypeInfo(_ body: (UnsafeRawPointer) -> Void) {
-    let typeName = Array("Test.Type\0".utf8).map(CChar.init)
-    let offsets: [UInt32] = [0]
-    var emptyVtableEntry = UnsafeRawPointer(bitPattern: 0x1)!
-    typeName.withUnsafeBufferPointer { nameBuffer in
-        offsets.withUnsafeBufferPointer { offsetBuffer in
-            withUnsafePointer(to: &emptyVtableEntry) { vtablePointer in
-                var typeInfo = KTypeInfo(
-                    fqName: nameBuffer.baseAddress!,
-                    instanceSize: 0,
-                    fieldCount: 0,
-                    fieldOffsets: offsetBuffer.baseAddress!,
-                    vtableSize: 0,
-                    vtable: vtablePointer,
-                    itable: nil,
-                    gcDescriptor: nil
-                )
-                withUnsafePointer(to: &typeInfo) { body(UnsafeRawPointer($0)) }
-            }
-        }
-    }
-}
-
 @Suite(.runtimeIsolation(.gcAndMetadata))
 struct RuntimeGCFrameEnterExitTests {
     @Test func abiSpecListsTheMergedFrameEntryPoints() throws {
