@@ -155,6 +155,123 @@ struct ConditionalFunctionArgumentInferenceTests {
         #expect(errors.count == expectedCodes.count + conditionErrors.count)
     }
 
+    @Test
+    func importedGenericQualifiedCallsFreezeOnlyWithCompiledBodyEvidence() throws {
+        let producer = """
+        package floatingprovider
+        fun <T> pick(a: T, b: T): T = a
+        fun <T> combine(a: Int, b: Int, marker: T): Int = a * 10 + b
+        fun <T> defaulted(a: Int, b: Int, marker: T, c: Int = 3): Int = a * 100 + b * 10 + c
+        inline fun <T> inlinePick(a: T, b: T): T = a
+        inline fun <reified T> reifiedPick(a: T, b: T): T = a
+        fun <T> varargPick(vararg values: T): Int = 1
+        fun <T> T.extensionPick(b: T): T = this
+        fun nongeneric(a: Int, b: Int): Int = a
+        class Holder { fun <T> memberPick(a: T, b: T): T = a }
+        interface Contract { fun <T> required(a: T, b: T): T }
+        """
+        let consumer = """
+        package floatingconsumer
+        import floatingprovider.*
+        fun selected(): Int { var x = 1; return floatingprovider.pick<Int>(x, if (true) { x = 2; x } else 0) }
+        fun ordinary(): Int { var x = 1; return pick<Int>(x, if (true) { x = 2; x } else 0) }
+        fun selectedConcrete(): Int { var x = 1; return floatingprovider.combine<String>(x, if (true) { x = 2; x } else 0, "marker") }
+        fun selectedNamed(): Int { var x = 1; return floatingprovider.combine<String>(b = x, a = if (true) { x = 2; x } else 0, marker = "marker") }
+        fun selectedDefault(): Int { var x = 1; return floatingprovider.defaulted<String>(x, if (true) { x = 2; x } else 0, "marker") }
+        fun stable(): Int { var x = 1; return floatingprovider.pick<Int>(x, 2) }
+        """
+        try withCompiledLibrary(source: producer, moduleName: "GenericFQNProvider",
+            includeStdlib: false, allowDefaultStdlibLibrary: false) { library in
+            let artifact = URL(fileURLWithPath: library, isDirectory: true)
+            let decoder = MetadataDecoder(), encoder = MetadataEncoder()
+            let records = decoder.decode(try Data(contentsOf: artifact.appendingPathComponent("metadata.bin")))
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let legacy = directory.appendingPathComponent("GenericFQNProvider.kklib")
+            try FileManager.default.copyItem(at: artifact, to: legacy)
+            let oldRecords = decoder.decode(encoder.serialize(records)
+                .replacingOccurrences(of: " callableBodyOrigin=compiledSource", with: ""))
+            #expect(oldRecords.count == records.count)
+            try encoder.serializeCompactIndexed(oldRecords)
+                .write(to: legacy.appendingPathComponent("metadata.bin"), options: .atomic)
+            try withTemporaryFile(contents: consumer) { input in
+                for (provider, current) in [(library, true), (legacy.path, false)] {
+                    let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [provider],
+                        includeStdlib: false, allowDefaultStdlibLibrary: false)
+                    if current { try CompilerTestSupport.runToKIR(ctx) }
+                    else { try CompilerTestSupport.runSema(ctx) }
+                    try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                    let sema = try #require(ctx.sema)
+                    let interner = ctx.interner
+                    func symbol(_ path: String) throws -> SymbolID {
+                        let name = ("floatingprovider." + path).split(separator: ".").map { interner.intern(String($0)) }
+                        return try #require(sema.symbols.lookupAll(fqName: name).first {
+                            sema.symbols.symbol($0)?.kind == .function
+                        })
+                    }
+                    let pick = try symbol("pick"), combine = try symbol("combine"), defaulted = try symbol("defaulted")
+                    for (id, name) in [(pick, "pick"), (combine, "combine"), (defaulted, "defaulted")] {
+                        #expect(sema.symbols.importedProjectProvider(for: id) != nil)
+                        #expect(sema.symbols.importedKotlinCallableBodyOrigin(for: id) == (current ? .compiledSource : .unknown))
+                        #expect(sema.symbols.isOrdinaryImportedTopLevelGenericFunction(id, named: interner.intern(name)) == current)
+                        #expect(!sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(id, named: interner.intern(name)))
+                    }
+                    for name in ["inlinePick", "reifiedPick", "varargPick", "extensionPick",
+                                 "nongeneric", "Holder.memberPick", "Contract.required"] {
+                        let id = try symbol(name)
+                        #expect(sema.symbols.importedProjectProvider(for: id) != nil)
+                        let short = String(name.split(separator: ".").last!)
+                        #expect(!sema.symbols.isOrdinaryImportedTopLevelGenericFunction(id, named: interner.intern(short)))
+                    }
+                    // Legacy unknown is only an applicability negative; do not
+                    // assert the previous incorrect runtime result.
+                    guard current else { continue }
+                    let module = try #require(ctx.kir)
+                    let qualified = sema.bindings.callBindings.filter { sema.bindings.isFQNTopLevelCallExpr($0.key) }.map(\.value)
+                    #expect(qualified.contains { $0.chosenCallee == pick && $0.substitutedTypeArguments == [sema.types.intType] })
+                    #expect(qualified.contains { $0.chosenCallee == combine && $0.parameterMapping == [0: 1, 1: 0, 2: 2] })
+                    #expect(qualified.contains { $0.chosenCallee == defaulted && $0.parameterMapping == [0: 0, 1: 1, 2: 2] })
+                    for (name, target, operand) in [
+                        ("selected", pick, 0), ("ordinary", pick, 0), ("selectedConcrete", combine, 0),
+                        ("selectedNamed", combine, 1), ("selectedDefault", defaulted, 0)
+                    ] {
+                        let function = try findKIRFunction(named: name, in: module, interner: interner)
+                        let body = function.body
+                        let local = try #require(body.compactMap { instruction -> KIRExprID? in
+                            if case let .constValue(result, .intLiteral(1)) = instruction { return result }
+                            return nil
+                        }.first)
+                        let call = try #require(kirCalls(in: body).first {
+                            name == "selectedDefault" ? $0.callee == interner.intern("defaulted$default") : $0.symbol == target
+                        })
+                        try #require(call.arguments.indices.contains(operand))
+                        let snapshot = call.arguments[operand]
+                        #expect(snapshot != local)
+                        #expect(module.arena.exprType(snapshot) == sema.types.intType)
+                        let read = try #require(body.firstIndex { $0 == .copy(from: local, to: snapshot) })
+                        let overwrite = try #require(body.firstIndex {
+                            if case let .copy(_, to) = $0 { return to == local }
+                            return false
+                        })
+                        #expect(read < overwrite)
+                        #expect(overwrite < call.index)
+                        #expect(function.instructionLocations.count == body.count)
+                        if name == "selectedDefault" {
+                            try #require(call.arguments.count == 5)
+                            #expect(module.arena.expr(call.arguments[4]) == .intLiteral(8))
+                        }
+                    }
+                    let stable = try findKIRFunctionBody(named: "stable", in: module, interner: interner)
+                    let local = try #require(stable.compactMap { instruction -> KIRExprID? in
+                        if case let .constValue(result, .intLiteral(1)) = instruction { return result }
+                        return nil
+                    }.first)
+                    #expect(kirCalls(in: stable).first { $0.symbol == pick }?.arguments.first == local)
+                }
+            }
+        }
+    }
+
     private func ordinaryCalls(_ ctx: CompilationContext, path: String, free: Bool) throws -> [(id: ExprID, args: [CallArgument])] {
         let ast = try #require(ctx.ast)
         return ast.arena.exprs.enumerated().compactMap { index, expression in
