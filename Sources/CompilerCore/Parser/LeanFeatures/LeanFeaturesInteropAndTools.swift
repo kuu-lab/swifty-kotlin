@@ -482,13 +482,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard byteCount > 0, result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: byteCount)
     }
 }
 
@@ -548,13 +542,7 @@ extension LeanParser {
         else { return nil }
         let byteCount = Int(byteCountWord)
         guard result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: byteCount)
     }
 }
 
@@ -1666,12 +1654,7 @@ extension LeanParser {
         }
         let byteCount = Int(byteCountWord)
         guard byteCount > 0, result.words.count == 1 + (byteCount + 7) / 8 else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0..<byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let output = unpackBytes(result.words.dropFirst(), count: byteCount) else { return nil }
         return String(decoding: output, as: UTF8.self)
     }
 }
