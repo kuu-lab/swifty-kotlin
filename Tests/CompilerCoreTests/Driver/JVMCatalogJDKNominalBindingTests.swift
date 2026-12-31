@@ -63,10 +63,12 @@ struct JVMCatalogJDKNominalBindingTests {
             try phase.run(context)
             if phase is SemaPhase || context.diagnostics.hasError { break }
         }
+        let diagnosticCodes = context.diagnostics.diagnostics.map(\.code)
+        let hasError = context.diagnostics.hasError
         if mode == "wrongType" {
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
+            #expect(diagnosticCodes.contains("KSWIFTK-SEMA-0473"))
         } else {
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            #expect(!hasError, "\(context.diagnostics.diagnostics)")
         }
         let sema = try #require(context.sema)
         let imports = try #require(context.jvmImports)
@@ -75,7 +77,9 @@ struct JVMCatalogJDKNominalBindingTests {
         try #require(owners.count == 1)
         let owner = try #require(owners.first)
         let physical = mode == "explicit" || mode == "alias" || mode == "wrongType"
-        #expect((sema.symbols.sourceFileID(for: owner).map { imports.declarationFiles.contains($0) } ?? false) == physical)
+        let ownerSourceFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerSourceFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
         let skip = sema.symbols.children(of: owner).filter {
             sema.symbols.symbol($0)?.name == context.interner.intern("skip")
         }
@@ -86,18 +90,23 @@ struct JVMCatalogJDKNominalBindingTests {
         #expect(signature.parameterTypes == [expected])
         #expect(signature.returnType == expected)
         if physical {
-            let ownerFile = try #require(sema.symbols.sourceFileID(for: owner))
-            #expect(imports.sourceClassName(file: ownerFile) == "java/io/InputStream")
-            #expect(imports.declarationFiles.contains(ownerFile))
+            let ownerFile = try #require(ownerSourceFile)
+            let sourceClassName = imports.sourceClassName(file: ownerFile)
+            let isDeclarationFile = imports.declarationFiles.contains(ownerFile)
+            #expect(sourceClassName == "java/io/InputStream")
+            #expect(isDeclarationFile)
             for name in ["skip", "mark", "reset", "markSupported", "read", "available", "close"] {
                 let members = sema.symbols.children(of: owner).filter {
                     sema.symbols.symbol($0)?.name == context.interner.intern(name)
                 }
                 try #require(!members.isEmpty)
                 for member in members {
-                    let file = try #require(sema.symbols.sourceFileID(for: member))
-                    #expect(imports.declarationFiles.contains(file))
-                    #expect(sema.symbols.externalLinkName(for: member) == nil)
+                    let memberSourceFile = sema.symbols.sourceFileID(for: member)
+                    let file = try #require(memberSourceFile)
+                    let isDeclarationFile = imports.declarationFiles.contains(file)
+                    let externalLinkName = sema.symbols.externalLinkName(for: member)
+                    #expect(isDeclarationFile)
+                    #expect(externalLinkName == nil)
                 }
             }
         }
