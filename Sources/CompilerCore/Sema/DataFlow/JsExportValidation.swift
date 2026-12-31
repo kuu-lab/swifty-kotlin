@@ -529,9 +529,9 @@ extension DataFlowSemaPhase {
             kind = 9
         case let .primitive(primitive, _):
             switch primitive {
-            case .boolean, .byte, .short, .int, .float, .double:
+            case .boolean, .byte, .short, .int, .long, .float, .double:
                 kind = 10
-            case .char, .long, .uint, .ulong, .ubyte, .ushort:
+            case .char, .uint, .ulong, .ubyte, .ushort:
                 kind = 11
             }
         case let .classType(classType):
@@ -656,9 +656,9 @@ extension DataFlowSemaPhase {
             return true
         case let .primitive(primitive, _):
             switch primitive {
-            case .boolean, .byte, .short, .int, .float, .double:
+            case .boolean, .byte, .short, .int, .long, .float, .double:
                 return true
-            case .char, .long, .uint, .ulong, .ubyte, .ushort:
+            case .char, .uint, .ulong, .ubyte, .ushort:
                 return false
             }
         case let .classType(classType):
