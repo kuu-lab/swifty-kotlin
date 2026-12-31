@@ -16,12 +16,23 @@ struct NamedCollectionExtensionAuthorityTests {
             return url.path
         }
         func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                     output: String = "/unused", search: [String] = []) throws -> CompilationContext {
+                     output: String = "/unused", search: [String] = [],
+                     nominalSource: String? = nil) throws -> CompilationContext {
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: emit == .library ? "Provider" : "Consumer",
                 inputs: inputs, outputPath: output, emit: emit, searchPaths: search, target: .hostDefault(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            // The compiler registers the canonical collection owner itself.
+            // A deliberately scoped declaration from its bundled source is the
+            // real-owner control, not a second user nominal of the same FQName.
+            if let nominalSource {
+                _ = ctx.sourceManager.addFile(
+                    path: "__bundled_kotlin/collections/MutableList.kt",
+                    contents: try Data(contentsOf: URL(fileURLWithPath: nominalSource)),
+                    origin: .bundledStdlib
+                )
+            }
             for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
                 try phase.run(ctx)
             }
@@ -108,19 +119,13 @@ struct NamedCollectionExtensionAuthorityTests {
                 fun test(list: MutableList<Int>?): Boolean? = list?.remove(element = 1)
                 """, owner: "kotlin.collections.MutableList.remove", result: "Boolean?", diagnostic: nil, realNominal: true, substitution: true),
         ]
-        var artifacts: [Bool: String] = [:]
-        if fresh {
-            for realNominal in [false, true] {
-                let output = directory.appendingPathComponent(realNominal ? "Nominal.kklib" : "Extension.kklib").path
-                try produce(realNominal ? [nominal, provider] : [provider], output: output)
-                artifacts[realNominal] = output
-            }
-        }
+        let artifact = directory.appendingPathComponent("Extension.kklib").path
+        if fresh { try produce([provider], output: artifact) }
         for row in rows {
             let path = try write(row.name + ".kt", row.source)
-            let providers = row.realNominal ? [nominal, provider] : [provider]
-            let ctx = try context(fresh ? [path] : providers + [path],
-                                  search: fresh ? [try #require(artifacts[row.realNominal])] : [])
+            let ctx = try context(fresh ? [path] : [provider, path],
+                                  search: fresh ? [artifact] : [],
+                                  nominalSource: row.realNominal ? nominal : nil)
             let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)
