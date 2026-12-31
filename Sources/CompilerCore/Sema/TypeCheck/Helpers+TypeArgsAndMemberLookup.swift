@@ -55,23 +55,10 @@ extension TypeCheckHelpers {
 
     func applyNullabilityForTypeCheck(_ typeID: TypeID, types: TypeSystem) -> TypeID {
         switch types.kind(of: typeID) {
-        case let .primitive(p, _):
-            return types.make(.primitive(p, .nullable))
-        case .stringStruct:
+        case .primitive, .stringStruct, .classType, .typeParam, .kClassType:
             return types.makeNullable(typeID)
-        case let .classType(ct):
-            return types.make(.classType(ClassType(
-                classSymbol: ct.classSymbol,
-                args: ct.args,
-                enclosingTypeArgs: ct.enclosingTypeArgs,
-                nullability: .nullable
-            )))
-        case let .typeParam(tp):
-            return types.make(.typeParam(TypeParamType(symbol: tp.symbol, nullability: .nullable, capture: tp.capture)))
         case let .functionType(ft):
             return types.make(.functionType(FunctionType(contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType, isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: .nullable)))
-        case let .kClassType(kc):
-            return types.make(.kClassType(KClassType(argument: kc.argument, nullability: .nullable)))
         case .any, .unit, .nullableUnit, .platformUnit, .nothing:
             let nullable = types.makeNullable(typeID)
             if nullable == typeID {
