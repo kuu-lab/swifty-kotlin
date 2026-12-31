@@ -397,7 +397,6 @@ struct ABIMismatchRuntimeExportParityTests {
             "kk_ubyte_to_float", "kk_ubyte_to_double", "kk_ushort_to_float", "kk_ushort_to_double",
             "kk_ubyte_to_ushort", "kk_ushort_to_ubyte",
             "__kk_math_truncate", "__kk_math_acosh", "__kk_math_asinh", "__kk_math_atanh",
-            "kk_op_dfloor_mod", "kk_op_ffloor_mod",
             "kk_char_toInt", "kk_char_toDouble", "kk_char_directionality",
             "__kk_char_digit_value", "__kk_char_numeric_value", "kk_char_toIntOrNull",
             "kk_char_toDoubleOrNull",
@@ -410,6 +409,20 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
             #expect(spec.parameterTypeStrings == export.parameterTypes)
             #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_op_dfloor_mod", "__kk_op_ffloor_mod"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.map(\.name) == ["lhs", "rhs"])
+            #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: 2))
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
         }
         // Floating-point zero divisors yield NaN; the corresponding integer
         // operations still propagate ArithmeticException instead.
