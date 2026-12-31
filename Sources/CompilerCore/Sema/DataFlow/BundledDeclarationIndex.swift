@@ -49,6 +49,10 @@ package struct BundledDeclarationIndex: Sendable {
         self.indexedUserSourceFiles = indexedUserSourceFiles
     }
 
+    func indexesUserSource(_ file: FileID) -> Bool {
+        indexedUserSourceFiles.contains(file)
+    }
+
     func contains(_ key: BundledMemberKey) -> Bool {
         keys.contains(key)
             || importedMemberIndex?.contains(owner: key.ownerFQName, name: key.name, arity: key.arity) == true
