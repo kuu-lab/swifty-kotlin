@@ -108,3 +108,15 @@ public inline fun CharSequence.elementAt(index: Int): Char = get(index)
 
 @kotlin.internal.InlineOnly
 public inline fun CharSequence.elementAtOrNull(index: Int): Char? = getOrNull(index)
+
+@SinceKotlin("1.3")
+public fun CharSequence.random(random: kotlin.random.Random): Char {
+    if (length == 0) throw NoSuchElementException("Char sequence is empty.")
+    return get(random.nextInt(length))
+}
+
+@SinceKotlin("1.4")
+public fun CharSequence.randomOrNull(random: kotlin.random.Random): Char? {
+    if (length == 0) return null
+    return get(random.nextInt(length))
+}
