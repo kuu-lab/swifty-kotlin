@@ -26,11 +26,7 @@ extension CallLowerer {
             symbol: driver.ctx.allocateSyntheticGeneratedSymbol(),
             type: sema.types.intType
         )
-        var allValueTypes = functionType.contextReceivers
-        if let receiverType = functionType.receiver {
-            allValueTypes.append(receiverType)
-        }
-        allValueTypes.append(contentsOf: functionType.params)
+        let allValueTypes = functionType.inputTypes
 
         var erasedValueTypes: [TypeID] = []
         if let erasedFunctionType {
