@@ -193,7 +193,8 @@ struct RuntimeSystemArrayCopyTests {
         let destination = referenceArray(Array(repeating: marker, count: 4), component: Int(RuntimeTypeTokenEncoding.stringBase))
         var thrown = -1
         #expect(kk_system_arraycopy(source, 0, destination, 0, 4, &thrown) == 0)
-        #expect(try requireThrownBox(thrown).exceptionFQName == "kotlin.ArrayStoreException")
+        let box = try requireThrownBox(thrown)
+        #expect(box.exceptionFQName == "java.lang.ArrayStoreException")
         #expect((0..<4).map { element(destination, $0) } == [null, text, marker, marker])
         #expect(kk_system_arraycopy(destination, 0, destination, 1, 3, &thrown) == 0)
         #expect(thrown == 0)
@@ -215,7 +216,8 @@ struct RuntimeSystemArrayCopyTests {
         let other = kk_array_new(1)
         _ = kk_array_tag_type(other, Int(runtimeStableNominalTypeID(fqName: "kotlin.LongArray")))
         #expect(kk_system_arraycopy(array, 0, other, 0, 0, &thrown) == 0)
-        #expect(try requireThrownBox(thrown).exceptionFQName == "kotlin.ArrayStoreException")
+        let box = try requireThrownBox(thrown)
+        #expect(box.exceptionFQName == "java.lang.ArrayStoreException")
         #expect(kk_system_arraycopy(array, 4, array, 4, 0, &thrown) == 0)
         #expect(thrown == 0)
     }
