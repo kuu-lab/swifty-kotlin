@@ -252,22 +252,27 @@ struct RuntimeCValuesLayoutTests {
     @Test func constructorsUseNativeWidthAndTruncatedBitPatterns() {
         let values = [0, -1, Int.min, Int.max, 0x11223344, 0x1122334455667788]
         let bytes = RuntimeCValuesBox(bytes: values)
+        let ubytes = RuntimeCValuesBox(ubytes: values)
         let uints = RuntimeCValuesBox(uints: values)
         let ulongs = RuntimeCValuesBox(ulongs: values)
-        for (box, width) in [(bytes, 1), (uints, 4), (ulongs, 8)] {
+        #expect(bytes.pointeeTypeID == runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ByteVar"))
+        #expect(ubytes.pointeeTypeID == runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.UByteVar"))
+        for (box, width) in [(bytes, 1), (ubytes, 1), (uints, 4), (ulongs, 8)] {
             #expect(box.storage.count == values.count * width)
             #expect(box.storage.map { UInt8(bitPattern: $0) } == expectedNativeBytes(values, width: width))
         }
     }
 
     @Test func emptyAndIndependentCopiesRetainAllocationContracts() {
-        let empty = [RuntimeCValuesBox(bytes: []), RuntimeCValuesBox(uints: []), RuntimeCValuesBox(ulongs: [])]
+        let empty = [RuntimeCValuesBox(bytes: []), RuntimeCValuesBox(ubytes: []), RuntimeCValuesBox(uints: []), RuntimeCValuesBox(ulongs: [])]
         for box in empty {
             #expect(box.storage.count == 1)
             #expect(box.storage.baseAddress != nil)
             // The allocation is deliberately uninitialized; do not read it.
         }
         for (first, second, width) in [
+            (RuntimeCValuesBox(bytes: [-1]), RuntimeCValuesBox(bytes: [-1]), 1),
+            (RuntimeCValuesBox(ubytes: [-1]), RuntimeCValuesBox(ubytes: [-1]), 1),
             (RuntimeCValuesBox(uints: [-1]), RuntimeCValuesBox(uints: [-1]), 4),
             (RuntimeCValuesBox(ulongs: [-1]), RuntimeCValuesBox(ulongs: [-1]), 8),
         ] {
