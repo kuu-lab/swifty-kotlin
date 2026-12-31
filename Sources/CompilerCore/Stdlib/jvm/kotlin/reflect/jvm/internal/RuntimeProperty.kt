@@ -6,10 +6,7 @@ import java.lang.IllegalAccessException
 open class RuntimeProperty(owner: Any, name: String, signature: String, receiver: Any?, bound: Boolean): RuntimeCallable(owner, name, signature, receiver, bound), KProperty<Any?> {
     override open val getter: KProperty.Getter<Any?> get() = RuntimePropertyGetter(this)
     private val propertyNode: Proto get() = metadata.property(name)
-    // The JVM property signature extension can explicitly describe a field
-    // without physical accessors. The synthesized reference signature is
-    // still used for identity, not as evidence that a getter method exists.
-    private fun accessorlessProperty(metadata: RuntimeMetadata): Proto? {
+    private fun matchingProperty(metadata: RuntimeMetadata): Proto? {
         var selected: Proto? = null
         for (declaration in metadata.properties()) {
             if (metadata.string(declaration.number(2)) != name ||
@@ -17,7 +14,14 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
             if (selected != null) return null
             selected = declaration
         }
-        val property = selected ?: return null
+        return selected
+    }
+
+    // The JVM property signature extension can explicitly describe a field
+    // without physical accessors. The synthesized reference signature is
+    // still used for identity, not as evidence that a getter method exists.
+    private fun accessorlessProperty(metadata: RuntimeMetadata): Proto? {
+        val property = matchingProperty(metadata) ?: return null
         val flags = property.number(11, 518)
         val visibility = flags and 14
         if ((flags and 2048) != 0 || (visibility != 0 && visibility != 4 && visibility != 6) ||
@@ -186,6 +190,19 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         write(boundReceiver, value, false)
     }
     fun writeOne(receiver: Any?, value: Any?) { write(receiver, value, true) }
+    fun writeTwo(receiver1: Any?, receiver2: Any?, value: Any?) {
+        val declaring = metadata
+        val property = matchingProperty(declaring) ?: throw IllegalStateException("Missing reflected property: $signatureString")
+        if ((property.number(11, 518) and 256) == 0) throw IllegalStateException("Property is immutable")
+        if (bound || !declaring.isClass || !(property.has(5) || property.has(10)) || property.children(17).isNotEmpty())
+            throw IllegalArgumentException("Expected an unbound member extension property.")
+        val setter = findMethod(ownerClass, declaring.propertySignature(property, 4))
+        val types = (setter as java.lang.reflect.Executable).getParameterTypes()
+        if (((setter as java.lang.reflect.Executable).getModifiers() and 8) != 0 || types.size != 2 ||
+            !(ownerClass as java.lang.Class<*>).isInstance(receiver1))
+            throw IllegalArgumentException("Invalid member extension setter receiver.")
+        invokeMethod(setter, receiver1, arrayOf(adaptArgument(receiver2, types[0]), adaptArgument(value, types[1])))
+    }
     fun delegateZero(): Any? = delegateFor(boundReceiver)
 
     fun delegateFor(receiver: Any?): Any? {
@@ -203,4 +220,12 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
 }
 
-internal fun propertyReference(owner: Any, name: String, signature: String, mutable: Boolean): KProperty1<Any?, Any?> = if (mutable) MutablePropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0) else PropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0)
+internal fun propertyReference(
+    owner: Any, name: String, signature: String, mutable: Boolean, hasExtension: Boolean
+): KProperty<Any?> {
+    val declaring = owner as java.lang.Class<*>
+    if (hasExtension) return if (mutable) MutablePropertyReference2Impl(declaring, name, signature, 0)
+        else PropertyReference2Impl(declaring, name, signature, 0)
+    return if (mutable) MutablePropertyReference1Impl(declaring, name, signature, 0)
+        else PropertyReference1Impl(declaring, name, signature, 0)
+}
