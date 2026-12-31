@@ -73,12 +73,51 @@ struct JavaPlatformNullReturnAdjustmentTests {
             ))) : original
             let actual = phase.javaPlatformNullReturnType(
                 original,
-                ownerFQName: ["java", "util", "NavigableMap"],
-                memberName: "firstEntry",
+                ownerFQName: ["java", "util", "concurrent", "ConcurrentHashMap"],
+                memberName: "computeIfAbsent",
                 classTypeParameterSymbols: [],
                 types: types
             )
             #expect(actual == expected, "\(nullability)")
+        }
+    }
+
+    @Test(arguments: [SourceOrigin.user, .bundledStdlib])
+    func unmarkedNavigableAndSortedMembersRespectWrittenNullability(origin: SourceOrigin) throws {
+        let path = "navigation.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+        package java.util
+        interface ReturnComparator<T>
+        interface Entry<K, V>
+        interface SortedMap<K, V> {
+            fun comparator(): ReturnComparator<in K>?
+        }
+        interface SortedSet<E> {
+            fun comparator(): ReturnComparator<in E>?
+        }
+        interface NavigableMap<K, V> {
+            fun firstEntry(): Entry<K, V>?
+            fun ceilingKey(key: K): K?
+        }
+        interface NavigableSet<E> {
+            fun pollFirst(): E?
+        }
+        """.utf8), origin: origin)
+        try runSema(ctx)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        for method in ["SortedMap.comparator", "SortedSet.comparator", "NavigableMap.firstEntry",
+                       "NavigableMap.ceilingKey", "NavigableSet.pollFirst"] {
+            let symbol = try #require(ctx.symbol("java.util." + method))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(sema.types.nullability(of: signature.returnType) == .nullable, "\(method)")
+            if case let .classType(nominal) = sema.types.kind(of: signature.returnType) {
+                for argument in nominal.args {
+                    let type = try #require(argument.projectionComponents.type)
+                    #expect(sema.types.nullability(of: type) == .nonNull)
+                }
+            }
         }
     }
 

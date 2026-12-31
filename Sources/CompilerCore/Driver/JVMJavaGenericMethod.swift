@@ -97,10 +97,26 @@ extension JVMClasspathIndex {
         }
     }
 
-    func isJavaQueueComparatorResult(_ method: JVMForeignMethod) -> Bool {
-        !method.isStatic && method.parameters.isEmpty && method.result.referenceName == "java/util/Comparator"
-            && method.genericSignature != nil && method.kotlinFunction == nil
-            && inheritsJavaType(method.owner, "java/util/Queue")
+    enum JavaCollectionResult {
+        case comparator
+        case mutableEntry
+    }
+
+    func javaCollectionResult(_ method: JVMForeignMethod) -> JavaCollectionResult? {
+        guard !method.isStatic, method.parameters.isEmpty, method.kotlinFunction == nil else { return nil }
+        switch method.result.referenceName {
+        case "java/util/Comparator":
+            if inheritsJavaType(method.owner, "java/util/SortedMap")
+                || inheritsJavaType(method.owner, "java/util/SortedSet")
+                || method.genericSignature != nil && inheritsJavaType(method.owner, "java/util/Queue") {
+                return .comparator
+            }
+        case "java/util/Map$Entry":
+            if inheritsJavaType(method.owner, "java/util/NavigableMap") { return .mutableEntry }
+        default:
+            break
+        }
+        return nil
     }
 
     /// Recover Java source types for simple parameterized signatures. The
@@ -116,8 +132,8 @@ extension JVMClasspathIndex {
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
         let isJavaOptionalOf = method.owner == "java/util/Optional" && method.name == "of"
-        let isQueueComparator = isJavaQueueComparatorResult(method)
-        let canUseGenericMembers = isJavaOptionalFactory || isQueueComparator
+        let collectionResult = javaCollectionResult(method)
+        let canUseGenericMembers = isJavaOptionalFactory || collectionResult != nil
             || !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
         var remaining = signature[...]
         var methodTypeParameters: [String] = []
@@ -208,9 +224,10 @@ extension JVMClasspathIndex {
                 return "(" + inputs.joined(separator: ", ") + ") -> " + result
             }
             let type = JVMValueType.reference(name, nullable: false)
-            guard exposeSuspendType(type) else { return nil }
-            referencedClasses.insert(name)
-            var source = kotlinType(type)
+            let isMutableEntry = depth == 0 && collectionResult == .mutableEntry && name == method.result.referenceName
+            guard isMutableEntry || exposeSuspendType(type) else { return nil }
+            if !isMutableEntry { referencedClasses.insert(name) }
+            var source = isMutableEntry ? "kotlin.collections.MutableMap.MutableEntry" : kotlinType(type)
             if remaining.first == "<" {
                 let mappedCollections = ["java/util/List", "java/util/Set", "java/util/Map"]
                 let javaGenerics = ["java/lang/Class", "java/util/concurrent/Callable", "java/lang/Iterable", "java/lang/Comparable"]
@@ -219,7 +236,7 @@ extension JVMClasspathIndex {
                 guard depth == 0 && mappedCollections.contains(name)
                     || canUseGenericMembers && (!source.contains("<") || mappedCollections.contains(name)
                         || javaGenerics.contains(name) || hasTypeParameters && !name.hasPrefix("java/")
-                        || isQueueComparator && depth == 0
+                        || collectionResult != nil && depth == 0
                         || isOptionalFactoryResult)
                 else { return nil }
                 source = String(source.prefix { $0 != "<" })

@@ -136,13 +136,6 @@ extension DataFlowSemaPhase {
     }
 
     private static let javaPlatformNullReturningMembers: [[String]: Set<String>] = [
-        ["java", "util", "NavigableSet"]: ["ceiling", "floor", "higher", "lower", "pollFirst", "pollLast"],
-        ["java", "util", "NavigableMap"]: [
-            "ceilingKey", "firstEntry", "floorKey", "higherKey",
-            "lastEntry", "lowerKey", "pollFirstEntry", "pollLastEntry",
-        ],
-        ["java", "util", "SortedMap"]: ["comparator"],
-        ["java", "util", "SortedSet"]: ["comparator"],
         ["java", "util", "Properties"]: ["getProperty", "setProperty"],
         ["java", "util", "Objects"]: ["toString"],
         ["java", "util", "regex", "Matcher"]: ["group"],

@@ -6,6 +6,46 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func navigableCollectionsRetainEntryAndComparatorProjections() throws {
+        try assertJVMOutput(
+            """
+            import java.util.NavigableMap
+            import java.util.NavigableSet
+            import java.util.SortedMap
+            import java.util.SortedSet
+            import java.util.TreeMap
+            import java.util.TreeSet
+
+            fun projected(map: NavigableMap<String, String>): Map.Entry<String?, String?>? = map.firstEntry()
+            fun required(set: NavigableSet<String>): String = set.pollFirst()
+            fun setOrder(set: SortedSet<String>): Comparator<in String?>? = set.comparator()
+            fun mapOrder(map: SortedMap<String, String>): Comparator<in String?>? = map.comparator()
+
+            fun main() {
+                val set = TreeSet<String>()
+                val map = TreeMap<String, String>()
+                println(setOrder(set))
+                println(mapOrder(map))
+                println(projected(map))
+                println(set.pollFirst())
+                set.add("value")
+                println(required(set))
+                map.put("a", "one")
+                println(projected(map)?.key)
+            }
+            """,
+            expected: "null\nnull\nnull\nnull\nvalue\na\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.NavigableMap
+            fun invalid(map: NavigableMap<String, String>): MutableMap.MutableEntry<Int, String>? = map.lastEntry()
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
     func priorityQueueRetainsContravariantPlatformComparator() throws {
         try assertJVMOutput(
             """
