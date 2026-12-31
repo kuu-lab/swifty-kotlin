@@ -51,6 +51,17 @@ struct CleanerSourceOwnershipTests {
 
 @Suite
 struct NativeWeakReferenceSourceOwnershipTests {
+    @Test
+    func aDeclarationWithoutAnOptInRequirementKeepsItsOwnAnnotations() throws {
+        let ctx = try semaContext(from: """
+        package kotlin.experimental
+        annotation class ExperimentalNativeApi
+        """)
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("kotlin.experimental.ExperimentalNativeApi"))
+        #expect(!sema.symbols.annotations(for: marker).contains { $0.annotationFQName == "kotlin.RequiresOptIn" })
+    }
+
     @Test func noStdlibDoesNotInventNativeWeakReference() throws {
         let ctx = makeContextFromSource("class Ordinary")
         try runSema(ctx)
@@ -58,6 +69,7 @@ struct NativeWeakReferenceSourceOwnershipTests {
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "native", "ref", "WeakReference"].map(ctx.interner.intern)
         #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        #expect(ctx.symbol("kotlin.native.ref") == nil)
     }
 
     @Test func sourceNominalAndMembersPreserveGenericReferentAndPrivateBridges() throws {
@@ -86,6 +98,9 @@ struct NativeWeakReferenceSourceOwnershipTests {
         let declarations = sema.symbols.lookupAll(fqName: fqName)
         #expect(declarations.count == 1)
         let reference = try #require(declarations.first)
+        let marker = try #require(ctx.symbol("kotlin.experimental.ExperimentalNativeApi"))
+        #expect(!sema.symbols.isSyntheticStubSymbol(marker))
+        #expect(sema.symbols.annotations(for: marker).filter { $0.annotationFQName == "kotlin.RequiresOptIn" }.count == 1)
         #expect(!sema.symbols.isSyntheticStubSymbol(reference))
         let file = try #require(sema.symbols.sourceFileID(for: reference))
         #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
