@@ -46,13 +46,15 @@ extension CallTypeChecker {
             sema: request.sema, lexicalContext: isSuperCall ? nil : request.ctx
         )
 
+        guard !isClassNameReceiver, request.args.isEmpty,
+              !request.ast.arena.isExplicitCall(request.id)
+        else { return nil }
+
         // Structural String's flat ABI represents its real length member with
         // an authored extension-property bridge. Resolve that exact declaration
         // before lexical extensions, just as an ordinary nominal member wins.
         // A nullable direct receiver still uses ordinary extension applicability.
-        if !isClassNameReceiver, !isSuperCall,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
+        if !isSuperCall,
            memberProperty == nil,
            request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last,
            lookupReceiverType == request.sema.types.stringType
@@ -88,10 +90,7 @@ extension CallTypeChecker {
             return finalType
         }
 
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           memberProperty == nil,
+        if memberProperty == nil,
            let sourceFile = request.ctx.currentASTFile,
            let preferredSourcePackage = preferredBundledStdlibPackage(
                sourceFile: sourceFile,
@@ -113,10 +112,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
         }
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           let boundPropResult = isSuperCall
+        if let boundPropResult = isSuperCall
                ? driver.helpers.lookupMemberProperty(
                    named: request.calleeName,
                    // Property reads are resolved from the receiver's static type.
@@ -171,7 +167,7 @@ extension CallTypeChecker {
                    fromFile: request.ctx.currentFileID,
                    enclosingClass: request.ctx.enclosingClassSymbol,
                    receiverClass: receiverClass,
-                   receiverIsExplicit: !isClassNameReceiver
+                   receiverIsExplicit: true
                )
             {
                 driver.helpers.emitVisibilityError(
@@ -228,10 +224,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
         }
-        if !isClassNameReceiver,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           let extensionPropertyType = resolveExtensionPropertyGetter(
+        if let extensionPropertyType = resolveExtensionPropertyGetter(
                id: request.id,
                calleeName: request.calleeName,
                range: request.range,
@@ -244,10 +237,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
         }
-        if !isClassNameReceiver,
-           !isSuperCall,
-           request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
+        if !isSuperCall,
            let facade = request.sema.symbols.lookupByShortName(request.calleeName).first(where: { candidate in
                guard isBundledPropertyStyleFacadeFunction(candidate, ctx: request.ctx),
                      let signature = request.sema.symbols.functionSignature(for: candidate),
