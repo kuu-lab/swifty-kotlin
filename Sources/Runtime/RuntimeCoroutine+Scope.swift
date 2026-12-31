@@ -563,11 +563,7 @@ public func kk_coroutine_scope_async_with_cont(
         scope: scope, context: context, start: start,
         yieldsDeferredResult: true,
         registerWithScope: plan.registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            plan.parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: plan.parent
     ) { task in
         state.jobHandle = task.completionJob
         task.completionJob.continuationState = state
@@ -625,11 +621,7 @@ public func kk_coroutine_scope_async(
         scope: scope, context: context, start: start,
         yieldsDeferredResult: true,
         registerWithScope: plan.registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            plan.parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: plan.parent
     ) { task in
         RuntimeCoroutineScope.current = childScope
         var thrown = 0
@@ -781,11 +773,7 @@ private func runtimeScopeLaunch(
     return runtimeScopeAsync(
         scope: scope, context: context, start: start,
         registerWithScope: registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: parent
     ) { task in
         body(task, childScope, childHandle) { result, thrown in finish(task, result, thrown) }
     }
@@ -796,8 +784,9 @@ private func runtimeScopeAsync(
     context: RuntimeCoroutineContext,
     start: Int,
     yieldsDeferredResult: Bool = false,
-    registerWithScope: Bool = true,
-    prepare: ((RuntimeAsyncTask, Int) -> Void)? = nil,
+    registerWithScope: Bool,
+    childScope: RuntimeCoroutineScope,
+    parent: RuntimeJobHandle?,
     body: @escaping @Sendable (RuntimeAsyncTask) -> Void
 ) -> Int {
     let task = RuntimeAsyncTask(
@@ -809,7 +798,9 @@ private func runtimeScopeAsync(
     task.isDeferredResult = yieldsDeferredResult
     if start != 1 { task.markScheduledForLaunch() }
     let handle = Int(bitPattern: Unmanaged.passRetained(task).toOpaque())
-    prepare?(task, handle)
+    context.installJobHandle(handle)
+    childScope.adoptJob(task.completionJob)
+    parent?.registerChild(handle)
     if registerWithScope { scope.registerChild(handle) }
     let blockingChildScheduler = scope.blockingScheduler.map { inherited in
         runtimeBlockingScheduler(
