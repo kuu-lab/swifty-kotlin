@@ -268,7 +268,7 @@ enum JVMMetadata {
                 isInternal: property.modifiers.contains(.internal),
                 isGetterAbstract: getter?.isAbstract == true,
                 isConst: property.modifiers.contains(.const),
-                hasAnnotationsMethod: property.annotationsMethod != nil,
+                hasAnnotationsMethod: property.annotationsMethod != nil || property.usesAuthoredFieldAccess,
                 hasSetter: hasSetter,
                 isLateinit: property.modifiers.contains(.lateinit),
                 hasDelegate: property.delegateSymbol != nil,

@@ -527,6 +527,9 @@ extension JVMProgramBuilder {
                     field.constantValue = constant
                 }
                 field.annotations = try annotations(for: symbol, target: "field")
+                if property.usesAuthoredFieldAccess {
+                    field.annotations.append(JVMAnnotation(descriptor: "Lkotlin/jvm/JvmField;", visible: false))
+                }
                 field.isDeprecated = try (annotations(for: symbol, target: nil) + annotations(for: symbol, target: "property")).contains { $0.descriptor == "Lkotlin/Deprecated;" }
                 property.field = field
             }
