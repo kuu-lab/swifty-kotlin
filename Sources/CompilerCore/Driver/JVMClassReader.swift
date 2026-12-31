@@ -868,8 +868,7 @@ struct JVMClassReader {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
                || methods.contains(where: {
-               $0.name.hasPrefix("get") && ($0.name.contains("-")
-                   || flags & 0x0200 != 0 && $0.isAbstract && $0.result.referenceName == "kotlinx/coroutines/flow/StateFlow")
+               $0.name.hasPrefix("get") && $0.name.contains("-")
                    || !$0.isStatic && $0.composePropertyABI(hasReceiver: false)
                    || $0.isFinal && !$0.isStatic && $0.parameters.isEmpty
                        && ($0.name.hasPrefix("get") || $0.name.hasPrefix("is"))
