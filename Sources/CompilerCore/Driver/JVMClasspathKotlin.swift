@@ -17,9 +17,8 @@ extension JVMClasspathIndex {
             let function = metadata.functions[index]
             guard function.isPublic || function.isProtected else { return nil }
             let parameterCount = kotlinFunctionParameterCount(function)
-            let exactComposeDescriptor = method.kotlinComposeABI != nil && function.descriptor == method.descriptor
             guard parameterCount == method.parameters.count
-                || exactComposeDescriptor
+                || (function.descriptor == method.descriptor && method.kotlinComposeABI != nil)
                 || isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return nil }
             return function
         }
