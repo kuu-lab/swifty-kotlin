@@ -51,6 +51,14 @@ extension BuildASTPhase.ExpressionParser {
         ), isAnonymousFunctionLiteralStart(from: offset) else {
             return nil
         }
+        // An empty context() call can end at a newline; keep the existing
+        // same-line malformed contextual prefix diagnostic.
+        if offset >= 3, tokens[index + 1].kind == .symbol(.lParen),
+           tokens[index + 2].kind == .symbol(.rParen),
+           tokens[(index + 3)...(index + offset)].contains(where: { $0.leadingTrivia.contains(.newline) })
+        {
+            return nil
+        }
         return offset
     }
 

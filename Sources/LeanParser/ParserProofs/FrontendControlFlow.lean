@@ -159,7 +159,7 @@ end ParserProofs.BlockNormalization
   Diagnostics decisions (which of the three PARSE-0028/0020 diagnostics fire)
   are part of the model; their ranges are computed by the host replay.
 
-  Token classes: 0 other, 1 lParen, 2 rParen, 3 at, 4 colon, 5 identifier.
+  Token classes: 0 other, 1 lParen, 2 rParen, 3 at, 4 colon, 5 identifier, 6 comma.
 -/
 
 namespace ParserProofs
@@ -207,7 +207,9 @@ def catchParamScan (input : CPInput) : CPOutcome :=
       if colonPresent then afterName + 1 + input.typeWidth
       else afterName
     let closeTok := toks[typeEnd]?.getD 0
-    let expectClose := closeTok != 2
+    let trailingCommaBeforeClose := namePresent && colonPresent && input.typeSuccess &&
+      input.typeWidth != 0 && closeTok == 6 && toks[typeEnd + 1]? == some 2
+    let expectClose := closeTok != 2 && !trailingCommaBeforeClose
     let rest := toks.drop typeEnd
     let consumed := typeEnd + cpSkipParens 1 rest 0
     { hasOpenParen := true,

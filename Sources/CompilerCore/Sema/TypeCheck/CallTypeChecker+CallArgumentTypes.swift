@@ -367,6 +367,56 @@ extension CallTypeChecker {
         return commonType
     }
 
+    // Every mapped ordinary receiverless candidate must explicitly fix the
+    // exact same literal parameter. This is a contextual type only: the
+    // ordinary resolver still decides applicability and ambiguity.
+    func uniformExplicitNumericConditionalParameterType(
+        at index: Int,
+        args: [CallArgument],
+        candidates: [SymbolID],
+        explicitTypeArgs: [TypeID],
+        callRange: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        guard !candidates.isEmpty, !explicitTypeArgs.isEmpty,
+              !explicitTypeArgs.contains(TypeID.invalid),
+              args.indices.contains(index),
+              !args.contains(where: { $0.isSpread || $0.isTrailingLambda }),
+              case let .ifExpr(condition, thenExpr, elseExpr?, _) = ctx.ast.arena.expr(args[index].expr),
+              ctx.sema.bindings.exprType(for: condition) == ctx.sema.types.booleanType,
+              isContextualizableIntegerLiteral(thenExpr, ast: ctx.ast),
+              isContextualizableIntegerLiteral(elseExpr, ast: ctx.ast)
+        else { return nil }
+        let sema = ctx.sema
+        var common: TypeID?
+        for candidate in candidates {
+            guard sema.symbols.symbol(candidate)?.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil,
+                  signature.classTypeParameterCount == 0,
+                  signature.contextParameterSymbols.isEmpty,
+                  !signature.valueParameterIsVararg.contains(true),
+                  signature.typeParameterSymbols.count == explicitTypeArgs.count,
+                  let mapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx),
+                  mapping.count == args.count,
+                  let parameterIndex = mapping[index],
+                  let parameterType = contextualCallArgumentType(
+                      args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                  ),
+                  case let .typeParam(parameter) = sema.types.kind(of: parameterType),
+                  parameter.capture == nil, parameter.nullability == .nonNull,
+                  let typeIndex = signature.typeParameterSymbols.firstIndex(of: parameter.symbol)
+            else { return nil }
+            let fixed = explicitTypeArgs[typeIndex]
+            guard integerLiteralFitsParameter(thenExpr, parameterType: fixed, ctx: ctx),
+                  integerLiteralFitsParameter(elseExpr, parameterType: fixed, ctx: ctx),
+                  common == nil || common == fixed
+            else { return nil }
+            common = fixed
+        }
+        return common
+    }
+
     func uniformUnsignedLiteralParameterType(
         at index: Int,
         argumentLabel: InternedString?,

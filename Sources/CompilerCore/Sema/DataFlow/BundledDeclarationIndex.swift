@@ -437,6 +437,7 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager)
                 || Self.isDistinctLinkedConcreteExtensionOverload(symbol, symbols: symbols, types: types, sourceManager: sourceManager)
                 || isDistinctAuthoredLinkedMemberOverload(symbol, key: key, symbols: symbols, sourceManager: sourceManager)
+                || Self.isDistinctImportedClassfileMemberOverload(symbol, key: key, symbols: symbols, types: types, sourceManager: sourceManager)
             {
                 continue
             }
@@ -909,6 +910,115 @@ package struct BundledDeclarationIndex: Sendable {
                 sites.count == 1 && sites.contains(site)
                     && shape.ownerFQName == key.ownerFQName && shape.name == key.name
                     && shape.parameters.map(\.name) == names && shape.link == link
+            }
+        }
+    }
+
+    /// A real imported Java class can share an owner and arity with a
+    /// synthetic compatibility overload without duplicating its signature.
+    /// Require actual classfile provenance and disjoint concrete argument
+    /// types; unknown, equal or overlapping alternatives remain diagnostic.
+    private static func isDistinctImportedClassfileMemberOverload(
+        _ symbol: SemanticSymbol, key: BundledMemberKey, symbols: SymbolTable,
+        types: TypeSystem, sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .class,
+              let ownerFile = symbols.sourceFileID(for: owner),
+              sourceManager?.jvmProvenance(of: ownerFile) == .importedClassfile,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              let receiver = fallback.receiverType,
+              case let .classType(receiverNominal) = types.kind(of: types.makeNonNullable(receiver)),
+              receiverNominal.classSymbol == owner,
+              fallback.parameterTypes.count == key.arity,
+              !symbol.flags.contains(.memberExtension),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty, !fallback.isSuspend,
+              !fallback.valueParameterHasDefaultValues.contains(true), !fallback.valueParameterIsVararg.contains(true),
+              symbols.externalLinkName(for: symbol.id)?.isEmpty == false
+        else { return false }
+
+        func concrete(_ type: TypeID) -> Bool {
+            switch types.kind(of: types.makeNonNullable(type)) {
+            case .primitive: return true
+            case let .classType(nominal):
+                guard let declaration = symbols.symbol(nominal.classSymbol),
+                      declaration.kind == .class || declaration.kind == .interface,
+                      nominal.enclosingTypeArgs.isEmpty,
+                      types.nominalTypeParameterSymbols(for: nominal.classSymbol).count == nominal.args.count
+                else { return false }
+                return nominal.args.allSatisfy { argument in
+                    switch argument {
+                    case let .invariant(inner), let .in(inner), let .out(inner): return concrete(inner)
+                    case .star: return false
+                    }
+                }
+            default: return false
+            }
+        }
+        guard concrete(receiver), fallback.parameterTypes.allSatisfy(concrete) else { return false }
+        func finalConcrete(_ type: TypeID) -> Bool {
+            switch types.kind(of: types.makeNonNullable(type)) {
+            case .primitive: return true
+            case let .classType(nominal):
+                guard let declaration = symbols.symbol(nominal.classSymbol),
+                      declaration.kind == .class,
+                      nominal.args.isEmpty else { return false }
+                return !declaration.flags.contains(.openType)
+                    && !declaration.flags.contains(.abstractType)
+                    && !declaration.flags.contains(.sealedType)
+            default: return false
+            }
+        }
+        func distinctRoots(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
+            switch (types.kind(of: lhs), types.kind(of: rhs)) {
+            case let (.primitive(left, _), .primitive(right, _)):
+                return left != right
+            case let (.classType(left), .classType(right)):
+                guard left.classSymbol != right.classSymbol else { return false }
+                let leftClosure = types.nominalSupertypeClosure(for: left.classSymbol)
+                let rightClosure = types.nominalSupertypeClosure(for: right.classSymbol)
+                return !leftClosure.symbols.contains(right.classSymbol)
+                    && !rightClosure.symbols.contains(left.classSymbol)
+                    && !leftClosure.linkedTargets.contains(right.classSymbol)
+                    && !rightClosure.linkedTargets.contains(left.classSymbol)
+            case (.primitive, .classType), (.classType, .primitive):
+                return true
+            default: return false
+            }
+        }
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let declaration = symbols.symbol(id), declaration.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner,
+                  let signature = symbols.functionSignature(for: id)
+            else { return false }
+            return signature.parameterTypes.count == key.arity
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let declaration = symbols.symbol(id), let site = declaration.declSite,
+                  site.start.file == ownerFile,
+                  sourceManager?.jvmProvenance(of: site.start.file) == .importedClassfile,
+                  let signature = symbols.functionSignature(for: id),
+                  let ordinaryReceiver = signature.receiverType,
+                  types.makeNonNullable(ordinaryReceiver) == types.makeNonNullable(receiver),
+                  case let .classType(ordinaryNominal) = types.kind(of: types.makeNonNullable(ordinaryReceiver)),
+                  ordinaryNominal.classSymbol == owner,
+                  !declaration.flags.contains(.memberExtension),
+                  signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+                  !signature.valueParameterHasDefaultValues.contains(true), !signature.valueParameterIsVararg.contains(true),
+                  signature.parameterTypes.allSatisfy(concrete)
+            else { return false }
+            return zip(fallback.parameterTypes, signature.parameterTypes).contains { lhs, rhs in
+                let left = types.makeNonNullable(lhs), right = types.makeNonNullable(rhs)
+                // A final concrete type cannot acquire another interface
+                // through subclassing. Two open/interface roots are not a
+                // disjointness proof, even if neither subtypes the other.
+                return (types.nullability(of: lhs) == .nonNull || types.nullability(of: rhs) == .nonNull)
+                    && (finalConcrete(left) || finalConcrete(right))
+                    && distinctRoots(left, right)
+                    && !types.isSubtype(left, right) && !types.isSubtype(right, left)
             }
         }
     }

@@ -279,16 +279,14 @@ private struct JVMSourceGrammar {
     mutating func contextParameters() throws {
         try require(.softKeyword(.context))
         try require(.symbol(.lParen))
-        if !take(.symbol(.rParen)) {
-            repeat {
-                while kind == .symbol(.at) { try annotation() }
-                while take(.keyword(.crossinline)) || take(.keyword(.noinline)) {}
-                try name()
-                try require(.symbol(.colon))
-                try type()
-            } while take(.symbol(.comma)) && kind != .symbol(.rParen)
-            try require(.symbol(.rParen))
-        }
+        repeat {
+            while kind == .symbol(.at) { try annotation() }
+            while take(.keyword(.crossinline)) || take(.keyword(.noinline)) {}
+            try name()
+            try require(.symbol(.colon))
+            try type()
+        } while take(.symbol(.comma)) && kind != .symbol(.rParen)
+        try require(.symbol(.rParen))
     }
     mutating func argument() throws {
         if kind.isLabelName, tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.assign) { index += 2 }
@@ -685,6 +683,7 @@ private struct JVMSourceGrammar {
                 try require(.symbol(.lParen))
                 while kind == .symbol(.at) { try annotation() }
                 try name(); try require(.symbol(.colon)); try type()
+                _ = take(.symbol(.comma))
                 try require(.symbol(.rParen)); try block()
             }
             if take(.keyword(.finally)) { handled = true; try block() }

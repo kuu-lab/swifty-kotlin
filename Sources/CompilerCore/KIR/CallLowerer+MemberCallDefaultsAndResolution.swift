@@ -72,8 +72,7 @@ extension CallLowerer {
         let intType = sema.types.intType
 
         func makeZeroExpr() -> KIRExprID {
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             return zeroExpr
         }
 

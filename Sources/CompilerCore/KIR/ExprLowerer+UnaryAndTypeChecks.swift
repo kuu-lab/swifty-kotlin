@@ -73,8 +73,7 @@ extension ExprLowerer {
                     arena: arena, instructions: &instructions
                 )
             }
-            let zero = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+            let zero = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: boundType ?? intType)
             instructions.append(.binary(op: .subtract, lhs: zero, rhs: operandID, result: result))
             return result
@@ -165,8 +164,7 @@ extension ExprLowerer {
         arena: KIRArena,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+        let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: resultType)
         instructions.append(.binary(op: .equal, lhs: value, rhs: falseValue, result: result))
         return result

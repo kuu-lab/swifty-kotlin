@@ -605,7 +605,7 @@ end ParserProofs.ConstructorDelegation
 
 Models the scanning structure of `parseContextFunctionTypeParams` in
 `TypeRefParserCore.swift`: after `context (`, commas at paren-depth 1 and
-bracket/brace/paren top level separate the parameter segments, and the
+bracket/brace/paren/angle top level separate the parameter segments, and the
 paren-depth-zero close `)` ends the scan. Whether each segment is a valid
 type (parsed exactly covering the segment) stays in Swift — the scan decides
 only the structural boundaries and the close position.
@@ -614,6 +614,7 @@ Token classes:
 - 0: other    1: `context` soft keyword    2: `(`    3: `)`    4: `,`
 - 5: `[`    6: `]`    7: `{`    8: `}`
 - 9: templateExprStart   10: templateExprEnd
+- 11: open angle   12: close angle
 
 Output: the list of comma boundary positions (0-based scan indices) plus the
 close position; failure when the input ends first or the shape is wrong.
@@ -626,14 +627,18 @@ structure CPState2 where
   parenB : Nat
   bracket : Nat
   brace : Nat
+  angle : Nat
   /-- comma boundary positions, reversed -/
   commas : List Nat
   /-- scan index of the current segment start -/
   segStart : Nat
   deriving Repr
 
-def CPState2.bracketTop (st : CPState2) : Bool :=
+def CPState2.groupTop (st : CPState2) : Bool :=
   st.parenB == 0 && st.bracket == 0 && st.brace == 0
+
+def CPState2.bracketTop (st : CPState2) : Bool :=
+  st.groupTop && st.angle == 0
 
 /-- Bracket depth tracking, applied only at paren-depth 1 like the host. -/
 def cpTrack (st : CPState2) (cls : Nat) : CPState2 :=
@@ -644,6 +649,9 @@ def cpTrack (st : CPState2) (cls : Nat) : CPState2 :=
   | 6 => { st with bracket := st.bracket - 1 }
   | 7 => { st with brace := st.brace + 1 }
   | 8 => { st with brace := st.brace - 1 }
+  -- Angles inside grouped annotation expressions are not type-list delimiters.
+  | 11 => if st.groupTop then { st with angle := st.angle + 1 } else st
+  | 12 => if st.groupTop then { st with angle := st.angle - 1 } else st
   | _ => st
 
 inductive CPResult where
@@ -665,7 +673,7 @@ def cpScanAux : List Nat → Nat → CPState2 → CPResult
       if depth' == 0 then
         -- Close paren: a nonempty final segment or one trailing comma
         -- after a prior nonempty segment.
-        if st.segStart < idx ∨ (st.segStart = idx ∧ st.commas ≠ []) then
+        if st.angle = 0 ∧ (st.segStart < idx ∨ (st.segStart = idx ∧ st.commas ≠ [])) then
           .success st.commas.reverse idx
         else .failure
       else
@@ -687,7 +695,7 @@ def cpScanAux : List Nat → Nat → CPState2 → CPResult
 def cpScan (tokens : List Nat) : CPResult :=
   match tokens with
   | 1 :: 2 :: rest =>
-    cpScanAux rest 2 { depth := 1, parenB := 0, bracket := 0, brace := 0,
+    cpScanAux rest 2 { depth := 1, parenB := 0, bracket := 0, brace := 0, angle := 0,
                        commas := [], segStart := 2 }
   | _ => .failure
 
