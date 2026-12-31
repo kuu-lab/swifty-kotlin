@@ -21,7 +21,7 @@ struct StdlibMarkerSourceOwnershipTests {
             case .experimentalTime: "ExperimentalTime"
             }
         }
-        var path: String { "__bundled_kotlin/\(packagePath.replacingOccurrences(of: ".", with: "/"))/\(name).kt" }
+        var path: String { "kotlin/\(packagePath.replacingOccurrences(of: ".", with: "/"))/\(name).kt" }
         var expectedLevel: String {
             switch self {
             case .obsoleteWorkers: "WARNING"
@@ -31,23 +31,31 @@ struct StdlibMarkerSourceOwnershipTests {
     }
 
     @Test(arguments: Marker.allCases, [false, true])
-    func realMarkerOwnsMetadataWhenPresentButBareBootstrapRemains(marker: Marker, bundled: Bool) throws {
+    func markerAvailabilityAndMetadataMatchDeclarations(marker: Marker, bundled: Bool) throws {
         let markerName = "kotlin.\(marker.packagePath).\(marker.name)"
-        let ctx = makeContextFromSource("""
+        let source = """
         import \(markerName)
         @\(marker.name)
         fun api() {}
         @OptIn(\(marker.name)::class)
         fun caller() { api() }
-        """)
-        if bundled {
-            let source = try #require(BundledStdlib.collectBundledStdlibSources().first { $0.path == marker.path })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        """
+        let ctx = try withTemporaryFile(contents: source) { path in
+            let context = bundled
+                ? try makeCompilationContext(inputs: [path], bundledStdlibFiles: ["kotlin/RequiresOptIn.kt", marker.path])
+                : makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            return context
         }
-        try runSema(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = markerName.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        if marker == .obsoleteWorkers && !bundled {
+            #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+            #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+            #expect(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("<init>")]).isEmpty)
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let markers = sema.symbols.lookupAll(fqName: fqName)
         #expect(markers.count == 1)
         let symbol = try #require(markers.first)

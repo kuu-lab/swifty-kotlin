@@ -7,60 +7,27 @@ import Foundation
 @Suite
 struct NativeWorkerNominalTests {
     @Test
-    func nativeConcurrentBootstrapKeepsNominalRegistrationOrder() throws {
-        let phase = DataFlowSemaPhase()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let interner = StringInterner()
-        types.symbolTable = symbols
-
-        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
-        let previousTypes = BundledSyntheticStubRegistration.types
-        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
-        defer {
-            BundledSyntheticStubRegistration.bundledIndex = previousIndex
-            BundledSyntheticStubRegistration.types = previousTypes
-            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+    func noStdlibDoesNotInventNativeConcurrency() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.native.concurrent.Worker
+        fun start() = Worker.start()
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+        let sema = try #require(ctx.sema)
+        for name in [
+            "Worker", "Worker.Companion", "Worker.isTerminated", "Worker.<init>",
+            "Future", "Future.<init>", "ObsoleteWorkersApi", "ObsoleteWorkersApi.<init>",
+            "Continuation0", "Continuation1", "Continuation2", "ThreadLocal", "FreezingException",
+        ] {
+            let path = "kotlin.native.concurrent.\(name)".split(separator: ".").map { ctx.interner.intern(String($0)) }
+            #expect(sema.symbols.lookupAll(fqName: path).isEmpty, "\(name)")
         }
-        BundledSyntheticStubRegistration.bundledIndex = .empty
-        BundledSyntheticStubRegistration.types = types
-        BundledSyntheticStubRegistration.skippedCount = 0
-
-        let paths = [
-            ["kotlin", "native", "internal", "NativePtr"],
-            ["kotlin", "native", "concurrent", "Continuation0"],
-            ["kotlin", "native", "concurrent", "Continuation1"],
-            ["kotlin", "native", "concurrent", "Continuation2"],
-            ["kotlin", "native", "concurrent", "Worker"],
-            ["kotlin", "native", "concurrent", "Future"],
-            ["kotlin", "native", "concurrent", "ObsoleteWorkersApi"],
-        ]
-        var previousIDs: [SymbolID] = []
-        for _ in 0 ..< 2 {
-            phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
-            var ids: [SymbolID] = []
-            for path in paths {
-                let candidates = symbols.lookupAll(fqName: path.map(interner.intern))
-                try #require(candidates.count == 1)
-                let id = try #require(candidates.first)
-                let info = try #require(symbols.symbol(id))
-                #expect(info.kind == (path.last == "ObsoleteWorkersApi" ? .annotationClass : .class))
-                #expect(info.flags.contains(.synthetic))
-                ids.append(id)
-            }
-            #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
-            if !previousIDs.isEmpty {
-                #expect(ids == previousIDs)
-            }
-            previousIDs = ids
-            for arity in 0 ..< 3 {
-                #expect(types.nominalTypeParameterSymbols(for: ids[arity + 1]).count == arity)
-            }
-            #expect(symbols.valueClassUnderlyingType(for: ids[4]) == types.intType)
-            #expect(symbols.valueClassUnderlyingType(for: ids[5]) == types.intType)
-            for absent in ["FreezingException", "ThreadLocal"] {
-                let path = ["kotlin", "native", "concurrent", absent].map(interner.intern)
-                #expect(symbols.lookupAll(fqName: path).isEmpty)
+        for arity in 0 ... 2 {
+            for member in ["<init>", "invoke", "dispose"] {
+                let name = "kotlin.native.concurrent.Continuation\(arity).\(member)"
+                let path = name.split(separator: ".").map { ctx.interner.intern(String($0)) }
+                #expect(sema.symbols.lookupAll(fqName: path).isEmpty, "\(name)")
             }
         }
     }
@@ -110,7 +77,7 @@ struct NativeWorkerNominalTests {
             #expect(symbols.externalLinkName(for: bridge) == "kk_worker_is_terminated")
             #expect(signature.returnType == sema.types.intType)
             #expect(signature.parameterTypes.isEmpty)
-            try checkHandleConstructors(in: context, source: true)
+            try checkHandleConstructors(in: context)
         }
         if useArtifact {
             #expect(symbols.isImportedStdlibSymbol(property))
@@ -124,45 +91,7 @@ struct NativeWorkerNominalTests {
         }
     }
 
-    @Test
-    func noStdlibKeepsSyntheticWorkerAndCompanion() throws {
-        let context = try semaContext(
-            from: """
-                @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
-                import kotlin.native.concurrent.Worker
-                fun keepWorker(worker: Worker): Worker = worker
-                fun keepCompanion(companion: Worker.Companion): Worker.Companion = companion
-                fun terminated(worker: Worker): Boolean = worker.isTerminated
-                """,
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-        #expect(context.errorDiagnostics.isEmpty, "\(context.errorDiagnostics)")
-        let sema = try #require(context.sema)
-        let symbols = sema.symbols
-        let name = ["kotlin", "native", "concurrent", "Worker"].map(context.interner.intern)
-        let worker = try #require(symbols.lookup(fqName: name))
-        let companion = try #require(symbols.companionObjectSymbol(for: worker))
-        #expect(!symbols.isSourceBackedSymbol(worker))
-        #expect(!symbols.isSourceBackedSymbol(companion))
-        #expect(symbols.valueClassUnderlyingType(for: worker) == sema.types.intType)
-        let propertyPath = name + [context.interner.intern("isTerminated")]
-        let properties = symbols.lookupAll(fqName: propertyPath)
-        try #require(properties.count == 1)
-        let property = try #require(properties.first)
-        let propertyInfo = try #require(symbols.symbol(property))
-        #expect(propertyInfo.kind == .property)
-        #expect(propertyInfo.visibility == .public)
-        #expect(propertyInfo.fqName == propertyPath)
-        #expect(propertyInfo.flags.contains(.synthetic))
-        #expect(symbols.parentSymbol(for: property) == worker)
-        #expect(symbols.isSyntheticStubSymbol(property))
-        #expect(symbols.propertyType(for: property) == sema.types.booleanType)
-        #expect(symbols.externalLinkName(for: property)?.isEmpty == false)
-        try checkHandleConstructors(in: context, source: false)
-
-    }
-    private func checkHandleConstructors(in context: CompilationContext, source: Bool) throws {
+    private func checkHandleConstructors(in context: CompilationContext) throws {
         let sema = try #require(context.sema)
         for name in ["Worker", "Future"] {
             let fqName = ["kotlin", "native", "concurrent", name, "<init>"].map(context.interner.intern)
@@ -172,7 +101,7 @@ struct NativeWorkerNominalTests {
             }
             #expect(matching.count == 1)
             let constructor = try #require(matching.first)
-            #expect(sema.symbols.isSyntheticStubSymbol(constructor) != source)
+            #expect(!sema.symbols.isSyntheticStubSymbol(constructor))
             #expect(sema.symbols.symbol(constructor)?.visibility == .internal)
         }
     }
@@ -226,77 +155,5 @@ struct NativeThreadLocalSourceOwnershipTests {
         }
         #expect(globals.first { $0.symbol == isolated }?.isThreadLocal == true)
         #expect(globals.first { $0.symbol == ordinary }?.isThreadLocal == false)
-    }
-}
-
-extension NativeWorkerNominalTests {
-    @Test
-    func syntheticContinuationMembersKeepNonDefaultParametersAndNoLink() throws {
-        let phase = DataFlowSemaPhase()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let interner = StringInterner()
-        types.symbolTable = symbols
-        let packagePath = phase.ensurePackage(path: ["kotlin", "native", "concurrent"], symbols: symbols, interner: interner)
-        let packageID = try #require(symbols.lookup(fqName: packagePath))
-        var previousIDs: [SymbolID] = []
-        for _ in 0 ..< 2 {
-            phase.registerNativeConcurrentContinuationTypes(
-                packageFQName: packagePath, pkgSymbol: packageID,
-                symbols: symbols, types: types, interner: interner
-            )
-            var ids: [SymbolID] = []
-            for arity in 0 ..< 3 {
-                let ownerPath = packagePath + [interner.intern("Continuation\(arity)")]
-                let owner = try #require(symbols.lookup(fqName: ownerPath))
-                let typeParameters = types.nominalTypeParameterSymbols(for: owner)
-                try #require(typeParameters.count == arity)
-                let ownerType = try #require(symbols.propertyType(for: owner))
-                for name in ["dispose", "invoke"] {
-                    let path = ownerPath + [interner.intern(name)]
-                    let candidates = symbols.lookupAll(fqName: path)
-                    try #require(candidates.count == 1)
-                    let member = try #require(candidates.first)
-                    let info = try #require(symbols.symbol(member))
-                    let signature = try #require(symbols.functionSignature(for: member))
-                    let count = name == "invoke" ? arity : 0
-                    #expect(info.kind == .function)
-                    let expectedFlags: SymbolFlags = name == "invoke"
-                        ? [.synthetic, .operatorFunction, .overrideMember, .openType]
-                        : [.synthetic]
-                    #expect(info.flags == expectedFlags)
-                    #expect(symbols.externalLinkName(for: member) == nil)
-                    #expect(symbols.parentSymbol(for: member) == owner)
-                    #expect(signature.receiverType == ownerType)
-                    #expect(signature.returnType == types.unitType)
-                    #expect(!signature.isSuspend)
-                    #expect(signature.typeParameterSymbols == typeParameters)
-                    #expect(signature.classTypeParameterCount == arity)
-                    #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: count))
-                    #expect(signature.valueParameterIsVararg == Array(repeating: false, count: count))
-                    try #require(signature.parameterTypes.count == count)
-                    try #require(signature.valueParameterSymbols.count == count)
-                    for (index, param) in signature.valueParameterSymbols.enumerated() {
-                        let parameterType = types.make(.typeParam(TypeParamType(
-                            symbol: typeParameters[index], nullability: .nonNull
-                        )))
-                        let parameter = try #require(symbols.symbol(param))
-                        #expect(parameter.kind == .valueParameter)
-                        #expect(parameter.name == interner.intern("p\(index + 1)"))
-                        #expect(parameter.visibility == .private)
-                        #expect(parameter.flags == [.synthetic])
-                        #expect(symbols.parentSymbol(for: param) == member)
-                        #expect(symbols.propertyType(for: param) == parameterType)
-                        #expect(signature.parameterTypes[index] == parameterType)
-                    }
-                    ids.append(member)
-                }
-            }
-            #expect(Set(ids).count == 6)
-            if !previousIDs.isEmpty {
-                #expect(ids == previousIDs)
-            }
-            previousIDs = ids
-        }
     }
 }

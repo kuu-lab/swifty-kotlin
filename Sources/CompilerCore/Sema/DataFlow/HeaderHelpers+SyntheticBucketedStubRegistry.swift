@@ -155,9 +155,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         SyntheticStubRegistryEntry(name: "NativeRefRuntime") { phase, symbols, types, interner in
             phase.registerSyntheticNativeRefRuntimeStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
-            phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
             phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
