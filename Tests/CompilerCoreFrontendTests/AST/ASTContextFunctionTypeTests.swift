@@ -19,6 +19,7 @@ struct ASTContextFunctionTypeTests {
             ([1, 2, 0, 11, 0, 4, 12, 4, 3], [7], 8),
             ([1, 2, 2, 0, 11, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3], [13], 15),
             ([1, 2, 0, 11, 5, 0, 12, 0, 6, 0, 4, 0, 12, 4, 0, 3], [13], 15),
+            ([1, 2, 0, 0, 11, 0, 4, 0, 12, 2, 0, 12, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3], [20], 22),
         ]
         for (tokens, commas, closeIndex) in successes {
             let scan = try #require(LeanParser.contextParamsScan(tokens: tokens))
@@ -101,6 +102,7 @@ struct ASTContextFunctionTypeTests {
         ("context(Map<String, Int>, String) Int.() -> String", "context(Map<String, Int>, String) Int.() -> String"),
         ("context(Map<String, (Int, String) -> Unit>, String) () -> Unit", "context(Map<String, (Int, String) -> Unit>, String) () -> Unit"),
         ("context(@Mark(1 < 2) Map<String, Int>, String) () -> Unit", "context(@Mark Map<String, Int>, String) () -> Unit"),
+        ("context(@TypedMark<String, Int>(1 > 0) Map<String, Int>, String) () -> Unit", "context(@TypedMark Map<String, Int>, String) () -> Unit"),
     ])
     func contextualFunctionTypeKeepsGenericArgumentsInTheSameSegment(type: String, expected: String) throws {
         let (ast, ctx) = try buildASTModule(from: "typealias Handler = \(type)", includeStdlib: false)

@@ -106,6 +106,8 @@ example : cpScan [1, 2, 2, 0, 11, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3] =
     .success [13] 15 := by decide
 example : cpScan [1, 2, 0, 11, 5, 0, 12, 0, 6, 0, 4, 0, 12, 4, 0, 3] =
     .success [13] 15 := by decide
+example : cpScan [1, 2, 0, 0, 11, 0, 4, 0, 12, 2, 0, 12, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3] =
+    .success [20] 22 := by decide
 example : cpScan [1, 2, 0, 11, 0, 4, 0, 3] = .failure := by decide
 example : cpScan [1, 2, 0, 11, 0, 4, 0, 12, 4, 4, 0, 3] = .failure := by decide
 
