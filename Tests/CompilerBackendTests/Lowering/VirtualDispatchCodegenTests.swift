@@ -22,16 +22,17 @@ private func isLLVMBackendAvailable() -> Bool {
 @Suite
 struct VirtualDispatchCodegenTests {
 
+    private func makeFixtureStorage() -> (StringInterner, KIRArena, TypeSystem, SymbolTable) {
+        (StringInterner(), KIRArena(), TypeSystem(), SymbolTable())
+    }
+
     private func makeVtableFixture() -> (
         interner: StringInterner,
         types: TypeSystem,
         symbols: SymbolTable,
         module: KIRModule
     ) {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 
@@ -152,10 +153,7 @@ struct VirtualDispatchCodegenTests {
         symbols: SymbolTable,
         module: KIRModule
     ) {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 
@@ -286,10 +284,7 @@ struct VirtualDispatchCodegenTests {
 
     @Test
     func testABILoweringUnboxesReturnForVirtualCall() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let intType = types.make(.primitive(.int, .nonNull))
         let anyNullableType = types.make(.any(.nullable))
@@ -433,10 +428,7 @@ struct VirtualDispatchCodegenTests {
 
     @Test
     func testVirtualCallReceiverAppearsInKIRDump() {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 
