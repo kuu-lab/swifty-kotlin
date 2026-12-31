@@ -592,36 +592,27 @@ extension CallTypeChecker {
                     return parameterInfo.fqName == request.knownNames.kotlinCollectionsIterableFQName
                 }
             }
-            let standardMemberCandidates: [SymbolID]
             let workerMemberCandidates = collectWorkerMemberCandidates(
                 named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
             )
-            // The argument is already contextualized to the member width. Consider the
-            // actual receiver member before the package's narrower extensions.
-            if let wideRangeLiteralMember {
-                standardMemberCandidates = [wideRangeLiteralMember]
-            } else if !workerMemberCandidates.isEmpty {
-                standardMemberCandidates = workerMemberCandidates
-            } else if !arrayConversionSourceCandidates.isEmpty {
-                standardMemberCandidates = arrayConversionSourceCandidates
-            } else if !mutableMapPutAllSourceCandidates.isEmpty {
-                standardMemberCandidates = mutableMapPutAllSourceCandidates
-            } else if !primitiveArraySourceCandidates.isEmpty {
-                standardMemberCandidates = primitiveArraySourceCandidates
-            } else if !scopedRangeUserCandidates.isEmpty {
-                standardMemberCandidates = scopedRangeUserCandidates
-            } else if !nominalRangeMembers.isEmpty {
-                standardMemberCandidates = nominalRangeMembers
-            } else if !rangeSourceCandidates.isEmpty {
-                standardMemberCandidates = rangeSourceCandidates
-            } else if !bundledStdlibCandidates.isEmpty {
-                // Published nominal declarations have the ordinary member
-                // tier. The old importless migration collector prefers the
-                // current package and can otherwise hide a real member behind
-                // its compatibility extension (including the extension's own
-                // forwarding body). Keep that legacy collector for receivers
-                // with no real member; ordinary failed applicability still
-                // reaches the existing extension recovery.
+            func nonEmpty(_ group: [SymbolID]) -> [SymbolID]? {
+                group.isEmpty ? nil : group
+            }
+            let standardMemberCandidates: [SymbolID] = {
+                // Contextualized wide literals consider the actual receiver
+                // member before the package's narrower extensions.
+                if let wideRangeLiteralMember { return [wideRangeLiteralMember] }
+                if let preferred = nonEmpty(workerMemberCandidates)
+                    ?? nonEmpty(arrayConversionSourceCandidates)
+                    ?? nonEmpty(mutableMapPutAllSourceCandidates)
+                    ?? nonEmpty(primitiveArraySourceCandidates)
+                    ?? nonEmpty(scopedRangeUserCandidates)
+                    ?? nonEmpty(nominalRangeMembers)
+                    ?? nonEmpty(rangeSourceCandidates)
+                {
+                    return preferred
+                }
+                let hasBundledCandidates = !bundledStdlibCandidates.isEmpty
                 let members = driver.helpers.collectMemberFunctionCandidates(
                     named: request.calleeName,
                     receiverType: memberLookupType,
@@ -629,6 +620,14 @@ extension CallTypeChecker {
                     allowedOwnerSymbols: allowedOwnerSymbols,
                     interner: request.interner
                 )
+                guard hasBundledCandidates else { return members }
+                // Published nominal declarations have the ordinary member
+                // tier. The old importless migration collector prefers the
+                // current package and can otherwise hide a real member behind
+                // its compatibility extension (including the extension's own
+                // forwarding body). Keep that legacy collector for receivers
+                // with no real member; ordinary failed applicability still
+                // reaches the existing extension recovery.
                 let hasRealMember = members.contains { candidate in
                     request.sema.symbols.isSourceBackedSymbol(candidate)
                         && !request.sema.symbols.isSyntheticStubSymbol(candidate)
@@ -637,16 +636,8 @@ extension CallTypeChecker {
                             candidate, sema: request.sema, interner: request.interner
                         )
                 }
-                standardMemberCandidates = hasRealMember ? members : bundledStdlibCandidates
-            } else {
-                standardMemberCandidates = driver.helpers.collectMemberFunctionCandidates(
-                    named: request.calleeName,
-                    receiverType: memberLookupType,
-                    sema: request.sema,
-                    allowedOwnerSymbols: allowedOwnerSymbols,
-                    interner: request.interner
-                )
-            }
+                return hasRealMember ? members : bundledStdlibCandidates
+            }()
             // Duration.toString(DurationUnit, Int) is a bundled source extension
             // that overloads Duration's ordinary zero-argument toString member.
             // Keep the source extension in the same candidate set when a member
