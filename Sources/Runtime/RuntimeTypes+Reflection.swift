@@ -179,21 +179,22 @@ final class RuntimeKClassMetadataRegistry: @unchecked Sendable {
         entries[typeToken]?.displayName = displayName
     }
 
-    func setClassCastName(typeToken: Int, name: String) {
-        let normalizedTypeToken = Int(
+    private static func withoutNullableBit(_ typeToken: Int) -> Int {
+        Int(
             truncatingIfNeeded: Int64(truncatingIfNeeded: typeToken)
                 & ~RuntimeTypeTokenEncoding.nullableBit
         )
+    }
+
+    func setClassCastName(typeToken: Int, name: String) {
+        let normalizedTypeToken = Self.withoutNullableBit(typeToken)
         lock.lock()
         defer { lock.unlock() }
         classCastNamesByTypeToken[normalizedTypeToken] = name
     }
 
     func classCastName(typeToken: Int) -> String? {
-        let normalizedTypeToken = Int(
-            truncatingIfNeeded: Int64(truncatingIfNeeded: typeToken)
-                & ~RuntimeTypeTokenEncoding.nullableBit
-        )
+        let normalizedTypeToken = Self.withoutNullableBit(typeToken)
         lock.lock()
         defer { lock.unlock() }
         return classCastNamesByTypeToken[normalizedTypeToken]
