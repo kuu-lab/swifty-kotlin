@@ -1078,28 +1078,6 @@ extension CallLowerer {
                 return
             }
         }
-        if loweredCalleeText == "kk_worker_execute",
-           finalArguments.count == 4,
-           sourceArgExprs.count == 3
-        {
-            let producerArgs = makeClosureThunkExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[3],
-                argExprID: sourceArgExprs[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], finalArguments[1]] + producerArgs + jobArgs
-        }
         if loweredCalleeText == "kk_worker_execute_after",
            finalArguments.count == 3,
            sourceArgExprs.count == 2,
