@@ -2,6 +2,58 @@
 @testable import Runtime
 import Testing
 
+extension RuntimeAnyEqualityTests {
+    @Test(arguments: [2, 3], ["contains", "indexOf", "lastIndexOf"])
+    func sequenceLookupUsesTheNeedleAsEqualsReceiver(needleValue: Int, operation: String) {
+        let equals: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, other, thrown in
+            thrown?.pointee = 0
+            let count = kk_array_get(receiver, 1, nil)
+            _ = kk_array_set(receiver, 1, count + 1, nil)
+            return kk_array_get(receiver, 0, nil) == kk_array_get(other, 0, nil) ? 1 : 0
+        }
+        let hash: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, thrown in
+            thrown?.pointee = 0
+            return kk_array_get(receiver, 0, nil)
+        }
+        func key(_ value: Int) -> Int {
+            let raw = kk_object_new(2, 0x51_7A)
+            _ = kk_array_set(raw, 0, value, nil)
+            _ = kk_array_set(raw, 1, 0, nil)
+            _ = kk_object_register_equals_override(raw, unsafeBitCast(equals, to: Int.self))
+            _ = kk_object_register_hashcode_override(raw, unsafeBitCast(hash, to: Int.self))
+            return raw
+        }
+        let items = [key(1), key(2), key(2)]
+        let needle = key(needleValue)
+        let sequence = __kk_sequence_of(runtimeMakeArrayRaw(items))
+        func lookup(_ sequence: Int, _ needle: Int) -> Int {
+            switch operation {
+            case "contains": kk_sequence_contains(sequence, needle)
+            case "indexOf": kk_sequence_indexOf(sequence, needle)
+            default: kk_sequence_lastIndexOf(sequence, needle)
+            }
+        }
+        let hit = needleValue == 2
+        let negativeResult = operation == "contains" ? 0 : -1
+        #expect(lookup(sequence, needle) == (hit ? (operation == "lastIndexOf" ? 2 : 1) : negativeResult))
+        #expect(kk_array_get(needle, 1, nil) == (hit && operation != "lastIndexOf" ? 2 : 3))
+        #expect(items.map { kk_array_get($0, 1, nil) } == [0, 0, 0])
+
+        // Retain existing same-handle/null and erased enum compatibility.
+        let null = runtimeNullSentinelInt
+        let one = __kk_sequence_of(runtimeMakeArrayRaw([items[0], null]))
+        _ = kk_array_set(items[0], 1, 0, nil)
+        #expect(lookup(one, items[0]) == (operation == "contains" ? 1 : 0))
+        #expect(lookup(one, null) == 1)
+        #expect(kk_array_get(items[0], 1, nil) == 0)
+        #expect(lookup(__kk_empty_sequence(), needle) == negativeResult)
+        let entry = kk_enum_box_ordinal(1, runtimeMakeStringRaw("ONE"), Int(runtimeStableNominalTypeID(fqName: "test.SequenceLookupEnum")))
+        let matchResult = operation == "contains" ? 1 : 0
+        #expect(lookup(__kk_sequence_of(runtimeMakeArrayRaw([entry])), 1) == matchResult)
+        #expect(lookup(__kk_sequence_of(runtimeMakeArrayRaw([1])), entry) == matchResult)
+    }
+}
+
 private let listLookupEquals: @convention(c) (
     Int, Int, UnsafeMutablePointer<Int>?
 ) -> Int = { receiver, other, outThrown in
