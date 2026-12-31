@@ -936,6 +936,34 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong ZIP entry width")
 
+bit_reader_prefix = "ParserProofs.Runtime.DeflateBitReaderFFI."
+bit_reader_op = {
+    "module": bit_reader_prefix[:-1],
+    "signature": {"abi": "borrowedQueryScan", "function": bit_reader_prefix + "scan",
+                  "parameters": ["USize", "UInt32", "UInt8", "USize", "USize", "UInt64", "UInt8", "USize"],
+                  "result": "BaseIO UInt64",
+                  "callback": {"function": bit_reader_prefix + "finish",
+                               "parameters": ["USize"] * 3 + ["UInt64"] * 2, "result": "BaseIO UInt64"}},
+}
+Generate.generate([bit_reader_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_deflate_bit_reader(" in dispatch
+assert "uint32_t window" in dispatch and "UINT64_MAX - 1" in dispatch
+assert "kswiftk_lean_bridge_copy_bytes" not in dispatch
+assert "struct DeflateBitReaderScan: Sendable" in swift and "let value: Int?" in swift
+for callback, field, value in [(False, "parameters", ["USize"] * 8), (False, "result", "IO UInt64"),
+                               (True, "parameters", ["UInt64"] * 5), (True, "result", "BaseIO UInt8")]:
+    bad = json.loads(json.dumps(bit_reader_op))
+    schema = bad["signature"]["callback"] if callback else bad["signature"]
+    schema[field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported deflate bit reader signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid deflate bit reader: {field}={value}")
+
 identifier_prefix = "ParserProofs.Runtime.DeclarationIdentifiersFFI."
 identifier_op = {
     "module": "ParserProofs.Runtime.FrontendDeclarationsRuntime",

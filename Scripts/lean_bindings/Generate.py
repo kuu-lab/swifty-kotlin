@@ -2101,6 +2101,88 @@ def borrowed_byte_query(op, emit_adapter):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
+def deflate_bit_reader(op):
+    namespace = "ParserProofs.Runtime.DeflateBitReaderFFI."
+    callback = {"function": namespace + "finish", "parameters": ["USize"] * 3 + ["UInt64"] * 2,
+                "result": "BaseIO UInt64"}
+    if op != {"abi": "borrowedQueryScan", "function": namespace + "scan",
+              "parameters": ["USize", "UInt32", "UInt8", "USize", "USize", "UInt64", "UInt8", "USize"],
+              "result": "BaseIO UInt64", "callback": callback}:
+        raise ValueError("unsupported deflate bit reader signature")
+    c = """
+uint64_t kswiftk_lean_deflate_bit_reader_finish(
+    size_t output, size_t index, size_t bit_count, uint64_t buffer, uint64_t value
+) {
+    uint64_t *state = (uint64_t *)output;
+    state[0] = index;
+    state[1] = bit_count;
+    state[2] = buffer;
+    return value;
+}
+
+uint64_t kswiftk_lean_parser_deflate_bit_reader(
+    const uint8_t *input, size_t input_count, uint64_t *output, size_t index, size_t bit_count,
+    uint64_t buffer, uint8_t operation, size_t argument
+) {
+    const uint64_t unavailable = UINT64_MAX - 1;
+    if (!output || !kswiftk_lean_bridge_prepare_thread()) return unavailable;
+    uint32_t window = 0;
+    uint8_t available = 0;
+    if (operation != 2 && operation != 3 && bit_count < argument && index < input_count) {
+        if (!input) return unavailable;
+        size_t remaining = input_count - index;
+        available = remaining < 4 ? (uint8_t)remaining : 4;
+        for (unsigned i = 0; i < available; ++i)
+            window |= (uint32_t)input[index + i] << (8 * i);
+    }
+    return kswiftk_lean_deflate_bit_reader_scan(
+        (size_t)output, window, available, index, bit_count, buffer, operation, argument);
+}
+""".splitlines()
+    swift = """
+struct DeflateBitReaderScan: Sendable {
+    enum Operation: UInt8 { case peek, read, consume, seek }
+
+    struct State: Equatable {
+        var index = 0
+        var count = 0
+        var buffer: UInt64 = 0
+    }
+
+    struct Result {
+        let state: State
+        let value: Int?
+    }
+
+    private typealias Entry = @convention(c) (
+        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt64>, Int, Int, UInt64, UInt8, Int
+    ) -> UInt64
+    private let entry: Entry
+
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_deflate_bit_reader") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+
+    // nil means the bridge is unavailable. EOF still carries a partially refilled state.
+    func call(_ bytes: UnsafeBufferPointer<UInt8>, state: State,
+              operation: Operation, argument: Int) -> Result? {
+        withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 3) { output in
+            let value = entry(bytes.baseAddress, bytes.count, output.baseAddress!, state.index, state.count,
+                              state.buffer, operation.rawValue, argument)
+            guard value != UInt64.max - 1,
+                  let index = Int(exactly: output[0]), let count = Int(exactly: output[1]),
+                  value == UInt64.max || value <= UInt64(UInt32.max)
+            else { return nil }
+            return Result(state: State(index: index, count: count, buffer: output[2]),
+                          value: value == UInt64.max ? nil : Int(value))
+        }
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -2116,6 +2198,8 @@ def borrowed_query_scans(operations):
             emitted[op["function"]] = borrowed_query_scan(
                 op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
                 emit_adapter=op["function"] == min(alias_names))
+        elif op["function"] == "ParserProofs.Runtime.DeflateBitReaderFFI.scan":
+            emitted[op["function"]] = deflate_bit_reader(op)
         elif op["function"] in BORROWED_BYTE_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_byte_query(op, emit_adapter=op["function"] == min(BORROWED_BYTE_QUERY_EXPORTS))
         elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
