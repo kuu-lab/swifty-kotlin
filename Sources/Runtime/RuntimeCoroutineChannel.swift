@@ -637,7 +637,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             case .suspended(let sender):
                 resumeSender(sender)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: .closed, cause: closeCause)
             }
         }
         for entry in pendingReceivers {
@@ -645,7 +645,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             case .suspended(let receiver):
                 resumeReceiver(receiver)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: .closed, cause: closeCause)
             }
         }
         for handler in pendingCloseHandlers {
@@ -696,7 +696,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 sender.cancelledWakeup = true
                 resumeSender(sender)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
+                claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
             }
         }
         for entry in pendingReceivers {
@@ -705,7 +705,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 receiver.cancelledWakeup = true
                 resumeReceiver(receiver)
             case .select(let waiter):
-                _ = claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
+                claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
             }
         }
         for handler in pendingCloseHandlers {
@@ -831,17 +831,14 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     }
 
     /// Caller holds `lock` AND `runtimeSelectClaimLock`.
-    private func dequeueLiveSenderUnlocked(
-        claimStatus: ChannelOperationStatus = .success,
-        claimCause: Int = 0
-    ) -> ChannelSenderWaiter? {
+    private func dequeueLiveSenderUnlocked() -> ChannelSenderWaiter? {
         while let entry = senderQueue.dequeue() {
             switch entry {
             case .suspended(let sender):
                 if sender.waiter?.stateValue == 2 { continue }
                 return entry
             case .select(let waiter):
-                if claimSelectWaiterUnlocked(waiter, status: claimStatus, cause: claimCause) {
+                if claimSelectWaiterUnlocked(waiter, status: .success) {
                     return entry
                 }
             }
@@ -885,11 +882,10 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     private func claimSelectWaiter(
         _ waiter: RuntimeSelectWaiter,
         status: ChannelOperationStatus,
-        value: Int = 0,
-        cause: Int = 0
-    ) -> Bool {
+        cause: Int
+    ) {
         withSelectClaimLock {
-            claimSelectWaiterUnlocked(waiter, status: status, value: value, cause: cause)
+            _ = claimSelectWaiterUnlocked(waiter, status: status, cause: cause)
         }
     }
 
@@ -904,9 +900,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         _ = senderQueue.removeFirst { $0.selectWaiter === waiter }
         _ = receiverQueue.removeFirst { $0.selectWaiter === waiter }
         lock.unlock()
-        runtimeSelectClaimLock.lock()
-        waiter.clause?.waiterRegistered = false
-        runtimeSelectClaimLock.unlock()
+        evictSelectWaiter(waiter)
     }
 
     /// The lock order is channel `lock` → `runtimeSelectClaimLock`.
@@ -958,7 +952,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             clause.deliveredValue = buffered
             return runtimeSelectPollResultBox(status: kChannelResultSuccess, value: buffered)
         }
-        while let senderEntry = dequeueLiveSenderUnlocked() {
+        if let senderEntry = dequeueLiveSenderUnlocked() {
             switch senderEntry {
             case .suspended(let sender):
                 sender.delivered = true
