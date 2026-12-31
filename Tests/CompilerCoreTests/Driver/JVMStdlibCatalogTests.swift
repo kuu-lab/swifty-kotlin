@@ -492,17 +492,24 @@ struct JVMStdlibCatalogTests {
         let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
                                      diagnostics: DiagnosticEngine(), interner: StringInterner())
         let manifest = try JVMStdlibCatalog.manifest()
-        let owner = ["kotlin", "collections", "AbstractList"]
-        let entries = manifest.declarations.filter { $0.preserveAuthoredMemberSignaturesFor?.contains(owner) == true }
-        #expect(entries.count == 1)
-        let entry = try #require(entries.first)
-        #expect(entry.path == "declarations/AbstractList.kt")
+        let expected: [([String], String)] = [
+            (["kotlin", "collections", "AbstractList"], "declarations/AbstractList.kt"),
+            (["kotlin", "Result", "Companion"], "declarations/Result.kt"),
+        ]
         try JVMStdlibCatalog.injectDeclarations(into: ctx)
-        let files = ctx.jvmStdlibDeclarationFiles.filter { ctx.sourceManager.path(of: $0) == entry.virtualPath }
-        #expect(files.count == 1)
-        let file = try #require(files.first)
-        #expect(ctx.jvmCatalogAuthoredMemberSignatureOwners == [file: [owner]])
-        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: file, ownerFQName: owner.map(ctx.interner.intern), in: ctx))
+        var expectedOwners: [FileID: Set<[String]>] = [:]
+        for (owner, path) in expected {
+            let entries = manifest.declarations.filter { $0.preserveAuthoredMemberSignaturesFor?.contains(owner) == true }
+            #expect(entries.count == 1)
+            let entry = try #require(entries.first)
+            #expect(entry.path == path)
+            let files = ctx.jvmStdlibDeclarationFiles.filter { ctx.sourceManager.path(of: $0) == entry.virtualPath }
+            #expect(files.count == 1)
+            let file = try #require(files.first)
+            expectedOwners[file] = [owner]
+            #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: file, ownerFQName: owner.map(ctx.interner.intern), in: ctx))
+        }
+        #expect(ctx.jvmCatalogAuthoredMemberSignatureOwners == expectedOwners)
     }
 
     @Test
