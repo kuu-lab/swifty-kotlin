@@ -815,45 +815,42 @@ final class RuntimeContinuationState: @unchecked Sendable {
     }
 
     /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+    private func storeResume(completion value: Int64, exception: Int) -> Bool {
         stateLock.lock()
         if hasResumed {
             stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with update \(value)"
-            )
-            return ise
+            return false
         }
         hasResumed = true
-        completion = Int64(value)
-        thrownException = 0
-        if orReturnBlockDepth > 0 {
-            orReturnResumeDelivered = true
-        }
-        stateLock.unlock()
-        signalResume(outThrown: outThrown)
-        return nil
-    }
-
-    /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
-        stateLock.lock()
-        if hasResumed {
-            stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with exception"
-            )
-            return ise
-        }
-        hasResumed = true
-        completion = 0
+        completion = value
         thrownException = exception
         if orReturnBlockDepth > 0 {
             orReturnResumeDelivered = true
         }
         stateLock.unlock()
+        return true
+    }
+
+    @discardableResult
+    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: Int64(value), exception: 0) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with update \(value)"
+            )
+            return ise
+        }
+        signalResume(outThrown: outThrown)
+        return nil
+    }
+
+    @discardableResult
+    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: 0, exception: exception) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with exception"
+            )
+            return ise
+        }
         signalResume(outThrown: outThrown)
         return nil
     }
