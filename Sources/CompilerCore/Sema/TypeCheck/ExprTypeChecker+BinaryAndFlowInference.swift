@@ -1394,8 +1394,13 @@ extension ExprTypeChecker {
                 let elementType = lhs == sema.types.floatType || rhs == sema.types.floatType
                     ? sema.types.floatType
                     : sema.types.doubleType
-                type = intType
                 sema.bindings.bindFloatingPointRangeElementType(elementType, forExpr: id, endExclusive: op == .rangeUntil)
+                // A real floating-range owner is the semantic result of this
+                // builtin factory. Keep the marker for its physical ABI.
+                type = driver.callChecker.floatingPointRangeArgumentType(
+                    id, ast: ast, sema: sema, interner: interner,
+                    factoryElementType: elementType
+                ) ?? intType
             } else {
                 type = primitiveRangeType(named: rangeName, knownNames: knownNames, sema: sema)
             }

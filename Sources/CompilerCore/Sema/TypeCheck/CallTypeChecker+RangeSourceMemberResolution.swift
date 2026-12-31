@@ -7,7 +7,8 @@ extension CallTypeChecker {
         _ exprID: ExprID,
         ast: ASTModule,
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        factoryElementType: TypeID? = nil
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: interner)
         let rangeFQName = sema.bindings.isOpenFloatingPointRangeExpr(exprID)
@@ -19,12 +20,20 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        if let inferredType = sema.bindings.exprType(for: exprID),
-           driver.helpers.isRangeLikeType(inferredType, sema: sema, interner: interner)
+        if factoryElementType != nil {
+            // Factory typing requires a declaration, not a runtime stub, and
+            // must not reuse an earlier contextual type for this expression.
+            guard sema.symbols.isSourceBackedSymbol(rangeSymbol),
+                  sema.types.nominalTypeParameterSymbols(for: rangeSymbol).count == 1
+            else { return nil }
+        } else if let inferredType = sema.bindings.exprType(for: exprID),
+                  driver.helpers.isRangeLikeType(inferredType, sema: sema, interner: interner)
         {
             return inferredType
         }
-        let elementType: TypeID = if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID) {
+        let elementType: TypeID = if let factoryElementType {
+            factoryElementType
+        } else if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID) {
             elementType
         } else if case let .binary(_, lhs, rhs, _) = ast.arena.expr(exprID),
                   sema.bindings.exprType(for: lhs) == sema.types.floatType
