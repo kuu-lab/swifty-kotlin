@@ -1227,9 +1227,14 @@ struct TypeCheckHelpers {
 
         case let .annotated(base, annotations):
             let baseType = resolveChild(base)
+            let fileID = usageRange?.start.file ?? inferenceContext?.currentFileID
+            let owner = inferenceContext?.currentDeclSymbol ?? inferenceContext?.enclosingClassSymbol
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
+                file: fileID.flatMap { ast.file(for: $0) },
+                sourceManager: inferenceContext?.visibilityChecker.sourceManager,
+                lexicalOwners: [owner.flatMap { sema.symbols.symbol($0)?.fqName } ?? []],
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
