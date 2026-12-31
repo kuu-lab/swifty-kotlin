@@ -27,6 +27,17 @@ struct CollectionCallFixture {
         signature.typeParameterSymbols.map { sema.types.make(.typeParam(TypeParamType(symbol: $0))) }
     }
 
+    func initializer(_ name: String) throws -> ExprID {
+        let declaration = firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .localDecl(local, _, _, _, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(local) == name
+        }
+        let id = try #require(declaration, "Missing local \(name)")
+        let expression = try #require(ast.arena.expr(id))
+        let initializer: ExprID? = if case let .localDecl(_, _, _, value, _, _, _) = expression { value } else { nil }
+        return try #require(initializer, "Missing initializer for \(name)")
+    }
+
     func checkCall(
         _ call: ExprID,
         to name: String,
