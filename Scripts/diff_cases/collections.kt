@@ -2644,6 +2644,19 @@ private fun case_list_indexed_foreach_map_filter() {
     }
     println(values.mapIndexed { index, value -> index + value.length })
     println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+
+    var consumed = 0
+    val bounded = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            override fun hasNext(): Boolean = consumed < 512
+            override fun next(): Int { consumed++; return 0 }
+        }
+    }
+    val empty = bounded.filterIndexedTo(mutableListOf<Int>()) { _, _ -> false }
+    println(empty.size)
+    println(consumed)
+    consumed = 0
+    println(bounded.filterIndexedTo(mutableListOf<Int>()) { index, _ -> index == 128 }.size)
 }
 
 private fun case_list_filter_is_instance() {
