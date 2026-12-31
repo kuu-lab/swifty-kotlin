@@ -74,8 +74,14 @@ example : cpScan [1, 0, 3] = .failure := by decide
 -- `context()` — empty final segment fails.
 example : cpScan [1, 2, 3] = .failure := by decide
 
--- `context(T,)` — empty trailing segment fails.
-example : cpScan [1, 2, 0, 4, 3] = .failure := by decide
+-- `context(T,)` — retain the trailing comma and the close position.
+example : cpScan [1, 2, 0, 4, 3] = .success [3] 4 := by decide
+example : cpScan [1, 2, 0, 4, 0, 4, 3] = .success [3, 5] 6 := by decide
+example : cpScan [1, 2, 2, 0, 4, 0, 3, 4, 3] = .success [7] 8 := by decide
+
+-- Empty leading or doubled trailing segments still fail.
+example : cpScan [1, 2, 4, 0, 3] = .failure := by decide
+example : cpScan [1, 2, 0, 4, 4, 3] = .failure := by decide
 
 -- `context(T,,U)` — empty middle segment fails.
 example : cpScan [1, 2, 0, 4, 4, 0, 3] = .failure := by decide
