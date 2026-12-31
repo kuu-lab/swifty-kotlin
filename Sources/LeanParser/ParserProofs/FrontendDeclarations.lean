@@ -663,8 +663,9 @@ def cpScanAux : List Nat → Nat → CPState2 → CPResult
     else if c == 3 then
       let depth' := st.depth - 1
       if depth' == 0 then
-        -- Close paren: final segment must be non-empty.
-        if st.segStart < idx then
+        -- Close paren: a nonempty final segment or one trailing comma
+        -- after a prior nonempty segment.
+        if st.segStart < idx ∨ (st.segStart = idx ∧ st.commas ≠ []) then
           .success st.commas.reverse idx
         else .failure
       else
