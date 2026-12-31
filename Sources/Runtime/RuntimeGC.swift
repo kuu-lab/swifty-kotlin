@@ -1954,8 +1954,10 @@ private func removeRuntimeObjectMetadata<Keys: Collection>(
     }
     runtimeStorage.withDelegateLock { state in
         for key in keys {
-            state.functionTypePayloadByValue.removeValue(forKey: Int(bitPattern: key))
-            state.functionDescriptionsByValue.removeValue(forKey: Int(bitPattern: key))
+            let raw = Int(bitPattern: key)
+            state.callableRefMetadataByValue.removeValue(forKey: raw)
+            state.functionTypePayloadByValue.removeValue(forKey: raw)
+            state.functionDescriptionsByValue.removeValue(forKey: raw)
         }
     }
 }
@@ -2006,6 +2008,13 @@ private func releaseRegisteredRuntimeBoxes(_ pointers: [UnsafeMutableRawPointer]
             state.retainedObjectHeapFields.removeValue(forKey: key)
             state.tracedObjectReferences.removeValue(forKey: key)
             state.tracedResultGenerations.removeValue(forKey: key)
+        }
+    }
+    // Retire the callable tag for each released box before its address can
+    // be reused. Leave unrelated live and legacy raw callable tags intact.
+    runtimeStorage.withDelegateLock { state in
+        for pointer in pointers {
+            state.callableRefMetadataByValue.removeValue(forKey: Int(bitPattern: pointer))
         }
     }
     for pointer in pointers {
