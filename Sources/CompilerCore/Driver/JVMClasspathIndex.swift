@@ -3157,9 +3157,45 @@ final class JVMClasspathIndex {
             return count == 1 ? (selected, false) : (nil, true)
         }
 
+        return physicalInterfaceDefaultMethod(for: method, in: info, select: select)
+    }
+
+    /// Suspend calls retain their logical reference and let coroutine lowering
+    /// insert the continuation. Resolve only the physical helper host here;
+    /// never install this helper in importedDefaultMethods.
+    func physicalSuspendInterfaceDefaultMethod(
+        for symbol: SymbolID, name: String, descriptor: String
+    ) -> JVMForeignMethod? {
+        guard let logical = method(for: symbol), logical.isSuspend, logical.isInterface, !logical.isStatic,
+              let owner = hierarchyClasses[logical.owner], owner.isInterface,
+              let projectedOwner = classes[logical.owner], projectedOwner.isInterface
+        else { return nil }
+        let physicalDescriptor = logical.suspendABI.descriptor
+        func matches(_ candidate: JVMForeignMethod) -> Bool {
+            candidate.owner == logical.owner && candidate.name == logical.name
+                && candidate.descriptor == physicalDescriptor && !candidate.isStatic
+        }
+        let rawMethods = owner.methods.filter(matches)
+        let projectedMethods = projectedOwner.methods.filter(matches)
+        guard rawMethods.count == 1, projectedMethods.count == 1,
+              let raw = projectedMethods.first,
+              ordinaryInterfaceDefaultFunction(for: raw, suspend: true) != nil
+        else { return nil }
+
+        func select(in candidates: [JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool) {
+            let matches = candidates.filter { $0.isStatic && $0.name == name && $0.descriptor == descriptor }
+            return matches.count == 1 ? (matches.first, false) : (nil, matches.count > 1)
+        }
+        return physicalInterfaceDefaultMethod(for: raw, in: owner, select: select)
+    }
+
+    private func physicalInterfaceDefaultMethod(
+        for method: JVMForeignMethod, in info: JVMClassInfo,
+        select: ([JVMForeignMethod]) -> (method: JVMForeignMethod?, ambiguous: Bool)
+    ) -> JVMForeignMethod? {
         // The declaration's own physical helper always takes precedence,
         // including compatibility-mode interfaces with both carriers.
-        let direct = select(in: info.defaultArgumentMethods)
+        let direct = select(info.defaultArgumentMethods)
         if let selected = direct.method { return selected }
         guard !direct.ambiguous else { return nil }
 
@@ -3182,7 +3218,7 @@ final class JVMClasspathIndex {
               let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
               case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
         else { return nil }
-        return select(in: helper.defaultArgumentMethods).method
+        return select(helper.defaultArgumentMethods).method
     }
 
     /// Generic signatures name the declaring class's own type variables
