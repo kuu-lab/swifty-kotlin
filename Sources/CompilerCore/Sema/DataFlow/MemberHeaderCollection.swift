@@ -358,7 +358,7 @@ extension DataFlowSemaPhase {
                 fallbackType: anyType
             )
 
-            var returnType: TypeID = if let explicit = resolveTypeRef(
+            let returnType: TypeID = if let explicit = resolveTypeRef(
                 funDecl.returnType,
                 ast: ast,
                 symbols: symbols,
@@ -381,12 +381,6 @@ extension DataFlowSemaPhase {
                 case .expr:
                     anyType
                 }
-            }
-
-            if ctx.sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true {
-                returnType = javaThreadLocalReturnType(
-                    returnType, fqName: memberFQName, types: types, interner: interner
-                )
             }
 
             let allTypeParameterSymbols = classTypeParameterSymbols + typeParamResult.typeParameterSymbols

@@ -115,7 +115,7 @@ extension JVMClasspathIndex {
     func isComposeMemberABI(_ method: JVMForeignMethod, function: JVMKotlinFunctionInfo, parameterCount: Int) -> Bool {
         let suffix = method.parameters.dropFirst(parameterCount)
         let masks = suffix.dropFirst()
-        return LeanParser.isComposeMemberABI(ComposeMemberABIInput(
+        return LeanJVMComposeABI.isMemberABI(
             sourceParamCount: UInt64(parameterCount),
             valueParamCount: UInt64(function.parameters.count),
             maskCount: UInt64(masks.count),
@@ -125,7 +125,7 @@ extension JVMClasspathIndex {
             hasAnnotation: ComposePlugin.hasJVMComposableAnnotation(method.annotations),
             hasComposer: suffix.first?.referenceName == JVMCompose.composer,
             masksAreInt: masks.allSatisfy { $0 == .int }
-        ))
+        )
     }
 
     func composeCallbackParameters(_ method: JVMForeignMethod, descriptorTypes: [JVMValueType]) -> Set<Int>? {
@@ -136,7 +136,7 @@ extension JVMClasspathIndex {
             if case .function(_, _, _, _, false, _, true) = function.parameters[index].type { return true }
             return false
         })
-        return LeanParser.matchesComposeCallbackCarriers(
+        return LeanJVMComposeABI.matchesCallbackCarriers(
             physical: method.parameters, logical: descriptorTypes, callbacks: callbacks, leadingParameterCount: 0
         ) ? callbacks : nil
     }
@@ -365,6 +365,9 @@ extension JVMClasspathIndex {
                    let primitive = Self.primitiveArrays[short + "Array"] {
                     return boxed || nullable ? "Ljava/lang/\(wrapper);" : primitive.descriptor
                 }
+            }
+            if let arity = JVMStdlibCatalog.callableReferenceArity(name), arguments.count == arity + 1, !hasClassFile(name) {
+                return "Lkotlin/reflect/KFunction;"
             }
             if name == "kotlin/Any" { return "Ljava/lang/Object;" }
             if name == "kotlin/String" { return "Ljava/lang/String;" }

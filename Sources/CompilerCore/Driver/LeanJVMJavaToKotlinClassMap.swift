@@ -98,14 +98,9 @@ struct LeanJVMJavaToKotlinClassMap {
 
     private static func unpack(_ words: [UInt64]) -> [UInt8] {
         guard let countWord = words.first, countWord <= UInt64(Int.max),
-              words.count == 1 + (Int(countWord) + 7) / 8
+              words.count == 1 + (Int(countWord) + 7) / 8,
+              let bytes = LeanParser.unpackBytes(words.dropFirst(), count: Int(countWord))
         else { preconditionFailure("Malformed Java-to-Kotlin class map") }
-        let count = Int(countWord)
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(count)
-        for index in 0 ..< count {
-            bytes.append(UInt8(truncatingIfNeeded: words[1 + index / 8] >> UInt64((index % 8) * 8)))
-        }
         return bytes
     }
 

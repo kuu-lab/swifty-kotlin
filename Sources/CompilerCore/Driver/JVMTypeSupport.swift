@@ -1,6 +1,24 @@
 import Foundation
 
 extension JVMClasspathIndex {
+    static func callableReferenceSupertype(_ type: ClassType, sema: SemaModule, ctx: CompilationContext) throws -> ClassType? {
+        guard let base = sema.types.kFunctionInterfaceSymbol, type.classSymbol != base,
+              let symbol = sema.symbols.symbol(type.classSymbol), symbol.kind == .interface,
+              let site = symbol.declSite, ctx.jvmStdlibDeclarationFiles.contains(site.start.file) else { return nil }
+        let parents = sema.types.directNominalSupertypes(for: type.classSymbol)
+        guard parents.contains(base),
+              let arity = JVMStdlibCatalog.callableReferenceArity(symbol.fqName.map(ctx.interner.resolve).joined(separator: "/")) else { return nil }
+        let name = ctx.interner.resolve(symbol.name)
+        guard type.args.count == arity + 1 else {
+            throw JVMFrontendError(message: "\(name) requires \(arity + 1) type arguments, got \(type.args.count).")
+        }
+        guard let function = sema.types.functionNInterfaceSymbols[arity], parents.contains(function),
+              let args = sema.types.liftedNominalSupertypeArgs(from: type, to: base), args.count == 1 else {
+            throw JVMFrontendError(message: "Invalid callable reference supertypes for " + name)
+        }
+        return sema.types.classType(for: base, arguments: args, nullability: type.nullability)
+    }
+
     static let wrappers: [String: String] = ["Int": "Integer", "Long": "Long", "Float": "Float", "Double": "Double", "Boolean": "Boolean", "Byte": "Byte", "Short": "Short", "Char": "Character"]
     static let primitiveArrays = LeanJVMJavaToKotlinClassMap.shared.primitiveArrayElements
     static let collectionNames = ["Iterable": "java/lang/Iterable", "MutableIterable": "java/lang/Iterable", "Iterator": "java/util/Iterator", "MutableIterator": "java/util/Iterator", "ListIterator": "java/util/ListIterator", "MutableListIterator": "java/util/ListIterator", "Collection": "java/util/Collection", "MutableCollection": "java/util/Collection", "List": "java/util/List", "MutableList": "java/util/List", "Set": "java/util/Set", "MutableSet": "java/util/Set", "Map": "java/util/Map", "MutableMap": "java/util/Map"]
@@ -211,6 +229,11 @@ extension JVMProgramBuilder {
         case let .kClassType(t): return "Lkotlin/reflect/KClass<" + (try signatureType(t.argument, boxed: true, boxedGenericArgument: true)) + ">;"
         case let .typeParam(t): return "T" + context.interner.resolve(sema.symbols.symbol(t.symbol)!.name) + ";"
         case let .classType(t):
+            if let base = try JVMClasspathIndex.callableReferenceSupertype(t, sema: sema, ctx: context) {
+                return try signatureType(sema.types.make(.classType(base)), boxed: boxed, parameterPosition: parameterPosition,
+                                         boxedGenericArgument: boxedGenericArgument, sourceFile: sourceFile,
+                                         suppressWildcards: suppress, unsuppressWildcards: unsuppress)
+            }
             let binaryName = try className(t.classSymbol)
             if usesLegacyDurationLongMapping(),
                binaryName == "kotlin/time/Duration", sema.types.nullability(of: id) == .nonNull {

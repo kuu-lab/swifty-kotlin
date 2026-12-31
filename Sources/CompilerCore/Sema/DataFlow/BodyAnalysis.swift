@@ -608,6 +608,9 @@ extension DataFlowSemaPhase {
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
+                file: usageRange.flatMap { ast.file(for: $0.start.file) },
+                sourceManager: sourceManager,
+                lexicalOwners: [relativeOwnerFQName ?? []],
                 symbols: symbols,
                 types: types,
                 interner: interner,

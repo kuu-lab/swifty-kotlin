@@ -422,6 +422,24 @@ extension JVMFunctionBuilder {
         {
             return direct
         }
+        if let ref, !suspended, bound == nil, ref.parameters.count == arity,
+           let expected = program.sema.bindings.nominalFunctionExpectedTypes[id],
+           case let .classType(nominal) = program.sema.types.kind(of: expected),
+           try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) != nil {
+            let generated = program.facadeName + "$Reference" + String(program.nextClosure)
+            program.nextClosure += 1
+            var direct = try program.closureClass(
+                generated, captures: [], inputs: ref.parameters, result: ref.result,
+                helper: ref, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+            )
+            try initializeReferenceSuperclass(
+                &direct, arity: arity, bound: nil, sourceOwner: ownerName, sourceName: name,
+                signatureName: targetName, sourceDescriptor: ref.descriptor, flags: 1
+            )
+            program.functionArities.insert(arity)
+            program.closureClasses.append(direct)
+            return try constructJDK(generated, parameters: [], arguments: [])
+        }
         let signature = try value(.string)
         instructions.append(.callableSignature(ownerName, targetName, ref?.descriptor ?? method!.descriptor, signature))
         let klass = try javaClass(.reference(ownerName, nullable: false))

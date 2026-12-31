@@ -7,6 +7,7 @@
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/IterableFlatDestinations.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
+    "kotlin/collections/ArrayRequireNoNulls.kt",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
     "kotlin/collections/CollectionNullableEnds.kt",
@@ -153,6 +154,7 @@
     "kotlin/collections/ArrayDistinctQuantifiers.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/StringsParsingBoolean.kt",
+    "kotlin/text/StringsNullableFloatingParsers.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceAllEqual.kt",
@@ -450,6 +452,7 @@
       "path": "kotlin/text/StringsNullableFloatingParsers.kt",
       "virtualPath": "<kswiftk-jvm>/string-nullable-floating-parsers.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
@@ -468,7 +471,11 @@
       "path": "kotlin/comparisons/ComparisonFactories.kt",
       "virtualPath": "<kswiftk-jvm>/comparison-factories.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/comparisons/ComparisonsKt__ComparisonsKt"
+      "runtimeFacade": "kotlin/comparisons/ComparisonsKt__ComparisonsKt",
+      "legacyFunctionFacadeOverrides": {
+        "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+        "reverseOrder": "kotlin/comparisons/ComparisonsKt"
+      }
     },
     {
       "path": "declarations/JavaCollections.kt",
@@ -558,6 +565,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/reflect/KFunction.kt",
+      "virtualPath": "<kswiftk-jvm>/reflectionFunctionArities.kt",
+      "commonSource": true,
+      "excludeFromStdlibBuild": true,
+      "consumerProjection": "callableReferenceArities"
+    },
+    {
       "path": "declarations/ReflectionExtensions.kt",
       "virtualPath": "<kswiftk-jvm>/reflectionExtensions.kt",
       "excludeFromStdlibBuild": true
@@ -587,6 +601,12 @@
       "path": "declarations/Unit.kt",
       "virtualPath": "<kswiftk-jvm>/unit.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/Cloneable.kt",
+      "commonSource": true,
+      "virtualPath": "<kswiftk-jvm>/cloneable.kt",
+      "excludeFromStdlibBuild": false
     },
     {
       "path": "declarations/Arrays.kt",
@@ -1760,6 +1780,7 @@
       "path": "kotlin/collections/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
