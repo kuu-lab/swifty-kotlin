@@ -430,3 +430,17 @@ extension LoweringPassRegressionTests {
         #expect(empty.slotByExpr.isEmpty)
     }
 }
+
+extension LoweringPassRegressionTests {
+    @Test
+    func testCoroutineCFGPreservesOrdinaryFallthroughAcrossManyBlocks() throws {
+        let labels = (1 ... 80).map(Int32.init)
+        let body: [KIRInstruction] = labels.map { .label($0) } + [.returnUnit]
+        let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks(body))
+        #expect(blocks.count == labels.count)
+        #expect(blocks.flatMap(\.instructions).map(\.instruction) == body)
+        for (index, block) in blocks.enumerated() {
+            #expect(block.successors == (index + 1 < labels.count ? [index + 1] : []))
+        }
+    }
+}
