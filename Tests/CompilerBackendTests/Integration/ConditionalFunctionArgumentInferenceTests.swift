@@ -157,7 +157,16 @@ struct ConditionalFunctionArgumentInferenceTests {
 
     @Test
     func importedGenericQualifiedCallsFreezeOnlyWithCompiledBodyEvidence() throws {
-        let producer = """
+        try importedQualifiedCallsFreezeOnlyWithCompiledBodyEvidence(generic: true)
+    }
+
+    @Test
+    func importedNongenericQualifiedCallsFreezeOnlyWithCompiledBodyEvidence() throws {
+        try importedQualifiedCallsFreezeOnlyWithCompiledBodyEvidence(generic: false)
+    }
+
+    private func importedQualifiedCallsFreezeOnlyWithCompiledBodyEvidence(generic: Bool) throws {
+        let genericProducer = """
         package floatingprovider
         fun <T> pick(a: T, b: T): T = a
         fun <T> combine(a: Int, b: Int, marker: T): Int = a * 10 + b
@@ -167,10 +176,22 @@ struct ConditionalFunctionArgumentInferenceTests {
         fun <T> varargPick(vararg values: T): Int = 1
         fun <T> T.extensionPick(b: T): T = this
         fun nongeneric(a: Int, b: Int): Int = a
-        class Holder { fun <T> memberPick(a: T, b: T): T = a }
-        interface Contract { fun <T> required(a: T, b: T): T }
+        fun varargInt(vararg values: Int): Int = 1
+        fun Int.extensionInt(b: Int): Int = this
+        class Holder {
+            fun <T> memberPick(a: T, b: T): T = a
+            fun memberInt(a: Int, b: Int): Int = a
+        }
+        interface Contract {
+            fun <T> required(a: T, b: T): T
+            fun requiredInt(a: Int, b: Int): Int
+        }
         """
-        let consumer = """
+        let producer = generic ? genericProducer : genericProducer
+            .replacingOccurrences(of: "fun <T> pick(a: T, b: T): T", with: "fun pick(a: Int, b: Int): Int")
+            .replacingOccurrences(of: "fun <T> combine(a: Int, b: Int, marker: T)", with: "fun combine(a: Int, b: Int, marker: String)")
+            .replacingOccurrences(of: "fun <T> defaulted(a: Int, b: Int, marker: T,", with: "fun defaulted(a: Int, b: Int, marker: String,")
+        let genericConsumer = """
         package floatingconsumer
         import floatingprovider.*
         fun selected(): Int { var x = 1; return floatingprovider.pick<Int>(x, if (true) { x = 2; x } else 0) }
@@ -180,6 +201,10 @@ struct ConditionalFunctionArgumentInferenceTests {
         fun selectedDefault(): Int { var x = 1; return floatingprovider.defaulted<String>(x, if (true) { x = 2; x } else 0, "marker") }
         fun stable(): Int { var x = 1; return floatingprovider.pick<Int>(x, 2) }
         """
+        let consumer = generic ? genericConsumer : genericConsumer
+            .replacingOccurrences(of: "pick<Int>", with: "pick")
+            .replacingOccurrences(of: "combine<String>", with: "combine")
+            .replacingOccurrences(of: "defaulted<String>", with: "defaulted")
         try withCompiledLibrary(source: producer, moduleName: "GenericFQNProvider",
             includeStdlib: false, allowDefaultStdlibLibrary: false) { library in
             let artifact = URL(fileURLWithPath: library, isDirectory: true)
@@ -210,25 +235,27 @@ struct ConditionalFunctionArgumentInferenceTests {
                         })
                     }
                     let pick = try symbol("pick"), combine = try symbol("combine"), defaulted = try symbol("defaulted")
-                    for (id, name) in [(pick, "pick"), (combine, "combine"), (defaulted, "defaulted")] {
+                    let nongeneric = try symbol("nongeneric")
+                    for (id, name) in [(pick, "pick"), (combine, "combine"), (defaulted, "defaulted"), (nongeneric, "nongeneric")] {
                         #expect(sema.symbols.importedProjectProvider(for: id) != nil)
                         #expect(sema.symbols.importedKotlinCallableBodyOrigin(for: id) == (current ? .compiledSource : .unknown))
-                        #expect(sema.symbols.isOrdinaryImportedTopLevelGenericFunction(id, named: interner.intern(name)) == current)
+                        #expect(sema.symbols.isOrdinaryImportedTopLevelFunction(id, named: interner.intern(name)) == current)
                         #expect(!sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(id, named: interner.intern(name)))
                     }
                     for name in ["inlinePick", "reifiedPick", "varargPick", "extensionPick",
-                                 "nongeneric", "Holder.memberPick", "Contract.required"] {
+                                 "Holder.memberPick", "Contract.required", "varargInt",
+                                 "extensionInt", "Holder.memberInt", "Contract.requiredInt"] {
                         let id = try symbol(name)
                         #expect(sema.symbols.importedProjectProvider(for: id) != nil)
                         let short = String(name.split(separator: ".").last!)
-                        #expect(!sema.symbols.isOrdinaryImportedTopLevelGenericFunction(id, named: interner.intern(short)))
+                        #expect(!sema.symbols.isOrdinaryImportedTopLevelFunction(id, named: interner.intern(short)))
                     }
                     // Legacy unknown is only an applicability negative; do not
                     // assert the previous incorrect runtime result.
                     guard current else { continue }
                     let module = try #require(ctx.kir)
                     let qualified = sema.bindings.callBindings.filter { sema.bindings.isFQNTopLevelCallExpr($0.key) }.map(\.value)
-                    #expect(qualified.contains { $0.chosenCallee == pick && $0.substitutedTypeArguments == [sema.types.intType] })
+                    #expect(qualified.contains { $0.chosenCallee == pick && $0.substitutedTypeArguments == (generic ? [sema.types.intType] : []) })
                     #expect(qualified.contains { $0.chosenCallee == combine && $0.parameterMapping == [0: 1, 1: 0, 2: 2] })
                     #expect(qualified.contains { $0.chosenCallee == defaulted && $0.parameterMapping == [0: 0, 1: 1, 2: 2] })
                     for (name, target, operand) in [
