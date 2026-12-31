@@ -296,9 +296,8 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 The default backend is native. `DIFF_BACKEND=jvm` runs suites marked
 `// DIFF_JVM`; `DIFF_BACKEND=wasm` runs `// DIFF_WASM` cases. The JVM lane
 checks collection and sequence behavior, numeric boxing, erased interface
-dispatch, and JVM bug reproductions; the native lane also covers Java interop,
-while WASM checks unsigned progression boundaries and tracks the known
-`IntArray.joinToString` mismatch as an XFAIL.
+dispatch, and JVM bug reproductions. The native lane also covers Java interop.
+WASM checks unsigned progression boundaries and `IntArray.joinToString` output.
 `// XFAIL: reason` allows only a stdout mismatch when both programs compile and
 exit successfully; matching output reports XPASS and fails the run.
 Catch expected exceptions in Kotlin and print the exception class in the case
