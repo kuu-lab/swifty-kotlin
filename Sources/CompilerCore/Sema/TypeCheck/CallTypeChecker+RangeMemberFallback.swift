@@ -841,27 +841,19 @@ extension CallTypeChecker {
 
         let argumentTypesForSourceLookup: [TypeID]? = if calleeName == knownNames.contains {
             args.map { argument in
+                let expectedType: TypeID?
                 if rangeKind == .longRange,
                    isContextualizableIntegerLiteral(argument.expr, ast: ctx.ast)
                 {
-                    return driver.inferExpr(
-                        argument.expr,
-                        ctx: ctx,
-                        locals: &locals,
-                        expectedType: sema.types.longType
-                    )
-                }
-                if rangeKind == .ulongRange,
-                   isContextualizableUnsignedIntegerLiteral(argument.expr, ast: ctx.ast)
+                    expectedType = sema.types.longType
+                } else if rangeKind == .ulongRange,
+                          isContextualizableUnsignedIntegerLiteral(argument.expr, ast: ctx.ast)
                 {
-                    return driver.inferExpr(
-                        argument.expr,
-                        ctx: ctx,
-                        locals: &locals,
-                        expectedType: sema.types.ulongType
-                    )
+                    expectedType = sema.types.ulongType
+                } else {
+                    expectedType = nil
                 }
-                return driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+                return driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         } else {
             nil
@@ -1071,9 +1063,7 @@ extension CallTypeChecker {
 
             guard argCount <= signature.parameterTypes.count else { return false }
             if let argumentTypes {
-                guard argumentTypes.count == signature.parameterTypes.count,
-                      zip(argumentTypes, signature.parameterTypes).allSatisfy({ $0 == $1 })
-                else {
+                guard argumentTypes == signature.parameterTypes else {
                     return false
                 }
             }
