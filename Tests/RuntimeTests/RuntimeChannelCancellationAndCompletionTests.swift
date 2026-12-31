@@ -408,3 +408,34 @@ struct RuntimeProducerChannelCancellationTests {
         if explicitCause { #expect(job.cancellationCauseSnapshot() == cause) }
     }
 }
+
+
+@Suite(.serialized)
+struct RuntimeChannelBufferPolicyTests {
+    @Test(arguments: [0, 1, 2], [1, 2])
+    func acceptedOverflowRetainsCorrectBufferedValue(route: Int, policy: Int) {
+        let channel = __kk_channel_create_with_policy(1, policy)
+        defer {
+            _ = kk_channel_close(channel)
+            _ = runtimeReleaseObject(channel)
+        }
+        #expect(kk_channel_try_send(channel, 10) == kChannelResultSuccess)
+        switch route {
+        case 0:
+            #expect(runtimeChannelHandleObject(from: channel)?.send(20) == .success)
+        case 1:
+            #expect(kk_channel_try_send(channel, 20) == kChannelResultSuccess)
+        default:
+            let state = __kk_select_state_new()
+            defer { _ = __kk_select_state_finish(state) }
+            let clause = __kk_select_clause_new(state)
+            #expect(__kk_select_poll_send(channel, clause, 20) == kChannelResultSuccess)
+            #expect(__kk_select_selected_clause(state) == clause)
+            #expect(__kk_select_poll_send(channel, clause, 99) == kChannelResultSuccess)
+        }
+        let result = __kk_channel_try_receive(channel)
+        #expect(__kk_channel_result_status(result) == kChannelResultSuccess)
+        #expect(__kk_channel_result_value_or_null(result) == (policy == 1 ? 20 : 10))
+        #expect(__kk_channel_result_status(__kk_channel_try_receive(channel)) == kChannelResultFailed)
+    }
+}
