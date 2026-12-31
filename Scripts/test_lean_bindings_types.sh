@@ -877,6 +877,44 @@ for index, field, value in (
     else:
         raise AssertionError("accepted wrong inherited property visibility query ABI")
 
+variance_prefix = "ParserProofs.Runtime.AliasParameterVariance."
+variance_op = {
+    "module": "ParserProofs.Runtime.TypeVarianceBoundsRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": variance_prefix + "compute",
+                  "parameters": ["USize", "UInt32", "UInt32", "UInt64"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": variance_prefix + "loadNode",
+                       "parameters": ["USize", "UInt32"], "result": "IO UInt64"},
+                      {"function": variance_prefix + "readChild",
+                       "parameters": ["USize", "USize"], "result": "IO UInt64"},
+                  ]},
+}
+Generate.generate([variance_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+assert "if (!callbacks->query0) return lean_io_result_mk_error" in dispatch
+assert "if (!callbacks->query1) return lean_io_result_mk_error" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_alias_parameter_variance_compute((size_t)&callbacks, arg0, arg1, arg2))" in dispatch
+assert "struct AliasParameterVarianceBorrowedMultiQueryScan: Sendable" in swift
+assert "typealias Query0 = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt64" in swift
+assert "typealias Query1 = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64" in swift
+assert "(UInt32, UInt32, UInt64, UnsafeMutableRawPointer, Query0, Query1) -> UInt64" in swift
+for index, field, value in (
+    (0, "parameters", ["USize", "USize"]),
+    (0, "result", "IO UInt32"),
+    (1, "parameters", ["USize", "UInt32"]),
+    (1, "result", "IO USize"),
+):
+    bad = json.loads(json.dumps(variance_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong alias parameter variance ABI")
+
 component_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",

@@ -410,14 +410,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadAliasType = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt64
-    private typealias ReadAliasTypeChild = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias ComputeAliasParameterVariance = @convention(c) (
-        UInt32, UInt32, UInt64, UnsafeMutableRawPointer, LoadAliasType, ReadAliasTypeChild
-    ) -> UInt64
-
-    private static let aliasParameterVarianceEntry = featureSymbol(
-        "kswiftk_lean_parser_alias_parameter_variance", as: ComputeAliasParameterVariance.self
+    private static let aliasParameterVarianceEntry = AliasParameterVarianceBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class AliasTypeSource {
@@ -482,7 +476,7 @@ extension LeanParser {
         let compute = requireLeanResult(aliasParameterVarianceEntry)
         let source = AliasTypeSource(types: types)
         let tag = withExtendedLifetime(source) {
-            compute(
+            compute.call(
                 UInt32(bitPattern: type.rawValue), UInt32(bitPattern: parameter.rawValue), UInt64(maxDepth),
                 Unmanaged.passUnretained(source).toOpaque(),
                 { context, type in

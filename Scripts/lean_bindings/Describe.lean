@@ -187,6 +187,8 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           shapes == #[(["USize", "UInt32", "UInt8"], "IO UInt64"),
             (["USize", "UInt32", "Bool"], "IO (Array UInt32)")] ||
           parameters == ["USize", "UInt32", "UInt32", "UInt64"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "UInt32"], "IO UInt64"), (["USize", "USize"], "IO UInt64")] ||
+          parameters == ["USize", "UInt32", "UInt32", "UInt64"] && result == "IO UInt64" &&
           shapes == #[(["USize", "UInt32", "UInt64"], "IO UInt64"),
             (["USize", "UInt32", "UInt32", "UInt64", "UInt8"], "IO UInt64")] ||
           parameters == ["USize", "USize"] && result == "IO Unit" &&
