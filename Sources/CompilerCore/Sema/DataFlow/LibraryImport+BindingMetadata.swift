@@ -61,7 +61,7 @@ extension DataFlowSemaPhase {
         applyImportedBindingMetadata(record, symbol: symbol, symbols: symbols)
 
         if !record.annotations.isEmpty {
-            symbols.setAnnotations(record.annotations, for: symbol)
+            symbols.setDeclarationAnnotations(record.annotations, for: symbol, isBundled: isStdlibArtifact)
         }
 
         applyImportedCallableMetadata(

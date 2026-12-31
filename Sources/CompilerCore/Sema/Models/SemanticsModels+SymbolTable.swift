@@ -2571,6 +2571,21 @@ public final class SymbolTable {
         byModuleFQN[moduleFQN] ?? []
     }
 
+    func setDeclarationAnnotations(_ annotations: [MetadataAnnotationRecord], for symbol: SymbolID, isBundled: Bool) {
+        setAnnotations(annotations, for: symbol)
+        if isBundled, self.symbol(symbol)?.kind == .function,
+           annotations.contains(where: { $0.annotationFQName == KnownCompilerAnnotation.ksJDKEnhancedMember.qualifiedName }) {
+            insertFlags(.jdkEnhancedMember, for: symbol)
+        }
+    }
+
+    func isJDKEnhancedMember(_ symbol: SymbolID) -> Bool {
+        if isImportedStdlibSymbol(symbol) {
+            ensureLazyImportedMetadataLoaded(for: symbol)
+        }
+        return self.symbol(symbol)?.flags.contains(.jdkEnhancedMember) == true
+    }
+
     public func setAnnotations(_ annotations: [MetadataAnnotationRecord], for symbol: SymbolID) {
         annotationsStorage[symbol] = annotations
         bumpBindingVersions(startingAt: symbol)

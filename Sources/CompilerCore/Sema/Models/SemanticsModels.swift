@@ -107,6 +107,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// getter on a final class. Imported layouts retain their own recorded
     /// field contract; this classification is not reconstructed from links.
     static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
+    static let jdkEnhancedMember = SymbolFlags(rawValue: UInt64(1) << 42)
 }
 
 extension SymbolFlags {
