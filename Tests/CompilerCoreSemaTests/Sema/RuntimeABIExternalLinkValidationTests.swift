@@ -1019,6 +1019,9 @@ struct RuntimeABIExternalLinkValidationTests {
         if declaration.hasReceiver {
             loweredArity += 1
         }
+        if specs.contains(where: { $0.functionResultTypeToken != nil }) {
+            loweredArity += 1
+        }
         if !usesCoroutineBlockEntryPoint(declaration) {
             loweredArity += declaration.functionTypedParameterCount
         }
@@ -1173,6 +1176,9 @@ struct RuntimeABIExternalLinkValidationTests {
         // parameters. Throwing declarations may append their outThrown slot
         // after this continuation; that slot is stripped by the caller above.
         if declaration.isSuspend {
+            types.append(RuntimeABICType.intptr.rawValue)
+        }
+        if RuntimeABISpec.byName[declaration.linkName]?.functionResultTypeToken != nil {
             types.append(RuntimeABICType.intptr.rawValue)
         }
         // KSP-717: a "_flat" bridge returning String reconstructs its result
