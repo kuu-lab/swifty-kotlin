@@ -19,6 +19,7 @@ import kotlin.time.Instant
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
+import kotlin.time.toDuration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
 import java.util.StringJoiner
@@ -1951,6 +1952,9 @@ private fun caseDurationUnitFormatting() {
     println(d.toString(decimals = 2, unit = DurationUnit.SECONDS))
     println(absent?.toString(DurationUnit.SECONDS, 2))
     println((-d).toString(DurationUnit.SECONDS, 1))
+    println(30.toDuration(DurationUnit.MICROSECONDS).toString(DurationUnit.MINUTES, 6))
+    println(18.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.HOURS, 11))
+    println(500_000_000_000_000_256L.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.MICROSECONDS, 1))
     println((-1).milliseconds.toString(DurationUnit.SECONDS, 2))
     println(d.toString(DurationUnit.SECONDS, 20))
     println(Duration.INFINITE.toString(DurationUnit.SECONDS, 2))

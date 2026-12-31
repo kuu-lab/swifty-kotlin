@@ -24,6 +24,7 @@ private fun caseDurationUnitFormatting() {
     println((-d).toString(DurationUnit.SECONDS, 1))
     println(30.toDuration(DurationUnit.MICROSECONDS).toString(DurationUnit.MINUTES, 6))
     println(18.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.HOURS, 11))
+    println(500_000_000_000_000_256L.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.MICROSECONDS, 1))
     println(2675.toDuration(DurationUnit.MILLISECONDS).toString(DurationUnit.SECONDS, 2))
     println(d.toString(DurationUnit.SECONDS, 20))
     println(Long.MAX_VALUE.toDuration(DurationUnit.NANOSECONDS).toString(DurationUnit.NANOSECONDS, 6))

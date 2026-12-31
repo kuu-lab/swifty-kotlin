@@ -94,7 +94,7 @@ private fun durationWideInteger(value: Double): String {
 
 // Expanding the decimal avoids saturating a Long or inventing fractional
 // digits when multiplying an already large magnitude by 10^n.
-private fun durationLargeDecimalDigits(value: Double, precision: Int): String? {
+private fun durationLargeDecimalDigits(value: Double, precision: Int, scale: Double): String {
     val text = if (value >= Long.MAX_VALUE.toDouble()) {
         durationWideInteger(value)
     } else if (value >= DOUBLE_INTEGER_LIMIT) {
@@ -111,7 +111,15 @@ private fun durationLargeDecimalDigits(value: Double, precision: Int): String? {
     val exponent = if (marker < 0) 0 else text.substring(marker + 1).toInt()
     val wholeDigits = (if (dot < 0) end else dot) + exponent
     val digits = text.substring(0, end).replace(".", "")
-    if (wholeDigits + precision < digits.length) return null
+    if (wholeDigits + precision < digits.length) {
+        // A remaining fractional digit means the result fits in a Long, but
+        // scaling the whole Double would already round to an even integer.
+        // Keep the half unit in the fraction until the explicit rounding.
+        val whole = value.toLong()
+        val fraction = value - whole.toDouble()
+        val rounded = durationRoundMagnitude(fraction, scale, fraction * scale)
+        return (whole * scale.toLong() + rounded).toString()
+    }
     return digits.padEnd(wholeDigits + precision, '0')
 }
 
@@ -152,8 +160,10 @@ internal fun durationToStringInUnit(rawValue: Long, unit: DurationUnit, decimals
     }
     // At 2^52 a Double no longer has room for a fractional part.
     val scaled = magnitude * scale
-    val exact = if (scaled >= DOUBLE_INTEGER_LIMIT / 2.0) durationLargeDecimalDigits(magnitude, precision) else null
-    val digits = (exact ?: durationRoundMagnitude(magnitude, scale, scaled).toString()).padStart(precision + 1, '0')
+    val rounded = if (scaled >= DOUBLE_INTEGER_LIMIT / 2.0) {
+        durationLargeDecimalDigits(magnitude, precision, scale)
+    } else durationRoundMagnitude(magnitude, scale, scaled).toString()
+    val digits = rounded.padStart(precision + 1, '0')
     val point = digits.length - precision
     val body = if (precision == 0) digits else digits.substring(0, point) + "." + digits.substring(point)
     return (if (negative) "-" else "") + body + durationUnitShortName(unit)
