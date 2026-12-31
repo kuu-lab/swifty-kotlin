@@ -52,18 +52,33 @@ extension JVMFunctionBuilder {
         let shape = entry.regexExtensionMember
         let symbols = program.sema.symbols
         let fqName = ["kotlin", "text", "Regex", shape.name].map(context.interner.intern)
+        func matchesPhysicalMember(_ member: JVMForeignMethod) -> Bool {
+            member.owner == shape.owner && member.name == shape.name && member.descriptor == shape.descriptor
+                && member.parameters.map(\.descriptor) == shape.parameters.map(\.descriptor)
+                && member.result.descriptor == shape.result.descriptor
+                && !member.isStatic && !member.isConstructor && !member.isSuspend && !member.isInterface
+                && !member.isAbstract && !member.isProtected && !member.isPackagePrivate
+        }
         let candidates = symbols.lookupAll(fqName: fqName).compactMap { candidate -> JVMForeignMethod? in
             guard symbols.symbol(candidate)?.declSite?.start.file == file,
                   let member = program.textLibraryMethods[candidate], member.adaptation == nil,
-                  member.extensionReceiver == nil, member.method.owner == shape.owner,
-                  member.method.name == shape.name, member.method.descriptor == shape.descriptor,
-                  member.method.parameters == shape.parameters, member.method.result == shape.result,
-                  !member.method.isStatic, !member.method.isConstructor, !member.method.isSuspend,
-                  !member.method.isInterface, !member.declarations.contains(where: \.isVararg),
+                  member.extensionReceiver == nil, matchesPhysicalMember(member.method),
+                  !member.declarations.contains(where: \.isVararg),
                   member.declarations.map(\.hasDefaultValue) == [false] + Array(defaults.dropFirst()),
                   defaults.last != true || hasZeroDefault(member.declarations)
             else { return nil }
-            return member.method
+            if let imports = context.jvmImports, imports.hasClassFile(shape.owner) {
+                // Imported member carriers can include platform/nullability
+                // facts absent from the source adapter's logical signature.
+                // Validate the actual bound physical ABI, then use the same
+                // canonical carrier shape as the direct adapter.
+                guard let physical = imports.method(for: candidate), matchesPhysicalMember(physical)
+                else { return nil }
+            } else {
+                guard member.method.parameters == shape.parameters, member.method.result == shape.result
+                else { return nil }
+            }
+            return shape
         }
         return candidates.count == 1 ? candidates[0] : nil
     }
