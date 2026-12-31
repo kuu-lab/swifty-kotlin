@@ -202,34 +202,28 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     func cancel() {
+        cancel(replacement: nil)
+    }
+
+    func cancel(message: String, cause: Int) {
+        cancel(replacement: (message, cause))
+    }
+
+    private func cancel(replacement: (message: String, cause: Int)?) {
         lock.lock()
         if isCancelled {
             lock.unlock()
             return
+        }
+        if let replacement {
+            cancellationMessage = replacement.message
+            cancellationCause = replacement.cause
         }
         isCancelled = true
         let currentChildren = children
         let scopeJob = job
         let message = cancellationMessage
         let cause = cancellationCause
-        lock.unlock()
-        scopeJob?.cancel(message: message, cause: cause)
-        for child in currentChildren {
-            runtimeCancelChild(child, cause: cause)
-        }
-    }
-
-    func cancel(message: String, cause: Int) {
-        lock.lock()
-        if isCancelled {
-            lock.unlock()
-            return
-        }
-        cancellationMessage = message
-        cancellationCause = cause
-        isCancelled = true
-        let currentChildren = children
-        let scopeJob = job
         lock.unlock()
         scopeJob?.cancel(message: message, cause: cause)
         for child in currentChildren {
