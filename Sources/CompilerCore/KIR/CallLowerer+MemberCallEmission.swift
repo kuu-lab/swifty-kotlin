@@ -1377,7 +1377,7 @@ extension CallLowerer {
         // later; an explicitly bound source call needs neither sentinel.
         if chosenCallee == nil, sourceArgExprs.isEmpty,
            callArguments == [receiver.loweredID],
-           loweredCalleeText == "kk_sequence_any" || loweredCalleeText == "kk_sequence_none"
+           loweredCalleeText == "kk_sequence_any"
         {
             let zero = emitConstant(.intLiteral(0), type: nil, arena: arena, into: &instructions)
             callArguments.append(contentsOf: [zero, zero])

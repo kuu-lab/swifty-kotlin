@@ -3075,6 +3075,34 @@ fun sequenceTerminalReport(result: Boolean) {
     sequenceTerminalVisits = 0
 }
 
+private fun caseSequenceNone(populated: Boolean) {
+    var iterators = 0
+    var checks = 0
+    var pulls = 0
+    val values: Sequence<Int> = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            iterators++
+            return object : Iterator<Int> {
+                private var available = populated
+                override fun hasNext(): Boolean {
+                    checks++
+                    return available
+                }
+                override fun next(): Int {
+                    pulls++
+                    if (!available) throw NoSuchElementException()
+                    available = false
+                    return 7
+                }
+            }
+        }
+    }
+    println(values.none())
+    println(iterators)
+    println(checks)
+    println(pulls)
+}
+
 private fun caseSequenceLazyPredicates() {
     sequenceTerminalReport(sequenceTerminalMeasured().any())
     sequenceTerminalReport(sequenceTerminalMeasured().none())
@@ -5199,6 +5227,8 @@ fun main() {
     println("[sequence_take_drop_runtime_plan]")
     caseSequenceTakeDropRuntimePlan()
     println("[lazy_predicate_pull_counts]")
+    caseSequenceNone(false)
+    caseSequenceNone(true)
     caseSequenceLazyPredicates()
     println("[terminal_empty_and_multiple]")
     caseSequenceTerminalPlanner()
