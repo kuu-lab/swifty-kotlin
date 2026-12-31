@@ -1486,6 +1486,10 @@ private fun runPublicTextUTF16Domain() {
     println(endPair.length)
     println(secondHalf.padStart(3, firstHalf[0]) == firstHalf + "😀")
     println(firstHalf.padEnd(3, secondHalf[0]) == "😀" + secondHalf)
+    val repeatInput = secondHalf + firstHalf
+    println(repeatInput.repeat(2) == secondHalf + "😀" + firstHalf)
+    println(repeatInput.repeat(3) == secondHalf + "😀😀" + firstHalf)
+    println(repeatInput.repeat(4).length)
     println("β\uDC00\uD800γ".reversed())
     println(original.startsWith("\uDE00", 3))
     println("😀".replaceFirst('\uD83D', 'A') == "A\uDE00")
