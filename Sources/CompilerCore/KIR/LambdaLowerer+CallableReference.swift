@@ -4,13 +4,22 @@ extension LambdaLowerer {
         targetSymbol: SymbolID?,
         sema: SemaModule
     ) -> Int64 {
-        var flags = initialFlags
-        if let targetSymbol, let target = sema.symbols.symbol(targetSymbol) {
-            if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
-            if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
-            if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
-            if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
+        guard let targetSymbol, let target = sema.symbols.symbol(targetSymbol) else {
+            return initialFlags
         }
+        return callableModifierFlags(
+            initialFlags: initialFlags, target: target, targetSymbol: targetSymbol, sema: sema
+        )
+    }
+
+    func callableModifierFlags(
+        initialFlags: Int64, target: SemanticSymbol, targetSymbol: SymbolID, sema: SemaModule
+    ) -> Int64 {
+        var flags = initialFlags
+        if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
+        if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
+        if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
+        if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
         return flags
     }
 
