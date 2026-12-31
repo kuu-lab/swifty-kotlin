@@ -2955,6 +2955,22 @@ private fun caseIterableAsSequenceDefersIteratorOpening() {
     tracker.value = 3
     println(sequence.first())
     println(tracker.opens)
+
+    val firstFailure = IllegalStateException("first open")
+    val reusedFailure = IllegalStateException("already consumed")
+    val once: Iterable<Int?> = object : Iterable<Int?> {
+        private var attempts = 0
+        override fun iterator(): Iterator<Int?> {
+            attempts++
+            if (attempts == 1) throw firstFailure
+            if (attempts > 2) throw reusedFailure
+            return listOf<Int?>(3, null, 1).iterator()
+        }
+    }
+    val view: Sequence<Int?> = once.asSequence()
+    try { view.iterator() } catch (e: IllegalStateException) { println(e === firstFailure) }
+    println(view.toList())
+    try { view.iterator() } catch (e: IllegalStateException) { println(e === reusedFailure) }
 }
 
 private fun caseSequenceAsSequenceLowering() {
