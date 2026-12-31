@@ -1201,8 +1201,8 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
             Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque()))
         }
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         return ctx.dispatcher == dispatcher.tag ? ctx.dispatcherElementHandle : nil
@@ -1210,14 +1210,12 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
     if isDispatcherTag(keyRaw) {
         return ctx.dispatcher == keyRaw ? ctx.dispatcherElementHandle : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         return ctx.name == nameBox.name ? ctx.nameHandleRaw : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        tryCast(ptr, to: RuntimeExceptionHandlerBox.self) != nil
     {
         return ctx.exceptionHandler.map { Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque())) }
@@ -1274,8 +1272,8 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         next.exceptionHandler = nil
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         if next.dispatcher == dispatcher.tag {
@@ -1291,8 +1289,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         if next.name == nameBox.name {
@@ -1301,8 +1298,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let handler = tryCast(ptr, to: RuntimeExceptionHandlerBox.self)
     {
         if next.exceptionHandler === handler {
