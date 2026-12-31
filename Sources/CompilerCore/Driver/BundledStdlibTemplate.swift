@@ -28,6 +28,10 @@ internal enum BundledStdlibTemplate {
         ($0.element, UInt64($0.offset + 1))
     })
 
+    private static func directiveWords(_ line: String) -> [String] {
+        line.dropFirst(3).split(separator: " ").map(String.init)
+    }
+
     /// Lean-driven expansion: the host pre-parses each line into a fixed
     /// record (directive class, interned type bit positions, validation
     /// flags) and the verified scan validates the structure, returning
@@ -57,11 +61,10 @@ internal enum BundledStdlibTemplate {
             var cls: UInt64
             var types: [Int] = []
             var flags: UInt64 = 0
-            var fileName: String? = nil
-            var fileTypes: [(name: String, position: Int)] = []
             var unknownDirectiveName: String? = nil
         }
         var parsed: [ParsedLine] = []
+        var outputs: [(name: String, types: [(name: String, position: Int)])] = []
         var fileNamesSeen: Set<String> = []
         for line in sourceLines {
             guard line.hasPrefix("//@") else {
@@ -73,7 +76,7 @@ internal enum BundledStdlibTemplate {
                 parsed.append(ParsedLine(cls: 0, flags: flags))
                 continue
             }
-            let words = line.dropFirst(3).split(separator: " ").map(String.init)
+            let words = directiveWords(line)
             guard let directive = words.first else {
                 parsed.append(ParsedLine(cls: 9))
                 continue
@@ -91,8 +94,7 @@ internal enum BundledStdlibTemplate {
                 let pos = positions(for: typeNames)
                 record.types = pos
                 record.flags = flags
-                record.fileName = name
-                record.fileTypes = zip(typeNames, pos).map { (name: $0.0, position: $0.1) }
+                outputs.append((name, zip(typeNames, pos).map { (name: $0.0, position: $0.1) }))
             case 4, 5:
                 record.types = positions(for: arguments)
             case 10:
@@ -139,7 +141,7 @@ internal enum BundledStdlibTemplate {
             case 8: reason = "unexpected //@ else"
             case 9: reason = "unexpected //@ end"
             case 13:
-                let name = outcome.errorLine >= 1 && outcome.errorLine <= parsed.count ? (parsed[outcome.errorLine - 1].fileName ?? "") : ""
+                let name = errorCls == 1 ? (directiveWords(sourceLines[outcome.errorLine - 1]).dropFirst().first ?? "") : ""
                 reason = "duplicate output \(name)"
             default:
                 if errorCls == 10, outcome.errorLine >= 1, outcome.errorLine <= sourceLines.count {
@@ -151,14 +153,11 @@ internal enum BundledStdlibTemplate {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "line \(outcome.errorLine): \(reason)")
         }
         // Stamp the outputs using the plan roles/conditions.
-        var outputs: [(name: String, types: [(name: String, position: Int)])] = []
         var header: [String] = []
         var bodyLines: [(text: String, mask: UInt64, keeps: Bool)] = []
         for (index, line) in sourceLines.enumerated() {
             let planLine = outcome.lines[index]
-            if parsed[index].cls == 1, let name = parsed[index].fileName {
-                outputs.append((name, parsed[index].fileTypes))
-            } else if planLine.role == 1 {
+            if planLine.role == 1 {
                 header.append(line)
             } else if planLine.role == 2 {
                 bodyLines.append((line, planLine.conditionMask, planLine.keepsListed))

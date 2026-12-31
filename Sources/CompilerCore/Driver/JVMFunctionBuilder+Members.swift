@@ -162,6 +162,38 @@ extension JVMFunctionBuilder {
                 }
             return owner.flatMap { program.properties[$0] }
         }
+        if let symbol = sema.bindings.identifierSymbol(for: id), let property = sourceProperty(for: symbol) { return property }
+        if let call = sema.bindings.callBinding(for: id) {
+            if let property = sourceProperty(for: call.chosenCallee) { return property }
+        }
+        let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee
+        if let property = resolvedPropertyBinding(for: selected) { return property }
+        if let selected {
+            let symbol = sema.symbols.propertySymbol(forAccessor: selected)
+                ?? sema.symbols.accessorOwnerProperty(for: selected)
+                ?? selected
+            // The ordinary source/imported routes above remain authoritative.
+            // Only explicit member writes may use a mapped catalog accessor pair.
+            switch arena.expr(id) {
+            case .memberAssign, .safeMemberAssign:
+                if let property = program.catalogMappedMutableProperty(for: symbol) { return property }
+            default:
+                break
+            }
+        }
+        let name: InternedString?
+        switch arena.expr(id) {
+        case let .nameRef(n, _), let .localAssign(n, _, _), let .compoundAssign(_, n, _, _): name = n
+        default: name = nil
+        }
+        if let name { return owner?.properties.first { $0.2.name == context.interner.resolve(name) }?.2 }
+        return nil
+    }
+    /// Ordinary resolved-symbol property binding, without expression-name or
+    /// mapped write fallbacks. A callable-property expression binds its invoke
+    /// separately from the declaration whose value must first be read.
+    func resolvedPropertyBinding(for selected: SymbolID?) -> JVMProperty? {
+        let sema = program.sema
         func isThrowableLocalizedMessage(_ semanticSymbol: SemanticSymbol, symbol: SymbolID) -> Bool {
             let fqName = semanticSymbol.fqName.map { context.interner.resolve($0) }
             if fqName == ["kotlin", "Throwable", "localizedMessage"] { return true }
@@ -170,11 +202,6 @@ extension JVMFunctionBuilder {
                   case let .classType(receiverClass) = sema.types.kind(of: receiverType) else { return false }
             return sema.symbols.symbol(receiverClass.classSymbol)?.fqName == program.knownNames.kotlinThrowableFQName
         }
-        if let symbol = sema.bindings.identifierSymbol(for: id), let property = sourceProperty(for: symbol) { return property }
-        if let call = sema.bindings.callBinding(for: id) {
-            if let property = sourceProperty(for: call.chosenCallee) { return property }
-        }
-        let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee
         if let selected {
             let symbol = sema.symbols.propertySymbol(forAccessor: selected)
                 ?? sema.symbols.accessorOwnerProperty(for: selected)
@@ -387,12 +414,6 @@ extension JVMFunctionBuilder {
                 }
             }
         }
-        let name: InternedString?
-        switch arena.expr(id) {
-        case let .nameRef(n, _), let .localAssign(n, _, _), let .compoundAssign(_, n, _, _): name = n
-        default: name = nil
-        }
-        if let name { return owner?.properties.first { $0.2.name == context.interner.resolve(name) }?.2 }
         return nil
     }
     func superMethod(_ method: JVMForeignMethod, receiver: ExprID?) throws -> JVMForeignMethod {

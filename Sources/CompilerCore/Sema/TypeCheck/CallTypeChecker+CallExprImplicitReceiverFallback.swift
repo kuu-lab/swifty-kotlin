@@ -94,6 +94,92 @@ extension CallTypeChecker {
         return false
     }
 
+    /// A default-imported extension can be absent from the initial candidate
+    /// group when a package function supplied the same unqualified name.
+    /// Check the actual extension scope and closed applicability at each
+    /// earlier receiver level before allowing that package/farther call.
+    func applicableHiddenDefaultImportExtensionPrecedesScopeCandidates(
+        _ candidates: [SymbolID], named name: InternedString, args: [CallArgument],
+        range: SourceRange, explicitTypeArgs: [TypeID], tower: ImplicitReceiverLookupTower,
+        ctx: TypeInferenceContext, locals: LocalBindings
+    ) -> Bool {
+        guard !tower.hiddenReceiverTypes.isEmpty, explicitTypeArgs.isEmpty,
+              !candidates.isEmpty, let file = ctx.currentASTFile,
+              !file.imports.contains(where: { !$0.isWildcard && ($0.alias ?? $0.path.last) == name })
+        else { return false }
+        let canonicalHidden = ctx.canonicalDslHiddenReceiverTypes(in: tower)
+        guard !canonicalHidden.isEmpty else { return false }
+        let sema = ctx.sema
+        var scope: Scope? = ctx.scope
+        while let current = scope as? BaseScope, !(current is DefaultImportScope) {
+            scope = current.parent
+        }
+        guard let defaultScope = scope as? DefaultImportScope else { return false }
+        let defaultExtensions = Set(defaultScope.candidates(for: name).filter { candidate in
+            isScopeExtensionCandidate(candidate, ctx: ctx)
+                && (sema.symbols.isSourceBackedSymbol(candidate)
+                    || ctx.cachedSymbol(candidate)?.flags.contains(.synthetic) == false)
+        })
+        guard !defaultExtensions.isEmpty else { return false }
+        let packageOnly = candidates.allSatisfy { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate), symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  Array(symbol.fqName.dropLast()) == file.packageFQName,
+                  let signature = sema.symbols.functionSignature(for: candidate), signature.receiverType == nil
+            else { return false }
+            if let parent = sema.symbols.parentSymbol(for: candidate),
+               sema.symbols.symbol(parent)?.kind != .package {
+                return false
+            }
+            return true
+        }
+        var earlierLevels = tower.entries.count
+        if !packageOnly {
+            guard candidates.allSatisfy(defaultExtensions.contains) else { return false }
+            // Only an actual farther default-import tier is in scope here.
+            for candidate in candidates {
+                guard let level = tower.entries.firstIndex(where: {
+                    callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: $0.type, ctx: ctx)
+                }) else { return false }
+                earlierLevels = min(earlierLevels, level)
+            }
+        }
+        for entry in tower.entries.prefix(earlierLevels) {
+            let tier = ctx.valueScopeLookup(name, matching: { candidate in
+                guard isScopeExtensionCandidate(candidate, ctx: ctx),
+                      let symbol = ctx.cachedSymbol(candidate),
+                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                      // This is a diagnostic probe of the actual hidden
+                      // receiver; ordinary visibility must not erase it.
+                      (canonicalHidden.contains(entry.type) || !ctx.isCandidateBlockedByDslMarker(candidate)),
+                      ctx.visibilityChecker.isAccessible(
+                          symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                      )
+                else { return false }
+                return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
+            }).matches
+            guard !tier.isEmpty else { continue }
+            // Do not bypass a nearer lexical/import tier whose policy and
+            // applicability are outside this default-import diagnostic.
+            guard tier.allSatisfy(defaultExtensions.contains) else { return false }
+            switch closedMemberInputApplicability(
+                tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                receiverType: entry.type, name: name, ctx: ctx, locals: locals
+            ) {
+            case .applicable:
+                // The first applicable receiver wins even if multiple
+                // candidates are viable; only a canonical hidden one is
+                // diagnosed here. A visible nearer receiver stops the probe.
+                return canonicalHidden.contains(entry.type)
+            case .inapplicable:
+                continue
+            case .deferred:
+                return false
+            }
+        }
+        return false
+    }
+
     func reportHiddenImplicitDslCall(
         _ id: ExprID, name: InternedString, range: SourceRange, ctx: TypeInferenceContext
     ) -> TypeID {

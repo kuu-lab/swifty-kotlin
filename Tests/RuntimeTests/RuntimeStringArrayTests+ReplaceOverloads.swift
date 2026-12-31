@@ -467,6 +467,20 @@ extension RuntimeStringArrayTests {
             expectedMessage: "Q != java.lang.Integer")
         expectFormatError("%d", [kk_box_unit(0)], "IllegalFormatConversionException",
             expectedMessage: "d != kotlin.Unit")
+        let className = "sample.FormatOwner"
+        let classID = runtimeStableNominalTypeID(fqName: className)
+        _ = __kk_kclass_register_metadata(runtimeNominalTypeToken(classID),
+            rawFromRuntimeString(className), rawFromRuntimeString("FormatOwner"), 0, 0, 0, 0, 0)
+        let object = kk_object_new(0, Int(classID))
+        let enumName = "sample.FormatEnum"
+        let enumID = runtimeStableNominalTypeID(fqName: enumName)
+        _ = __kk_kclass_register_metadata(runtimeNominalTypeToken(enumID),
+            rawFromRuntimeString(enumName), rawFromRuntimeString("FormatEnum"), 0, 1 << 5, 0, 0, 0)
+        let enumValue = kk_enum_box_ordinal(0, rawFromRuntimeString("FIRST"), Int(enumID))
+        expectFormatError("%d", [object], "IllegalFormatConversionException",
+            expectedMessage: "d != sample.FormatOwner")
+        expectFormatError("%d", [enumValue], "IllegalFormatConversionException",
+            expectedMessage: "d != sample.FormatEnum")
     }
 
     /// KUU-4150: the remaining java.util format-exception kinds report the
@@ -512,6 +526,15 @@ extension RuntimeStringArrayTests {
             expectedMessage: "Conversion = s, Flags = #")
         expectFormatError("%#h", [5], "FormatFlagsConversionMismatchException",
             expectedMessage: "Conversion = h, Flags = #")
+        for conversion in ["b", "B", "h", "H"] {
+            // The # error precedes both missing width and other bad flags.
+            expectFormatError("%#-+\(conversion)", [5], "FormatFlagsConversionMismatchException",
+                expectedMessage: "Conversion = \(conversion.lowercased()), Flags = #")
+        }
+        for conversion in ["o", "x", "X", "e", "E"] {
+            expectFormatError("%,\(conversion)", [5], "FormatFlagsConversionMismatchException",
+                expectedMessage: "Conversion = \(conversion.lowercased()), Flags = ,")
+        }
         expectFormatError("%+b", [5], "FormatFlagsConversionMismatchException",
             expectedMessage: "Conversion = b, Flags = +")
         expectFormatError("%0c", [65], "FormatFlagsConversionMismatchException",

@@ -44,6 +44,43 @@ struct RuntimeRangeValueSemanticsTests {
         #expect(expected.isEmpty ? average.isNaN : average == 3.0)
     }
 
+    @Test func floatingRangeNominalIdentityMatchesFactory() {
+        func token(_ name: String) -> Int {
+            runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: name))
+        }
+        let closedFloating = token("kotlin.ranges.ClosedFloatingPointRange")
+        let closed = token("kotlin.ranges.ClosedRange")
+        let open = token("kotlin.ranges.OpenEndRange")
+        let iterable = token("kotlin.collections.Iterable")
+        let f1 = Int(Float(1).bitPattern), f3 = Int(Float(3).bitPattern)
+        let d1 = Int(bitPattern: UInt(Double(1).bitPattern))
+        let d3 = Int(bitPattern: UInt(Double(3).bitPattern))
+        let cases: [(() -> Int, [Bool])] = [
+            ({ __kk_float_rangeTo(f1, f3) }, [true, true, false, false]),
+            ({ __kk_float_rangeUntil(f1, f3) }, [false, false, true, false]),
+            ({ __kk_double_rangeTo(d1, d3) }, [true, true, false, false]),
+            ({ __kk_double_rangeUntil(d1, d3) }, [false, false, true, false]),
+            ({ kk_op_rangeTo(1, 3) }, [false, true, true, true]),
+            ({ kk_box_int(1) }, [false, false, false, false]),
+        ]
+        for (make, expected) in cases {
+            let raw = make()
+            let root = RuntimeGCRootedValue(raw)
+            defer { withExtendedLifetime(root) {} }
+            for (target, matches) in zip([closedFloating, closed, open, iterable], expected) {
+                #expect(kk_op_is(raw, target) == (matches ? 1 : 0))
+                #expect(kk_op_safe_cast(raw, target) == (matches ? raw : runtimeNullSentinelInt))
+                var thrown = 999
+                #expect(kk_op_cast(raw, target, &thrown) == (matches ? raw : 0))
+                if matches {
+                    #expect(thrown == 0)
+                } else {
+                    #expect(runtimeThrowableBox(from: thrown) is RuntimeClassCastExceptionBox)
+                }
+            }
+        }
+    }
+
     @Test func floatingPointEndpointProbePreservesBitsAndRejectsOtherObjects() {
         let doubleStart = Int(bitPattern: UInt(Double(-0.0).bitPattern))
         let doubleEnd = Int(bitPattern: UInt(Double.nan.bitPattern))
@@ -251,6 +288,7 @@ struct RuntimeRangeValueSemanticsTests {
             #expect(extractString(from: kk_any_to_string(raw, 0)) == expected)
             #expect(extractString(from: kk_any_to_string_nullable(raw, 0)) == expected)
             #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
         }
     }
 
@@ -268,7 +306,9 @@ struct RuntimeRangeValueSemanticsTests {
             (RuntimeRangeBox(first: 5, last: 2, step: 1, kind: .intRange), "5..2"),
         ]
         for (box, expected) in cases {
-            #expect(runtimeElementToString(registerRuntimeObject(box)) == expected)
+            let raw = registerRuntimeObject(box)
+            #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
         }
 
         // Floating ranges use separate receiver types and retain their own renderers.
@@ -276,10 +316,14 @@ struct RuntimeRangeValueSemanticsTests {
         let doubleEnd = Int(bitPattern: UInt(Double(2.5).bitPattern))
         let floatStart = Int(Float(1.25).bitPattern)
         let floatEnd = Int(Float(2.5).bitPattern)
-        #expect(runtimeElementToString(__kk_double_rangeTo(doubleStart, doubleEnd)) == "1.25..2.5")
-        #expect(runtimeElementToString(__kk_double_rangeUntil(doubleStart, doubleEnd)) == "1.25..<2.5")
-        #expect(runtimeElementToString(__kk_float_rangeTo(floatStart, floatEnd)) == "1.25..2.5")
-        #expect(runtimeElementToString(__kk_float_rangeUntil(floatStart, floatEnd)) == "1.25..<2.5")
+        func expectRendering(_ raw: Int, _ expected: String) {
+            #expect(runtimeElementToString(raw) == expected)
+            #expect(runtimeRenderAnyForPrint(raw) == expected)
+        }
+        expectRendering(__kk_double_rangeTo(doubleStart, doubleEnd), "1.25..2.5")
+        expectRendering(__kk_double_rangeUntil(doubleStart, doubleEnd), "1.25..<2.5")
+        expectRendering(__kk_float_rangeTo(floatStart, floatEnd), "1.25..2.5")
+        expectRendering(__kk_float_rangeUntil(floatStart, floatEnd), "1.25..<2.5")
     }
 
     @Test

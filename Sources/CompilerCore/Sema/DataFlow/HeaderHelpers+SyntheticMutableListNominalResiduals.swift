@@ -165,32 +165,11 @@ extension DataFlowSemaPhase {
             supertype: mutableListInterfaceSymbol
         )
 
-        let initName = interner.intern("<init>")
-        let initFQName = abstractMutableListFQName + [initName]
-        if symbols.lookup(fqName: initFQName) == nil {
-            let initSymbol = symbols.define(
-                kind: .constructor,
-                name: initName,
-                fqName: initFQName,
-                declSite: nil,
-                visibility: .protected,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(abstractMutableListSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: nil,
-                    parameterTypes: [],
-                    returnType: abstractMutableListType,
-                    valueParameterSymbols: [],
-                    valueParameterHasDefaultValues: [],
-                    valueParameterIsVararg: [],
-                    typeParameterSymbols: [typeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: initSymbol
-            )
-        }
+        registerSyntheticAbstractCollectionConstructor(
+            ownerSymbol: abstractMutableListSymbol, ownerFQName: abstractMutableListFQName,
+            ownerType: abstractMutableListType, typeParameterSymbol: typeParamSymbol,
+            symbols: symbols, interner: interner
+        )
 
         return abstractMutableListSymbol
     }

@@ -380,6 +380,59 @@ struct RuntimeHandleResolutionResetTests {
         #expect(!runtimeIsObjectPointerRaw(kClass))
     }
 
+    @Test
+    func testValueStateResetsClearAllTablesAndKeepOtherLiveHandles() {
+        let first = __kk_thread_local_new()
+        let second = __kk_thread_local_new()
+        _ = __kk_thread_local_store(first, 42)
+        _ = __kk_thread_local_store(second, runtimeNullSentinelInt)
+        runtimeStorage.withThreadLocalLock { state in
+            #expect(state.threadLocalBoxes.contains(UInt(bitPattern: first)))
+            #expect(state.threadLocalBoxes.contains(UInt(bitPattern: second)))
+            #expect(!state.threadLocalValues.isEmpty)
+            #expect(!state.threadLocalReceiversByOwner.isEmpty)
+        }
+
+        let callback: @convention(c) (UnsafeMutablePointer<Int>?) -> Int = { _ in 1 }
+        let body = unsafeBitCast(callback, to: Int.self)
+        let callable = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: body, closureRaw: 0, arity: 0))
+        _ = kk_callable_ref_tag_kfunction(callable, makeString("reset"), makeString("kotlin.Int"), 0, 0)
+        __kk_function_value_set_callable_ref_identity(callable, body, runtimeNullSentinelInt, 0, 0, 0)
+        __kk_callable_adapter_set_identity(callable, 0, body, runtimeNullSentinelInt, 0, 0, 0)
+        _ = kk_function_value_tag_arity(callable, 0)
+        __kk_function_set_description(callable, makeString("reset description"), 0)
+        __kk_function_set_enclosing_class(callable, makeString("ResetOwner"))
+        runtimeStorage.withDelegateLock { state in
+            #expect(state.callableRefMetadataByValue[callable] != nil)
+            #expect(state.functionValueCallableRefIdentityByValue[callable] != nil)
+            #expect(state.callableAdapterIdentityByValue[callable] != nil)
+            #expect(state.functionTypePayloadByValue[callable] == 0)
+            #expect(state.functionDescriptionsByValue[callable] == "reset description")
+            #expect(state.functionEnclosingClassNamesByPointer[body] == "ResetOwner")
+        }
+
+        for _ in 0..<2 {
+            kk_runtime_reset_thread_local()
+            kk_runtime_reset_delegate()
+            runtimeStorage.withThreadLocalLock { state in
+                #expect(state.threadLocalBoxes.isEmpty)
+                #expect(state.threadLocalValues.isEmpty)
+                #expect(state.threadLocalReceiversByOwner.isEmpty)
+            }
+            runtimeStorage.withDelegateLock { state in
+                #expect(state.callableRefMetadataByValue.isEmpty)
+                #expect(state.functionValueCallableRefIdentityByValue.isEmpty)
+                #expect(state.callableAdapterIdentityByValue.isEmpty)
+                #expect(state.functionTypePayloadByValue.isEmpty)
+                #expect(state.functionDescriptionsByValue.isEmpty)
+                #expect(state.functionEnclosingClassNamesByPointer.isEmpty)
+            }
+            #expect(!runtimeIsObjectPointerRaw(first))
+            #expect(!runtimeIsObjectPointerRaw(second))
+            #expect(runtimeIsObjectPointerRaw(callable))
+        }
+    }
+
     /// Handles created concurrently with repeated resets must all stay usable:
     /// this is the shape of the CI flake, where one suite reset global state
     /// while another suite was resolving its own freshly created handles.

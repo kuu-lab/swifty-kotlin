@@ -60,16 +60,7 @@ extension ExprTypeChecker {
                 }
             }
         case let .functionType(functionType):
-            var symbols = Set<SymbolID>()
-            for receiver in functionType.contextReceivers {
-                symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            if let receiver = functionType.receiver {
-                symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            for parameter in functionType.params {
-                symbols.formUnion(typeParameterSymbols(in: parameter, sema: sema))
-            }
+            var symbols = inputTypeParameterSymbols(in: functionType, sema: sema)
             symbols.formUnion(typeParameterSymbols(in: functionType.returnType, sema: sema))
             return symbols
         case let .kClassType(kClassType):
@@ -81,6 +72,20 @@ extension ExprTypeChecker {
         default:
             return []
         }
+    }
+
+    private func inputTypeParameterSymbols(in functionType: FunctionType, sema: SemaModule) -> Set<SymbolID> {
+        var symbols = Set<SymbolID>()
+        for receiver in functionType.contextReceivers {
+            symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
+        }
+        if let receiver = functionType.receiver {
+            symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
+        }
+        for parameter in functionType.params {
+            symbols.formUnion(typeParameterSymbols(in: parameter, sema: sema))
+        }
+        return symbols
     }
 
     func resolveLambdaParamAnnotations(
@@ -383,16 +388,7 @@ extension ExprTypeChecker {
             guard !returnTypeParameters.isEmpty else {
                 return false
             }
-            var inputTypeParameters = Set<SymbolID>()
-            for receiver in expectedFunctionType.contextReceivers {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            if let receiver = expectedFunctionType.receiver {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            for parameter in expectedFunctionType.params {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: parameter, sema: sema))
-            }
+            let inputTypeParameters = self.inputTypeParameterSymbols(in: expectedFunctionType, sema: sema)
             let lexicalParameters = driver.helpers.lexicalTypeParameterSymbols(in: ctx)
             return !returnTypeParameters.subtracting(inputTypeParameters).subtracting(lexicalParameters).isEmpty
         }()

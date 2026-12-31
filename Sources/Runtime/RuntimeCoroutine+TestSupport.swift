@@ -442,17 +442,7 @@ public func kk_test_run_blocking(
             // packed-shape expansion `__kk_produce_launch` performs: 0 → none, a
             // packed env object (kk_object_new(2+N, classID: 0), captures at
             // slots 2..) → N captures, anything else → a single raw capture.
-            let captures: [Int]
-            if closureRaw == 0 {
-                captures = []
-            } else if let envBox = resolveRuntimeHandle(closureRaw, as: RuntimeObjectBox.self),
-                      envBox.classID == 0,
-                      envBox.elements.count > 2
-            {
-                captures = Array(envBox.elements.dropFirst(2))
-            } else {
-                captures = [closureRaw]
-            }
+            let captures = runtimeExpandPackedCaptures(closureRaw)
             result = runtimeInvokeSuspendLauncherThunk(
                 entryPointRaw: entryPointRaw,
                 receiver: scopeHandle,

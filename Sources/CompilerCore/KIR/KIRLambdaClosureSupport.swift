@@ -2,14 +2,12 @@ func makeReflectionArgumentList(
     _ elements: [KIRExprID], sema: SemaModule, arena: KIRArena, interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let count = arena.appendExpr(.intLiteral(Int64(elements.count)), type: sema.types.intType)
-    instructions.append(.constValue(result: count, value: .intLiteral(Int64(elements.count))))
+    let count = emitConstant(.intLiteral(Int64(elements.count)), type: sema.types.intType, arena: arena, into: &instructions)
     let array = arena.appendTemporary(type: sema.types.anyType)
     instructions.append(.call(callee: interner.intern("kk_array_new"), arguments: [count],
                               result: array, canThrow: false))
     for (index, element) in elements.enumerated() {
-        let offset = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-        instructions.append(.constValue(result: offset, value: .intLiteral(Int64(index))))
+        let offset = emitConstant(.intLiteral(Int64(index)), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_array_set"), arguments: [array, offset, element],
                                   result: nil, canThrow: false))
     }
@@ -133,11 +131,7 @@ func wrapLateinitReadIfNeeded(
     else {
         return valueExpr
     }
-    let propertyNameExpr = arena.appendExpr(
-        .stringLiteral(symbolInfo.name),
-        type: sema.types.stringType
-    )
-    instructions.append(.constValue(result: propertyNameExpr, value: .stringLiteral(symbolInfo.name)))
+    let propertyNameExpr = emitConstant(.stringLiteral(symbolInfo.name), type: sema.types.stringType, arena: arena, into: &instructions)
     let result = arena.appendTemporary(type: arena.exprType(valueExpr) ?? sema.types.anyType
     )
     // `thrownResult: nil` routes the exception through the ordinary
@@ -194,8 +188,7 @@ func emitMutableCaptureCellInitialization(
     interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let countExpr = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-    instructions.append(.constValue(result: countExpr, value: .intLiteral(1)))
+    let countExpr = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
 
     let cellExpr = arena.appendTemporary(type: sema.types.anyType)
     emitNonThrowingCall(
@@ -205,8 +198,7 @@ func emitMutableCaptureCellInitialization(
         into: &instructions
     )
 
-    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+    let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
 
     let setResult = arena.appendTemporary(type: sema.types.anyType)
     instructions.append(.call(

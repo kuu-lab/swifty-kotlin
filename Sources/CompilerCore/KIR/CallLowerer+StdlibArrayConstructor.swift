@@ -23,8 +23,7 @@ extension CallLowerer {
         // kk_empty_array returns a fresh box today, but it carries no element
         // descriptor. Allocate at the typed call site so erased and reified
         // Array components can be attached before reflective callBy checks it.
-        let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+        let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let array = arena.appendTemporary(type: arrayType)
         instructions.append(.call(callee: interner.intern("kk_array_new"), arguments: [zero], result: array, canThrow: false))
         return appendRuntimeArrayComponentTag(
@@ -96,8 +95,7 @@ extension CallLowerer {
         var arrayExpr = arena.appendTemporary(type: anyType)
         instructions.append(.call(callee: arrayNewCallee, arguments: [sizeExpr], result: arrayExpr, canThrow: true))
         if let arrayTypeID {
-            let typeIDExpr = arena.appendExpr(.intLiteral(arrayTypeID), type: intType)
-            instructions.append(.constValue(result: typeIDExpr, value: .intLiteral(arrayTypeID)))
+            let typeIDExpr = emitConstant(.intLiteral(arrayTypeID), type: intType, arena: arena, into: &instructions)
             let taggedArrayExpr = arena.appendTemporary(type: anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_tag_type"),

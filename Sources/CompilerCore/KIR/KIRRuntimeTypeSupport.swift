@@ -127,7 +127,8 @@ extension CallLowerer {
               let className = factory.nominalClassName
         else { return }
         let package = [interner.intern("kotlin"), interner.intern("ranges")]
-        guard let nominalSymbol = sema.symbols.lookup(fqName: package + [interner.intern(className)])
+        guard let nominalSymbol = sema.symbols.lookupNominal(fqName: package + [interner.intern(className)]),
+              sema.symbols.symbol(nominalSymbol)?.kind == .class
         else { return }
         // Range factories return object handles, even when Sema keeps a scalar
         // element type for operator and loop inference. Do not box the handle
@@ -136,7 +137,9 @@ extension CallLowerer {
             classSymbol: nominalSymbol, args: [], nullability: .nonNull
         ))), for: objectValue)
         for interfaceName in ["ClosedRange", "OpenEndRange"] {
-            guard let interface = sema.symbols.lookup(fqName: package + [interner.intern(interfaceName)]) else { continue }
+            guard let interface = sema.symbols.lookupNominal(fqName: package + [interner.intern(interfaceName)]),
+                  sema.symbols.symbol(interface)?.kind == .interface
+            else { continue }
             appendObjectItableMethodRegistrations(
                 objectValue: objectValue,
                 nominalSymbol: nominalSymbol,
@@ -242,8 +245,7 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
 
     func emitTypeIDConst(_ symbol: SymbolID) -> KIRExprID {
         let typeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
-        let expr = arena.appendExpr(.intLiteral(typeID), type: intType)
-        instructions.append(.constValue(result: expr, value: .intLiteral(typeID)))
+        let expr = emitConstant(.intLiteral(typeID), type: intType, arena: arena, into: &instructions)
         return expr
     }
 

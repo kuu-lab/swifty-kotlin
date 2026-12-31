@@ -434,9 +434,7 @@ extension CallTypeChecker {
                     } else {
                         request.sema.types.anyType
                     }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(resultType, for: request)
                 }
                 if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     request.sema.bindings.unmarkCollectionHOFLambdaExpr(request.args[0].expr)

@@ -429,8 +429,7 @@ final class LambdaLowerer {
             let kkArrayGet = interner.intern("kk_array_get_inbounds")
             for (captureIndex, capture) in captureBindings.enumerated() {
                 let fieldOffset = Int64(captureIndex + 2)
-                let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: sema.types.intType)
-                lambdaBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
+                let offsetExpr = emitConstant(.intLiteral(fieldOffset), type: sema.types.intType, arena: arena, into: &lambdaBody)
                 let loadedExpr = arena.appendTemporary(type: capture.param.type)
                 lambdaBody.append(.call(callee: kkArrayGet, arguments: [closureObjExpr, offsetExpr], result: loadedExpr, canThrow: false))
                 bindCapture(capture, value: loadedExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)

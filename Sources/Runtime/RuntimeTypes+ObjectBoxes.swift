@@ -162,13 +162,15 @@ class RuntimeArrayBox {
         return roots.fields.values.map { Int(bitPattern: $0) }
     }
 
+    private func snapshotValues() -> [RuntimeValue] {
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        storage.pullBytes()
+        return storage.values
+    }
+
     var values: [RuntimeValue] {
-        get {
-            storage.viewLock.lock()
-            defer { storage.viewLock.unlock() }
-            storage.pullBytes()
-            return storage.values
-        }
+        get { snapshotValues() }
         set {
             mutateObjectFields {
                 storage.replaceValues(newValue)
@@ -178,13 +180,7 @@ class RuntimeArrayBox {
     }
 
     var elements: [Int] {
-        get {
-            storage.viewLock.lock()
-            storage.pullBytes()
-            let snapshot = storage.values
-            storage.viewLock.unlock()
-            return snapshot.map(\.legacyRawValue)
-        }
+        get { snapshotValues().map(\.legacyRawValue) }
         set {
             mutateObjectFields {
                 storage.replaceValues(newValue.map { RuntimeValue(raw: $0) })

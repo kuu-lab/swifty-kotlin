@@ -76,9 +76,9 @@ final class RuntimeMatchResultBox {
     let namedGroups: [String: Int]
     let namedGroupNames: Set<String>
     let inputString: String?
-    let inputUTF16Count: Int
     let matchEndOffset: Int
-    weak var regexBox: RuntimeRegexBox?
+    // A MatchResult can continue even after its original Regex handle retires.
+    let regexBox: RuntimeRegexBox?
 
     init(
         value: String,
@@ -87,7 +87,6 @@ final class RuntimeMatchResultBox {
         namedGroups: [String: Int] = [:],
         namedGroupNames: Set<String> = [],
         inputString: String? = nil,
-        inputUTF16Count: Int? = nil,
         matchEndOffset: Int = 0,
         regexBox: RuntimeRegexBox? = nil
     ) {
@@ -97,7 +96,6 @@ final class RuntimeMatchResultBox {
         self.namedGroups = namedGroups
         self.namedGroupNames = namedGroupNames
         self.inputString = inputString
-        self.inputUTF16Count = inputUTF16Count ?? inputString?.utf16.count ?? 0
         self.matchEndOffset = matchEndOffset
         self.regexBox = regexBox
     }
@@ -123,18 +121,11 @@ private enum RegexNeverMatch {
     }()
 }
 
-private func regexStringFromFlat(
-    data: UnsafePointer<UInt8>?,
-    length: Int,
-    byteCount: Int,
-    hash: Int
-) -> String {
-    _ = (length, hash)
-    return runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
+private func regexICUString(_ units: [UInt16]) -> String {
+    regexStringFromICUUnits(regexEncodeICUUnits(units).icuUnits)
 }
 
-private func regexICUString(_ units: [UInt16]) -> String {
-    let icuUnits = regexEncodeICUUnits(units).icuUnits
+private func regexStringFromICUUnits(_ icuUnits: [UInt16]) -> String {
     guard !icuUnits.isEmpty else { return "" }
     return icuUnits.withUnsafeBufferPointer { buffer in
         NSString(characters: buffer.baseAddress!, length: buffer.count) as String
@@ -252,9 +243,7 @@ struct RegexSubject {
         icuUnits = encoded.icuUnits
         icuToUnit = encoded.icuToUnit
         unitToIcu = encoded.unitToIcu
-        icu = encoded.icuUnits.isEmpty ? "" : encoded.icuUnits.withUnsafeBufferPointer { buffer in
-            NSString(characters: buffer.baseAddress!, length: buffer.count) as String
-        }
+        icu = regexStringFromICUUnits(encoded.icuUnits)
     }
 
     init(encoded: String) {
@@ -262,26 +251,14 @@ struct RegexSubject {
     }
 
     init(icuSubject icu: String) {
-        let nsString = icu as NSString
-        var rawUnits = [unichar](repeating: 0, count: nsString.length)
-        nsString.getCharacters(&rawUnits, range: NSRange(location: 0, length: nsString.length))
-        let decoded = regexDecodeICUUnits(rawUnits)
-        let encoded = regexEncodeICUUnits(decoded)
-        units = decoded
-        icuUnits = encoded.icuUnits
-        icuToUnit = encoded.icuToUnit
-        unitToIcu = encoded.unitToIcu
-        self.icu = icuUnits.isEmpty ? "" : icuUnits.withUnsafeBufferPointer { buffer in
-            NSString(characters: buffer.baseAddress!, length: buffer.count) as String
-        }
+        self.init(units: regexUTF16Units(ofICUString: icu))
     }
 
     func unitRange(_ icuRange: NSRange) -> Range<Int>? {
         guard icuRange.location != NSNotFound, icuRange.location >= 0, icuRange.length >= 0,
               icuRange.location + icuRange.length <= icuUnits.count else { return nil }
         let start = icuToUnit[icuRange.location]
-        var end = icuToUnit[icuRange.location + icuRange.length]
-        if end < start { end = start }
+        let end = icuToUnit[icuRange.location + icuRange.length]
         return start ..< end
     }
 
@@ -622,23 +599,18 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             var cursor = index + 2
             var on = ""
             var off = ""
-            var onUnicode = false
-            var offUnicode = false
-            var onDotAll = false
-            var offDotAll = false
-            var onUnixLines = false
-            var offUnixLines = false
+            var next = (unicodeClasses: unicodeClasses, dotAll: dotAll, unixLines: unixLines)
             var seenMinus = false
             while cursor < chars.count {
                 let f = chars[cursor]
                 if f == "-", !seenMinus { seenMinus = true; cursor += 1; continue }
                 guard isFlag(f) else { break }
                 if f == "U" {
-                    if seenMinus { offUnicode = true } else { onUnicode = true }
+                    next.unicodeClasses = !seenMinus
                 } else if f != "u" {
                     if seenMinus { off.append(f) } else { on.append(f) }
-                    if f == "s" { if seenMinus { offDotAll = true } else { onDotAll = true } }
-                    if f == "d" { if seenMinus { offUnixLines = true } else { onUnixLines = true } }
+                    if f == "s" { next.dotAll = !seenMinus }
+                    if f == "d" { next.unixLines = !seenMinus }
                 }
                 cursor += 1
             }
@@ -648,12 +620,7 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             if isFlagGroup {
                 let terminator = chars[cursor]
                 if terminator == ":" { savedModes.append((unicodeClasses, dotAll, unixLines)) }
-                if onUnicode { unicodeClasses = true }
-                if offUnicode { unicodeClasses = false }
-                if onDotAll { dotAll = true }
-                if offDotAll { dotAll = false }
-                if onUnixLines { unixLines = true }
-                if offUnixLines { unixLines = false }
+                (unicodeClasses, dotAll, unixLines) = next
                 if on.isEmpty && off.isEmpty {
                     if terminator == ":" { out.append("(?:") }
                 } else {
@@ -665,10 +632,6 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
                 index = cursor + 1
                 continue
             }
-            savedModes.append((unicodeClasses, dotAll, unixLines))
-            out.append(c)
-            index += 1
-            continue
         }
         if c == "(" {
             savedModes.append((unicodeClasses, dotAll, unixLines))
@@ -932,7 +895,7 @@ private func applyRegexReplacementTemplate(
     return result
 }
 
-private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
+private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox) -> RuntimeMatchResultBox {
     func groupString(_ unitRange: Range<Int>) -> String {
         runtimeKotlinStringFromUTF16CodeUnits(
             Array(subject.units[unitRange])
@@ -942,7 +905,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         return RuntimeMatchResultBox(value: "", groupValues: [])
     }
     let value = groupString(matchUnitRange)
-    let utf16Count = inputUTF16Count ?? subject.units.count
 
     var groupValues: [String] = []
     var groups: [RuntimeMatchGroupBox?] = []
@@ -959,12 +921,8 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         }
     }
 
-    var namedGroups: [String: Int] = [:]
-    var namedGroupNames: Set<String> = []
-    if let regexBox = regexBox {
-        namedGroupNames = Set(regexBox.namedGroupNames)
-        namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
-    }
+    let namedGroupNames = Set(regexBox.namedGroupNames)
+    let namedGroups = namedCaptureGroupIndexMap(from: result, regexBox: regexBox)
 
     return RuntimeMatchResultBox(
         value: value,
@@ -973,7 +931,6 @@ private func makeMatchResult(from result: NSTextCheckingResult, in subject: Rege
         namedGroups: namedGroups,
         namedGroupNames: namedGroupNames,
         inputString: subject.icu,
-        inputUTF16Count: utf16Count,
         matchEndOffset: matchUnitRange.upperBound,
         regexBox: regexBox
     )
@@ -1054,23 +1011,20 @@ public func kk_regex_create_flat(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeRegexCreate(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
-            outThrown: outThrown
+        try runtimeRegexCreate(
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
         )
     }
 }
 
 
-private func runtimeRegexCreate(pattern: String, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let regex = try? compileRegexPattern(pattern, options: []) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "Illegal pattern: \(pattern)"
-            ))
-        }
-        return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
+private func runtimeRegexCreate(pattern: String) throws -> Int {
+    guard let regex = try? compileRegexPattern(pattern, options: []) else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+            message: "Illegal pattern: \(pattern)"
+        ))
     }
+    return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
 }
 
 @_cdecl("__kk_string_matches_regex_flat")
@@ -1083,7 +1037,7 @@ public func kk_string_matches_regex_flat(
 ) -> Int {
     runtimeRegexMatches(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1097,7 +1051,7 @@ public func kk_string_contains_regex_flat(
 ) -> Int {
     runtimeRegexContainsMatchIn(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1113,7 +1067,7 @@ public func kk_regex_find_flat(
 ) -> Int {
     runtimeRegexFind(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
         startIndex: startIndex
     )
 }
@@ -1146,7 +1100,7 @@ private func runtimeRegexSearch(
     ) else {
         return runtimeNullSentinelInt
     }
-    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count))
+    return registerRuntimeMatchResult(makeMatchResult(from: result, in: subject, regexBox: regexBox))
 }
 
 @_cdecl("__kk_regex_findAll_flat")
@@ -1159,7 +1113,7 @@ public func kk_regex_findAll_flat(
 ) -> Int {
     runtimeRegexFindAll(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1169,9 +1123,8 @@ private func runtimeRegexFindAll(_ regexRaw: Int, input rawStr: String) -> Int {
     let range = NSRange(location: 0, length: subject.icuUnits.count)
     let results = boundedMatches(regexBox.regex, in: subject.icu, options: [], range: range)
     guard let results else { return regexMakeListRaw([]) }
-    let utf16Count = subject.units.count
     let matchResults = results.map { result -> Int in
-        let matchResult = makeMatchResult(from: result, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count)
+        let matchResult = makeMatchResult(from: result, in: subject, regexBox: regexBox)
         return registerRuntimeMatchResult(matchResult)
     }
     return regexMakeListRaw(matchResults)
@@ -1241,7 +1194,7 @@ public func kk_string_split_regex_flat(
     _ regexRaw: Int
 ) -> Int {
     runtimeStringSplitRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+        runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
         regexRaw
     )
 }
@@ -1294,14 +1247,13 @@ public func kk_regex_replace_lambda(
         var resultUnits: [UInt16] = []
         resultUnits.reserveCapacity(subject.units.count)
         var cursor = 0
-        let utf16Count = subject.units.count
         for match in matches {
             guard let unitRange = subject.unitRange(match.range),
                   unitRange.lowerBound >= cursor else { continue }
             let location = unitRange.lowerBound
             let length = unitRange.count
             resultUnits.append(contentsOf: subject.units[cursor ..< location])
-            let matchResult = makeMatchResult(from: match, in: subject, regexBox: regexBox, inputUTF16Count: utf16Count)
+            let matchResult = makeMatchResult(from: match, in: subject, regexBox: regexBox)
             let matchResultRaw = registerRuntimeMatchResult(matchResult)
             var thrown = 0
             let replacementRaw = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: matchResultRaw, outThrown: &thrown)
@@ -1329,7 +1281,7 @@ public func kk_regex_matchEntire_flat(
 ) -> Int {
     runtimeRegexMatchEntire(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1383,7 +1335,6 @@ private func nsRegexOption(fromOrdinal ordinal: Int) -> NSRegularExpression.Opti
 
 private func createRegexBox(
     pattern: String,
-    isLiteral: Bool,
     options: NSRegularExpression.Options,
     optionOrdinals: Set<Int>,
     outThrown: UnsafeMutablePointer<Int>?
@@ -1391,6 +1342,7 @@ private func createRegexBox(
     // Pattern.LITERAL treats the pattern as exact text; CANON_EQ has no
     // matching effect in that mode (IGNORE_CASE still does). Retain the
     // requested option ordinals for Regex.options.
+    let isLiteral = optionOrdinals.contains(kRegexOptionOrdinalLiteral)
     let canonEq = !isLiteral && optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
     let normalizedPattern = canonEq ? pattern.precomposedStringWithCanonicalMapping : pattern
     let effectivePattern = isLiteral ? NSRegularExpression.escapedPattern(for: normalizedPattern) : normalizedPattern
@@ -1420,7 +1372,7 @@ public func kk_regex_create_with_option_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOption(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionRaw: optionRaw,
             outThrown: outThrown
         )
@@ -1438,7 +1390,7 @@ public func kk_string_toRegex_with_option_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOption(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionRaw: optionRaw,
             outThrown: outThrown
         )
@@ -1446,19 +1398,16 @@ public func kk_string_toRegex_with_option_flat(
 }
 
 private func runtimeRegexCreateWithOption(pattern: String, optionRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        let ordinal = Int(kk_unbox_int(optionRaw))
-        guard let box = createRegexBox(
-            pattern: pattern,
-            isLiteral: ordinal == kRegexOptionOrdinalLiteral,
-            options: nsRegexOption(fromOrdinal: ordinal),
-            optionOrdinals: [ordinal],
-            outThrown: outThrown
-        ) else {
-            return 0
-        }
-        return registerRuntimeObject(box)
+    let ordinal = Int(kk_unbox_int(optionRaw))
+    guard let box = createRegexBox(
+        pattern: pattern,
+        options: nsRegexOption(fromOrdinal: ordinal),
+        optionOrdinals: [ordinal],
+        outThrown: outThrown
+    ) else {
+        return 0
     }
+    return registerRuntimeObject(box)
 }
 
 
@@ -1473,7 +1422,7 @@ public func kk_regex_create_with_options_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOptions(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionsSetRaw: optionsSetRaw,
             outThrown: outThrown
         )
@@ -1491,7 +1440,7 @@ public func kk_string_toRegex_with_options_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOptions(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionsSetRaw: optionsSetRaw,
             outThrown: outThrown
         )
@@ -1499,25 +1448,21 @@ public func kk_string_toRegex_with_options_flat(
 }
 
 private func runtimeRegexCreateWithOptions(pattern: String, optionsSetRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        var combined: NSRegularExpression.Options = []
-        var isLiteral = false
-        var storedOrdinals: Set<Int> = []
-        if let setBox = runtimeSetBox(from: optionsSetRaw) {
-            for element in setBox.elements {
-                let ordinal = Int(kk_unbox_int(element))
-                storedOrdinals.insert(ordinal)
-                if ordinal == kRegexOptionOrdinalLiteral { isLiteral = true }
-                combined.insert(nsRegexOption(fromOrdinal: ordinal))
-            }
+    var combined: NSRegularExpression.Options = []
+    var storedOrdinals: Set<Int> = []
+    if let setBox = runtimeSetBox(from: optionsSetRaw) {
+        for element in setBox.elements {
+            let ordinal = Int(kk_unbox_int(element))
+            storedOrdinals.insert(ordinal)
+            combined.insert(nsRegexOption(fromOrdinal: ordinal))
         }
-        guard let box = createRegexBox(
-            pattern: pattern, isLiteral: isLiteral, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
-        ) else {
-            return 0
-        }
-        return registerRuntimeObject(box)
     }
+    guard let box = createRegexBox(
+        pattern: pattern, options: combined, optionOrdinals: storedOrdinals, outThrown: outThrown
+    ) else {
+        return 0
+    }
+    return registerRuntimeObject(box)
 }
 
 @_cdecl("__kk_regex_containsMatchIn_flat")
@@ -1530,7 +1475,7 @@ public func kk_regex_containsMatchIn_flat(
 ) -> Int {
     runtimeRegexContainsMatchIn(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1631,7 +1576,7 @@ public func __kk_match_result_group_index_of_name_flat(
     _ hash: Int
 ) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw) else { return -1 }
-    let name = regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+    let name = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     return matchResult.namedGroups[name] ?? -1
 }
 
@@ -1668,7 +1613,7 @@ public func kk_regex_from_literal_flat(
 ) -> Int {
     _ = companionRef
     return runtimeRegexFromLiteral(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1676,7 +1621,6 @@ private func runtimeRegexFromLiteral(_ literal: String) -> Int {
     let optionOrdinals: Set<Int> = [kRegexOptionOrdinalLiteral]
     let box = createRegexBox(
         pattern: literal,
-        isLiteral: true,
         options: [],
         optionOrdinals: optionOrdinals,
         outThrown: nil
@@ -1739,7 +1683,7 @@ public func kk_regex_matches_flat(
 ) -> Int {
     runtimeRegexMatches(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1819,13 +1763,13 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
     var negated = false
     if i < chars.count - 1, chars[i] == "^" { negated = true; i += 1 }
     var scalarRanges: [(Int, Int)] = []
-    enum Member { case scalar(Int, String); case rangeSet; case nested; }
+    enum Member { case scalar(Int); case rangeSet; case nested; }
     var members: [(kind: Member, text: String, scalarRanges: [(Int, Int)])] = []
     var pendingScalar: (value: Int, text: String)?
 
     func flushScalar() {
         if let s = pendingScalar {
-            members.append((kind: .scalar(s.value, s.text), text: s.text, scalarRanges: [(s.value, s.value)]))
+            members.append((kind: .scalar(s.value), text: s.text, scalarRanges: [(s.value, s.value)]))
             pendingScalar = nil
         }
     }
@@ -1878,7 +1822,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
             case "a": i += 2; return (0x07, "\\a")
             case "e": i += 2; return (0x1B, "\\e")
             default:
-                if e.isLetter || e.isNumber || e == "p" || e == "P" || e == "w" || e == "d" || e == "s" || e == "W" || e == "D" || e == "S" { return nil }
+                if e.isLetter || e.isNumber { return nil }
                 i += 2
                 return (e.unicodeScalars.first.map { Int($0.value) } ?? -1, String(chars[start..<i]))
             }
@@ -1889,7 +1833,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
     }
 
     if i < chars.count - 1, chars[i] == "]" {
-        members.append((kind: .scalar(0x5D, "]"), text: "]", scalarRanges: [(0x5D, 0x5D)]))
+        members.append((kind: .scalar(0x5D), text: "]", scalarRanges: [(0x5D, 0x5D)]))
         i += 1
     }
     while i < chars.count - 1 {
@@ -1975,8 +1919,7 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
         ? regexSubtractAllMarkerSpace([markerSpace], covered)
         : regexIntersectMarkerSpace(covered, markerSpace)
 
-    let hasMarkerMembers = covered.contains { $0.0 <= markerSpace.1 && $0.1 >= markerSpace.0 }
-    if !negated, coveredSurrogates.isEmpty, coveredPrivate.isEmpty, !hasMarkerMembers {
+    if !negated, coveredSurrogates.isEmpty, coveredPrivate.isEmpty {
         return nil
     }
 
@@ -1987,9 +1930,9 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
             for r in regexSubtractMarkerSpace(m.scalarRanges, markerSpace) {
                 plain += regexMarkerRangeEscape(r.0, r.1)
             }
-        case .scalar(let v, let text):
+        case .scalar(let v):
             if (markerSpace.0 ... markerSpace.1).contains(v) { continue }
-            plain += text
+            plain += m.text
         case .nested:
             plain += m.text
         }
@@ -1998,12 +1941,11 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
         plain += "\\uE000-\\uE801"
     }
     var alts: [String] = []
-    for r in regexMergeScalarRanges(coveredSurrogates) {
+    for r in coveredSurrogates {
         alts.append("\\uE800[\(regexMarkerRangeEscape(0xE000 + r.0 - 0xD800, 0xE000 + r.1 - 0xD800))]")
     }
     if !coveredPrivate.isEmpty {
-        let merged = regexMergeScalarRanges(coveredPrivate)
-        let inner = merged.map { regexMarkerRangeEscape($0.0, $0.1) }.joined()
+        let inner = coveredPrivate.map { regexMarkerRangeEscape($0.0, $0.1) }.joined()
         alts.append("\\uE801[\(inner)]")
     }
     if alts.isEmpty {
@@ -2016,15 +1958,5 @@ func regexMarkerSpaceClassReplacement(_ emitted: String) -> String? {
 }
 
 func regexSubtractAllMarkerSpace(_ spaces: [(Int, Int)], _ covered: [(Int, Int)]) -> [(Int, Int)] {
-    var remaining = spaces
-    for c in covered {
-        var next: [(Int, Int)] = []
-        for r in remaining {
-            if r.1 < c.0 || r.0 > c.1 { next.append(r); continue }
-            if r.0 < c.0 { next.append((r.0, c.0 - 1)) }
-            if r.1 > c.1 { next.append((c.1 + 1, r.1)) }
-        }
-        remaining = next
-    }
-    return remaining
+    covered.reduce(spaces, regexSubtractMarkerSpace)
 }

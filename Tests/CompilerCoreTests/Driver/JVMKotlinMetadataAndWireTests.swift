@@ -417,6 +417,23 @@ struct JVMMetadataStringsTests {
 
 @Suite
 struct JVMMetadataWireTests {
+    @Test(arguments: [[], [0], [1], [2], [3]] as [[Int32]], [0, 1, 2, 4, 5] as [Int32])
+    func metadataVersionAndKindGateMalformedClassPreparation(version: [Int32], kind: Int32) throws {
+        var payload = JVMKotlinMetadataPayload()
+        payload.kind = kind
+        payload.version = version
+        payload.data1 = [String(decoding: [0, 0x80] as [UInt16], as: UTF16.self)]
+        let supported = version.first.map { (1...2).contains($0) } ?? false
+        let classQueries: [() throws -> Bool] = [
+            { try payload.directSupertypes(byteLimit: 1) == nil }, { try payload.classPropertyCandidates(byteLimit: 1).isEmpty },
+            { try payload.classFieldPropertyCandidates(byteLimit: 1).isEmpty }, { try payload.constructorParameterNames(byteLimit: 1).isEmpty },
+        ]
+        for query in classQueries {
+            if supported && kind == 1 { #expect(throws: (any Error).self) { try query() } }
+            else { #expect(try query()) }
+        }
+    }
+
     @Test(arguments: [
         [0x80],
         Array(repeating: 0x80, count: 9) + [0x02],

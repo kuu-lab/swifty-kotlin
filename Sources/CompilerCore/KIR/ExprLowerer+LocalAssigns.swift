@@ -335,8 +335,7 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let storedValueID = normalizedValueForNullablePrimitiveSlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: symbol) ?? sema.types.anyType,
@@ -485,8 +484,6 @@ extension ExprLowerer {
                 }
             }
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 }

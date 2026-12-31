@@ -16,6 +16,11 @@ func throwFoundationFailure(_ message: String) throws -> Never {
     throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: message))
 }
 
+func foundationObject<T: AnyObject>(_ handle: Int, as type: T.Type, _ failure: String) throws -> T {
+    guard let object = runtimeForeignResource(handle, as: type) else { try throwFoundationFailure(failure) }
+    return object
+}
+
 /// A materialized function value, never guessed as a raw fn/env pair. Kotlin
 /// declares the private argument Any, so ABI lowering preserves one word.
 final class RuntimeFoundationCallback: @unchecked Sendable {
@@ -23,8 +28,8 @@ final class RuntimeFoundationCallback: @unchecked Sendable {
     let capture: Int
     var roots: [Int] { [function, capture] }
     var rootKeys: [UInt] { [UInt(bitPattern: function), UInt(bitPattern: capture)] }
-    init?(_ function: Int) {
-        guard let value = runtimeFunctionValueBox(from: function) else { return nil }
+    init?(_ function: Int, arity: Int) {
+        guard let value = runtimeFunctionValueBox(from: function), value.arity == arity else { return nil }
         self.function = function
         capture = value.closureRaw
     }
@@ -45,14 +50,13 @@ final class RuntimeFoundationCallback: @unchecked Sendable {
 final class RuntimeFoundationRunLoopTicket: @unchecked Sendable {
     private let lock = NSLock()
     private var pin: RuntimeQueuedGCRoots?
-    private var cancelled = false
     let callback: RuntimeFoundationCallback
     init(_ callback: RuntimeFoundationCallback) {
         self.callback = callback
         pin = RuntimeQueuedGCRoots(callback.roots)
     }
     func invoke() {
-        let held = lock.withLock { cancelled ? nil : pin }
+        let held = lock.withLock { pin }
         guard let held else { return }
         defer { cancel(); withExtendedLifetime(held) {} }
         var thrown = 0
@@ -61,7 +65,6 @@ final class RuntimeFoundationRunLoopTicket: @unchecked Sendable {
     }
     func cancel() {
         let retired = lock.withLock { () -> RuntimeQueuedGCRoots? in
-            cancelled = true
             let held = pin
             pin = nil
             return held

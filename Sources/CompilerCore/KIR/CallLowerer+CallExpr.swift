@@ -146,8 +146,7 @@ extension CallLowerer {
         // (including enum references such as InvocationKind.EXACTLY_ONCE)
         // with no runtime meaning and potentially undefined link symbols.
         if sema.bindings.stdlibSpecialCallKind(for: exprID) == .contract {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             return unit
         }
 
@@ -158,8 +157,7 @@ extension CallLowerer {
         if driver.ctx.assertionsMode == .alwaysDisable,
            isStdlibAssertCall(exprID, sema: sema, interner: interner)
         {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             return unit
         }
 
@@ -414,8 +412,7 @@ extension CallLowerer {
             if let contextValue = driver.ctx.contextReceiverValue(matching: boundType, sema: sema) {
                 return contextValue
             }
-            let fallback = arena.appendExpr(.unit, type: boundType)
-            instructions.append(.constValue(result: fallback, value: .unit))
+            let fallback = emitConstant(.unit, type: boundType, arena: arena, into: &instructions)
             return fallback
         }
 
