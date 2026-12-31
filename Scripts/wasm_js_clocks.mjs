@@ -21,7 +21,7 @@ export function monotonic_nanos(host = globalThis) {
   return unsignedNanos(BigInt(whole) * 1_000_000n + BigInt(fraction));
 }
 
-export function realtime_nanos(host = globalThis) {
+function epochMillis(host) {
   if (typeof host.Date?.now !== "function") {
     throw new Error("A realtime clock is unavailable");
   }
@@ -29,5 +29,14 @@ export function realtime_nanos(host = globalThis) {
   if (!Number.isSafeInteger(milliseconds)) {
     throw new RangeError("Invalid realtime clock reading");
   }
-  return unsignedNanos(BigInt(milliseconds) * 1_000_000n);
+  return BigInt(milliseconds);
+}
+
+export function realtime_nanos(host = globalThis) {
+  return unsignedNanos(epochMillis(host) * 1_000_000n);
+}
+
+export function realtime_instant(host = globalThis) {
+  const milliseconds = epochMillis(host);
+  return [milliseconds / 1000n, (milliseconds % 1000n) * 1_000_000n];
 }

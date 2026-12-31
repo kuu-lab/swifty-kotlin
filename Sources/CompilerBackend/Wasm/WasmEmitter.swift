@@ -72,12 +72,19 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
 public enum WasmJSClock: String, CaseIterable, Sendable {
     case monotonic = "wasm-js-monotonic-clock"
     case realtime = "wasm-js-realtime-clock"
+}
 
-    var importName: String {
-        switch self {
-        case .monotonic: "monotonic_nanos"
-        case .realtime: "realtime_nanos"
-        }
+enum WasmJSClockImport: String, CaseIterable {
+    case monotonic = "monotonic_nanos"
+    case realtime = "realtime_nanos"
+    case instant = "realtime_instant"
+
+    var requiredClock: WasmJSClock {
+        self == .monotonic ? .monotonic : .realtime
+    }
+
+    var type: WasmFuncType {
+        self == .instant ? WasmFuncType(params: [], results: [.i64, .i64]) : .i64Signature(0)
     }
 }
 
@@ -154,7 +161,7 @@ final class WasmModuleContext {
     private(set) var stubCalleeByFunctionIndex: [Int: String] = [:]
     var notes: [String] = []
     var clockTimeGetImport: Int?
-    var jsClockImports: [WasmJSClock: Int] = [:]
+    var jsClockImports: [WasmJSClockImport: Int] = [:]
     var randomGetImport: Int?
     var fdCloseImport: Int?
     var fdReadImport: Int?
@@ -1359,13 +1366,12 @@ final class WasmModuleContext {
         }
         if !isWASI {
             let names = Set(clocks.compactMap { name, bridge -> String? in
-                guard let clock = bridge.jsClock, jsClocks.contains(clock) else { return nil }
-                return name
+                jsClocks.contains(bridge.jsClock.requiredClock) ? name : nil
             })
             let imports = Set(usedRuntimeBridges(in: names).compactMap { clocks[$0]?.jsClock })
-            for clock in WasmJSClock.allCases where imports.contains(clock) {
+            for clock in WasmJSClockImport.allCases where imports.contains(clock) {
                 jsClockImports[clock] = module.addImportFunction(
-                    module: "kswiftk", name: clock.importName, type: .i64Signature(0)
+                    module: "kswiftk", name: clock.rawValue, type: clock.type
                 )
             }
             return

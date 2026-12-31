@@ -28,10 +28,10 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_set_visibility": 21,
     ]
 
-    static let clockBridges: [String: (arity: Int, jsClock: WasmJSClock?)] = [
+    static let clockBridges: [String: (arity: Int, jsClock: WasmJSClockImport)] = [
         "__kk_time_source_monotonic_mark_now": (1, .monotonic),
         "__kk_time_mark_now_reading_nanos": (0, .monotonic),
-        "kk_clock_system_now": (0, nil),
+        "kk_clock_system_now": (0, .instant),
         "__kk_system_currentTimeMillis": (0, .realtime),
         "__kk_system_getTimeMillis": (0, .realtime),
         "__kk_system_nanoTime": (0, .monotonic),
@@ -2258,28 +2258,21 @@ enum WasmRuntimeHelpers {
                 return nil
             }
             let instant = name == "kk_clock_system_now"
-            extraLocals = instant ? 2 : 0
+            extraLocals = instant && ctx.isWASI ? 1 : 0
             if instant {
-                // Split the unsigned Preview 1 count before any signed
-                // conversion: both results fit in the corresponding Kotlin field.
-                code.i64Const(0) // WASI CLOCKID_REALTIME
-                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
-                code.localSet(0)
-                code.i64Const(4)
-                code.i64Const(stableNominalTypeID("kotlin.time.Instant"))
-                emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
-                code.localSet(1)
-                emitAddress(&code, baseLocal: 1, byteOffset: L.instantEpochSecondsOffset)
-                code.localGet(0)
-                code.i64Const(1_000_000_000)
-                code.op(WasmOpcode.i64DivU)
-                code.i64Store(offset: 0)
-                emitAddress(&code, baseLocal: 1, byteOffset: L.instantNanoOfSecondOffset)
-                code.localGet(0)
-                code.i64Const(1_000_000_000)
-                code.op(WasmOpcode.i64RemU)
-                code.i64Store(offset: 0)
-                code.localGet(1)
+                if let clock = ctx.jsClockImports[.instant] {
+                    code.call(clock)
+                } else {
+                    code.i64Const(0)
+                    emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                    code.localTee(0)
+                    code.i64Const(1_000_000_000)
+                    code.op(WasmOpcode.i64DivU)
+                    code.localGet(0)
+                    code.i64Const(1_000_000_000)
+                    code.op(WasmOpcode.i64RemU)
+                }
+                emitHelperCall(&code, ctx: ctx, "kk_instant_from_epoch_seconds", 2)
             } else if name == "__kk_system_currentTimeMillis" || name == "__kk_system_getTimeMillis" {
                 if let clock = ctx.jsClockImports[.realtime] {
                     code.call(clock)

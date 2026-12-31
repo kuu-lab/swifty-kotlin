@@ -126,11 +126,16 @@ extension WasmCodegenTests {
                 #expect(bytes.contains("realtime_nanos") == (clock == .realtime))
             }
         }
-        let instant = try emitClockModule([("now", "kk_clock_system_now", 0)], clocks: both)
+        let instant = try emitClockModule([("now", "kk_clock_system_now", 0)], clocks: [.monotonic])
         #expect(instant.unresolvedCallees == [
             WasmStubRecord(callee: "kk_clock_system_now", argumentCount: 0, target: .wasmJS, reason: .targetUnavailable),
         ])
-        #expect(!String(decoding: instant.bytes, as: UTF8.self).contains("realtime_nanos"))
+        #expect(!String(decoding: instant.bytes, as: UTF8.self).contains("realtime_instant"))
+        let invalid = try emitClockModule([("now", "kk_clock_system_now", 1)], clocks: [.realtime])
+        #expect(invalid.unresolvedCallees == [
+            WasmStubRecord(callee: "kk_clock_system_now", argumentCount: 1, target: .wasmJS, reason: .invalidArity),
+        ])
+        #expect(!String(decoding: invalid.bytes, as: UTF8.self).contains("realtime_instant"))
     }
 
     @Test
@@ -186,6 +191,61 @@ extension WasmCodegenTests {
         for (const bad of [-1, 1.5, NaN, 18446744073710]) {
           assert.throws(() => clocks.realtime_nanos({Date: {now: () => bad}}), RangeError);
         }
+        """)
+    }
+
+    @Test
+    func jsRealtimeInstantNormalizesOneSignedHostReading() throws {
+        let module = try emitClockModule([
+            ("now", "kk_clock_system_now", 0),
+            ("seconds", "kk_instant_epoch_seconds", 1),
+            ("nanos", "kk_instant_nano_of_second", 1),
+            ("isType", "kk_op_is", 2),
+            ("size", "kk_array_size", 1),
+        ], clocks: [.realtime])
+        #expect(module.unresolvedCallees.isEmpty)
+        let instant = WasmRuntimeHelpers.stableNominalTypeID("kotlin.time.Instant")
+        try checkJSClocks(module.bytes, body: """
+        assert.deepEqual(WebAssembly.Module.imports(module), [
+          {module: "kswiftk", name: "realtime_instant", kind: "function"},
+        ]);
+        assert.throws(() => load({realtime_nanos: clocks.realtime_nanos}), WebAssembly.LinkError);
+        function read(e) {
+          const h = e.now();
+          assert.equal(e.isType(h, (\(instant)n << 9n) | 6n), 1n);
+          assert.equal(e.size(h), 4n);
+          return [e.seconds(h), e.nanos(h)];
+        }
+        const live = load(clocks);
+        const before = BigInt(Date.now()) - 60000n;
+        const [sec, nano] = read(live);
+        const millis = sec * 1000n + nano / 1000000n;
+        assert(millis >= before && millis <= BigInt(Date.now()) + 60000n);
+        assert(nano >= 0n && nano < 1000000000n && nano % 1000000n === 0n);
+        const rows = [
+          [0n, 0n, 0n, 0n],
+          [0n, -1n, -1n, 999999999n],
+          [-2n, 123456789n, -2n, 123456789n],
+          [1n, -1000000001n, -1n, 999999999n],
+          [7n, 2000000001n, 9n, 1n],
+          [-(1n << 63n), -1n, -31557014167219200n, 0n],
+          [(1n << 63n) - 1n, 1000000000n, 31556889864403199n, 999999999n],
+        ];
+        let calls = 0;
+        const failure = new Error("instant unavailable");
+        const fake = load({realtime_instant() {
+          const row = rows[calls++];
+          if (!row) throw failure;
+          return row.slice(0, 2);
+        }});
+        for (const row of rows) assert.deepEqual(read(fake), row.slice(2));
+        assert.throws(() => fake.now(), error => error === failure);
+        assert.equal(calls, rows.length + 1);
+        const at = ms => load({realtime_instant: () => clocks.realtime_instant({Date: {now: () => ms}})});
+        assert.deepEqual(read(at(-1001)), [-2n, 999000000n]);
+        assert.deepEqual(read(at(1234)), [1n, 234000000n]);
+        for (const bad of [1.5, NaN, 2 ** 53]) assert.throws(() => at(bad).now(), RangeError);
+        assert.throws(() => load({realtime_instant: () => [0n]}).now(), TypeError);
         """)
     }
 }
