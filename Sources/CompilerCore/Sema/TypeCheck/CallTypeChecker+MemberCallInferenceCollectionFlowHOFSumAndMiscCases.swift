@@ -30,7 +30,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
         let isNominalSet = nominalReceiver?.classType.args.count == 1
             && nominalReceiver?.symbol.fqName == knownNames.kotlinCollectionsSetFQName
-        let sequenceHandoff: (required: Bool, namedFunction: SymbolID?) = if calleeName == knownNames.sumOf, isSequenceReceiver,
+        let sequenceHandoff: (required: Bool, namedFunction: SymbolID?) = if isSequenceReceiver,
            nominalReceiver?.classType.args.count == 1,
            nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
         {
@@ -63,12 +63,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
         else { return false }
-        // sumOf has return-type overloads needing existing selector inference.
-        // For sumBy/sumByDouble the declared selector signature suffices for
-        // non-lambda values. All three must resolve unusual arity normally.
-        if args.count == 1,
-           calleeName == knownNames.sumOf || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
-        {
+        // Ordinary sumOf applicability owns unusual arity here. The contextual
+        // single-selector path remains responsible for its return-type overloads.
+        if args.count == 1 {
             return false
         }
         return sema.symbols.lookupAll(fqName: [

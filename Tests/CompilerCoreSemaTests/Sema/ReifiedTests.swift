@@ -226,14 +226,17 @@ struct ReifiedCallableReferenceTests {
 struct ReifiedEnumValuesTests {
     @Test
     func acceptsReifiedSelfBoundAndPreservesElementType() throws {
-        let fixture = SemaFixture(surface: "reified enumValues", includeStdlib: true)
-        let (sema, _) = try fixture.make(source: """
+        let ctx = makeContextFromSource("""
         enum class E { A, B }
         inline fun <reified T : Enum<T>> values(): List<T> = enumValues<T>().toList()
         inline fun <reified T> whereValues(): Array<T> where T : Enum<T> = enumValues<T>()
-        """)
+        """, includeStdlib: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
         let calls = sema.bindings.callBindings.filter {
-            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+            isUserSourceExpr($0.key, in: ctx)
+                && sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
                 && $0.value.substitutedTypeArguments.contains { type in
                     if case .typeParam = sema.types.kind(of: type) { return true }
                     return false

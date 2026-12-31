@@ -99,11 +99,29 @@ struct IndexedCallArgumentContractTests {
             #expect(binding.parameterMapping == (setter ? [0: 0, 1: 1, 2: 2] : [0: 0, 1: 1]))
         }
 
+        let probe = try #require(ast.sortedFiles.flatMap(\.topLevelDecls).first { decl in
+            guard case let .funDecl(function) = ast.arena.decl(decl) else { return false }
+            return function.name == ctx.interner.intern("probe")
+        })
+        guard case let .funDecl(function) = ast.arena.decl(probe),
+              case let .block(statements, _) = function.body,
+              statements.count == 3,
+              case let .localDecl(_, _, _, read?, _, _, _) = ast.arena.expr(statements[0]),
+              case .indexedAccess = ast.arena.expr(read),
+              case .indexedAssign = ast.arena.expr(statements[1]),
+              case .indexedCompoundAssign = ast.arena.expr(statements[2])
+        else {
+            Issue.record("Expected the read initializer, indexed assignment and indexed compound assignment")
+            return
+        }
+        // Assignment parsing also retains the pre-rewrite indexed-access
+        // nodes in the arena. Only the function's reachable expressions are
+        // executable calls and must carry the bindings checked below.
         var reads = 0
         var writes = 0
         var updates = 0
-        for (index, expr) in ast.arena.exprs.enumerated() {
-            let id = ExprID(rawValue: Int32(index))
+        for id in [read, statements[1], statements[2]] {
+            let expr = try #require(ast.arena.expr(id))
             switch expr {
             case .indexedAccess:
                 try check(#require(sema.bindings.callBinding(for: id)), name: "get", setter: false)

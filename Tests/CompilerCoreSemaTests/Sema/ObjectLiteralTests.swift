@@ -18,7 +18,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr else { return nil }
+            guard case let .objectLiteral(_, declID, range) = expr, isUserSourceRange(range, in: ctx) else { return nil }
             return declID
         }.first)
         guard case let .objectDecl(decl)? = ast.arena.decl(declID) else {
@@ -67,7 +67,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let capturingDeclIDs = ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID?, _) = expr,
+            guard case let .objectLiteral(_, declID?, range) = expr, isUserSourceRange(range, in: ctx),
                   case let .objectDecl(decl)? = ast.arena.decl(declID),
                   !decl.memberProperties.isEmpty
             else { return nil }
@@ -117,7 +117,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr else { return nil }
+            guard case let .objectLiteral(_, declID, range) = expr, isUserSourceRange(range, in: ctx) else { return nil }
             return declID
         }.first)
         let owner = try #require(sema.bindings.declSymbols[declID])
@@ -165,7 +165,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr else { return nil }
+            guard case let .objectLiteral(_, declID, range) = expr, isUserSourceRange(range, in: ctx) else { return nil }
             return declID
         }.first)
         let owner = try #require(sema.bindings.declSymbols[declID])
@@ -196,7 +196,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr else { return nil }
+            guard case let .objectLiteral(_, declID, range) = expr, isUserSourceRange(range, in: ctx) else { return nil }
             return declID
         }.first)
         let owner = try #require(sema.bindings.declSymbols[declID])
@@ -224,7 +224,7 @@ import Testing
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr else { return nil }
+            guard case let .objectLiteral(_, declID, range) = expr, isUserSourceRange(range, in: ctx) else { return nil }
             return declID
         }.first)
         guard case let .objectDecl(decl)? = ast.arena.decl(declID) else {

@@ -556,4 +556,63 @@ extension LoweringPassRegressionTests {
         #expect(KIRVerifier.verify(module: module, symbols: sema.symbols, interner: ctx.interner).isEmpty)
     }
 }
+
+private struct SyntheticEnumRewriteObservationPass: LoweringPass {
+    static let name = DataEnumSealedSynthesisPass.name
+    static let requiredStage = DataEnumSealedSynthesisPass.requiredStage
+    static let producedStage = DataEnumSealedSynthesisPass.producedStage
+    let observe: (KIRModule, KIRContext) throws -> Void
+
+    func run(module: KIRModule, ctx: KIRContext) throws {
+        try observe(module, ctx)
+    }
+}
+
+extension LoweringPassRegressionTests {
+    @Test
+    func syntheticPlatformEnumEntryRewritePreservesUnrelatedBodiesAndLocations() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.native.OsFamily
+        enum class Local { A, B }
+        fun value(): OsFamily = OsFamily.MACOSX
+        fun sourceBacked(): Local = Local.B
+        fun ordinary(x: Int): Int = x + 1
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        var passes = LoweringPhase.makeDefaultPasses()
+        let index = try #require(passes.firstIndex { $0 is DataEnumSealedSynthesisPass })
+        let actualPass = passes[index]
+        var observed = false
+        passes[index] = SyntheticEnumRewriteObservationPass { module, kirCtx in
+            observed = true
+            let value = try findKIRFunction(named: "value", in: module, interner: ctx.interner)
+            let sourceBacked = try findKIRFunction(named: "sourceBacked", in: module, interner: ctx.interner)
+            let ordinary = try findKIRFunction(named: "ordinary", in: module, interner: ctx.interner)
+            let entry = try #require(sema.symbols.lookup(fqName: ["kotlin", "native", "OsFamily", "MACOSX"].map(ctx.interner.intern)))
+            #expect(!sema.symbols.isSourceBackedSymbol(entry))
+            let entryIndex = try #require(value.body.firstIndex {
+                if case let .constValue(_, .symbolRef(symbol)) = $0 { return symbol == entry }
+                return false
+            })
+            guard case let .constValue(result, _) = value.body[entryIndex] else {
+                Issue.record("Missing selected enum entry reference")
+                return
+            }
+            try actualPass.run(module: module, ctx: kirCtx)
+            var expected = value.body
+            expected[entryIndex] = .constValue(result: result, value: .intLiteral(1))
+            let updated = try findKIRFunction(named: "value", in: module, interner: ctx.interner)
+            #expect(updated.body == expected)
+            #expect(updated.instructionLocations == value.instructionLocations)
+            for original in [sourceBacked, ordinary] {
+                let current = try findKIRFunction(named: ctx.interner.resolve(original.name), in: module, interner: ctx.interner)
+                #expect(current.body == original.body)
+                #expect(current.instructionLocations == original.instructionLocations)
+            }
+        }
+        try LoweringPhase(passes: passes).run(ctx)
+        #expect(observed)
+        #expect(!ctx.diagnostics.hasError)
+    }
+}
 #endif
