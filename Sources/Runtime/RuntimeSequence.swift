@@ -984,38 +984,42 @@ private func runtimeSequenceTransformElement(
         )
     }
 
-    switch steps[stepIndex] {
-    case let .mapStep(fnPtr, closureRaw):
+    func checked(_ result: Int, thrown: Int) -> Int? {
+        if thrown != 0 {
+            outThrown?.pointee = thrown
+            state.stop = true
+            return nil
+        }
+        return result
+    }
+
+    func call(_ fnPtr: Int, _ closureRaw: Int) -> Int? {
         let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
         var thrown = 0
-        let mapped = lambda(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        let result = lambda(closureRaw, element, &thrown)
+        return checked(result, thrown: thrown)
+    }
+
+    func callIndexed(_ fnPtr: Int, _ closureRaw: Int) -> Int? {
+        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        let index = state.takeCounts[stepIndex, default: 0]
+        state.takeCounts[stepIndex] = index + 1
+        var thrown = 0
+        let result = lambda(closureRaw, index, element, &thrown)
+        return checked(result, thrown: thrown)
+    }
+
+    switch steps[stepIndex] {
+    case let .mapStep(fnPtr, closureRaw):
+        guard let mapped = call(fnPtr, closureRaw) else { return }
         forward(mapped)
     case let .filterStep(fnPtr, closureRaw):
-        let predicate = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let predicateResult = predicate(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let predicateResult = call(fnPtr, closureRaw) else { return }
         if runtimeCollectionBool(predicateResult) {
             forward(element)
         }
     case let .filterNotStep(fnPtr, closureRaw):
-        let predicate = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let predicateResult = predicate(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let predicateResult = call(fnPtr, closureRaw) else { return }
         if !runtimeCollectionBool(predicateResult) {
             forward(element)
         }
@@ -1075,14 +1079,7 @@ private func runtimeSequenceTransformElement(
         }
         forward(element)
     case let .takeWhileStep(fnPtr, closureRaw):
-        let predicate = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let predicateResult = predicate(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let predicateResult = call(fnPtr, closureRaw) else { return }
         if maybeUnbox(predicateResult) != 0 {
             forward(element)
         } else {
@@ -1091,14 +1088,7 @@ private func runtimeSequenceTransformElement(
     case let .dropWhileStep(fnPtr, closureRaw):
         let dropping = state.dropCounts[stepIndex, default: 1] != 0
         if dropping {
-            let predicate = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-            var thrown = 0
-            let predicateResult = predicate(closureRaw, element, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                state.stop = true
-                return
-            }
+            guard let predicateResult = call(fnPtr, closureRaw) else { return }
             if maybeUnbox(predicateResult) == 0 {
                 state.dropCounts[stepIndex] = 0
                 forward(element)
@@ -1107,36 +1097,13 @@ private func runtimeSequenceTransformElement(
             forward(element)
         }
     case let .onEachStep(fnPtr, closureRaw):
-        let action = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        _ = action(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard call(fnPtr, closureRaw) != nil else { return }
         forward(element)
     case let .onEachIndexedStep(fnPtr, closureRaw):
-        let action = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let index = state.takeCounts[stepIndex, default: 0]
-        state.takeCounts[stepIndex] = index + 1
-        var thrown = 0
-        _ = action(closureRaw, index, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard callIndexed(fnPtr, closureRaw) != nil else { return }
         forward(element)
     case let .mapNotNullStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let mapped = lambda(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let mapped = call(fnPtr, closureRaw) else { return }
         if let unboxed = runtimeMapNotNullResultValue(mapped) {
             forward(unboxed)
         }
@@ -1152,42 +1119,15 @@ private func runtimeSequenceTransformElement(
         }
         forward(element)
     case let .mapIndexedStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let index = state.takeCounts[stepIndex, default: 0]
-        state.takeCounts[stepIndex] = index + 1
-        var thrown = 0
-        let mapped = lambda(closureRaw, index, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let mapped = callIndexed(fnPtr, closureRaw) else { return }
         forward(mapped)
     case let .mapIndexedNotNullStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let index = state.takeCounts[stepIndex, default: 0]
-        state.takeCounts[stepIndex] = index + 1
-        var thrown = 0
-        let mapped = lambda(closureRaw, index, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let mapped = callIndexed(fnPtr, closureRaw) else { return }
         if let unboxed = runtimeMapNotNullResultValue(mapped) {
             forward(unboxed)
         }
     case let .filterIndexedStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let index = state.takeCounts[stepIndex, default: 0]
-        state.takeCounts[stepIndex] = index + 1
-        var thrown = 0
-        let predicateResult = lambda(closureRaw, index, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let predicateResult = callIndexed(fnPtr, closureRaw) else { return }
         if runtimeCollectionBool(predicateResult) {
             forward(element)
         }
@@ -1196,14 +1136,7 @@ private func runtimeSequenceTransformElement(
         state.takeCounts[stepIndex] = index + 1
         forward(runtimeIndexedValueNew(index: index, value: element))
     case let .flatMapStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var thrown = 0
-        let subRaw = lambda(closureRaw, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let subRaw = call(fnPtr, closureRaw) else { return }
         if runtimeSequenceTransformNestedSource(
             subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
         ) {
@@ -1220,16 +1153,7 @@ private func runtimeSequenceTransformElement(
             if state.stop { return }
         }
     case let .flatMapIndexedStep(fnPtr, closureRaw):
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        let index = state.takeCounts[stepIndex, default: 0]
-        state.takeCounts[stepIndex] = index + 1
-        var thrown = 0
-        let subRaw = lambda(closureRaw, index, element, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            state.stop = true
-            return
-        }
+        guard let subRaw = callIndexed(fnPtr, closureRaw) else { return }
         if runtimeSequenceTransformNestedSource(
             subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
         ) {
