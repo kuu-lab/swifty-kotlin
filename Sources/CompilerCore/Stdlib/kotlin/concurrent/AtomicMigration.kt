@@ -55,13 +55,7 @@ public fun AtomicInt.updateAndGet(transform: (Int) -> Int): Int {
     }
 }
 
-public fun AtomicInt.fetchAndUpdate(transform: (Int) -> Int): Int {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
+public fun AtomicInt.fetchAndUpdate(transform: (Int) -> Int): Int = this.getAndUpdate(transform)
 
 public fun AtomicLong.compareAndExchange(expectedValue: Long, newValue: Long): Long =
     __kkCompareAndExchange(expectedValue, newValue)
@@ -103,13 +97,7 @@ public fun AtomicLong.updateAndGet(transform: (Long) -> Long): Long {
     }
 }
 
-public fun AtomicLong.fetchAndUpdate(transform: (Long) -> Long): Long {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
+public fun AtomicLong.fetchAndUpdate(transform: (Long) -> Long): Long = this.getAndUpdate(transform)
 
 public fun AtomicBoolean.compareAndExchange(expectedValue: Boolean, newValue: Boolean): Boolean =
     __kkCompareAndExchange(expectedValue, newValue)
@@ -141,13 +129,7 @@ public fun AtomicBoolean.updateAndGet(transform: (Boolean) -> Boolean): Boolean 
     }
 }
 
-public fun AtomicBoolean.fetchAndUpdate(transform: (Boolean) -> Boolean): Boolean {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
+public fun AtomicBoolean.fetchAndUpdate(transform: (Boolean) -> Boolean): Boolean = this.getAndUpdate(transform)
 
 public fun <T> AtomicReference<T>.compareAndExchange(expectedValue: T, newValue: T): T =
     __kkCompareAndExchange(expectedValue, newValue)
@@ -177,21 +159,9 @@ public fun <T> AtomicReference<T>.updateAndGet(transform: (T) -> T): T {
     }
 }
 
-public fun <T> AtomicReference<T>.fetchAndUpdate(transform: (T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
+public fun <T> AtomicReference<T>.fetchAndUpdate(transform: (T) -> T): T = this.getAndUpdate(transform)
 
-public fun <T> AtomicReference<T>.updateAndFetch(transform: (T) -> T): T {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return newValue
-    }
-}
+public fun <T> AtomicReference<T>.updateAndFetch(transform: (T) -> T): T = this.updateAndGet(transform)
 
 public fun AtomicInteger.getAndUpdate(transform: (Int) -> Int): Int {
     while (true) {
@@ -209,10 +179,4 @@ public fun AtomicInteger.updateAndGet(transform: (Int) -> Int): Int {
     }
 }
 
-public fun AtomicInteger.fetchAndUpdate(transform: (Int) -> Int): Int {
-    while (true) {
-        val old = load()
-        val newValue = transform(old)
-        if (compareAndSet(old, newValue)) return old
-    }
-}
+public fun AtomicInteger.fetchAndUpdate(transform: (Int) -> Int): Int = this.getAndUpdate(transform)
