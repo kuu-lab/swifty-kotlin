@@ -1323,7 +1323,7 @@ struct DeclarationPositionValidationTests {
         "class C { companion object { operator fun of(vararg s: String): C = C() } }",
         "class C { companion object { operator fun of(s: String): C = C()\n operator fun of(vararg s: String): C = C() } }",
         "class C { companion object { operator fun of(first: String, vararg rest: String): C = C() } }",
-        "interface I { companion object { operator fun of(vararg s: String): I = TODO() } }",
+        "interface I { companion object { operator fun of(vararg s: String): I = null!! } }",
         "class C { companion object { fun of(s: String): C = C() } }",
     ])
     func companionOperatorOfIsAccepted(source: String) throws {

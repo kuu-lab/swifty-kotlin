@@ -344,7 +344,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }())
         }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0042")], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -353,7 +353,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }.invoke())
         }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0042")], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -362,7 +362,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }!!)
         }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0042")], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -371,7 +371,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }[0])
         }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0042"), .error("KSWIFTK-SEMA-0024")], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -431,7 +431,7 @@ struct DirectLambdaLabelBindingTests {
                 println(foo@{ return@foo 7 }())
             })
         }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0042")], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
