@@ -552,7 +552,7 @@ struct BundledStdlibTemplateTests {
 
     @Test
     func testIterableAveragesShareTheSixNamedOverloads() throws {
-        let path = "kotlin/collections/IterableAverages.kt.tmpl"
+        let path = "kotlin/collections/Iterables.kt.tmpl"
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.path == path })
         #expect(declaration.commonSource == true)
@@ -560,7 +560,7 @@ struct BundledStdlibTemplateTests {
         #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
         #expect(manifest.commonSources.filter { $0 == path }.count == 1)
         let bundled = try Self.bundledNativeSources.get()
-        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/IterableAverages.kt" })
+        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/Iterables.kt" })
         let native = String(decoding: source.contents, as: UTF8.self)
         let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
         #expect(!native.contains("@file:kotlin.jvm.JvmName"))
@@ -570,8 +570,11 @@ struct BundledStdlibTemplateTests {
         let start = "@kotlin.jvm.JvmName(\"averageOfByte\")"
         let nativeStart = try #require(native.range(of: start)?.lowerBound)
         let jvmStart = try #require(jvm.range(of: start)?.lowerBound)
-        #expect(native[nativeStart...] == jvm[jvmStart...])
+        #expect(native[nativeStart...].hasPrefix(jvm[jvmStart...]))
+        #expect(!jvm.contains("Iterable<T>.firstOrNull("))
+        #expect(!jvm.contains("Iterable<T>.last("))
         #expect(native.components(separatedBy: ".average(): Double").count == 7)
+        #expect(jvm.components(separatedBy: ".average(): Double").count == 7)
         for type in ["Byte", "Short", "Int", "Long", "Float", "Double"] {
             #expect(native.contains("@kotlin.jvm.JvmName(\"averageOf\(type)\")\npublic fun Iterable<\(type)>.average(): Double"))
         }
