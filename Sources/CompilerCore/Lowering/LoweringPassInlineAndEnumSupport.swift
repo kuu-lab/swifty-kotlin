@@ -8,26 +8,32 @@ extension DataEnumSealedSynthesisPass {
         existingFunctionSymbols: Set<SymbolID>,
         ctx: KIRContext
     ) {
-        func syntheticMember(_ name: String) -> SymbolID? {
-            sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [ctx.interner.intern(name)]).first {
-                sema.symbols.symbol($0)?.flags.contains(.synthetic) == true
+        func generatedMember(_ method: GeneratedAnnotationValueMethod) -> SymbolID? {
+            let fqName = nominalSymbol.fqName + [ctx.interner.intern(method.rawValue)]
+            return sema.symbols.lookupAll(fqName: fqName).first { id in
+                guard sema.symbols.parentSymbol(for: id) == nominalSymbol.id,
+                      let member = sema.symbols.symbol(id)
+                else { return false }
+                return member.generatedAnnotationValueMethod(
+                    symbols: sema.symbols, types: sema.types, interner: ctx.interner
+                ) == method
             }
         }
         let properties = dataClassPropertySymbols(owner: nominalSymbol, symbols: sema.symbols)
         appendSyntheticDataClassEqualsIfNeeded(
             owner: nominalSymbol, properties: properties,
-            existingSymbol: syntheticMember("equals"), module: module, sema: sema,
+            existingSymbol: generatedMember(.equals), module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols, interner: ctx.interner
         )
         appendSyntheticDataClassHashCodeIfNeeded(
-            owner: nominalSymbol, existingSymbol: syntheticMember("hashCode"),
+            owner: nominalSymbol, existingSymbol: generatedMember(.hashCode),
             module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols, interner: ctx.interner
         )
         appendSyntheticDataClassToStringIfNeeded(
             name: ctx.interner.intern("toString"), owner: nominalSymbol,
             properties: properties,
-            existingSymbol: syntheticMember("toString"), module: module, sema: sema,
+            existingSymbol: generatedMember(.toString), module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols, interner: ctx.interner
         )
     }
