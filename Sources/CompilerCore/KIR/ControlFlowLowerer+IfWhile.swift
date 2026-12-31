@@ -27,8 +27,7 @@ extension ControlFlowLowerer {
             instructions: &instructions
         )
         if sema.bindings.exprTypes[conditionExpr] != sema.types.nothingType {
-            let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-            instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+            let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
             instructions.append(.jumpIfEqual(lhs: conditionID, rhs: falseID, target: breakLabel))
         }
 
@@ -47,9 +46,7 @@ extension ControlFlowLowerer {
         instructions.append(.label(breakLabel))
 
         let resultType = sema.bindings.exprTypes[id] ?? sema.types.unitType
-        let unit = arena.appendExpr(.unit, type: resultType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: resultType, arena: arena, into: &instructions)
     }
 
     func lowerDoWhileExpr(
@@ -92,8 +89,7 @@ extension ControlFlowLowerer {
             instructions: &instructions
         )
         if sema.bindings.exprTypes[conditionExpr] != sema.types.nothingType {
-            let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-            instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+            let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
             instructions.append(.jumpIfEqual(lhs: conditionID, rhs: falseID, target: breakLabel))
             instructions.append(.jump(bodyLabel))
         }
@@ -101,9 +97,7 @@ extension ControlFlowLowerer {
         instructions.append(.label(breakLabel))
 
         let resultType = sema.bindings.exprTypes[id] ?? sema.types.unitType
-        let unit = arena.appendExpr(.unit, type: resultType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: resultType, arena: arena, into: &instructions)
     }
 
     func lowerIfExpr(
@@ -132,8 +126,7 @@ extension ControlFlowLowerer {
         let elseLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let result = arena.appendTemporary(type: boundType ?? sema.types.errorType)
-        let falseVal = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseVal, value: .boolLiteral(false)))
+        let falseVal = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: conditionID, rhs: falseVal, target: elseLabel))
         let thenID = driver.lowerExpr(
             thenExpr,
@@ -184,8 +177,7 @@ extension ControlFlowLowerer {
                 instructions.append(.copy(from: elseValueID, to: result))
             }
         } else {
-            let unitVal = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unitVal, value: .unit))
+            let unitVal = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             instructions.append(.copy(from: unitVal, to: result))
         }
         instructions.append(.label(endLabel))
