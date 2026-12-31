@@ -26,8 +26,9 @@ extension CallLowerer {
         return interner.resolve(symbol.name)
     }
 
-    private func isKCallableReceiverType(
+    private func isReflectiveCallableReceiverType(
         _ receiverType: TypeID,
+        includesPropertyFamily: Bool,
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
@@ -42,7 +43,7 @@ extension CallLowerer {
         }
         return resolvedName == "KCallable"
             || isKFunctionFamilyInterfaceName(resolvedName)
-            || Self.kPropertyFamilyInterfaceNames.contains(resolvedName)
+            || (includesPropertyFamily && Self.kPropertyFamilyInterfaceNames.contains(resolvedName))
     }
 
     private func lowerReflectiveMemberRead(
@@ -116,7 +117,7 @@ extension CallLowerer {
         // or the existing KFunction member-specific runtime route below.
         guard calleeStr == "name" || calleeStr == "returnType",
               let runtimeCallee = Self.kFunctionMemberMap[calleeStr] else { return nil }
-        guard isKCallableReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
+        guard isReflectiveCallableReceiverType(receiverType, includesPropertyFamily: true, sema: sema, interner: interner) else { return nil }
         guard let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
               !sema.symbols.isSourceBackedSymbol(propertySymbol)
         else {
@@ -149,7 +150,7 @@ extension CallLowerer {
               let runtimeCallee = Self.kFunctionMemberMap[memberName],
               let propertySymbol,
               !sema.symbols.isSourceBackedSymbol(propertySymbol),
-              isKCallableReceiverType(receiverType, sema: sema, interner: interner)
+              isReflectiveCallableReceiverType(receiverType, includesPropertyFamily: true, sema: sema, interner: interner)
         else {
             return false
         }
@@ -160,24 +161,6 @@ extension CallLowerer {
             into: &instructions
         )
         return true
-    }
-
-    private func isKFunctionReceiverType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        if let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema)
-        {
-            guard let resolvedName = reflectionInterfaceName(symbol, interner: interner) else { return false }
-            return isKFunctionFamilyInterfaceName(resolvedName)
-                || resolvedName == "KCallable"
-        }
-        if case let .functionType(functionType) = sema.types.kind(of: nonNullType) {
-            return functionType.isCallableReference
-        }
-        return false
     }
 
     private static let kFunctionMemberMap: [String: String] = [
@@ -221,7 +204,7 @@ extension CallLowerer {
         }
 
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        guard isKFunctionReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
+        guard isReflectiveCallableReceiverType(receiverType, includesPropertyFamily: false, sema: sema, interner: interner) else { return nil }
 
         return lowerReflectiveMemberRead(
             exprID,
