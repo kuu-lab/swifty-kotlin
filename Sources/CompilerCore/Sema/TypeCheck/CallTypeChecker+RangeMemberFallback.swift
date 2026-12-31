@@ -236,6 +236,8 @@ extension CallTypeChecker {
             {
                 return nil
             }
+            // The retained step bridge has no generic declaration.
+            guard explicitTypeArgs.isEmpty else { return nil }
             // Only signed/Char range boxes have a declarationless member-call
             // bridge. Other receivers must resolve an actual step declaration.
             return bindBootstrapRangeStep(
