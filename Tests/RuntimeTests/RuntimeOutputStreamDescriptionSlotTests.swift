@@ -55,6 +55,26 @@ struct RuntimeOutputStreamDescriptionSlotTests {
         #expect(thrown == 0)
         _ = writeRange(stream, bytes, 2, 1, &thrown)
         #expect(thrown != 0)
+
+        // A real live String object is neither a ByteArray nor a List.
+        let wrongCarrier = runtimeMakeStringRaw("not a buffer")
+        try #require(runtimeStringFromRaw(wrongCarrier) == "not a buffer")
+        func expectUnchangedRejectedBuffer(_ message: String) throws {
+            let exception = try #require(runtimeThrowableBox(from: thrown))
+            #expect(exception.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == message)
+            let snapshot = try #require(runtimeArrayBox(from: __kk_bytearray_output_stream_to_byte_array(stream)))
+            #expect((0..<snapshot.count).map { snapshot[$0] } == [65, 66, 67, 68, 69, 69])
+        }
+        for writeBuffer in [writeList, writeArray] {
+            _ = writeBuffer(stream, wrongCarrier, &thrown)
+            try expectUnchangedRejectedBuffer("expected ByteArray/List<Int> buffer")
+        }
+        _ = writeRange(stream, wrongCarrier, 0, 1, &thrown)
+        try expectUnchangedRejectedBuffer("expected ByteArray")
+        // A succeeding checked operation clears the error without adding bytes.
+        _ = writeRange(stream, bytes, 0, 0, &thrown)
+        #expect(thrown == 0)
         _ = flush(stream, &thrown)
         #expect(thrown == 0)
         _ = close(stream, &thrown)

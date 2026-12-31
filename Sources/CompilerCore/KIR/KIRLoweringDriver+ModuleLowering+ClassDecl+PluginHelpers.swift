@@ -93,10 +93,11 @@ extension KIRLoweringDriver {
     }
 
     func makePluginSyntheticParam(
-        ownerFQName: [InternedString],
+        for ownerSymbol: SymbolID,
         paramName: String = "$self",
         shared: KIRLoweringSharedContext
     ) -> SymbolID {
+        let ownerFQName = shared.sema.symbols.symbol(ownerSymbol)?.fqName ?? []
         let name = shared.interner.intern(paramName)
         return shared.sema.symbols.define(
             kind: .valueParameter,

@@ -148,14 +148,9 @@ struct TypeCheckDelegateCoverageTests {
     }
 
     @Test
-    func resolvedCollectionElementTypeDoesNotDependOnReceiverSyntax() {
+    func collectionElementTypeUsesActualNominalTypeArguments() {
         let fixture = makeTypeCheckFixture()
-        let ctx = fixture.makeInferenceContext()
         let types = fixture.types
-        let range = makeRange()
-        let name = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("receiver"), range))
-        let call = fixture.astArena.appendExpr(.call(callee: name, typeArgs: [], args: [], range: range))
-        let absent = ExprID(rawValue: .max)
 
         let fqName = ["kotlin", "collections", "List"].map(fixture.interner.intern)
         let list = fixture.symbols.define(
@@ -172,13 +167,10 @@ struct TypeCheckDelegateCoverageTests {
             (star, types.anyType),
             (types.intType, types.anyType),
         ]
-        for receiver in [name, call, absent] {
-            for (type, expected) in cases {
-                #expect(fixture.driver.callChecker.resolvedCollectionElementType(
-                    receiverID: receiver, receiverType: type, sema: fixture.sema,
-                    interner: fixture.interner, ctx: ctx
-                ) == expected)
-            }
+        for (type, expected) in cases {
+            #expect(fixture.driver.callChecker.getCollectionElementType(
+                type, sema: fixture.sema, interner: fixture.interner
+            ) == expected)
         }
     }
 

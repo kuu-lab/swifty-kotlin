@@ -135,6 +135,35 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         #expect(kk_op_is(stub, nominalTypeToken(for: "kotlin.reflect.KMutableProperty1")) == 0)
     }
 
+    @Test(arguments: [0, 1])
+    func cachedAndUncachedLocalFactoriesKeepNominalAndFirstIdentity(isMutable: Int) throws {
+        let name = runtimeString("localValue")
+        let resultType = runtimeString("String")
+        let identity = runtimeString("local-factory-\(UUID().uuidString)")
+        let cached = kk_kproperty_stub_create_local(name, resultType, identity, isMutable)
+        let repeated = kk_kproperty_stub_create_local(
+            runtimeString("other"), runtimeString("Int"), identity, 1 - isMutable
+        )
+        let uncached = kk_kproperty_stub_create_local(name, resultType, runtimeNullSentinelInt, isMutable)
+        let another = kk_kproperty_stub_create_local(name, resultType, runtimeNullSentinelInt, isMutable)
+        #expect(cached == repeated)
+        #expect(cached != uncached && uncached != another && cached != another)
+
+        for raw in [cached, repeated, uncached, another] {
+            let stub = try #require(runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self))
+            #expect(stub.name == name && stub.returnType == resultType)
+            #expect(stub.isMutable == (isMutable != 0) && stub.isLocalDelegated)
+            #expect(kk_op_is(raw, nominalTypeToken(for: "kotlin.reflect.KProperty0")) == 1)
+            #expect(kk_op_is(raw, nominalTypeToken(for: "kotlin.reflect.KMutableProperty0")) == isMutable)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 0) != 0)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 1) != 0)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 2) != 0)
+            if isMutable != 0 {
+                #expect(kk_itable_lookup_dynamic(raw, kMutableProperty0TypeID, 0) != 0)
+            }
+        }
+    }
+
     @Test
     func memberStyleCachedStubIsNotKProperty0() {
         let identity = "member-delegated-\(UUID().uuidString)"
@@ -154,11 +183,13 @@ struct RuntimeLocalDelegatedPropertyStubTests {
             let fn = unsafeBitCast(
                 fnPtr, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
             )
-            var thrown = 0
-            _ = fn(stub, &thrown)
+            var thrown = runtimeAllocateThrowable(message: "stale")
+            #expect(fn(stub, &thrown) == runtimeNullSentinelInt)
             let throwable = try requireThrownBox(thrown)
             #expect(throwable is RuntimeUnsupportedOperationExceptionBox)
+            #expect(throwable.message == "call/callBy are not supported for this declaration.")
             #expect(kk_op_is(thrown, nominalTypeToken(for: "kotlin.UnsupportedOperationException")) == 1)
+            #expect(fn(stub, nil) == runtimeNullSentinelInt)
         }
 
         let mutableStub = makeStub(isMutable: 1)
@@ -167,9 +198,12 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         let setFn = unsafeBitCast(
             setPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
         )
-        var thrown = 0
-        _ = setFn(mutableStub, 0, &thrown)
-        #expect(try requireThrownBox(thrown) is RuntimeUnsupportedOperationExceptionBox)
+        var thrown = runtimeAllocateThrowable(message: "stale")
+        #expect(setFn(mutableStub, 0, &thrown) == runtimeNullSentinelInt)
+        let throwable = try requireThrownBox(thrown)
+        #expect(throwable is RuntimeUnsupportedOperationExceptionBox)
+        #expect(throwable.message == "call/callBy are not supported for this declaration.")
+        #expect(setFn(mutableStub, 0, nil) == runtimeNullSentinelInt)
     }
 
     @Test
@@ -180,10 +214,11 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         let fn = unsafeBitCast(
             fnPtr, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
         )
-        var thrown = 0
+        var thrown = runtimeAllocateThrowable(message: "stale")
         let result = fn(stub, &thrown)
         #expect(thrown == 0)
         #expect(result == runtimeNullSentinelInt)
+        #expect(fn(stub, nil) == runtimeNullSentinelInt)
     }
 
     @Test
@@ -243,10 +278,24 @@ struct RuntimeLocalDelegatedPropertyStubTests {
             let accessor = __kk_kcallable_get_metadata(stub, member)
             #expect(accessor != 0)
             #expect(accessor != runtimeNullSentinelInt)
-            var thrown = 0
+            var thrown = runtimeAllocateThrowable(message: "stale")
             let args = registerRuntimeObject(RuntimeListBox(elements: Array(repeating: 0, count: argCount)))
-            _ = __kk_kcallable_call(accessor, args, &thrown)
-            #expect(try requireThrownBox(thrown) is RuntimeUnsupportedOperationExceptionBox)
+            #expect(__kk_kcallable_call(accessor, args, &thrown) == runtimeNullSentinelInt)
+            let callFailure = try requireThrownBox(thrown)
+            #expect(callFailure is RuntimeUnsupportedOperationExceptionBox)
+            #expect(callFailure.message == "call/callBy are not supported for this declaration.")
+            #expect(__kk_kcallable_call(accessor, args, nil) == runtimeNullSentinelInt)
+
+            thrown = runtimeAllocateThrowable(message: "stale")
+            let invokeResult = argCount == 0
+                ? kk_function_invoke_0(accessor, &thrown)
+                : kk_function_invoke(accessor, 0, &thrown)
+            #expect(invokeResult == runtimeNullSentinelInt)
+            let invokeFailure = try requireThrownBox(thrown)
+            #expect(invokeFailure is RuntimeUnsupportedOperationExceptionBox)
+            #expect(invokeFailure.message == "call/callBy are not supported for this declaration.")
+            #expect((argCount == 0 ? kk_function_invoke_0(accessor, nil) : kk_function_invoke(accessor, 0, nil))
+                == runtimeNullSentinelInt)
         }
     }
 

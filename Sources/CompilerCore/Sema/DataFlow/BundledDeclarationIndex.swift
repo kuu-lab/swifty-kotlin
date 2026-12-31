@@ -177,26 +177,8 @@ package struct BundledDeclarationIndex: Sendable {
         return PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner)
     }
 
-    static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
-        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager, interner: interner)
-        let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
-        return BundledDeclarationIndex(
-            keys: sourceKeys,
-            importedDefaultCallKeys: memberOwnership.importedDefaultCallKeys,
-            topLevelFunctionExtensions: extensions,
-            linkedConcreteExtensions: linkedExtensions,
-            linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner),
-            sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
-            sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
-            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
-        )
-    }
-
     static func build(
         ast: ASTModule,
-        symbols _: SymbolTable,
-        types _: TypeSystem,
         sourceManager: SourceManager,
         interner: StringInterner,
         includeUserSources: Bool = false

@@ -308,11 +308,7 @@ nonisolated(unsafe) private let runtimeGCTransientEpoch: UnsafeMutablePointer<In
     return cell
 }()
 
-private let runtimeGCTransientClearedEpochKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCTransientClearedEpochKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 func runtimeNoteTransientGCStateLocked() {
@@ -1987,9 +1983,7 @@ func kk_runtime_reset_flow() {
 func kk_runtime_reset_thread_local() {
     let boxes = runtimeStorage.withThreadLocalLock { state -> [UnsafeMutableRawPointer] in
         let boxes = state.threadLocalBoxes.compactMap(UnsafeMutableRawPointer.init(bitPattern:))
-        state.threadLocalBoxes.removeAll(keepingCapacity: false)
-        state.threadLocalValues.removeAll(keepingCapacity: false)
-        state.threadLocalReceiversByOwner.removeAll(keepingCapacity: false)
+        state = ThreadLocalState()
         return boxes
     }
     releaseRegisteredRuntimeBoxes(boxes)
@@ -2022,12 +2016,7 @@ private func releaseRegisteredRuntimeBoxes(_ pointers: [UnsafeMutableRawPointer]
 
 func kk_runtime_reset_delegate() {
     runtimeStorage.withDelegateLock { state in
-        state.callableRefMetadataByValue.removeAll(keepingCapacity: false)
-        state.functionValueCallableRefIdentityByValue.removeAll(keepingCapacity: false)
-        state.callableAdapterIdentityByValue.removeAll(keepingCapacity: false)
-        state.functionTypePayloadByValue.removeAll(keepingCapacity: false)
-        state.functionDescriptionsByValue.removeAll(keepingCapacity: false)
-        state.functionEnclosingClassNamesByPointer.removeAll(keepingCapacity: false)
+        state = DelegateState()
     }
 }
 
@@ -2268,6 +2257,19 @@ private func appendRootAddress(_ address: UInt, into worklist: inout [UnsafeMuta
     return 1
 }
 
+/// Shadow handoffs contribute only non-null words tracked by the live state.
+@inline(__always)
+private func appendTrackedRootWord(
+    _ raw: Int,
+    state: borrowing GCState,
+    into worklist: inout [UnsafeMutableRawPointer]
+) -> Int64 {
+    guard raw != runtimeNullSentinelInt else { return 0 }
+    let key = UInt(bitPattern: raw)
+    guard state.heapObjects[key] != nil || state.objectPointers.contains(key) else { return 0 }
+    return appendRootAddress(key, into: &worklist)
+}
+
 func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [ObjectIdentifier: Int]], counts: inout RuntimeGCRootSetCounts, into worklist: inout [UnsafeMutableRawPointer]) {
     for (owner, fields) in state.retainedObjectHeapFields
     where state.objectPointers.contains(owner) && !state.managedObjectPointers.contains(owner) {
@@ -2301,10 +2303,7 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
     for roots in state.tracedResultLeaseRoots.values where roots.storage != nil {
         for reference in roots.references {
             guard let key = state.liveKey(of: reference) else { continue }
-            if let pointer = UnsafeMutableRawPointer(bitPattern: key) {
-                worklist.append(pointer)
-                counts.stableReferences += 1
-            }
+            counts.stableReferences += appendRootAddress(key, into: &worklist)
         }
     }
 
@@ -2364,22 +2363,13 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
             }
             let handoffSlots = [frame.returnHandoff, frame.thrownHandoff].compactMap { $0 }
             for raw in frame.slots.values + handoffSlots {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
             for raw in frame.handoffs {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
             for raw in frame.pendingReturnHandoffs {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
         }
     }

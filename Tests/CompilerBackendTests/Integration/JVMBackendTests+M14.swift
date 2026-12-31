@@ -76,5 +76,33 @@ extension JVMBackendTests {
             #expect(try java(["-cp", root.path + ":" + jar + ":" + runtime, "JavaConsumer"]).stdout == "V(value=42)\napi.V\nraw\njava.lang.String\n")
         }
     }
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func officialKotlinConsumesCapturelessInlineDefaultLambda(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            package api
+            inline fun apply(x: Int = 21, f: (Int) -> Int = { it }): Int = f(x)
+            inline fun <T> choose(x: T, f: (T) -> T = { it }): T = f(x)
+            """, root: root, mode: mode)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import api.*
+            fun main() {
+                println(apply())
+                println(apply(20) { it + 2 })
+                println(choose("generic"))
+                println(choose("explicit") { "supplied" })
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let output = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime, "ConsumerKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "21\n22\ngeneric\nsupplied\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
 }
 #endif

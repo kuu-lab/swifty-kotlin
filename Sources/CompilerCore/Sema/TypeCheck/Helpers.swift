@@ -334,6 +334,11 @@ struct TypeCheckHelpers {
         else {
             return false
         }
+        // Only a retained scalar carrier needs this element-width recovery.
+        // An actual nominal range result owns its ordinary subtype relation.
+        if case .classType = sema.types.kind(of: bodyType) {
+            return false
+        }
         let actualElement = rangeExprActualElementType(
             for: bodyExprID, bodyType: bodyType, sema: sema, interner: interner
         )
@@ -419,6 +424,7 @@ struct TypeCheckHelpers {
         for iterableType: TypeID,
         isRangeExpr: Bool,
         isCharRangeExpr: Bool = false,
+        allowNominalRangeFallback: Bool = true,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
@@ -434,7 +440,9 @@ struct TypeCheckHelpers {
         {
             return iterableType
         }
-        if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
+        if allowNominalRangeFallback,
+           let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner)
+        {
             return element
         }
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {

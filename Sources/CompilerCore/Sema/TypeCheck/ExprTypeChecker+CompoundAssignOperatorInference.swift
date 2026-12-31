@@ -358,17 +358,12 @@ extension ExprTypeChecker {
     }
 
     private func numericCompoundAssignResultType(_ targetType: TypeID, ctx: TypeInferenceContext) -> TypeID {
-        guard case let .primitive(primitive, .nonNull) = ctx.sema.types.kind(of: targetType) else {
+        guard case let .primitive(primitive, .nonNull) = ctx.sema.types.kind(of: targetType),
+              primitive != .boolean
+        else {
             return ctx.sema.types.intType
         }
-        switch primitive {
-        case .boolean:
-            return ctx.sema.types.intType
-        case .char:
-            return targetType
-        case .byte, .short, .int, .long, .float, .double, .uint, .ulong, .ubyte, .ushort:
-            return targetType
-        }
+        return targetType
     }
 
     func validateBuiltinCompoundAssignment(
@@ -616,8 +611,6 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
 
-        let intType = sema.types.intType
-        let charType = sema.types.charType
         let stringType = sema.types.stringType
 
         let valueType = driver.inferExpr(valueExpr, ctx: ctx, locals: &locals, expectedType: nil)
@@ -750,26 +743,9 @@ extension ExprTypeChecker {
             // (BUG-015): demoting `Long`/`Double`/unsigned locals to `Int` here broke
             // later member resolution such as `longVar and 0xFFL`.
             let arithmeticResultType = numericCompoundAssignResultType(local.type, ctx: ctx)
-            let resultType: TypeID = switch underlyingOp {
-            case .add:
-                if sema.types.makeNonNullable(local.type) == stringType || valueType == stringType {
-                    stringType
-                } else if local.type == charType, valueType == intType {
-                    charType
-                } else {
-                    arithmeticResultType
-                }
-            case .subtract:
-                if local.type == charType, valueType == intType {
-                    charType
-                } else {
-                    arithmeticResultType
-                }
-            case .multiply, .divide, .modulo:
-                arithmeticResultType
-            default:
-                local.type
-            }
+            let isStringAppend = underlyingOp == .add
+                && (sema.types.makeNonNullable(local.type) == stringType || valueType == stringType)
+            let resultType = isStringAppend ? stringType : arithmeticResultType
             locals[name] = (resultType, local.symbol, local.isMutable, local.isInitialized)
             sema.bindings.bindExprType(id, type: sema.types.unitType)
             return sema.types.unitType

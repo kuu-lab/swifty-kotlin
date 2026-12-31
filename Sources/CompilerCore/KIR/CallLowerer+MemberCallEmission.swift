@@ -258,18 +258,19 @@ extension CallLowerer {
         if let signature = sema.symbols.functionSignature(for: accessor),
            !signature.contextParameterTypes.isEmpty
         {
+            let ownerSymbol = memberExtensionOwnerSymbol(for: accessor, sema: sema)
             let receiverCount = (signature.receiverType == nil ? 0 : 1)
-                + (memberExtensionOwnerSymbol(for: accessor, sema: sema) == nil ? 0 : 1)
+                + (ownerSymbol == nil ? 0 : 1)
             let receiverTypeHint = receiverCount > 0 && result.count >= receiverCount
                 ? arena.exprType(result[receiverCount - 1])
                 : nil
-            let ownerReceiverTypeHint = memberExtensionOwnerSymbol(for: accessor, sema: sema) == nil
+            let ownerReceiverTypeHint = ownerSymbol == nil
                 ? receiverTypeHint
                 : result.first.flatMap { arena.exprType($0) }
             let contextArguments = contextArgumentValues(
                 for: signature, callExprID: callExprID, callBinding: binding,
                 receiverTypeHint: ownerReceiverTypeHint,
-                ownerSymbolHint: memberExtensionOwnerSymbol(for: accessor, sema: sema),
+                ownerSymbolHint: ownerSymbol,
                 sema: sema, arena: arena
             )
             result.insert(contentsOf: contextArguments, at: min(receiverCount, result.count))

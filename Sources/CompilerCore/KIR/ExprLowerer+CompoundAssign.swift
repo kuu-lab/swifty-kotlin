@@ -311,6 +311,11 @@ extension ExprLowerer {
             }
             return appendBuiltinCompoundResult(lhs: lhs, lhsType: lhsType, rhs: rhs, rhsType: arena.exprType(rhs))
         }
+        func applyCompoundStore(lhs: KIRExprID, lhsType: TypeID, rhs: KIRExprID, store: (KIRExprID) -> Void) {
+            guard let resultID = compoundResultForStore(lhs: lhs, lhsType: lhsType, rhs: rhs) else { return }
+            store(resultID)
+            rememberIncrementDecrementResult(resultID)
+        }
 
         if let symbol = sema.bindings.identifierSymbols[exprID] {
             // Top-level or object-member property compound assignment
@@ -391,10 +396,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
-                    storeViaSetter(resultID)
-                    rememberIncrementDecrementResult(resultID)
-                }
+                applyCompoundStore(lhs: loadedValue, lhsType: propType, rhs: rhsID, store: storeViaSetter)
             } else if let symInfo = sema.symbols.symbol(symbol),
                       symInfo.kind == .property,
                       let ownerSymbol = sema.symbols.parentSymbol(for: symbol),
@@ -446,10 +448,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
-                    storeViaSetter(resultID)
-                    rememberIncrementDecrementResult(resultID)
-                }
+                applyCompoundStore(lhs: loadedValue, lhsType: propType, rhs: rhsID, store: storeViaSetter)
             } else if let symInfo = sema.symbols.symbol(symbol),
                       symInfo.kind == .property || symInfo.kind == .field || symInfo.kind == .backingField,
                       isGloballyOwned(symbol, sema: sema) {
@@ -585,10 +584,7 @@ extension ExprLowerer {
                         instructions.append(.copy(from: value, to: globalRef))
                     }
                 }
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
-                    storeGlobalResult(resultID)
-                    rememberIncrementDecrementResult(resultID)
-                }
+                applyCompoundStore(lhs: loadedValue, lhsType: propType, rhs: rhsID, store: storeGlobalResult)
             } else if let symInfo = sema.symbols.symbol(symbol),
                       symInfo.kind == .property,
                       let ownerSymbol = sema.symbols.parentSymbol(for: symbol),
@@ -700,10 +696,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
-                    storeFieldResult(resultID)
-                    rememberIncrementDecrementResult(resultID)
-                }
+                applyCompoundStore(lhs: loadedValue, lhsType: propType, rhs: rhsID, store: storeFieldResult)
             } else if driver.ctx.isMutableCaptureBoxed(symbol),
                       let loadedValue = loadMutableCaptureCellValue(
                           symbol: symbol,
@@ -720,7 +713,7 @@ extension ExprLowerer {
                 let symbolType = driver.ctx.localDeclaredType(for: symbol)
                     ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
                 let rhsID = lowerRHS()
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: symbolType, rhs: rhsID) {
+                applyCompoundStore(lhs: loadedValue, lhsType: symbolType, rhs: rhsID) { resultID in
                     _ = storeMutableCaptureCellValue(
                         resultID,
                         for: symbol,
@@ -729,7 +722,6 @@ extension ExprLowerer {
                         interner: interner,
                         instructions: &instructions
                     )
-                    rememberIncrementDecrementResult(resultID)
                 }
             } else if let receiverExprID = driver.ctx.activeImplicitReceiverExprID(),
                       let ownerSymbol = sema.symbols.parentSymbol(for: symbol),
@@ -777,10 +769,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: fieldType, rhs: rhsID) {
-                    storeField(resultID)
-                    rememberIncrementDecrementResult(resultID)
-                }
+                applyCompoundStore(lhs: loadedValue, lhsType: fieldType, rhs: rhsID, store: storeField)
             } else {
                 if sema.symbols.symbol(symbol)?.kind == .object {
                     driver.emitObjectLazyInitGuardIfNeeded(
@@ -837,7 +826,7 @@ extension ExprLowerer {
                     let frozenLHS = arena.appendTemporary(type: lhsType)
                     instructions.append(.copy(from: operationValue, to: frozenLHS))
                     let rhsID = lowerRHS()
-                    if let resultID = compoundResultForStore(lhs: frozenLHS, lhsType: lhsType, rhs: rhsID) {
+                    applyCompoundStore(lhs: frozenLHS, lhsType: lhsType, rhs: rhsID) { resultID in
                         let storedValue = ast.arena.isIncrementDecrement(exprID)
                             ? normalizedValueForNullablePrimitiveSlot(
                                 resultID,
@@ -848,7 +837,6 @@ extension ExprLowerer {
                             )
                             : resultID
                         instructions.append(.copy(from: storedValue, to: storageID))
-                        rememberIncrementDecrementResult(resultID)
                     }
                 } else {
                     let symbolType = driver.ctx.localDeclaredType(for: symbol)
@@ -856,9 +844,8 @@ extension ExprLowerer {
                     let lhsID = arena.appendExpr(.symbolRef(symbol), type: symbolType)
                     instructions.append(.constValue(result: lhsID, value: .symbolRef(symbol)))
                     let rhsID = lowerRHS()
-                    if let resultID = compoundResultForStore(lhs: lhsID, lhsType: symbolType, rhs: rhsID) {
+                    applyCompoundStore(lhs: lhsID, lhsType: symbolType, rhs: rhsID) { resultID in
                         driver.ctx.setLocalValue(resultID, for: symbol)
-                        rememberIncrementDecrementResult(resultID)
                     }
                 }
             }
@@ -866,8 +853,6 @@ extension ExprLowerer {
         if let incrementDecrementResult {
             return incrementDecrementResult
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 }

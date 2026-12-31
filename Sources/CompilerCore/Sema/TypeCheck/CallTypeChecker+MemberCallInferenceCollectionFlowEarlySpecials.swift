@@ -31,12 +31,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                knownNames.reverse,
            ].contains(calleeName)
         {
-            let elementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let elementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             let mutableSourceArguments: [TypeID] = [elementType]
             func bindMutableSource(matchingParameterType: TypeID? = nil) -> Bool {
                 bindBundledListSourceFunction(
@@ -129,12 +124,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            !args.isEmpty
         {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let collectionElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             // The bundled `zip` overloads take `other: Iterable<R>` /
             // `Array<out R>` (plus an optional `(T, R) -> V` transform). A
             // first argument whose type provably has a different shape — e.g.
@@ -275,10 +265,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard let destinationType = checker.retainedToCollectionDestinationType(
-                callID: id, args: args, elementType: resolvedCollectionElementType(
-                    receiverID: receiverID, receiverType: receiverType,
-                    sema: sema, interner: interner, ctx: ctx
-                ), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
+                callID: id, args: args, elementType: getCollectionElementType(receiverType, sema: sema, interner: interner), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
             ) else {
                 didReturnNil = true
                 return nil
@@ -313,12 +300,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let collectionElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             let typeArguments: [TypeID]
             if isMapReceiver,
                let mapClassType = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),

@@ -512,21 +512,10 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [fieldReceiverExprID, offsetExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                return wrapLateinitReadIfNeeded(
-                    result,
-                    symbol: symbol,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
+                return emitStoredPropertyFieldRead(
+                    receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
+                    resultType: resultType, preallocatedResult: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
 
@@ -660,21 +649,10 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [fieldReceiverExprID, offsetExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                return wrapLateinitReadIfNeeded(
-                    result,
-                    symbol: symbol,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
+                return emitStoredPropertyFieldRead(
+                    receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
+                    resultType: resultType, preallocatedResult: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
 
@@ -965,22 +943,10 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-                let result = arena.appendTemporary(type: resultType)
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [fieldReceiverExprID, offsetExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                return wrapLateinitReadIfNeeded(
-                    result,
-                    symbol: symbol,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
+                return emitStoredPropertyFieldRead(
+                    receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
+                    resultType: resultType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
             if let sym = sema.symbols.symbol(symbol),

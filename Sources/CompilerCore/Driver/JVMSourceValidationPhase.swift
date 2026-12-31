@@ -105,7 +105,7 @@ private struct JVMSourceGrammar {
         try require(.symbol(.arrow))
         try type()
     }
-    mutating func typeArgumentsIfPresent() throws {
+    mutating func typeArgumentsIfPresent(allowTrailingComma: Bool = true) throws {
         guard take(.symbol(.lessThan)) else { return }
         repeat {
             if !take(.symbol(.star)) {
@@ -113,7 +113,7 @@ private struct JVMSourceGrammar {
                 _ = take(.keyword(.in)) || take(.softKeyword(.out))
                 try type()
             }
-        } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
+        } while take(.symbol(.comma)) && (!allowTrailingComma || kind != .symbol(.greaterThan))
         try require(.symbol(.greaterThan))
     }
     mutating func qualifiedContextReceiverSuffix() throws {
@@ -805,7 +805,16 @@ private struct JVMSourceGrammar {
                                 && tokens[index + 1].kind == .keyword(.class))
                                 || (tokens[index + 1].kind.isLabelName
                                     && isDottedNameReceiver(from: receiverStart, to: saved)))) else { throw Unsupported() }
-                } catch { index = saved; break }
+                } catch {
+                    index = saved
+                    guard saved == receiverStart + 1, tokens[receiverStart].kind.isLabelName else { break }
+                    var reference = self
+                    guard (try? reference.typeArgumentsIfPresent(allowTrailingComma: false)) != nil,
+                          reference.kind == .symbol(.doubleColon),
+                          tokens.indices.contains(reference.index + 1),
+                          tokens[reference.index + 1].kind.isLabelName else { break }
+                    index = reference.index
+                }
             } else if take(.symbol(.lBracket)) {
                 repeat {
                     try expression(allowNewlines: true)

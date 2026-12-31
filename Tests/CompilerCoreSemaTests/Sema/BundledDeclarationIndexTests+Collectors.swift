@@ -155,7 +155,7 @@ extension BundledDeclarationIndexTests {
         try BuildASTPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
-        var index = BundledDeclarationIndex.build(ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+        var index = BundledDeclarationIndex.build(ast: ast,
             sourceManager: ctx.sourceManager, interner: ctx.interner, includeUserSources: true)
         let contextual = ast.sortedFiles.flatMap(\.topLevelDecls).compactMap { ast.arena.decl($0) }
             .compactMap { declaration -> ClassDecl? in

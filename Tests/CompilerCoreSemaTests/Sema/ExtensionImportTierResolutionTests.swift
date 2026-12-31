@@ -497,3 +497,98 @@ struct ImplicitImportedGenericFixedInputTests {
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 }
+
+@Suite
+struct ImplicitDefaultImportExtensionBeforePackageFunctionTests {
+    enum Scenario: CaseIterable {
+        case positional, named, typed, receiverLambda, inapplicable, localFunction, noReceiver, explicitReceiver
+    }
+
+    @Test(arguments: Scenario.allCases)
+    func ordinaryDefaultImportReceiverPriority(_ scenario: Scenario) throws {
+        let body: String = switch scenario {
+        case .positional:
+            "fun String.check(): Long = towerPick(16)"
+        case .named:
+            "fun String.check(): Long = towerPick(marker = 16)"
+        case .typed:
+            "fun String.check(input: Int): Long = towerPick(input)"
+        case .receiverLambda:
+            "inline fun <T, R> scoped(receiver: T, block: T.()->R): R = receiver.block(); fun check(): Long = scoped(\"20\") { towerPick(16) }"
+        case .inapplicable:
+            "fun String.check(): Long = towerPick(1.0)"
+        case .localFunction:
+            """
+            fun String.check(): Long {
+                fun towerPick(marker: Int): Long = 104L
+                return towerPick(16)
+            }
+            """
+        case .noReceiver:
+            "fun check(): Long = towerPick(16)"
+        case .explicitReceiver:
+            "fun check(): Long = \"20\".towerPick(16)"
+        }
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.text
+            fun String.towerPick(marker: Int): Long = 32L
+            fun String.towerPick(marker: Boolean): Long = 33L
+            """,
+            """
+            package consumer
+            fun towerPick(marker: Int, adjust: Long = 100L): Long = adjust
+            fun towerPick(marker: Double): Long = 101L
+            \(body)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("towerPick")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            switch expression {
+            case let .call(callee, _, _, _):
+                guard case let .nameRef(calleeName, _) = ast.arena.expr(callee), calleeName == name else { return nil }
+            case let .memberCall(_, calleeName, _, _, _):
+                guard calleeName == name else { return nil }
+            default:
+                return nil
+            }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        #expect(binding.parameterMapping == [0: 0])
+        switch scenario {
+        case .inapplicable, .noReceiver:
+            #expect(selected.fqName == ["consumer", "towerPick"].map(ctx.interner.intern))
+            #expect(signature.receiverType == nil)
+        case .localFunction:
+            #expect(selected.flags.contains(.localFunction))
+            #expect(signature.receiverType == nil)
+        default:
+            #expect(selected.fqName == ["kotlin", "text", "towerPick"].map(ctx.interner.intern))
+            #expect(signature.receiverType == sema.types.stringType)
+            #expect(signature.parameterTypes == [sema.types.intType])
+        }
+    }
+
+    @Test
+    func ambiguousDefaultImportExtensionsDoNotFallThroughToPackageFunction() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.text
+            fun String.towerAmbiguous(marker: Int, choice: String = ""): Long = 1L
+            fun String.towerAmbiguous(marker: Int, choice: Long = 0L): Long = 2L
+            """,
+            """
+            package consumer
+            fun towerAmbiguous(marker: Int, adjust: Long = 100L): Long = adjust
+            fun String.invalid(): Long = towerAmbiguous(16)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+}

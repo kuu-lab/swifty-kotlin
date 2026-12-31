@@ -62,7 +62,7 @@ extension JVMFunctionBuilder {
             let actual = program.specialized(semantic)
             guard program.validReifiedArgument(actual) else { throw fail("A non-reified type parameter cannot be captured as a reified argument.") }
             let type = try program.classTokenType(actual)
-            let klass = try javaClass(type == .unit ? .reference("kotlin/Unit", nullable: false) : type.boxedCarrier)
+            let klass = try javaClass(type.withBoxedUnit.boxedCarrier)
             let kind = mutableCollectionKind(actual).flatMap { kind in Self.reifiedMutableCollections.firstIndex { $0.kind == kind } }.map { Int32($0 + 1) } ?? 0
             return ReifiedRuntimeToken(klass: klass, nullable: try constant(.boolean(program.sema.types.nullability(of: actual) == .nullable), .boolean), mutableKind: try constant(.int(kind), .int))
         }

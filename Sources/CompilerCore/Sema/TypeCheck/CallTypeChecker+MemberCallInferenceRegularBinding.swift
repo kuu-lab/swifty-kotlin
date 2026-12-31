@@ -210,9 +210,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol
             )
             if isSuperCall { request.sema.bindings.markSuperCall(request.id) }
-            let finalType = request.safeCall ? request.sema.types.makeNullable(projectedReturnType) : projectedReturnType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(projectedReturnType, for: request)
         }
 
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
@@ -247,9 +245,7 @@ extension CallTypeChecker {
             returnType
         }
         if isSuperCall { request.sema.bindings.markSuperCall(request.id) }
-        let finalType = request.safeCall ? request.sema.types.makeNullable(adjustedReturnType) : adjustedReturnType
-        request.sema.bindings.bindExprType(request.id, type: finalType)
-        return finalType
+        return bindMemberCallType(adjustedReturnType, for: request)
     }
     /// Result's inline observers return the unchanged receiver and take one
     /// inline Unit callback. The selected declaration, rather than the source

@@ -713,7 +713,26 @@ extension JVMFunctionBuilder {
             else if isClass, classProperties.contains(name) { declaring = ownerName }
             else if ownerName == "java/lang/Class", ["name", "simpleName", "isAnnotation"].contains(name) { declaring = ownerName }
             else if ["kotlin/reflect/KParameter", "kotlin/reflect/KType"].contains(ownerName) { declaring = ownerName }
-            else if callableProperties.contains(name) { declaring = ["isInline", "isOperator", "isSuspend"].contains(name) ? "kotlin/reflect/KFunction" : (["isLateinit", "isConst"].contains(name) ? "kotlin/reflect/KProperty" : "kotlin/reflect/KCallable") }
+            else if callableProperties.contains(name) {
+                if name == "isSuspend" {
+                    // KCallable owns the base contract; KFunction may override it.
+                    // Use the selected property instead of casting every callable
+                    // (including KProperty) to KFunction.
+                    let sema = program.sema
+                    guard let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee else { return nil }
+                    let property = sema.symbols.propertySymbol(forAccessor: selected)
+                        ?? sema.symbols.accessorOwnerProperty(for: selected) ?? selected
+                    guard let declaration = sema.symbols.symbol(property), declaration.kind == .property,
+                          declaration.name == context.interner.intern(name),
+                          let parent = sema.symbols.parentSymbol(for: property),
+                          sema.symbols.symbol(parent)?.kind == .interface else { return nil }
+                    let owner = try program.className(parent)
+                    guard owner == "kotlin/reflect/KCallable" || owner == "kotlin/reflect/KFunction" else { return nil }
+                    declaring = owner
+                } else {
+                    declaring = ["isInline", "isOperator"].contains(name) ? "kotlin/reflect/KFunction" : (["isLateinit", "isConst"].contains(name) ? "kotlin/reflect/KProperty" : "kotlin/reflect/KCallable")
+                }
+            }
             if let declaring {
                 let receiver = try requireValue(receiverID)
                 if name == "objectInstance" { result = object }

@@ -67,17 +67,8 @@ func runtimeReportUncaughtException(_ exceptionRaw: Int) {
         from: exceptionRaw, indent: "", caption: nil, enclosingTrace: [],
         into: &lines, visited: &visitedThrowables
     )
-    guard let header = lines.first else {
-        FileHandle.standardError.write(
-            Data("Exception in thread \"\(threadName)\" kotlin.Throwable\n".utf8)
-        )
-        return
-    }
-    var text = "Exception in thread \"\(threadName)\" \(header)\n"
-    for line in lines.dropFirst() {
-        text += line
-        text += "\n"
-    }
+    if lines.isEmpty { lines = ["kotlin.Throwable"] }
+    let text = "Exception in thread \"\(threadName)\" \(lines.joined(separator: "\n"))\n"
     FileHandle.standardError.write(Data(text.utf8))
 }
 
@@ -92,12 +83,9 @@ public func kk_handle_coroutine_exception(_ contextRaw: Int, _ exceptionRaw: Int
 
 private func runtimeThrowableCommonFrameSuffix(_ trace: [String], _ enclosingTrace: [String]) -> Int {
     var count = 0
-    var i = trace.count - 1
-    var j = enclosingTrace.count - 1
-    while i >= 0, j >= 0, trace[i] == enclosingTrace[j] {
+    for (frame, enclosing) in zip(trace.reversed(), enclosingTrace.reversed()) {
+        guard frame == enclosing else { break }
         count += 1
-        i -= 1
-        j -= 1
     }
     return count
 }
@@ -126,14 +114,13 @@ private func runtimeUncaughtThrowableLines(
     into lines: inout [String],
     visited: inout Set<Int>
 ) {
-    if visited.contains(throwableRaw) {
+    guard visited.insert(throwableRaw).inserted else {
         let name = runtimeThrowableToString(throwableRaw)
             ?? runtimeThrowableStackTraceText(from: throwableRaw)
         let display = name.isEmpty ? "kotlin.Throwable" : name
         lines.append(indent + (caption ?? "") + "[CIRCULAR REFERENCE: \(display)]")
         return
     }
-    visited.insert(throwableRaw)
     let allLines = runtimeThrowableRawStackFrameStrings(from: throwableRaw)
     let header: String
     let trace: [String]
@@ -233,12 +220,7 @@ func runtimeCompleteLaunchJobExceptionally(
 }
 
 public func kk_kxmini_launch_with_exception_handler(_ entryPointRaw: Int, _ functionID: Int, _ handlerRaw: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "StandaloneCoroutine")
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
@@ -304,8 +286,7 @@ public func kk_kxmini_async_await(_ handle: Int, _ continuation: Int) -> Int {
         }
         return kk_job_join(handle, 0)
     }
-    guard let handlePtr = UnsafeMutableRawPointer(bitPattern: handle),
-          let task = runtimeAsyncTask(from: handle) else {
+    guard let task = runtimeAsyncTask(from: handle) else {
         return 0
     }
     // Mark on the handle object itself that user code is consuming the passRetained.
@@ -337,15 +318,12 @@ public func kk_kxmini_async_await(_ handle: Int, _ continuation: Int) -> Int {
         }
     }
 
-    let task2 = Unmanaged<RuntimeAsyncTask>.fromOpaque(handlePtr).takeUnretainedValue()
-    return task2.awaitResult()
+    return task.awaitResult()
 }
 
 @_cdecl("kk_kxmini_delay")
 public func kk_kxmini_delay(_ milliseconds: Int, _ continuation: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_kxmini_delay received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_kxmini_delay")
     state.scheduleDelay(milliseconds: milliseconds)
     return Int(bitPattern: kk_coroutine_suspended())
 }

@@ -89,6 +89,12 @@ private func runtimeStringIntegerOrNull<T: FixedWidthInteger>(
     return box(value)
 }
 
+private func runtimeCheckRadix(_ radix: Int) throws {
+    guard (2 ... 36).contains(radix) else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
+    }
+}
+
 private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     _ strRaw: Int,
     _ radix: Int,
@@ -99,9 +105,7 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             return runtimeNullSentinelInt
         }
@@ -118,9 +122,7 @@ private func runtimeStringToSignedInteger<T: FixedWidthInteger & SignedInteger>(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: runtimeNumberFormatInputMessage(source, radix: radix)
@@ -244,21 +246,30 @@ private func runtimeParseFloating<T: BinaryFloatingPoint & LosslessStringConvert
     return T(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
-@_cdecl("__kk_string_toDouble")
-public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+private func runtimeStringToFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ source: String, as _: T.Type, _ outThrown: UnsafeMutablePointer<Int>?,
+    bits: (T) -> Int
+) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let trimmed = runtimeTrimJavaWhitespace(source)
         if trimmed.isEmpty {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
         }
-        return Int(bitPattern: UInt(truncatingIfNeeded: parsed.bitPattern))
+        return bits(parsed)
+    }
+}
+
+@_cdecl("__kk_string_toDouble")
+public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+    return runtimeStringToFloating(source, as: Double.self, outThrown) { parsed in
+        Int(bitPattern: UInt(truncatingIfNeeded: parsed.bitPattern))
     }
 }
 
@@ -273,15 +284,18 @@ public func __kk_string_toDouble_flat(
     __kk_string_toDouble(kk_string_from_flat(data, length, byteCount, hash), outThrown)
 }
 
+private func runtimeParseNullableFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ source: String, as _: T.Type
+) -> T? {
+    let trimmed = runtimeTrimJavaWhitespace(source)
+    guard !trimmed.isEmpty else { return nil }
+    return runtimeParseFloating(trimmed, as: T.self)
+}
+
 @_cdecl("__kk_string_toDoubleOrNull")
 public func __kk_string_toDoubleOrNull(_ strRaw: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    let trimmed = runtimeTrimJavaWhitespace(source)
-    guard !trimmed.isEmpty else {
-        return runtimeNullSentinelInt
-    }
-
-    guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
+    guard let parsed = runtimeParseNullableFloating(source, as: Double.self) else {
         return runtimeNullSentinelInt
     }
     // Double? slots hold box-or-sentinel: -0.0 bit-equals the sentinel (KUU-854).
@@ -333,30 +347,15 @@ public func __kk_string_toLongOrNull_radix(
 @_cdecl("__kk_string_toFloat")
 public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        let trimmed = runtimeTrimJavaWhitespace(source)
-        if trimmed.isEmpty {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
-        }
-
-        guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(trimmed)\""
-            ))
-        }
-        return kk_float_to_bits(parsed)
+    return runtimeStringToFloating(source, as: Float.self, outThrown) { parsed in
+        kk_float_to_bits(parsed)
     }
 }
 
 @_cdecl("__kk_string_toFloatOrNull")
 public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    let trimmed = runtimeTrimJavaWhitespace(source)
-    guard !trimmed.isEmpty else {
-        return runtimeNullSentinelInt
-    }
-
-    guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
+    guard let parsed = runtimeParseNullableFloating(source, as: Float.self) else {
         return runtimeNullSentinelInt
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
@@ -389,9 +388,7 @@ public func __kk_string_toByte_radix(
 ) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
+        try runtimeCheckRadix(radix)
         return try runtimeParseNarrowKotlinInteger(source, radix: radix, as: Int8.self)
     }
 }
