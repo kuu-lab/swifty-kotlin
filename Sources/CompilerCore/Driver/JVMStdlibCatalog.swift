@@ -39,7 +39,7 @@ package enum JVMStdlibCatalog {
         /// register the declaration's inline bodies or properties.
         let legacyFunctionFacade: String?
         /// An exact source function's facade can differ from its declaration
-        /// group's ordinary facade (e.g. Sequence.toMap).
+        /// group's runtime or legacy function facade (e.g. Sequence.toMap).
         let legacyFunctionFacadeOverrides: [String: String]?
         let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?

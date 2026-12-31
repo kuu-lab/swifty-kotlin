@@ -468,7 +468,11 @@
       "path": "kotlin/comparisons/ComparisonFactories.kt",
       "virtualPath": "<kswiftk-jvm>/comparison-factories.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/comparisons/ComparisonsKt__ComparisonsKt"
+      "runtimeFacade": "kotlin/comparisons/ComparisonsKt__ComparisonsKt",
+      "legacyFunctionFacadeOverrides": {
+        "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+        "reverseOrder": "kotlin/comparisons/ComparisonsKt"
+      }
     },
     {
       "path": "declarations/JavaCollections.kt",
