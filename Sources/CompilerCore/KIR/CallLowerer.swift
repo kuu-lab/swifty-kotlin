@@ -726,8 +726,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let callArguments = ([closureParam] + valueParams).map { parameter in
-            let ref = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: ref, value: .symbolRef(parameter.symbol)))
+            let ref = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             return ref
         }
         let binding = CallableValueCallBinding(

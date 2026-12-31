@@ -208,8 +208,7 @@ extension LambdaLowerer {
             driver.ctx.setImplicitReceiver(symbol: extensionReceiverSymbol, exprID: extensionReceiverExpr)
         }
         let loweredContextParamExprs = zip(methodContextParamSymbols, samMethodContextParameterTypes).map { symbol, type in
-            let expr = arena.appendExpr(.symbolRef(symbol), type: type)
-            methodBody.append(.constValue(result: expr, value: .symbolRef(symbol)))
+            let expr = emitConstant(.symbolRef(symbol), type: type, arena: arena, into: &methodBody)
             return expr
         }
 
@@ -231,8 +230,7 @@ extension LambdaLowerer {
         }
 
         let loweredMethodParamExprs = zip(methodParamSymbols, effectiveWrapperParamTypes).map { symbol, type in
-            let expr = arena.appendExpr(.symbolRef(symbol), type: type)
-            methodBody.append(.constValue(result: expr, value: .symbolRef(symbol)))
+            let expr = emitConstant(.symbolRef(symbol), type: type, arena: arena, into: &methodBody)
             return expr
         }
         let samMethodInputExprs = loweredContextParamExprs
