@@ -108,7 +108,7 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): Runti
     }
 }
 
-internal class RuntimeProperty2Setter(private val owner: MutablePropertyReference2) : KMutableProperty2.Setter<Any?, Any?, Any?> {
+internal class RuntimeProperty2Setter(private val owner: MutablePropertyReference2): RuntimePropertyAccessor<Unit>(owner, 8), KMutableProperty2.Setter<Any?, Any?, Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
