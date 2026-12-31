@@ -732,6 +732,8 @@ enum WasmRuntimeHelpers {
         "kk_instant_from_epoch_millis": 1,
         "kk_instant_compare": 2,
         "kk_instant_until": 2,
+        "kk_instant_plus_duration": 2,
+        "kk_instant_minus_duration": 2,
         "kk_instant_is_distant_past": 1,
         "kk_instant_is_distant_future": 1,
         "kk_atomic_ref_array_of": 1,
@@ -2329,6 +2331,9 @@ enum WasmRuntimeHelpers {
         case "kk_instant_until":
             extraLocals = 2
             emitInstantUntilBody(&code, ctx: ctx)
+        case "kk_instant_plus_duration", "kk_instant_minus_duration":
+            extraLocals = 1
+            emitInstantDurationBody(&code, ctx: ctx, subtract: name == "kk_instant_minus_duration")
         case "kk_instant_is_distant_past", "kk_instant_is_distant_future":
             extraLocals = 0
             emitInstantDistantPredicateBody(

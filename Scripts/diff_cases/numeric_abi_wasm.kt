@@ -37,6 +37,27 @@ private fun caseInstantDifferences() {
     printInstantDifference(future, past)
 }
 
+private fun printInstantShift(base: Instant, delta: Duration) {
+    val added = base + delta
+    val subtracted = base - delta
+    println(added.epochSeconds)
+    println(added.nanosecondsOfSecond)
+    println(subtracted.epochSeconds)
+    println(subtracted.nanosecondsOfSecond)
+    println(base.epochSeconds)
+    println(base.nanosecondsOfSecond)
+}
+
+private fun caseInstantArithmetic() {
+    println("[wasm_instant_arithmetic]")
+    val start = Instant.fromEpochSeconds(3L, 999_999_999L)
+    printInstantShift(start, 2L.toDuration(DurationUnit.NANOSECONDS))
+    printInstantShift(start, (-1_500L).toDuration(DurationUnit.MILLISECONDS))
+    printInstantShift(start, 4_611_686_018_427L.toDuration(DurationUnit.MILLISECONDS))
+    printInstantShift(Instant.fromEpochSeconds(Long.MIN_VALUE, 0L), Duration.INFINITE)
+    printInstantShift(Instant.fromEpochSeconds(Long.MAX_VALUE, 0L), -Duration.INFINITE)
+}
+
 private fun caseSystemTiming() {
     println("[system_timing]")
     var calls = 0
@@ -1748,6 +1769,7 @@ private fun runGenericStringOrderingDomain() {
 fun main() {
     runExistingNumericABIDomain()
     caseInstantDifferences()
+    caseInstantArithmetic()
     val duplicatePairs = arrayOf(1 to 10, 2 to 20, 1 to 30)
     val readOnlyMap = mapOf(*duplicatePairs)
     println(readOnlyMap.size)
