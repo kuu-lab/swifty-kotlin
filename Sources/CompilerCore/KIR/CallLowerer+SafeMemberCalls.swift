@@ -484,8 +484,7 @@ extension CallLowerer {
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+            let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
             emitRethrowingToStringCall(
                 "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
@@ -510,8 +509,7 @@ extension CallLowerer {
                 into: &instructions.instructions
             )
             let receiverTag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("kk_any_hashCode"),
                 arguments: [hashReceiverID, receiverTagID],
@@ -548,10 +546,8 @@ extension CallLowerer {
                 arena: arena,
                 into: &instructions.instructions
             )
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-            let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-            instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
+            let argTagID = emitConstant(.intLiteral(argTag), type: intType, arena: arena, into: &instructions)
             emitTaggedAnyEquality(
                 chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
                 receiverType: anyFallbackReceiverType,
