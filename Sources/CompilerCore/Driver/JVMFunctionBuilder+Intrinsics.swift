@@ -866,35 +866,33 @@ extension JVMFunctionBuilder {
         let nonNullReceiver = semanticReceiver.map { program.sema.types.withNullability(.nonNull, for: $0) }
         if let throwableType, let nonNullReceiver, program.sema.types.isSubtype(nonNullReceiver, throwableType) {
             let receiver = try requireValue(receiverID)
-            switch member {
-            case "message" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getMessage", [], .reference("java/lang/String", nullable: true), receiver: receiver))
-            case "localizedMessage" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getLocalizedMessage", [], .reference("java/lang/String", nullable: true), receiver: receiver))
-            case "cause" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getCause", [], .reference("java/lang/Throwable", nullable: true), receiver: receiver))
-            case "stackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getStackTrace", [], .reference("[Ljava/lang/StackTraceElement;", nullable: false), receiver: receiver))
-            case "stackTrace" where args.count == 1:
-                let stackTrace = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "setStackTrace", [.reference("[Ljava/lang/StackTraceElement;", nullable: false)], .unit, receiver: receiver, arguments: [stackTrace]))
-            case "suppressed" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getSuppressed", [], .reference("[Ljava/lang/Throwable;", nullable: false), receiver: receiver))
-            case "getSuppressed" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getSuppressed", [], .reference("[Ljava/lang/Throwable;", nullable: false), receiver: receiver))
-            case "initCause" where args.count == 1:
-                let cause = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "initCause", [.reference("java/lang/Throwable", nullable: true)], .reference("java/lang/Throwable", nullable: false), receiver: receiver, arguments: [cause]))
-            case "addSuppressed" where args.count == 1:
-                let exception = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "addSuppressed", [.reference("java/lang/Throwable", nullable: false)], .unit, receiver: receiver, arguments: [exception]))
-            case "printStackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "printStackTrace", [], .unit, receiver: receiver))
-            case "fillInStackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "fillInStackTrace", [], .reference("java/lang/Throwable", nullable: false), receiver: receiver))
+            let call: (name: String, parameter: JVMValueType?, result: JVMValueType)
+            switch (member, args.count) {
+            case ("message", 0):
+                call = ("getMessage", nil, .reference("java/lang/String", nullable: true))
+            case ("localizedMessage", 0):
+                call = ("getLocalizedMessage", nil, .reference("java/lang/String", nullable: true))
+            case ("cause", 0):
+                call = ("getCause", nil, .reference("java/lang/Throwable", nullable: true))
+            case ("stackTrace", 0):
+                call = ("getStackTrace", nil, .reference("[Ljava/lang/StackTraceElement;", nullable: false))
+            case ("stackTrace", 1):
+                call = ("setStackTrace", .reference("[Ljava/lang/StackTraceElement;", nullable: false), .unit)
+            case ("suppressed", 0), ("getSuppressed", 0):
+                call = ("getSuppressed", nil, .reference("[Ljava/lang/Throwable;", nullable: false))
+            case ("initCause", 1):
+                call = ("initCause", .reference("java/lang/Throwable", nullable: true), .reference("java/lang/Throwable", nullable: false))
+            case ("addSuppressed", 1):
+                call = ("addSuppressed", .reference("java/lang/Throwable", nullable: false), .unit)
+            case ("printStackTrace", 0):
+                call = ("printStackTrace", nil, .unit)
+            case ("fillInStackTrace", 0):
+                call = ("fillInStackTrace", nil, .reference("java/lang/Throwable", nullable: false))
             default:
-                break
+                return nil
             }
+            let arguments = call.parameter == nil ? [] : [try requireValue(args[0].expr)]
+            return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", call.name, call.parameter.map { [$0] } ?? [], call.result, receiver: receiver, arguments: arguments))
         }
         return nil
     }
