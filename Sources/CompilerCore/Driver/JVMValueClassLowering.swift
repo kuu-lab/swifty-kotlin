@@ -7,28 +7,6 @@ private struct JVMValueClassInfo {
     let sourceField: JVMField
 }
 
-private enum JVMValueClassConversionPlan: UInt8 {
-    case identity = 0
-    case box = 1
-    case boxWithNullGuard = 2
-    case unbox = 3
-    case unboxWithNullGuard = 4
-    case ordinary = 5
-
-    private static let binding = JVMValueClassConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    static func select(source: JVMValueType, target: JVMValueType, sourceHasCarrier: Bool, targetHasCarrier: Bool) -> Self {
-        let input = JVMValueClassConversionInput(
-            sameType: source == target ? 1 : 0,
-            sourceHasCarrier: sourceHasCarrier ? 1 : 0,
-            targetHasCarrier: targetHasCarrier ? 1 : 0,
-            sourceNullable: source.isNullable ? 1 : 0,
-            targetNullable: target.isNullable ? 1 : 0
-        )
-        return requireLeanResult(binding?.call(input).flatMap { Self(rawValue: $0.code) })
-    }
-}
-
 extension JVMProgramBuilder {
     func lowerValueClasses(_ input: JVMProgram) throws -> JVMProgram {
         var output = input
