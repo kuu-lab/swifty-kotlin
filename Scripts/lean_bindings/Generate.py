@@ -1882,6 +1882,70 @@ def borrowed_byte_query(op, emit_adapter):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
+SOURCE_WINDOW_QUERY = "ParserProofs.Runtime.SourcePositionsFFI.computeWindow"
+
+
+def borrowed_source_window(op):
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["function"] != SOURCE_WINDOW_QUERY
+            or op["parameters"] != ["USize", "USize", "USize", "Int", "Int", "Bool"]
+            or op["result"] != "ParserProofs.SourcePositions.Window"
+            or op["callback"] != {"function": "ParserProofs.Runtime.SourcePositionsFFI.readLineStart",
+                                   "parameters": ["USize", "USize"], "result": "USize"}):
+        raise ValueError("unsupported borrowedQueryScan source window signature")
+    c = [
+        "",
+        "typedef struct {",
+        "    const size_t *starts;",
+        "    size_t count;",
+        "} kswiftk_source_line_index;",
+        "",
+        "size_t kswiftk_lean_source_read_line_start(size_t context, size_t index) {",
+        "    const kswiftk_source_line_index *input = (const kswiftk_source_line_index *)context;",
+        "    return index < input->count ? input->starts[index] : 0;",
+        "}",
+        "",
+        "int32_t kswiftk_lean_source_window(const size_t *starts, size_t count, size_t file_size,",
+        "                                  intptr_t coordinate, intptr_t character, uint8_t by_line,",
+        "                                  size_t *line, size_t *start, size_t *stop) {",
+        "    if (line == NULL || start == NULL || stop == NULL || (count != 0 && starts == NULL)) return 0;",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
+        "    kswiftk_source_line_index index = {.starts = starts, .count = count};",
+        "    lean_object *position = lean_int64_to_int(coordinate);",
+        "    lean_object *window = kswiftk_lean_source_compute_window((size_t)&index, count, file_size, position,",
+        "                                                            lean_int64_to_int(character), by_line);",
+        "    *line = lean_usize_of_nat(lean_ctor_get(window, 0));",
+        "    *start = lean_usize_of_nat(lean_ctor_get(window, 1));",
+        "    *stop = lean_usize_of_nat(lean_ctor_get(window, 2));",
+        "    lean_dec(window);",
+        "    return 1;",
+        "}",
+    ]
+    swift = [
+        "struct SourceWindowQuery: Sendable {",
+        "    private typealias Entry = @convention(c) (",
+        "        UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,",
+        "        UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>",
+        "    ) -> Int32",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        '        guard let address = resolve("kswiftk_lean_source_window") else { return nil }',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ starts: UnsafeBufferPointer<Int>, fileSize: Int, coordinate: Int,",
+        "              utf16Character: Int?) -> (line: Int, bytes: Range<Int>)? {",
+        "        var line = 0",
+        "        var start = 0",
+        "        var stop = 0",
+        "        guard entry(starts.baseAddress, starts.count, fileSize, coordinate, utf16Character ?? 0,",
+        "                    utf16Character == nil ? 0 : 1, &line, &start, &stop) == 1 else { return nil }",
+        "        return (line, start ..< stop)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -1893,7 +1957,9 @@ def borrowed_query_scans(operations):
         raise ValueError("annotation byte query requires both shared reader entries")
     emitted = {}
     for op in operations:
-        if op["function"] in alias_names:
+        if op["function"] == SOURCE_WINDOW_QUERY:
+            emitted[op["function"]] = borrowed_source_window(op)
+        elif op["function"] in alias_names:
             emitted[op["function"]] = borrowed_query_scan(
                 op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
                 emit_adapter=op["function"] == min(alias_names))
