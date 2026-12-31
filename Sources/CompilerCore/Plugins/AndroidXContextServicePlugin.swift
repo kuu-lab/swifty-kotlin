@@ -1,23 +1,5 @@
 import Foundation
 
-enum JVMAndroidXContextService {
-    static let facade = "androidx/core/content/ContextKt"
-    static let compat = "androidx/core/content/ContextCompat"
-    static let name = "getSystemService"
-
-    static func isEntry(owner: String, name: String, descriptor: String) -> Bool {
-        LeanAndroidXContextServicePlanner.entryIdentity(
-            owner: owner, name: name, descriptor: descriptor, isStatic: false
-        ).entryShape
-    }
-
-    static func isEntry(_ method: JVMForeignMethod) -> Bool {
-        LeanAndroidXContextServicePlanner.entryIdentity(
-            owner: method.owner, name: method.name, descriptor: method.descriptor, isStatic: method.isStatic
-        ).staticEntry
-    }
-}
-
 extension JVMClasspathIndex {
     var contextServiceMethod: JVMForeignMethod? {
         guard let facade = classes[JVMAndroidXContextService.facade], facade.hasKotlinMetadata else { return nil }

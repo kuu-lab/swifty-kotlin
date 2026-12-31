@@ -1,3 +1,5 @@
+import CompilerJVMABI
+
 /// Shared wire primitives for the AndroidX and Hilt classpath scans.
 /// The planners retain their own schema, field order, and Lean result decoding.
 enum JVMClasspathScanEncoding {
