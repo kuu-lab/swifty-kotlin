@@ -290,11 +290,18 @@ extension ExprTypeChecker {
         range: SourceRange,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings,
-        expectedType: TypeID?,
+        expectedType contextualType: TypeID?,
         isSamConversionArgument: Bool
     ) -> TypeID {
         let ast = ctx.ast
         let sema = ctx.sema
+        let expectedType: TypeID?
+        if let contextualType, !isSamConversionArgument, ctx.callArgumentExprBeingInferred != id,
+           driver.helpers.samFunctionType(for: contextualType, sema: sema) != nil {
+            expectedType = nil
+        } else {
+            expectedType = contextualType
+        }
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
         let availableContextReceiverTypes = ctx.contextReceiverTypes
