@@ -446,8 +446,8 @@ extension ExprLowerer {
                 return result
             }
             if receiverMayBeCollection, memberStr == "isEmpty", !implicitMemberUsesAccessor {
-                emitNonThrowingCall(
-                    callee: interner.intern("__kk_collection_isEmpty"),
+                emitThrowingCall(
+                    callee: interner.intern("__kk_collection_isEmpty_checked"),
                     arg: receiverExprID,
                     result: result,
                     into: &instructions

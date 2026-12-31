@@ -121,12 +121,13 @@ func runtimeSourceSetSize(_ rawValue: Int) -> Int? {
 /// implement this independently of size, so deriving it from size is not
 /// equivalent to calling the member.
 @inline(__always)
-func runtimeSourceCollectionIsEmpty(_ rawValue: Int) -> Int? {
+func runtimeSourceCollectionIsEmpty(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     runtimeSourceInterfaceCall0(
         rawValue,
         interfaceTypeID: runtimeCollectionSizeInterfaceTypeID,
         methodSlot: runtimeCollectionIsEmptyMethodSlot,
-        context: "Collection.isEmpty dispatch"
+        context: "Collection.isEmpty dispatch",
+        outThrown: outThrown
     )
 }
 

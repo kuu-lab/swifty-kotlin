@@ -918,7 +918,7 @@ extension CallLowerer {
             case (isEmptyName, .list?):
                 return interner.intern("kk_list_is_empty")
             case (isEmptyName, .collection?):
-                return interner.intern("__kk_collection_isEmpty")
+                return interner.intern("__kk_collection_isEmpty_checked")
             default:
                 return nil
             }
