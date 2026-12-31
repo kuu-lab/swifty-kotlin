@@ -184,6 +184,8 @@ must exit successfully and reproduce the adjacent `.out` exactly. The
 artifact corpus in this directory runs separately. To run one domain locally,
 use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS=-O0 bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt`.
 
+- [Control flow](../diff_source_cases/control_flow.kt) checks non-local
+  returns from Set and IntArray iteration and indexed List iteration.
 - [Time](../diff_source_cases/time.kt) checks Duration operations, including
   a DurationUnit ordinal path that differs in the compiled library.
 - [Collection views](../diff_source_cases/collection_views.kt) checks inferred
