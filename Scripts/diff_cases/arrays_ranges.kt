@@ -1572,6 +1572,44 @@ private inline fun tryStore(label: String, block: () -> Unit) {
     }
 }
 
+private fun caseArrayCopyStringComponents() {
+    val unusual = "\uD800A\uDC00\u0000"
+    val source: Array<Any?> = arrayOf(null, unusual, 7, "unreached")
+    val target = arrayOf("old", "old", "old", "old")
+    try {
+        System.arraycopy(source, 0, target, 0, source.size)
+        println("unexpected")
+    } catch (e: ArrayStoreException) {
+        println("partial")
+    }
+    val nullable: Array<out String?> = target
+    println(nullable[0] == null)
+    println(target[1].length)
+    println(target[1][0].code)
+    println(target[1][2].code)
+    println(target[1][3].code)
+    println(target[2])
+    println(target[3])
+
+    val texts = arrayOf("alpha", "beta")
+    val sequences = arrayOfNulls<CharSequence>(2)
+    val comparable = arrayOfNulls<Comparable<*>>(2)
+    val objects = arrayOfNulls<Any>(2)
+    System.arraycopy(texts, 0, sequences, 0, 2)
+    System.arraycopy(texts, 0, comparable, 0, 2)
+    System.arraycopy(texts, 0, objects, 0, 2)
+    println(sequences[1])
+    println(comparable[0])
+    println(objects[1])
+
+    val nested = arrayOf(arrayOf("kept"))
+    try {
+        System.arraycopy(texts, 0, nested, 0, 1)
+    } catch (e: ArrayStoreException) {
+        println(nested[0][0])
+    }
+}
+
 private fun caseCovariantArrayViewStores() {
     val ints: Array<Number> = arrayOf(1, 2, 3)
     tryStore("c1") { (ints as Array<Any?>)[0] = "str" }
@@ -8733,6 +8771,7 @@ fun main() {
     unsignedArrayGroupBy()
     println("[covariant_array_view_stores]")
     caseCovariantArrayViewStores()
+    caseArrayCopyStringComponents()
     println("[unsigned_array_filter_destination]")
     unsignedArrayFilterDestination()
     println("[int_array_join_to_string]")

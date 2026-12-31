@@ -192,11 +192,31 @@ func runtimeArrayHasAssignableComponent(rawValue: Int, targetComponent: Int) -> 
     return runtimeArrayComponentIsAssignable(sourceComponent, to: targetComponent)
 }
 
+private func runtimeArrayComponentAcceptsString(_ targetComponent: Int?) -> Bool {
+    guard let targetComponent,
+          let target = runtimeArrayComponentTypes.descriptor(targetComponent),
+          target.element == 0 else { return false }
+
+    let token = Int64(target.classifier)
+    switch token & RuntimeTypeTokenEncoding.baseMask {
+    case RuntimeTypeTokenEncoding.anyBase, RuntimeTypeTokenEncoding.stringBase:
+        return true
+    case RuntimeTypeTokenEncoding.nominalBase:
+        let typeID = (token >> RuntimeTypeTokenEncoding.payloadShift) & RuntimeTypeTokenEncoding.payloadMask
+        return runtimeIsAssignable(sourceTypeID: runtimeStringNominalTypeID, targetTypeID: typeID)
+    default:
+        return false
+    }
+}
+
 func runtimeArrayElementIsAssignable(
     _ value: RuntimeValue,
     sourceComponent: Int?,
     to targetComponent: Int?
 ) -> Bool {
+    if value.tag == RuntimeValue.stringTag, value.payload0 != 0 {
+        return runtimeArrayComponentAcceptsString(targetComponent)
+    }
     let rawValue = value.legacyRawValue
     if rawValue == runtimeNullSentinelInt { return true }
     guard let targetComponent,
