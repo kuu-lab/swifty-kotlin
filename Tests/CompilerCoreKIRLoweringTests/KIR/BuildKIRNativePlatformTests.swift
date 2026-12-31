@@ -320,10 +320,8 @@ extension BuildKIRRegressionTests {
         let values = try #require(
             sema.symbols.lookup(fqName: memoryModelFQName + [interner.intern("values")])
         )
-        let companionSymbol = try #require(sema.symbols.companionObjectSymbol(for: memoryModel))
-        let companionFQName = try #require(sema.symbols.symbol(companionSymbol)?.fqName)
         let valueOf = try #require(
-            sema.symbols.lookup(fqName: companionFQName + [interner.intern("valueOf")])
+            sema.symbols.lookup(fqName: memoryModelFQName + [interner.intern("valueOf")])
         )
         let entries = try #require(
             sema.symbols.lookup(fqName: memoryModelFQName + [interner.intern("entries")])
@@ -336,11 +334,8 @@ extension BuildKIRRegressionTests {
         #expect(sema.symbols.symbol(entries)?.flags.contains(.static) == true)
         #expect(valuesSignature.receiverType == nil)
         #expect(valuesSignature.parameterTypes.isEmpty)
-        #expect(valueOfSignature.receiverType == sema.types.make(.classType(ClassType(
-            classSymbol: companionSymbol,
-            args: [],
-            nullability: .nonNull
-        ))))
+        #expect(sema.symbols.parentSymbol(for: valueOf) == memoryModel)
+        #expect(valueOfSignature.receiverType == nil)
         #expect(valueOfSignature.parameterTypes == [sema.types.stringType])
         #expect(valueOfSignature.returnType == memoryModelType)
 
@@ -354,7 +349,8 @@ extension BuildKIRRegressionTests {
         #expect(!mainCallees.contains(where: { $0.hasPrefix(EnumPropertyHelperNames.getterPrefix) }))
 
         let valueOfFunction = try findKIRFunction(named: "valueOf", in: module, interner: interner)
-        #expect(valueOfFunction.params.count == 2)
+        #expect(valueOfFunction.symbol == valueOf)
+        #expect(valueOfFunction.params.count == 1)
     }
 }
 
@@ -413,13 +409,14 @@ extension BuildKIRRegressionTests {
         #expect(sema.symbols.symbol(valuesSymbol)?.kind == .function)
         #expect(sema.symbols.functionSignature(for: valuesSymbol)?.parameterTypes.isEmpty == true)
 
-        let companionSymbol = try #require(sema.symbols.companionObjectSymbol(for: osFamilySymbol))
-        let companionFQName = try #require(sema.symbols.symbol(companionSymbol)?.fqName)
         let valueOfSymbol = try #require(
-            sema.symbols.lookup(fqName: companionFQName + [interner.intern("valueOf")])
+            sema.symbols.lookup(fqName: osFamilyFQName + [interner.intern("valueOf")])
         )
         #expect(sema.symbols.symbol(valueOfSymbol)?.kind == .function)
-        #expect(sema.symbols.functionSignature(for: valueOfSymbol)?.parameterTypes.count == 1)
+        #expect(sema.symbols.parentSymbol(for: valueOfSymbol) == osFamilySymbol)
+        let signature = try #require(sema.symbols.functionSignature(for: valueOfSymbol))
+        #expect(signature.receiverType == nil)
+        #expect(signature.parameterTypes == [sema.types.stringType])
 
         let entriesSymbol = try #require(
             sema.symbols.lookup(fqName: osFamilyFQName + [interner.intern("entries")])

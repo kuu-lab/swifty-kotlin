@@ -408,6 +408,7 @@ extension TypeCheckHelpers {
         // can resolve a proven tie without rerunning contextual inference.
         var exactConcrete: Set<SymbolID> = []
         var comparableParameters: [SymbolID: [TypeID]] = [:]
+        var defaultAdapters: [SymbolID: (owner: SymbolID, shape: TypeID, omitted: Int)] = [:]
         let selected = LeanParser.chooseCallableReferenceTarget(
             candidates: candidates,
             expectedContext: {
@@ -487,7 +488,17 @@ extension TypeCheckHelpers {
                     }
                     return .directConcrete
                 case (false, false): return .directGeneric
-                case (true, true): return .adapterConcrete
+                case (true, true):
+                    if probe == .exactFunction, signature.receiverType != nil,
+                       signature.valueParameterHasDefaultValues.contains(true),
+                       let owner = sema.symbols.parentSymbol(for: symbolID)
+                    {
+                        let omitted = signature.parameterTypes.count - Set(binding.parameterMapping.values).count
+                        if omitted > 0 {
+                            defaultAdapters[symbolID] = (owner, binding.functionType, omitted)
+                        }
+                    }
+                    return .adapterConcrete
                 case (true, false): return .adapterGeneric
                 }
             },
@@ -508,6 +519,12 @@ extension TypeCheckHelpers {
                     } == true
             }
         )
+        if let selected, let adapter = defaultAdapters[selected] {
+            let matches = defaultAdapters.filter { $0.value.owner == adapter.owner && $0.value.shape == adapter.shape }
+            let minimum = matches.values.map(\.omitted).min()
+            let best = matches.filter { $0.value.omitted == minimum }
+            return best.count == 1 ? best.first?.key : nil
+        }
         guard let selected, exactConcrete.contains(selected), exactConcrete.count > 1,
               exactConcrete.count == comparableParameters.count,
               let expectedType, case let .functionType(expected) = sema.types.kind(of: expectedType),
