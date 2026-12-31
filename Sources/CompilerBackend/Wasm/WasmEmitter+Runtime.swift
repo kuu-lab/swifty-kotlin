@@ -148,8 +148,6 @@ enum WasmRuntimeHelpers {
         "kk_object_register_vtable_method",
         "kk_object_register_itable_method",
         "kk_object_register_itable_iface",
-        "kk_type_register_super",
-        "kk_type_register_iface",
         "kk_op_is",
         "kk_op_cast",
         "kk_op_safe_cast",
@@ -600,6 +598,8 @@ enum WasmRuntimeHelpers {
         "__kk_array_list_new_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_new_same_component": 2,
+        "__kk_type_register_super": 2,
+        "__kk_type_register_iface": 2,
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
@@ -1454,7 +1454,7 @@ enum WasmRuntimeHelpers {
         case "kk_object_register_itable_iface":
             extraLocals = 4
             emitRegisterItableIfaceBody(&code, ctx: ctx)
-        case "kk_type_register_super", "kk_type_register_iface":
+        case "__kk_type_register_super", "__kk_type_register_iface":
             extraLocals = 1
             emitRegisterTypeEdgeBody(&code, ctx: ctx)
         case "kk_op_is":

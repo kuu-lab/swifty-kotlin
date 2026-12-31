@@ -1270,7 +1270,7 @@ struct WasmCodegenTests {
             println(interner.intern("__kk_println_raw"), s1),
             .constValue(result: child, value: .intLiteral(100)),
             .constValue(result: parent, value: .intLiteral(200)),
-            .call(symbol: nil, callee: interner.intern("kk_type_register_super"),
+            .call(symbol: nil, callee: interner.intern("__kk_type_register_super"),
                   arguments: [child, parent], result: nil,
                   canThrow: false, thrownResult: nil),
             .constValue(result: token, value: .intLiteral(nominalToken)),
@@ -1314,7 +1314,7 @@ struct WasmCodegenTests {
         let entryName = value(.stringLiteral(interner.intern("ONE")))
         let declaredClass = value(.intLiteral(100))
         let ancestor = value(.intLiteral(200))
-        _ = call("kk_type_register_super", [declaredClass, ancestor])
+        _ = call("__kk_type_register_super", [declaredClass, ancestor])
         let boxed = call("kk_enum_box_ordinal", [ordinal, entryName, declaredClass])
         let null = value(.null)
         let cases: [(KIRExprID, Int64)] = [

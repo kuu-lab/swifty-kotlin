@@ -235,8 +235,8 @@ public extension RuntimeABISpec {
     static let opIsSpec: RuntimeABIFunctionSpec = operatorABI.nt("kk_op_is", "value typeToken")
 
     static let operatorFunctions: [RuntimeABIFunctionSpec] = [
-        operatorABI.nt("kk_type_register_super", "childTypeId superTypeId"),
-        operatorABI.nt("kk_type_register_iface", "childTypeId ifaceTypeId"),
+        operatorABI.nt("__kk_type_register_super", "childTypeId superTypeId"),
+        operatorABI.nt("__kk_type_register_iface", "childTypeId ifaceTypeId"),
         operatorABI.nt("kk_object_register_itable_iface", "objectRaw ifaceTypeId ifaceSlot"),
         operatorABI.nt("kk_object_register_itable_method", "objectRaw ifaceSlot methodSlot functionRaw"),
         operatorABI.nt("kk_object_register_vtable_method", "objectRaw methodSlot functionRaw"),
