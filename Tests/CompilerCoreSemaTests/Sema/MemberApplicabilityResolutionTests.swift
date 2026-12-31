@@ -209,6 +209,66 @@ struct CallInferenceDiagnosticsTests {}
 extension CallInferenceDiagnosticsTests {
 
     @Test
+    func constructorInferenceQueriesEvidenceLazilyAndStopsAtTheFirstFailure() {
+        var trace: [String] = []
+        let selection = LeanParser.firstConstructorInferenceDiagnostic(
+            count: 8,
+            facts: { index in
+                trace.append("facts\(index)")
+                return .init(
+                    selfSubstitution: index != 0, capturedEnclosing: index == 1,
+                    activeBuilderInference: index == 2, lexical: true
+                )
+            },
+            evidence: { index in
+                trace.append("evidence\(index)")
+                return .init(expectedType: index == 3, explicitType: index == 4, argument: index == 5)
+            }
+        )
+        #expect(selection == .parameter(6))
+        #expect(trace == [
+            "facts0", "facts1", "facts2", "facts3", "evidence3", "facts4", "evidence4",
+            "facts5", "evidence5", "facts6", "evidence6",
+        ])
+    }
+
+    @Test
+    func constructorInferenceKeepsNestedQueriesSeparate() throws {
+        let scan = try #require(ConstructorInferenceScan(resolve: LeanParser.resolveFeatureSymbol))
+        var nested: ConstructorInferenceScan.Selection = .unavailable
+        var trace: [String] = []
+        let empty = scan.call(count: 0) { _, _ in
+            Issue.record("Empty constructor queried a parameter")
+            return 0
+        }
+        #expect(empty == .none)
+        let outer = scan.call(count: 2) { kind, index in
+            trace.append("outer\(kind.rawValue):\(index)")
+            if kind == .facts { return index == 0 ? 9 : 1 }
+            nested = scan.call(count: 1) { kind, index in
+                trace.append("inner\(kind.rawValue):\(index)")
+                return 0
+            }
+            return 4
+        }
+        #expect(outer == .parameter(1))
+        #expect(nested == .none)
+        #expect(trace == ["outer0:0", "outer1:0", "inner0:0", "outer0:1"])
+    }
+
+    @Test
+    func constructorInferenceRejectsInvalidAndOverflowingIndices() {
+        typealias Selection = ConstructorInferenceScan.Selection
+        #expect(Selection(encoded: 0, count: 0) == .none)
+        #expect(Selection(encoded: 1, count: 0) == .unavailable)
+        #expect(Selection(encoded: 2, count: 2) == .parameter(1))
+        #expect(Selection(encoded: 3, count: 2) == .unavailable)
+        #expect(Selection(encoded: UInt64(Int.max), count: .max) == .parameter(Int.max - 1))
+        #expect(Selection(encoded: UInt64(Int.max) + 1, count: .max) == .unavailable)
+        #expect(Selection(encoded: .max, count: .max) == .unavailable)
+    }
+
+    @Test
     func semaPreservesLexicalEvidenceAndDiagnosticOrder() throws {
         let source = """
         class Box<T>(val consume: (T) -> Int) {

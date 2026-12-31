@@ -197,6 +197,7 @@ open ParserProofs.ConstructorInferenceDiagnostic
 @[extern "kswiftk_lean_constructor_inference_read"]
 opaque read (context index : USize) (readEvidence : UInt8) : UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.firstDiagnosticFrom ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.read
 @[export kswiftk_lean_constructor_inference_first_diagnostic]
 def firstDiagnosticFrom (context count : USize) : UInt64 :=
   let facts := fun index =>
