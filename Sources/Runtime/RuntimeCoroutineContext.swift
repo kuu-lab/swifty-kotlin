@@ -1593,6 +1593,20 @@ class RuntimeDispatcher: @unchecked Sendable {
         }
     }
 
+    final func blockOnDispatchAsync<T>(_ dispatcherKind: StaticString, execute work: @escaping @Sendable () -> T) -> T {
+        let semaphore = DispatchSemaphore(value: 0)
+        let resultBox = RuntimeSyncResultBox<T>()
+        dispatchAsync {
+            resultBox.value = work()
+            semaphore.signal()
+        }
+        semaphore.wait()
+        guard let value = resultBox.value else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(dispatcherKind) dispatcher dispatchSync produced no result")
+        }
+        return value
+    }
+
     func dispatchAsync(execute work: @escaping @Sendable () -> Void) {
         if supportsImmediateDispatch, isCurrent {
             self.runAsCurrent(work)
@@ -1644,17 +1658,7 @@ final class RuntimeLimitedDispatcher: RuntimeDispatcher, @unchecked Sendable {
         if isCurrent {
             return self.runAsCurrent(work)
         }
-        let semaphore = DispatchSemaphore(value: 0)
-        let resultBox = RuntimeSyncResultBox<T>()
-        dispatchAsync {
-            resultBox.value = work()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let value = resultBox.value else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: limited dispatcher dispatchSync produced no result")
-        }
-        return value
+        return blockOnDispatchAsync("limited", execute: work)
     }
 
     private func pump() {
