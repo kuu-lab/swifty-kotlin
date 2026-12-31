@@ -947,6 +947,30 @@ def scanFacts (concreteTokens : List UInt64) (isInline : Bool) :
       actionFor next concreteTokens isInline instruction ::
         scanFacts concreteTokens isInline rest next
 
+private def scanFactsRev (concreteTokens : List UInt64) (isInline : Bool) :
+    List InstructionFacts → ScanState → List ActionRow → List ActionRow
+  | [], _, rows => rows.reverse
+  | instruction :: rest, state, rows =>
+      let next := propagate state instruction
+      scanFactsRev concreteTokens isInline rest next
+        (actionFor next concreteTokens isInline instruction :: rows)
+
+private theorem scanFactsRev_eq (concreteTokens : List UInt64) (isInline : Bool)
+    (instructions : List InstructionFacts) (state : ScanState) (rows : List ActionRow) :
+    scanFactsRev concreteTokens isInline instructions state rows =
+      rows.reverse ++ scanFacts concreteTokens isInline instructions state := by
+  induction instructions generalizing state rows with
+  | nil => simp [scanFactsRev, scanFacts]
+  | cons instruction rest ih => simp [scanFactsRev, ih, scanFacts, List.append_assoc]
+
+private def scanFactsTR (concreteTokens : List UInt64) (isInline : Bool)
+    (instructions : List InstructionFacts) (state : ScanState) : List ActionRow :=
+  scanFactsRev concreteTokens isInline instructions state []
+
+@[csimp] private theorem scanFacts_eq_scanFactsTR : @scanFacts = @scanFactsTR := by
+  funext concreteTokens isInline instructions state
+  simp [scanFactsTR, scanFactsRev_eq]
+
 def scan (instructions : List InstructionFacts) (concreteTokens : List UInt64)
     (isInline : Bool) : List ActionRow :=
   scanFacts concreteTokens isInline instructions initialState
