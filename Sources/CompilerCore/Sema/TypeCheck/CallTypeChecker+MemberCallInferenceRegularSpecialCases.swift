@@ -218,6 +218,38 @@ extension CallTypeChecker {
             let propertyType = narrowedType ?? propResult.type
             return bindMemberCallType(propertyType, for: request)
         }
+        // A competing ordinary getter in the same applicable value tier
+        // cannot be rescued by another return expectation or a facade.
+        // Limit this check to explicit top-level reads without dispatch or
+        // builder context; other property paths keep their existing lookup.
+        if !isSuperCall, callableReferenceFunctionType == nil,
+           request.ctx.enclosingClassSymbol == nil,
+           request.ctx.implicitReceiverMemberLookupEntries().isEmpty,
+           request.ctx.builderInference == nil
+        {
+            let scopedProperties = request.ctx.cachedScopeLookupMergingChain(request.calleeName).filter {
+                request.sema.symbols.extensionPropertyGetterAccessor(for: $0) != nil
+            }
+            if scopedProperties.count > 1, scopedProperties.allSatisfy({ property in
+                request.sema.symbols.isSourceBackedSymbol(property)
+                    && !request.sema.symbols.isSyntheticStubSymbol(property)
+                    && request.sema.symbols.memberExtensionOwnerSymbol(for: property) == nil
+                    && (request.sema.symbols.parentSymbol(for: property).map {
+                        request.sema.symbols.symbol($0)?.kind == .package
+                    } ?? true)
+            }) {
+                let selection = driver.exprChecker.selectImplicitExtensionProperty(
+                    named: request.calleeName, receiverType: extensionPropertyReceiverType,
+                    dispatchReceiverTypes: [], range: request.range, blameRange: request.range,
+                    ctx: request.ctx, requireOrdinaryDeclarations: true,
+                    candidateFilter: { scopedProperties.contains($0) }
+                )
+                if let ambiguity = selection.ambiguity {
+                    request.sema.diagnostics.emit(ambiguity)
+                    return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                }
+            }
+        }
         if let extensionPropertyType = resolveExtensionPropertyGetter(
                id: request.id,
                calleeName: request.calleeName,
