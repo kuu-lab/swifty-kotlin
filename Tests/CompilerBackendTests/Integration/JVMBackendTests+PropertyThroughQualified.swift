@@ -98,4 +98,76 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func twoReceiverReflectionUsesDeclaredClassfileContract(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package propertyprobe
+                import kotlin.reflect.KProperty2
+                fun read(value: KProperty2<Any?, Any?, Any?>, first: Any?, second: Any?): Any? = value.get(first, second)
+                fun delegate(value: KProperty2<Any?, Any?, Any?>, first: Any?, second: Any?): Any? = value.getDelegate(first, second)
+                fun invoke(value: KProperty2<Any?, Any?, Any?>, first: Any?, second: Any?): Any? = value(first, second)
+                fun getter(value: KProperty2<Any?, Any?, Any?>): KProperty2.Getter<Any?, Any?, Any?> = value.getter
+                fun invokeGetter(value: KProperty2.Getter<Any?, Any?, Any?>, first: Any?, second: Any?): Any? = value(first, second)
+                fun asFunction(value: KProperty2<Any?, Any?, Any?>): (Any?, Any?) -> Any? = value
+                """
+            let driver = """
+                import propertyprobe.*
+                import kotlin.reflect.KProperty2
+                import kotlin.reflect.full.memberExtensionProperties
+                class Host(val suffix: String) {
+                    val String.text: String get() = this + suffix
+                    val String.nullable: String? get() = null
+                }
+                @Suppress("UNCHECKED_CAST")
+                fun main() {
+                    val host = Host(":ok")
+                    val p = Host::class.memberExtensionProperties.single { it.name == "text" } as KProperty2<Any?, Any?, Any?>
+                    val n = Host::class.memberExtensionProperties.single { it.name == "nullable" } as KProperty2<Any?, Any?, Any?>
+                    println(read(p, host, "get"))
+                    println(invoke(p, host, "invoke"))
+                    println(invokeGetter(getter(p), host, "getter"))
+                    println(asFunction(p)(host, "function"))
+                    println(delegate(p, host, "delegate"))
+                    println(read(n, host, "null"))
+                    println(invokeGetter(getter(n), host, "nullGetter"))
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "get:ok\ninvoke:ok\ngetter:ok\nfunction:ok\nnull\nnull\nnull\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "property.jar" : "property-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "propertyprobe.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KProperty2.get:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KProperty2.getDelegate:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KProperty2.getGetter:()Lkotlin/reflect/KProperty2$Getter;"))
+            for method in ["invoke", "invokeGetter"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("invoke:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+            }
+        }
+    }
+}
 #endif
