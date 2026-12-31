@@ -99,6 +99,11 @@ extension LeanParser {
         }
     }
 
+    static func appendFramed(_ payload: some Collection<UInt8>, to bytes: inout [UInt8]) {
+        appendUInt64LE(&bytes, UInt64(payload.count))
+        bytes.append(contentsOf: payload)
+    }
+
     static func readUInt64LE(_ bytes: [UInt8], at index: Int) -> UInt64? {
         guard index >= 0, index <= bytes.count - 8 else { return nil }
         var value: UInt64 = 0

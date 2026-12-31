@@ -417,39 +417,27 @@ extension LeanParser {
         case invalid(Int)
     }
 
-    private static func appendPluginFrameU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendPluginFrameString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendPluginFrameU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Plans Metro graph entry selection from an interface graph whose root is owner 0.
     static func metroEntrySelection(
         owners: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])]
     ) -> MetroEntrySelectionOutcome? {
         var input: [UInt8] = []
-        appendPluginFrameU64(&input, UInt64(owners.count))
+        appendUInt64LE(&input, UInt64(owners.count))
         var methodTotal = 0
         for owner in owners {
-            appendPluginFrameU64(&input, UInt64(owner.interfaces.count))
-            for interface in owner.interfaces { appendPluginFrameU64(&input, interface) }
-            appendPluginFrameU64(&input, UInt64(owner.methods.count))
+            appendUInt64LE(&input, UInt64(owner.interfaces.count))
+            for interface in owner.interfaces { appendUInt64LE(&input, interface) }
+            appendUInt64LE(&input, UInt64(owner.methods.count))
             methodTotal += owner.methods.count
             for method in owner.methods {
-                appendPluginFrameU64(&input, method.id)
-                appendPluginFrameString(&input, method.key)
+                appendUInt64LE(&input, method.id)
+                appendFramed([UInt8](method.key.utf8), to: &input)
                 var flags: UInt64 = 0
                 if method.isAbstract { flags |= 1 }
                 if method.isSuspend { flags |= 2 }
                 if method.isUnit { flags |= 4 }
-                appendPluginFrameU64(&input, flags)
-                appendPluginFrameU64(&input, method.parameterCount)
+                appendUInt64LE(&input, flags)
+                appendUInt64LE(&input, method.parameterCount)
             }
         }
         guard let result = runScan(MetroEntrySelectionInput(bytes: input), capacityBoost: methodTotal + 4),
@@ -488,9 +476,9 @@ extension LeanParser {
     /// type/method tags proved in `ParserProofs.ParcelMethodSelection`.
     static func parcelMethodSelection(typeTag: UInt64, isRead: Bool, availabilityBits: UInt64) -> UInt64? {
         var input: [UInt8] = []
-        appendPluginFrameU64(&input, typeTag)
-        appendPluginFrameU64(&input, isRead ? 1 : 0)
-        appendPluginFrameU64(&input, availabilityBits)
+        appendUInt64LE(&input, typeTag)
+        appendUInt64LE(&input, isRead ? 1 : 0)
+        appendUInt64LE(&input, availabilityBits)
         guard let result = runScan(ParcelMethodSelectionInput(bytes: input), capacityBoost: 2),
               result.words.count == 1
         else { return nil }
@@ -508,16 +496,16 @@ extension LeanParser {
         nodes: [(fqName: String, simpleName: String, edges: [UInt64])]
     ) -> UInt64? {
         var input: [UInt8] = []
-        appendPluginFrameU64(&input, isClass ? 1 : 0)
-        appendPluginFrameU64(&input, isInner ? 1 : 0)
-        appendPluginFrameU64(&input, originBits)
-        appendPluginFrameU64(&input, UInt64(nodes.count))
+        appendUInt64LE(&input, isClass ? 1 : 0)
+        appendUInt64LE(&input, isInner ? 1 : 0)
+        appendUInt64LE(&input, originBits)
+        appendUInt64LE(&input, UInt64(nodes.count))
         for node in nodes {
-            appendPluginFrameString(&input, node.fqName)
-            appendPluginFrameString(&input, node.simpleName)
-            appendPluginFrameU64(&input, UInt64(node.edges.count))
+            appendFramed([UInt8](node.fqName.utf8), to: &input)
+            appendFramed([UInt8](node.simpleName.utf8), to: &input)
+            appendUInt64LE(&input, UInt64(node.edges.count))
             for edge in node.edges {
-                appendPluginFrameU64(&input, edge)
+                appendUInt64LE(&input, edge)
             }
         }
         guard let result = runScan(ParcelizeEligibilityInput(bytes: input), capacityBoost: 2),
@@ -920,18 +908,6 @@ struct LombokConfigFile {
 }
 
 extension LeanParser {
-    private static func appendLombokAccessorU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendLombokAccessorString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendLombokAccessorU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Returns getter and setter names planned by Lean. The scan output is a
     /// packed byte stream `[valid] + frame(base) + frame(getter) + frame(setter)`, where each
     /// frame is a little-endian byte count followed by UTF-8 bytes.
@@ -943,10 +919,10 @@ extension LeanParser {
         noIsPrefix: Bool
     ) -> (base: String, getter: String, setter: String)? {
         var input: [UInt8] = []
-        appendLombokAccessorString(&input, propertyName)
-        appendLombokAccessorU64(&input, UInt64(prefixes.count))
+        appendFramed([UInt8](propertyName.utf8), to: &input)
+        appendUInt64LE(&input, UInt64(prefixes.count))
         for prefix in prefixes {
-            appendLombokAccessorString(&input, prefix)
+            appendFramed([UInt8](prefix.utf8), to: &input)
         }
         input.append(isBoolean ? 1 : 0)
         input.append(fluent ? 1 : 0)
@@ -971,27 +947,15 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendLombokConfigU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendLombokConfigString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendLombokConfigU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Evaluates already-loaded lombok.config lines in file order through Lean.
     /// The packed output is `[valid] + seven booleans + prefix list + builder/log strings`.
     static func lombokConfig(files: [[String]]) -> LombokConfigFile? {
         var input: [UInt8] = []
-        appendLombokConfigU64(&input, UInt64(files.count))
+        appendUInt64LE(&input, UInt64(files.count))
         for lines in files {
-            appendLombokConfigU64(&input, UInt64(lines.count))
+            appendUInt64LE(&input, UInt64(lines.count))
             for line in lines {
-                appendLombokConfigString(&input, line)
+                appendFramed([UInt8](line.utf8), to: &input)
             }
         }
 
@@ -1058,17 +1022,13 @@ private struct PluginSelectionInput {
     }
 
     mutating func appendWord(_ word: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64(shift)))
-        }
+        LeanParser.appendUInt64LE(&bytes, word)
     }
 
     mutating func appendAnnotations(_ annotations: [String]) {
         appendWord(UInt64(annotations.count))
         for annotation in annotations {
-            let utf8 = annotation.utf8
-            appendWord(UInt64(utf8.count))
-            bytes.append(contentsOf: utf8)
+            LeanParser.appendFramed(annotation.utf8, to: &bytes)
         }
     }
 
