@@ -297,28 +297,6 @@ private struct RuntimeCoroutineContextIdentity: Hashable {
     }
 }
 
-private struct RuntimeCoroutineContextContentIdentity {
-    let elements: Set<RuntimeContextElementPair>
-
-    init(_ context: RuntimeCoroutineContext) {
-        elements = context.memberElementPairs
-    }
-
-    func hasSameElements(as other: RuntimeCoroutineContextContentIdentity) -> Bool {
-        guard elements.count == other.elements.count else { return false }
-        var unmatched = Array(other.elements)
-        for element in elements {
-            guard let index = unmatched.firstIndex(where: {
-                $0.key == element.key && runtimeValuesEqual($0.element, element.element)
-            }) else {
-                return false
-            }
-            unmatched.remove(at: index)
-        }
-        return unmatched.isEmpty
-    }
-}
-
 private struct RuntimeWeakCoroutineContext {
     weak var context: RuntimeCoroutineContext?
 }
@@ -385,9 +363,19 @@ func runtimeCoroutineContextsHaveSameContent(
     _ lhs: RuntimeCoroutineContext,
     _ rhs: RuntimeCoroutineContext
 ) -> Bool {
-    RuntimeCoroutineContextContentIdentity(lhs).hasSameElements(
-        as: RuntimeCoroutineContextContentIdentity(rhs)
-    )
+    let elements = lhs.memberElementPairs
+    let otherElements = rhs.memberElementPairs
+    guard elements.count == otherElements.count else { return false }
+    var unmatched = Array(otherElements)
+    for element in elements {
+        guard let index = unmatched.firstIndex(where: {
+            $0.key == element.key && runtimeValuesEqual($0.element, element.element)
+        }) else {
+            return false
+        }
+        unmatched.remove(at: index)
+    }
+    return true
 }
 
 func runtimeCanonicalCoroutineContext(
