@@ -550,10 +550,10 @@ namespace ParserProofs.Runtime.TailrecPlanFFI
 
 open ParserProofs.TailrecPlan
 
-@[extern "kswiftk_lean_tailrec_read_input"]
+@[extern "kswiftk_lean_word_plan_read_input"]
 opaque readInput (context : USize) (index : UInt64) : UInt64
 
-@[extern "kswiftk_lean_tailrec_write_output"]
+@[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def missing : UInt64 := 18446744073709551615
