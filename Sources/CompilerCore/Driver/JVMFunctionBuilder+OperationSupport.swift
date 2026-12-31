@@ -392,6 +392,18 @@ extension JVMFunctionBuilder {
         let resultType = try program.expressionType(id)
         switch decision.lowering {
         case .successCarrier:
+            // The payload is a generic Object boundary, not the value
+            // carrier of a nested nominal value-class argument.
+            if resultType.descriptor == carrier.descriptor,
+               let semantic = program.sema.bindings.exprType(for: argumentExpr),
+               let box = JVMClasspathIndex.nominalBoxForErasedObject(
+                   program.specialized(semantic), carrier: argument.type, sema: program.sema, ctx: context
+               ) {
+                let nominal = try convert(argument, to: box)
+                let erased = try value(resultType)
+                instructions.append(.copy(nominal, erased))
+                return JVMIntrinsicResult(value: erased)
+            }
             return JVMIntrinsicResult(value: try convert(argument, to: resultType))
         case .successBoxed:
             let value = try convert(argument, to: carrier)
