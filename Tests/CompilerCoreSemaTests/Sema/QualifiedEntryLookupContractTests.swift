@@ -74,4 +74,36 @@ struct QualifiedEntryLookupContractTests {
         #expect(constructors == 1)
         #expect(packageCalls == 1)
     }
+
+    @Test(arguments: ["choose", "topLevelProp"])
+    func valueInScopeHidesEveryMemberOfTheSameNamedPackage(member: String) throws {
+        _ = try semaContext(from: [
+            """
+            package library
+            fun choose(x: Int): Int = x
+            val topLevelProp: Int = 1
+            """,
+            """
+            package shadow
+            object library
+            fun use(): Int = library.\(member)\(member == "choose" ? "(1)" : "")
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: member)], includeStdlib: false)
+    }
+
+    @Test
+    func extensionPropertyDoesNotHideTheSameNamedPackage() throws {
+        let ctx = try semaContext(from: [
+            """
+            package library
+            fun choose(x: Int): Int = x
+            """,
+            """
+            package consumer
+            val Int.library: Int get() = 0
+            fun use(): Int = library.choose(1)
+            """,
+        ], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
 }
