@@ -27,7 +27,8 @@ extension ScopeSamPropertyReferenceTests {
         })
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let expected = mode == "local" || mode == "nested" ? "KSWIFTK-SEMA-0468" : "KSWIFTK-SEMA-0469"
-        #expect(errors.map(\.code) == [expected], "\(errors)")
+        let codes = mode == "wrong" ? ["KSWIFTK-TYPE-0001", expected] : [expected]
+        #expect(errors.map(\.code) == codes, "\(errors)")
         #expect(!sema.bindings.isSamConversion(reference))
         #expect(sema.bindings.samInterfaceType(for: reference) == nil)
         #expect(sema.bindings.samUnderlyingFunctionType(for: reference) == nil)

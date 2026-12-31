@@ -290,18 +290,11 @@ extension ExprTypeChecker {
         range: SourceRange,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings,
-        expectedType contextualType: TypeID?,
+        expectedType: TypeID?,
         isSamConversionArgument: Bool
     ) -> TypeID {
         let ast = ctx.ast
         let sema = ctx.sema
-        let expectedType: TypeID?
-        if let contextualType, !isSamConversionArgument, ctx.callArgumentExprBeingInferred != id,
-           driver.helpers.samFunctionType(for: contextualType, sema: sema) != nil {
-            expectedType = nil
-        } else {
-            expectedType = contextualType
-        }
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
         let availableContextReceiverTypes = ctx.contextReceiverTypes
@@ -525,25 +518,29 @@ extension ExprTypeChecker {
         // Computed before candidate collection: the extension-vs-companion
         // preference below already needs the expected function shape.
         let expectedFunctionType: TypeID?
-        let expectedSamInterfaceType: TypeID?
+        let samInterfaceType: TypeID?
         if let expectedType {
             if case .functionType = sema.types.kind(of: expectedType) {
                 expectedFunctionType = expectedType
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             } else if let functionType = sema.types.nominalFunctionType(for: expectedType) {
                 expectedFunctionType = sema.types.make(.functionType(functionType))
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             } else if let samFT = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
                 expectedFunctionType = sema.types.make(.functionType(samFT))
-                expectedSamInterfaceType = expectedType
+                samInterfaceType = expectedType
             } else {
                 expectedFunctionType = nil
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             }
         } else {
             expectedFunctionType = nil
-            expectedSamInterfaceType = nil
+            samInterfaceType = nil
         }
+
+        let canAdaptSam = isSamConversionArgument || ctx.callArgumentExprBeingInferred == id
+        let expectedSamInterfaceType = canAdaptSam ? samInterfaceType : nil
+        let expectedType = samInterfaceType == nil || canAdaptSam ? expectedType : nil
 
         var candidates: [SymbolID] = []
         // Resolve receiver members before the bare-property shortcut below:
