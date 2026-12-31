@@ -1902,6 +1902,20 @@ BORROWED_ARRAY_EMIT_HELPER = [
 ]
 
 
+def counted_u32_query_callback(context, query, load, read):
+    return [
+        f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        f'    if (!callbacks->{load}) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array loader")));',
+        f"    size_t count = callbacks->{load}(callbacks->state, owner, matches);",
+        f'    if (count != 0 && !callbacks->{read}) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array reader")));',
+        "    lean_object *array = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
+        f"    for (size_t i = 0; i < count; ++i) array = lean_array_push(array, lean_box_uint32(callbacks->{read}(callbacks->state, i)));",
+        "    return lean_io_result_mk_ok(array);",
+        "}",
+    ]
+
+
 def borrowed_array_query(op):
     function = op["function"]
     name, entry, compute, callback, query, shape, c_result, swift_result = BORROWED_ARRAY_QUERY_EXPORTS[function]
@@ -1918,15 +1932,7 @@ def borrowed_array_query(op):
         c = [
             "",
             f"typedef struct {{ void *state; size_t (*load)(void *, uint32_t, uint8_t); uint32_t (*read)(void *, size_t); }} {context};",
-            f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
-            f"    const {context} *callbacks = (const {context} *)context;",
-            '    if (!callbacks->load) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array loader")));',
-            "    size_t count = callbacks->load(callbacks->state, owner, matches);",
-            '    if (count != 0 && !callbacks->read) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array reader")));',
-            "    lean_object *array = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
-            "    for (size_t i = 0; i < count; ++i) array = lean_array_push(array, lean_box_uint32(callbacks->read(callbacks->state, i)));",
-            "    return lean_io_result_mk_ok(array);",
-            "}",
+            *counted_u32_query_callback(context, query, "load", "read"),
             f"{c_result} {entry}(uint32_t owner, void *state, size_t (*load)(void *, uint32_t, uint8_t), uint32_t (*read)(void *, size_t), void (*emit)(void *, uint32_t)) {{",
             "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
             f"    {context} callbacks = {{state, load, read}};",
@@ -2428,6 +2434,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.InheritedPropertyVisibilityFFI.compute": (
+        "InheritedPropertyVisibilityBorrowedMultiQueryScan", "kswiftk_lean_parser_inherited_property_visibility",
+        "kswiftk_lean_inherited_property_compute", ["UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.InheritedPropertyVisibilityFFI.readFact", "kswiftk_lean_inherited_property_read_fact", ["UInt32", "UInt8"], "IO UInt64"),
+            ("ParserProofs.Runtime.InheritedPropertyVisibilityFFI.readIDs", "kswiftk_lean_inherited_property_read_ids", ["UInt32", "Bool"], "IO (Array UInt32)"),
+        ],
+        ["state", "query0", "query1", "read1", "arg0"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.compute": (
         "ObjectLiteralOperatorInheritanceBorrowedMultiQueryScan", "kswiftk_lean_parser_object_literal_inherits_operator",
         "kswiftk_lean_object_literal_inherits_operator", ["UInt32", "UInt32", "UInt64"], "IO UInt64",
@@ -2852,6 +2867,7 @@ def borrowed_multi_query_scan(op):
         c_decls["emit"] = "void (*emit)(void *, const uint8_t *, size_t)"
         swift_decls["emit"] = "_ emit: WriteText"
         swift_types["emit"] = "WriteText"
+    array_readers = []
     for i, (_, query, params, output) in enumerate(callbacks):
         if direct_output and i == direct_index:
             if tuple(params) != types or output != "IO Unit":
@@ -2891,8 +2907,12 @@ def borrowed_multi_query_scan(op):
         field = f"query{i}"
         product = QUERY_PRODUCT_RESULTS.get(output)
         physical_result = "IO " + product[0][product[1]] if product else output
+        if output == "IO (Array UInt32)":
+            if params != ["UInt32", "Bool"]:
+                raise ValueError(f"unsupported counted query shape: {function}")
+            physical_result = "IO USize"
         c_result, swift_result, _ = QUERY_RESULTS[physical_result]
-        if output == "IO USize":
+        if output in ("IO USize", "IO (Array UInt32)"):
             swift_result = "Int"
         c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
         swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
@@ -2924,8 +2944,22 @@ def borrowed_multi_query_scan(op):
                 guards.append(f"input{index} > {bound}")
             else:
                 raise ValueError(f"unsupported callback bound: {function}")
-        adapters.extend(borrowed_query_callback(context, query, field,
-                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards, lazy=bool(direct_output) or function in MULTI_QUERY_LAZY_PREPARATION))
+        if output == "IO (Array UInt32)":
+            reader = f"read{i}"
+            array_readers.append(reader)
+            c_decls[reader] = f"uint32_t (*{reader})({state_type}, size_t)"
+            fields.append(c_decls[reader] + ";")
+            initializers.append(f".{reader} = {reader}")
+            adapters.extend(counted_u32_query_callback(context, query, field, reader))
+            aliases.append(f"    typealias Read{i} = @convention(c) ({swift_state}, Int) -> UInt32")
+            swift_decls[reader] = f"_ {reader}: Read{i}"
+            swift_types[reader] = f"Read{i}"
+        else:
+            adapters.extend(borrowed_query_callback(
+                context, query, field, [(ty, f"input{j}") for j, ty in enumerate(params)],
+                output, query_transform, guards,
+                lazy=bool(direct_output) or function in MULTI_QUERY_LAZY_PREPARATION,
+            ))
         alias = f"Query{i}"
         callback_state = "UnsafeRawPointer" if i in MULTI_QUERY_SWIFT_CONST_CALLBACKS.get(function, ()) else swift_state
         aliases.append(f"    typealias {alias} = @convention(c) ({callback_state}{swift_args}) -> {swift_result}")
@@ -2985,6 +3019,7 @@ def borrowed_multi_query_scan(op):
             completion = [f"    return {compute_return};"]
     callback_guards = [f"!query{i}" for i in range(len(callbacks))
                        if (not word_input or i != 0) and (not word_output or i != writer_index)]
+    callback_guards.extend(f"!{reader}" for reader in array_readers)
     if function in MULTI_QUERY_REQUIRES_STATE:
         callback_guards.insert(0, "!state")
     if word_input and function not in BORROWED_WORD_QUERY_DERIVED_ROWS:

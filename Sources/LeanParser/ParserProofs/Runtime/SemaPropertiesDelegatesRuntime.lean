@@ -363,6 +363,7 @@ private def readSourceProperty (context : USize) (node : UInt32) : IO (Option So
     isOverride := (flags &&& 0x04000000) != 0
   }
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.InheritedPropertyVisibilityFFI.compute ParserProofs.Runtime.InheritedPropertyVisibilityFFI.readFact ParserProofs.Runtime.InheritedPropertyVisibilityFFI.readIDs
 @[export kswiftk_lean_inherited_property_compute]
 def compute (context : USize) (property : UInt32) : IO UInt64 := do
   let graph : Graph IO := {
