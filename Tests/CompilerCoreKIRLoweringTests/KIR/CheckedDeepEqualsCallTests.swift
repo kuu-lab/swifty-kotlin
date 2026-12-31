@@ -10,12 +10,15 @@ struct CheckedDeepEqualsCallTests {
     func sourceDeclaredRuntimeCallsCarryAndRethrowABIChannel() throws {
         let path = "checked-runtime-probe.kt"
         let manager = SourceManager()
-        _ = manager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        _ = manager.addFile(path: path, contents: Data("""
+        import kotlin.internal.checkedBridge
+        fun main() {}
+        fun probe(a: Any?, b: Any?) { checkedBridge(a, b) }
+        """.utf8))
         _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
         package kotlin.internal
         @KsSymbolName("__kk_array_contentDeepEquals")
         external fun checkedBridge(a: Any?, b: Any?): Boolean
-        fun probe(a: Any?, b: Any?) { checkedBridge(a, b) }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "CheckedDeepEqualsCallTests", inputs: [path],
