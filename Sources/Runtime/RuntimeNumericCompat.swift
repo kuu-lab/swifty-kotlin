@@ -159,54 +159,21 @@ public func kk_any_to_string_nullable(_ value: Int, _ tag: Int) -> UnsafeMutable
 }
 
 private func runtimeRenderTaggedChar(_ value: Int) -> String {
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer, let charBox = tryCast(ptr, to: RuntimeCharBox.self) {
-            return runtimeCharacterFromRaw(charBox.value)
-        }
-    }
-    return runtimeCharacterFromRaw(value)
+    let raw = resolveRuntimeHandle(value, as: RuntimeCharBox.self)?.value ?? value
+    return runtimeCharacterFromRaw(raw)
 }
 
 private func runtimeTaggedFloatValue(_ value: Int) -> Float {
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer, let floatBox = tryCast(ptr, to: RuntimeFloatBox.self) {
-            return floatBox.value
-        }
-    }
-    return kk_bits_to_float(value)
+    resolveRuntimeHandle(value, as: RuntimeFloatBox.self)?.value ?? kk_bits_to_float(value)
 }
 
 private func runtimeTaggedDoubleValue(_ value: Int) -> Double {
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer, let doubleBox = tryCast(ptr, to: RuntimeDoubleBox.self) {
-            return doubleBox.value
-        }
-    }
-    return kk_bits_to_double(value)
+    resolveRuntimeHandle(value, as: RuntimeDoubleBox.self)?.value ?? kk_bits_to_double(value)
 }
 
 private func runtimeTaggedULongValue(_ value: Int) -> UInt {
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer, let ulongBox = tryCast(ptr, to: RuntimeULongBox.self) {
-            return UInt(bitPattern: ulongBox.value)
-        }
-        if isObjectPointer, let longBox = tryCast(ptr, to: RuntimeLongBox.self) {
-            return UInt(bitPattern: longBox.value)
-        }
-    }
-    return UInt(bitPattern: value)
+    let object = resolveRuntimeObjectHandle(value)
+    return UInt(bitPattern: (object as? RuntimeULongBox)?.value ?? (object as? RuntimeLongBox)?.value ?? value)
 }
 
 private func runtimeStringHashCode(_ value: String) -> Int {
@@ -664,15 +631,10 @@ private func runtimeTaggedAnyEquals(
     if lhsKind != rhsKind {
         return false
     }
-    if lhsKind == 5, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
+    if lhsKind == 5 || lhsKind == 6, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
         let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
         let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_float_equals(lhsBits, rhsBits) != 0
-    }
-    if lhsKind == 6, lhs != runtimeNullSentinelInt, rhs != runtimeNullSentinelInt {
-        let lhsBits = runtimeFloatingBoxBitPattern(lhs) ?? lhs
-        let rhsBits = runtimeFloatingBoxBitPattern(rhs) ?? rhs
-        return kk_double_equals(lhsBits, rhsBits) != 0
+        return (lhsKind == 5 ? kk_float_equals(lhsBits, rhsBits) : kk_double_equals(lhsBits, rhsBits)) != 0
     }
     return runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown)
         ?? runtimeValuesEqual(lhs, rhs, outThrown: outThrown)

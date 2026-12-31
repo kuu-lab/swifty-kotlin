@@ -439,7 +439,9 @@ func runSuspendEntryLoopWithContinuation(
             // drain state the failure was meant to discard (KUU-2724).
         } while thrownValue == 0 && result == suspendedToken
             && (contState?.consumeInlineExceptionalDelivery() ?? false)
-        if thrownValue != 0 {
+        guard thrownValue == 0, result == suspendedToken,
+              let state = runtimeContinuationState(from: continuation)
+        else {
             RuntimeCoroutineBurstDepth.exit()
             RuntimePendingLaunchQueue.flush()
             cancellationJob?.removeCompletionHandler(id: cancellationHandler)
@@ -447,55 +449,20 @@ func runSuspendEntryLoopWithContinuation(
             RuntimeContinuationState.removeState(forTask: taskKeyBox.key)
             RuntimeCoroutineScopeTaskKey.restoreKey(taskKeyBox.outerKey)
             RuntimeJobHandle.current = taskKeyBox.outerJob
-            _ = kk_coroutine_state_exit(continuation, 0)
-            // Record the thrown exception in the continuation state so callers
-            // such as kk_kxmini_launch_with_exception_handler can reliably
-            // distinguish a thrown exception from a normal (possibly non-zero)
-            // return value without inspecting the object-pointer registry.
-            contState?.thrownException = thrownValue
-            if let onCompletion {
-                loopBodyBox.body = nil
-                onCompletion(0, thrownValue, resumeThrown)
-            } else {
-                resultBox.store(result: 0, thrown: thrownValue)
-                syncCompleted.set()
-                completionGate?.signal()
-                callerEventLoop?.wake()
+            if thrownValue != 0 {
+                _ = kk_coroutine_state_exit(continuation, 0)
+                // Record the thrown exception in the continuation state so callers
+                // such as kk_kxmini_launch_with_exception_handler can reliably
+                // distinguish a thrown exception from a normal (possibly non-zero)
+                // return value without inspecting the object-pointer registry.
+                contState?.thrownException = thrownValue
             }
-            return
-        }
-        if result != suspendedToken {
-            RuntimeCoroutineBurstDepth.exit()
-            RuntimePendingLaunchQueue.flush()
-            cancellationJob?.removeCompletionHandler(id: cancellationHandler)
-            RuntimeCoroutineScope.removeScope(forTask: taskKeyBox.key)
-            RuntimeContinuationState.removeState(forTask: taskKeyBox.key)
-            RuntimeCoroutineScopeTaskKey.restoreKey(taskKeyBox.outerKey)
-            RuntimeJobHandle.current = taskKeyBox.outerJob
+            let value = thrownValue != 0 || result == suspendedToken ? 0 : result
             if let onCompletion {
                 loopBodyBox.body = nil
-                onCompletion(result, 0, resumeThrown)
+                onCompletion(value, thrownValue, resumeThrown)
             } else {
-                resultBox.store(result: result, thrown: 0)
-                syncCompleted.set()
-                completionGate?.signal()
-                callerEventLoop?.wake()
-            }
-            return
-        }
-        guard let state = runtimeContinuationState(from: continuation) else {
-            RuntimeCoroutineBurstDepth.exit()
-            RuntimePendingLaunchQueue.flush()
-            cancellationJob?.removeCompletionHandler(id: cancellationHandler)
-            RuntimeCoroutineScope.removeScope(forTask: taskKeyBox.key)
-            RuntimeContinuationState.removeState(forTask: taskKeyBox.key)
-            RuntimeCoroutineScopeTaskKey.restoreKey(taskKeyBox.outerKey)
-            RuntimeJobHandle.current = taskKeyBox.outerJob
-            if let onCompletion {
-                loopBodyBox.body = nil
-                onCompletion(0, 0, resumeThrown)
-            } else {
-                resultBox.store(result: 0, thrown: 0)
+                resultBox.store(result: value, thrown: thrownValue)
                 syncCompleted.set()
                 completionGate?.signal()
                 callerEventLoop?.wake()

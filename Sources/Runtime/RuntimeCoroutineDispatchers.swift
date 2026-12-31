@@ -153,22 +153,8 @@ private final class RuntimeSourceCoroutineDispatcher: RuntimeDispatcher, @unchec
 
     override func dispatchSync<T>(execute work: @escaping @Sendable () -> T) -> T {
         if isCurrent { return work() }
-        let semaphore = DispatchSemaphore(value: 0)
-        let result = RuntimeDispatcherSyncResultBox<T>()
-        dispatchAsync {
-            result.value = work()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        guard let value = result.value else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: source dispatcher dispatchSync produced no result")
-        }
-        return value
+        return blockOnDispatchAsync("source", execute: work)
     }
-}
-
-private final class RuntimeDispatcherSyncResultBox<T>: @unchecked Sendable {
-    var value: T?
 }
 
 func runtimeSourceCoroutineDispatcher(from raw: Int) -> RuntimeDispatcher? {

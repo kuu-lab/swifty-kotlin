@@ -534,37 +534,15 @@ extension LambdaLowerer {
         receiverClassSymbol: SymbolID?,
         sema: SemaModule
     ) -> TypeID {
-        guard let receiverClassSymbol,
-              let declaringSymbol = sema.symbols.parentSymbol(for: propertySymbol),
-              let declaringInfo = sema.symbols.symbol(declaringSymbol),
-              [.class, .interface, .object, .enumClass, .annotationClass].contains(declaringInfo.kind)
-        else {
-            return propertyType
-        }
-        let declaringParameters = sema.types.allTypeParameterSymbols(for: declaringSymbol)
-        guard !declaringParameters.isEmpty else { return propertyType }
-
-        let receiverArgs: [TypeArg] = sema.types.allTypeParameterSymbols(for: receiverClassSymbol).map {
-            .invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
-        }
-        guard let lifted = sema.types.liftedNominalSupertypeArgs(
-            from: receiverClassSymbol,
-            childArgs: receiverArgs,
-            to: declaringSymbol
+        guard let scope = functionReferenceMemberScope(
+            targetSymbol: propertySymbol, receiverClassSymbol: receiverClassSymbol, sema: sema
         ) else {
             return propertyType
         }
-
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(declaringParameters)
-        let substitution = requireLeanResult(LeanParser.liftedTypeArgumentSubstitution(
-            variables: declaringParameters.map { typeVarBySymbol[$0] },
-            arguments: lifted
-        ))
-        guard !substitution.isEmpty else { return propertyType }
         return sema.types.substituteTypeParameters(
             in: propertyType,
-            substitution: substitution,
-            typeVarBySymbol: typeVarBySymbol
+            substitution: scope.substitution,
+            typeVarBySymbol: scope.typeVarBySymbol
         )
     }
 

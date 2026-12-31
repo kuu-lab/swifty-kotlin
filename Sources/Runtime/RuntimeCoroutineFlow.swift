@@ -1277,7 +1277,7 @@ private func runtimeFlowCollectChannelProducer(
                 if children.isEmpty { break }
                 for child in children {
                     joinedChildren.insert(child)
-                    guard let childJob = runtimeJobHandle(from: child) ?? runtimeAsyncTask(from: child)?.completionJob else { continue }
+                    guard let childJob = runtimeCompletionJob(from: child) else { continue }
                     _ = childJob.join()
                     let failure = childJob.completionSnapshot(handoff: .exception).exception
                     if failure != 0, kk_is_cancellation_exception(failure) == 0 {

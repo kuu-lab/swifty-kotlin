@@ -56,14 +56,10 @@ enum LeanProtectedAccessDecision {
             current = symbols.parentSymbol(for: candidate)
         }
 
-        var graphSeeds = chain
-        if let receiverClass {
-            graphSeeds.append(receiverClass)
-        }
-        var graphVisited: Set<SymbolID> = []
-        var pending: [SymbolID] = []
-        for seed in graphSeeds where graphVisited.insert(seed).inserted {
-            pending.append(seed)
+        var graphVisited = visitedParents
+        var pending = chain
+        if let receiverClass, graphVisited.insert(receiverClass).inserted {
+            pending.append(receiverClass)
         }
 
         var edges: [UInt64] = []

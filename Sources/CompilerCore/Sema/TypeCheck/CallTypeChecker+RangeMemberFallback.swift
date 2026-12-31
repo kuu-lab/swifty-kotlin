@@ -339,14 +339,18 @@ extension CallTypeChecker {
                 sema: sema
             ) {
                 sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
-            } else if let receiverType,
-                      let owner = resolveClassTypeSymbol(receiverType, sema: sema),
-                      sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
-            {
-                // A nominal source/artifact receiver has declared members.
-                // Do not synthesize an endpoint that its declaration lacks.
-                // Untyped bootstrap range expressions still use the fallback.
-                return nil
+            } else if let receiverType {
+                let lookupType = sourceLevelRangeMemberLookupType(
+                    receiverExpr: receiverID, receiverType: receiverType,
+                    sema: sema, interner: interner, allowSyntacticRangeExpression: true
+                ) ?? receiverType
+                if let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+                   sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+                {
+                    // A nominal source/artifact receiver, including the
+                    // normalized view of a range literal, owns its endpoints.
+                    return nil
+                }
             }
         }
 
@@ -463,6 +467,48 @@ extension CallTypeChecker {
                       operation.inputCount == expected.inputCount
                 else { return nil }
 
+                // A concrete plain function value must accept every fixed
+                // input and its own accumulator result on the next iteration.
+                // Keep contextual expressions (including branches), generic
+                // and receiver functions on their existing inference path.
+                if case .functionType = sema.types.kind(of: inferredTransformType),
+                   operation.receiver == nil, operation.contextReceivers.isEmpty,
+                   hasFixedRangeFoldValueType(lambdaArgExpr, ast: ctx.ast),
+                   !sema.types.typeContainsAnyTypeParamIncludingCaptured(inferredTransformType),
+                   !typeContainsErrorType(inferredTransformType, sema: sema)
+                {
+                    let accumulatorIndex = expected.params.count - 2
+                    var inputs = expected.params
+                    inputs[accumulatorIndex] = operation.returnType
+                    let repeatedShape = sema.types.make(.functionType(FunctionType(
+                        params: inputs, returnType: sema.types.nullableAnyType
+                    )))
+                    guard sema.types.functionTypeWitness(
+                        from: inferredTransformType, compatibleWith: repeatedShape
+                    ) != nil else { return nil }
+
+                    // Do not re-infer a deferred initial expression or impose
+                    // its provisional type as a generic accumulator constraint.
+                    let initialExpr = args[1 - callbackIndex].expr
+                    if let initial = sema.bindings.exprType(for: initialExpr),
+                       hasFixedRangeFoldValueType(initialExpr, ast: ctx.ast),
+                       !sema.types.typeContainsAnyTypeParamIncludingCaptured(initial),
+                       !typeContainsErrorType(initial, sema: sema),
+                       !sema.bindings.isRangeExpr(initialExpr)
+                    {
+                        let parameter = operation.params[accumulatorIndex]
+                        inputs[accumulatorIndex] = integerLiteralFitsParameter(
+                            initialExpr, parameterType: parameter, ctx: ctx
+                        ) ? parameter : initial
+                        let initialShape = sema.types.make(.functionType(FunctionType(
+                            params: inputs, returnType: sema.types.nullableAnyType
+                        )))
+                        guard sema.types.functionTypeWitness(
+                            from: inferredTransformType, compatibleWith: initialShape
+                        ) != nil else { return nil }
+                    }
+                }
+
                 // A concrete ordinary function value can pin the accumulator
                 // type from both sides of (R, T) -> R. Leave contextual
                 // lambdas/references, widening and deferred inference to
@@ -578,6 +624,17 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
+    }
+
+    private func hasFixedRangeFoldValueType(_ expression: ExprID, ast: ASTModule) -> Bool {
+        switch ast.arena.expr(expression) {
+        case .nameRef, .asCast, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
+             .floatLiteral, .doubleLiteral, .charLiteral, .nullLiteral, .boolLiteral,
+             .stringLiteral, .stringTemplate:
+            return true
+        default:
+            return false
+        }
     }
 
     private func tryRangeMembershipFallback(

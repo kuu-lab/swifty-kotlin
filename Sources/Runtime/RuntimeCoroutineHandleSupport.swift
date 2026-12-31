@@ -81,6 +81,12 @@ func makePthreadKey() -> pthread_key_t {
     #endif
     return key
 }
+/// Scalar TLS words do not own a retained object or require a destructor.
+func makePthreadKeyWithoutDestructor() -> pthread_key_t {
+    var key = pthread_key_t()
+    pthread_key_create(&key, nil)
+    return key
+}
 func pthreadGetValue<T: AnyObject>(_ key: pthread_key_t) -> T? {
     guard let raw = pthread_getspecific(key) else { return nil }
     return Unmanaged<T>.fromOpaque(raw).takeUnretainedValue()
@@ -418,11 +424,7 @@ private let runtimeStackOverflowMinReserve = 64 * 1024
 private let runtimeStackOverflowMaxReserve = 256 * 1024
 private let runtimeStackOverflowReserveDivisor = 8
 
-private let runtimeStackBoundTLSKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeStackBoundTLSKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 private func runtimeStackOverflowReserve(forStackSize size: Int) -> Int {
     min(

@@ -2,10 +2,7 @@ func maybeUnbox(_ value: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
         return value
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(ptr) else {
         return value
     }
     // Recognize string/sequence boxes first so unrelated primitive casts do
@@ -48,10 +45,7 @@ func maybeUnboxForCollectionLambdaBoundary(_ value: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: value) else {
         return value
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(ptr) else {
         return value
     }
     if tryCast(ptr, to: RuntimeLongBox.self) != nil
@@ -85,10 +79,7 @@ func runtimeFloatingBoxBitPattern(_ raw: Int) -> Int? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
         return nil
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
+    guard runtimeIsObjectPointer(ptr) else {
         return nil
     }
     if let doubleBox = tryCast(ptr, to: RuntimeDoubleBox.self) {
@@ -227,10 +218,7 @@ private func runtimeEnumTaggedBoxMatchesOrdinal(_ boxedSide: Int, rawSide: Int) 
     guard let ptr = UnsafeMutableRawPointer(bitPattern: boxedSide) else {
         return false
     }
-    let isRegistered = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isRegistered,
+    guard runtimeIsObjectPointer(ptr),
           let intBox = tryCast(ptr, to: RuntimeIntBox.self),
           intBox.enumClassID != nil
     else {
@@ -611,10 +599,7 @@ func runtimeAnyObjectEquality(
     else {
         return nil
     }
-    let lhsIsRegisteredObject = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: lhsPtr))
-    }
-    guard lhsIsRegisteredObject,
+    guard runtimeIsObjectPointer(lhsPtr),
           let lhsObject = tryCast(lhsPtr, to: RuntimeObjectBox.self)
     else {
         return nil
@@ -628,9 +613,7 @@ func runtimeAnyObjectEquality(
     }
 
     guard let rhsPtr = UnsafeMutableRawPointer(bitPattern: rhs),
-          runtimeStorage.withGCLock({ state in
-              state.objectPointers.contains(UInt(bitPattern: rhsPtr))
-          }),
+          runtimeIsObjectPointer(rhsPtr),
           let rhsObject = tryCast(rhsPtr, to: RuntimeObjectBox.self)
     else {
         return false

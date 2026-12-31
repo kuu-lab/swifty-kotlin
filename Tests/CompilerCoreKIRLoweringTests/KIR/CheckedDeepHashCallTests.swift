@@ -10,12 +10,15 @@ struct CheckedDeepHashCallTests {
     func sourceDeclaredRuntimeCallsCarryAndRethrowABIChannel() throws {
         let path = "checked-runtime-probe.kt"
         let manager = SourceManager()
-        _ = manager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        _ = manager.addFile(path: path, contents: Data("""
+        import kotlin.internal.checkedBridge
+        fun main() {}
+        fun probe(a: Any?) { checkedBridge(a) }
+        """.utf8))
         _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
         package kotlin.internal
         @KsSymbolName("__kk_array_contentDeepHashCode")
         external fun checkedBridge(a: Any?): Int
-        fun probe(a: Any?) { checkedBridge(a) }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "CheckedDeepHashCallTests", inputs: [path],
