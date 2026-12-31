@@ -13,6 +13,64 @@ extension JVMBackendTests {
         for path in paths { try #require(FileManager.default.fileExists(atPath: path), "Missing official Kotlin runtime: \(path)") }
         return paths.joined(separator: ":")
     }
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func inputStreamUsesPhysicalLongAndLifecycleMethods(mode: EmitMode) throws {
+        let source = """
+            import java.io.ByteArrayInputStream
+            import java.io.InputStream
+            import kotlin.io.inputStream as stream
+
+            class Tracking(bytes: ByteArray) : ByteArrayInputStream(bytes) {
+                var requested: Long = 0L
+                var closed: Boolean = false
+                override fun skip(count: Long): Long {
+                    requested = count
+                    return super.skip(count)
+                }
+                override fun close() { closed = true }
+            }
+
+            fun main() {
+                val actual = Tracking(byteArrayOf(10, 20, 30, 40))
+                val base: InputStream = actual
+                println(base.read())
+                println(base.available())
+                println(base.markSupported())
+                base.mark(16)
+                println(base.skip(1L))
+                println(base.read())
+                base.reset()
+                println(base.read())
+                println(base.skip(4294967296L))
+                println(actual.requested)
+                println(base.read())
+                base.close()
+                println(actual.closed)
+                val bytes = byteArrayOf(7, 8)
+                val bulk: InputStream = bytes.stream()
+                val buffer = byteArrayOf(-1, -1, -1)
+                println(bulk.read(buffer))
+                println(buffer[0].toInt())
+                println(buffer[1].toInt())
+                val ranged: InputStream = bytes.stream()
+                println(ranged.read(buffer, 2, 1))
+                println(buffer[2].toInt())
+            }
+            """
+        let expected = "10\n3\ntrue\n1\n30\n20\n2\n4294967296\n-1\ntrue\n2\n7\n8\n1\n7\n"
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode,
+                classpath: runtime.components(separatedBy: ":"), javaOptions: ["-Xverify:all"])
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let disassembly = try javap(["-p", "-c", "-classpath", artifact.path, "HelloKt"])
+            try #require(disassembly.exitCode == 0, "\(disassembly.stderr)")
+            for method in ["skip:(J)J", "mark:(I)V", "reset:()V", "markSupported:()Z", "read:()I", "read:([B)I", "read:([BII)I", "available:()I", "close:()V"] {
+                #expect(disassembly.stdout.contains("java/io/InputStream.\(method)"))
+            }
+        }
+    }
+
     func runM11(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL, useOfficialClasspath: Bool = false) throws {
         let runtime = try m11Runtime()
         let classpath = useOfficialClasspath ? runtime.components(separatedBy: ":") : []
@@ -32,6 +90,21 @@ extension JVMBackendTests {
         #expect(reference.stderr.isEmpty)
     }
 
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func ordinaryGenericCallTrailingComma(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                fun <T> consume(block: () -> T): T = block()
+                fun <T> identity(value: T): T = value
+                fun main() {
+                    println(consume<Int,> { 1 })
+                    println(identity<String,>("x"))
+                    println(consume<List<Int>,> { listOf(2) }.size)
+                }
+                """, expected: "1\nx\n1\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func directGenericNullablePayloadCallableReference(mode: EmitMode) throws {

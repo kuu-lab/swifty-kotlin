@@ -144,7 +144,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         isJVMTarget: Bool,
         isWasmTarget: Bool,
-        bundledIndex: BundledDeclarationIndex
+        bundledIndex: BundledDeclarationIndex,
+        jvmImports: (any JVMSemaClasspathAttachment)?
     ) {
         let javaIOPkg = ensurePackage(path: ["java", "io"], symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
@@ -520,6 +521,10 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        // A real classfile declaration was predeclared before bootstrap so the
+        // ordinary JDK receiver owns its own members and hierarchy.
+        let importedInputStreamOwner = isJVMTarget
+            && symbols.sourceFileID(for: inputStreamSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
         let byteArrayInputStreamSymbol = ensureClassSymbol(
             named: "ByteArrayInputStream",
             in: javaIOPkg,
@@ -550,12 +555,16 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(byteArrayInputStreamType, for: byteArrayInputStreamSymbol)
         symbols.setPropertyType(outputStreamType, for: outputStreamSymbol)
 
-        symbols.insertFlags([.abstractType, .openType], for: inputStreamSymbol)
+        if !importedInputStreamOwner {
+            symbols.insertFlags([.abstractType, .openType], for: inputStreamSymbol)
+        }
         symbols.insertFlags([.abstractType, .openType], for: outputStreamSymbol)
 
         let streamCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
-        symbols.setDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
-        types.setNominalDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
+        if !importedInputStreamOwner {
+            symbols.setDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
+            types.setNominalDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
+        }
         symbols.setDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
         types.setNominalDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
         symbols.setDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
@@ -781,7 +790,7 @@ extension DataFlowSemaPhase {
         }()
         func registerInputFallback(_ rows: [InputMember], byteArrayParameterType: TypeID? = nil,
                                    bufferedType: TypeID? = nil) {
-            guard !sourceOwnsInputStream else { return }
+            guard !sourceOwnsInputStream, !importedInputStreamOwner else { return }
             func semanticType(_ type: InputMemberType) -> TypeID {
                 switch type {
                 case .int: return intType
@@ -823,7 +832,7 @@ extension DataFlowSemaPhase {
         if !isJVMTarget { registerInputFallback([readBytes]) }
         registerInputFallback(lifecycleRows)
         let virtualInputRows = inputContract.filter { $0.isOpen }
-        if !sourceOwnsInputStream {
+        if !sourceOwnsInputStream, !importedInputStreamOwner {
             let inputStreamVirtualBridgeNames = Set(virtualInputRows.map { $0.link })
             for member in symbols.children(of: inputStreamSymbol) {
                 guard symbols.symbol(member)?.kind == .function,
@@ -1000,6 +1009,7 @@ extension DataFlowSemaPhase {
             (inputStreamSymbol, Set(virtualInputRows.map { $0.name })),
             (outputStreamSymbol, Set(["write", "flush", "close"])),
         ] {
+            if owner == inputStreamSymbol, importedInputStreamOwner { continue }
             for member in symbols.children(of: owner) {
                 guard let info = symbols.symbol(member), info.kind == .function,
                       names.contains(interner.resolve(info.name)) else { continue }

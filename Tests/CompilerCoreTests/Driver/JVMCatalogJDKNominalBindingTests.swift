@@ -22,6 +22,96 @@ struct JVMCatalogJDKNominalBindingTests {
         )
     }
 
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "wrongType"])
+    func inputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.InputStream
+            fun skip(input: InputStream, count: Long): Long = input.skip(count)
+            """
+        case "alias":
+            source = """
+            import kotlin.io.inputStream as stream
+            fun input() = byteArrayOf(7, 8).stream()
+            """
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = """
+            package unrelated
+            class InputStream { fun skip(count: Int): Int = count }
+            fun call(input: InputStream): Int = input.skip(7)
+            """
+        default:
+            source = """
+            import java.io.InputStream
+            fun wrong(input: InputStream, count: Int): Long = input.skip(count)
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("InputStreamProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "InputStreamOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let diagnosticCodes = context.diagnostics.diagnostics.map(\.code)
+        let hasError = context.diagnostics.hasError
+        if mode == "wrongType" {
+            #expect(diagnosticCodes.contains("KSWIFTK-SEMA-0473"))
+        } else {
+            #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        }
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let pathNames = ["java", "io", "InputStream"].map(context.interner.intern)
+        let owners = sema.symbols.lookupAll(fqName: pathNames).filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode == "explicit" || mode == "alias" || mode == "wrongType"
+        let ownerSourceFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerSourceFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let skip = sema.symbols.children(of: owner).filter {
+            sema.symbols.symbol($0)?.name == context.interner.intern("skip")
+        }
+        try #require(skip.count == 1)
+        let skipSymbol = try #require(skip.first)
+        let signature = try #require(sema.symbols.functionSignature(for: skipSymbol))
+        let expected = physical ? sema.types.longType : sema.types.intType
+        #expect(signature.parameterTypes == [expected])
+        #expect(signature.returnType == expected)
+        if physical {
+            let ownerFile = try #require(ownerSourceFile)
+            let sourceClassName = imports.sourceClassName(file: ownerFile)
+            let isDeclarationFile = imports.declarationFiles.contains(ownerFile)
+            #expect(sourceClassName == "java/io/InputStream")
+            #expect(isDeclarationFile)
+            for name in ["skip", "mark", "reset", "markSupported", "read", "available", "close"] {
+                let members = sema.symbols.children(of: owner).filter {
+                    sema.symbols.symbol($0)?.name == context.interner.intern(name)
+                }
+                try #require(!members.isEmpty)
+                for member in members {
+                    let memberSourceFile = sema.symbols.sourceFileID(for: member)
+                    let file = try #require(memberSourceFile)
+                    let isDeclarationFile = imports.declarationFiles.contains(file)
+                    let externalLinkName = sema.symbols.externalLinkName(for: member)
+                    #expect(isDeclarationFile)
+                    #expect(externalLinkName == nil)
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func linkedJDKOwnersFollowActualCatalogFileIdentity(stdlibOnly: Bool) throws {
         let context = makeContext(stdlibOnly: stdlibOnly)

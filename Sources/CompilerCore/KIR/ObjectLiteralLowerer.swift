@@ -66,8 +66,7 @@ final class ObjectLiteralLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let unitExpr = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unitExpr, value: .unit))
+        let unitExpr = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         guard let decl = ast.arena.decl(declID),
               let ownerSymbol = sema.bindings.declSymbols[declID]
         else {
@@ -211,10 +210,8 @@ final class ObjectLiteralLowerer {
             interner: interner
         )
 
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
 
         let objectValue = arena.appendTemporary(type: objectValueType)
         instructions.append(.call(
@@ -225,8 +222,7 @@ final class ObjectLiteralLowerer {
         ))
 
         func storeField(_ value: KIRExprID, offset: Int, canThrow: Bool, into instructions: inout [KIRInstruction]) {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: intType, arena: arena, into: &instructions)
             let unusedResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
@@ -284,8 +280,7 @@ final class ObjectLiteralLowerer {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
             guard let fieldOffset = layout?.fieldOffsets[targetSymbol] else { continue }
             let propertyType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
-            let nullExpr = arena.appendExpr(.null, type: propertyType)
-            instructions.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: propertyType, arena: arena, into: &instructions)
             storeField(nullExpr, offset: fieldOffset, canThrow: false, into: &instructions)
         }
         // KSP-CAP-001: materialize outer locals/parameters and any enclosing
@@ -629,8 +624,7 @@ final class ObjectLiteralLowerer {
                 ? sema.types.anyType
                 : logicalType
 
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: intType, arena: arena, into: &instructions)
             let loadedExpr = arena.appendTemporary(type: loadedType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),

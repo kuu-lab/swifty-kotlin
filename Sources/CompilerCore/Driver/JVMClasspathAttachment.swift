@@ -41,6 +41,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
 
     func sourceClassName(file: FileID) -> String?
     func method(for symbol: SymbolID) -> JVMForeignMethod?
+    func physicalSuspendInterfaceDefaultMethod(for symbol: SymbolID, name: String, descriptor: String) -> JVMForeignMethod?
     func isExtension(_ symbol: SymbolID) -> Bool
     func hasClassFile(_ name: String) -> Bool
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo?
@@ -70,5 +71,6 @@ extension JVMClasspathIndex: JVMClasspathAttachment {
 
     func needsEarlyNominalHeader(file: FileID) -> Bool {
         sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
+            || (declarationFiles.contains(file) && sourceClasses[file]?.name == "java/io/InputStream")
     }
 }

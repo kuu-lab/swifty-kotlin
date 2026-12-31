@@ -549,10 +549,8 @@ extension CallLowerer {
             sema: sema,
             interner: interner
         )
-        let interfaceTypeIDExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: sema.types.intType)
-        instructions.append(.constValue(result: interfaceTypeIDExpr, value: .intLiteral(interfaceTypeID)))
-        let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: sema.types.intType)
-        instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
+        let interfaceTypeIDExpr = emitConstant(.intLiteral(interfaceTypeID), type: sema.types.intType, arena: arena, into: &instructions)
+        let methodSlotExpr = emitConstant(.intLiteral(Int64(methodSlot)), type: sema.types.intType, arena: arena, into: &instructions)
         return (receiver, interfaceTypeIDExpr, methodSlotExpr)
     }
 
@@ -653,12 +651,10 @@ extension CallLowerer {
             ))
         }
         while forwardedArgs.count < 2 {
-            let placeholder = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            instructions.append(.constValue(result: placeholder, value: .intLiteral(0)))
+            let placeholder = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             forwardedArgs.append(placeholder)
         }
-        let arityExpr = arena.appendExpr(.intLiteral(Int64(args.count)), type: sema.types.intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(args.count))))
+        let arityExpr = emitConstant(.intLiteral(Int64(args.count)), type: sema.types.intType, arena: arena, into: &instructions)
         return emitKPropertyReflectionCall(
             "__kk_kproperty_get_delegate",
             arguments: [receiver, interfaceTypeIDExpr, methodSlotExpr, forwardedArgs[0], forwardedArgs[1], arityExpr],
