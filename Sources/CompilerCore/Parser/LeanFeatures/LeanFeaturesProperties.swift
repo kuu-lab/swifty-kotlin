@@ -3,15 +3,8 @@ import Foundation
 // MARK: - AccessorBackingField
 
 extension LeanParser {
-    private typealias InspectAccessorExpr = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt8
-    private typealias BindAccessorExpr = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt8
-    private typealias ReadAccessorChild = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt64
-    private typealias ScanAccessor = @convention(c) (
-        UnsafeMutableRawPointer, InspectAccessorExpr, BindAccessorExpr, ReadAccessorChild
-    ) -> UInt64
-
-    private static let scanAccessorEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_accessor_backing_field", as: ScanAccessor.self
+    private static let scanAccessorEntry = AccessorBackingFieldBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class AccessorScan {
@@ -144,19 +137,19 @@ extension LeanParser {
         }
     }
 
-    private static let inspectAccessorExpr: InspectAccessorExpr = { pointer, rawID in
+    private static let inspectAccessorExpr: AccessorBackingFieldBorrowedMultiQueryScan.Query0 = { pointer, rawID in
         let scan = Unmanaged<AccessorScan>.fromOpaque(pointer).takeUnretainedValue()
         let node = scan.project(ExprID(rawValue: Int32(bitPattern: rawID)))
         scan.current = node
         return node.shape.rawValue | (node.name == scan.fieldName ? 0x80 : 0)
     }
 
-    private static let bindAccessorExpr: BindAccessorExpr = { pointer, rawID in
+    private static let bindAccessorExpr: AccessorBackingFieldBorrowedMultiQueryScan.Query1 = { pointer, rawID in
         let scan = Unmanaged<AccessorScan>.fromOpaque(pointer).takeUnretainedValue()
         return scan.binds(ExprID(rawValue: Int32(bitPattern: rawID))) ? 1 : 0
     }
 
-    private static let readAccessorChild: ReadAccessorChild = { pointer, code, branch, index in
+    private static let readAccessorChild: AccessorBackingFieldBorrowedMultiQueryScan.Query2 = { pointer, code, branch, index in
         let scan = Unmanaged<AccessorScan>.fromOpaque(pointer).takeUnretainedValue()
         guard let slot = AccessorScan.Slot(rawValue: code),
               let id = scan.child(in: slot, branch: branch, index: index)
@@ -180,7 +173,7 @@ extension LeanParser {
         let result = withoutActuallyEscaping(isBackingFieldReference) { binds in
             let scan = AccessorScan(arena: arena, fieldName: fieldName, roots: roots, binds: binds)
             return withExtendedLifetime(scan) {
-                scanAccessorEntry(
+                scanAccessorEntry.call(
                     Unmanaged.passUnretained(scan).toOpaque(), inspectAccessorExpr, bindAccessorExpr, readAccessorChild
                 )
             }
