@@ -5278,6 +5278,12 @@ private fun caseSelectorSortResolutionAndNullableKeys() {
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
+    val blocks = List(40) { 39 - it }
+    val key: (Int) -> Int? = { if (it % 5 == 0) null else it % 4 }
+    println(blocks.sortedBy(key))
+    println(blocks.sortedBy { key(it) })
+    println(blocks)
+
     // sortedDescending
     println(list.sortedDescending())
 
