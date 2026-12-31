@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
     func emitRegisteredCallableRef(
         _ info: KIRCallableValueInfo, type: TypeID,
@@ -517,7 +519,7 @@ extension CallLowerer {
         let valueArity = functionType.contextReceivers.count
             + functionType.params.count
             + (functionType.receiver == nil ? 0 : 1)
-        guard let createCallee = functionValueCreationCallee(arity: valueArity, interner: interner) else {
+        guard let invocation = RuntimeFunctionInvocation.lookup(arity: valueArity, isSuspend: functionType.isSuspend) else {
             return loweredArgID
         }
 
@@ -534,7 +536,10 @@ extension CallLowerer {
             instructions: &instructions
         )
         let materialized = arena.appendTemporary(type: sema.types.make(.functionType(functionType)))
-        instructions.append(.call(callee: createCallee, arguments: [fnPtrExpr, closureRaw], result: materialized, canThrow: false))
+        invocation.emitCreation(
+            body: fnPtrExpr, closure: closureRaw, result: materialized,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         instructions.append(.call(
             callee: interner.intern("__kk_function_copy_description"),
             arguments: [loweredArgID, materialized],

@@ -1,3 +1,5 @@
+import RuntimeABI
+
 @_cdecl("__kk_function_set_enclosing_class")
 public func __kk_function_set_enclosing_class(_ value: Int, _ enclosingClassNameRaw: Int) {
     guard value != 0,
@@ -1344,5 +1346,21 @@ public func kk_function_create_6(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeCreateFunctionValue(bodyRaw: bodyRaw, closureRaw: closureRaw, arity: 6, outThrown: outThrown)
+    }
+}
+
+@_cdecl("kk_function_create_high_arity")
+public func kk_function_create_high_arity(
+    _ bodyRaw: Int,
+    _ closureRaw: Int,
+    _ arity: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard RuntimeFunctionInvocation.highArities.contains(arity) else {
+            outThrown?.pointee = runtimeAllocateThrowable(message: "Unsupported high function arity: \(arity)")
+            return 0
+        }
+        return runtimeCreateFunctionValue(bodyRaw: bodyRaw, closureRaw: closureRaw, arity: arity, outThrown: outThrown)
     }
 }

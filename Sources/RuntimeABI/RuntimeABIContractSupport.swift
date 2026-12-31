@@ -196,42 +196,76 @@ public extension RuntimeABISpec {
 private let abiDelegateFunctions = RuntimeABISectionBuilder("Delegate")
 private let abiCoroutine = RuntimeABISectionBuilder("Coroutine")
 
+public struct RuntimeFunctionInvocation: Sendable {
+    public enum Kind: Sendable {
+        case regular, suspend
+    }
+
+    public let kind: Kind
+    public let arity: Int
+    public let spec: RuntimeABIFunctionSpec
+
+    public var supportsWasm: Bool { kind == .regular && Self.fixedFactories.indices.contains(arity) }
+    public var needsArityArgument: Bool { Self.highArities.contains(arity) }
+    public var factory: RuntimeABIFunctionSpec { needsArityArgument ? Self.highFactory : Self.fixedFactories[arity] }
+
+    public static let highArities = 7 ... 22
+    public static let regular = (0 ... highArities.upperBound).map { Self(kind: .regular, arity: $0) }
+    public static let suspended = (0 ... 6).map { Self(kind: .suspend, arity: $0) }
+    public static let all = regular + suspended
+    public static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.spec.name, $0) })
+
+    static let fixedFactories = (0 ..< highArities.lowerBound).map {
+        abiDelegateFunctions.th("kk_function_create_\($0)", "bodyRaw closureRaw outThrown")
+    }
+    static let highFactory = abiDelegateFunctions.th("kk_function_create_high_arity", "bodyRaw closureRaw arity outThrown")
+
+    public static func lookup(arity: Int, isSuspend: Bool) -> Self? {
+        let entries = isSuspend ? suspended : regular
+        return entries.indices.contains(arity) ? entries[arity] : nil
+    }
+
+    private init(kind: Kind, arity: Int) {
+        self.kind = kind
+        self.arity = arity
+        let base = kind == .regular ? "kk_function_invoke" : "kk_suspend_function_invoke"
+        let name = arity == 1 ? base : "\(base)_\(arity)"
+        var parameters = ["functionRaw"]
+        parameters += (0 ..< arity).map { arity == 1 ? "arg" : "arg\($0 + 1)" }
+        if kind == .suspend { parameters.append("continuation") }
+        parameters.append("outThrown")
+        let section = kind == .regular ? abiDelegateFunctions : abiCoroutine
+        spec = section.th(name, parameters.joined(separator: " "))
+    }
+}
+
 public extension RuntimeABISpec {
-    static let suspendFunctionInvokeSpec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke", "functionRaw arg continuation outThrown")
-    static let suspendFunctionInvoke0Spec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke_0", "functionRaw continuation outThrown")
-    static let suspendFunctionInvoke2Spec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke_2", "functionRaw arg1 arg2 continuation outThrown")
+    static let suspendFunctionInvokeSpec = RuntimeFunctionInvocation.suspended[1].spec
+    static let suspendFunctionInvoke0Spec = RuntimeFunctionInvocation.suspended[0].spec
+    static let suspendFunctionInvoke2Spec = RuntimeFunctionInvocation.suspended[2].spec
     static let suspendFunctionCreateSpec: RuntimeABIFunctionSpec = abiCoroutine.nt("kk_suspend_function_create", "bodyRaw closureRaw arity entryPointRaw")
-    static let suspendFunctionInvoke3Spec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke_3", "functionRaw arg1 arg2 arg3 continuation outThrown")
+    static let suspendFunctionInvoke3Spec = RuntimeFunctionInvocation.suspended[3].spec
 
     static let functionValuePair = abiDelegateFunctions.nt("kk_function_value_pair", "functionRaw outClosure:nullableIntptrPointer")
     static let delegateFunctions: [RuntimeABIFunctionSpec] = [
         abiDelegateFunctions.nt("__kk_lazy_sync_lock", "handle"),
         abiDelegateFunctions.nt("__kk_lazy_sync_unlock", "handle"),
         abiDelegateFunctions.nt("kk_function_value_tag_arity", "functionRaw functionTypePayload"),
-        abiDelegateFunctions.th("kk_function_invoke", "functionRaw arg outThrown"),
-        abiDelegateFunctions.th("kk_function_invoke_0", "functionRaw outThrown"),
+        RuntimeFunctionInvocation.regular[1].spec,
+        RuntimeFunctionInvocation.regular[0].spec,
         suspendFunctionInvokeSpec,
         suspendFunctionInvoke0Spec,
         suspendFunctionInvoke2Spec,
         suspendFunctionCreateSpec,
-        suspendFunctionInvoke3Spec,
-        abiCoroutine.th("kk_suspend_function_invoke_4", "functionRaw arg1 arg2 arg3 arg4 continuation outThrown"),
-        abiCoroutine.th("kk_suspend_function_invoke_5", "functionRaw arg1 arg2 arg3 arg4 arg5 continuation outThrown"),
-        abiCoroutine.th("kk_suspend_function_invoke_6", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 continuation outThrown"),
-    ] + (2...22).map { arity in
-        let parameters = ["functionRaw"] + (1...arity).map { "arg\($0)" } + ["outThrown"]
-        return abiDelegateFunctions.th("kk_function_invoke_\(arity)", parameters.joined(separator: " "))
-    } + [
-        abiDelegateFunctions.th("kk_function_create_0", "bodyRaw closureRaw outThrown"),
-        abiDelegateFunctions.th("kk_function_create_1", "bodyRaw closureRaw outThrown"),
+    ] + RuntimeFunctionInvocation.suspended.dropFirst(3).map(\.spec)
+        + RuntimeFunctionInvocation.regular.dropFirst(2).map(\.spec) + [
+        RuntimeFunctionInvocation.fixedFactories[0],
+        RuntimeFunctionInvocation.fixedFactories[1],
         functionValuePair,
         abiDelegateFunctions.nt("kk_function_value_fn_ptr", "functionRaw"),
         abiDelegateFunctions.nt("kk_function_value_closure_raw", "functionRaw"),
-        abiDelegateFunctions.th("kk_function_create_2", "bodyRaw closureRaw outThrown"),
-        abiDelegateFunctions.th("kk_function_create_3", "bodyRaw closureRaw outThrown"),
-        abiDelegateFunctions.th("kk_function_create_4", "bodyRaw closureRaw outThrown"),
-        abiDelegateFunctions.th("kk_function_create_5", "bodyRaw closureRaw outThrown"),
-        abiDelegateFunctions.th("kk_function_create_6", "bodyRaw closureRaw outThrown"),
+    ] + RuntimeFunctionInvocation.fixedFactories.dropFirst(2) + [
+        RuntimeFunctionInvocation.highFactory,
     ]
 }
 
