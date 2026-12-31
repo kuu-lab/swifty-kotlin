@@ -505,6 +505,7 @@ extension CallTypeChecker {
                 nil
             }
             var contextualExpectedType = override
+            var isSamConversionArgument = false
             var perCandidateExpectedTypes: [TypeID] = []
             var isSafeCallReturnUpperBound = false
             let hasExpectedTypeOverride = override != nil
@@ -516,6 +517,7 @@ extension CallTypeChecker {
                     inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
                     receiverType: receiverType,
                     boundObjectDispatchReceiverCandidates: boundObjectDispatchReceiverCandidates,
+                    recoverIfEmpty: receiverType == nil,
                     ctx: ctx
                 )
                 let expectedTypeCandidates = narrowedCandidates.isEmpty ? candidates : narrowedCandidates
@@ -595,6 +597,22 @@ extension CallTypeChecker {
                         resolver: ctx.resolver,
                         ctx: ctx
                     )
+                    if case .callableRef = argumentExpr, let receiverType,
+                       !expectedTypeHintIndices.contains(index), narrowedCandidates.count == 1,
+                       let signature = sema.symbols.functionSignature(for: narrowedCandidates[0]),
+                       let parameter = lambdaParameterTypeForArgument(
+                           at: index, args: args, callRange: callRange, in: signature, ctx: ctx
+                       ),
+                       let contextualExpectedType,
+                       case let .classType(declared) = sema.types.kind(of: parameter),
+                       case let .classType(resolved) = sema.types.kind(of: contextualExpectedType),
+                       declared.classSymbol == resolved.classSymbol,
+                       !sema.types.typeContainsAnyTypeParam(contextualExpectedType),
+                       driver.helpers.samFunctionType(for: contextualExpectedType, sema: sema) != nil,
+                       receiverConstraintIsFeasible(signature: signature, receiverType: receiverType, callRange: callRange, ctx: ctx)
+                    {
+                        isSamConversionArgument = true
+                    }
                 case .ifExpr, .binary(.elvis, _, _, _):
                     contextualExpectedType = uniformContextualParameterType(
                         for: argument,
@@ -816,6 +834,8 @@ extension CallTypeChecker {
                 }()
                 if isCallableReferenceArgument {
                     inferenceContext.isCallableReferenceArgument = true
+                }
+                if isCallableReferenceArgument, !isSamConversionArgument {
                     let parameters = candidates.flatMap { candidate -> [SymbolID] in
                         guard let signature = sema.symbols.functionSignature(for: candidate) else { return [] }
                         return Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount))
@@ -834,7 +854,8 @@ extension CallTypeChecker {
                     argument.expr,
                     ctx: inferenceContext,
                     locals: &contextualLocals,
-                    expectedType: contextualExpectedType
+                    expectedType: contextualExpectedType,
+                    isSamConversionArgument: isSamConversionArgument
                 )
                 let emittedError = sema.diagnostics.diagnostics.dropFirst(checkpoint).contains {
                     $0.severity == .error
@@ -1318,6 +1339,7 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         boundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         forImplicitMemberApplicability: Bool = false,
+        recoverIfEmpty: Bool = true,
         projectedNestedExpectedTypes: [Int: TypeID] = [:],
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
@@ -1573,7 +1595,7 @@ extension CallTypeChecker {
             return nullProducerNarrowed
         }
 
-        return narrowed.isEmpty ? candidates : narrowed
+        return narrowed.isEmpty && recoverIfEmpty ? candidates : narrowed
     }
 
     private func receiverConstraintIsFeasible(
