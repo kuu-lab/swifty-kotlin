@@ -130,15 +130,16 @@ extension CallLowerer {
         return interner.intern(linkName)
     }
 
-    /// A returned OpenEndRange<Float/Double> can be either a native range
+    /// An OpenEndRange<Float/Double> value can be either a native range
     /// handle or an ordinary Kotlin implementation. For the selected linked
     /// canonical member only, test its actual representation before virtual
     /// dispatch. No classifier alone authorizes the native range ABI.
-    func emitUnmarkedLinkedFloatingOpenRangeDispatch<C: RangeReplaceableCollection>(
+    func emitLinkedFloatingOpenRangeDispatch<C: RangeReplaceableCollection>(
         chosenCallee: SymbolID?,
         receiverExpr: ExprID,
         receiverType: TypeID,
         receiverID: KIRExprID,
+        ast: ASTModule?,
         arguments: [KIRExprID],
         result: KIRExprID,
         isSuperCall: Bool = false,
@@ -150,13 +151,7 @@ extension CallLowerer {
         let bindings = sema.bindings
         let types = sema.types
         let symbols = sema.symbols
-        let receiverSymbol = bindings.identifierSymbol(for: receiverExpr)
-        // Retain the existing marked direct routes. This branch only handles
-        // the otherwise unclassified linked interface value.
-        guard !isSuperCall, !bindings.isRangeExpr(receiverExpr),
-              receiverSymbol.map(bindings.isRangeSymbol) != true,
-              bindings.floatingPointRangeElementType(forExpr: receiverExpr) == nil,
-              receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:)) == nil,
+        guard !isSuperCall,
               case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
               receiver.args.count == 1,
               case let .invariant(element)? = receiver.args.first,
@@ -182,6 +177,32 @@ extension CallLowerer {
               ),
               case .itableDynamic = dispatch
         else { return false }
+        // A range mark on a parameter, receiver, local or returned value is
+        // semantic classification, not a native-box guarantee. Keep the
+        // direct ABI only for the immediate builtin factory expression when
+        // its actual emitted unbound call produced this very receiver.
+        if case .binary(.rangeUntil, _, _, _)? = ast?.arena.expr(receiverExpr),
+           bindings.isOpenFloatingPointRangeExpr(receiverExpr),
+           bindings.floatingPointRangeElementType(forExpr: receiverExpr) == element
+        {
+            let factory = element == types.floatType
+                ? KIRRuntimeRangeFactory.floatOpen : KIRRuntimeRangeFactory.doubleOpen
+            let factoryName = interner.intern(factory.rawValue)
+            var producerCount = 0
+            var isFactory = false
+            for instruction in instructions {
+                InlineDefinedExprIndex.forEachDefinedExpr(of: instruction) {
+                    if $0 == receiverID { producerCount += 1 }
+                }
+                if case let .call(symbol, callee, values, destination, canThrow, thrown, _, _) = instruction,
+                   symbol == nil, callee == factoryName, values.count == 2,
+                   destination == receiverID, !canThrow, thrown == nil
+                {
+                    isFactory = true
+                }
+            }
+            if producerCount == 1 && isFactory { return false }
+        }
         let valueType = arguments.dropFirst().first.flatMap(arena.exprType)
         guard member != "contains" || valueType != nil else { return false }
         guard let probeEndLabel = emitFloatingPointRangeMemberProbe(

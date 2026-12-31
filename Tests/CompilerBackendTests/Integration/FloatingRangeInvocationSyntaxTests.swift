@@ -187,6 +187,28 @@ extension UserRangeInterfaceDispatchTests {
             fun userSafeContainsFloat(): Boolean? = ownFloat()?.contains(9.0f)
             fun userSafeEmptyDouble(): Boolean? = ownDouble()?.isEmpty()
             fun safeOpen(r: OpenEndRange<Double>?): Boolean? = r?.contains(2.0)
+            fun paramFloat(r: OpenEndRange<Float>): Boolean = r.contains(9.0f)
+            fun paramDouble(r: OpenEndRange<Double>): Boolean = r.isEmpty()
+            fun paramSafeDouble(r: OpenEndRange<Double>?): Boolean? = r?.contains(9.0)
+            fun localFloat(): Boolean {
+                val r: OpenEndRange<Float> = ownFloat()
+                return r.contains(9.0f)
+            }
+            fun localDouble(): Boolean {
+                val r: OpenEndRange<Double> = ownDouble()
+                return r.isEmpty()
+            }
+            fun localSafeDouble(): Boolean? {
+                val r: OpenEndRange<Double>? = ownDouble()
+                return r?.contains(9.0)
+            }
+            fun OpenEndRange<Float>.extensionFloat(): Boolean = this.contains(9.0f)
+            fun localFactoryFloat(): Boolean {
+                val r: OpenEndRange<Float> = 1.0f..<3.0f
+                return 2.0f in r
+            }
+            fun directFactoryFloat(): Boolean = (1.0f..<3.0f).contains(2.0f)
+            fun directFactoryDouble(): Boolean = 2.0 in (1.0..<3.0)
             fun safeClosed(r: ClosedFloatingPointRange<Float>?): Boolean? = r?.isEmpty()
             fun genericAny(r: Any): Any = r
             fun genericControl(): Any = genericAny(floatClosed())
@@ -344,8 +366,18 @@ extension UserRangeInterfaceDispatchTests {
             ("userSafeContainsFloat", "__kk_float_range_contains", 2),
             ("userSafeEmptyDouble", "__kk_double_range_isEmpty", 1),
             ("safeOpen", "__kk_double_range_contains", 2),
+            ("paramFloat", "__kk_float_range_contains", 2),
+            ("paramDouble", "__kk_double_range_isEmpty", 1),
+            ("paramSafeDouble", "__kk_double_range_contains", 2),
+            ("localFloat", "__kk_float_range_contains", 2),
+            ("localDouble", "__kk_double_range_isEmpty", 1),
+            ("localSafeDouble", "__kk_double_range_contains", 2),
+            ("extensionFloat", "__kk_float_range_contains", 2),
+            ("localFactoryFloat", "__kk_float_range_contains", 2),
+            ("directFactoryFloat", "__kk_float_range_contains", 2),
+            ("directFactoryDouble", "__kk_double_range_contains", 2),
         ] {
-            let dynamic = name.hasPrefix("user") || (imported && name != "safeOpen")
+            let dynamic = name == "probeClosed" ? imported : !name.hasPrefix("directFactory")
             let member = arity == 2 ? "contains" : "isEmpty"
             let link = dynamic ? "__kk_floating_range_" + member + "_or_null" : directLink
             let function = try #require(functions.first { ctx.interner.resolve($0.name) == name })
@@ -390,7 +422,9 @@ extension UserRangeInterfaceDispatchTests {
             }
             #expect(!function.body.contains {
                 guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-                return ["__kk_range_contains", "__kk_range_isEmpty"].contains(ctx.interner.resolve(callee))
+                let text = ctx.interner.resolve(callee)
+                return ["__kk_range_contains", "__kk_range_isEmpty"].contains(text)
+                    || (dynamic && text == directLink)
             })
             if name.contains("Safe") || name == "safeOpen" {
                 let guardIndex = try #require(function.body.firstIndex {

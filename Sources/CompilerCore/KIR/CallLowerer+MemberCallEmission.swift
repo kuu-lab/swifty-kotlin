@@ -898,6 +898,19 @@ extension CallLowerer {
             arguments: &finalArguments
         )
 
+        if memberExtensionDispatchReceiver == nil, receiver.typeOverride == nil,
+           let linkedName = chosenCallee.flatMap(sema.symbols.externalLinkName(for:)),
+           linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+           let receiverType = receiver.type(in: sema),
+           emitLinkedFloatingOpenRangeDispatch(
+               chosenCallee: chosenCallee, receiverExpr: receiver.expr,
+               receiverType: receiverType, receiverID: receiver.loweredID, ast: ast,
+               arguments: finalArguments, result: result, isSuperCall: isSuperCall,
+               sema: sema, arena: arena, interner: interner, instructions: &instructions
+           ) {
+            return
+        }
+
         // An authoritative selected declaration must not be replaced by a
         // bootstrap selector. The supplied compatibility route is unbound.
         let loweredCallee = (chosenCallee == nil ? unboundCompatibilityCallee : nil) ?? loweredMemberCalleeName(
@@ -1294,16 +1307,6 @@ extension CallLowerer {
                 isBroadcastChannelReceiverType($0, sema: sema, interner: interner)
             } == true
             && chosenCallee.map { isChannelRuntimeBridgeCallee($0, sema: sema) } == true
-        if loweredCalleeText == "__kk_range_contains" || loweredCalleeText == "__kk_range_isEmpty",
-           memberExtensionDispatchReceiver == nil, receiver.typeOverride == nil,
-           emitUnmarkedLinkedFloatingOpenRangeDispatch(
-               chosenCallee: chosenCallee, receiverExpr: receiver.expr,
-               receiverType: receiverType, receiverID: receiver.loweredID,
-               arguments: finalArguments, result: result, isSuperCall: isSuperCall,
-               sema: sema, arena: arena, interner: interner, instructions: &instructions
-           ) {
-            return
-        }
         if let chosenCallee,
            (loweredCallee == calleeName && !isRuntimeBridgedCallee)
            || usesBroadcastChannelVirtualBridge
