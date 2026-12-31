@@ -1419,6 +1419,10 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.NormalCompletionFFI.decideFFI": (
+        "NormalCompletionScan", "kswiftk_lean_parser_normal_completion", "kswiftk_lean_normal_completion_decide",
+        "ParserProofs.Runtime.NormalCompletionFFI.ask", "kswiftk_lean_normal_completion_ask", "completion",
+    ),
     "ParserProofs.Runtime.CallableInvocationScopeFFI.compute": (
         "CallableInvocationScopeScan", "kswiftk_lean_parser_callable_invocation_scope",
         "kswiftk_lean_callable_invocation_scope_compute",
@@ -1622,6 +1626,29 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
     ]
 
 
+def indexed_query_call(entry_signature, declarations, signature, flags, answer_type, answer, result):
+    """Scope the callback separately for each invocation, including recursive queries."""
+    callback = f"""{{ state, tag, index in
+                    guard let kind = Kind(rawValue: tag) else {{
+                        preconditionFailure("Invalid Lean indexed query tag")
+                    }}
+                    let ask = state.assumingMemoryBound(to: ((Kind, Int) -> {answer_type}).self).pointee
+                    return {answer}
+                }}"""
+    arguments = entry_signature("pointer", callback, flags)
+    return f"""{declarations}
+
+    func call{signature} {{
+        let result = withoutActuallyEscaping(query) {{ scoped in
+            withUnsafePointer(to: scoped) {{ pointer in
+                entry({arguments})
+            }}
+        }}
+        return {result}
+    }}
+""".splitlines()
+
+
 def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     function = op["function"]
     if (function not in BORROWED_QUERY_SCAN_EXPORTS
@@ -1629,6 +1656,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "completion": (["USize", "UInt8", "Bool", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO Bool"),
         "invocationScope": (["USize", "UInt8"], "UInt8", ["USize", "UInt8", "USize"], "USize"),
         "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
         "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
@@ -1650,12 +1678,15 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     context = shared_context or f"kswiftk_{name}_context"
     mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember")
     query_last = shape == "decision"
-    state_type = "void *" if mutable else "const void *"
+    # Normal completion keeps its shipped void * C ABI. Swift borrows the
+    # callback through an immutable pointer even when a query re-enters Lean.
+    state_type = "void *" if mutable or shape == "completion" else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
     c_types = QUERY_C_TYPES
     swift_types = {**QUERY_SWIFT_TYPES, "USize": "UInt"} if shape == "invocationScope" else QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "completion": ("uint64_t", "UInt64", "UINT64_MAX"),
         "invocationScope": ("uint8_t", "UInt8", "UINT8_MAX"),
         "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
         "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1726,30 +1757,54 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "    }",
     ]
     if shape == "invocationScope":
-        call = """    enum Kind: UInt8 {
+        call = indexed_query_call(
+            entry_signature,
+            """    enum Kind: UInt8 {
         case hasNominalOwner = 0
         case isMemberExtension = 1
         case importCount = 2
         case namedImport = 3
         case isSamePackage = 4
         case hasWildcardImport = 5
+    }""",
+            "(isLocal: Bool, query: (Kind, Int) -> UInt) -> Int?",
+            ["isLocal ? 1 : 0"], "UInt", "ask(kind, Int(index))", "result <= 5 ? Int(result) : nil",
+        )
+    elif shape == "completion":
+        call = indexed_query_call(
+            entry_signature,
+            """    enum Shape: UInt8 {
+        case leaf = 0
+        case returnExpr = 1
+        case primary = 2
+        case pair = 3
+        case ifExpr = 4
+        case whenExpr = 5
+        case tryExpr = 6
+        case block = 7
+        case indexed = 8
+        case call = 9
     }
 
-    func call(isLocal: Bool, query: (Kind, Int) -> UInt) -> Int? {
-        let priority = withoutActuallyEscaping(query) { scoped in
-            withUnsafePointer(to: scoped) { pointer in
-                entry(isLocal ? 1 : 0, pointer) { state, tag, index in
-                    guard let kind = Kind(rawValue: tag) else {
-                        preconditionFailure("Invalid Lean callable invocation scope query")
-                    }
-                    let ask = state.assumingMemoryBound(to: ((Kind, Int) -> UInt).self).pointee
-                    return ask(kind, Int(index))
-                }
-            }
-        }
-        return priority <= 5 ? Int(priority) : nil
-    }
-""".splitlines()
+    enum Kind: UInt8 {
+        case isNothing = 0
+        case returnsThroughLambda = 1
+        case hasLambdaReturnTarget = 2
+        case primary = 3
+        case secondary = 4
+        case tail = 5
+        case alternative = 6
+        case isExhaustive = 7
+        case finallyBody = 8
+        case directBlockReturn = 9
+        case containsBlockReturn = 10
+        case guardedReceiver = 11
+        case hasInlineSignature = 12
+        case inlineBodyCompletes = 13
+    }""",
+            "(_ shape: Shape, inlined: Bool, count: Int, query: (Kind, Int) -> Bool) -> UInt64",
+            ["shape.rawValue", "inlined ? 1 : 0", "count"], "Bool", "ask(kind, index) ? 1 : 0", "result",
+        )
     elif shape == "receiver":
         call = """    enum Candidate: UInt8 {
         case backingFieldOwner = 0

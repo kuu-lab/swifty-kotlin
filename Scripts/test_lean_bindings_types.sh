@@ -469,6 +469,35 @@ for key, value in (("parameters", ["USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
 
+completion_op = {
+    "module": "ParserProofs.Runtime.KIRCoreRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.NormalCompletionFFI.decideFFI",
+                  "parameters": ["USize", "UInt8", "Bool", "USize"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.NormalCompletionFFI.ask",
+                               "parameters": ["USize", "UInt8", "USize"], "result": "IO Bool"}},
+}
+Generate.generate([completion_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_normal_completion(void *state, uint8_t (*query)(void *, uint8_t, size_t)" in dispatch
+assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input0, input1)))" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_normal_completion_decide(" in dispatch
+assert "struct NormalCompletionScan: Sendable" in swift
+assert "case inlineBodyCompletes = 13" in swift
+assert "func call(_ shape: Shape, inlined: Bool, count: Int, query: (Kind, Int) -> Bool) -> UInt64" in swift
+for field, value in [("result", "Bool"), ("result", "IO UInt8"),
+                     ("parameters", ["USize", "UInt8", "UInt64"]),
+                     ("function", "ParserProofs.Runtime.CallableInvocationScopeFFI.query")]:
+    bad = json.loads(json.dumps(completion_op))
+    bad["signature"]["callback"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan callback" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid completion query {field}")
+
 scope_op = {
     "module": "ParserProofs.Runtime.CallableReferenceToRuntime",
     "signature": {"abi": "borrowedQueryScan",
