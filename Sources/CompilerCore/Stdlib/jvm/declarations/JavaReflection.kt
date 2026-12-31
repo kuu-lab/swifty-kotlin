@@ -1,5 +1,5 @@
 package java.lang
-class Class<T> : java.lang.reflect.Type {
+class Class<T> : java.lang.reflect.Type, java.lang.reflect.GenericDeclaration {
     val name: kotlin.String get() = ""
     val simpleName: kotlin.String get() = ""
     val isAnnotation: Boolean get() = false
@@ -14,6 +14,7 @@ class Class<T> : java.lang.reflect.Type {
     external fun getDeclaredMethods(): Array<java.lang.reflect.Method>
     external fun getDeclaredFields(): Array<java.lang.reflect.Field>
     external fun getSuperclass(): Class<in T>?
+    external fun getTypeParameters(): Array<java.lang.reflect.TypeVariable<Class<T>>>
     external fun getGenericSuperclass(): java.lang.reflect.Type?
     external fun getInterfaces(): Array<Class<*>>
     external fun getGenericInterfaces(): Array<java.lang.reflect.Type>

@@ -836,6 +836,7 @@ extension JVMClasspathIndex {
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
             method(className, "getDeclaringClass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
+            method(className, "getTypeParameters", [], .reference("[Ljava/lang/reflect/TypeVariable;", nullable: false)),
             method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
             method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),
             method(className, "getGenericInterfaces", [], .reference("[Ljava/lang/reflect/Type;", nullable: false)),
