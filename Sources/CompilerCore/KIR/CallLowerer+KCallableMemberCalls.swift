@@ -91,6 +91,17 @@ extension CallLowerer {
         if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
            let property = sema.bindings.identifierSymbol(for: exprID),
            let propertyType = sema.symbols.propertyType(for: property) {
+            // An ordinary selected extension getter is not reflective interface
+            // dispatch. Leave its receiver to the normal property path, which
+            // must evaluate it exactly once even for imported declarations.
+            if sema.symbols.extensionPropertyReceiverType(for: property) != nil,
+               let getter = sema.symbols.extensionPropertyGetterAccessor(for: property),
+               sema.bindings.callBinding(for: exprID)?.chosenCallee == getter,
+               sema.symbols.memberExtensionOwnerSymbol(for: getter) == nil,
+               sema.symbols.isSourceBackedSymbol(getter),
+               !sema.symbols.isSyntheticStubSymbol(getter) {
+                return nil
+            }
             let receiver = driver.exprLowerer.lowerExpr(
                 receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
