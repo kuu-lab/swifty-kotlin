@@ -27,6 +27,8 @@ extension JVMBackendTests {
     func jvmComparatorSingleSelectorKeepsDeclaredReceiverType() throws {
         try withWorkspace { root in
             let ctx = try comparatorSelectorContext(source: """
+                import kotlin.comparisons.compareBy
+                import kotlin.comparisons.compareByDescending
                 import kotlin.comparisons.compareBy as ordinaryCompareBy
                 import kotlin.comparisons.compareByDescending as ordinaryDescending
                 fun typed(c: Comparator<String>): Comparator<String> = c.thenBy { it }
