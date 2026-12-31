@@ -681,6 +681,17 @@ struct KClassCaptureInferenceTests {
 
 @Suite
 struct KClassConstructorBootstrapTests {
+    @Test(arguments: ["*", "in Box", "out Any"])
+    func projectedConstructorsCannotReturnNarrowerType(projection: String) throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KFunction
+        class Box
+        fun wrong(k: KClass<\(projection)>): Collection<KFunction<Box>> = k.constructors
+        fun KClass<\(projection)>.implicit(): Collection<KFunction<Box>> = constructors
+        """, expecting: [.error("KSWIFTK-SEMA-0469", count: 2)], includeStdlib: false)
+    }
+
     @Test func bootstrapPropertyUsesOrdinaryGenericMemberLookup() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable

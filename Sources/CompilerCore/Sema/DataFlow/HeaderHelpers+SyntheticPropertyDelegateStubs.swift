@@ -51,6 +51,7 @@ extension DataFlowSemaPhase {
             declSite: nil, visibility: .public, flags: [.synthetic]
         )
         symbols.setParentSymbol(kClass, for: property)
+        symbols.setExternalLinkName("__kk_kclass_constructors", for: property)
         symbols.setPropertyType(
             types.make(.classType(ClassType(classSymbol: collection, args: [.invariant(constructorType)]))),
             for: property

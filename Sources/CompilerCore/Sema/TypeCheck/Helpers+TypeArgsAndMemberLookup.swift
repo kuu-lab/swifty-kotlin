@@ -1486,7 +1486,7 @@ extension TypeCheckHelpers {
         sema: SemaModule
     ) -> TypeID {
         let nonNullReceiver = nominalReceiverThroughTypeParameterBounds(
-            receiverType,
+            sema.types.nominalKClassReceiverType(receiverType) ?? receiverType,
             ownerSymbol: ownerSymbol,
             sema: sema
         )

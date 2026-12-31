@@ -1074,16 +1074,6 @@ extension CallLowerer {
             loweredReceiverID: loweredReceiverID, result: result,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        if emitRuntimeKClassConstructorsFastPath(
-            propertyInfo: propertyInfo,
-            ownerInfo: ownerInfo,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return result
-        }
         if emitRuntimeKClassMemberPropertyFastPath(
             propertyInfo: propertyInfo,
             ownerInfo: ownerInfo,
@@ -1249,29 +1239,6 @@ extension CallLowerer {
         instructions.append(.jump(endLabel))
         instructions.append(.label(interfaceLabel))
         return endLabel
-    }
-
-    private func emitRuntimeKClassConstructorsFastPath(
-        propertyInfo: SemanticSymbol,
-        ownerInfo: SemanticSymbol,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> Bool {
-        guard ownerInfo.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName,
-              interner.resolve(propertyInfo.name) == "constructors"
-        else {
-            return false
-        }
-
-        emitNonThrowingCall(
-            callee: interner.intern("__kk_kclass_constructors"),
-            arg: loweredReceiverID,
-            result: result,
-            into: &instructions
-        )
-        return true
     }
 
     private func emitRuntimeKClassMemberPropertyFastPath(
