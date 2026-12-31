@@ -220,6 +220,13 @@ extension ComposePlugin {
         lazyPackagePrefix: "androidx/compose/"
     )
 
+    func jvmClasspathFunctionSourceProjection(_ method: JVMForeignMethod, role: JVMClasspathFunctionSourceRole) -> JVMClasspathFunctionSourceProjection? {
+        guard let abi = method.kotlinComposeABI else { return nil }
+        return .init(annotationPrefix: Self.jvmSourceAnnotationPrefix(composable: true,
+            readOnly: role == .nominalMember && Self.hasJVMReadOnlyComposableAnnotation(method.annotations)),
+            hasDefaultArguments: abi.defaults > 0)
+    }
+
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
         if classpath.hasComposeRuntime && info.name == JVMCompose.composer {
             // The lowering calls these group operations directly. Composer's
