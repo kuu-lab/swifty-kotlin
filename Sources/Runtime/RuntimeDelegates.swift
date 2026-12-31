@@ -382,7 +382,7 @@ public func kk_kproperty_stub_create_local(
     _ isMutable: Int
 ) -> Int {
     let isMutableFlag = isMutable != 0
-    guard let identity = runtimeStringFromRaw(identityStr) else {
+    func create() -> Int {
         registerReflectionRuntimeTypeMetadata()
         let stub = RuntimeKPropertyStub(
             name: nameStr, returnType: returnTypeStr, isMutable: isMutableFlag,
@@ -395,19 +395,8 @@ public func kk_kproperty_stub_create_local(
         runtimeRegisterLocalDelegatedPropertyItable(rawValue: raw, isMutable: isMutableFlag)
         return raw
     }
-    return RuntimeGlobalDelegatedPropertyStubCache().getOrCreate(identity: identity, local: true) {
-        registerReflectionRuntimeTypeMetadata()
-        let stub = RuntimeKPropertyStub(
-            name: nameStr, returnType: returnTypeStr, isMutable: isMutableFlag,
-            isLocalDelegated: true
-        )
-        let created = registerRuntimeObject(
-            stub,
-            typeID: isMutableFlag ? kMutableProperty0RuntimeTypeID : kProperty0RuntimeTypeID
-        )
-        runtimeRegisterLocalDelegatedPropertyItable(rawValue: created, isMutable: isMutableFlag)
-        return created
-    }
+    guard let identity = runtimeStringFromRaw(identityStr) else { return create() }
+    return RuntimeGlobalDelegatedPropertyStubCache().getOrCreate(identity: identity, local: true, create: create)
 }
 
 /// Repoints a delegated-property stub at the live delegate handle for the

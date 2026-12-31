@@ -135,6 +135,35 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         #expect(kk_op_is(stub, nominalTypeToken(for: "kotlin.reflect.KMutableProperty1")) == 0)
     }
 
+    @Test(arguments: [0, 1])
+    func cachedAndUncachedLocalFactoriesKeepNominalAndFirstIdentity(isMutable: Int) throws {
+        let name = runtimeString("localValue")
+        let resultType = runtimeString("String")
+        let identity = runtimeString("local-factory-\(UUID().uuidString)")
+        let cached = kk_kproperty_stub_create_local(name, resultType, identity, isMutable)
+        let repeated = kk_kproperty_stub_create_local(
+            runtimeString("other"), runtimeString("Int"), identity, 1 - isMutable
+        )
+        let uncached = kk_kproperty_stub_create_local(name, resultType, runtimeNullSentinelInt, isMutable)
+        let another = kk_kproperty_stub_create_local(name, resultType, runtimeNullSentinelInt, isMutable)
+        #expect(cached == repeated)
+        #expect(cached != uncached && uncached != another && cached != another)
+
+        for raw in [cached, repeated, uncached, another] {
+            let stub = try #require(runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self))
+            #expect(stub.name == name && stub.returnType == resultType)
+            #expect(stub.isMutable == (isMutable != 0) && stub.isLocalDelegated)
+            #expect(kk_op_is(raw, nominalTypeToken(for: "kotlin.reflect.KProperty0")) == 1)
+            #expect(kk_op_is(raw, nominalTypeToken(for: "kotlin.reflect.KMutableProperty0")) == isMutable)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 0) != 0)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 1) != 0)
+            #expect(kk_itable_lookup_dynamic(raw, kProperty0TypeID, 2) != 0)
+            if isMutable != 0 {
+                #expect(kk_itable_lookup_dynamic(raw, kMutableProperty0TypeID, 0) != 0)
+            }
+        }
+    }
+
     @Test
     func memberStyleCachedStubIsNotKProperty0() {
         let identity = "member-delegated-\(UUID().uuidString)"
