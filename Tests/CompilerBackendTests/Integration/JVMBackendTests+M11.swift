@@ -352,5 +352,67 @@ extension JVMBackendTests {
     func m11UnsupportedShapesFailBeforeEmission(source: String) throws {
         try assertJVMDiagnostics(source, outputShouldBeAbsent: true)
     }
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func readerUsesPhysicalOverloadsAndLifecycleMethods(mode: EmitMode) throws {
+        let source = """
+            import java.io.Reader
+
+            class TrackingReader : Reader() {
+                var requested: Long = 0L
+                var marked: Int = 0
+                var resets: Int = 0
+                var closes: Int = 0
+                override fun read(buffer: CharArray): Int { buffer[0] = 'F'; return 1 }
+                override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+                    if (length == 0) return 0
+                    buffer[offset] = 'R'
+                    return 1
+                }
+                override fun read(): Int = -1
+                override fun skip(count: Long): Long { requested = count; return count }
+                override fun ready(): Boolean = true
+                override fun markSupported(): Boolean = true
+                override fun mark(count: Int) { marked = count }
+                override fun reset() { resets += 1 }
+                override fun close() { closes += 1 }
+            }
+
+            fun main() {
+                val actual = TrackingReader()
+                val reader: Reader = actual
+                val buffer = charArrayOf('x', 'y', 'z')
+                println(reader.read(buffer))
+                println(reader.read(buffer, 1, 1))
+                println(buffer[0])
+                println(buffer[1])
+                println(reader.read(buffer, 3, 0))
+                println(reader.read())
+                println(reader.skip(4294967297L))
+                println(actual.requested)
+                println(reader.ready())
+                println(reader.markSupported())
+                reader.mark(7)
+                reader.reset()
+                reader.close()
+                println(actual.marked)
+                println(actual.resets)
+                println(actual.closes)
+            }
+            """
+        let expected = "1\n1\nF\nR\n0\n-1\n4294967297\n4294967297\ntrue\ntrue\n7\n1\n1\n"
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode,
+                classpath: runtime.components(separatedBy: ":"), javaOptions: ["-Xverify:all"])
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let disassembly = try javap(["-p", "-c", "-classpath", artifact.path, "HelloKt"])
+            try #require(disassembly.exitCode == 0, "\(disassembly.stderr)")
+            for method in ["read:([C)I", "read:([CII)I", "read:()I", "skip:(J)J", "ready:()Z",
+                           "markSupported:()Z", "mark:(I)V", "reset:()V", "close:()V"] {
+                #expect(disassembly.stdout.contains("java/io/Reader.\(method)"))
+            }
+        }
+    }
+
 }
 #endif
