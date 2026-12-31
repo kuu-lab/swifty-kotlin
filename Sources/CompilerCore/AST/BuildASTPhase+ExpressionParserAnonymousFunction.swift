@@ -38,7 +38,9 @@ extension BuildASTPhase.ExpressionParser {
         }
         var words: [UInt64] = []
         var cursor = startIndex
-        while cursor != tokens.endIndex {
+        // Protected by ParserProofs.afStartsAnonymousFunction_prefix_window:
+        // the Lean decision is unchanged by dropping any suffix after 4298 words.
+        while cursor != tokens.endIndex, words.count < 4298 {
             words.append(anonymousFunctionTokenWord(tokens[cursor]))
             cursor = tokens.index(after: cursor)
         }
