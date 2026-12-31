@@ -274,6 +274,20 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         }
     }
 
+    /// The caller holds the channel lock. A dropped latest value still counts as accepted.
+    private func bufferSendUnlocked(_ value: Int) -> Bool {
+        guard capacity > 0 else { return false }
+        if buffer.count >= capacity {
+            switch bufferOverflow {
+            case .suspend: return false
+            case .dropOldest: _ = buffer.dequeue(discard: true)
+            case .dropLatest: return true
+            }
+        }
+        buffer.enqueue(value)
+        return true
+    }
+
     func send(_ value: Int, continuation: Int = 0) -> ChannelOperationStatus {
         send(value, continuation: continuation, suspendedResult: nil)
     }
@@ -292,25 +306,9 @@ final class RuntimeChannelHandle: @unchecked Sendable {
 
         if let status = offerToReceiverOrFinishAndUnlock(value) { return status }
 
-        if capacity > 0, buffer.count < capacity {
-            buffer.enqueue(value)
+        if bufferSendUnlocked(value) {
             lock.unlock()
             return .success
-        }
-
-        if capacity > 0, buffer.count >= capacity {
-            switch bufferOverflow {
-            case .suspend:
-                break
-            case .dropOldest:
-                _ = buffer.dequeue(discard: true)
-                buffer.enqueue(value)
-                lock.unlock()
-                return .success
-            case .dropLatest:
-                lock.unlock()
-                return .success
-            }
         }
 
         let senderSem = DispatchSemaphore(value: 0)
@@ -365,25 +363,9 @@ final class RuntimeChannelHandle: @unchecked Sendable {
 
         if let status = offerToReceiverOrFinishAndUnlock(value) { return status }
 
-        if capacity > 0, buffer.count < capacity {
-            buffer.enqueue(value)
+        if bufferSendUnlocked(value) {
             lock.unlock()
             return .success
-        }
-
-        if capacity > 0, buffer.count >= capacity {
-            switch bufferOverflow {
-            case .suspend:
-                break
-            case .dropOldest:
-                _ = buffer.dequeue(discard: true)
-                buffer.enqueue(value)
-                lock.unlock()
-                return .success
-            case .dropLatest:
-                lock.unlock()
-                return .success
-            }
         }
 
         lock.unlock()
@@ -1007,30 +989,11 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             clause.deliveredStatus = kChannelResultSuccess
             return kChannelResultSuccess
         }
-        if capacity > 0, buffer.count < capacity {
-            buffer.enqueue(value)
+        if bufferSendUnlocked(value) {
             _ = select.trySelectUnlocked(clause)
             clause.delivered = true
             clause.deliveredStatus = kChannelResultSuccess
             return kChannelResultSuccess
-        }
-        if capacity > 0, buffer.count >= capacity {
-            switch bufferOverflow {
-            case .suspend:
-                break
-            case .dropOldest:
-                _ = buffer.dequeue(discard: true)
-                buffer.enqueue(value)
-                _ = select.trySelectUnlocked(clause)
-                clause.delivered = true
-                clause.deliveredStatus = kChannelResultSuccess
-                return kChannelResultSuccess
-            case .dropLatest:
-                _ = select.trySelectUnlocked(clause)
-                clause.delivered = true
-                clause.deliveredStatus = kChannelResultSuccess
-                return kChannelResultSuccess
-            }
         }
         if !clause.waiterRegistered {
             let waiter = RuntimeSelectWaiter(clause: clause, value: value)
