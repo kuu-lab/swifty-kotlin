@@ -1,12 +1,19 @@
-enum LeanJVMCollectionDelegation {
-    struct Candidate {
-        let target: JVMForeignMethod
+package enum LeanJVMCollectionDelegation {
+    package struct Candidate {
+        package let target: JVMForeignMethod
         let isMutable: Bool
         let isMutating: Bool
         let isReadOnlyOnly: Bool
 
+        package init(target: JVMForeignMethod, isMutable: Bool, isMutating: Bool, isReadOnlyOnly: Bool) {
+            self.target = target
+            self.isMutable = isMutable
+            self.isMutating = isMutating
+            self.isReadOnlyOnly = isReadOnlyOnly
+        }
+
         // Mirrors Candidate.decode in the Lean word binding.
-        var flags: UInt64 {
+        fileprivate var flags: UInt64 {
             var flags: UInt64 = 0
             if isMutable { flags |= 1 }
             if isMutating { flags |= 2 }
@@ -19,14 +26,21 @@ enum LeanJVMCollectionDelegation {
         }
     }
 
-    enum Action: UInt64 {
-        case unsupported = 1
-        case forward = 2
-        case arrayHelper = 3
-        case typedArrayHelper = 4
+    package enum Action: Equatable {
+        case unsupported, forward, arrayHelper, typedArrayHelper
     }
 
-    static func actions(existing: [JVMFunctionReference], candidates: [Candidate]) -> [Action?] {
+    private static func action(forWireCode code: UInt64) -> Action? {
+        switch code {
+        case 1: .unsupported
+        case 2: .forward
+        case 3: .arrayHelper
+        case 4: .typedArrayHelper
+        default: nil
+        }
+    }
+
+    package static func actions(existing: [(name: String, descriptor: String)], candidates: [Candidate]) -> [Action?] {
         guard !candidates.isEmpty else { return [] }
         var signatureIDs: [String: UInt64] = [:]
         func signatureID(_ name: String, _ descriptor: String) -> UInt64 {
@@ -46,7 +60,7 @@ enum LeanJVMCollectionDelegation {
         let result = requireLeanResult(LeanParser.runScan(input))
         precondition(result.actions.count == candidates.count, "Invalid Lean collection delegation plan size")
         return result.actions.map { tag in
-            tag == 0 ? nil : requireLeanResult(Action(rawValue: tag))
+            tag == 0 ? nil : requireLeanResult(action(forWireCode: tag))
         }
     }
 }
