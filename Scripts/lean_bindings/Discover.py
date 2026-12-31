@@ -89,7 +89,7 @@ def discover(runtime_dir: Path):
             fn = fields[1] if len(fields) > 1 else ""
             callbacks = fields[2:]
             if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
-                counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}[abi]
+                counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (2, 3, 4)}[abi]
                 shared_tokens = (abi == "borrowedMultiQueryScan" and
                                  fn == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom" and
                                  callbacks == ["TypeArguments.FFI.readToken", "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid"])

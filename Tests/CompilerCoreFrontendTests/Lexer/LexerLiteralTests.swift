@@ -153,6 +153,30 @@ struct CharacterLiteralRecoveryTests {
 
 @Suite
 struct NumericLiteralScanTests {
+    @Test
+    func numericScanBorrowsSliceRelativeBytesAndKeepsDiagnosticOrder() throws {
+        let bytes = Data("..猫0x_".utf8).dropFirst(2)
+        let scan = try #require(LeanParser.scanNumericLiteral(bytes, start: 3, cursor: 3))
+        #expect(scan.kind == 0)
+        #expect(scan.endPos == 6)
+        #expect(scan.diags.map(\.code) == [6, 3])
+        #expect(scan.diags.map(\.variant) == [8, 9])
+        #expect(scan.diags.map(\.start) == [5, 3])
+        #expect(scan.diags.map(\.end) == [6, 6])
+
+        #expect(LeanParser.scanNumericLiteral(Data(), start: 0, cursor: 0) == nil)
+        #expect(LeanParser.scanNumericLiteral(bytes, start: -1, cursor: 0) == nil)
+        #expect(LeanParser.scanNumericLiteral(bytes, start: 3, cursor: 2) == nil)
+        #expect(LeanParser.scanNumericLiteral(bytes, start: 3, cursor: 6) == nil)
+        #expect(LeanParser.scanNumericLiteral(bytes, start: 3, cursor: Int.max) == nil)
+
+        let long = Data(repeating: 0x31, count: 65_536)
+        let integer = try #require(LeanParser.scanNumericLiteral(long, start: 1, cursor: 1))
+        #expect(integer.kind == 0)
+        #expect(integer.endPos == long.count)
+        #expect(integer.diags.isEmpty)
+    }
+
     struct Example: Sendable {
         let literal: String
         let expectation: @Sendable (String) -> TokenKind

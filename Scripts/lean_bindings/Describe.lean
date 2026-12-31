@@ -90,6 +90,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
     if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
+    if io == ``BaseIO && value == ``UInt64 then return (parameters, "BaseIO UInt64")
     if io == ``IO && value == ``ByteArray then return (parameters, "IO ByteArray")
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
@@ -308,7 +309,9 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
-  let shapes := if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
+  let shapes := if callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"] then
+    #[ (["USize", "USize"], "UInt8"), (["USize", "UInt64"], "BaseIO UInt8") ]
+  else if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
     #[ (["USize", "UInt64"], "UInt8"),
        (["USize", "UInt64", "UInt64", "UInt64", "UInt64", "UInt16", "UInt32", "UInt32"], "IO Unit"),
        (["USize", "UInt64", "UInt64"], "IO Unit") ]
@@ -318,7 +321,8 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
        (["USize", "USize", "USize"], "IO Unit"),
        (["USize", "USize", "USize", "USize", "USize"], "IO Unit") ]
   else #[]
-  unless !shapes.isEmpty && result == "IO UInt64" do
+  let expectedResult := if callbacks.size == 2 then "BaseIO UInt64" else "IO UInt64"
+  unless !shapes.isEmpty && result == expectedResult do
     throwError "borrowedByteEventScan requires an audited operation shape"
   let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
   let schema ← names.zipIdx |>.mapM fun (callback, i) => do
@@ -332,6 +336,9 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
   let signature := Json.mkObj [("abi", toJson "borrowedByteEventScan"), ("function", toJson name.toString),
     ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr schema)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
+elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident : command =>
+  liftTermElabM (describeBorrowedByteEvents fn #[read, emit])
 
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident write:ident : command =>
   liftTermElabM (describeBorrowedByteEvents fn #[read, emit, write])
