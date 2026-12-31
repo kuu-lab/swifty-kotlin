@@ -22,17 +22,7 @@ import Testing
     }
 
     private func makeIsolatedContext(_ source: String) -> CompilationContext {
-        makeIsolatedContext([source])
-    }
-
-    private func makeIsolatedContext(_ sources: [String]) -> CompilationContext {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
-        let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-        for (path, source) in zip(paths, sources) {
-            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        }
-        return ctx
+        makeContextFromSources([source])
     }
 
     @Test(arguments: [
@@ -389,7 +379,7 @@ import Testing
 
     @Test(arguments: ["import lib.pick", "import lib.*"])
     func inapplicableMemberFallsThroughToImportedFunction(imports: String) throws {
-        let ctx = makeIsolatedContext([
+        let ctx = makeContextFromSources([
             "package lib; fun pick(value: Boolean): String = \"outer\"",
             """
             package app
@@ -446,7 +436,7 @@ import Testing
     /// not let the argument-inapplicable implicit member `S.pick(Long)` bind
     /// silently — the call stays unresolved like kotlinc's no-viable-overload.
     @Test func filePrivateTopLevelFunctionRemainsUnavailable() throws {
-        let ctx = makeIsolatedContext([
+        let ctx = makeContextFromSources([
             "package lib; interface S { fun pick(value: Long): Int }; private fun pick(value: Boolean): Int = 7",
             "package lib; fun S.read() { pick(true) }",
         ])
