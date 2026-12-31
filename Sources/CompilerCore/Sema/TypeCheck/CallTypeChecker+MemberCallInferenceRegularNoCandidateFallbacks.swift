@@ -171,9 +171,7 @@ extension CallTypeChecker {
                     arityPolicy: request.sema.symbols.extensionPropertyReceiverType(for: propResult.symbol) == nil
                         ? .receiverExplicitOrMemberDispatch(memberLookupType) : .receiverRequiredExplicit
                 ) {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(callableResult) : callableResult
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(callableResult, for: request)
                 }
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
@@ -207,9 +205,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindInvokeOperatorPropertyCall(request.id, binding: InvokeOperatorPropertyBinding(
                         property: propResult.symbol, propertyType: propResult.type, resultType: returnType
                     ))
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(returnType, for: request)
                 }
             }
         }
@@ -414,9 +410,7 @@ extension CallTypeChecker {
                 : lookupReceiverType
             if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
                 let resultType = request.sema.types.intType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(resultType, for: request)
             }
             if !request.safeCall,
                request.sema.types.nullability(of: lookupReceiverType) == .nullable,
@@ -489,9 +483,7 @@ extension CallTypeChecker {
                 safeCall: request.safeCall,
                 calleeValueExpr: request.receiverID
             ) {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(callableResult) : callableResult
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(callableResult, for: request)
             }
         }
 
