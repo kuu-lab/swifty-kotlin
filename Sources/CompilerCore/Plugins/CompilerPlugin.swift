@@ -106,6 +106,10 @@ struct CompilerPluginSemaContext {
     var lombokConfigSnapshot: LombokConfigSnapshot? = nil
     let sema: SemaModule
 
+    func hasAnnotation(_ symbol: SymbolID, in names: Set<String>) -> Bool {
+        symbols.annotations(for: symbol).contains { names.contains($0.annotationFQName) }
+    }
+
     /// Preserve the own-then-enclosing type interning order and the
     /// enclosing-then-own signature parameter order used by both plugins.
     func nominalSelfType(for symbol: SymbolID) -> (nominal: ClassType, ownParameters: [SymbolID], parameters: [SymbolID]) {

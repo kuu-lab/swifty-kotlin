@@ -11,19 +11,14 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
     ]
 
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {
-        var triggers = defaultTriggers
-        let additional = context.pluginConfig.optionValues(for: id, key: "additionalAnnotation")
-        for ann in additional {
-            triggers.insert(ann)
-        }
-
+        let triggers = defaultTriggers.union(context.pluginConfig.optionValues(for: id, key: "additionalAnnotation"))
         let symbols = context.symbols
 
         for symbol in symbols.allSymbols() {
             guard !symbol.flags.contains(.importedLibrary),
                   !symbol.flags.contains(.synthetic),
                   !symbol.flags.contains(.precomputedStdlibSynthetic),
-                  hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+                  context.hasAnnotation(symbol.id, in: triggers)
             else { continue }
 
             let isSupportedKind = symbol.kind == .class || symbol.kind == .object || symbol.kind == .enumClass
@@ -50,14 +45,6 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
                 context: context
             )
         }
-    }
-
-    private func hasTriggerAnnotation(
-        _ symbolID: SymbolID,
-        triggers: Set<String>,
-        symbols: SymbolTable
-    ) -> Bool {
-        symbols.annotations(for: symbolID).contains { triggers.contains($0.annotationFQName) }
     }
 
     static func synthesizeSerializationMembers(
@@ -110,14 +97,14 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         let serializerName = interner.intern("serializer")
         var companionSerializerSymbol: SymbolID? = nil
 
-        let existingSerializer = symbols.lookupAll(
+        let hasSerializer = symbols.lookupAll(
             fqName: compSym.fqName + [serializerName]
-        ).filter {
+        ).contains {
             symbols.symbol($0)?.kind == .function
                 && symbols.parentSymbol(for: $0) == compID
         }
 
-        if existingSerializer.isEmpty {
+        if !hasSerializer {
             let serializerSym = symbols.defineSynthetic(
                 .function, serializerName, fqName: compSym.fqName + [serializerName],
                 parent: compID
