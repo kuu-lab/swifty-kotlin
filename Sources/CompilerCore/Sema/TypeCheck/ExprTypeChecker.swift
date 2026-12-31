@@ -60,7 +60,7 @@ final class ExprTypeChecker {
         expectedType: TypeID? = nil,
         isStatementContext: Bool = false,
         inferLambdaResultType: Bool = false,
-        isExplicitSamConstructorArgument: Bool = false
+        isSamConversionArgument: Bool = false
     ) -> TypeID {
         let ast = ctx.ast
         let sema = ctx.sema
@@ -838,7 +838,7 @@ final class ExprTypeChecker {
         case let .callableRef(receiver, member, range):
             return inferCallableRefExpr(
                 id, receiver: receiver, member: member, range: range, ctx: ctx, locals: &locals,
-                expectedType: expectedType, isExplicitSamConstructorArgument: isExplicitSamConstructorArgument
+                expectedType: expectedType, isSamConversionArgument: isSamConversionArgument
             )
 
         case let .blockExpr(statements, trailingExpr, _):

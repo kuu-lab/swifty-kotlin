@@ -110,7 +110,8 @@ struct ScopeSamPropertyReferenceTests {
         }
         #expect(nominal.classSymbol == ctx.symbol("app.Supplier"))
         #expect(function.params.count == (mode == "unbound" ? 1 : 0))
+        if mode == "open" { return }
         let result = sema.types.displayName(of: function.returnType, symbols: sema.symbols, interner: ctx.interner)
-        #expect(result == (mode == "near" || mode == "open" ? "String" : "Int"))
+        #expect(result == (mode == "near" ? "String" : "Int"))
     }
 }

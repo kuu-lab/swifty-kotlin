@@ -291,7 +291,7 @@ extension ExprTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings,
         expectedType: TypeID?,
-        isExplicitSamConstructorArgument: Bool
+        isSamConversionArgument: Bool
     ) -> TypeID {
         let ast = ctx.ast
         let sema = ctx.sema
@@ -1181,7 +1181,7 @@ extension ExprTypeChecker {
                         member: member, receiverType: effectiveReceiverType, ownerType: unboundClassType,
                         expectedType: expectedType, expectedFunctionType: expectedFunctionType,
                         expectedSamInterfaceType: expectedSamInterfaceType,
-                        isExplicitSamConstructorArgument: isExplicitSamConstructorArgument, range: range, ctx: ctx
+                        isSamConversionArgument: isSamConversionArgument, range: range, ctx: ctx
                     ) {
                         switch selection {
                         case let .selected(property):
@@ -2727,7 +2727,7 @@ extension ExprTypeChecker {
         expectedType: TypeID?,
         expectedFunctionType: TypeID?,
         expectedSamInterfaceType: TypeID?,
-        isExplicitSamConstructorArgument: Bool,
+        isSamConversionArgument: Bool,
         range: SourceRange,
         ctx: TypeInferenceContext
     ) -> ContextualPropertyReferenceSelection? {
@@ -2736,7 +2736,7 @@ extension ExprTypeChecker {
         // Like extension function references, retain the receiver-only tier
         // until a closed contextual shape can establish applicability.
         guard let expectedType, !nearest.isEmpty,
-              (expectedSamInterfaceType == nil || isExplicitSamConstructorArgument),
+              (expectedSamInterfaceType == nil || isSamConversionArgument),
               ctx.callableReferenceInferenceParameters.isEmpty,
               !sema.types.typeContainsAnyTypeParam(expectedType),
               expectedFunctionType != nil || isConcreteKPropertyReferenceShape(
