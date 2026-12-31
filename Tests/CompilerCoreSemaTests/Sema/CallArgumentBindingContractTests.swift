@@ -143,3 +143,97 @@ struct IndexedCallArgumentContractTests {
         #expect(updates == 1)
     }
 }
+
+@Suite
+struct BindingTableTests {
+    @Test
+    func testBindExprType() {
+        let bindings = BindingTable()
+        let types = TypeSystem()
+        let expr = ExprID(rawValue: 0)
+        let intType = types.make(.primitive(.int, .nonNull))
+        bindings.bindExprType(expr, type: intType)
+        #expect(bindings.exprTypes[expr] == intType)
+    }
+
+    @Test
+    func testBindIdentifier() {
+        let bindings = BindingTable()
+        let expr = ExprID(rawValue: 0)
+        let sym = SymbolID(rawValue: 5)
+        bindings.bindIdentifier(expr, symbol: sym)
+        #expect(bindings.identifierSymbols[expr] == sym)
+    }
+
+    @Test
+    func testBindCall() {
+        let bindings = BindingTable()
+        let expr = ExprID(rawValue: 0)
+        let binding = CallBinding(
+            chosenCallee: SymbolID(rawValue: 1),
+            substitutedTypeArguments: [],
+            parameterMapping: [0: 0]
+        )
+        bindings.bindCall(expr, binding: binding)
+        #expect(bindings.callBindings[expr] != nil)
+        #expect(bindings.callBindings[expr]?.chosenCallee == SymbolID(rawValue: 1))
+    }
+
+    @Test
+    func testBindDecl() {
+        let bindings = BindingTable()
+        let decl = DeclID(rawValue: 0)
+        let sym = SymbolID(rawValue: 3)
+        bindings.bindDecl(decl, symbol: sym)
+        #expect(bindings.declSymbols[decl] == sym)
+    }
+
+    @Test
+    func testMarkSuperCall() {
+        let bindings = BindingTable()
+        let expr = ExprID(rawValue: 7)
+        bindings.markSuperCall(expr)
+        #expect(bindings.superCallExprs.contains(expr))
+    }
+
+    @Test
+    func testMarkSuperCallIdempotent() {
+        let bindings = BindingTable()
+        let expr = ExprID(rawValue: 7)
+        bindings.markSuperCall(expr)
+        bindings.markSuperCall(expr)
+        #expect(bindings.superCallExprs.count == 1)
+    }
+
+    @Test
+    func testMultipleBindings() {
+        let bindings = BindingTable()
+        let types = TypeSystem()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let stringType = types.stringType
+
+        bindings.bindExprType(ExprID(rawValue: 0), type: intType)
+        bindings.bindExprType(ExprID(rawValue: 1), type: stringType)
+
+        #expect(bindings.exprTypes.count == 2)
+        #expect(bindings.exprTypes[ExprID(rawValue: 0)] == intType)
+        #expect(bindings.exprTypes[ExprID(rawValue: 1)] == stringType)
+    }
+}
+
+@Suite
+struct CallBindingTests {
+    @Test
+    func testCallBindingInit() {
+        let types = TypeSystem()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let binding = CallBinding(
+            chosenCallee: SymbolID(rawValue: 0),
+            substitutedTypeArguments: [intType],
+            parameterMapping: [0: 0, 1: 1]
+        )
+        #expect(binding.chosenCallee == SymbolID(rawValue: 0))
+        #expect(binding.substitutedTypeArguments == [intType])
+        #expect(binding.parameterMapping == [0: 0, 1: 1])
+    }
+}
