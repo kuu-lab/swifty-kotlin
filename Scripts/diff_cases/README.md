@@ -192,6 +192,9 @@ use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAG
 - [Classes and delegation](../diff_source_cases/classes_delegation.kt) runs
   local subclass capture initialization with the source stdlib. The cached
   cases stay in `classes_delegation.kt`.
+- [Native strings](../diff_source_cases/strings_native.kt) tests the
+  `CharSequence.length` interface slot with the top-level stdlib extensions
+  present in the same module.
 
 The system_output_close.kt case irreversibly closes System.out; a shared
 executable would suppress every subsequent case. Keep this one process distinct.
