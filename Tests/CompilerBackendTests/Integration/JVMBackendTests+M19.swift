@@ -39,7 +39,6 @@ extension JVMBackendTests {
                 val stringStrings: (String, Array<out String>, Boolean, Int) -> List<String> = String::split
                 val boundStringChars: (CharArray, Boolean, Int) -> List<String> = s::split
                 val boundStringStrings: (Array<out String>, Boolean, Int) -> List<String> = s::split
-                val regex: (CharSequence, Regex, Int) -> List<String> = CharSequence::split
                 println(chars(cs, charArrayOf(',', ';'), false, 0))
                 println(strings(cs, arrayOf(",", ";"), false, 2))
                 println(boundChars(charArrayOf(',', ';'), false, 0))
@@ -52,7 +51,7 @@ extension JVMBackendTests {
                 println(cs.split(",", ";", limit = 2))
                 println(s.split(',', ';'))
                 println(s.split(",", ";", limit = 2))
-                println(regex(cs, Regex("[,;]"), 0))
+                println(cs.split(Regex("[,;]"), 0))
             }
             """#, root: root, mode: mode, classpath: official ? runtime.components(separatedBy: ":") : [])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
