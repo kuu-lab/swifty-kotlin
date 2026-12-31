@@ -4381,6 +4381,38 @@ private fun caseEdgeStringHOFTakeDropWhile() {
     catch (error: IllegalStateException) { println(error.message) }
 }
 
+private fun caseStringPredicateSliceBoundaries() {
+    fun checkSlice(text: String, stop: Int, fail: Boolean) {
+        for (kind in 0..3) {
+            val visits = mutableListOf<Int>()
+            val failure = IllegalStateException("predicate")
+            val predicate: (Char) -> Boolean = { ch ->
+                visits.add(ch.code)
+                if (fail && visits.size == stop) throw failure
+                visits.size != stop
+            }
+            try {
+                val result: String = when (kind) {
+                    0 -> text.takeWhile(predicate)
+                    1 -> text.takeLastWhile(predicate)
+                    2 -> text.dropWhile(predicate)
+                    else -> text.dropLastWhile(predicate)
+                }
+                println(result.map { it.code })
+            } catch (caught: IllegalStateException) {
+                println(caught === failure)
+            }
+            println(visits)
+        }
+    }
+    checkSlice("", 1, true)
+    checkSlice("abc", 1, false)
+    checkSlice("\u0000\uD83D\uDE00\u0000", 3, false)
+    checkSlice("\uDC00a\uD800", 2, false)
+    checkSlice("\uD800\u0000\uDC00", 4, false)
+    checkSlice("\u0000\uD83D\uDE00\u0000", 2, true)
+}
+
 private fun caseEdgeStringPureKotlinAccessors() {
     val s = "hello"
     println(s.first())
@@ -7929,6 +7961,7 @@ fun main() {
     caseTextReduceOrNull()
     println("[edge_string_hoftake_drop_while]")
     caseEdgeStringHOFTakeDropWhile()
+    caseStringPredicateSliceBoundaries()
     println("[edge_string_pure_kotlin_accessors]")
     caseEdgeStringPureKotlinAccessors()
     println("[edge_string_pure_kotlin_number_parsing]")
