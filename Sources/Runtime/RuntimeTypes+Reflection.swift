@@ -357,16 +357,7 @@ final class RuntimeKMemberRegistry: @unchecked Sendable {
     }
 
     private func isRuntimeObject<T: AnyObject>(_ raw: Int, of type: T.Type) -> Bool {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-            return false
-        }
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        guard isObjectPointer else {
-            return false
-        }
-        return tryCast(ptr, to: type) != nil
+        resolveRuntimeHandle(raw, as: type) != nil
     }
 }
 
