@@ -4709,7 +4709,7 @@ private open class SequenceNaturalRank(val rank: Int, val label: String) : Compa
 private class SequenceNaturalChild(rank: Int, label: String) : SequenceNaturalRank(rank, label)
 
 private fun caseFilterNotNullSharedCursorContract() {
-    for (mode in listOf("normal", "empty", "acquire", "probe", "pull")) {
+    for (mode in listOf("normal", "empty", "all-null", "acquire", "probe", "pull")) {
         val trace = mutableListOf<String>()
         val source = object : Sequence<Int?> {
             override fun iterator(): Iterator<Int?> {
@@ -4730,12 +4730,12 @@ private fun caseFilterNotNullSharedCursorContract() {
                         trace.add("next:" + current)
                         if (mode == "pull" && current == 1) throw IllegalStateException("pull")
                         if (current >= 5) throw NoSuchElementException()
-                        return if (current % 2 == 0) null else current
+                        return if (mode == "all-null" || current % 2 == 0) null else current
                     }
                 }
             }
         }
-        val selected: Sequence<Int> = source.filterNotNull()
+        val selected: Sequence<Int> = source.filterNotNull<Int>()
         trace.add("selected")
         try {
             val cursor = selected.iterator()

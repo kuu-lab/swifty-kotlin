@@ -94,6 +94,10 @@ struct SequenceNonthrowingFallbackTests {
             let (result, instructions) = lower(
                 receiver: receiver, selected: selected, recovered: recovered, args: suppliedArgs
             )
+            if memberName == "filterNotNull" {
+                #expect(!extractCallees(from: instructions, interner: interner).contains(runtimeName))
+                continue
+            }
             #expect(instructions.count == suppliedArgs.count + 1)
             guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
                 try #require(instructions.last)
