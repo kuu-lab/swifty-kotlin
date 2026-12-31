@@ -605,6 +605,41 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testFileDirectivePlacementAndDuplicateSpellingArePreserved() throws {
+        let prelude = "//@ file B Long Int\n//@ file A Int Byte\n//@ header\n//@ body\n"
+        let outputs = try expand(prelude + "fun f{{T}}() = 0\n")
+        #expect(outputs.map(\.path) == ["kotlin/x/B", "kotlin/x/A"])
+        #expect(outputs.map(\.text) == [
+            "fun fLong() = 0\n\nfun fInt() = 0\n",
+            "fun fInt() = 0\n\nfun fByte() = 0\n",
+        ])
+
+        // Swift String equality considers these canonically equivalent, but
+        // the error must retain the original UTF-8 spelling of the second name.
+        let first = "\u{00E9}"
+        let duplicate = "e\u{0301}"
+        let cases = [
+            ("//@ file \(first) Int\n//@   file  \(duplicate) Long\n//@ body\n",
+             "line 2: duplicate output \(duplicate)"),
+            ("//@ file B Int\n//@ header\n//@ file B Long\n//@ body\n",
+             "line 3: unexpected directive //@ file"),
+            ("//@ file\n//@ body\n", "line 1: usage: //@ file <Name> <Type>..."),
+            ("//@ file B Int\n//@ file B\n//@ body\n", "line 2: duplicate output B"),
+        ]
+        for (template, expectedReason) in cases {
+            do {
+                _ = try expand(template)
+                Issue.record("Expected file directive rejection")
+            } catch BundledStdlib.LoadError.templateExpansionFailed(let path, let reason) {
+                #expect(path == "kotlin/x/Foo.kt.tmpl")
+                #expect(Data(reason.utf8) == Data(expectedReason.utf8))
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    @Test
     func testBrokenTemplateEmits0102AndThrows() throws {
         try withStdlibResources(["kotlin/x/Foo.kt.tmpl": "//@ body\n"]) { root in
             let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
