@@ -39,17 +39,24 @@ struct GenericCastArgumentDiagnosticTests {
     }
 
     @Test
-    func safeCastsCheckNestedAndAliasedListArguments() throws {
+    func listArgumentsInOrdinaryAndSafeCasts() throws {
         let context = try semaContext(from: """
         open class Box<T>
         class ListBox<T> : Box<List<T>>()
         typealias Strings = List<String>
         fun known(x: Box<List<Int>>) = x as? ListBox<Int>
         fun erased(x: Any) = x as? Strings
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST")], includeStdlib: true)
-        let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
-        let range = try #require(warnings.first?.primaryRange)
-        #expect(warnings.count == 1)
-        #expect(context.sourceManager.lineColumn(of: range.start).line == 5)
+        fun knownOrdinary(x: Box<List<Int>>) = x as ListBox<Int>
+        fun erasedOrdinary(x: Any) = x as Strings
+        """, includeStdlib: true)
+        let input = try #require(context.sourceManager.fileID(forPath: context.inputPath()))
+        let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").filter {
+            $0.primaryRange?.start.file == input
+        }
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+        let lines = warnings.compactMap { diagnostic in
+            diagnostic.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line }
+        }
+        #expect(lines.sorted() == [5, 7])
     }
 }
