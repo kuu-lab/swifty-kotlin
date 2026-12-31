@@ -703,6 +703,40 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func compilerGCFramesUseInternalNonthrowingExports() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let entries: [(String, [String])] = [
+            ("__kk_gc_push_root_frame", ["rootSlots", "rootCount"]),
+            ("__kk_gc_frame_leave", ["returnValue", "hasRootFrame"]),
+            ("__kk_gc_shadow_push", []),
+            ("__kk_gc_shadow_set", ["slot", "value"]),
+            ("__kk_gc_shadow_pop", ["result", "thrown"]),
+            ("__kk_gc_frame_enter", ["rootSlots", "rootCount"]),
+            ("__kk_gc_frame_enter_traced", ["rootSlots", "rootCount", "classNameRaw", "methodNameRaw", "fileNameRaw", "line"]),
+            ("__kk_gc_frame_exit", ["result", "thrown"]),
+        ]
+        for (name, parameters) in entries {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            let types: [RuntimeABICType] = parameters.map { $0 == "rootSlots" ? .nullableOpaquePointer : .intptr }
+            #expect(spec.parameters.map(\.name) == parameters)
+            #expect(spec.parameters.map(\.type) == types)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
+        }
+        for name in ["kk_gc_collect", "kk_gc_schedule"] {
+            #expect(RuntimeABISpec.byName[name] != nil)
+            #expect(exports[name] != nil)
+        }
+    }
+
+    @Test
     func testNativePointerUTFDecodersHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["kk_cpointer_toKStringFromUtf16", "kk_cpointer_toKStringFromUtf32"] {
