@@ -2925,6 +2925,30 @@ public final class SymbolTable {
         return true
     }
 
+    /// A current project provider and its producer-certified Kotlin body,
+    /// rather than a linkage spelling, authorize this imported FQN route.
+    func isOrdinaryImportedTopLevelGenericFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+        guard let initial = symbol(symbolID), initial.kind == .function,
+              initial.name == name, initial.flags.contains(.importedLibrary),
+              importedProjectProvider(for: symbolID) != nil,
+              importedKotlinCallableBodyOrigin(for: symbolID) == .compiledSource,
+              let declaration = symbol(symbolID),
+              declaration.flags.intersection([.localFunction, .suspendFunction, .expectDeclaration, .abstractType, .inlineFunction, .memberExtension]).isEmpty,
+              let signature = functionSignatureIfKnown(for: symbolID), !signature.isSuspend,
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.typeParameterSymbols.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty, !signature.valueParameterIsVararg.contains(true),
+              let link = externalLinkNameIfKnown(for: symbolID), !link.isEmpty,
+              !annotations(for: symbolID).contains(where: {
+                  KnownCompilerAnnotation.ksSymbolName.matches($0.annotationFQName)
+              })
+        else { return false }
+        if let parent = parentSymbol(for: symbolID) {
+            return symbol(parent)?.kind == .package
+        }
+        return true
+    }
+
     /// Returns true for a compiler-registered synthetic stub with no compiled
     /// body. A precomputed stdlib artifact serializes these stubs instead of
     /// letting the consumer register them again (KUU-2815), and every imported
