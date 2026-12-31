@@ -169,7 +169,7 @@ extension JVMProgramBuilder {
         guard let property = plan.properties.first(where: { $0.2.name == context.interner.resolve(plan.declaration!.primaryConstructorParams[0].name) })?.2, let field = property.field else { throw JVMFrontendError(message: "Missing JVM value-class storage.") }
         var functions: [JVMFunction] = []
         let ownType: JVMValueType = .reference(plan.name, nullable: false), any: JVMValueType = .reference("java/lang/Object", nullable: true)
-        for planned in LeanJVMValueSemanticsPlanner.plans(existing: existing, fieldType: field.type) {
+        for planned in LeanJVMValueSemanticsPlanner.plans(existing: existing.map { ($0.reference.name, $0.isSynthetic) }, fieldType: field.type) {
             let name = planned.method.name
             let b = try nominalBuilder(plan, name: name, parameters: planned.hasAnyParameter ? [any] : [], result: planned.resultKind.valueType)
             let own = b.thisValue!, stored = try b.value(field.type)
