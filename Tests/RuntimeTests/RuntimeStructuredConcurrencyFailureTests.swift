@@ -93,6 +93,7 @@ struct RuntimeStructuredConcurrencyFailureTests {
         #expect(scope.cancellationMessage == expectedMessage)
         #expect(scope.cancellationCause == expectedCause)
         #expect(firstChild.cancellationSnapshot())
+        let firstCause = firstChild.cancellationCauseSnapshot()
         if let job {
             #expect(job.cancellationSnapshot())
             #expect(job.cancellationMessageSnapshot() == expectedMessage)
@@ -107,9 +108,20 @@ struct RuntimeStructuredConcurrencyFailureTests {
         lateChild.markScheduled()
         scope.registerChild(Int(bitPattern: Unmanaged.passRetained(lateChild).toOpaque()))
         #expect(lateChild.cancellationSnapshot())
-        if explicit {
-            #expect(firstChild.cancellationCauseSnapshot() == original)
-            #expect(lateChild.cancellationCauseSnapshot() == original)
+        let lateCause = lateChild.cancellationCauseSnapshot()
+        #expect(firstChild.cancellationCauseSnapshot() == firstCause)
+        if explicit && !hasJob {
+            #expect(firstCause == original)
+            #expect(lateCause == original)
+        } else {
+            // A parent Job cancels its children with their own default
+            // causes before the scope's second cancellation pass. Late
+            // registration on that Job follows the same ordering.
+            #expect(firstCause != original && firstCause != ignored)
+            #expect(lateCause != original && lateCause != ignored)
+            #expect(firstCause != lateCause)
+            #expect(kk_is_cancellation_exception(firstCause) == 1)
+            #expect(kk_is_cancellation_exception(lateCause) == 1)
         }
         #expect(scope.waitForChildren() == 0)
     }
