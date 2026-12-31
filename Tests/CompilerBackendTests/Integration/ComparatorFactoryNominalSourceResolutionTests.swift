@@ -199,22 +199,44 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             fun sam(): Comparator<Int> = compareBy<Int, Int>({ a, b -> a - b }) { it }
             fun reverse(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(selector = { it }, comparator = c)
             fun nullableKey(c: Comparator<Int?>): Comparator<Int?> = compareBy<Int?, Int?>(c) { it }
+            fun descendingSAM(): Comparator<Int> = compareByDescending<Int, Int>({ a, b -> a - b }) { it }
             """)
         let accepted = try context(search.isEmpty ? providers + [keys] : [keys], search: search)
         try #require(accepted.errorDiagnostics.isEmpty, "\(accepted.errorDiagnostics)")
         let keySema = try #require(accepted.sema)
         let calls = try comparisonCalls(in: accepted, path: keys)
-        try #require(calls.count == 9)
+        try #require(calls.count == 10)
         for (index, call) in calls.enumerated() {
             let binding = try #require(keySema.bindings.callBinding(for: call))
             let selected = try #require(keySema.symbols.symbol(binding.chosenCallee))
-            let name = index == 5 ? "compareByDescending" : "compareBy"
+            let name = index == 5 || index == 9 ? "compareByDescending" : "compareBy"
             #expect(selected.fqName.map(accepted.interner.resolve) == ["kotlin", "comparisons", name])
             #expect(selected.flags.contains(.importedLibrary) == !search.isEmpty)
             #expect(binding.parameterMapping == (index == 7 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
             let t = index == 8 ? keySema.types.makeNullable(keySema.types.intType) : keySema.types.intType
             #expect(binding.substitutedTypeArguments == [t, t], "\(mode) \(index)")
             #expect(keySema.bindings.callableTarget(for: call) == .symbol(binding.chosenCallee))
+        }
+
+        for (name, declaration) in [
+            ("badArity", "fun test(): Comparator<Int> = compareBy<Int, Int>({ it }, { it })"),
+            ("badLambda", "fun test(): Comparator<Int> = compareBy<Int>({ a, b -> a - b }, { it })"),
+        ] {
+            let invalid = try write(name + ".kt", "import kotlin.comparisons.*\n" + declaration)
+            let failed = try context(search.isEmpty ? providers + [invalid] : [invalid], search: search)
+            let failedSema = try #require(failed.sema)
+            let calls = try comparisonCalls(in: failed, path: invalid)
+            try #require(calls.count == 1)
+            let call = try #require(calls.first)
+            let range = try #require(failed.ast?.arena.exprRange(call))
+            #expect(failed.errorDiagnostics.contains { diagnostic in
+                guard let primary = diagnostic.primaryRange else { return false }
+                return primary.start.file == range.start.file &&
+                    primary.start.offset >= range.start.offset && primary.end.offset <= range.end.offset
+            }, "\(mode) \(name): \(failed.errorDiagnostics)")
+            #expect(failedSema.bindings.callBinding(for: call) == nil)
+            #expect(failedSema.bindings.callableTarget(for: call) == nil)
+            #expect(failedSema.bindings.exprType(for: call) == failedSema.types.errorType)
         }
 
         let local = try write("Local.kt", """
@@ -230,6 +252,42 @@ struct ComparatorFactoryNominalSourceResolutionTests {
         let lexicalBinding = try #require(localSema.bindings.callBinding(for: localCall))
         #expect(localSema.symbols.symbol(lexicalBinding.chosenCallee)?.fqName.map(lexical.interner.resolve) == ["sample", "compareBy"])
         #expect(localSema.bindings.exprType(for: localCall) == localSema.types.stringType)
+
+        // The context selection is ordinary receiverless overload logic,
+        // not a comparator-name rule. Positional, reversed labels and an
+        // unrelated one-type-argument structural function overload all bind
+        // through the same resolver.
+        let ordinary = try write("OrdinarySAM.kt", """
+            package sample
+            fun interface Reducer<K> { fun reduce(a: K, b: K): K }
+            fun <T> route(first: (T) -> T, second: (T) -> T): Int = 1
+            fun <T, K> route(reducer: Reducer<K>, selector: (T) -> K): Int = 2
+            fun positional(): Int = route<Int, Int>({ a, b -> a - b }) { it }
+            fun reversed(): Int = route<Int, Int>(selector = { it }, reducer = { a, b -> a - b })
+            fun ordinary(): Int = route<Int>({ it }, { it })
+            """)
+        let ordinaryContext = try context(search.isEmpty ? providers + [ordinary] : [ordinary], search: search)
+        try #require(ordinaryContext.errorDiagnostics.isEmpty, "\(ordinaryContext.errorDiagnostics)")
+        let ordinarySema = try #require(ordinaryContext.sema)
+        let ordinaryAST = try #require(ordinaryContext.ast)
+        let ordinaryCalls = allExprIDs(in: ordinaryAST, path: ordinary, ctx: ordinaryContext) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ordinaryAST.arena.expr(callee) else { return false }
+            return ordinaryContext.interner.resolve(name) == "route"
+        }.sorted {
+            (ordinaryAST.arena.exprRange($0)?.start.offset ?? -1) < (ordinaryAST.arena.exprRange($1)?.start.offset ?? -1)
+        }
+        try #require(ordinaryCalls.count == 3)
+        for (index, call) in ordinaryCalls.enumerated() {
+            let binding = try #require(ordinarySema.bindings.callBinding(for: call))
+            let selected = try #require(ordinarySema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName.map(ordinaryContext.interner.resolve) == ["sample", "route"])
+            #expect(binding.parameterMapping == (index == 1 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            #expect(binding.substitutedTypeArguments == (index == 2
+                ? [ordinarySema.types.intType] : [ordinarySema.types.intType, ordinarySema.types.intType]))
+            #expect(ordinarySema.bindings.callableTarget(for: call) == .symbol(binding.chosenCallee))
+            #expect(ordinarySema.bindings.exprType(for: call) == ordinarySema.types.intType)
+        }
     }
 
     private func comparisonCalls(in ctx: CompilationContext, path: String) throws -> [ExprID] {
