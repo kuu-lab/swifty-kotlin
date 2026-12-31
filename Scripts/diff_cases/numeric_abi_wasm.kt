@@ -1281,6 +1281,24 @@ private fun runExistingNumericABIDomain() {
             println(e.message)
         }
     }
+    println("[wasm_arraylist_mutation_bounds]")
+    for (index in listOf(Int.MIN_VALUE, -1, list.size, Int.MAX_VALUE)) {
+        try {
+            println(list.set(index, 42))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+        try {
+            println(list.removeAt(index))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+    }
+    println(list)
+    println(list.set(1, 42))
+    println(list.removeAt(0))
+    println(list.size)
+    println(list)
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()
