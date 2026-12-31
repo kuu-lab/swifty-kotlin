@@ -251,8 +251,8 @@ struct JVMClassReader {
     }
 
     private mutating func skipAnnotationValue(at start: Int) throws {
-        guard let scan = LeanParser.scanJVMAnnotationValue(bytes[start...], skip: true) else { throw Invalid() }
-        offset = start + scan.consumed
+        guard let consumed = LeanJVMRawAnnotation.skip(bytes[start...]) else { throw Invalid() }
+        offset = start + consumed
     }
 
     mutating func readAnnotations(visible: Bool = true, limit: Int? = nil) throws -> [JVMAnnotation] {
@@ -271,58 +271,17 @@ struct JVMClassReader {
     private mutating func readAnnotationValue(limit: Int) throws -> JVMAnnotationValue {
         let end = min(limit, bytes.count)
         guard offset < end,
-              let scan = LeanParser.scanJVMAnnotationValue(bytes[offset..<end], skip: false) else { throw Invalid() }
-        var entries = scan.entries.makeIterator()
-        let value = try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
-        offset += scan.consumed
-        return value
-    }
-
-    private func resolveAnnotationValue(
-        _ entry: LeanParser.JVMAnnotationEntry, entries: inout IndexingIterator<[LeanParser.JVMAnnotationEntry]>
-    ) throws -> JVMAnnotationValue {
-        switch entry.kind {
-        case .constant:
-            guard let value = constants[entry.first] else { throw Invalid() }
-            switch value {
-            case let .int(number): return .constant(.int(number))
-            case let .long(number): return .constant(.long(number))
-            case let .float(number): return .constant(.float(number))
-            case let .double(number): return .constant(.double(number))
-            case let .string(string): return .constant(.string(string))
-            }
-        case .byte, .char, .short:
-            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
-            return .integral(value, entry.kind.rawValue)
-        case .boolean:
-            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
-            return .constant(.boolean(value != 0))
-        case .string:
-            if let string = strings[entry.first] { return .constant(.string(string)) }
-            guard case let .string(string)? = constants[entry.first] else { throw Invalid() }
-            return .constant(.string(string))
-        case .enumEntry:
-            return .enumEntry(try text(entry.first), try text(entry.second))
-        case .classType:
-            return .classType(try text(entry.first))
-        case .annotation:
-            let descriptor = try text(entry.first)
-            let values = try (0..<entry.second).map { _ in
-                let member = requireLeanResult(entries.next())
-                return (try text(member.name), try resolveAnnotationValue(member, entries: &entries))
-            }
-            return .annotation(JVMAnnotation(descriptor: descriptor, values: values))
-        case .array:
-            return .array(try (0..<entry.first).map { _ in
-                try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
-            })
-        }
+              let decoded = try LeanJVMRawAnnotation.decode(
+                bytes[offset..<end], strings: strings, constants: constants
+              ) else { throw Invalid() }
+        offset += decoded.consumed
+        return decoded.value
     }
 
     private mutating func readNumericConstant(wide: Bool) throws -> UInt64 {
         let start = offset
         try skip(wide ? 8 : 4)
-        return LeanParser.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
+        return LeanJVMRawAnnotation.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
     }
 
     static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
