@@ -1,7 +1,6 @@
 import Foundation
 
-/// Typed Swift façade for the Lean AndroidX activity `viewModels` classpath
-/// and lowering plans. Scan bytes are little-endian and mirror the runtime
+/// Typed Swift façade for the Lean AndroidX activity `viewModels` classpath plan. Scan bytes are little-endian and mirror the runtime
 /// parser: schema, then the facade, store producer, default-factory producer,
 /// and ViewModelLazy class inputs in guard order. Strings are UInt64 byte
 /// lengths followed by UTF-8 bytes.
@@ -15,9 +14,6 @@ enum LeanAndroidXActivityViewModelPlanner {
         case missingLazyConstructor = 5
     }
 
-    typealias ReceiverSource = LeanBindings.AndroidXActivityViewModel.ReceiverSource
-    typealias CallError = LeanBindings.AndroidXActivityViewModel.CallError
-
     struct EntryIdentity: Equatable {
         let entryShape: Bool
         let staticEntry: Bool
@@ -27,19 +23,6 @@ enum LeanAndroidXActivityViewModelPlanner {
         let compatible: Bool
         let rejection: Rejection
         let observations: UInt64
-    }
-
-    struct CallPlan: Equatable {
-        let apply: Bool
-        let error: CallError
-        let receiverSource: ReceiverSource
-        let copyProvidedFactory: Bool
-        let nullCheckFactory: Bool
-        let storeArgumentCount: UInt64
-        let lazyArgumentCount: UInt64
-        let receiverConversionFirst: Bool
-        let fallbackBeforeToken: Bool
-        let storeBeforeLazy: Bool
     }
 
     static func entryIdentity(owner: String, name: String, descriptor: String, isStatic: Bool) -> EntryIdentity {
@@ -75,34 +58,6 @@ enum LeanAndroidXActivityViewModelPlanner {
             compatible: result.compatible != 0,
             rejection: rejection,
             observations: result.observations
-        )
-    }
-
-    static func callPlan(
-        hasProvidedValue: Bool,
-        hasReceiverExpression: Bool,
-        hasImplicitExtension: Bool,
-        hasReifiedType: Bool,
-        hasFactoryArgument: Bool
-    ) -> CallPlan {
-        let result = requireLeanResult(LeanParser.runWordBatch([AndroidXActivityViewModelCallPlanInput(
-            hasProvidedValue: hasProvidedValue,
-            hasReceiverExpression: hasReceiverExpression,
-            hasImplicitExtension: hasImplicitExtension,
-            hasReifiedType: hasReifiedType,
-            hasFactoryArgument: hasFactoryArgument
-        )])?.first)
-        return CallPlan(
-            apply: result.apply,
-            error: result.error,
-            receiverSource: result.receiverSource,
-            copyProvidedFactory: result.copyProvidedFactory,
-            nullCheckFactory: result.nullCheckFactory,
-            storeArgumentCount: result.storeArgumentCount,
-            lazyArgumentCount: result.lazyArgumentCount,
-            receiverConversionFirst: result.receiverConversionFirst,
-            fallbackBeforeToken: result.fallbackBeforeToken,
-            storeBeforeLazy: result.storeBeforeLazy
         )
     }
 }

@@ -68,7 +68,7 @@ extension JVMFunctionBuilder {
         guard let file = context.jvmImports?.pluginFile(for: AndroidXLifecyclePlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file else { return nil }
         let implicitReceiver = implicitExtensionReceiver(id)
-        let callPlan = LeanAndroidXActivityViewModelPlanner.callPlan(
+        let callPlan = LeanAndroidXActivityViewModelCallPlan.plan(
             hasProvidedValue: receiverValue != nil,
             hasReceiverExpression: receiver != nil,
             hasImplicitExtension: implicitReceiver != nil,
