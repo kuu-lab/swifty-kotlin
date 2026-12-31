@@ -96,7 +96,7 @@ extension KIRLoweringDriver {
             {
                 let genType = sig.receiverType ?? sema.types.anyType
                 let selfParam = makePluginSyntheticParam(
-                    ownerFQName: sema.symbols.symbol(ctorSym)?.fqName ?? [],
+                    for: ctorSym,
                     shared: shared
                 )
                 let selfRef = arena.appendExpr(.symbolRef(selfParam), type: genType)
@@ -239,7 +239,7 @@ extension KIRLoweringDriver {
         let interner = shared.interner
         let genType = signature.receiverType ?? sema.types.anyType
         let selfParam = makePluginSyntheticParam(
-            ownerFQName: sema.symbols.symbol(getterSymbol)?.fqName ?? [],
+            for: getterSymbol,
             shared: shared
         )
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: genType)
@@ -396,16 +396,16 @@ extension KIRLoweringDriver {
         let encoderType = signature.parameterTypes.first ?? sema.types.anyType
         let valueType = signature.parameterTypes.count > 1 ? signature.parameterTypes[1] : sema.types.anyType
 
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let encParam = signature.valueParameterSymbols.first ?? makePluginSyntheticParam(
-            ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [],
+            for: methodSymbol,
             paramName: "encoder",
             shared: shared
         )
         let valParam = signature.valueParameterSymbols.count > 1
             ? signature.valueParameterSymbols[1]
             : makePluginSyntheticParam(
-                ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [],
+                for: methodSymbol,
                 paramName: "value",
                 shared: shared
             )
@@ -521,9 +521,9 @@ extension KIRLoweringDriver {
         let genType = signature.receiverType ?? sema.types.anyType
         let decoderType = signature.parameterTypes.first ?? sema.types.anyType
 
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let decParam = signature.valueParameterSymbols.first ?? makePluginSyntheticParam(
-            ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [],
+            for: methodSymbol,
             paramName: "decoder",
             shared: shared
         )

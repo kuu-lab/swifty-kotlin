@@ -69,7 +69,7 @@ extension KIRLoweringDriver {
         {
             let receiverType = signature.receiverType ?? sema.types.anyType
             let selfParamSym = makePluginSyntheticParam(
-                ownerFQName: sema.symbols.symbol(ctorSym)?.fqName ?? [],
+                for: ctorSym,
                 shared: shared
             )
             let selfRef = arena.appendExpr(.symbolRef(selfParamSym), type: receiverType)
@@ -232,7 +232,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var body: [KIRInstruction] = [
             .constValue(result: selfRef, value: .symbolRef(selfParam)),
@@ -273,7 +273,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
@@ -321,7 +321,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
         appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
@@ -395,7 +395,7 @@ extension KIRLoweringDriver {
         let interner = shared.interner
         let stringType = sema.types.stringType
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
         let ownerName = sema.symbols.symbol(ownerClass).map { interner.resolve($0.name) } ?? "Object"
 
@@ -504,9 +504,9 @@ extension KIRLoweringDriver {
         let receiverType = signature.receiverType ?? sema.types.anyType
         let otherType = signature.parameterTypes.first ?? sema.types.nullableAnyType
 
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let otherParam = signature.valueParameterSymbols.first ?? makePluginSyntheticParam(
-            ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [],
+            for: methodSymbol,
             paramName: "other",
             shared: shared
         )
@@ -628,7 +628,7 @@ extension KIRLoweringDriver {
         let interner = shared.interner
         let intType = sema.types.intType
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var body: [KIRInstruction] = [
@@ -715,7 +715,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         var params = [KIRParameter(symbol: selfParam, type: receiverType)]
         appendPluginValueParameters(of: signature, fallback: methodSymbol, to: &params)
 
@@ -764,7 +764,7 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
         let receiverType = signature.receiverType ?? sema.types.anyType
-        let selfParam = makePluginSyntheticParam(ownerFQName: sema.symbols.symbol(methodSymbol)?.fqName ?? [], shared: shared)
+        let selfParam = makePluginSyntheticParam(for: methodSymbol, shared: shared)
         let selfRef = arena.appendExpr(.symbolRef(selfParam), type: receiverType)
 
         var body: [KIRInstruction] = [
