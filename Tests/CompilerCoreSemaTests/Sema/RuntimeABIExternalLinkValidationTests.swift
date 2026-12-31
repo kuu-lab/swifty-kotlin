@@ -266,6 +266,41 @@ struct RuntimeABIExternalLinkValidationTests {
         }
     }
 
+    @Test func testSuspendBottomRuntimeBridgeReturnsPhysicalWord() throws {
+        let declarations = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("kk_suspend_bottom")
+        external suspend fun park(): Nothing
+        @KsSymbolName("kk_bottom")
+        external fun fail(): Nothing
+        @KsSymbolName("kk_nonexternal_bottom")
+        suspend fun localPark(): Nothing
+        @KsSymbolName("kk_fn_source_bottom")
+        external suspend fun sourcePark(): Nothing
+        @KsSymbolName("foreign_bottom")
+        external suspend fun foreignPark(): Nothing
+        @KsSymbolName("kk_suspend_unit")
+        external suspend fun wait(): Unit
+        """, relativePath: "suspendBottom.kt")
+        #expect(declarations.map(\.linkName) == ["kk_suspend_bottom", "kk_bottom", "kk_nonexternal_bottom", "kk_fn_source_bottom", "foreign_bottom", "kk_suspend_unit"])
+        #expect(declarations.map { expectedRuntimeABIReturnType(for: $0) } == [
+            RuntimeABICType.intptr.rawValue, RuntimeABICType.noreturn.rawValue,
+            RuntimeABICType.noreturn.rawValue, RuntimeABICType.noreturn.rawValue,
+            RuntimeABICType.noreturn.rawValue, RuntimeABICType.intptr.rawValue,
+        ])
+
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_await_cancellation" })
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(actual.relativePath == "native/AwaitCancellation.kt")
+        #expect(actual.returnType == "Nothing")
+        #expect(actual.isSuspend)
+        #expect(actual.isExternal)
+        #expect(actual.arity == 0)
+        #expect(!spec.isThrowing)
+        #expect(spec.parameters.map(\.type) == [.intptr])
+        #expect(spec.returnType == .intptr)
+        #expect(expectedRuntimeABIReturnType(for: actual) == spec.returnTypeString)
+    }
+
     @Test func testKIRHardcodedRuntimeLinkNamesExistInRuntimeABI() throws {
         let runtimeABINames = Set(RuntimeABISpec.allFunctions.map(\.name))
         let compilerCore = packageRoot().appendingPathComponent("Sources/CompilerCore")
@@ -1357,6 +1392,14 @@ struct RuntimeABIExternalLinkValidationTests {
             return RuntimeABICType.nullableUInt8Pointer.rawValue
         }
         if normalized == "Nothing" {
+            // A suspend runtime entry can return COROUTINE_SUSPENDED even
+            // when its logical Kotlin result is bottom. Never treat that
+            // physical return as a non-suspending noreturn function.
+            if returnType == "Nothing", declaration.isSuspend, declaration.isExternal,
+               isRuntimeABIBridgeLinkName(declaration.linkName),
+               !CallLowerer.isSourceBackedLinkName(declaration.linkName) {
+                return RuntimeABICType.intptr.rawValue
+            }
             return RuntimeABICType.noreturn.rawValue
         }
         return RuntimeABICType.intptr.rawValue
