@@ -59,4 +59,25 @@ import Testing
         }
         #expect(acceptedCalls == 3)
     }
+
+    @Test func aliasedImportDoesNotExposeTheOriginalMarkerName() throws {
+        let api = """
+        package api
+        @RequiresOptIn(level = RequiresOptIn.Level.ERROR, message = "API marker")
+        annotation class Gate
+        @Gate fun unstable(): Int = 1
+        """
+        let consumer = """
+        package client
+        import api.Gate as Alias
+        import api.unstable
+        @OptIn(Gate::class) fun wrongName(): Int = unstable()
+        """
+        let ctx = try semaContext(
+            from: [api, consumer],
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN", severity: .error).count == 1, "\(ctx.errorDiagnostics)")
+    }
 }
