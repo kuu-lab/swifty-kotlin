@@ -2089,7 +2089,7 @@ public final class SymbolTable {
 
     private var rangeCarrierSymbols: [InternedString: SymbolID] = [:]
 
-    func rangeCarrierSymbol(named name: InternedString, knownNames: KnownCompilerNames) -> SymbolID {
+    func rangeCarrierSymbol(named name: InternedString, knownNames: KnownCompilerNames, types: TypeSystem) -> SymbolID {
         lock.lock()
         defer { lock.unlock() }
         if let symbol = rangeCarrierSymbols[name] { return symbol }
@@ -2099,6 +2099,27 @@ public final class SymbolTable {
             declSite: nil, visibility: .private, flags: [.synthetic]
         ))
         rangeCarrierSymbols[name] = id
+
+        // A primitive range is a progression of the same element width.
+        // With neither declaration available, preserve this relationship
+        // between the internal carrier identities in both nominal graphs.
+        // Never invent an edge to a real (possibly user-owned) declaration.
+        let progressionName: InternedString? = switch name {
+        case knownNames.intRange: knownNames.intProgression
+        case knownNames.longRange: knownNames.longProgression
+        case knownNames.charRange: knownNames.charProgression
+        case knownNames.uintRange: knownNames.uintProgression
+        case knownNames.ulongRange: knownNames.ulongProgression
+        default: nil
+        }
+        if let progressionName,
+           lookupNominal(fqName: knownNames.kotlinRangesPackage + [progressionName])
+               .flatMap({ symbol($0)?.kind }) != .class
+        {
+            let parent = rangeCarrierSymbol(named: progressionName, knownNames: knownNames, types: types)
+            setDirectSupertypes([parent], for: id)
+            types.setNominalDirectSupertypes([parent], for: id)
+        }
         return id
     }
 

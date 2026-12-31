@@ -17,7 +17,7 @@ func primitiveRangeType(
     if let declared = canonicalRangeClassType(named: name, knownNames: knownNames, sema: sema) {
         return declared
     }
-    let symbol = sema.symbols.rangeCarrierSymbol(named: name, knownNames: knownNames)
+    let symbol = sema.symbols.rangeCarrierSymbol(named: name, knownNames: knownNames, types: sema.types)
     return sema.types.make(.classType(ClassType(classSymbol: symbol)))
 }
 

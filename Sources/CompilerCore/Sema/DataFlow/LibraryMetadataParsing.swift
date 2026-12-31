@@ -1075,7 +1075,7 @@ extension DataFlowSemaPhase {
                 if args.isEmpty, let name = fqName.last, names.isRangeLikeClassName(name),
                    fqName.dropLast().elementsEqual(names.kotlinRangesPackage)
                 {
-                    let carrier = symbols.rangeCarrierSymbol(named: name, knownNames: names)
+                    let carrier = symbols.rangeCarrierSymbol(named: name, knownNames: names, types: types)
                     return types.make(.classType(ClassType(classSymbol: carrier)))
                 }
                 if allowPlaceholders, fqName.count >= 2 {

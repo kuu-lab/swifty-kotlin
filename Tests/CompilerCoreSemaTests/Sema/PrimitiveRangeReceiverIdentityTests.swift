@@ -114,4 +114,33 @@ struct PrimitiveRangeReceiverIdentityTests {
             })
         }
     }
+
+
+    @Test
+    func privateRangeCarrierDoesNotInventAnEdgeToARealProgressionDeclaration() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            open class IntProgression
+            """,
+            """
+            fun range() = 1..3
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let function = try #require(ctx.symbol("range"))
+        let progression = try #require(ctx.symbol("kotlin.ranges.IntProgression"))
+        let type = try #require(sema.symbols.functionSignature(for: function)).returnType
+        guard case let .classType(carrier) = sema.types.kind(of: type) else {
+            Issue.record("Expected a private range carrier")
+            return
+        }
+        #expect(sema.symbols.isRangeCarrier(carrier.classSymbol))
+        #expect(ctx.symbol("kotlin.ranges.IntRange") == nil)
+        #expect(!sema.symbols.isRangeCarrier(progression))
+        #expect(sema.symbols.directSupertypes(for: carrier.classSymbol).isEmpty)
+        #expect(sema.types.directNominalSupertypes(for: carrier.classSymbol).isEmpty)
+        #expect(!sema.types.isSubtype(type, sema.types.make(.classType(ClassType(classSymbol: progression)))))
+    }
+
 }
