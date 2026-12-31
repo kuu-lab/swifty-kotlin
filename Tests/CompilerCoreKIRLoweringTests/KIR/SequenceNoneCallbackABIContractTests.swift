@@ -6,43 +6,109 @@ import RuntimeABI
 @Suite
 struct SequenceNoneCallbackABIContractTests {
     @Test
-    func bareSequenceNoneRetainsCallbackEnvironment() throws {
-        let ctx = try kirContext(from: """
+    func bareSequenceNonePredicateRequiresDeclaration() throws {
+        let ctx = try semaContext(from: """
         fun direct(values: Sequence<Int>): Boolean = values.none { it > 9 }
         fun captured(values: Sequence<Int>, cutoff: Int): Boolean = values.none { it > cutoff }
         fun opaque(values: Sequence<Int>, predicate: (Int) -> Boolean): Boolean = values.none(predicate)
-        """, includeStdlib: false)
-        let module = try #require(ctx.kir)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function 'none'", count: 3)],
+            includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let none = ctx.interner.intern("none")
+        let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, SourceRange)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, callee, _, _, range)? = ast.arena.expr(id),
+                  callee == none else { return nil }
+            return (id, range)
+        }
+        try #require(calls.count == 3)
+        #expect(ctx.errorDiagnostics.count == calls.count)
+        for (id, range) in calls {
+            let errors = ctx.errorDiagnostics.filter { $0.primaryRange == range }
+            try #require(errors.count == 1)
+            #expect(errors[0].code == "KSWIFTK-SEMA-0024")
+            #expect(sema.bindings.callBinding(for: id) == nil)
+        }
+    }
+
+    // The ABI mechanism remains useful to verify independently of source
+    // applicability. A declarationless predicate call cannot reach valid KIR.
+    @Test(arguments: ["direct", "captured", "opaque"])
+    func legacyNoneCallbackRetainsABIEnvironment(route: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let owner = defineSemanticSymbol(in: fixture, kind: .interface,
+                                         fqName: ["kotlin", "sequences", "Sequence"])
+        let receiverType = fixture.types.make(.classType(ClassType(
+            classSymbol: owner, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let callbackType = fixture.types.make(.functionType(FunctionType(
+            params: [fixture.types.intType], returnType: fixture.types.booleanType
+        )))
+        let receiverExpr = appendTypedExpr(.nameRef(interner.intern("values"), makeRange()),
+                                           type: receiverType, fixture: fixture)
+        let callbackExpr = appendTypedExpr(.nameRef(interner.intern("predicate"), makeRange()),
+                                           type: callbackType, fixture: fixture)
+        let receiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let callback = fixture.kirArena.appendTemporary(type: callbackType)
+        let capture = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["probe", "predicate"])
+        if route != "opaque" {
+            fixture.driver.ctx.registerCallableValue(
+                callback, symbol: target, callee: interner.intern("predicate"),
+                captureArguments: route == "captured" ? [capture] : [], hasClosureParam: false
+            )
+        }
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.booleanType)
+        let args = [CallArgument(expr: callbackExpr)]
+        var body: [KIRInstruction] = []
+        let lowered = fixture.driver.callLowerer.lowerLegacySequenceIterableSingleArgFallback(
+            receiverExpr: receiverExpr, calleeName: interner.intern("none"), args: args,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            isSourceBackedTerminalCall: false, loweredReceiverID: receiver,
+            normalizedArgIDs: [callback], result: result, instructions: &body
+        )
+        #expect(lowered == result)
         let abi = try #require(RuntimeABISpec.byName["kk_sequence_none"])
         #expect(abi.isThrowing)
         #expect(abi.parameters.last?.isThrownResult == true)
-        for name in ["direct", "captured", "opaque"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            let calls = body.compactMap { instruction -> ([KIRExprID], Bool)? in
-                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == abi.name
-                else { return nil }
-                return (arguments, canThrow)
-            }
-            #expect(calls.count == 1)
-            let call = try #require(calls.first)
-            #expect(call.1)
-            try #require(call.0.count == abi.parameters.count - 1)
-            if name == "captured" {
-                #expect(!body.contains { instruction in
-                    guard case let .constValue(result, .intLiteral(value)) = instruction else { return false }
-                    return result == call.0[2] && value == 0
-                })
-            }
-            if name == "opaque" {
-                let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
-                    guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
-                    return (ctx.interner.resolve(callee), result)
-                }
-                #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.0[1] })
-                #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.0[2] })
-            }
+        let calls = kirCalls(in: body).filter { interner.resolve($0.callee) == abi.name }
+        try #require(calls.count == 1)
+        let call = calls[0]
+        #expect(call.canThrow)
+        #expect(call.result == result)
+        try #require(call.arguments.count == abi.parameters.count - 1)
+        #expect(call.arguments[0] == receiver)
+        if route == "captured" {
+            #expect(call.arguments[2] == capture)
+            #expect(!body.contains {
+                guard case let .constValue(id, .intLiteral(value)) = $0 else { return false }
+                return id == call.arguments[2] && value == 0
+            })
+        } else if route == "direct" {
+            #expect(fixture.kirArena.expr(call.arguments[2]) == .intLiteral(0))
         }
+        if route == "opaque" {
+            let extraction = kirCalls(in: body)
+            #expect(extraction.contains {
+                interner.resolve($0.callee) == "kk_function_value_fn_ptr" && $0.result == call.arguments[1]
+            })
+            #expect(extraction.contains {
+                interner.resolve($0.callee) == "kk_function_value_closure_raw" && $0.result == call.arguments[2]
+            })
+        } else {
+            #expect(fixture.kirArena.expr(call.arguments[1]) == .symbolRef(target))
+        }
+        // Source-backed declarations are not eligible for this direct mechanism.
+        var ordinary: [KIRInstruction] = []
+        #expect(fixture.driver.callLowerer.lowerLegacySequenceIterableSingleArgFallback(
+            receiverExpr: receiverExpr, calleeName: interner.intern("none"), args: args,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            isSourceBackedTerminalCall: true, loweredReceiverID: receiver,
+            normalizedArgIDs: [callback], result: result, instructions: &ordinary
+        ) == nil)
+        #expect(ordinary.isEmpty)
     }
 
     @Test
