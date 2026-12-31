@@ -246,24 +246,13 @@ func runtimeBigDecimalCanonicalEquals(_ lhs: String, _ rhs: String) -> Bool {
     return lhsParts.digits == rhsParts.digits
 }
 
-private func runtimeBigDecimalFromIntegerText(_ value: Int64, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let canonical = try runtimeCanonicalDecimalString(String(value))
-            return registerRuntimeObject(RuntimeBigNumberBox(value: canonical, kind: .decimal))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
-    }
-}
-
 @_cdecl("__kk_int_toBigDecimal")
 public func __kk_int_toBigDecimal(
     _ valueRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeBigDecimalFromIntegerText(Int64(Int32(truncatingIfNeeded: valueRaw)), outThrown: outThrown)
+        registerRuntimeObject(RuntimeBigNumberBox(value: String(Int32(truncatingIfNeeded: valueRaw)), kind: .decimal))
     }
 }
 
@@ -273,7 +262,7 @@ public func __kk_long_toBigDecimal(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeBigDecimalFromIntegerText(Int64(valueRaw), outThrown: outThrown)
+        registerRuntimeObject(RuntimeBigNumberBox(value: String(Int64(valueRaw)), kind: .decimal))
     }
 }
 
