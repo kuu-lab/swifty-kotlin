@@ -54,16 +54,18 @@ extension CallTypeChecker {
            request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),
            memberProperty == nil,
-           (request.safeCall ? request.sema.types.makeNonNullable(lookupReceiverType) : lookupReceiverType)
-               == request.sema.types.stringType,
-           request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last
+           request.calleeName == request.knownNames.kotlinLengthGetFQName.dropLast().last,
+           lookupReceiverType == request.sema.types.stringType
+               || (typeMentionsTypeParameter(lookupReceiverType, sema: request.sema)
+                   && !request.sema.types.canHoldNull(lookupReceiverType)
+                   && request.sema.types.isSubtype(lookupReceiverType, request.sema.types.stringType))
         {
             let canonicalGetter = request.knownNames.kotlinLengthGetFQName
             let result = resolveExtensionPropertyGetter(
                 id: request.id,
                 calleeName: request.calleeName,
                 range: request.range,
-                receiverType: request.sema.types.stringType,
+                receiverType: lookupReceiverType,
                 expectedType: nil,
                 ctx: request.ctx,
                 preferredSourcePackage: Array(canonicalGetter.dropLast(2)),
