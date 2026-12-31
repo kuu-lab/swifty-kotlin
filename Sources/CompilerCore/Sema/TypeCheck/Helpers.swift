@@ -419,6 +419,7 @@ struct TypeCheckHelpers {
         for iterableType: TypeID,
         isRangeExpr: Bool,
         isCharRangeExpr: Bool = false,
+        allowNominalRangeFallback: Bool = true,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
@@ -434,7 +435,9 @@ struct TypeCheckHelpers {
         {
             return iterableType
         }
-        if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
+        if allowNominalRangeFallback,
+           let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner)
+        {
             return element
         }
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {
