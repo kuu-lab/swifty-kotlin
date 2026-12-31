@@ -26,7 +26,7 @@ interface KProperty0<out V>: KProperty<V>, () -> V {
     fun getDelegate(): Any?
     override operator fun invoke(): V
     override val getter: Getter<V>
-    interface Getter<out V>: KProperty.Getter<V> { operator fun invoke(): V }
+    interface Getter<out V>: KProperty.Getter<V>, () -> V
 }
 interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
