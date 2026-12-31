@@ -466,7 +466,7 @@ struct TypeCheckScopeBuilder {
             }
             wildcardImportScope.addPackage(path, include: include)
         }
-        func validateExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
+        func shouldBindExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
             guard validatesImports else { return true }
             let declarations = resolved.compactMap { sema.symbols.symbol($0) }.filter { $0.kind != .package }
             func inaccessibleOwner(of symbol: SemanticSymbol) -> SemanticSymbol? {
@@ -479,7 +479,7 @@ struct TypeCheckScopeBuilder {
                     current = owner
                 }
                 return chain.reversed().first {
-                    !visibility.isAccessible($0, fromFile: file.fileID, enclosingClass: nil)
+                    !visibility.isAccessible($0, fromFile: file.fileID, enclosingClass: nil, usageRange: range)
                 }
             }
             guard !declarations.isEmpty, declarations.allSatisfy({ inaccessibleOwner(of: $0) != nil }),
@@ -489,9 +489,6 @@ struct TypeCheckScopeBuilder {
                let parent = sema.symbols.parentSymbol(for: inaccessible.id),
                let owner = sema.symbols.symbol(parent),
                owner.kind != .package {
-                return true
-            }
-            if inaccessible.visibility == .internal {
                 return true
             }
             let code: String = switch inaccessible.visibility {
@@ -504,7 +501,7 @@ struct TypeCheckScopeBuilder {
                 code, "Cannot import inaccessible declaration '\(interner.resolve(inaccessible.name))'.",
                 range: range
             )
-            return false
+            return inaccessible.visibility == .internal
         }
 
         for importDecl in file.imports {
@@ -569,7 +566,7 @@ struct TypeCheckScopeBuilder {
                     }
                     return symbol.kind != .package
                 }
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
+                guard shouldBindExplicitImport(importedSymbols, range: importDecl.range) else { continue }
 
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insertWithAlias(importedSymbol, asName: alias)
@@ -710,7 +707,7 @@ struct TypeCheckScopeBuilder {
                 return symbol.kind != .package && !wildcardClassifierOwners.contains(symbolID)
             }
             if !importedSymbols.isEmpty {
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
+                guard shouldBindExplicitImport(importedSymbols, range: importDecl.range) else { continue }
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insert(importedSymbol)
                 }
