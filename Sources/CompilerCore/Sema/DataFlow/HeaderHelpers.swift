@@ -1895,17 +1895,6 @@ extension DataFlowSemaPhase {
         )
         types.anyClassSymbol = anySymbol
 
-        let annotationSymbol = ensureInterfaceSymbol(
-            named: "Annotation",
-            in: kotlinPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        types.annotationInterfaceSymbol = annotationSymbol
-
-        symbols.setDirectSupertypes([anySymbol], for: annotationSymbol)
-        types.setNominalDirectSupertypes([anySymbol], for: annotationSymbol)
-
         guard let anyInfo = symbols.symbol(anySymbol) else { return }
         let anyClassType = types.make(.classType(ClassType(
             classSymbol: anySymbol, args: [], nullability: .nonNull)))
@@ -1993,12 +1982,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// KSP-719: The bundled `kotlin/Annotation.kt` source declares
-    /// `public interface Annotation {}` with no explicit supertype. That causes
-    /// `bindInheritanceEdges` to overwrite the synthetic `Annotation` symbol's
-    /// direct supertype list with an empty array, losing the `kotlin.Any`
-    /// supertype that `registerSyntheticAnyStub` had installed. Restore it so
-    /// `Any` member dispatch and nominal-subtype traversal stay intact.
     func patchBundledAnnotationSupertype(
         symbols: SymbolTable,
         types: TypeSystem,

@@ -398,6 +398,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
             )
         }
+        types.annotationInterfaceSymbol = symbols.lookupAll(
+            fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Annotation")]
+        ).first { symbols.symbol($0)?.kind == .interface }
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
         ).first { symbols.symbol($0)?.kind == .interface }
@@ -815,10 +818,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("registerChannelSendChannelSubtype", timer: ctx.phaseTimer) {
             registerChannelSendChannelSubtype(symbols: symbols, types: types, interner: ctx.interner)
         }
-        // KSP-719: Restore kotlin.Any as the direct supertype of the bundled
-        // kotlin.Annotation source, because its source declaration has no
-        // explicit supertype clause and would otherwise erase the synthetic
-        // supertype installed by registerSyntheticAnyStub.
         withSubPhaseTiming("patchBundledAnnotationSupertype", timer: ctx.phaseTimer) {
             patchBundledAnnotationSupertype(
                 symbols: symbols,

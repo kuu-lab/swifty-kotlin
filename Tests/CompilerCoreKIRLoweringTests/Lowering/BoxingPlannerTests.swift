@@ -461,7 +461,7 @@ struct IntroducedAtVersionComparisonTests {
         """
         let ctx = try withTemporaryFile(contents: source) { path in
             let context = try makeCompilationContext(
-                inputs: [path], bundledStdlibFiles: ["kotlin/ExperimentalVersionOverloading.kt"],
+                inputs: [path], bundledStdlibFiles: ["kotlin/IntroducedAt.kt", "kotlin/ExperimentalVersionOverloading.kt"],
                 moduleName: "IntroducedAtVersionComparison"
             )
             try runToLowering(context)

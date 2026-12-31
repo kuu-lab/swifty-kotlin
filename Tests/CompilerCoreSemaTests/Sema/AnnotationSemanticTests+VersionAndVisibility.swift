@@ -1645,7 +1645,8 @@ extension AnnotationSemanticTests {
         """
         let ctx = try semaContext(
             from: [declarations, "package sample\n" + use],
-            expecting: [.error("KSWIFTK-SEMA-OPT-IN", containing: "Experimental mode entry")]
+            expecting: [.error("KSWIFTK-SEMA-OPT-IN", containing: "Experimental mode entry")],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
     }
@@ -1657,7 +1658,8 @@ extension AnnotationSemanticTests {
         annotation class FutureMode
         enum class Mode { NOW, @FutureMode LATER }
         fun use(): Mode = Mode.LATER
-        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "Future mode entry")])
+        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "Future mode entry")],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
     }
 
@@ -1670,7 +1672,7 @@ extension AnnotationSemanticTests {
         @OptIn(ExperimentalMode::class)
         fun allowed(): Mode = Mode.LATER
         fun plain(): Mode = Mode.NOW
-        """)
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 
     @Test func testExperimentalContextParametersMarkerAcceptsCompilerOptInFlag() {

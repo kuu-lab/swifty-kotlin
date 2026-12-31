@@ -448,6 +448,30 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
+    func syntheticAnnotationOverrideDoesNotMaskBundledOverlap() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ownerName = interner.intern("Marker")
+        let ownerPath = [interner.intern("kotlin"), ownerName]
+        let owner = symbols.define(
+            kind: .annotationClass, name: ownerName, fqName: ownerPath, declSite: nil, visibility: .public
+        )
+        let name = interner.intern("toString")
+        let member = symbols.define(
+            kind: .function, name: name, fqName: ownerPath + [name], declSite: nil,
+            visibility: .public, flags: [.synthetic, .overrideMember]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: types.make(.classType(ClassType(classSymbol: owner))),
+            parameterTypes: [], returnType: types.stringType
+        ), for: member)
+
+        let index = BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerPath, name: name, arity: 0)])
+        index.warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: sema.diagnostics, interner: interner)
+        #expect(sema.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }.count == 1)
+    }
+
+    @Test
     func syntheticAliasMatchingSourceMemberEmitsNoWarning() throws {
         try checkSyntheticAlias(expectedWarningCount: 0)
     }

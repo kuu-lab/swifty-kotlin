@@ -35,7 +35,7 @@ final class AnnotationRepeatabilityLeanTests {
                 .error(repeated, containing: "This annotation is not repeatable.", count: 3),
                 .error(unresolved, containing: "UnknownFileMark", count: 2),
             ],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
 
         #expect(ctx.errorDiagnostics.map(\.code) == [repeated, repeated, repeated, unresolved, unresolved])
@@ -76,7 +76,7 @@ final class AnnotationRepeatabilityLeanTests {
                 """,
             ],
             expecting: [.error(repeated, count: 2)],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
 
         try expectRanges(in: ctx, code: repeated, lines: [14, 16], columns: [8, 6], tokens: ["Alias", "Alias"])
@@ -342,9 +342,9 @@ extension AnnotationContextDiagnosticsTests {
     }
 
     @Test
-    func moreThan4096RequiredMarkerEntriesKeepFirstOccurrenceOrder() {
+    func moreThan4096RequiredMarkerEntriesKeepFirstOccurrenceOrder() throws {
         let markerEntries = Array(repeating: "@WarningMarker @ErrorMarker", count: 2_049).joined(separator: "\n")
-        let ctx = makeContext("""
+        let ctx = try semaContext(from: """
         package kotlin
 
         @Repeatable
@@ -361,7 +361,8 @@ extension AnnotationContextDiagnosticsTests {
 
         @js.JsExport
         fun unconsented() {}
-        """)
+        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN"), .error("KSWIFTK-SEMA-OPT-IN")],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let diagnostics = optInDiagnostics(in: ctx)
         #expect(diagnostics.map(\.severity) == [.warning, .error], "\(diagnostics)")
@@ -441,7 +442,7 @@ extension AnnotationContextDiagnosticsTests {
                     .error(visibility, containing: "Only public members of class companion objects", count: 5),
                     .error(constProperty, containing: "'@JsStatic' annotation is useless for const."),
                 ],
-                includeStdlib: false
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
             )
             let ast = try #require(ctx.ast)
             let properties = ast.arena.declarations().compactMap { declaration -> PropertyDecl? in
@@ -576,7 +577,10 @@ extension AnnotationContextDiagnosticsTests {
     private func compile(_ userSource: String) throws -> CompilationContext {
         var compiled: CompilationContext?
         try withTemporaryFiles(contents: [composeRuntimeStubs, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            let ctx = try makeCompilationContext(
+                inputs: paths,
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/Suppress.kt"]
+            )
             try runSema(ctx)
             compiled = ctx
         }

@@ -21,7 +21,7 @@ struct JsExportDeclarationPlanTests {
         private suspend fun Hidden.fileExported(first: Long, second: Hidden): Hidden = this
         """], expecting: [
             .error("KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION", containing: "'fileExported'"),
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION" ||
@@ -68,7 +68,7 @@ struct JsExportDeclarationPlanTests {
 
         typealias Alias = Long
         val topLevelProperty: Long = 0L
-        """], includeStdlib: false)
+        """], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let apiConstructor = try declarationRange(["jsplan", "Api", "<init>"], in: ctx)
         let publicMember = try declarationRange(["jsplan", "Api", "publicMember"], in: ctx)
