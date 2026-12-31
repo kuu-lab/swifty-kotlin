@@ -561,7 +561,6 @@ func jvmRegexPropertyError(
     let chars = Array(pattern)
     var index = 0
     var classDepth = 0
-    var error: String? = nil
 
     func isFlag(_ c: Character) -> Bool { "idmsucxU".contains(c) }
 
@@ -579,7 +578,7 @@ func jvmRegexPropertyError(
         }
     }
 
-    while index < chars.count, error == nil {
+    while index < chars.count {
         let c = chars[index]
         if c == "\\" {
             guard index + 1 < chars.count else { index += 1; continue }
@@ -596,8 +595,7 @@ func jvmRegexPropertyError(
                 var cursor = index + 2
                 skipCommentsAndSpace(&cursor)
                 if cursor >= chars.count {
-                    error = "Unknown character property name"
-                    break
+                    return "Unknown character property name"
                 }
                 if chars[cursor] == "{" {
                     var nameStart = cursor + 1
@@ -605,21 +603,20 @@ func jvmRegexPropertyError(
                     var nameEnd = nameStart
                     while nameEnd < chars.count, chars[nameEnd] != "}" { nameEnd += 1 }
                     if nameEnd >= chars.count {
-                        error = "Unclosed character family"
-                        break
+                        return "Unclosed character family"
                     }
                     let name = String(chars[nameStart..<nameEnd])
                     if name.isEmpty {
-                        error = "Empty character family"
+                        return "Empty character family"
                     } else if !jvmRegexPropertyNameValid(name, unicodeClasses: mode.unicodeClasses) {
-                        error = "Unknown character property name {\(name)}"
+                        return "Unknown character property name {\(name)}"
                     }
                     index = nameEnd + 1
                     continue
                 }
                 let scalar = chars[cursor].unicodeScalars.first!
                 if !"LMNPSZC".unicodeScalars.contains(scalar) {
-                    error = "Unknown character property name {\(chars[cursor])}"
+                    return "Unknown character property name {\(chars[cursor])}"
                 }
                 index = cursor + 1
                 continue
@@ -652,28 +649,19 @@ func jvmRegexPropertyError(
         }
         if c == "(", index + 1 < chars.count, chars[index + 1] == "?" {
             var cursor = index + 2
-            var on = ""
-            var off = ""
-            var onU = false, offU = false, onD = false, offD = false, onX = false, offX = false
+            var next = mode
             var seenMinus = false
             while cursor < chars.count {
+                skipCommentsAndSpace(&cursor)
+                guard cursor < chars.count else { break }
                 let f = chars[cursor]
-                if mode.comments {
-                    if jvmRegexIsSpace(f) { cursor += 1; continue }
-                    if f == "#" {
-                        cursor += 1
-                        while cursor < chars.count, !jvmRegexIsLineSeparator(chars[cursor], unixLines: mode.unixLines) { cursor += 1 }
-                        continue
-                    }
-                }
                 if f == "-", !seenMinus { seenMinus = true; cursor += 1; continue }
                 guard isFlag(f) else { break }
-                if f == "U" { if seenMinus { offU = true } else { onU = true } }
-                else if f == "u" { }
-                else {
-                    if seenMinus { off.append(f) } else { on.append(f) }
-                    if f == "x" { if seenMinus { offX = true } else { onX = true } }
-                    if f == "d" { if seenMinus { offD = true } else { onD = true } }
+                switch f {
+                case "U": next.unicodeClasses = !seenMinus
+                case "x": next.comments = !seenMinus
+                case "d": next.unixLines = !seenMinus
+                default: break
                 }
                 cursor += 1
             }
@@ -683,18 +671,10 @@ func jvmRegexPropertyError(
             if isFlagGroup {
                 let terminator = chars[cursor]
                 if terminator == ":" { stack.append(mode) }
-                if onU { mode.unicodeClasses = true }
-                if offU { mode.unicodeClasses = false }
-                if onX { mode.comments = true }
-                if offX { mode.comments = false }
-                if onD { mode.unixLines = true }
-                if offD { mode.unixLines = false }
+                mode = next
                 index = cursor + 1
                 continue
             }
-            stack.append(mode)
-            index += 1
-            continue
         }
         if c == "(" {
             stack.append(mode)
@@ -703,5 +683,5 @@ func jvmRegexPropertyError(
         }
         index += 1
     }
-    return error
+    return nil
 }
