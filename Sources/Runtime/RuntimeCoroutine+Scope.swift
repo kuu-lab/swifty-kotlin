@@ -163,11 +163,8 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     private func recordChildFailure(_ exception: Int) {
-        guard !isSupervisor, exception != 0, exception != runtimeNullSentinelInt,
-              kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if firstChildFailure == 0 { firstChildFailure = exception }
-        lock.unlock()
+        guard !isSupervisor else { return }
+        recordBodyFailure(exception)
     }
 
     private func cancel(cause: Int) {
