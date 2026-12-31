@@ -563,6 +563,8 @@ struct BundledStdlibTemplateTests {
         let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/IterableAverages.kt" })
         let native = String(decoding: source.contents, as: UTF8.self)
         let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(!native.contains("@file:kotlin.jvm.JvmName"))
+        #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
         #expect(native.contains("private fun checkAverageCountOverflow(count: Int) {"))
         #expect(jvm.contains("private fun checkAverageCountOverflow(count: Int): Int {"))
         let start = "@kotlin.jvm.JvmName(\"averageOfByte\")"
