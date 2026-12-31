@@ -18,6 +18,7 @@ private def inspect (context : USize) (candidate : UInt32) : IO Node := do
   | [3, symbol, upper] => return .parameter symbol (some upper)
   | _ => return .terminal
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ChannelUpperBound.find ParserProofs.Runtime.ChannelUpperBound.readWord ParserProofs.Runtime.ChannelUpperBound.readWords
 @[export kswiftk_lean_find_channel_upper_bound]
 def find (context : USize) (root : UInt32) : IO UInt64 := do
   let queries : Queries IO := {

@@ -1767,6 +1767,27 @@ BORROWED_ARRAY_EMIT_HELPER = [
 ]
 
 
+def emitted_u32_query_callbacks(context, query, rows, field):
+    emit = f"{context}_emit"
+    return [
+        f"static void {emit}(void *state, uint32_t word) {{",
+        "    lean_object **array = state;",
+        "    *array = lean_array_push(*array, lean_box_uint32(word));",
+        "}",
+        f"lean_object *{query}(size_t context, uint8_t operation, uint32_t id) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        f"    uint32_t value = callbacks->{field}(callbacks->state, operation, id, NULL, NULL);",
+        "    return lean_io_result_mk_ok(lean_box_uint32(value));",
+        "}",
+        f"lean_object *{rows}(size_t context, uint8_t operation, uint32_t id) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        "    lean_object *array = lean_mk_empty_array();",
+        f"    callbacks->{field}(callbacks->state, operation, id, &array, {emit});",
+        "    return lean_io_result_mk_ok(array);",
+        "}",
+    ]
+
+
 def counted_u32_query_callback(context, query, load, read):
     return [
         f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
@@ -2041,6 +2062,15 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.AliasParameterVariance.readChild", "kswiftk_lean_alias_parameter_read_child", ["USize"], "IO UInt64"),
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
+    "ParserProofs.Runtime.ChannelUpperBound.find": (
+        "ChannelUpperBoundBorrowedMultiQueryScan", "kswiftk_lean_parser_channel_upper_bound",
+        "kswiftk_lean_find_channel_upper_bound", ["UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.ChannelUpperBound.readWord", "kswiftk_lean_channel_bound_word", ["UInt8", "UInt32"], "IO UInt32"),
+            ("ParserProofs.Runtime.ChannelUpperBound.readWords", "kswiftk_lean_channel_bound_words", ["UInt8", "UInt32"], "IO (Array UInt32)"),
+        ],
+        ["state", "query0", "arg0"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.InheritedPropertyVisibilityFFI.compute": (
         "InheritedPropertyVisibilityBorrowedMultiQueryScan", "kswiftk_lean_parser_inherited_property_visibility",
@@ -2477,6 +2507,10 @@ def borrowed_multi_query_scan(op):
         c_decls["emit"] = "void (*emit)(void *, const uint8_t *, size_t)"
         swift_decls["emit"] = "_ emit: WriteText"
         swift_types["emit"] = "WriteText"
+    row_query = None
+    if function == "ParserProofs.Runtime.ChannelUpperBound.find":
+        row_query = callbacks[1][1]
+        callbacks = callbacks[:1]
     array_readers = []
     for i, (_, query, params, output) in enumerate(callbacks):
         if direct_output and i == direct_index:
@@ -2526,6 +2560,10 @@ def borrowed_multi_query_scan(op):
             swift_result = "Int"
         c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
         swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
+        if row_query:
+            aliases.append("    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void")
+            c_types += ", void *, void (*)(void *, uint32_t)"
+            swift_args += ", UnsafeMutableRawPointer?, Emit?"
         if output == "IO ByteArray":
             c_types += ", size_t *"
             swift_args += ", UnsafeMutablePointer<Int>"
@@ -2554,7 +2592,9 @@ def borrowed_multi_query_scan(op):
                 guards.append(f"input{index} > {bound}")
             else:
                 raise ValueError(f"unsupported callback bound: {function}")
-        if output == "IO (Array UInt32)":
+        if row_query:
+            adapters.extend(emitted_u32_query_callbacks(context, query, row_query, field))
+        elif output == "IO (Array UInt32)":
             reader = f"read{i}"
             array_readers.append(reader)
             c_decls[reader] = f"uint32_t (*{reader})({state_type}, size_t)"
