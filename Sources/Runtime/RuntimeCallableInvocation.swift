@@ -287,11 +287,18 @@ private func runtimePropertyAccessorFunctionDescription(
     guard let separator = text.range(of: ": ", options: .backwards) else { return nil }
     let ownerAndName = text[..<separator.lowerBound]
     let typeName = text[separator.upperBound...]
+    let suffix = Substring(".\(name)")
     let ownerPrefix: String
     if ownerAndName == Substring(name) {
         ownerPrefix = ""
-    } else if ownerAndName.hasSuffix(".\(name)") {
-        ownerPrefix = String(ownerAndName.dropLast(name.count + 1)) + "."
+    } else if ownerAndName.hasSuffix(suffix),
+              let suffixStart = ownerAndName.unicodeScalars.indices.reversed().first(where: { index in
+                  ownerAndName.unicodeScalars[index] == "." && ownerAndName[index...] == suffix
+              })
+    {
+        // A leading combining character can share a grapheme with the dot.
+        // Find the actual suffix boundary using canonical string equality.
+        ownerPrefix = String(ownerAndName[..<suffixStart]) + "."
     } else {
         ownerPrefix = ""
     }
