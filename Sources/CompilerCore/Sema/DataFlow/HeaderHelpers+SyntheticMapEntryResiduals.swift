@@ -1,15 +1,22 @@
 extension DataFlowSemaPhase {
+    @discardableResult
     func registerSyntheticMapEntryResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
         bundledIndex: BundledDeclarationIndex
-    ) {
+    ) -> (SymbolID, SymbolID)? {
         let mapName = interner.intern("Map")
         let mapFQName = kotlinCollectionsPkg + [mapName]
-        guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return }
+        guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return nil }
 
+        // Hydrate an ordinary imported owner before installing any legacy
+        // Map.K/V symbols. The nested Entry compatibility shell still uses
+        // those legacy binders, not the imported Map's own parameters.
+        let importedMapParameters = importedMapNominalTypeParameters(
+            owner: mapSymbol, symbols: symbols, types: types
+        )
         let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
             named: "K",
             in: mapFQName,
@@ -22,8 +29,10 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
-        types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
+        if importedMapParameters == nil {
+            types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
+            types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
+        }
 
         let entryName = interner.intern("Entry")
         let entryFQName = mapFQName + [entryName]
@@ -52,7 +61,7 @@ extension DataFlowSemaPhase {
            bundledIndex.containsSourceLinkedMemberProperty(
                owner: mutableMapFQName, name: entriesName, link: Self.sourceMapEntriesLink
            ) {
-            return
+            return importedMapParameters
         }
 
         let entrySymbol: SymbolID
@@ -72,7 +81,7 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: entrySymbol)
         types.setNominalTypeParameterVariances([.out, .out], for: entrySymbol)
 
-        guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return }
+        guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return importedMapParameters }
 
         let mutableEntrySymbol: SymbolID
         if let existing = symbols.lookup(fqName: mutableEntryFQName) {
@@ -113,7 +122,7 @@ extension DataFlowSemaPhase {
         types.setNominalSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
 
         if hasBundledEntryProperties, hasBundledMutableEntry {
-            return
+            return importedMapParameters
         }
 
         let keyType = types.make(.typeParam(TypeParamType(symbol: mapKeySymbol, nullability: .nonNull)))
@@ -146,6 +155,7 @@ extension DataFlowSemaPhase {
             externalLinkName: "__kk_pair_second",
             typeParameterSymbols: [mapKeySymbol, mapValueSymbol]
         )
+        return importedMapParameters
     }
 
     private func defineSyntheticMapEntryAccessor(
