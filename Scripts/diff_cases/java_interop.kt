@@ -1039,6 +1039,113 @@ private fun caseReaderReadTextChunks() {
     println(failing.closed)
 }
 
+private open class RangeWriterProbe : java.io.Writer() {
+    var trace = ""
+    val failure = java.io.IOException("range")
+
+    open fun marker(): Int = 123
+
+    override fun write(text: String) {
+        trace += "T" + text
+    }
+
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        if (offset < 0) throw failure
+        trace += "R" + offset + "/" + length
+        if (length > 0) trace += ":" + buffer[offset].code
+    }
+
+    override fun flush() { trace += "F" }
+    override fun close() { trace += "C" }
+}
+
+private fun writeRangeThroughBase(writer: java.io.Writer, chars: CharArray) {
+    writer.write(chars, 1, 2)
+    writer.write(chars, chars.size, 0)
+}
+
+private fun checkRangeFailure(writer: java.io.Writer, data: CharArray) {
+    try {
+        writer.write(data, data.size, 1)
+        println("accepted")
+    } catch (_: IndexOutOfBoundsException) {
+        println("bounds")
+    }
+}
+
+private fun caseCustomWriterRange() {
+    val data = charArrayOf('x', 'A', 'B', 'y')
+    val custom = RangeWriterProbe()
+    val base: java.io.Writer = custom
+    custom.write(data, 2, 1)
+    writeRangeThroughBase(base, data)
+    base.write("Z")
+    base.flush()
+    try {
+        base.write(data, -1, 1)
+        println("accepted")
+    } catch (error: java.io.IOException) {
+        println(error === custom.failure)
+    }
+    base.close()
+    println(custom.trace)
+    println(custom.marker())
+}
+
+private fun caseBoxedStringWriterRange() {
+    val data = charArrayOf('x', 0xD800.toChar(), 0.toChar(), 'y')
+    val string = java.io.StringWriter()
+    string.write(data, 3, 1)
+    writeRangeThroughBase(string, data)
+    checkRangeFailure(string, data)
+    val result = string.toString()
+    println(result.length)
+    println(result[0].code)
+    println(result[1].code)
+    println(result[2].code)
+}
+
+private class RangeWriterRelay(target: java.io.Writer) : java.io.FilterWriter(target) {
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        super.write(buffer, offset, length)
+    }
+}
+
+private fun caseForwardedWriterRange() {
+    val data = charArrayOf('x', 'A', 'B', 'y')
+    val sink = java.io.StringWriter()
+    val buffered = java.io.BufferedWriter(sink, 16)
+    buffered.write(data, 2, 1)
+    writeRangeThroughBase(buffered, data)
+    checkRangeFailure(buffered, data)
+    val base: java.io.Writer = buffered
+    base.flush()
+    println(sink.toString())
+    base.close()
+    try {
+        base.write(data, 0, 1)
+        println("accepted")
+    } catch (_: java.io.IOException) {
+        println("closed")
+    }
+    val array = java.io.CharArrayWriter()
+    array.write(data, 2, 1)
+    writeRangeThroughBase(array, data)
+    checkRangeFailure(array, data)
+    println(array.toString())
+    val custom = RangeWriterProbe()
+    val relay = RangeWriterRelay(custom)
+    writeRangeThroughBase(relay, data)
+    println(custom.trace)
+    val printing = java.io.PrintWriter(custom)
+    writeRangeThroughBase(printing, data)
+    println(custom.trace)
+    println(printing.checkError())
+    val asWriter: java.io.Writer = printing
+    asWriter.write(data, -1, 1)
+    println(printing.checkError())
+}
+
 private fun caseStringWriterRange() {
     val writer = java.io.StringWriter()
     val chars = charArrayOf('x', 0xD800.toChar(), 'a', 0xDC00.toChar(),
@@ -1539,6 +1646,12 @@ fun main() {
     caseMessageDigestIsEqualComparisonContract()
     println("[string_writer_range]")
     caseStringWriterRange()
+    println("[custom_writer_range]")
+    caseCustomWriterRange()
+    println("[boxed_string_writer_range]")
+    caseBoxedStringWriterRange()
+    println("[forwarded_writer_range]")
+    caseForwardedWriterRange()
     println("[file_path_component_helpers]")
     caseFilePathComponentHelpers()
     println("[reader_read_text_chunks]")
