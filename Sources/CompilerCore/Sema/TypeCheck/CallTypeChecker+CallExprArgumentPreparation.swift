@@ -456,7 +456,8 @@ extension CallTypeChecker {
                             isSuspend: functionType.isSuspend,
                             isCallableReference: functionType.isCallableReference,
                             nullability: functionType.nullability,
-                            throws: functionType.throws
+                            throws: functionType.throws,
+                            receiverDslMarkers: functionType.receiverDslMarkers
                         )))
                     }
                 }

@@ -556,7 +556,7 @@ public extension TypeSystem {
             contextReceivers: newContextReceivers,
             receiver: newReceiver, params: newParams, returnType: newReturn,
             isSuspend: functionType.isSuspend, isCallableReference: functionType.isCallableReference,
-            nullability: functionType.nullability
+            nullability: functionType.nullability, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 }

@@ -359,6 +359,10 @@ extension ExprTypeChecker {
             bodyCtx = bodyCtx.with(implicitReceiverType: receiverType)
             let receiverSymbol = SyntheticSymbolScheme.lambdaReceiverSymbol(for: id)
             bodyCtx.implicitReceiverStack.append((receiverType, receiverSymbol))
+            if let markers = expectedFunctionType?.receiverDslMarkers {
+                bodyCtx.receiverTypeUseDslMarkers[receiverSymbol] = Set(markers)
+                bodyCtx.activeDslMarkerAnnotations.formUnion(markers)
+            }
             lambdaLocals[ctx.interner.intern("this")] = (
                 type: receiverType,
                 symbol: receiverSymbol,
@@ -575,7 +579,8 @@ extension ExprTypeChecker {
                 isSuspend: expectedFunctionType.isSuspend,
                 isCallableReference: expectedFunctionType.isCallableReference,
                 nullability: expectedFunctionType.nullability,
-                throws: expectedFunctionType.throws
+                throws: expectedFunctionType.throws,
+                receiverDslMarkers: expectedFunctionType.receiverDslMarkers
             )
             let underlyingFuncType = sema.types.make(.functionType(underlyingFunctionType))
             sema.bindings.bindSamUnderlyingFunctionType(id, type: underlyingFuncType)
@@ -701,7 +706,8 @@ extension ExprTypeChecker {
                     returnType: optimizedReturnType,
                     isSuspend: expectedFunctionType.isSuspend,
                     nullability: expectedFunctionType.nullability,
-                    throws: expectedFunctionType.throws
+                    throws: expectedFunctionType.throws,
+                    receiverDslMarkers: expectedFunctionType.receiverDslMarkers
                 )))
             } else {
                 sema.types.make(.functionType(expectedFunctionType))

@@ -171,6 +171,7 @@ extension DataFlowSemaPhase {
                 contractImplicationEffects: metadataRecord.contractImplicationEffects,
                 canThrow: metadataRecord.canThrow,
                 valueParameterNames: metadataRecord.valueParameterNames,
+                parameterReceiverDslMarkers: metadataRecord.parameterReceiverDslMarkers,
                 reifiedTypeParameterIndices: metadataRecord.reifiedTypeParameterIndices,
                 typeSignature: metadataRecord.typeSignature,
                 typeParameterUpperBoundsSignatures: metadataRecord.typeParameterUpperBoundsSignatures,
@@ -521,18 +522,24 @@ extension DataFlowSemaPhase {
                     returnCondition: effect.returnCondition, argumentCondition: effect.argumentCondition,
                     targetType: targetType), for: ownerSymbol)
         }
+        var parameterTypes = functionType.params
+        if record.parameterReceiverDslMarkers.count == parameterTypes.count {
+            for (index, markers) in record.parameterReceiverDslMarkers.enumerated() where !markers.isEmpty {
+                parameterTypes[index] = types.attachingReceiverDslMarkers(markers, to: parameterTypes[index])
+            }
+        }
         return FunctionSignature(
             receiverType: functionType.receiver,
             contextReceiverTypes: functionType.contextReceivers,
             contextParameterTypes: functionType.contextReceivers,
             parameterTypes: isStdlibArtifact ? javaComparatorParameterTypes(
                 javaCollectionsParameterTypes(
-                    functionType.params, fqName: record.fqName, types: types, interner: interner
+                    parameterTypes, fqName: record.fqName, types: types, interner: interner
                 ),
                 fqName: record.fqName,
                 types: types,
                 interner: interner
-            ) : functionType.params,
+            ) : parameterTypes,
             returnType: isStdlibArtifact ? javaCollectionsReturnType(
                 javaThreadLocalReturnType(
                     functionType.returnType, fqName: record.fqName, types: types, interner: interner

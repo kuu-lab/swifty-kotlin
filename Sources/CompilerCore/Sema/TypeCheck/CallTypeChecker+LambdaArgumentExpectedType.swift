@@ -571,7 +571,7 @@ extension CallTypeChecker {
             isSuspend: functionType.isSuspend,
             isCallableReference: functionType.isCallableReference,
             nullability: functionType.nullability,
-            throws: functionType.throws
+            throws: functionType.throws, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 
@@ -1092,7 +1092,8 @@ extension CallTypeChecker {
             params: first.functionType.params,
             returnType: types.nullableAnyType,
             isSuspend: first.functionType.isSuspend,
-            nullability: first.functionType.nullability
+            nullability: first.functionType.nullability,
+            receiverDslMarkers: first.functionType.receiverDslMarkers
         )))
     }
 
@@ -1102,7 +1103,7 @@ extension CallTypeChecker {
     ) -> Bool {
         guard lhs.isSuspend == rhs.isSuspend,
               lhs.params.count == rhs.params.count,
-              lhs.receiver == rhs.receiver
+              lhs.receiver == rhs.receiver, lhs.receiverDslMarkers == rhs.receiverDslMarkers
         else {
             return false
         }
