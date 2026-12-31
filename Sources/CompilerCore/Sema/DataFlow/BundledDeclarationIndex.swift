@@ -10,6 +10,7 @@ package struct BundledDeclarationIndex: Sendable {
     static let empty = BundledDeclarationIndex(keys: [], nominalFQNames: [])
 
     private let keys: Set<BundledMemberKey>
+    private let importedDefaultCallKeys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>]
@@ -21,6 +22,7 @@ package struct BundledDeclarationIndex: Sendable {
 
     init(
         keys: Set<BundledMemberKey> = [],
+        importedDefaultCallKeys: Set<BundledMemberKey> = [],
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:],
@@ -31,6 +33,7 @@ package struct BundledDeclarationIndex: Sendable {
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
+        self.importedDefaultCallKeys = importedDefaultCallKeys
         self.topLevelFunctionExtensions = topLevelFunctionExtensions
         self.linkedConcreteExtensions = linkedConcreteExtensions
         self.linkedConcreteMembers = linkedConcreteMembers
@@ -57,6 +60,12 @@ package struct BundledDeclarationIndex: Sendable {
     func contains(ownerFQName: [InternedString], name: InternedString) -> Bool {
         keys.contains { $0.ownerFQName == ownerFQName && $0.name == name }
             || importedMemberIndex?.contains(owner: ownerFQName, name: name) == true
+    }
+
+    /// An imported member may own a positional call with trailing defaults
+    /// without changing the declaration's full arity in the ordinary index.
+    func containsImportedDefaultedMember(ownerFQName: [InternedString], name: InternedString, arity: Int) -> Bool {
+        importedDefaultCallKeys.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity))
     }
 
     // The member inventory also includes properties and nominal members; only
@@ -99,6 +108,7 @@ package struct BundledDeclarationIndex: Sendable {
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
+            importedDefaultCallKeys: importedDefaultCallKeys,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             linkedConcreteMembers: linkedConcreteMembers,
@@ -116,6 +126,7 @@ package struct BundledDeclarationIndex: Sendable {
     ) {
         self = BundledDeclarationIndex(
             keys: self.keys.union(keys),
+            importedDefaultCallKeys: importedDefaultCallKeys,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             linkedConcreteMembers: linkedConcreteMembers,
@@ -177,6 +188,7 @@ package struct BundledDeclarationIndex: Sendable {
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
         return BundledDeclarationIndex(
             keys: sourceKeys,
+            importedDefaultCallKeys: memberOwnership.importedDefaultCallKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
@@ -202,27 +214,44 @@ package struct BundledDeclarationIndex: Sendable {
         linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>],
         linkedMemberProperties: [BundledMemberKey: Set<String>],
         computedMutableMemberProperties: Set<BundledMemberKey>,
-        linkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
+        linkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>],
+        importedDefaultCallKeys: Set<BundledMemberKey>
     ) {
         let bundled = bundledFileIDs(in: sourceManager)
         var result: [BundledMemberKey: Set<String>] = [:]
         var computed: Set<BundledMemberKey> = []
         var linked: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:]
         var linkedMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:]
-        func collectMembers(_ decl: Decl, parent: [InternedString], authored: Bool) {
+        var importedDefaultCallKeys: Set<BundledMemberKey> = []
+        func collectMembers(_ decl: Decl, parent: [InternedString], authored: Bool, importedClassfile: Bool) {
             let shape: (name: InternedString, properties: [DeclID], functions: [DeclID], isInterface: Bool)
             switch decl {
             case let .classDecl(value): shape = (value.name, value.memberProperties, value.memberFunctions, false)
-            case let .interfaceDecl(value): shape = (value.name, value.memberProperties, [], true)
-            case let .objectDecl(value): shape = (bundledObjectOwnerName(value, interner: interner), value.memberProperties, [], false)
+            case let .interfaceDecl(value): shape = (value.name, value.memberProperties, value.memberFunctions, true)
+            case let .objectDecl(value): shape = (bundledObjectOwnerName(value, interner: interner), value.memberProperties, value.memberFunctions, false)
             default: return
             }
             let owner = parent + [shape.name]
-            if authored {
+            if authored, case .classDecl = decl {
                 for id in shape.functions {
                     if let signature = BundledLinkedConcreteMemberSignature(declaration: id, ownerFQName: owner, ast: ast),
                        case let .funDecl(function)? = ast.arena.decl(id) {
                         linkedMembers[signature, default: []].insert(function.range)
+                    }
+                }
+            }
+            if importedClassfile {
+                for id in shape.functions {
+                    guard case let .funDecl(function)? = ast.arena.decl(id),
+                          function.receiverType == nil, function.contextReceivers.isEmpty, function.typeParams.isEmpty,
+                          function.modifiers.intersection([.private, .protected, .internal]).isEmpty,
+                          !function.valueParams.contains(where: \.isVararg)
+                    else { continue }
+                    var arity = function.valueParams.count
+                    for parameter in function.valueParams.reversed() {
+                        guard parameter.defaultValue != nil else { break }
+                        arity -= 1
+                        importedDefaultCallKeys.insert(BundledMemberKey(ownerFQName: owner, name: function.name, arity: arity))
                     }
                 }
             }
@@ -271,19 +300,20 @@ package struct BundledDeclarationIndex: Sendable {
             }
             for nested in decl.nestedNominalDecls {
                 if let child = ast.arena.decl(nested) {
-                    collectMembers(child, parent: owner, authored: authored)
+                    collectMembers(child, parent: owner, authored: authored, importedClassfile: importedClassfile)
                 }
             }
         }
         for file in ast.sortedFiles where bundled.contains(file.fileID) {
             let authored = sourceManager.origin(of: file.fileID) == .bundledStdlib
                 && sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
+            let importedClassfile = sourceManager.jvmProvenance(of: file.fileID) == .importedClassfile
             for id in file.topLevelDecls {
                 guard let decl = ast.arena.decl(id) else { continue }
-                collectMembers(decl, parent: file.packageFQName, authored: authored)
+                collectMembers(decl, parent: file.packageFQName, authored: authored, importedClassfile: importedClassfile)
             }
         }
-        return (linkedMembers, result, computed, linked)
+        return (linkedMembers, result, computed, linked, importedDefaultCallKeys)
     }
 
     static func build(sourceManager: SourceManager, symbols: SymbolTable, types: TypeSystem) -> BundledDeclarationIndex {
