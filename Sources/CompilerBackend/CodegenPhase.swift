@@ -294,7 +294,7 @@ public final class CodegenPhase: CompilerPhase {
                 manifestDict["nativeStdlibABI"] = try abi.write(in: root)
             }
         } else if let inlineReferences, !objectPaths.isEmpty {
-            let inputs = LinkPhase().discoverLibraryLinkInputs(
+            let inputs = try LinkPhase().discoverLibraryLinkInputs(
                 searchPaths: ctx.options.effectiveLibrarySearchPaths,
                 target: ctx.options.target
             )

@@ -56,7 +56,9 @@ struct NativeObjectDependencies {
               let signature = IncrementalEnvironmentFingerprint.signature(of: tool) else { return [] }
         let capability = "native-stdlib-abi-v1=\(signature)"
         if options.stdlibOnly { return [capability] }
-        let inputs = LinkPhase().discoverLibraryLinkInputs(searchPaths: options.effectiveLibrarySearchPaths, target: options.target)
+        guard let inputs = try? LinkPhase().discoverLibraryLinkInputs(
+            searchPaths: options.effectiveLibrarySearchPaths, target: options.target
+        ) else { return [capability, "native-stdlib-abi=unreadable:\(UUID())"] }
         let dependencies = inputs.dependencies
         guard dependencies.providers.count == 1,
               options.emit == .library || !dependencies.consumers.isEmpty else { return [] }

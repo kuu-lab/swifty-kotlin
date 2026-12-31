@@ -12,7 +12,7 @@ struct LibraryStdlibCallTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let dependencyArchive = directory.appendingPathComponent("libStdlibDependency.a").path
-        let dependencyObjects = LinkPhase().discoverLibraryObjects(searchPaths: [stdlib])
+        let dependencyObjects = try LinkPhase().discoverLibraryObjects(searchPaths: [stdlib])
         try #require(!dependencyObjects.isEmpty)
         let archiveResult = try CommandRunner.run(
             executable: CommandRunner.resolveExecutable("ar", fallback: "/usr/bin/ar"),

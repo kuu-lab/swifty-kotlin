@@ -395,6 +395,11 @@ public enum StdlibArtifactCache {
         let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         guard descriptor >= 0 else { return .unavailable }
         defer { close(descriptor) }
+        return readManifest(descriptor: descriptor, limit: limit)
+    }
+
+    static func readManifest(descriptor: Int32, limit: Int) -> ManifestRead {
+        guard limit >= 0, limit < Int.max else { return .unavailable }
         var info = stat()
         guard fstat(descriptor, &info) == 0,
               (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
