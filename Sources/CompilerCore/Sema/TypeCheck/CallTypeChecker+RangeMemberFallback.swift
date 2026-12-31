@@ -428,6 +428,14 @@ extension CallTypeChecker {
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
+            if let transform = expectation.transform, !explicitTypeArgs.isEmpty {
+                return resolveExplicitRangeTransform(
+                    id, transform: transform, calleeName: calleeName,
+                    elementType: rangeMemberElementType(sema: sema, rangeKind: rangeKind),
+                    argument: args[callbackIndex], explicitTypeArgs: explicitTypeArgs,
+                    safeCall: safeCall, ctx: ctx, locals: &locals
+                )
+            }
             let inferredTransformType = driver.inferExpr(
                 lambdaArgExpr,
                 ctx: ctx,
@@ -571,7 +579,7 @@ extension CallTypeChecker {
             {
                 return nil
             }
-            if expectation.singleParameterName == knownNames.transform {
+            if let transform = expectation.transform {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
                 // Do not send an incompatible callable into the range ABI.
@@ -579,15 +587,17 @@ extension CallTypeChecker {
                     from: inferredTransformType, compatibleWith: expectation.expectedType
                 ), case let .functionType(function) = sema.types.kind(of: witness)
                 else { return nil }
+                let result: TypeID
                 if case let .lambdaLiteral(_, body, _, _) = ctx.ast.arena.expr(lambdaArgExpr),
                    let bodyType = sema.bindings.exprType(for: body)
                 {
                     // A contextual lambda can retain the erased return hint
                     // even though its checked body has a more precise type.
-                    mappedElementType = bodyType
+                    result = bodyType
                 } else {
-                    mappedElementType = function.returnType
+                    result = function.returnType
                 }
+                mappedElementType = transform.filtersNulls ? sema.types.makeNonNullable(result) : result
             }
             if case let .functionType(expectedFunction) = sema.types.kind(of: expectation.expectedType),
                expectedFunction.returnType == sema.types.booleanType,
@@ -934,13 +944,8 @@ extension CallTypeChecker {
         case knownNames.toList, knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
              knownNames.take, knownNames.drop, knownNames.sorted:
             return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
-        case knownNames.mapMember, knownNames.mapIndexed:
+        case knownNames.mapMember, knownNames.mapIndexed, knownNames.mapNotNull:
             return rangeMemberListType(elementType: mappedElementType ?? sema.types.anyType, sema: sema, interner: interner)
-        case knownNames.mapNotNull:
-            return rangeMemberListType(
-                elementType: sema.types.makeNonNullable(mappedElementType ?? sema.types.anyType),
-                sema: sema, interner: interner
-            )
         case knownNames.fold, knownNames.foldIndexed:
             return sema.types.anyType
         case knownNames.chunked, knownNames.windowed:
@@ -970,6 +975,7 @@ extension CallTypeChecker {
         let argumentIndex: Int
         let expectedType: TypeID
         let singleParameterName: InternedString?
+        let transform: RangeTransform?
     }
 
     private func rangeMemberLambdaExpectation(
@@ -992,16 +998,29 @@ extension CallTypeChecker {
             let type = sema.types.make(.functionType(FunctionType(
                 params: params, returnType: result, isSuspend: false, nullability: .nonNull
             )))
-            return RangeCallbackExpectation(argumentIndex: index, expectedType: type, singleParameterName: name)
+            return RangeCallbackExpectation(
+                argumentIndex: index, expectedType: type, singleParameterName: name, transform: nil
+            )
+        }
+        func transform(leadingInputs: [TypeID] = [], filtersNulls: Bool = false) -> RangeCallbackExpectation? {
+            guard argCount == 1 else { return nil }
+            let shape = RangeTransform(leadingInputs: leadingInputs, filtersNulls: filtersNulls)
+            return RangeCallbackExpectation(
+                argumentIndex: 0,
+                expectedType: shape.callback(element: elementType, result: sema.types.nullableAnyType, types: sema.types),
+                singleParameterName: knownNames.transform, transform: shape
+            )
         }
 
         switch calleeName {
         case knownNames.forEach:
             return callback([elementType], returning: sema.types.unitType)
-        case knownNames.mapMember, knownNames.mapNotNull:
-            return callback([elementType], returning: sema.types.nullableAnyType, named: knownNames.transform)
+        case knownNames.mapMember:
+            return transform()
         case knownNames.mapIndexed:
-            return callback([int, elementType], returning: sema.types.nullableAnyType, named: knownNames.transform)
+            return transform(leadingInputs: [int])
+        case knownNames.mapNotNull:
+            return transform(filtersNulls: true)
         case knownNames.filter, knownNames.filterNot, knownNames.find, knownNames.findLast,
              knownNames.first, knownNames.firstOrNull, knownNames.last, knownNames.lastOrNull,
              knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
