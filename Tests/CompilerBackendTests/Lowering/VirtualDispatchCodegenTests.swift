@@ -8,7 +8,7 @@ import Testing
 
 private enum LLVMBackendProbe {
     nonisolated(unsafe) static let shared: LLVMBackend? = try? LLVMBackend(
-        target: defaultTargetTriple(),
+        target: CompilerTestSupport.defaultTargetTriple(),
         optLevel: .O0,
         debugInfo: false,
         diagnostics: DiagnosticEngine()
@@ -270,7 +270,10 @@ struct VirtualDispatchCodegenTests {
         module: KIRModule
     ) -> CompilationContext {
         let sema = makeSemaModule(symbols: symbols, types: types, bindings: BindingTable(), diagnostics: DiagnosticEngine()).ctx
-        let ctx = makeCompilationContext(inputs: [], moduleName: moduleName, includeStdlib: true, interner: interner)
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: [], moduleName: moduleName, includeStdlib: false,
+            interner: interner, allowDefaultStdlibLibrary: false
+        )
         ctx.kir = module
         ctx.sema = sema
         return ctx
