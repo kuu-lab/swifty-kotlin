@@ -41,7 +41,7 @@ final class RuntimeSequenceIteratorBox {
         case let .nullableGenerator(fnPtr, closureRaw):
             source = .nullable(fnPtr: fnPtr, closureRaw: closureRaw)
         case let .lazyBuilder(coroutine):
-            source = .builder(coroutine.freshIterator())
+            source = .builder(coroutine.freshIterator(preservesDelegateReadiness: seq.steps.count == 1))
         case let .pullSource(produce):
             source = .pull(produce: produce)
         case let .delegatedSource(raw):
@@ -264,6 +264,13 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     private var exhausted = false
     private var builderFailed = false
     private var started = false
+    // The direct sequence iterator owns the current delegate across retries.
+    private var directDelegateRoot: RuntimeGCRootedValue?
+
+    private var directBuilder: RuntimeSequenceCoroutine? {
+        guard seq.steps.count == 1, case let .builder(coroutine) = source else { return nil }
+        return coroutine
+    }
 
     init(seq: RuntimeSequenceBox, source: Source) {
         self.seq = seq
@@ -282,6 +289,28 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
             started = true
             guard runtimeSequenceBeginTraversal(seq, outThrown: outThrown) else {
                 exhausted = true
+                return false
+            }
+        }
+
+        if let directBuilder {
+            // Move the root via a local value, so callbacks do not run under
+            // either the coroutine lock or an inout access to this cursor.
+            var root = directDelegateRoot
+            let readiness = directBuilder.probeDirectNext(delegateRoot: &root)
+            directDelegateRoot = root
+            switch readiness {
+            case .ready:
+                return true
+            case .done:
+                exhausted = true
+                return false
+            case let .delegateFailure(thrown):
+                outThrown?.pointee = thrown
+                return false
+            case let .producerFailure(thrown):
+                builderFailed = true
+                outThrown?.pointee = thrown
                 return false
             }
         }
@@ -325,6 +354,12 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
     func next(outThrown: UnsafeMutablePointer<Int>?) -> Int {
         let hasElement = hasNext(outThrown: outThrown)
         if (outThrown?.pointee ?? 0) != 0 { return 0 }
+        if let directBuilder {
+            guard hasElement else { return runtimeThrowIteratorExhausted(outThrown) }
+            return withExtendedLifetime(directDelegateRoot) {
+                directBuilder.consumeDirectNext(outThrown: outThrown)
+            }
+        }
         guard hasElement, bufferedIndex < bufferedElements.count else {
             return runtimeThrowIteratorExhausted(outThrown)
         }
