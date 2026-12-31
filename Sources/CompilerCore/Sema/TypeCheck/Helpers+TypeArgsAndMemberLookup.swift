@@ -1524,6 +1524,7 @@ extension TypeCheckHelpers {
                 substitution[typeVar] = sema.types.capturedTypeForStarProjection(
                     parameter: typeParamSymbol,
                     ownerTypeParameters: ownerTypeParamSymbols,
+                    owner: ownerSymbol, argumentIndex: index,
                     origin: CapturedTypeOrigin(
                         receiverType: nonNullReceiver,
                         receiverDeclaration: receiverDeclaration,
