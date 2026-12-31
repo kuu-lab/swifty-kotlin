@@ -798,7 +798,6 @@ def rewrite_bridge(bridge: str, bins: list[Bin]) -> str:
             bridge,
         )
     surviving = {bin.name for bin in bins if bin.layer == "runtime"}
-    # Bridge.c still names two initializers whose files are already gone.
     # Only symbols that named a file in this plan have to survive the rewrite.
     missing = (set(INIT_RE.findall(bridge)) & set(stem_map)) - surviving
     if missing:
