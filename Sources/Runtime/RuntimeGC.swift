@@ -1987,9 +1987,7 @@ func kk_runtime_reset_flow() {
 func kk_runtime_reset_thread_local() {
     let boxes = runtimeStorage.withThreadLocalLock { state -> [UnsafeMutableRawPointer] in
         let boxes = state.threadLocalBoxes.compactMap(UnsafeMutableRawPointer.init(bitPattern:))
-        state.threadLocalBoxes.removeAll(keepingCapacity: false)
-        state.threadLocalValues.removeAll(keepingCapacity: false)
-        state.threadLocalReceiversByOwner.removeAll(keepingCapacity: false)
+        state = ThreadLocalState()
         return boxes
     }
     releaseRegisteredRuntimeBoxes(boxes)
@@ -2022,12 +2020,7 @@ private func releaseRegisteredRuntimeBoxes(_ pointers: [UnsafeMutableRawPointer]
 
 func kk_runtime_reset_delegate() {
     runtimeStorage.withDelegateLock { state in
-        state.callableRefMetadataByValue.removeAll(keepingCapacity: false)
-        state.functionValueCallableRefIdentityByValue.removeAll(keepingCapacity: false)
-        state.callableAdapterIdentityByValue.removeAll(keepingCapacity: false)
-        state.functionTypePayloadByValue.removeAll(keepingCapacity: false)
-        state.functionDescriptionsByValue.removeAll(keepingCapacity: false)
-        state.functionEnclosingClassNamesByPointer.removeAll(keepingCapacity: false)
+        state = DelegateState()
     }
 }
 
