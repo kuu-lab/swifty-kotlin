@@ -36,6 +36,7 @@ fi
 echo "candidate $*" >> "$TRACE"
 if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]]; then
   echo "artifact=${DIFF_STDLIB_LIBRARY-unset} expected=$DIFF_NATIVE_EXPECT_STDOUT" >> "$TRACE"
+  echo "limits $DIFF_NATIVE_STDLIB_MODE $DIFF_COMPILE_TIMEOUT $DIFF_RUN_TIMEOUT" >> "$TRACE"
   if [[ "${MOCK_FAILURE:-}" == source-timeout && "$DIFF_NATIVE_STDLIB_MODE" == source ]]; then exit 124; fi
 fi
 [[ "$*" != *compile_fail* ]] || exit 1
@@ -79,6 +80,7 @@ chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" KSWIFTC="$tmp/bin/kswiftc" KOTLINC="$tmp/bin/kotlinc" JAVA_BIN="$tmp/bin/java"
 export TRACE="$tmp/trace" MOCK_JAR="$tmp/mock.jar"
 unset DIFF_NATIVE_STDLIB_MODE DIFF_NATIVE_EXPECT_STDOUT DIFF_KSWIFTC_FLAGS DIFF_STDLIB_LIBRARY DIFF_PARALLEL_NATIVE_COMPILE KOTLINC_CLASSPATH
+unset DIFF_COMPILE_TIMEOUT DIFF_RUN_TIMEOUT
 export DIFF_BACKEND=native
 
 run() {
@@ -150,6 +152,9 @@ run 'unknown mode' 1 'Invalid DIFF_NATIVE_STDLIB_MODE' "$fixture" DIFF_NATIVE_ST
 test ! -s "$TRACE"; echo 'PASS reject unknown stdlib mode'
 
 expected="$scripts/../Tests/SharedFixtures/Kotlin/anonymous_object_outer_run.expected"
+run 'no skipped expectation' 1 'No cases selected for DIFF_BACKEND=native' "$tmp/excluded.kt" \
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_NATIVE_EXPECT_STDOUT="$expected"
+test ! -s "$TRACE"
 run 'no directory expectation' 1 'requires a single Native input' "$tmp/compile_fail" DIFF_NATIVE_EXPECT_STDOUT="$expected"
 run 'no negative expectation' 1 'requires a passing Native runtime case' "$tmp/compile_fail/bad.kt" DIFF_NATIVE_EXPECT_STDOUT="$expected" DIFF_STDLIB_LIBRARY="$tmp/artifact"
 printf '// DIFF_EXPECT_EXIT: 7\nfun main() {}\n' > "$tmp/exit.kt"
@@ -168,6 +173,10 @@ for opt in O0 O2; do
   run "capture $opt" 0 'Summary: total=1 failed=0 passed=1' "$opt" DIFF_STDLIB_LIBRARY="$tmp/artifact"
   [[ "$(grep -c '^candidate ' "$TRACE")" == 4 && "$(grep -c '^stock ' "$TRACE")" == 4 ]]
   no_trace 'producer '
+  source_timeout=2100
+  if [[ "$opt" == O2 ]]; then source_timeout=4200; fi
+  [[ "$(grep -cx 'limits artifact 900 10' "$TRACE")" == 2 ]]
+  [[ "$(grep -cx "limits source $source_timeout 60" "$TRACE")" == 2 ]]
   for name in anonymous_object_outer_run anonymous_object_outer_run_controls; do
     flags="-$opt -m AnonymousObjectOuterRun --no-incremental $fixtures/$name.kt"
     trace_line "candidate --no-stdlib --stdlib-library $tmp/artifact $flags"
@@ -188,7 +197,10 @@ for failure in raw reference stderr timeout; do
   [[ "$(grep -c '^candidate ' "$TRACE")" == 1 ]]
   echo "PASS stop on capture $failure failure"
 done
-run 'stop on source compile timeout' 1 'kswiftc=124' O2 DIFF_STDLIB_LIBRARY="$tmp/artifact" MOCK_FAILURE=source-timeout
+run 'stop on source compile timeout' 1 'kswiftc=124' O2 \
+  DIFF_STDLIB_LIBRARY="$tmp/artifact" DIFF_COMPILE_TIMEOUT=43 MOCK_FAILURE=source-timeout
 [[ "$(grep -c '^candidate ' "$TRACE")" == 3 ]]
+trace_line 'limits artifact 43 10'
+trace_line 'limits source 43 60'
 no_trace 'producer '
 echo 'PASS stop on source timeout without falling back to artifact'
