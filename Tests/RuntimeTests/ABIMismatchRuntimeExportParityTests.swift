@@ -485,11 +485,20 @@ struct ABIMismatchRuntimeExportParityTests {
     @Test
     func testDispatchTableLookupsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
-        for name in [
-            "kk_itable_lookup", "kk_itable_lookup_dynamic", "kk_vtable_lookup", "kk_vtable_lookup_or_default",
+        for (name, parameterNames) in [
+            ("__kk_itable_lookup", ["receiver", "ifaceSlot", "methodSlot"]),
+            ("__kk_itable_lookup_dynamic", ["receiver", "interfaceTypeID", "methodSlot"]),
+            ("__kk_vtable_lookup", ["receiver", "slot"]),
+            ("__kk_vtable_lookup_or_default", ["receiver", "slot", "defaultMethod"]),
         ] {
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
             let spec = try #require(RuntimeABISpec.byName[name])
             let export = try #require(exports[name])
+            #expect(spec.parameters.map(\.name) == parameterNames)
+            #expect(spec.parameters.allSatisfy { $0.type == .intptr })
+            #expect(spec.returnType == .intptr)
             #expect(!spec.isThrowing)
             #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
             #expect(spec.parameterTypeStrings == export.parameterTypes)
