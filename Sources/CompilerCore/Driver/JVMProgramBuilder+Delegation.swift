@@ -55,12 +55,8 @@ extension JVMProgramBuilder {
                 }
                 guard let target, let field = plan.delegateFields.first(where: { $0.0 == info.fieldSymbol })?.2, let sig = sema.symbols.functionSignature(for: symbol) else { throw JVMFrontendError(message: "Unsupported JVM delegated interface method.") }
                 let interfaceMemberName = context.interner.resolve(sema.symbols.symbol(info.interfaceMethodSymbol)!.name)
-                if target.owner == "java/util/Map", ["getOrDefault", "putIfAbsent"].contains(target.name) {
+                if target.owner == "java/util/Map", ["getOrDefault", "putIfAbsent"].contains(target.name) || interfaceMemberName == "set" {
                     // Keep Java's default methods inherited so virtual map calls use wrapper overrides.
-                    methods[symbol] = target
-                    continue
-                }
-                if target.owner == "java/util/Map", interfaceMemberName == "set" {
                     methods[symbol] = target
                     continue
                 }
@@ -98,8 +94,7 @@ extension JVMProgramBuilder {
         func forwarding(_ method: JVMForeignMethod, _ target: JVMForeignMethod, _ field: JVMField) throws -> JVMFunction {
             let b = try nominalBuilder(plan, name: method.name, parameters: method.parameters, result: method.result)
             let delegate = try b.value(field.type); b.instructions.append(.getField(field, b.thisValue!, delegate))
-            var args: [JVMValue] = []
-            for (input, type) in zip(Array(b.locals.dropFirst().prefix(method.parameters.count)), target.parameters) { args.append(try b.convert(input, to: type)) }
+            let args = try zip(Array(b.locals.dropFirst().prefix(method.parameters.count)), target.parameters).map { try b.convert($0.0, to: $0.1) }
             let result = target.result == .unit ? nil : try b.value(target.result)
             b.instructions.append(.foreignCall(target, receiver: delegate, arguments: args, result: result))
             b.instructions.append(.returnValue(method.result == .unit ? nil : try result.map { try b.convert($0, to: method.result) }))
