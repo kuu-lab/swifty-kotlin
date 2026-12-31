@@ -379,7 +379,7 @@ struct IteratorBridgePlanTests {
             expected = ("__kk_ulong_range_iterator", "__kk_ulong_range_hasNext", "__kk_ulong_range_next")
         case .builder:
             state.iteratorBuilderExprIDs.insert(receiver.rawValue)
-            expected = ("", "kk_iterator_hasNext", "__kk_iterator_builder_next")
+            expected = ("", "kk_iterator_hasNext", "kk_iterator_next")
         }
 
         var body: KIRLoweringEmitContext = []
@@ -395,7 +395,7 @@ struct IteratorBridgePlanTests {
         try #require(rewrite("__kk_range_hasNext", receiver: iterator, result: hasNext))
         try #require(rewrite("__kk_range_next", receiver: iterator, result: next))
         let keepsIteratorSlot = origin == .list || origin == .set
-        let throwingNext = keepsIteratorSlot || origin == .map
+        let throwingNext = keepsIteratorSlot || origin == .map || origin == .builder
         #expect(Array(body) == [
             origin == .builder ? .copy(from: receiver, to: iterator) : .call(
                 callee: interner.intern(expected.iterator), arguments: [receiver], result: iterator,

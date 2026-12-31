@@ -510,7 +510,10 @@ extension CallTypeChecker {
             callImplicitReceiverType = nil
         }
 
-        var argumentContextCandidates = candidates
+        var argumentContextCandidates = implicitReceiverLambdaContextCandidates(
+            candidates, args: args, explicitTypeArgs: explicitTypeArgs,
+            receiverType: callImplicitReceiverType, ctx: ctx
+        )
         var argumentContextReceiverType = callImplicitReceiverType
         var preInferredCallableCalleeType: TypeID?
         let localsBeforeCallee = locals

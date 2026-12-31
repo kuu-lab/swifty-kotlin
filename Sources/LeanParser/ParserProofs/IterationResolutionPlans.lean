@@ -123,7 +123,7 @@ inductive Action where
   | listNext
   | mapNext
   | ulongRangeNext
-  | builderNext
+  | builderNext -- Reserved wire action 13; current plans use iteratorNext.
   | iteratorNext
   deriving DecidableEq
 
@@ -171,10 +171,9 @@ def plan (callee : Callee) (receiver : Receiver) : Plan :=
     else if receiver.listIterator then { action := .listNext, thrownChannel := .preserve }
     else if receiver.mapIterator then { action := .mapNext, thrownChannel := .preserve }
     else if receiver.builder then
-      -- The generic entry accepts outThrown. The one-argument builder entry would leave
-      -- the rethrow tail without a defined slot and turn exhaustion into a panic.
-      if callee == .iteratorNext then { action := .iteratorNext, thrownChannel := .preserve }
-      else { action := .builderNext }
+      -- Both tracked builder routes use the checked generic iterator entry.
+      -- The legacy one-argument builder entry cannot deliver the thrown result.
+      { action := .iteratorNext, thrownChannel := .preserve }
     else {}
   | .listIteratorMember => if receiver.list then listIteratorPlan else {}
   | .iteratorMember => if receiver.list || receiver.set then listIteratorPlan else {}
@@ -185,8 +184,9 @@ theorem builder_iterator_next_preserves_thrown_channel (receiver : Receiver)
     plan .iteratorNext receiver = { action := .iteratorNext, thrownChannel := .preserve } := by
   simp [plan, isBuilder, notList, notMap]
 
-theorem builder_range_next_discards_thrown_channel :
-    plan .rangeNext { builder := true } = { action := .builderNext } := rfl
+theorem builder_range_next_preserves_thrown_channel :
+    plan .rangeNext { builder := true } =
+      { action := .iteratorNext, thrownChannel := .preserve } := rfl
 
 theorem ulong_range_has_precedence (receiver : Receiver) (isULongRange : receiver.ulongRange = true) :
     plan .rangeIterator receiver = { action := .ulongRangeIterator, resultKind := .ulongRange } := by

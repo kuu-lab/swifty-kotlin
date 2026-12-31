@@ -1,5 +1,10 @@
 extension DataEnumSealedSynthesisPass {
     func rewriteExpectEnumEntryReferences(module: KIRModule, sema: SemaModule) {
+        // The rewrite only recognizes fields of already-registered expect enums.
+        // A direct symbol/parent read cannot materialize a missing owner.
+        guard sema.symbols.isRecordingOverloadReads || !sema.symbols.symbolRecords(
+            ofKind: .enumClass, matching: { $0.flags.contains(.expectDeclaration) }
+        ).isEmpty else { return }
         var actualEntries: [SymbolID: SymbolID] = [:]
         for entryID in referencedEntrySymbols(in: module) {
             guard let entry = sema.symbols.symbol(entryID), entry.kind == .field else { continue }

@@ -513,17 +513,14 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         guard !syntheticEntryOrdinal.isEmpty else { return }
 
         module.arena.transformFunctions { function in
-            var newBody: [KIRInstruction] = []
+            var newBody = function.body
             var changed = false
-            for instruction in function.body {
+            for (index, instruction) in function.body.enumerated() {
                 guard case let .constValue(result, .symbolRef(sym)) = instruction,
                       let ordinal = syntheticEntryOrdinal[sym]
-                else {
-                    newBody.append(instruction)
-                    continue
-                }
+                else { continue }
                 changed = true
-                newBody.append(.constValue(result: result, value: .intLiteral(Int64(ordinal))))
+                newBody[index] = .constValue(result: result, value: .intLiteral(Int64(ordinal)))
             }
             if changed {
                 var updated = function

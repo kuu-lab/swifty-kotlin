@@ -269,12 +269,8 @@ struct CollectionDeclarationPrecedenceTests {
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
                 #expect(sema.bindings.callBinding(for: id) == nil)
-                let expectedCode = ctx.interner.resolve(name) != "sumOf" || arguments.count == 2
-                    ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0480"
-                #expect(ctx.errorDiagnostics.contains { error in
-                    error.code == expectedCode
-                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
-                })
+                let expectedCode = arguments.isEmpty ? "KSWIFTK-SEMA-0480" : "KSWIFTK-SEMA-0473"
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
                 continue
             }
             let binding = try #require(sema.bindings.callBinding(for: id))
@@ -311,6 +307,7 @@ struct CollectionDeclarationPrecedenceTests {
             }
         }
         #expect(invalidRanges.count == 6)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }

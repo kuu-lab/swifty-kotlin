@@ -307,7 +307,7 @@ struct ObjectQualifiedNestedConstructorTests {
         ("object Holder { private class Child }; fun result() = Holder.Child()", "KSWIFTK-SEMA-0040"),
         ("object Holder { class Child private constructor() }; fun result() = Holder.Child()", "KSWIFTK-SEMA-0040"),
         ("object Holder { class Child(val n: Int) }; fun result() = Holder.Child(\"bad\")", "KSWIFTK-SEMA-0473"),
-        ("object Holder { class Child(val n: Int) }; fun result() = Holder.Child()", "KSWIFTK-SEMA-0002"),
+        ("object Holder { class Child(val n: Int) }; fun result() = Holder.Child()", "KSWIFTK-SEMA-0480"),
         ("object Holder { class Child }; fun result() { val holder = Holder; holder.Child() }", "KSWIFTK-SEMA-0024"),
         ("object Holder { class Child }; fun result() = Holder?.Child()", "KSWIFTK-SEMA-0024"),
         ("object Holder { class Child; fun result() = this.Child() }", "KSWIFTK-SEMA-0024"),
@@ -318,6 +318,20 @@ struct ObjectQualifiedNestedConstructorTests {
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error && $0.code == diagnostic },
                 "\(ctx.diagnostics.diagnostics)")
+        if diagnostic == "KSWIFTK-SEMA-0480" {
+            let errors = ctx.errorDiagnostics
+            #expect(errors.count == 1)
+            let missing = try #require(errors.first)
+            #expect(missing.code == diagnostic)
+            #expect(missing.message == "No value passed for parameter 'n'.")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let calls = memberCallExprIDs(named: "Child", in: ast, interner: ctx.interner)
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(missing.primaryRange == ast.arena.exprRange(call))
+            #expect(sema.bindings.callBinding(for: call) == nil)
+        }
     }
 }
 
