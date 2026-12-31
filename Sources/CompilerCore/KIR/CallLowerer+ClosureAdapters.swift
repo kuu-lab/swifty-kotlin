@@ -1338,26 +1338,6 @@ extension CallLowerer {
             return [loweredArguments[0], loweredArguments[1], env]
         }
 
-        // KSP-1583: `runTest` forwards `testBody` — a suspend
-        // `TestScope.() -> Unit` value, usually a variable-held lambda
-        // rather than a literal — to the blocking-run bridge. Expand it to
-        // the (fnPtr, envRaw) pair suspend launcher thunks use at the ABI
-        // boundary; the runtime unpacks env into positional captures and
-        // binds the minted scope handle as `this` itself (the same
-        // convention `__kk_produce_launch` drives).
-        // Literal blocks never reach this path — CoroutineLoweringPass
-        // routes them through `kk_test_run_blocking_with_cont` instead.
-        if externalLinkName == "kk_test_run_blocking", loweredArguments.count == 3 {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                loweredArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
-        }
-
         if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {
             var seedArgument = loweredArguments[0]
             if let seedCallableInfo = driver.ctx.callableValueInfo(for: loweredArguments[0]),
