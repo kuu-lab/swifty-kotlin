@@ -470,12 +470,17 @@ extension CallTypeChecker {
                   declared.params == [conditionalParameterType],
                   declared.returnType == conditionalParameterType,
                   case let .nameRef(name, _) = ctx.ast.arena.expr(args[sibling].expr),
-                  let local = locals[name], local.isInitialized, !local.isMutable,
+                  let local = locals[name], local.isInitialized,
                   !locals.delegatedLocalSymbols.contains(local.symbol),
                   let symbol = ctx.cachedSymbol(local.symbol),
                   symbol.kind == .local || symbol.kind == .valueParameter,
                   sema.bindings.identifierSymbol(for: args[sibling].expr) == local.symbol,
                   let actualType = inferredNonLambdaArgTypes[sibling], actualType == local.type,
+                  // A mutable local can still prove this fixed signature when
+                  // its effective type is exactly its declared storage type.
+                  // A flow-narrowed wider storage type is not such evidence.
+                  !local.isMutable || (symbol.kind == .local
+                      && sema.symbols.propertyType(for: local.symbol) == actualType),
                   case let .functionType(actual) = types.kind(of: actualType),
                   actual.receiver == nil, actual.contextReceivers.isEmpty,
                   !actual.isSuspend, !actual.isCallableReference, actual.throws.isEmpty,
