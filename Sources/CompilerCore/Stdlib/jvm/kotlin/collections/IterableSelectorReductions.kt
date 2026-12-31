@@ -40,3 +40,45 @@ public inline fun <T, R> List<T>.foldRightIndexed(initial: R, operation: (Int, T
     }
     return accumulator
 }
+
+public inline fun <S, T : S> List<T>.reduceRight(operation: (T, S) -> S): S {
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
+    var accumulator: S = iterator.previous()
+    while (iterator.hasPrevious()) {
+        accumulator = operation(iterator.previous(), accumulator)
+    }
+    return accumulator
+}
+
+public inline fun <S, T : S> List<T>.reduceRightIndexed(operation: (Int, T, S) -> S): S {
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
+    var accumulator: S = iterator.previous()
+    while (iterator.hasPrevious()) {
+        val index = iterator.previousIndex()
+        accumulator = operation(index, iterator.previous(), accumulator)
+    }
+    return accumulator
+}
+
+public inline fun <S, T : S> List<T>.reduceRightOrNull(operation: (T, S) -> S): S? {
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) return null
+    var accumulator: S = iterator.previous()
+    while (iterator.hasPrevious()) {
+        accumulator = operation(iterator.previous(), accumulator)
+    }
+    return accumulator
+}
+
+public inline fun <S, T : S> List<T>.reduceRightIndexedOrNull(operation: (Int, T, S) -> S): S? {
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) return null
+    var accumulator: S = iterator.previous()
+    while (iterator.hasPrevious()) {
+        val index = iterator.previousIndex()
+        accumulator = operation(index, iterator.previous(), accumulator)
+    }
+    return accumulator
+}
