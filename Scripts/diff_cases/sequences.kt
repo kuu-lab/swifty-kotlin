@@ -2830,6 +2830,14 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
+    class One(private val value: Int) : AbstractList<Int>() {
+        override val size: Int get() = 1
+        override fun get(index: Int): Int = value
+    }
+    val custom: List<Int> = One(2)
+    println((sequenceOf(1, 2, 3) - custom).toList())
+    println((sequenceOf(1, 2, 3) + custom).toList())
+
     val sequenceRemovalTrace = mutableListOf<String>()
     var removedValue = 2
     val removalSource = Sequence {
