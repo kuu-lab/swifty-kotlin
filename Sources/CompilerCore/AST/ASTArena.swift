@@ -1,69 +1,41 @@
 import Foundation
 
 public struct ASTArenaSnapshot: Codable {
-    public let declarations: [Decl]
-    public let expressions: [Expr]
-    public let typeRefs: [TypeRef]
-    public let loopLabels: [ExprID: InternedString]
-    public let whenSubjectVarNames: [ExprID: InternedString]
-    public let whenSubjectTypeRefs: [ExprID: TypeRefID]
-    public let forVariableTypeRefs: [ExprID: TypeRefID]
-    public let lambdaParamTypeRefs: [ExprID: [TypeRefID?]]
-    public let callableRefReceiverTypeRefs: [ExprID: TypeRefID]
-    public let infixCallExpressions: Set<ExprID>
-    public let infixFunctionExpressions: Set<ExprID>
-    public let operatorFunctionExpressions: Set<ExprID>
-    public let explicitCallExpressions: Set<ExprID>
-    public let receiverExpressionArgsCallExpressions: Set<ExprID>
-    public let typeQualifierCallExpressions: Set<ExprID>
-    public let incrementDecrementExpressions: Set<ExprID>
-    public let incrementDecrementValueExpressions: Set<ExprID>
-    public let callResultCompoundAssignmentBlocks: Set<ExprID>
-    public let nullAssertedCompoundAssignReads: Set<ExprID>
-    public let nonFunctionLambdaLabels: Set<ExprID>
-    public let incrementDecrementCachedValues: [ExprID: ExprID]
-    public let expressionAnnotations: [ExprID: [AnnotationNode]]
-    public let anonymousFunctionExpressions: Set<ExprID>
-    public let labeledAnonymousFunctionExpressions: Set<ExprID>
-    public let parenthesizedExpressions: Set<ExprID>
-    public let localFunContextReceivers: [ExprID: [ContextReceiverDecl]]
-    public let localInlineFunctionExpressions: Set<ExprID>
-    public let localBodilessExemptFunctionExpressions: Set<ExprID>
-    public let localAbstractFunctionExpressions: Set<ExprID>
-    public let destructuringDeclLayouts: [ExprID: DestructuringDeclLayout]
-
-    private enum CodingKeys: String, CodingKey {
-        case declarations
-        case expressions
-        case typeRefs
-        case loopLabels
-        case whenSubjectVarNames
-        case whenSubjectTypeRefs
-        case forVariableTypeRefs
-        case lambdaParamTypeRefs
-        case callableRefReceiverTypeRefs
-        case infixCallExpressions
-        case infixFunctionExpressions
-        case operatorFunctionExpressions
-        case explicitCallExpressions
-        case receiverExpressionArgsCallExpressions
-        case typeQualifierCallExpressions
-        case incrementDecrementExpressions
-        case incrementDecrementValueExpressions
-        case callResultCompoundAssignmentBlocks
-        case nullAssertedCompoundAssignReads
-        case nonFunctionLambdaLabels
-        case incrementDecrementCachedValues
-        case expressionAnnotations
-        case anonymousFunctionExpressions
-        case labeledAnonymousFunctionExpressions
-        case parenthesizedExpressions
-        case localFunContextReceivers
-        case localInlineFunctionExpressions
-        case localBodilessExemptFunctionExpressions
-        case localAbstractFunctionExpressions
-        case destructuringDeclLayouts
-    }
+    public fileprivate(set) var declarations: [Decl]
+    public fileprivate(set) var expressions: [Expr]
+    public fileprivate(set) var typeRefs: [TypeRef]
+    public fileprivate(set) var loopLabels: [ExprID: InternedString]
+    public fileprivate(set) var whenSubjectVarNames: [ExprID: InternedString]
+    public fileprivate(set) var whenSubjectTypeRefs: [ExprID: TypeRefID]
+    public fileprivate(set) var forVariableTypeRefs: [ExprID: TypeRefID]
+    public fileprivate(set) var lambdaParamTypeRefs: [ExprID: [TypeRefID?]]
+    public fileprivate(set) var callableRefReceiverTypeRefs: [ExprID: TypeRefID]
+    public fileprivate(set) var infixCallExpressions: Set<ExprID>
+    public fileprivate(set) var infixFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var operatorFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var explicitCallExpressions: Set<ExprID>
+    public fileprivate(set) var receiverExpressionArgsCallExpressions: Set<ExprID>
+    public fileprivate(set) var typeQualifierCallExpressions: Set<ExprID>
+    public fileprivate(set) var incrementDecrementExpressions: Set<ExprID>
+    public fileprivate(set) var incrementDecrementValueExpressions: Set<ExprID>
+    public fileprivate(set) var callResultCompoundAssignmentBlocks: Set<ExprID>
+    public fileprivate(set) var nullAssertedCompoundAssignReads: Set<ExprID>
+    /// Tracks lambda literals whose leading `label@` is bound to a following
+    /// postfix expression. In Kotlin a label prefixes the whole postfix-unary
+    /// expression, so `foo@{ ... }()` labels the invocation rather than the
+    /// lambda — `return@foo` inside then targets a label that does not denote
+    /// a function and must be rejected.
+    public fileprivate(set) var nonFunctionLambdaLabels: Set<ExprID>
+    public fileprivate(set) var incrementDecrementCachedValues: [ExprID: ExprID]
+    public fileprivate(set) var expressionAnnotations: [ExprID: [AnnotationNode]]
+    public fileprivate(set) var anonymousFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var labeledAnonymousFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var parenthesizedExpressions: Set<ExprID>
+    public fileprivate(set) var localFunContextReceivers: [ExprID: [ContextReceiverDecl]]
+    public fileprivate(set) var localInlineFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var localBodilessExemptFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var localAbstractFunctionExpressions: Set<ExprID>
+    public fileprivate(set) var destructuringDeclLayouts: [ExprID: DestructuringDeclLayout]
 
     public init(
         declarations: [Decl],
@@ -258,126 +230,37 @@ struct ASTCallArgumentParent: Equatable {
 
 public final class ASTArena: @unchecked Sendable {
     private let lock = NSLock()
-    private var _decls: [Decl] = []
-    private var _exprs: [Expr] = []
-    private var _typeRefs: [TypeRef] = []
+    private var storage: ASTArenaSnapshot
     private var _expressionRangeIndex: ASTExpressionRangeIndex?
     private var _callArgumentParentsByExpr: [ExprID: [ASTCallArgumentParent]]?
-    private var _loopLabels: [ExprID: InternedString] = [:]
-    private var _whenSubjectVarNames: [ExprID: InternedString] = [:]
-    private var _whenSubjectTypeRefs: [ExprID: TypeRefID] = [:]
-    private var _forVariableTypeRefs: [ExprID: TypeRefID] = [:]
-    private var _lambdaParamTypeRefs: [ExprID: [TypeRefID?]] = [:]
-    private var _callableRefReceiverTypeRefs: [ExprID: TypeRefID] = [:]
-    private var _explicitCallExpressions: Set<ExprID> = []
-    private var _infixCallExpressions: Set<ExprID> = []
-    private var _infixFunctionExpressions: Set<ExprID> = []
-    private var _operatorFunctionExpressions: Set<ExprID> = []
-    private var _receiverExpressionArgsCallExpressions: Set<ExprID> = []
-    private var _typeQualifierCallExpressions: Set<ExprID> = []
-    private var _incrementDecrementExpressions: Set<ExprID> = []
-    private var _incrementDecrementValueExpressions: Set<ExprID> = []
-    private var _callResultCompoundAssignmentBlocks: Set<ExprID> = []
-    private var _nullAssertedCompoundAssignReads: Set<ExprID> = []
-    /// Tracks lambda literals whose leading `label@` is bound to a following
-    /// postfix expression. In Kotlin a label prefixes the whole postfix-unary
-    /// expression, so `foo@{ ... }()` labels the invocation rather than the
-    /// lambda — `return@foo` inside then targets a label that does not denote
-    /// a function and must be rejected.
-    private var _nonFunctionLambdaLabels: Set<ExprID> = []
-    private var _incrementDecrementCachedValues: [ExprID: ExprID] = [:]
-    private var _expressionAnnotations: [ExprID: [AnnotationNode]] = [:]
-    private var _anonymousFunctionExpressions: Set<ExprID> = []
-    private var _labeledAnonymousFunctionExpressions: Set<ExprID> = []
-    private var _parenthesizedExpressions: Set<ExprID> = []
-    private var _localFunContextReceivers: [ExprID: [ContextReceiverDecl]] = [:]
-    private var _localInlineFunctionExpressions: Set<ExprID> = []
-    private var _localBodilessExemptFunctionExpressions: Set<ExprID> = []
-    private var _localAbstractFunctionExpressions: Set<ExprID> = []
-    private var _destructuringDeclLayouts: [ExprID: DestructuringDeclLayout] = [:]
 
     public var decls: [Decl] {
         lock.lock()
         defer { lock.unlock() }
-        return _decls
+        return storage.declarations
     }
 
     public var exprs: [Expr] {
         lock.lock()
         defer { lock.unlock() }
-        return _exprs
+        return storage.expressions
     }
 
-    public init() {}
+    public init() {
+        storage = ASTArenaSnapshot(
+            declarations: [], expressions: [], typeRefs: [],
+            loopLabels: [:], whenSubjectVarNames: [:]
+        )
+    }
 
     public init(snapshot: ASTArenaSnapshot) {
-        _decls = snapshot.declarations
-        _exprs = snapshot.expressions
-        _typeRefs = snapshot.typeRefs
-        _loopLabels = snapshot.loopLabels
-        _whenSubjectVarNames = snapshot.whenSubjectVarNames
-        _whenSubjectTypeRefs = snapshot.whenSubjectTypeRefs
-        _forVariableTypeRefs = snapshot.forVariableTypeRefs
-        _lambdaParamTypeRefs = snapshot.lambdaParamTypeRefs
-        _callableRefReceiverTypeRefs = snapshot.callableRefReceiverTypeRefs
-        _infixCallExpressions = snapshot.infixCallExpressions
-        _infixFunctionExpressions = snapshot.infixFunctionExpressions
-        _operatorFunctionExpressions = snapshot.operatorFunctionExpressions
-        _explicitCallExpressions = snapshot.explicitCallExpressions
-        _receiverExpressionArgsCallExpressions = snapshot.receiverExpressionArgsCallExpressions
-        _typeQualifierCallExpressions = snapshot.typeQualifierCallExpressions
-        _incrementDecrementExpressions = snapshot.incrementDecrementExpressions
-        _incrementDecrementValueExpressions = snapshot.incrementDecrementValueExpressions
-        _callResultCompoundAssignmentBlocks = snapshot.callResultCompoundAssignmentBlocks
-        _nullAssertedCompoundAssignReads = snapshot.nullAssertedCompoundAssignReads
-        _nonFunctionLambdaLabels = snapshot.nonFunctionLambdaLabels
-        _incrementDecrementCachedValues = snapshot.incrementDecrementCachedValues
-        _expressionAnnotations = snapshot.expressionAnnotations
-        _anonymousFunctionExpressions = snapshot.anonymousFunctionExpressions
-        _labeledAnonymousFunctionExpressions = snapshot.labeledAnonymousFunctionExpressions
-        _parenthesizedExpressions = snapshot.parenthesizedExpressions
-        _localFunContextReceivers = snapshot.localFunContextReceivers
-        _localInlineFunctionExpressions = snapshot.localInlineFunctionExpressions
-        _localBodilessExemptFunctionExpressions = snapshot.localBodilessExemptFunctionExpressions
-        _localAbstractFunctionExpressions = snapshot.localAbstractFunctionExpressions
-        _destructuringDeclLayouts = snapshot.destructuringDeclLayouts
+        storage = snapshot
     }
 
     public func snapshot() -> ASTArenaSnapshot {
         lock.lock()
         defer { lock.unlock() }
-        return ASTArenaSnapshot(
-            declarations: _decls,
-            expressions: _exprs,
-            typeRefs: _typeRefs,
-            loopLabels: _loopLabels,
-            whenSubjectVarNames: _whenSubjectVarNames,
-            whenSubjectTypeRefs: _whenSubjectTypeRefs,
-        forVariableTypeRefs: _forVariableTypeRefs,
-            lambdaParamTypeRefs: _lambdaParamTypeRefs,
-            callableRefReceiverTypeRefs: _callableRefReceiverTypeRefs,
-            infixCallExpressions: _infixCallExpressions,
-            infixFunctionExpressions: _infixFunctionExpressions,
-            operatorFunctionExpressions: _operatorFunctionExpressions,
-            explicitCallExpressions: _explicitCallExpressions,
-            receiverExpressionArgsCallExpressions: _receiverExpressionArgsCallExpressions,
-            typeQualifierCallExpressions: _typeQualifierCallExpressions,
-            incrementDecrementExpressions: _incrementDecrementExpressions,
-            incrementDecrementValueExpressions: _incrementDecrementValueExpressions,
-            callResultCompoundAssignmentBlocks: _callResultCompoundAssignmentBlocks,
-            nullAssertedCompoundAssignReads: _nullAssertedCompoundAssignReads,
-            nonFunctionLambdaLabels: _nonFunctionLambdaLabels,
-            incrementDecrementCachedValues: _incrementDecrementCachedValues,
-            expressionAnnotations: _expressionAnnotations,
-            anonymousFunctionExpressions: _anonymousFunctionExpressions,
-            labeledAnonymousFunctionExpressions: _labeledAnonymousFunctionExpressions,
-            parenthesizedExpressions: _parenthesizedExpressions,
-            localFunContextReceivers: _localFunContextReceivers,
-            localInlineFunctionExpressions: _localInlineFunctionExpressions,
-            localBodilessExemptFunctionExpressions: _localBodilessExemptFunctionExpressions,
-            localAbstractFunctionExpressions: _localAbstractFunctionExpressions,
-            destructuringDeclLayouts: _destructuringDeclLayouts
-        )
+        return storage
     }
 
     /// Append one worker's arena after the existing incremental prefix. Internal
@@ -391,195 +274,195 @@ public final class ASTArena: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let remapper = ASTIDRemapper(
-            declOffset: Int32(_decls.count),
-            exprOffset: Int32(_exprs.count),
-            typeRefOffset: Int32(_typeRefs.count),
+            declOffset: Int32(storage.declarations.count),
+            exprOffset: Int32(storage.expressions.count),
+            typeRefOffset: Int32(storage.typeRefs.count),
             sharedStringCount: sharedStringCount,
             addedStrings: addedStrings
         )
-        _decls.append(contentsOf: snapshot.declarations.map { remapper.remap($0) })
-        _exprs.append(contentsOf: snapshot.expressions.map { remapper.remap($0) })
-        _typeRefs.append(contentsOf: snapshot.typeRefs.map { remapper.remap($0) })
+        storage.declarations.append(contentsOf: snapshot.declarations.map { remapper.remap($0) })
+        storage.expressions.append(contentsOf: snapshot.expressions.map { remapper.remap($0) })
+        storage.typeRefs.append(contentsOf: snapshot.typeRefs.map { remapper.remap($0) })
         _expressionRangeIndex = nil
         _callArgumentParentsByExpr = nil
         for (key, value) in snapshot.loopLabels {
-            _loopLabels[remapper.remap(key)] = remapper.remap(value)
+            storage.loopLabels[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.whenSubjectVarNames {
-            _whenSubjectVarNames[remapper.remap(key)] = remapper.remap(value)
+            storage.whenSubjectVarNames[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.whenSubjectTypeRefs {
-            _whenSubjectTypeRefs[remapper.remap(key)] = remapper.remap(value)
+            storage.whenSubjectTypeRefs[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.forVariableTypeRefs {
-            _forVariableTypeRefs[remapper.remap(key)] = remapper.remap(value)
+            storage.forVariableTypeRefs[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.lambdaParamTypeRefs {
-            _lambdaParamTypeRefs[remapper.remap(key)] = value.map { $0.map { remapper.remap($0) } }
+            storage.lambdaParamTypeRefs[remapper.remap(key)] = value.map { $0.map { remapper.remap($0) } }
         }
         for (key, value) in snapshot.callableRefReceiverTypeRefs {
-            _callableRefReceiverTypeRefs[remapper.remap(key)] = remapper.remap(value)
+            storage.callableRefReceiverTypeRefs[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.incrementDecrementCachedValues {
-            _incrementDecrementCachedValues[remapper.remap(key)] = remapper.remap(value)
+            storage.incrementDecrementCachedValues[remapper.remap(key)] = remapper.remap(value)
         }
         for (key, value) in snapshot.expressionAnnotations {
-            _expressionAnnotations[remapper.remap(key)] = value.map { remapper.remap($0) }
+            storage.expressionAnnotations[remapper.remap(key)] = value.map { remapper.remap($0) }
         }
         for (key, value) in snapshot.localFunContextReceivers {
-            _localFunContextReceivers[remapper.remap(key)] = value.map { remapper.remap($0) }
+            storage.localFunContextReceivers[remapper.remap(key)] = value.map { remapper.remap($0) }
         }
-        _localInlineFunctionExpressions.formUnion(
+        storage.localInlineFunctionExpressions.formUnion(
             snapshot.localInlineFunctionExpressions.map { remapper.remap($0) }
         )
-        _localBodilessExemptFunctionExpressions.formUnion(
+        storage.localBodilessExemptFunctionExpressions.formUnion(
             snapshot.localBodilessExemptFunctionExpressions.map { remapper.remap($0) }
         )
-        _localAbstractFunctionExpressions.formUnion(
+        storage.localAbstractFunctionExpressions.formUnion(
             snapshot.localAbstractFunctionExpressions.map { remapper.remap($0) }
         )
         for (key, value) in snapshot.destructuringDeclLayouts {
-            _destructuringDeclLayouts[remapper.remap(key)] = DestructuringDeclLayout(
+            storage.destructuringDeclLayouts[remapper.remap(key)] = DestructuringDeclLayout(
                 syntax: value.syntax,
                 properties: value.properties.map { $0.map { remapper.remap($0) } },
                 mutableFlags: value.mutableFlags,
                 entryTypeRefs: value.entryTypeRefs.mapValues { remapper.remap($0) }
             )
         }
-        _anonymousFunctionExpressions.formUnion(snapshot.anonymousFunctionExpressions.map { remapper.remap($0) })
-        _labeledAnonymousFunctionExpressions.formUnion(snapshot.labeledAnonymousFunctionExpressions.map { remapper.remap($0) })
-        _infixCallExpressions.formUnion(snapshot.infixCallExpressions.map { remapper.remap($0) })
-        _infixFunctionExpressions.formUnion(snapshot.infixFunctionExpressions.map { remapper.remap($0) })
-        _operatorFunctionExpressions.formUnion(snapshot.operatorFunctionExpressions.map { remapper.remap($0) })
-        _explicitCallExpressions.formUnion(snapshot.explicitCallExpressions.map { remapper.remap($0) })
-        _receiverExpressionArgsCallExpressions.formUnion(snapshot.receiverExpressionArgsCallExpressions.map { remapper.remap($0) })
-        _typeQualifierCallExpressions.formUnion(snapshot.typeQualifierCallExpressions.map { remapper.remap($0) })
-        _incrementDecrementExpressions.formUnion(snapshot.incrementDecrementExpressions.map { remapper.remap($0) })
-        _incrementDecrementValueExpressions.formUnion(snapshot.incrementDecrementValueExpressions.map { remapper.remap($0) })
-        _callResultCompoundAssignmentBlocks.formUnion(snapshot.callResultCompoundAssignmentBlocks.map { remapper.remap($0) })
-        _nullAssertedCompoundAssignReads.formUnion(snapshot.nullAssertedCompoundAssignReads.map { remapper.remap($0) })
-        _nonFunctionLambdaLabels.formUnion(snapshot.nonFunctionLambdaLabels.map { remapper.remap($0) })
-        _parenthesizedExpressions.formUnion(snapshot.parenthesizedExpressions.map { remapper.remap($0) })
+        storage.anonymousFunctionExpressions.formUnion(snapshot.anonymousFunctionExpressions.map { remapper.remap($0) })
+        storage.labeledAnonymousFunctionExpressions.formUnion(snapshot.labeledAnonymousFunctionExpressions.map { remapper.remap($0) })
+        storage.infixCallExpressions.formUnion(snapshot.infixCallExpressions.map { remapper.remap($0) })
+        storage.infixFunctionExpressions.formUnion(snapshot.infixFunctionExpressions.map { remapper.remap($0) })
+        storage.operatorFunctionExpressions.formUnion(snapshot.operatorFunctionExpressions.map { remapper.remap($0) })
+        storage.explicitCallExpressions.formUnion(snapshot.explicitCallExpressions.map { remapper.remap($0) })
+        storage.receiverExpressionArgsCallExpressions.formUnion(snapshot.receiverExpressionArgsCallExpressions.map { remapper.remap($0) })
+        storage.typeQualifierCallExpressions.formUnion(snapshot.typeQualifierCallExpressions.map { remapper.remap($0) })
+        storage.incrementDecrementExpressions.formUnion(snapshot.incrementDecrementExpressions.map { remapper.remap($0) })
+        storage.incrementDecrementValueExpressions.formUnion(snapshot.incrementDecrementValueExpressions.map { remapper.remap($0) })
+        storage.callResultCompoundAssignmentBlocks.formUnion(snapshot.callResultCompoundAssignmentBlocks.map { remapper.remap($0) })
+        storage.nullAssertedCompoundAssignReads.formUnion(snapshot.nullAssertedCompoundAssignReads.map { remapper.remap($0) })
+        storage.nonFunctionLambdaLabels.formUnion(snapshot.nonFunctionLambdaLabels.map { remapper.remap($0) })
+        storage.parenthesizedExpressions.formUnion(snapshot.parenthesizedExpressions.map { remapper.remap($0) })
         return remapper
     }
 
     public func appendDecl(_ decl: Decl) -> DeclID {
         lock.lock()
         defer { lock.unlock() }
-        let id = Int32(_decls.count)
-        _decls.append(decl)
+        let id = Int32(storage.declarations.count)
+        storage.declarations.append(decl)
         return DeclID(rawValue: id)
     }
 
     public func prependExpressionAnnotations(_ annotations: [AnnotationNode], for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _expressionAnnotations[exprID] = annotations + (_expressionAnnotations[exprID] ?? [])
+        storage.expressionAnnotations[exprID] = annotations + (storage.expressionAnnotations[exprID] ?? [])
     }
 
     public func expressionAnnotations(for exprID: ExprID) -> [AnnotationNode] {
         lock.lock()
         defer { lock.unlock() }
-        return _expressionAnnotations[exprID] ?? []
+        return storage.expressionAnnotations[exprID] ?? []
     }
 
     public var annotatedExpressions: [ExprID: [AnnotationNode]] {
         lock.lock()
         defer { lock.unlock() }
-        return _expressionAnnotations
+        return storage.expressionAnnotations
     }
 
     public func markAnonymousFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _anonymousFunctionExpressions.insert(exprID)
+        storage.anonymousFunctionExpressions.insert(exprID)
     }
 
     public func isAnonymousFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _anonymousFunctionExpressions.contains(exprID)
+        return storage.anonymousFunctionExpressions.contains(exprID)
     }
 
     public func markLabeledAnonymousFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _labeledAnonymousFunctionExpressions.insert(exprID)
+        storage.labeledAnonymousFunctionExpressions.insert(exprID)
     }
 
     public func isLabeledAnonymousFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _labeledAnonymousFunctionExpressions.contains(exprID)
+        return storage.labeledAnonymousFunctionExpressions.contains(exprID)
     }
 
     public func setLocalFunContextReceivers(_ receivers: [ContextReceiverDecl], for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _localFunContextReceivers[exprID] = receivers
+        storage.localFunContextReceivers[exprID] = receivers
     }
 
     public func setDestructuringDeclLayout(_ layout: DestructuringDeclLayout, for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _destructuringDeclLayouts[exprID] = layout
+        storage.destructuringDeclLayouts[exprID] = layout
     }
 
     public func destructuringDeclLayout(for exprID: ExprID) -> DestructuringDeclLayout? {
         lock.lock()
         defer { lock.unlock() }
-        return _destructuringDeclLayouts[exprID]
+        return storage.destructuringDeclLayouts[exprID]
     }
 
     public func localFunContextReceivers(for exprID: ExprID) -> [ContextReceiverDecl] {
         lock.lock()
         defer { lock.unlock() }
-        return _localFunContextReceivers[exprID] ?? []
+        return storage.localFunContextReceivers[exprID] ?? []
     }
 
     public func setCallableRefReceiverTypeRef(_ exprID: ExprID, typeRef: TypeRefID) {
         lock.lock()
         defer { lock.unlock() }
-        _callableRefReceiverTypeRefs[exprID] = typeRef
+        storage.callableRefReceiverTypeRefs[exprID] = typeRef
     }
 
     public func callableRefReceiverTypeRef(for exprID: ExprID) -> TypeRefID? {
         lock.lock()
         defer { lock.unlock() }
-        return _callableRefReceiverTypeRefs[exprID]
+        return storage.callableRefReceiverTypeRefs[exprID]
     }
 
     public func decl(_ id: DeclID) -> Decl? {
         let index = Int(id.rawValue)
         lock.lock()
         defer { lock.unlock() }
-        guard _decls.indices.contains(index) else { return nil }
-        return _decls[index]
+        guard storage.declarations.indices.contains(index) else { return nil }
+        return storage.declarations[index]
     }
 
     func replaceDecl(_ id: DeclID, with decl: Decl) {
         lock.lock()
         defer { lock.unlock() }
-        _decls[Int(id.rawValue)] = decl
+        storage.declarations[Int(id.rawValue)] = decl
     }
 
     public func declarations() -> [Decl] {
         lock.lock()
         defer { lock.unlock() }
-        return _decls
+        return storage.declarations
     }
 
     public var declCount: Int {
         lock.lock()
         defer { lock.unlock() }
-        return _decls.count
+        return storage.declarations.count
     }
 
     public func appendExpr(_ expr: Expr) -> ExprID {
         lock.lock()
         defer { lock.unlock() }
-        let id = ExprID(rawValue: Int32(_exprs.count))
-        _exprs.append(expr)
+        let id = ExprID(rawValue: Int32(storage.expressions.count))
+        storage.expressions.append(expr)
         _expressionRangeIndex = nil
         if _callArgumentParentsByExpr != nil {
             Self.addCallArgumentParents(from: expr, callExprID: id, into: &_callArgumentParentsByExpr!)
@@ -593,7 +476,7 @@ public final class ASTArena: @unchecked Sendable {
 
         if _callArgumentParentsByExpr == nil {
             var parentsByExpr: [ExprID: [ASTCallArgumentParent]] = [:]
-            for (index, expr) in _exprs.enumerated() {
+            for (index, expr) in storage.expressions.enumerated() {
                 let callExprID = ExprID(rawValue: Int32(index))
                 Self.addCallArgumentParents(from: expr, callExprID: callExprID, into: &parentsByExpr)
             }
@@ -630,8 +513,8 @@ public final class ASTArena: @unchecked Sendable {
         let index = Int(id.rawValue)
         lock.lock()
         defer { lock.unlock() }
-        guard _exprs.indices.contains(index) else { return nil }
-        return _exprs[index]
+        guard storage.expressions.indices.contains(index) else { return nil }
+        return storage.expressions[index]
     }
 
     public func exprRange(_ id: ExprID) -> SourceRange? {
@@ -659,7 +542,7 @@ public final class ASTArena: @unchecked Sendable {
             return _expressionRangeIndex
         }
         var entriesByFile: [FileID: [ASTExpressionRangeIndex.Entry]] = [:]
-        for (index, expr) in _exprs.enumerated() {
+        for (index, expr) in storage.expressions.enumerated() {
             guard let range = Self.expressionRange(of: expr),
                   range.start.file == range.end.file else { continue }
             entriesByFile[range.start.file, default: []].append(
@@ -748,199 +631,199 @@ public final class ASTArena: @unchecked Sendable {
     public func setLoopLabel(_ label: InternedString, for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _loopLabels[exprID] = label
+        storage.loopLabels[exprID] = label
     }
 
     public func loopLabel(for exprID: ExprID) -> InternedString? {
         lock.lock()
         defer { lock.unlock() }
-        return _loopLabels[exprID]
+        return storage.loopLabels[exprID]
     }
 
     public func setWhenSubjectVarName(_ name: InternedString, for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _whenSubjectVarNames[exprID] = name
+        storage.whenSubjectVarNames[exprID] = name
     }
 
     public func whenSubjectVarName(for exprID: ExprID) -> InternedString? {
         lock.lock()
         defer { lock.unlock() }
-        return _whenSubjectVarNames[exprID]
+        return storage.whenSubjectVarNames[exprID]
     }
 
     public func setWhenSubjectTypeRef(_ typeRef: TypeRefID, for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _whenSubjectTypeRefs[exprID] = typeRef
+        storage.whenSubjectTypeRefs[exprID] = typeRef
     }
 
     public func setForVariableTypeRef(_ typeRef: TypeRefID, for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _forVariableTypeRefs[exprID] = typeRef
+        storage.forVariableTypeRefs[exprID] = typeRef
     }
 
     public func forVariableTypeRef(for exprID: ExprID) -> TypeRefID? {
         lock.lock()
         defer { lock.unlock() }
-        return _forVariableTypeRefs[exprID]
+        return storage.forVariableTypeRefs[exprID]
     }
 
     public func whenSubjectTypeRef(for exprID: ExprID) -> TypeRefID? {
         lock.lock()
         defer { lock.unlock() }
-        return _whenSubjectTypeRefs[exprID]
+        return storage.whenSubjectTypeRefs[exprID]
     }
 
     public func setLambdaParamTypeRefs(_ typeRefs: [TypeRefID?], for exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _lambdaParamTypeRefs[exprID] = typeRefs
+        storage.lambdaParamTypeRefs[exprID] = typeRefs
     }
 
     public func lambdaParamTypeRefs(for exprID: ExprID) -> [TypeRefID?]? {
         lock.lock()
         defer { lock.unlock() }
-        return _lambdaParamTypeRefs[exprID]
+        return storage.lambdaParamTypeRefs[exprID]
     }
 
     public func markInfixFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _infixFunctionExpressions.insert(exprID)
+        storage.infixFunctionExpressions.insert(exprID)
     }
 
     public func isInfixFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _infixFunctionExpressions.contains(exprID)
+        return storage.infixFunctionExpressions.contains(exprID)
     }
 
     public func markOperatorFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _operatorFunctionExpressions.insert(exprID)
+        storage.operatorFunctionExpressions.insert(exprID)
     }
 
     public func isOperatorFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _operatorFunctionExpressions.contains(exprID)
+        return storage.operatorFunctionExpressions.contains(exprID)
     }
 
     func explicitLocalOperatorFunctionIDs() -> [ExprID] {
         lock.lock()
         defer { lock.unlock() }
-        return _operatorFunctionExpressions.sorted { $0.rawValue < $1.rawValue }
+        return storage.operatorFunctionExpressions.sorted { $0.rawValue < $1.rawValue }
     }
 
     public func markLocalInlineFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _localInlineFunctionExpressions.insert(exprID)
+        storage.localInlineFunctionExpressions.insert(exprID)
     }
 
     public func isLocalInlineFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _localInlineFunctionExpressions.contains(exprID)
+        return storage.localInlineFunctionExpressions.contains(exprID)
     }
 
     public func markLocalBodilessExemptFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _localBodilessExemptFunctionExpressions.insert(exprID)
+        storage.localBodilessExemptFunctionExpressions.insert(exprID)
     }
 
     public func isLocalBodilessExemptFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _localBodilessExemptFunctionExpressions.contains(exprID)
+        return storage.localBodilessExemptFunctionExpressions.contains(exprID)
     }
 
     public func markLocalAbstractFunction(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _localAbstractFunctionExpressions.insert(exprID)
+        storage.localAbstractFunctionExpressions.insert(exprID)
     }
 
     public func isLocalAbstractFunction(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _localAbstractFunctionExpressions.contains(exprID)
+        return storage.localAbstractFunctionExpressions.contains(exprID)
     }
 
     public func markInfixCall(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _infixCallExpressions.insert(exprID)
+        storage.infixCallExpressions.insert(exprID)
     }
 
     public func isInfixCall(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _infixCallExpressions.contains(exprID)
+        return storage.infixCallExpressions.contains(exprID)
     }
 
     public func markExplicitCall(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _explicitCallExpressions.insert(exprID)
+        storage.explicitCallExpressions.insert(exprID)
     }
 
     public func isExplicitCall(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _explicitCallExpressions.contains(exprID)
+        return storage.explicitCallExpressions.contains(exprID)
     }
 
     public func markTypeQualifierCall(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _typeQualifierCallExpressions.insert(exprID)
+        storage.typeQualifierCallExpressions.insert(exprID)
     }
 
     public func isTypeQualifierCall(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _typeQualifierCallExpressions.contains(exprID)
+        return storage.typeQualifierCallExpressions.contains(exprID)
     }
 
     public func markReceiverExpressionArgsCall(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _receiverExpressionArgsCallExpressions.insert(exprID)
+        storage.receiverExpressionArgsCallExpressions.insert(exprID)
     }
 
     public func isReceiverExpressionArgsCall(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _receiverExpressionArgsCallExpressions.contains(exprID)
+        return storage.receiverExpressionArgsCallExpressions.contains(exprID)
     }
 
     public func markCallResultCompoundAssignmentBlock(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _callResultCompoundAssignmentBlocks.insert(exprID)
+        storage.callResultCompoundAssignmentBlocks.insert(exprID)
     }
 
     public func isCallResultCompoundAssignmentBlock(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _callResultCompoundAssignmentBlocks.contains(exprID)
+        return storage.callResultCompoundAssignmentBlocks.contains(exprID)
     }
 
     public func markNullAssertedCompoundAssignRead(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _nullAssertedCompoundAssignReads.insert(exprID)
+        storage.nullAssertedCompoundAssignReads.insert(exprID)
     }
 
     public func isNullAssertedCompoundAssignRead(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _nullAssertedCompoundAssignReads.contains(exprID)
+        return storage.nullAssertedCompoundAssignReads.contains(exprID)
     }
 
     public func markIncrementDecrement(
@@ -950,62 +833,62 @@ public final class ASTArena: @unchecked Sendable {
     ) {
         lock.lock()
         defer { lock.unlock() }
-        _incrementDecrementExpressions.insert(exprID)
+        storage.incrementDecrementExpressions.insert(exprID)
         if returnsValue {
-            _incrementDecrementValueExpressions.insert(exprID)
+            storage.incrementDecrementValueExpressions.insert(exprID)
         }
         if let cachedValue {
-            _incrementDecrementCachedValues[exprID] = cachedValue
+            storage.incrementDecrementCachedValues[exprID] = cachedValue
         }
     }
 
     public func incrementDecrementCachedValue(for exprID: ExprID) -> ExprID? {
         lock.lock()
         defer { lock.unlock() }
-        return _incrementDecrementCachedValues[exprID]
+        return storage.incrementDecrementCachedValues[exprID]
     }
 
     public func isIncrementDecrement(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _incrementDecrementExpressions.contains(exprID)
+        return storage.incrementDecrementExpressions.contains(exprID)
     }
 
     public func incrementDecrementReturnsValue(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _incrementDecrementValueExpressions.contains(exprID)
+        return storage.incrementDecrementValueExpressions.contains(exprID)
     }
 
     public func markNonFunctionLambdaLabel(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _nonFunctionLambdaLabels.insert(exprID)
+        storage.nonFunctionLambdaLabels.insert(exprID)
     }
 
     public func isNonFunctionLambdaLabel(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _nonFunctionLambdaLabels.contains(exprID)
+        return storage.nonFunctionLambdaLabels.contains(exprID)
     }
 
     public func markParenthesized(_ exprID: ExprID) {
         lock.lock()
         defer { lock.unlock() }
-        _parenthesizedExpressions.insert(exprID)
+        storage.parenthesizedExpressions.insert(exprID)
     }
 
     public func isParenthesized(_ exprID: ExprID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return _parenthesizedExpressions.contains(exprID)
+        return storage.parenthesizedExpressions.contains(exprID)
     }
 
     public func appendTypeRef(_ typeRef: TypeRef) -> TypeRefID {
         lock.lock()
         defer { lock.unlock() }
-        let id = TypeRefID(rawValue: Int32(_typeRefs.count))
-        _typeRefs.append(typeRef)
+        let id = TypeRefID(rawValue: Int32(storage.typeRefs.count))
+        storage.typeRefs.append(typeRef)
         return id
     }
 
@@ -1013,8 +896,8 @@ public final class ASTArena: @unchecked Sendable {
         let index = Int(id.rawValue)
         lock.lock()
         defer { lock.unlock() }
-        guard _typeRefs.indices.contains(index) else { return nil }
-        return _typeRefs[index]
+        guard storage.typeRefs.indices.contains(index) else { return nil }
+        return storage.typeRefs[index]
     }
 }
 
