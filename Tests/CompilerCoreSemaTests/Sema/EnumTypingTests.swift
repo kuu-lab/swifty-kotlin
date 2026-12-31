@@ -188,6 +188,9 @@ struct EnumCompanionCallableReferenceTests {
 
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
+            func expectedNominalType(_ symbol: SymbolID) -> TypeID {
+                sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+            }
             let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
                 let exprID = ExprID(rawValue: Int32(index))
                 guard case .callableRef? = ast.arena.expr(exprID) else { return nil }
@@ -206,11 +209,7 @@ struct EnumCompanionCallableReferenceTests {
 
             let enumValueOfType = try functionType(of: enumValueOf, sema: sema)
             #expect(enumValueOfType.params == [sema.types.stringType])
-            #expect(enumValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: enumType,
-                args: [],
-                nullability: .nonNull
-            ))))
+            #expect(enumValueOfType.returnType == expectedNominalType(enumType))
             #expect(sema.bindings.isUnboundCallableRef(enumValueOf))
             let enumValueOfTarget = try #require(sema.bindings.identifierSymbol(for: enumValueOf))
             #expect(sema.symbols.parentSymbol(for: enumValueOfTarget) == enumType)
@@ -223,11 +222,7 @@ struct EnumCompanionCallableReferenceTests {
 
             let shadowedValueOfType = try functionType(of: shadowedValueOf, sema: sema)
             #expect(shadowedValueOfType.params == [sema.types.stringType])
-            #expect(shadowedValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: shadowedType,
-                args: [],
-                nullability: .nonNull
-            ))))
+            #expect(shadowedValueOfType.returnType == expectedNominalType(shadowedType))
             #expect(sema.bindings.isUnboundCallableRef(shadowedValueOf))
             let generated = try #require(sema.bindings.identifierSymbol(for: shadowedValueOf))
             #expect(sema.symbols.parentSymbol(for: generated) == shadowedType)
@@ -240,11 +235,7 @@ struct EnumCompanionCallableReferenceTests {
 
             let plainCompanionType = try functionType(of: plainCompanionFrom, sema: sema)
             #expect(plainCompanionType.params == [sema.types.make(.primitive(.int, .nonNull))])
-            #expect(plainCompanionType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: plainType,
-                args: [],
-                nullability: .nonNull
-            ))))
+            #expect(plainCompanionType.returnType == expectedNominalType(plainType))
             #expect(!sema.bindings.isUnboundCallableRef(plainCompanionFrom))
         }
     }
