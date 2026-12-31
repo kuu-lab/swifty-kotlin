@@ -29,9 +29,10 @@ extension JVMBackendTests {
             }
         }
 
+        let source = try diffCaseSource("nullable_floating_parsing.kt")
+        let expected = try diffCaseSource("nullable_floating_parsing.expected")
+        try assertJVMOutput(source, expected: expected, classpath: [own])
         try withWorkspace { root in
-            let source = try diffCaseSource("nullable_floating_parsing.kt")
-            let expected = try diffCaseSource("nullable_floating_parsing.expected")
             try source.write(to: root.appendingPathComponent("Parsing.kt"), atomically: true, encoding: .utf8)
             let consumer = root.appendingPathComponent("consumer.jar").path
             let compile = try jvmTool("kotlinc", [

@@ -448,12 +448,6 @@
       "runtimeFacade": "kotlin/time/MeasureTimeKt"
     },
     {
-      "path": "kotlin/text/NullableFloatingPoint.kt",
-      "virtualPath": "<kswiftk-jvm>/nullable-floating-point.kt",
-      "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/text/StringsKt"
-    },
-    {
       "path": "kotlin/text/StringsNullableFloatingParsers.kt",
       "virtualPath": "<kswiftk-jvm>/string-nullable-floating-parsers.kt",
       "excludeFromStdlibBuild": true,
