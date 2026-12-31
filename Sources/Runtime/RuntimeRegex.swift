@@ -618,23 +618,18 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             var cursor = index + 2
             var on = ""
             var off = ""
-            var onUnicode = false
-            var offUnicode = false
-            var onDotAll = false
-            var offDotAll = false
-            var onUnixLines = false
-            var offUnixLines = false
+            var next = (unicodeClasses: unicodeClasses, dotAll: dotAll, unixLines: unixLines)
             var seenMinus = false
             while cursor < chars.count {
                 let f = chars[cursor]
                 if f == "-", !seenMinus { seenMinus = true; cursor += 1; continue }
                 guard isFlag(f) else { break }
                 if f == "U" {
-                    if seenMinus { offUnicode = true } else { onUnicode = true }
+                    next.unicodeClasses = !seenMinus
                 } else if f != "u" {
                     if seenMinus { off.append(f) } else { on.append(f) }
-                    if f == "s" { if seenMinus { offDotAll = true } else { onDotAll = true } }
-                    if f == "d" { if seenMinus { offUnixLines = true } else { onUnixLines = true } }
+                    if f == "s" { next.dotAll = !seenMinus }
+                    if f == "d" { next.unixLines = !seenMinus }
                 }
                 cursor += 1
             }
@@ -644,12 +639,7 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             if isFlagGroup {
                 let terminator = chars[cursor]
                 if terminator == ":" { savedModes.append((unicodeClasses, dotAll, unixLines)) }
-                if onUnicode { unicodeClasses = true }
-                if offUnicode { unicodeClasses = false }
-                if onDotAll { dotAll = true }
-                if offDotAll { dotAll = false }
-                if onUnixLines { unixLines = true }
-                if offUnixLines { unixLines = false }
+                (unicodeClasses, dotAll, unixLines) = next
                 if on.isEmpty && off.isEmpty {
                     if terminator == ":" { out.append("(?:") }
                 } else {
@@ -661,10 +651,6 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
                 index = cursor + 1
                 continue
             }
-            savedModes.append((unicodeClasses, dotAll, unixLines))
-            out.append(c)
-            index += 1
-            continue
         }
         if c == "(" {
             savedModes.append((unicodeClasses, dotAll, unixLines))
