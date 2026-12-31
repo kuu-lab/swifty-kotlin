@@ -2428,6 +2428,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.compute": (
+        "ObjectLiteralOperatorInheritanceBorrowedMultiQueryScan", "kswiftk_lean_parser_object_literal_inherits_operator",
+        "kswiftk_lean_object_literal_inherits_operator", ["UInt32", "UInt32", "UInt64"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.readParent", "kswiftk_lean_object_literal_operator_parent", ["UInt32", "UInt64"], "IO UInt64"),
+            ("ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.readCandidate", "kswiftk_lean_object_literal_operator_candidate", ["UInt32", "UInt32", "UInt64", "UInt8"], "IO UInt64"),
+        ],
+        ["state", "query0", "query1", "arg0", "arg1", "arg2"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute": (
         "ObjectLiteralOuterReceiversBorrowedMultiQueryScan", "kswiftk_lean_parser_object_literal_outer_receivers",
         "kswiftk_lean_object_outer_compute", ["UInt64", "UInt64"], "IO Unit",
@@ -2606,6 +2615,10 @@ MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
 
 
 # Some IO Bool entries are boolean success/failure instead of tri-state.
+MULTI_QUERY_REQUIRES_STATE = {
+    "ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.compute",
+}
+
 MULTI_QUERY_BOOL_STATUS = {
     "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute",
     "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift",
@@ -2972,6 +2985,8 @@ def borrowed_multi_query_scan(op):
             completion = [f"    return {compute_return};"]
     callback_guards = [f"!query{i}" for i in range(len(callbacks))
                        if (not word_input or i != 0) and (not word_output or i != writer_index)]
+    if function in MULTI_QUERY_REQUIRES_STATE:
+        callback_guards.insert(0, "!state")
     if word_input and function not in BORROWED_WORD_QUERY_DERIVED_ROWS:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
     if result == "IO (Option String)":

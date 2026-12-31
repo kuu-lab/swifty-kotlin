@@ -298,6 +298,7 @@ private def headerAt (context : USize) (owner name : UInt32) (index : UInt64) :
     isOperator := header &&& 2 == 2
   }
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.compute ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.readParent ParserProofs.Runtime.ObjectLiteralOperatorInheritanceFFI.readCandidate
 @[export kswiftk_lean_object_literal_inherits_operator]
 def compute (context : USize) (owner name : UInt32) (arity : UInt64) : IO UInt64 := do
   return if ← inheritsOperator
