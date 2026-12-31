@@ -5,6 +5,71 @@ import Foundation
 import Testing
 
 @Suite
+struct SequenceCatalogSpreadOwnershipTests {
+    @Test(arguments: ["plus", "plusElement", "minus", "contains", "indexOf", "elementAt",
+                      "elementAtOrNull", "elementAtOrElse", "shuffled", "indexOfFirst", "indexOfLast"])
+    func nonVarargCatalogCannotConsumeSpread(member: String) throws {
+        let array = ["indexOfFirst", "indexOfLast"].contains(member) ? "Array<(Int)->Boolean>" : "Array<Int>"
+        let arguments = member == "elementAtOrElse" ? "*items, { x -> x }" : "*items"
+        let ctx = try semaContext(from: "fun bad(xs: Sequence<Int>, items: \(array)) = xs.\(member)(\(arguments))",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let id = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(name) == member
+        })
+        #expect(sema.bindings.callBinding(for: id) == nil)
+        #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+    }
+
+    @Test(arguments: [false, true])
+    func ordinaryVarargStillOwnsSpread(imported: Bool) throws {
+        let provider = """
+            package adapters
+            fun Sequence<Int>.plusElement(vararg values:Int):String = "local"
+            fun Sequence<Int>.plus(vararg values:Int):String = "local"; fun Sequence<Int>.minus(vararg values:Int):String = "local"
+            """
+        let client = """
+            package client
+            import adapters.plusElement
+            import adapters.plus; import adapters.minus
+            fun a(s:Sequence<Int>, xs:IntArray):String = s.plusElement(*xs)
+            fun b(s:Sequence<Int>, xs:IntArray):String = s.plus(*xs)
+            fun c(s:Sequence<Int>, xs:IntArray):String = s.minus(*xs)
+            """
+        func check(_ ctx: CompilationContext) throws {
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let selected = sema.bindings.callBindings.values.filter {
+                sema.symbols.symbol($0.chosenCallee)?.fqName.first == ctx.interner.intern("adapters")
+            }
+            #expect(selected.count == 3 && selected.allSatisfy { $0.parameterMapping == [0: 0] })
+        }
+        if !imported {
+            try withTemporaryFiles(contents: [provider, client]) { paths in
+                try check(makeCompilationContext(inputs: paths, includeStdlib: false, allowDefaultStdlibLibrary: false))
+            }
+        } else {
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let library = directory.appendingPathComponent("Vararg.kklib")
+            try withTemporaryFile(contents: provider) { path in
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                    moduleName: "Vararg", inputs: [path], outputPath: library.path, emit: .library,
+                    target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false))
+                try #require(result.exitCode == 0)
+            }
+            try withTemporaryFile(contents: client) { path in
+                try check(makeCompilationContext(inputs: [path], searchPaths: [directory.path],
+                    includeStdlib: false, allowDefaultStdlibLibrary: false))
+            }
+        }
+    }
+}
+
+@Suite
 struct SequenceShuffledArgumentOwnershipTests {
     @Test(arguments: [
         "fun bad(xs: Sequence<Int>): Sequence<Int> = xs.shuffled(42)",

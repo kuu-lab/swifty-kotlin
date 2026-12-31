@@ -146,15 +146,18 @@ extension CallTypeChecker {
     }
 
     // Nil means the Sequence catalog does not own this member's fallback.
-    func sequenceCatalogAcceptsFallbackArity(
+    func sequenceCatalogAcceptsFallbackShape(
         memberName: InternedString,
-        argCount: Int,
+        args: [CallArgument],
         interner: StringInterner
     ) -> Bool? {
         let specs = stdlibSurfaceSpecsForCollectionFallback(
             memberName: memberName, ownerKinds: [.sequence], interner: interner
         )
-        return specs.isEmpty ? nil : specs.contains { $0.arity.accepts(argCount) }
+        guard !specs.isEmpty else { return nil }
+        // The retained Sequence surface describes fixed, non-vararg slots.
+        // A spread requires an ordinary vararg declaration, never this ABI.
+        return !args.contains(where: \.isSpread) && specs.contains { $0.arity.accepts(args.count) }
     }
 
     func stdlibSurfaceSpecForCollectionFallback(
@@ -251,9 +254,9 @@ extension CallTypeChecker {
         return collectionReturningMembers.contains(memberName)
     }
 
-    func isValidCollectionFallbackArity(
+    func isValidCollectionFallbackShape(
         _ memberName: InternedString,
-        argCount: Int,
+        args: [CallArgument],
         isMapReceiver: Bool,
         isSetReceiver: Bool,
         isSequenceReceiver: Bool,
@@ -264,12 +267,13 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
+        let argCount = args.count
         if isSequenceReceiver,
-           let acceptsArity = sequenceCatalogAcceptsFallbackArity(
-               memberName: memberName, argCount: argCount, interner: interner
+           let acceptsShape = sequenceCatalogAcceptsFallbackShape(
+               memberName: memberName, args: args, interner: interner
            )
         {
-            return acceptsArity
+            return acceptsShape
         }
         // A missing Sequence catalog entry also makes the ordinary catalog
         // lookup empty, except when the owner classifier prefers Map.

@@ -525,9 +525,9 @@ extension CallTypeChecker {
             isMutableSetReceiver: isMutableSetReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
-        ) && isValidCollectionFallbackArity(
+        ) && isValidCollectionFallbackShape(
             calleeName,
-            argCount: args.count,
+            args: args,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
             isSequenceReceiver: isSequenceReceiver,
