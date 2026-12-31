@@ -445,6 +445,28 @@ private func runtimeZeroBigDecimalQuotient(preferredScale: Int) -> RuntimeBigDec
     )
 }
 
+private func runtimeTwoFiveFactors(_ magnitude: String) -> (twos: Int, fives: Int)? {
+    var denominator = magnitude
+    var twos = 0
+    var fives = 0
+    while denominator != "1" {
+        let byTwo = runtimeDivideMagnitudes(denominator, "2")
+        if byTwo.1 == "0" {
+            denominator = byTwo.0
+            twos += 1
+            continue
+        }
+        let byFive = runtimeDivideMagnitudes(denominator, "5")
+        if byFive.1 == "0" {
+            denominator = byFive.0
+            fives += 1
+            continue
+        }
+        return nil
+    }
+    return (twos, fives)
+}
+
 private func runtimeExactDivide(
     _ lhs: RuntimeBigDecimalParts,
     _ rhs: RuntimeBigDecimalParts
@@ -471,21 +493,7 @@ private func runtimeExactDivide(
     numerator = runtimeDivideMagnitudes(numerator, gcd).0
     denominator = runtimeDivideMagnitudes(denominator, gcd).0
 
-    var twos = 0
-    var fives = 0
-    while denominator != "1" {
-        let byTwo = runtimeDivideMagnitudes(denominator, "2")
-        if byTwo.1 == "0" {
-            denominator = byTwo.0
-            twos += 1
-            continue
-        }
-        let byFive = runtimeDivideMagnitudes(denominator, "5")
-        if byFive.1 == "0" {
-            denominator = byFive.0
-            fives += 1
-            continue
-        }
+    guard let (twos, fives) = runtimeTwoFiveFactors(denominator) else {
         throw RuntimeBigDecimalError.nonTerminating
     }
 
@@ -608,21 +616,8 @@ private func runtimeRoundedMathContextDivide(
 
 private func runtimeIsNonTerminatingDecimal(_ lhsDigits: String, _ rhsDigits: String) -> Bool {
     let gcd = runtimeGCD(lhsDigits, rhsDigits)
-    var denominator = runtimeDivideMagnitudes(rhsDigits, gcd).0
-    while true {
-        if denominator == "1" { return false }
-        let byTwo = runtimeDivideMagnitudes(denominator, "2")
-        if byTwo.1 == "0" {
-            denominator = byTwo.0
-            continue
-        }
-        let byFive = runtimeDivideMagnitudes(denominator, "5")
-        if byFive.1 == "0" {
-            denominator = byFive.0
-            continue
-        }
-        return true
-    }
+    let denominator = runtimeDivideMagnitudes(rhsDigits, gcd).0
+    return runtimeTwoFiveFactors(denominator) == nil
 }
 
 private func runtimeMathContextDivide(
