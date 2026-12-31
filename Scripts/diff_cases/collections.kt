@@ -8212,6 +8212,8 @@ private fun case_set_hof_for_each() {
     println(sum)
 }
 
+private class HashSetIdentityKey(val value: Int)
+
 private fun case_set_factory_deduplication_and_mutation() {
     val set = setOf(1, 2, 2, 3)
     println(set)
@@ -8224,6 +8226,13 @@ private fun case_set_factory_deduplication_and_mutation() {
     println(mutable.add(3))
     println(mutable.remove(1))
     println(mutable)
+    val keys = HashSet<HashSetIdentityKey>()
+    val first = HashSetIdentityKey(7)
+    println(keys.add(first))
+    println(keys.add(first))
+    println(keys.add(HashSetIdentityKey(7)))
+    println(keys.size)
+
     println(emptySet<Int>().isEmpty())
 }
 
