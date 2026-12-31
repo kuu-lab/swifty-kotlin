@@ -626,7 +626,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
 
         var importedStdlibKeys: Set<BundledMemberKey> = []
-        var cPointerExtensionScope: [BundledMemberKey: Bool] = [:]
         // Imports can claim existing symbols out of definition order. Keep
         // allSymbols' original order so lazy placeholder creation has the
         // same effect on subsequent parent fixups.
@@ -641,8 +640,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             // STDLIB-SHARED-012: Source-backed extension functions imported from a
             // stdlib artifact must be attached to their receiver nominal type so
             // collection/sequence member-call fallback resolution (which keys off
-            // parentSymbol == owner) can find them. CPointer.get remains in
-            // lexical extension scope to preserve operator precedence.
+            // parentSymbol == owner) can find them.
             //
             // Member extensions (`fun T.m(...)` declared inside a nominal type)
             // must keep their declaring owner as parent: re-parenting them to
@@ -662,15 +660,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 receiverSymbol = owner
             }
             guard nominalSymbol(for: Array(symbol.fqName.dropLast())) == nil else { continue }
-            let retained: Bool
-            if let cached = cPointerExtensionScope[key] {
-                retained = cached
-            } else {
-                retained = BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
-                cPointerExtensionScope[key] = retained
-            }
-            guard !retained else { continue }
-            symbols.setParentSymbol(receiverSymbol, for: symbol.id)
+            attachReceiverForMemberLookup(receiverSymbol, to: symbol.id, symbols: symbols, interner: interner)
         }
         var updatedIndex = bundledIndex
         updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys)
