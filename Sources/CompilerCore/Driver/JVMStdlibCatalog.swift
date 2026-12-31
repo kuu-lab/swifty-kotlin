@@ -31,6 +31,10 @@ package enum JVMStdlibCatalog {
         case kotlinPath
     }
 
+    enum ConsumerProjection: String, Decodable, Sendable {
+        case callableReferenceArities
+    }
+
     struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
@@ -43,6 +47,7 @@ package enum JVMStdlibCatalog {
         let legacyFunctionFacadeOverrides: [String: String]?
         let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?
+        let consumerProjection: ConsumerProjection?
         let runtimeFacade: String?
         let companionSingletonField: JVMTextLibrarySourceBinding.CompanionSingletonField?
         /// This declaration may use the legacy text operation table when no facade applies.
@@ -118,7 +123,66 @@ package enum JVMStdlibCatalog {
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
     }
 
+    private struct CallableReferenceProjection: Sendable {
+        let path: String
+        let source: Data
+        let arities: [String: Int]
+    }
+
+    private static let callableReferences: Result<CallableReferenceProjection, Error> = Result {
+        let entries = try manifest().declarations.filter { $0.consumerProjection == .callableReferenceArities }
+        guard entries.count == 1, let entry = entries.first, entry.commonSource == true, entry.excludeFromStdlibBuild else {
+            throw JVMFrontendError(message: "Expected a single common callable reference declaration source.")
+        }
+        let source = try read(entry.path, commonSource: true)
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let tokens = KotlinLexer(file: FileID(rawValue: 0), source: source, interner: interner, diagnostics: diagnostics).lexAll()
+        let (syntax, root) = KotlinParser(tokens: tokens, interner: interner, diagnostics: diagnostics).parseFile()
+        let builder = BuildASTPhase()
+        let arena = ASTArena()
+        var projection = Data()
+        var arities: [String: Int] = [:]
+        for case let .node(id) in syntax.children(of: root) {
+            let node = syntax.node(id)
+            switch node.kind {
+            case .packageHeader:
+                let package = builder.extractQualifiedPath(from: id, in: syntax, interner: interner, isPackageHeader: true)
+                guard package.map(interner.resolve) == ["kotlin", "reflect"] else {
+                    throw JVMFrontendError(message: "Unexpected callable reference package.")
+                }
+            case .interfaceDecl:
+                let declaration = builder.makeInterfaceDecl(from: id, in: syntax, interner: interner, astArena: arena)
+                guard declaration.superTypes.count == 2,
+                      case let .named(path, arguments, false) = arena.typeRef(declaration.superTypes[0]),
+                      path == [interner.intern("KFunction")], arguments.count == 1,
+                      case let .functionType([], nil, parameters, _, false, false) = arena.typeRef(declaration.superTypes[1]),
+                      declaration.typeParams.count == parameters.count + 1 else { continue }
+                let name = "kotlin/reflect/" + interner.resolve(declaration.name)
+                guard arities.updateValue(parameters.count, forKey: name) == nil else {
+                    throw JVMFrontendError(message: "Duplicate callable reference declaration: " + name)
+                }
+            default: continue
+            }
+            projection.append(source[node.range.start.offset ..< node.range.end.offset])
+            projection.append(0x0A)
+        }
+        guard !diagnostics.hasError, !arities.isEmpty else {
+            throw JVMFrontendError(message: "Invalid callable reference declarations.")
+        }
+        return CallableReferenceProjection(path: entry.path, source: projection, arities: arities)
+    }
+
+    static func callableReferenceArity(_ name: String) -> Int? {
+        try? callableReferences.get().arities[name]
+    }
+
     static func readDeclaration(_ declaration: Declaration) throws -> Data {
+        if declaration.consumerProjection == .callableReferenceArities {
+            let projection = try callableReferences.get()
+            guard projection.path == declaration.path else { throw JVMFrontendError(message: "Unexpected callable reference source.") }
+            return projection.source
+        }
         let source = try read(declaration.path, commonSource: declaration.commonSource == true)
         guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
         let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)

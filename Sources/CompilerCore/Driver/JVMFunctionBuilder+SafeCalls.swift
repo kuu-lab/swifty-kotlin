@@ -68,6 +68,13 @@ extension JVMFunctionBuilder {
            let result = try intrinsicMember(receiver, name: name, args: args, id: id) { return result.value }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
+        if member == "name", !arena.isExplicitCall(id), args.isEmpty,
+           let type = program.sema.bindings.exprType(for: receiver),
+           case let .classType(nominal) = program.sema.types.kind(of: program.specialized(type)),
+           let base = try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) {
+            return try jdkCall(program.className(base.classSymbol), "getName", [], .string,
+                               receiver: requireValue(receiver), interface: true)
+        }
         if !arena.isExplicitCall(id), args.isEmpty,
            let receiverType = try? program.expressionType(receiver),
            receiverType.referenceName == "kotlin/reflect/KClass",

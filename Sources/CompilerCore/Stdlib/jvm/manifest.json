@@ -558,6 +558,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/reflect/KFunction.kt",
+      "virtualPath": "<kswiftk-jvm>/reflectionFunctionArities.kt",
+      "commonSource": true,
+      "excludeFromStdlibBuild": true,
+      "consumerProjection": "callableReferenceArities"
+    },
+    {
       "path": "declarations/ReflectionExtensions.kt",
       "virtualPath": "<kswiftk-jvm>/reflectionExtensions.kt",
       "excludeFromStdlibBuild": true

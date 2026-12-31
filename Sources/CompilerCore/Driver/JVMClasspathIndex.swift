@@ -3735,13 +3735,21 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+            func importedType(_ type: TypeID, includingArrayElements: Bool = false) throws -> TypeID {
+                if case let .classType(nominal) = sema.types.kind(of: type),
+                   try Self.callableReferenceSupertype(nominal, sema: sema, ctx: ctx) != nil,
+                   kotlinFunction(method) != nil {
+                    return type
+                }
+                return platformType(type, array: array, types: sema.types, includingArrayElements: includingArrayElements)
+            }
+            let returnType = method.isConstructor ? signature.returnType : try importedType(signature.returnType, includingArrayElements: info.isKotlinFileFacade == nil)
             sema.symbols.setFunctionSignature(FunctionSignature(
-                receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
+                receiverType: try signature.receiverType.map { try importedType($0) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
-                contextParameterTypes: signature.contextParameterTypes, parameterTypes: signature.parameterTypes.map { type in
+                contextParameterTypes: signature.contextParameterTypes, parameterTypes: try signature.parameterTypes.map { type in
                     method.kotlinFunction != nil && sema.types.nullability(of: type) == .nullable
-                        ? type : platformType(type, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+                        ? type : try importedType(type, includingArrayElements: info.isKotlinFileFacade == nil)
                 },
                 returnType: returnType, isSuspend: signature.isSuspend, canThrow: false,
                 valueParameterSymbols: signature.valueParameterSymbols,
@@ -3928,6 +3936,9 @@ final class JVMClasspathIndex {
             guard let wrapper = wrappers[p.kotlinName] else { throw JVMFrontendError(message: "Unsupported boxed JVM primitive.") }
             return .reference("java/lang/" + wrapper, nullable: true, platform: n == .platformType)
         case let .classType(type):
+            if let base = try callableReferenceSupertype(type, sema: sema, ctx: ctx) {
+                return try Self.type(sema.types.make(.classType(base)), sema: sema, ctx: ctx)
+            }
             guard let symbol = sema.symbols.symbol(type.classSymbol) else { throw JVMClassfileFormatError() }
             let name = Self.binaryName(symbol.id, sema: sema, ctx: ctx)
             // Sema keeps `Any()` typed as the nominal kotlin.Any disguise
