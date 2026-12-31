@@ -312,11 +312,20 @@ struct CollectionFallbackElementTypeTests {
     func sourceRangeElementPrecedesNominalProjections() {
         let fixture = Fixture()
         let types = fixture.sema.types
-        let range = fixture.nominal(["kotlin", "ranges", "IntRange"], args: [.out(types.stringType)])
-        let progression = fixture.nominal(["kotlin", "ranges", "IntProgression"], args: [.star])
+        let range = fixture.nominal(["kotlin", "ranges", "IntRange"], args: [.out(types.stringType)], kind: .class)
+        let progression = fixture.nominal(["kotlin", "ranges", "IntProgression"], args: [.star], kind: .class)
 
         #expect(fixture.element(range) == types.intType)
         #expect(fixture.element(progression) == types.intType)
+
+        // Only canonical classes provide the fixed source-range element.
+        // A same-named interface retains the ordinary projection fallback.
+        let invalid = Fixture()
+        let invalidTypes = invalid.sema.types
+        let wrongRange = invalid.nominal(["kotlin", "ranges", "IntRange"], args: [.out(invalidTypes.stringType)])
+        let wrongProgression = invalid.nominal(["kotlin", "ranges", "IntProgression"], args: [.star])
+        #expect(invalid.element(wrongRange) == invalidTypes.stringType)
+        #expect(invalid.element(wrongProgression) == invalidTypes.anyType)
     }
 
     private struct Fixture {
@@ -359,8 +368,11 @@ struct CollectionFallbackElementTypeTests {
             )
         }
 
-        func nominal(_ components: [String], args: [TypeArg] = [], fqName: [String]? = nil) -> TypeID {
-            let nominal = symbol(components, fqName: fqName)
+        func nominal(
+            _ components: [String], args: [TypeArg] = [], kind: SymbolKind = .interface,
+            fqName: [String]? = nil
+        ) -> TypeID {
+            let nominal = symbol(components, kind: kind, fqName: fqName)
             return sema.types.make(.classType(ClassType(classSymbol: nominal, args: args)))
         }
     }
