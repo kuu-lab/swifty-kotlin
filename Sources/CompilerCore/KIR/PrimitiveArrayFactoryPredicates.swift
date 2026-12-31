@@ -100,13 +100,13 @@ func runtimeArrayNominalTypeID(
           let (classType, symbol) = resolveClassTypeSymbol(
               sema.types.makeNonNullable(type),
               sema: sema
-          ),
-          classType.args.isEmpty || symbol.name == KnownCompilerNames(interner: interner).array
+          )
     else {
         return nil
     }
     let knownNames = KnownCompilerNames(interner: interner)
-    guard symbol.fqName.isEmpty
+    guard classType.args.isEmpty || symbol.name == knownNames.array,
+          symbol.fqName.isEmpty
         || symbol.fqName == [interner.intern("kotlin"), symbol.name],
           knownNames.isArrayLikeName(symbol.name) else {
         return nil

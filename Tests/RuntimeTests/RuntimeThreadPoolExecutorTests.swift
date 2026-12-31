@@ -62,4 +62,28 @@ struct RuntimeThreadPoolExecutorTests {
         #expect(close(pool, &thrown) == 0)
         #expect(thrown == 0)
     }
+
+    @Test func dispatcherBridgeFactoriesKeepCheckedReturnAndErrorDefaults() throws {
+        var thrown = 123
+        let name = runtimeMakeStringRaw("checked-pool")
+        #expect(__kk_coroutine_new_thread_pool_executor(0, name, 0, &thrown) == 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Expected at least one thread, but got 0")
+        #expect(__kk_coroutine_new_thread_pool_executor(0, name, 0, nil) == 0)
+        thrown = 123
+        #expect(__kk_coroutine_new_thread_pool_executor(1, 0, 0, &thrown) == 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Thread pool name is null")
+        #expect(__kk_coroutine_new_thread_pool_executor(1, 0, 0, nil) == 0)
+
+        for checked in [false, true] {
+            thrown = 123
+            let handle = checked
+                ? __kk_dispatcher_as_executor(kk_dispatcher_default(), &thrown)
+                : __kk_dispatcher_as_executor(kk_dispatcher_default(), nil)
+            try #require(handle != 0)
+            defer { _ = runtimeReleaseObject(handle) }
+            #expect(thrown == (checked ? 0 : 123))
+            let typeID = runtimeStableNominalTypeID(fqName: "java.util.concurrent.Executor")
+            #expect(kk_itable_lookup_dynamic(handle, Int(typeID), 0) != 0)
+        }
+    }
 }

@@ -38,7 +38,10 @@ struct MavenCachedMetadataTests {
         let cache = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? fm.removeItem(at: cache) }
         let coordinate = try #require(MavenCoordinate(parsing: "g:fixture:1"))
-        let directory = cache.appendingPathComponent(coordinate.directory, isDirectory: true)
+        let repository = MavenRepositorySet(
+            repositories: ["https://fixture.invalid"], cacheDirectory: cache.path, offline: true
+        )
+        let directory = repository.cacheDirectory.appendingPathComponent(coordinate.directory, isDirectory: true)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let metadata = directory.appendingPathComponent(coordinate.fileName(suffix))
         let jar = directory.appendingPathComponent(coordinate.fileName(".jar"))
@@ -57,9 +60,6 @@ struct MavenCachedMetadataTests {
             try Data(module.utf8).write(to: metadata)
         }
 
-        let repository = MavenRepositorySet(
-            repositories: ["https://fixture.invalid"], cacheDirectory: cache.path, offline: true
-        )
         func resolve() throws -> [MavenResolvedArtifact] {
             // Fresh resolver so descriptor memoization cannot hide a changed
             // cache file between the valid, malformed and oversized controls.

@@ -73,13 +73,13 @@ private final class RuntimeCoroutineArgumentsSnapshot {
 
 final class RuntimeContinuationState: @unchecked Sendable {
     var functionID: Int64
-    var label: Int64
+    var label: Int64 = 0
     private let gcValuesLock = NSLock()
     private let gcRootStorage = RuntimeCoroutineRootStorage()
-    private var storedCompletion: Int64
+    private var storedCompletion: Int64 = 0
     private var storedThrownException: Int = 0
-    private var storedSpillSlots: [Int64: Int64]
-    private var storedLauncherArgs: [Int64: Int64]
+    private var storedSpillSlots: [Int64: Int64] = [:]
+    private var storedLauncherArgs: [Int64: Int64] = [:]
 
     var completion: Int64 {
         get {
@@ -150,7 +150,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
     private var orReturnBlockDepth = 0
     private var orReturnResumeDelivered = false
     private var cancellableDelivery: RuntimeCancellableContinuation?
-    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer]
+    private var delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
     private static let taskStateLock = NSLock()
     nonisolated(unsafe) private static var taskStateMap: [RuntimeTaskKey: RuntimeContinuationState] = [:]
 
@@ -204,27 +204,12 @@ final class RuntimeContinuationState: @unchecked Sendable {
         }
     }
 
-    init(
-        functionID: Int64,
-        label: Int64 = 0,
-        completion: Int64 = 0,
-        spillSlots: [Int64: Int64] = [:],
-        launcherArgs: [Int64: Int64] = [:],
-        delayTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
-    ) {
+    init(functionID: Int64) {
         self.functionID = functionID
-        self.label = label
-        self.storedCompletion = completion
-        self.storedSpillSlots = spillSlots
-        self.storedLauncherArgs = launcherArgs
-        self.delayTimers = delayTimers
         RuntimeLiveHandles.register(self)
-        if completion != 0 || !spillSlots.isEmpty || !launcherArgs.isEmpty {
-            runtimeStorage.withGCLock { state in recordGCValuesLocked(state: &state) }
-        }
     }
 
-    // gcValuesLock and gcLock are held, except during initialization before publication.
+    // gcValuesLock and gcLock are held.
     private func recordGCValuesLocked(state: inout GCState) {
         let values = [Int(storedCompletion), storedThrownException]
             + storedSpillSlots.values.map(Int.init)
@@ -815,45 +800,42 @@ final class RuntimeContinuationState: @unchecked Sendable {
     }
 
     /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+    private func storeResume(completion value: Int64, exception: Int) -> Bool {
         stateLock.lock()
         if hasResumed {
             stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with update \(value)"
-            )
-            return ise
+            return false
         }
         hasResumed = true
-        completion = Int64(value)
-        thrownException = 0
-        if orReturnBlockDepth > 0 {
-            orReturnResumeDelivered = true
-        }
-        stateLock.unlock()
-        signalResume(outThrown: outThrown)
-        return nil
-    }
-
-    /// The flag is set BEFORE delivering the result to prevent re-entrant resume.
-    @discardableResult
-    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
-        stateLock.lock()
-        if hasResumed {
-            stateLock.unlock()
-            let ise = runtimeAllocateIllegalStateException(
-                message: "Already resumed, but proposed with exception"
-            )
-            return ise
-        }
-        hasResumed = true
-        completion = 0
+        completion = value
         thrownException = exception
         if orReturnBlockDepth > 0 {
             orReturnResumeDelivered = true
         }
         stateLock.unlock()
+        return true
+    }
+
+    @discardableResult
+    func resume(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: Int64(value), exception: 0) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with update \(value)"
+            )
+            return ise
+        }
+        signalResume(outThrown: outThrown)
+        return nil
+    }
+
+    @discardableResult
+    func resume(withException exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
+        guard storeResume(completion: 0, exception: exception) else {
+            let ise = runtimeAllocateIllegalStateException(
+                message: "Already resumed, but proposed with exception"
+            )
+            return ise
+        }
         signalResume(outThrown: outThrown)
         return nil
     }
@@ -1002,38 +984,6 @@ final class RuntimeCoroutineResultStorage: @unchecked Sendable {
             runtimeRecordShadowHandoffLocked(thrown, threadID: threadID, state: &state)
             return (result, thrown)
         }
-    }
-}
-
-private final class RuntimeTaskAwaitSnapshot: @unchecked Sendable {
-    private let lock = NSLock()
-    private let gcRootStorage = RuntimeCoroutineRootStorage()
-    private var result: Int = 0
-    private var thrownException: Int = 0
-
-    func store(result: Int, thrownException: Int) {
-        lock.lock()
-        runtimeStorage.withGCLock { state in
-            self.result = result
-            self.thrownException = thrownException
-            runtimeRecordCoroutineHeapRootsLocked(
-                [result, thrownException], storage: gcRootStorage, state: &state
-            )
-        }
-        lock.unlock()
-    }
-
-    func load() -> RuntimeTaskAwaitOutcome {
-        let threadID = runtimeGCCurrentThreadID()
-        lock.lock()
-        let value = result
-        let thrown = thrownException
-        runtimeStorage.withGCLock { state in
-            runtimeRecordShadowHandoffLocked(value, threadID: threadID, state: &state)
-            runtimeRecordShadowHandoffLocked(thrown, threadID: threadID, state: &state)
-        }
-        lock.unlock()
-        return .completed(result: value, thrownException: thrown)
     }
 }
 
@@ -1264,7 +1214,6 @@ final class RuntimeAsyncTask: @unchecked Sendable {
 
     func awaitResult(
         callerState: RuntimeContinuationState?,
-        afterResume: (@Sendable () -> Void)? = nil,
         propagateFailure: Bool = true
     ) -> RuntimeTaskAwaitOutcome {
         startIfNeeded()
@@ -1294,7 +1243,6 @@ final class RuntimeAsyncTask: @unchecked Sendable {
                 } else {
                     callerState.resume(with: propagateFailure ? result : 0)
                 }
-                afterResume?()
             }
             return .suspended
         }
@@ -1305,14 +1253,14 @@ final class RuntimeAsyncTask: @unchecked Sendable {
         // gets a chance to run and signal completion.
         RuntimePendingLaunchQueue.flush()
         let gate = DispatchSemaphore(value: 0)
-        let snapshot = RuntimeTaskAwaitSnapshot()
+        let snapshot = RuntimeCoroutineResultStorage()
         // Same reasoning as RuntimeJobHandle.join(): when the caller is draining
         // a runBlocking event loop, the awaited body is probably queued on it,
         // so drain rather than park.
         let completed = RuntimeCompletionFlag()
         let callerLoop = RuntimeEventLoop.current
         addCompletionResumer { result, thrown in
-            snapshot.store(result: propagateFailure ? result : 0, thrownException: propagateFailure ? thrown : 0)
+            snapshot.store(result: propagateFailure ? result : 0, thrown: propagateFailure ? thrown : 0)
             completed.set()
             gate.signal()
             callerLoop?.wake()
@@ -1322,7 +1270,8 @@ final class RuntimeAsyncTask: @unchecked Sendable {
         } else {
             runtimeWaitDrainingEventLoop(gate)
         }
-        return snapshot.load()
+        let outcome = snapshot.load()
+        return .completed(result: outcome.result, thrownException: outcome.thrown)
     }
 
     func awaitResult() -> Int {

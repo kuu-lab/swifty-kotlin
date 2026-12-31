@@ -183,7 +183,11 @@ extension CallTypeChecker {
                     return probe.chosenCallee != nil
                 }()
                 let definitelyNullReceiverProbe: DefinitelyNullReceiverMemberProbe = {
-                    guard diagnostic.code == "KSWIFTK-SEMA-0480" || diagnostic.code == "KSWIFTK-SEMA-0024" else {
+                    guard diagnostic.code == "KSWIFTK-SEMA-0480" || diagnostic.code == "KSWIFTK-SEMA-0024"
+                        || (diagnostic.code == "KSWIFTK-SEMA-0002"
+                            && !request.safeCall
+                            && lookupReceiverType == request.sema.types.nullableNothingType)
+                    else {
                         return .none
                     }
                     return probeDefinitelyNullReceiverDeclaredMember(

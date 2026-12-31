@@ -171,23 +171,13 @@ final class RuntimeCoroutineContext: @unchecked Sendable {
 
     func installDispatcherElementHandle(_ raw: Int) {
         dispatcherHandleRaw = raw
-        guard raw != 0,
-              !elementOrder.contains(where: {
-                  if case .dispatcher = $0 { return true }
-                  return false
-              })
-        else {
-            return
-        }
+        guard raw != 0, !elementOrder.contains(.dispatcher) else { return }
         let insertionIndex = elementOrder.firstIndex(where: isInterceptorElementSlot) ?? elementOrder.endIndex
         elementOrder.insert(.dispatcher, at: insertionIndex)
     }
 
     func extraElement(for keyRaw: Int) -> Int? {
-        for pair in extras where pair.key == keyRaw {
-            return pair.element
-        }
-        return nil
+        extras.first { $0.key == keyRaw }?.element
     }
 
     func plus(_ other: RuntimeCoroutineContext) -> RuntimeCoroutineContext {
@@ -656,16 +646,8 @@ func runtimeRegisterObject<T: AnyObject>(_ object: T) -> Int {
 
 @_cdecl("kk_coroutine_name_create")
 public func kk_coroutine_name_create(_ nameRaw: Int) -> Int {
-    let nameStr: String
-    if nameRaw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: nameRaw) {
-        if let stringBox = tryCast(ptr, to: RuntimeStringBox.self) {
-            nameStr = stringBox.value
-        } else {
-            nameStr = "coroutine"
-        }
-    } else {
-        nameStr = "coroutine"
-    }
+    let nameStr = UnsafeMutableRawPointer(bitPattern: nameRaw)
+        .flatMap { tryCast($0, to: RuntimeStringBox.self)?.value } ?? "coroutine"
     return registerRuntimeCoroutineName(nameStr)
 }
 
@@ -1201,8 +1183,8 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
             Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque()))
         }
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         return ctx.dispatcher == dispatcher.tag ? ctx.dispatcherElementHandle : nil
@@ -1210,14 +1192,12 @@ private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: Runtim
     if isDispatcherTag(keyRaw) {
         return ctx.dispatcher == keyRaw ? ctx.dispatcherElementHandle : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         return ctx.name == nameBox.name ? ctx.nameHandleRaw : nil
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        tryCast(ptr, to: RuntimeExceptionHandlerBox.self) != nil
     {
         return ctx.exceptionHandler.map { Int(bitPattern: UnsafeMutableRawPointer(Unmanaged.passUnretained($0).toOpaque())) }
@@ -1274,8 +1254,8 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         next.exceptionHandler = nil
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    let keyPointer = UnsafeMutableRawPointer(bitPattern: keyRaw)
+    if let ptr = keyPointer,
        let dispatcher = tryCast(ptr, to: RuntimeDispatcher.self)
     {
         if next.dispatcher == dispatcher.tag {
@@ -1291,8 +1271,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let nameBox = tryCast(ptr, to: RuntimeCoroutineNameBox.self)
     {
         if next.name == nameBox.name {
@@ -1301,8 +1280,7 @@ private func runtimeCoroutineContextRemovingElementFields(for keyRaw: Int, from 
         }
         return next
     }
-    if keyRaw != 0,
-       let ptr = UnsafeMutableRawPointer(bitPattern: keyRaw),
+    if let ptr = keyPointer,
        let handler = tryCast(ptr, to: RuntimeExceptionHandlerBox.self)
     {
         if next.exceptionHandler === handler {
@@ -1896,14 +1874,7 @@ public func kk_dispatcher_named(_ kind: Int) -> Int {
     guard runtimeNamedDispatchers.indices.contains(kind) else {
         runtimeStructuredPanic("__kk_dispatcher_named: invalid dispatcher kind")
     }
-    let object = runtimeNamedDispatchers[kind]
-    let pointer = Unmanaged.passUnretained(object).toOpaque()
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: pointer)
-        state.objectPointers.insert(key)
-        state.borrowedObjectPointers.insert(key)
-    }
-    return Int(bitPattern: pointer)
+    return runtimeRegisterBorrowedHandle(runtimeNamedDispatchers[kind])
 }
 
 public func kk_dispatcher_default() -> Int {
@@ -1971,34 +1942,16 @@ public func kk_dispatcher_limited_parallelism(
     let name = nameRaw != 0
         ? extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw))
         : nil
+    let alreadyLimited = resolved.isMainDispatcher
+        || (resolved as? RuntimeLimitedDispatcher).map { parallelism >= $0.parallelismLimit } == true
     let view: RuntimeDispatcher
-    var created = false
-    if resolved.isMainDispatcher {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
-            created = true
-        } else {
-            view = resolved
-        }
-    } else if let limited = resolved as? RuntimeLimitedDispatcher,
-              parallelism >= limited.parallelismLimit {
-        if let name {
-            view = RuntimeNamedDispatcher(wrapped: limited, name: name)
-            created = true
-        } else {
-            view = limited
-        }
+    if alreadyLimited {
+        guard let name else { return dispatcher }
+        view = RuntimeNamedDispatcher(wrapped: resolved, name: name)
     } else {
-        view = RuntimeLimitedDispatcher(
-            base: resolved,
-            parallelism: parallelism,
-            name: name
-        )
-        created = true
+        view = RuntimeLimitedDispatcher(base: resolved, parallelism: parallelism, name: name)
     }
-    return view === resolved && !created
-        ? dispatcher
-        : runtimeRegisterBorrowedHandle(view, retain: created)
+    return runtimeRegisterBorrowedHandle(view, retain: true)
 }
 
 @_cdecl("__kk_dispatcher_is_unconfined")

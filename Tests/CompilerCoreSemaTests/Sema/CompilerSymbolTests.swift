@@ -108,7 +108,12 @@ struct WellKnownSymbolsTests {
         inline fun <reified T : Enum<T>> reifiedValue(name: String): T = evo<T>(name)
         fun entries() = ee<Direction>()
         """
-        let (sema, interner) = try Self.fixture.make(source: source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let userCalls = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
 
         let valueOfSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enumValueOf"),
@@ -116,13 +121,13 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        let valueCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == valueOfSymbol }
+        let valueCalls = userCalls.values.filter { $0.chosenCallee == valueOfSymbol }
         #expect(valueCalls.count == 2)
         #expect(valueCalls.allSatisfy {
             $0.parameterMapping == [0: 0] && $0.substitutedTypeArguments.count == 1
         })
         #expect(
-            sema.bindings.callBindings.contains {
+            userCalls.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
                     && $0.value.chosenCallee == entriesSymbol
             },
@@ -190,7 +195,12 @@ struct WellKnownSymbolsTests {
         fun aliasedEntries(): EnumEntries<Direction> = allEntries<Direction>()
         inline fun <reified T : Enum<T>> forwardedEntries(): EnumEntries<T> = allEntries<T>()
         """
-        let (sema, interner) = try Self.fixture.make(source: source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let userCalls = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
 
         let valuesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enumValues"),
@@ -198,7 +208,7 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        let valueCalls = sema.bindings.callBindings.filter {
+        let valueCalls = userCalls.filter {
             $0.value.chosenCallee == valuesSymbol
         }
         #expect(valueCalls.count == 5)
@@ -206,7 +216,7 @@ struct WellKnownSymbolsTests {
             sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
                 && $0.value.substitutedTypeArguments.count == 1
         })
-        let entriesCalls = sema.bindings.callBindings.filter { $0.value.chosenCallee == entriesSymbol }
+        let entriesCalls = userCalls.filter { $0.value.chosenCallee == entriesSymbol }
         #expect(entriesCalls.count == 4)
         #expect(entriesCalls.allSatisfy {
             sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
