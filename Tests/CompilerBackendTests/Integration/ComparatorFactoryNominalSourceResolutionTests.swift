@@ -60,6 +60,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             public fun <T> compareBy(vararg selectors: (T) -> Comparable<*>?): Comparator<T> = null!!
             public fun <T, K> compareBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = null!!
             public fun <T> compareByDescending(selector: (T) -> Comparable<*>?): Comparator<T> = null!!
+            public fun <T, K> compareByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = null!!
             public fun <T : Comparable<T>> naturalOrder(): Comparator<T> = null!!
             public fun <T : Comparable<T>> reverseOrder(): Comparator<T> = null!!
             public fun <T, K> compareValuesBy(a: T, b: T, comparator: Comparator<in K>, selector: (T) -> K): Int = 0
@@ -155,5 +156,90 @@ struct ComparatorFactoryNominalSourceResolutionTests {
         #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
         #expect(errors.first?.primaryRange?.start.offset == 0)
         #expect(errors.first?.primaryRange?.end.offset == 63)
+
+        let badKeys = try write("BadKeys.kt", """
+            import kotlin.comparisons.*
+            fun wrongKey(): Comparator<Int> = compareBy<Int, Int>(kotlin.Comparator("wrong")) { it }
+            fun descending(): Comparator<Int> = compareByDescending<Int, Int>(kotlin.Comparator("bad")) { it }
+            fun scalar(): Comparator<Int> = compareBy<Int, Int>(2) { it }
+            fun absent(): Comparator<Int> = compareBy<Int, Int>(null) { it }
+            fun narrow(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Any>(c) { it }
+            fun nullable(c: Comparator<Int>?): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun label(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(other = c) { it }
+            fun inferred(): Comparator<Int> = compareBy(kotlin.Comparator("wrong")) { it }
+            """)
+        let rejected = try context(search.isEmpty ? providers + [badKeys] : [badKeys], search: search)
+        let rejectedSema = try #require(rejected.sema)
+        let badCalls = try comparisonCalls(in: rejected, path: badKeys)
+        try #require(badCalls.count == 8)
+        #expect(rejected.errorDiagnostics.count == badCalls.count, "\(rejected.errorDiagnostics)")
+        for (index, call) in badCalls.enumerated() {
+            let range = try #require(rejected.ast?.arena.exprRange(call))
+            let code = switch index {
+            case 4: "KSWIFTK-TYPE-0001"
+            case 6: "KSWIFTK-SEMA-0002"
+            default: "KSWIFTK-SEMA-0473"
+            }
+            #expect(rejected.errorDiagnostics.contains { $0.code == code && $0.primaryRange == range }, "\(mode) \(index)")
+            #expect(rejectedSema.bindings.callBinding(for: call) == nil)
+            #expect(rejectedSema.bindings.callableTarget(for: call) == nil)
+            #expect(rejectedSema.bindings.exprType(for: call) == rejectedSema.types.errorType)
+        }
+
+        let keys = try write("Keys.kt", """
+            import kotlin.comparisons.*
+            class Rank : Comparator<Int> { override fun compare(a: Int, b: Int): Int = a - b }
+            fun <T> supply(): Comparator<T> = null!!
+            fun child(c: Rank): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun broad(c: Comparator<Any>): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun projected(c: Comparator<in Int>): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun generic(): Comparator<Int> = compareBy<Int, Int>(supply()) { it }
+            fun inferred(c: Comparator<Int>): Comparator<Int> = compareBy(c) { it }
+            fun descending(c: Comparator<Int>): Comparator<Int> = compareByDescending(c) { it }
+            fun sam(): Comparator<Int> = compareBy<Int, Int>({ a, b -> a - b }) { it }
+            fun reverse(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(selector = { it }, comparator = c)
+            fun nullableKey(c: Comparator<Int?>): Comparator<Int?> = compareBy<Int?, Int?>(c) { it }
+            """)
+        let accepted = try context(search.isEmpty ? providers + [keys] : [keys], search: search)
+        try #require(accepted.errorDiagnostics.isEmpty, "\(accepted.errorDiagnostics)")
+        let keySema = try #require(accepted.sema)
+        let calls = try comparisonCalls(in: accepted, path: keys)
+        try #require(calls.count == 9)
+        for (index, call) in calls.enumerated() {
+            let binding = try #require(keySema.bindings.callBinding(for: call))
+            let selected = try #require(keySema.symbols.symbol(binding.chosenCallee))
+            let name = index == 5 ? "compareByDescending" : "compareBy"
+            #expect(selected.fqName.map(accepted.interner.resolve) == ["kotlin", "comparisons", name])
+            #expect(selected.flags.contains(.importedLibrary) == !search.isEmpty)
+            #expect(binding.parameterMapping == (index == 7 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            let t = index == 8 ? keySema.types.makeNullable(keySema.types.intType) : keySema.types.intType
+            #expect(binding.substitutedTypeArguments == [t, t], "\(mode) \(index)")
+            #expect(keySema.bindings.callableTarget(for: call) == .symbol(binding.chosenCallee))
+        }
+
+        let local = try write("Local.kt", """
+            package sample
+            import kotlin.comparisons.*
+            fun <T, K> compareBy(key: String, selector: (T) -> K): String = key
+            fun lexical(): String = compareBy<Int, Int>("local") { it }
+            """)
+        let lexical = try context(search.isEmpty ? providers + [local] : [local], search: search)
+        try #require(lexical.errorDiagnostics.isEmpty, "\(lexical.errorDiagnostics)")
+        let localCall = try #require(comparisonCalls(in: lexical, path: local).first)
+        let localSema = try #require(lexical.sema)
+        let lexicalBinding = try #require(localSema.bindings.callBinding(for: localCall))
+        #expect(localSema.symbols.symbol(lexicalBinding.chosenCallee)?.fqName.map(lexical.interner.resolve) == ["sample", "compareBy"])
+        #expect(localSema.bindings.exprType(for: localCall) == localSema.types.stringType)
+    }
+
+    private func comparisonCalls(in ctx: CompilationContext, path: String) throws -> [ExprID] {
+        let ast = try #require(ctx.ast)
+        return allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ["compareBy", "compareByDescending"].contains(ctx.interner.resolve(name))
+        }.sorted {
+            (ast.arena.exprRange($0)?.start.offset ?? -1) < (ast.arena.exprRange($1)?.start.offset ?? -1)
+        }
     }
 }

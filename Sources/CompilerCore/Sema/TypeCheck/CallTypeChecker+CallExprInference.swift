@@ -305,10 +305,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        let compareBySelectorArguments = resolveCompareBySelectorArguments(
-            calleeName: calleeName, args: args, ctx: ctx, locals: &locals
-        )
-
         if let inferred = inferCompareBySelectorsCall(
             id,
             args: args,
@@ -316,21 +312,7 @@ extension CallTypeChecker {
             locals: &locals,
             expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
-        ) {
-            return inferred
-        }
-
-        if let inferred = inferCompareByPairCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
+            calleeName: calleeName
         ) {
             return inferred
         }
@@ -514,6 +496,23 @@ extension CallTypeChecker {
             candidates, args: args, explicitTypeArgs: explicitTypeArgs,
             receiverType: callImplicitReceiverType, ctx: ctx
         )
+        if !explicitTypeArgs.isEmpty, argumentContextCandidates.count > 1,
+           callImplicitReceiverType == nil, args.count > 1,
+           args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }) {
+            let mapped = argumentContextCandidates.filter { candidate in
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.typeParameterSymbols.count == explicitTypeArgs.count
+                else { return false }
+                return parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx) != nil
+            }
+            if mapped.count == 1, let candidate = mapped.first,
+               sema.symbols.symbol(candidate)?.kind == .function,
+               let signature = sema.symbols.functionSignature(for: candidate),
+               signature.receiverType == nil,
+               signature.parameterTypes.contains(where: { driver.helpers.samFunctionType(for: $0, sema: sema) != nil }) {
+                argumentContextCandidates = mapped
+            }
+        }
         var argumentContextReceiverType = callImplicitReceiverType
         var preInferredCallableCalleeType: TypeID?
         let localsBeforeCallee = locals
