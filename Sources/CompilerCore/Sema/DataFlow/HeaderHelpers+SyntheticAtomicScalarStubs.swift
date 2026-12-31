@@ -78,13 +78,8 @@ extension DataFlowSemaPhase {
         unitType: TypeID,
         prefix: String,
         includeArithmetic: Bool,
-        includeIncrementAndGetAlias: Bool = false,
-        includeGetAndIncrementAlias: Bool = false,
-        includeGetAndDecrementAlias: Bool = false,
+        includeLegacyArithmeticAliases: Bool = false,
         includeGetAndSetAlias: Bool = false,
-        includeGetAndAddAlias: Bool = false,
-        includeDecrementAndGetAlias: Bool = false,
-        includeAddAndGetAlias: Bool = false,
         includeCompareAndSet: Bool = true,
         includeValueProperty: Bool = true,
         compareAndSetLinkName: String? = nil,
@@ -144,12 +139,7 @@ extension DataFlowSemaPhase {
                 ownerType: ownerType,
                 valueType: valueType,
                 prefix: prefix,
-                includeIncrementAndGetAlias: includeIncrementAndGetAlias,
-                includeGetAndIncrementAlias: includeGetAndIncrementAlias,
-                includeGetAndDecrementAlias: includeGetAndDecrementAlias,
-                includeGetAndAddAlias: includeGetAndAddAlias,
-                includeDecrementAndGetAlias: includeDecrementAndGetAlias,
-                includeAddAndGetAlias: includeAddAndGetAlias,
+                includeLegacyArithmeticAliases: includeLegacyArithmeticAliases,
                 symbols: symbols,
                 interner: interner
             )
@@ -163,12 +153,7 @@ extension DataFlowSemaPhase {
         prefix: String,
         typeParameterSymbols: [SymbolID] = [],
         classTypeParameterCount: Int = 0,
-        includeIncrementAndGetAlias: Bool = false,
-        includeGetAndIncrementAlias: Bool = false,
-        includeGetAndDecrementAlias: Bool = false,
-        includeGetAndAddAlias: Bool = false,
-        includeDecrementAndGetAlias: Bool = false,
-        includeAddAndGetAlias: Bool = false,
+        includeLegacyArithmeticAliases: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -180,7 +165,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeGetAndAddAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndAdd", externalLinkName: "\(prefix)_fetchAndAdd",
@@ -198,7 +183,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeAddAndGetAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "addAndGet", externalLinkName: "\(prefix)_addAndFetch",
@@ -216,7 +201,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeGetAndIncrementAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndIncrement", externalLinkName: "\(prefix)_fetchAndIncrement",
@@ -234,7 +219,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeGetAndDecrementAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndDecrement", externalLinkName: "\(prefix)_fetchAndDecrement",
@@ -252,7 +237,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeIncrementAndGetAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "incrementAndGet", externalLinkName: "\(prefix)_incrementAndFetch",
@@ -270,7 +255,7 @@ extension DataFlowSemaPhase {
             classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
-        if includeDecrementAndGetAlias {
+        if includeLegacyArithmeticAliases {
             registerAtomicMember(
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "decrementAndGet", externalLinkName: "\(prefix)_decrementAndFetch",
