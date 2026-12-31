@@ -1419,6 +1419,12 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.ListViewCheckContinuation.compute": (
+        "ListViewCheckContinuationScan", "kswiftk_lean_parser_list_view_check_continuation",
+        "kswiftk_lean_list_view_check_continuation_compute",
+        "ParserProofs.Runtime.ListViewCheckContinuation.readWord", "kswiftk_lean_list_view_instruction_word",
+        "listView",
+    ),
     "ParserProofs.Runtime.NormalCompletionFFI.decideFFI": (
         "NormalCompletionScan", "kswiftk_lean_parser_normal_completion", "kswiftk_lean_normal_completion_decide",
         "ParserProofs.Runtime.NormalCompletionFFI.ask", "kswiftk_lean_normal_completion_ask", "completion",
@@ -1626,9 +1632,11 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
     ]
 
 
-def indexed_query_call(entry_signature, declarations, signature, flags, answer_type, answer, result):
+def indexed_query_call(entry_signature, declarations, signature, flags, answer_type, answer, result, *,
+                       index_first=False):
     """Scope the callback separately for each invocation, including recursive queries."""
-    callback = f"""{{ state, tag, index in
+    inputs = "index, tag" if index_first else "tag, index"
+    callback = f"""{{ state, {inputs} in
                     guard let kind = Kind(rawValue: tag) else {{
                         preconditionFailure("Invalid Lean indexed query tag")
                     }}
@@ -1656,6 +1664,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "listView": (["USize", "USize", "UInt32"], "USize", ["USize", "USize", "UInt8"], "UInt64"),
         "completion": (["USize", "UInt8", "Bool", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO Bool"),
         "invocationScope": (["USize", "UInt8"], "UInt8", ["USize", "UInt8", "USize"], "USize"),
         "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
@@ -1686,6 +1695,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift_types = {**QUERY_SWIFT_TYPES, "USize": "UInt"} if shape == "invocationScope" else QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "listView": ("size_t", "UInt", "SIZE_MAX"),
         "completion": ("uint64_t", "UInt64", "UINT64_MAX"),
         "invocationScope": ("uint8_t", "UInt8", "UINT8_MAX"),
         "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1741,7 +1751,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "wasmName", "invocationScope"):
+    elif shape in ("identity", "wasmName", "invocationScope", "listView"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
@@ -1804,6 +1814,17 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     }""",
             "(_ shape: Shape, inlined: Bool, count: Int, query: (Kind, Int) -> Bool) -> UInt64",
             ["shape.rawValue", "inlined ? 1 : 0", "count"], "Bool", "ask(kind, index) ? 1 : 0", "result",
+        )
+    elif shape == "listView":
+        call = indexed_query_call(
+            entry_signature,
+            """    enum Kind: UInt8 {
+        case primary = 0
+        case copyDestination = 1
+    }""",
+            "(count: Int, thrown: UInt32, query: (Kind, Int) -> UInt64) -> Int?",
+            ["count", "thrown"], "UInt64", "ask(kind, index)",
+            "result <= UInt(count) ? Int(result) : nil", index_first=True,
         )
     elif shape == "receiver":
         call = """    enum Candidate: UInt8 {
