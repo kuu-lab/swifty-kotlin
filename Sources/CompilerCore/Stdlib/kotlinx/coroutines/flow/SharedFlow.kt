@@ -152,7 +152,6 @@ internal class SharedFlowImpl<T>(
             }
         }
 
-    @Suppress("UNCHECKED_CAST")
     override suspend fun collect(collector: suspend (T) -> Unit) {
         collectImpl(collector, null)
     }
@@ -164,6 +163,7 @@ internal class SharedFlowImpl<T>(
         collectImpl(collector, sharing)
     }
 
+    @Suppress("UNCHECKED_CAST")
     private suspend fun collectImpl(
         collector: suspend (T) -> Unit,
         sharing: SnapshotSharingController?
