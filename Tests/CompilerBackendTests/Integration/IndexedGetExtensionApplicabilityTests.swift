@@ -107,16 +107,18 @@ struct ToStringExtensionScopeOwnershipTests {
         try checkInvalid(invalid)
     }
 
-    @Test
-    func synthesizedOverridesDoNotDeclarePackageExtensions() throws {
+    @Test(arguments: ["annotation class Marker", "data class Marker(val n: Int)", "value class Marker(val n: Int)"])
+    func synthesizedOverridesDoNotDeclarePackageExtensions(declaration: String) throws {
         let ctx = try semaContext(from: [
-            "package types\nannotation class Marker",
+            "package types\n\(declaration)",
             "package user\nimport types.toString\nfun text(m: types.Marker): String = m.toString()",
         ], expecting: [.error("KSWIFTK-SEMA-UNRESOLVED-IMPORT")])
         let sema = try #require(ctx.sema)
         let call = try #require(try calls(ctx).first)
         let target = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        #expect(sema.symbols.symbol(target)?.flags.contains([.synthetic, .overrideMember]) == true)
+        let owner = try #require(ctx.symbol("types.Marker"))
+        #expect(sema.symbols.symbol(target)?.flags.contains(.synthetic) == true)
+        #expect(sema.symbols.parentSymbol(for: target) == owner)
     }
 
     @Test
