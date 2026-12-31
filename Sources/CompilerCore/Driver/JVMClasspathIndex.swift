@@ -3956,5 +3956,3 @@ extension JVMForeignMethod {
         )
     }
 }
-
-extension JVMClassInfo: @unchecked Sendable {}
