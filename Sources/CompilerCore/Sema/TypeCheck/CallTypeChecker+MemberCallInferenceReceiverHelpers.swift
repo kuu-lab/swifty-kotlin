@@ -209,8 +209,7 @@ extension CallTypeChecker {
                     }
                     if isDispatchMemberFunction(candidate, sema: sema),
                        isDispatchMemberFunction(other, sema: sema),
-                       !omitsDefaultArguments(candSig, argumentCount: argumentTypes.count),
-                       omitsDefaultArguments(otherSig, argumentCount: argumentTypes.count)
+                       canWinMemberTie(candSig, against: otherSig, argumentCount: argumentTypes.count)
                     {
                         return false
                     }
@@ -355,6 +354,22 @@ extension CallTypeChecker {
         default:
             return false
         }
+    }
+
+    // Preserve inherited overloads that could win a tie against a more
+    // derived member. The resolver still checks applicability and specificity.
+    private func canWinMemberTie(
+        _ candidate: FunctionSignature, against other: FunctionSignature, argumentCount: Int
+    ) -> Bool {
+        if candidate.typeParameterSymbols.count == candidate.classTypeParameterCount,
+           other.typeParameterSymbols.count > other.classTypeParameterCount {
+            return true
+        }
+        if !candidate.valueParameterIsVararg.contains(true), other.valueParameterIsVararg.contains(true) {
+            return true
+        }
+        return !omitsDefaultArguments(candidate, argumentCount: argumentCount)
+            && omitsDefaultArguments(other, argumentCount: argumentCount)
     }
 
     private func omitsDefaultArguments(_ signature: FunctionSignature, argumentCount: Int) -> Bool {

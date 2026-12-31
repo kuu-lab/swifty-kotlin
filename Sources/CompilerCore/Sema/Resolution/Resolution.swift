@@ -3496,6 +3496,7 @@ extension OverloadResolver {
                 && isExtension(rhs, typeSystem: typeSystem)
             if comparesExtensionReceivers
                 || (lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes
+                    && lhs.usesVararg == rhs.usesVararg
                     && omittedDefaultCount(lhs) == omittedDefaultCount(rhs))
             {
                 let lhsReceiverSubRhs = typeSystem.isSubtype(lhsReceiver, rhsReceiver)
