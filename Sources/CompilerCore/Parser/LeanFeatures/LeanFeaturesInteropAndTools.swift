@@ -402,14 +402,11 @@ extension LeanParser {
         ), capacityBoost: outputCapacity / 8 + 1),
               result.valid,
               let count = Int(exactly: result.byteCount), count <= outputCapacity,
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else {
             preconditionFailure("Invalid Lean KClass supertype output length")
         }
         guard count != 0 else { return nil }
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: output, as: UTF8.self)
     }
 }
