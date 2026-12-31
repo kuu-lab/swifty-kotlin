@@ -429,7 +429,6 @@ extension StdlibSurfaceSpec {
         sequence("max", 0, "kk_sequence_max", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("maxOrNull", 0, "kk_sequence_maxOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("minOrNull", 0, "kk_sequence_minOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
-        sequence("none", 0, "kk_sequence_none", returnStrategy: .boolean, lambdaExpectation: .none),
         sequence("first", 0, "kk_sequence_first", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("firstOrNull", 0, "kk_sequence_firstOrNull", returnStrategy: .nullableReceiverElement, lambdaExpectation: .none),
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
