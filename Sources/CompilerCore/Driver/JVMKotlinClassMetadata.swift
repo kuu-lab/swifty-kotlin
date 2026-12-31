@@ -46,10 +46,12 @@ extension JVMKotlinClassMetadata {
             guard property.fields[5] == nil, property.fields[10] == nil,
                   property.fields[12] == nil, property.fields[13] == nil else { return nil }
             let signature = try property.message(100)
-            let getter = try signature?.message(3)?.integer(1).map(decoder.name)
+            let getterSignature = try signature?.message(3)
+            let getter = try getterSignature?.integer(1).map(decoder.name)
+            let getterDescriptor = try getterSignature?.integer(2).map(decoder.name)
             let setter = try signature?.message(4)?.integer(1).map(decoder.name)
             let flags = property.integer(11) ?? property.integer(1).map { ($0 & 63) | (($0 >> 8) << 6) } ?? 518
-            return JVMKotlinPropertyInfo(flags: flags, getter: getter, setter: setter)
+            return JVMKotlinPropertyInfo(flags: flags, getter: getter, getterDescriptor: getterDescriptor, setter: setter)
         }
         let typeAliases = try message.messages(isClass ? 11 : 5).compactMap { alias -> JVMKotlinTypeAliasInfo? in
             let name = try decoder.name(alias.integer(2))

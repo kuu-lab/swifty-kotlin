@@ -2434,7 +2434,8 @@ final class JVMClasspathIndex {
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
-            if !info.isInterface || composable {
+            if !info.isInterface || composable
+                || hasLegacyDefaultGetter(for: name, getter: getter, in: info, properties: kotlinProperties) {
                 source += "\(annotations) get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
@@ -3195,13 +3196,31 @@ final class JVMClasspathIndex {
         // including compatibility-mode interfaces with both carriers.
         let direct = select(info.defaultArgumentMethods)
         if let selected = direct.method { return selected }
-        guard !direct.ambiguous else { return nil }
+        guard !direct.ambiguous, let helper = ownedLegacyDefaultHelper(for: method.owner) else { return nil }
+        return select(helper.defaultArgumentMethods).method
+    }
 
+    private func hasLegacyDefaultGetter(
+        for name: String, getter: JVMForeignMethod, in info: JVMClassInfo, properties: [JVMKotlinPropertyInfo]
+    ) -> Bool {
+        guard getter.owner == info.name, getter.isInterface, getter.isAbstract, !getter.isStatic,
+              getter.parameters.isEmpty, !getter.isAccessorlessField,
+              let property = info.kotlinMemberProperties[name], !property.isVar,
+              property.setter == nil, property.hiddenSetter == nil else { return false }
+        let matches = properties.filter { $0.getter == getter.name && $0.getterDescriptor == getter.descriptor }
+        guard matches.count == 1, let metadata = matches.first, !metadata.isAbstract, metadata.setter == nil,
+              let helper = ownedLegacyDefaultHelper(for: info.name),
+              let implementation = helper.legacyInterfaceDefault(for: getter, owner: info.name)
+        else { return false }
+        return !implementation.isProtected && !implementation.isPackagePrivate
+    }
+
+    private func ownedLegacyDefaultHelper(for owner: String) -> JVMClassInfo? {
         // Old Kotlin interface defaults live in an actual synthetic nested
         // class. Its name is the ABI convention, not sufficient authority:
         // require both classfiles' InnerClasses ownership and metadata kind.
-        let helperName = method.owner + "$DefaultImpls"
-        guard let entry = innerClassMetadata[helperName], entry.outerName == method.owner,
+        let helperName = owner + "$DefaultImpls"
+        guard let entry = innerClassMetadata[helperName], entry.outerName == owner,
               entry.innerName == "DefaultImpls", entry.access & 0x0019 == 0x0019
         else { return nil }
         func recordsHelper(_ info: JVMClassInfo) -> Bool {
@@ -3209,14 +3228,14 @@ final class JVMClasspathIndex {
             guard entries.count == 1, let record = entries.first else { return false }
             return record.outerName == entry.outerName && record.innerName == entry.innerName && record.access == entry.access
         }
-        guard let rawOwner = hierarchyClasses[method.owner], rawOwner.isInterface,
+        guard let rawOwner = hierarchyClasses[owner], rawOwner.isInterface,
               let helper = hierarchyClasses[helperName], !helper.isInterface,
               helper.flags & 0x0011 == 0x0011, !helper.hasEnclosingMethod,
               recordsHelper(rawOwner), recordsHelper(helper),
               let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
               case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
         else { return nil }
-        return select(helper.defaultArgumentMethods).method
+        return helper
     }
 
     /// Generic signatures name the declaring class's own type variables
