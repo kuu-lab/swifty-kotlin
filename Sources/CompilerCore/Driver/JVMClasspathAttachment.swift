@@ -72,6 +72,6 @@ extension JVMClasspathIndex: JVMClasspathAttachment {
     func needsEarlyNominalHeader(file: FileID) -> Bool {
         sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
             || (declarationFiles.contains(file)
-                && ["java/io/InputStream", "java/io/OutputStream", "java/io/Reader", "java/io/ByteArrayOutputStream"].contains(sourceClasses[file]?.name ?? ""))
+                && ["java/io/InputStream", "java/io/OutputStream", "java/io/Reader", "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream"].contains(sourceClasses[file]?.name ?? ""))
     }
 }

@@ -107,7 +107,8 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// getter on a final class. Imported layouts retain their own recorded
     /// field contract; this classification is not reconstructed from links.
     static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
-    static let jdkEnhancedMember = SymbolFlags(rawValue: UInt64(1) << 42)
+    static let generatedAnnotationValueMethod = SymbolFlags(rawValue: UInt64(1) << 42)
+    static let jdkEnhancedMember = SymbolFlags(rawValue: UInt64(1) << 43)
 }
 
 extension SymbolFlags {
@@ -146,6 +147,42 @@ public struct SemanticSymbol: Sendable {
     /// after header collection stored the default.
     public var visibility: Visibility
     public var flags: SymbolFlags
+}
+
+enum GeneratedAnnotationValueMethod: String {
+    case equals, hashCode, toString
+}
+
+extension SemanticSymbol {
+    func generatedAnnotationValueMethod(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> GeneratedAnnotationValueMethod? {
+        guard flags.contains([.synthetic, .overrideMember, .generatedAnnotationValueMethod]),
+              flags.intersection([.static, .memberExtension, .extensionMemberAlias, .localFunction, .importedLibrary]).isEmpty,
+              kind == .function, visibility == .public, declSite == nil,
+              let ownerID = symbols.parentSymbol(for: id),
+              let owner = symbols.symbol(ownerID), owner.kind == .annotationClass,
+              fqName == owner.fqName + [name],
+              let method = GeneratedAnnotationValueMethod(rawValue: interner.resolve(name)),
+              let signature = symbols.functionSignature(for: id),
+              let receiver = signature.receiverType,
+              case let .classType(nominal) = types.kind(of: receiver),
+              nominal.classSymbol == ownerID, nominal.nullability == .nonNull,
+              signature.typeParameterSymbols == types.nominalTypeParameterSymbols(for: ownerID),
+              signature.classTypeParameterCount == signature.typeParameterSymbols.count,
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              !signature.isSuspend, !signature.valueParameterIsVararg.contains(true),
+              !signature.valueParameterHasDefaultValues.contains(true)
+        else { return nil }
+        let expected: ([TypeID], TypeID) = switch method {
+        case .equals: ([types.nullableAnyType], types.booleanType)
+        case .hashCode: ([], types.intType)
+        case .toString: ([], types.stringType)
+        }
+        return signature.parameterTypes == expected.0 && signature.returnType == expected.1 ? method : nil
+    }
 }
 
 func isCompatibleExpectActualPair(

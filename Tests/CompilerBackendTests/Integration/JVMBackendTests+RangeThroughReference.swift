@@ -42,6 +42,32 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [
+        "1..5 step amount", "(1..5).step(amount)", "(1..5).step(step = amount)"
+    ])
+    func intRangeStepLoadsItsDeclaredProgressionExtension(mode: EmitMode, expression: String) throws {
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+                val amount: Int = 2
+                println((\(expression)).toList())
+            }
+            """
+            let compilation = try compile(source, root: root, mode: mode)
+            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            let output = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(output.exitCode == 0, "\(output.stderr)")
+            #expect(output.stdout == "[1, 3, 5]\n")
+            let reference = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
+            try #require(reference.exitCode == 0, "\(reference.stderr)")
+            let oracle = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            #expect(oracle.exitCode == 0, "\(oracle.stderr)")
+            #expect(oracle.stdout == output.stdout)
+        }
+    }
+
     @Test("Invalid step value types remain rejected by JVM compilation")
     func invalidRangeStepValueType() throws {
         try withWorkspace { root in
@@ -52,7 +78,10 @@ extension JVMBackendTests {
             }
             """, root: root, mode: .jvmClass)
             #expect(compiled.0 != 0)
-            #expect(compiled.1.contains { $0.message == "JVM range step requires an Int value." })
+            #expect(compiled.1.contains {
+                $0.severity == .error && $0.code == "KSWIFTK-SEMA-0473"
+                    && $0.message == "Argument type mismatch." && $0.primaryRange != nil
+            })
         }
     }
 }

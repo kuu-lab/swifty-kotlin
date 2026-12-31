@@ -8,7 +8,7 @@ extension CallLowerer {
     //   `declaredMember`-prefixed variants exist upstream); diff cases rely
     //   on freely shadowing it with a real user-declared extension.
     static let kclassMembers: Set<String> = [
-        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses", "constructors",
+        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses",
         "simpleName", "qualifiedName", "isInstance",
         "isFinal", "isOpen", "isAbstract", "isSealed", "isData",
         "isInner", "isCompanion", "isFun", "isValue",
