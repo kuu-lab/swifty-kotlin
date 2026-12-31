@@ -50,6 +50,17 @@ func registerSyntheticFunctionStub(
     }) {
         return .invalid
     }
+    func existingStub() -> SymbolID? {
+        symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
+            guard let existingSignature = symbols.functionSignature(for: symbolID) else {
+                return false
+            }
+            return existingSignature.receiverType == receiverType
+                && existingSignature.parameterTypes == parameterTypes
+                && (!matchReturnType || existingSignature.returnType == returnType)
+        })
+    }
+
     if let contextTypes = BundledSyntheticStubRegistration.types,
        BundledSyntheticStubRegistration.shouldSkipRegistration(
            declaredOwnerFQName: ownerFQName,
@@ -61,17 +72,7 @@ func registerSyntheticFunctionStub(
            interner: interner
        )
     {
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let existingSignature = symbols.functionSignature(for: symbolID) else {
-                return false
-            }
-            return existingSignature.receiverType == receiverType
-                && existingSignature.parameterTypes == parameterTypes
-                && (!matchReturnType || existingSignature.returnType == returnType)
-        }) {
-            return existing
-        }
-        return .invalid
+        return existingStub() ?? .invalid
     }
 
     let skipOwnerFQName: [InternedString] = if let receiverType,
@@ -87,14 +88,7 @@ func registerSyntheticFunctionStub(
         ownerFQName
     }
 
-    if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-        guard let existingSignature = symbols.functionSignature(for: symbolID) else {
-            return false
-        }
-        return existingSignature.receiverType == receiverType
-            && existingSignature.parameterTypes == parameterTypes
-            && (!matchReturnType || existingSignature.returnType == returnType)
-    }) {
+    if let existing = existingStub() {
         // Compiler-owned language members may refresh a synthetic or
         // archive-only declaration, but must not rewrite an ordinary source
         // declaration with the same signature.
