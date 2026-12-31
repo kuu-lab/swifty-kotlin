@@ -138,9 +138,12 @@ extension CallTypeChecker {
         receiverType: TypeID, range: SourceRange, ctx: TypeInferenceContext
     ) -> SymbolID? {
         let sema = ctx.sema
+        // A same-package function with this name cannot participate in a
+        // property read; the ordinary getter collector also excludes it.
+        let propertyScopeCandidates = candidates.filter { sema.symbols.symbol($0)?.kind != .function }
         guard let file = ctx.currentASTFile, ctx.builderInference == nil,
-              !candidates.isEmpty,
-              candidates.allSatisfy({ candidate in
+              !propertyScopeCandidates.isEmpty,
+              propertyScopeCandidates.allSatisfy({ candidate in
                   guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .property,
                         requiresUserExtensionPropertyScope(candidate, sema: sema)
                   else { return false }
