@@ -93,7 +93,8 @@ extension DataFlowSemaPhase {
                 symbols: symbols, types: types, interner: interner,
                 kotlinCollectionsPkg: kotlinCollectionsPkg,
                 abstractCollectionSymbol: abstractCollectionSymbol,
-                listInterfaceSymbol: listInterfaceSymbol
+                listInterfaceSymbol: listInterfaceSymbol,
+                producerIndex: isJVMTarget ? bundledIndex : .empty
             )
         }
 

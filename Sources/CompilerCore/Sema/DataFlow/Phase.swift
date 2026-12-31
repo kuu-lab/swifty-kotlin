@@ -334,6 +334,11 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        if sema.isJVMStdlibBuild {
+            registerMissingJVMAbstractListMembers(
+                symbols: symbols, types: types, interner: ctx.interner, producerIndex: bundledIndex
+            )
+        }
         if ctx.options.emit.isJVM {
             registerImportedJVMOutputStreamListFallback(symbols: symbols, types: types,
                 interner: ctx.interner, jvmImports: ctx.jvmSemaImports)
