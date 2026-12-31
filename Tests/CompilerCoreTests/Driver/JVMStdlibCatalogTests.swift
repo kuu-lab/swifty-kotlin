@@ -101,6 +101,7 @@ struct JVMStdlibCatalogTests {
             "declarations/SequenceHigherOrderFunctions.kt",
             "kotlin/collections/ListSortBy.kt",
             "declarations/GroupingAggregate.kt",
+            "declarations/ArrayIsNotEmptyInline.kt",
         ]
         #expect(Set(entries.map(\.path)) == expected)
         #expect(entries.count == expected.count)

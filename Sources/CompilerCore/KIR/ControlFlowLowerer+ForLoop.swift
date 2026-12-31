@@ -326,8 +326,7 @@ extension ControlFlowLowerer {
         } else {
             instructions.append(.call(callee: defaultHasNextCallee, arguments: [iteratorID], result: hasNextID, canThrow: false))
         }
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
@@ -407,9 +406,7 @@ extension ControlFlowLowerer {
             }
         }
 
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func hasOrdinaryUserIterator(
@@ -609,8 +606,7 @@ extension ControlFlowLowerer {
         let lastSnapshotID = arena.appendTemporary(type: intType)
         instructions.append(.copy(from: lastID, to: lastSnapshotID))
         let hasMoreSlot = arena.appendTemporary(type: boolType)
-        let trueID = arena.appendExpr(.boolLiteral(true), type: boolType)
-        instructions.append(.constValue(result: trueID, value: .boolLiteral(true)))
+        let trueID = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &instructions)
         instructions.append(.copy(from: trueID, to: hasMoreSlot))
 
         let continueLabel = driver.ctx.makeLoopLabel()
@@ -619,8 +615,7 @@ extension ControlFlowLowerer {
         let bodyLabel = driver.ctx.makeLoopLabel()
         instructions.append(.label(continueLabel))
 
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasMoreSlot, rhs: falseID, target: breakLabel))
 
         let hasMoreID = arena.appendTemporary(type: boolType)
@@ -641,8 +636,7 @@ extension ControlFlowLowerer {
         instructions.append(.copy(from: currentSlot, to: elementID))
 
         instructions.append(.jumpIfEqual(lhs: currentSlot, rhs: lastSnapshotID, target: lastValueLabel))
-        let oneID = arena.appendExpr(.intLiteral(1), type: intType)
-        instructions.append(.constValue(result: oneID, value: .intLiteral(1)))
+        let oneID = emitConstant(.intLiteral(1), type: intType, arena: arena, into: &instructions)
         let nextValueID = arena.appendTemporary(type: intType)
         instructions.append(.call(
             callee: interner.intern("__kk_int_range_induction_add"),
@@ -711,8 +705,7 @@ extension ControlFlowLowerer {
             result: hasNextID,
             into: &instructions
         )
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
@@ -792,8 +785,7 @@ extension ControlFlowLowerer {
         )
 
         let indexSlot = arena.appendTemporary(type: intType)
-        let zeroID = arena.appendExpr(.intLiteral(0), type: intType)
-        instructions.append(.constValue(result: zeroID, value: .intLiteral(0)))
+        let zeroID = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
         instructions.append(.copy(from: zeroID, to: indexSlot))
 
         let continueLabel = driver.ctx.makeLoopLabel()
@@ -802,8 +794,7 @@ extension ControlFlowLowerer {
 
         let hasMoreID = arena.appendTemporary(type: boolType)
         instructions.append(.binary(op: .lessThan, lhs: indexSlot, rhs: sizeID, result: hasMoreID))
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasMoreID, rhs: falseID, target: breakLabel))
 
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
@@ -837,8 +828,7 @@ extension ControlFlowLowerer {
             elementID = convertedElementID
         }
 
-        let oneID = arena.appendExpr(.intLiteral(1), type: intType)
-        instructions.append(.constValue(result: oneID, value: .intLiteral(1)))
+        let oneID = emitConstant(.intLiteral(1), type: intType, arena: arena, into: &instructions)
         let nextIndexID = arena.appendTemporary(type: intType)
         instructions.append(.binary(op: .add, lhs: indexSlot, rhs: oneID, result: nextIndexID))
         instructions.append(.copy(from: nextIndexID, to: indexSlot))
@@ -936,8 +926,7 @@ extension ControlFlowLowerer {
             result: hasNextID,
             into: &instructions
         )
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         let loopVariableSymbol = sema.bindings.identifierSymbols[exprID]
@@ -1044,8 +1033,7 @@ extension ControlFlowLowerer {
             interner: interner,
             instructions: &instructions
         )
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         return (iteratorID, usesListIterator ? "kk_list_iterator_next" : nil, continueLabel, breakLabel)
@@ -1261,8 +1249,7 @@ extension ControlFlowLowerer {
                 canThrow: dynamicIterator
             ))
         }
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: hasNextID, rhs: falseID, target: breakLabel))
 
         let nextValueID = arena.appendTemporary(type: sema.types.anyType)
@@ -1331,9 +1318,7 @@ extension ControlFlowLowerer {
             }
         }
 
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func lowerCustomForDestructuringExpr(
@@ -1404,9 +1389,7 @@ extension ControlFlowLowerer {
             }
         }
 
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func bindForDestructuringComponents(

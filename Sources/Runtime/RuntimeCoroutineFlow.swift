@@ -120,7 +120,6 @@ private enum RuntimeFlowSource {
     case zip(Int, Int, Int)
     case combine(Int, Int, Int)
     case flatMapConcat(Int, Int)
-    case flatMapMerge(Int, Int)
     case flatMapLatest(Int, Int)
 }
 
@@ -996,16 +995,18 @@ private func runtimeFlowRunAdvancedSource(
     switch flow.source {
     case .flatMapConcat(let srcHandle, let mapperFnPtr):
         return runtimeFlowEvaluateFlatMapConcat(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
-    case .flatMapMerge(let srcHandle, let mapperFnPtr):
-        return runtimeFlowEvaluateFlatMapMerge(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
     case .flatMapLatest(let srcHandle, let mapperFnPtr):
         return runtimeFlowEvaluateFlatMapLatest(sourceHandle: srcHandle, mapperFnPtr: mapperFnPtr, ops: ops)
     case .merge(let handles):
         return runtimeFlowEvaluateMerge(flowHandles: handles, ops: ops)
     case .zip(let left, let right, let combiner):
-        return runtimeFlowEvaluateZip(leftHandle: left, rightHandle: right, combinerFnPtr: combiner, ops: ops)
+        return runtimeFlowEvaluatePairs(
+            leftHandle: left, rightHandle: right, combinerFnPtr: combiner, repeatLast: false, ops: ops
+        )
     case .combine(let left, let right, let combiner):
-        return runtimeFlowEvaluateCombine(leftHandle: left, rightHandle: right, combinerFnPtr: combiner, ops: ops)
+        return runtimeFlowEvaluatePairs(
+            leftHandle: left, rightHandle: right, combinerFnPtr: combiner, repeatLast: true, ops: ops
+        )
     default:
         return nil
     }
@@ -1567,15 +1568,96 @@ private func runtimeFlowLatestCollectorBody(
     }
 }
 
-private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
-    private let lock = NSLock()
+private func runtimeFlowWithCollectionScope<T>(
+    cancellationMessage: String,
+    _ body: (RuntimeCoroutineScope, RuntimeJobHandle) -> T
+) -> T {
+    let callerState = RuntimeContinuationState.current
+    let previousScope = RuntimeCoroutineScope.current
+    let previousJob = RuntimeJobHandle.current
+    let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
+    let parentStateScope = callerState?.scope
+    let parentStateJob = callerState?.jobHandle
+    let collectionScope = RuntimeCoroutineScope(
+        context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
+    )
+    collectionScope.blockingScheduler = previousScope?.blockingScheduler
+    RuntimeJobHandle.current = parentJob
+    let collectionJob = collectionScope.installJob(defaultCancellationMessage: cancellationMessage)
+    RuntimeCoroutineScope.current = collectionScope
+    RuntimeJobHandle.current = collectionJob
+    callerState?.scope = collectionScope
+    callerState?.jobHandle = collectionJob
+    defer {
+        callerState?.scope = parentStateScope
+        callerState?.jobHandle = parentStateJob
+        RuntimeCoroutineScope.current = previousScope
+        RuntimeJobHandle.current = previousJob
+        parentJob?.detachChild(collectionJob.identityHandle)
+        _ = runtimeReleaseObject(collectionJob.identityHandle)
+    }
+    return body(collectionScope, collectionJob)
+}
+
+private class RuntimeFlowLatestState: @unchecked Sendable {
+    let collectionScope: RuntimeCoroutineScope
+    let collectionJob: RuntimeJobHandle
+    let lock = NSLock()
+    private var activeJob: RuntimeJobHandle?
+    private var failure = 0
+
+    init(collectionScope: RuntimeCoroutineScope, collectionJob: RuntimeJobHandle) {
+        self.collectionScope = collectionScope
+        self.collectionJob = collectionJob
+    }
+
+    final func failureSnapshot() -> Int {
+        lock.withLock { failure }
+    }
+
+    final func installActiveJob(_ job: RuntimeJobHandle) {
+        lock.withLock { activeJob = job }
+    }
+
+    final func clearActiveJob(_ job: RuntimeJobHandle) {
+        lock.withLock {
+            if activeJob === job { activeJob = nil }
+        }
+    }
+
+    final func takeActiveJob() -> RuntimeJobHandle? {
+        lock.withLock {
+            defer { activeJob = nil }
+            return activeJob
+        }
+    }
+
+    final func recordFailure(_ exception: Int) {
+        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
+        lock.withLock {
+            if failure == 0 { failure = exception }
+        }
+    }
+
+    final func settle(upstreamFailure: Int) -> Int {
+        let nestedFailure = collectionScope.waitForChildren()
+        let actionFailure = failureSnapshot()
+        let cancellation = collectionJob.cancellationSnapshot()
+            ? collectionJob.cancellationCauseSnapshot() : 0
+        let finalFailure = [actionFailure, upstreamFailure, nestedFailure, cancellation].first { $0 != 0 } ?? 0
+        if finalFailure != 0 {
+            _ = collectionJob.completeExceptionally(with: finalFailure)
+        } else {
+            _ = collectionJob.complete(with: 0)
+        }
+        return finalFailure
+    }
+}
+
+private final class RuntimeFlowLatestCollectState: RuntimeFlowLatestState, @unchecked Sendable {
     private let collectorFnPtr: Int
     private let collectorEnvPtr: Int
     private let continuation: Int
-    private let collectionScope: RuntimeCoroutineScope
-    private let collectionJob: RuntimeJobHandle
-    private var activeJob: RuntimeJobHandle?
-    private var failure = 0
 
     init(
         collectorFnPtr: Int,
@@ -1587,29 +1669,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         self.collectorFnPtr = collectorFnPtr
         self.collectorEnvPtr = collectorEnvPtr
         self.continuation = continuation
-        self.collectionScope = collectionScope
-        self.collectionJob = collectionJob
-    }
-
-    private func failureSnapshot() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return failure
-    }
-
-    private func takeActiveJob() -> RuntimeJobHandle? {
-        lock.lock()
-        let job = activeJob
-        activeJob = nil
-        lock.unlock()
-        return job
-    }
-
-    private func recordFailure(_ exception: Int) {
-        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if failure == 0 { failure = exception }
-        lock.unlock()
+        super.init(collectionScope: collectionScope, collectionJob: collectionJob)
     }
 
     func receive(_ value: Int) -> Int {
@@ -1659,9 +1719,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         actionContinuation.jobHandle = actionJob
         actionContinuation.flowCollectContext = runtimeFlowCurrentEmitContext()
 
-        lock.lock()
-        activeJob = actionJob
-        lock.unlock()
+        installActiveJob(actionJob)
         actionJob.markStarted()
 
         let entryPointRaw = unsafeBitCast(
@@ -1676,9 +1734,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         ) { [weak self, actionScope, actionJob, actionHandle] result, thrown in
             let nestedFailure = actionScope.waitForChildren()
             let finalThrown = thrown != 0 ? thrown : nestedFailure
-            if finalThrown != 0, kk_is_cancellation_exception(finalThrown) == 0 {
-                self?.recordFailure(finalThrown)
-            }
+            self?.recordFailure(finalThrown)
             if finalThrown != 0 {
                 _ = actionJob.completeExceptionally(with: finalThrown)
             } else {
@@ -1689,9 +1745,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
             if finalThrown != 0, kk_is_cancellation_exception(finalThrown) == 0 {
                 _ = self?.collectionJob.cancel(cause: finalThrown)
             }
-            self?.lock.lock()
-            if self?.activeJob === actionJob { self?.activeJob = nil }
-            self?.lock.unlock()
+            self?.clearActiveJob(actionJob)
         }
         return failureSnapshot()
     }
@@ -1703,19 +1757,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
             }
             _ = active.join()
         }
-        let nestedFailure = collectionScope.waitForChildren()
-        let actionFailure = failureSnapshot()
-        let cancellation = collectionJob.cancellationSnapshot()
-            ? collectionJob.cancellationCauseSnapshot() : 0
-        let finalFailure = actionFailure != 0 ? actionFailure
-            : (upstreamFailure != 0 ? upstreamFailure
-                : (nestedFailure != 0 ? nestedFailure : cancellation))
-        if finalFailure != 0 {
-            _ = collectionJob.completeExceptionally(with: finalFailure)
-        } else {
-            _ = collectionJob.complete(with: 0)
-        }
-        return finalFailure
+        return settle(upstreamFailure: upstreamFailure)
     }
 }
 
@@ -1885,52 +1927,29 @@ public func __kk_flow_collectLatest(_ flowHandle: Int, _ collectorFnPtr: Int, _ 
     return runtimeThrowingBridge(outThrown) {
         guard let flow = runtimeFlowHandle(from: flowHandle), collectorFnPtr != 0 else { return 0 }
 
-        let callerState = RuntimeContinuationState.current
-        let previousScope = RuntimeCoroutineScope.current
-        let previousJob = RuntimeJobHandle.current
-        let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
-        let parentStateScope = callerState?.scope
-        let parentStateJob = callerState?.jobHandle
-        let collectionScope = RuntimeCoroutineScope(
-            context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
-        )
-        collectionScope.blockingScheduler = previousScope?.blockingScheduler
-        RuntimeJobHandle.current = parentJob
-        let collectionJob = collectionScope.installJob(defaultCancellationMessage: "Flow collection was cancelled")
-        RuntimeCoroutineScope.current = collectionScope
-        RuntimeJobHandle.current = collectionJob
-        callerState?.scope = collectionScope
-        callerState?.jobHandle = collectionJob
-        defer {
-            callerState?.scope = parentStateScope
-            callerState?.jobHandle = parentStateJob
-            RuntimeCoroutineScope.current = previousScope
-            RuntimeJobHandle.current = previousJob
-            parentJob?.detachChild(collectionJob.identityHandle)
-            _ = runtimeReleaseObject(collectionJob.identityHandle)
+        return runtimeFlowWithCollectionScope(cancellationMessage: "Flow collection was cancelled") { collectionScope, collectionJob in
+            let latestState = RuntimeFlowLatestCollectState(
+                collectorFnPtr: collectorFnPtr,
+                collectorEnvPtr: collectorEnvPtr,
+                continuation: continuation,
+                collectionScope: collectionScope,
+                collectionJob: collectionJob
+            )
+            let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
+            let receiverRaw = unsafeBitCast(
+                runtimeFlowLatestCollectorReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
+                to: Int.self
+            )
+            let upstreamFailure = runtimeFlowCollectLazy(
+                flow,
+                collectorFnPtr: receiverRaw,
+                collectorEnvPtr: stateHandle,
+                continuation: 0
+            )
+            let failure = latestState.finish(upstreamFailure: upstreamFailure)
+            outThrown?.pointee = failure
+            return failure
         }
-
-        let latestState = RuntimeFlowLatestCollectState(
-            collectorFnPtr: collectorFnPtr,
-            collectorEnvPtr: collectorEnvPtr,
-            continuation: continuation,
-            collectionScope: collectionScope,
-            collectionJob: collectionJob
-        )
-        let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
-        let receiverRaw = unsafeBitCast(
-            runtimeFlowLatestCollectorReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
-            to: Int.self
-        )
-        let upstreamFailure = runtimeFlowCollectLazy(
-            flow,
-            collectorFnPtr: receiverRaw,
-            collectorEnvPtr: stateHandle,
-            continuation: 0
-        )
-        let failure = latestState.finish(upstreamFailure: upstreamFailure)
-        outThrown?.pointee = failure
-        return failure
     }
 }
 
@@ -2101,18 +2120,13 @@ private func runtimeFlowEvaluateFlatMapConcat(
     guard mapperFnPtr != 0 else {
         return runtimeFlowEvaluate(flow: sourceFlow)
     }
-    let mapper = unsafeBitCast(
-        mapperFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     let sourceResult = runtimeFlowEvaluate(flow: sourceFlow)
     if let failure = sourceResult.failure {
         return RuntimeFlowExecutionResult(values: [], failure: failure)
     }
     var all: [Int] = []
     for value in sourceResult.values {
-        var thrown = 0
-        let innerHandle = mapper(0, value, &thrown)
+        let (innerHandle, thrown) = runtimeFlowCall(mapperFnPtr, value)
         if thrown != 0 {
             return RuntimeFlowExecutionResult(values: all, failure: thrown)
         }
@@ -2127,14 +2141,6 @@ private func runtimeFlowEvaluateFlatMapConcat(
     return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
 }
 
-private func runtimeFlowEvaluateFlatMapMerge(
-    sourceHandle: Int,
-    mapperFnPtr: Int,
-    ops: [RuntimeFlowOp]
-) -> RuntimeFlowExecutionResult {
-    runtimeFlowEvaluateFlatMapConcat(sourceHandle: sourceHandle, mapperFnPtr: mapperFnPtr, ops: ops)
-}
-
 private func runtimeFlowEvaluateFlatMapLatest(
     sourceHandle: Int,
     mapperFnPtr: Int,
@@ -2146,62 +2152,34 @@ private func runtimeFlowEvaluateFlatMapLatest(
     guard mapperFnPtr != 0 else {
         return runtimeFlowEvaluate(flow: sourceFlow)
     }
-    let callerState = RuntimeContinuationState.current
-    let previousScope = RuntimeCoroutineScope.current
-    let previousJob = RuntimeJobHandle.current
-    let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
-    let parentStateScope = callerState?.scope
-    let parentStateJob = callerState?.jobHandle
-    let collectionScope = RuntimeCoroutineScope(
-        context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
-    )
-    collectionScope.blockingScheduler = previousScope?.blockingScheduler
-    RuntimeJobHandle.current = parentJob
-    let collectionJob = collectionScope.installJob(defaultCancellationMessage: "flatMapLatest collection was cancelled")
-    RuntimeCoroutineScope.current = collectionScope
-    RuntimeJobHandle.current = collectionJob
-    callerState?.scope = collectionScope
-    callerState?.jobHandle = collectionJob
-    defer {
-        callerState?.scope = parentStateScope
-        callerState?.jobHandle = parentStateJob
-        RuntimeCoroutineScope.current = previousScope
-        RuntimeJobHandle.current = previousJob
-        parentJob?.detachChild(collectionJob.identityHandle)
-        _ = runtimeReleaseObject(collectionJob.identityHandle)
+    return runtimeFlowWithCollectionScope(cancellationMessage: "flatMapLatest collection was cancelled") { collectionScope, collectionJob in
+        let latestState = RuntimeFlowLatestFlatMapState(
+            mapperFnPtr: mapperFnPtr,
+            collectionScope: collectionScope,
+            collectionJob: collectionJob
+        )
+        let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
+        let receiverRaw = unsafeBitCast(
+            runtimeFlowLatestFlatMapReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
+            to: Int.self
+        )
+        let upstreamFailure = runtimeFlowCollectLazy(
+            sourceFlow,
+            collectorFnPtr: receiverRaw,
+            collectorEnvPtr: stateHandle,
+            continuation: 0
+        )
+        let latestResult = latestState.finish(upstreamFailure: upstreamFailure)
+        return runtimeFlowRunNormalStage(latestResult, ops: ops)
     }
-
-    let latestState = RuntimeFlowLatestFlatMapState(
-        mapperFnPtr: mapperFnPtr,
-        collectionScope: collectionScope,
-        collectionJob: collectionJob
-    )
-    let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
-    let receiverRaw = unsafeBitCast(
-        runtimeFlowLatestFlatMapReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
-        to: Int.self
-    )
-    let upstreamFailure = runtimeFlowCollectLazy(
-        sourceFlow,
-        collectorFnPtr: receiverRaw,
-        collectorEnvPtr: stateHandle,
-        continuation: 0
-    )
-    let latestResult = latestState.finish(upstreamFailure: upstreamFailure)
-    return runtimeFlowRunNormalStage(latestResult, ops: ops)
 }
 
-private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
+private final class RuntimeFlowLatestFlatMapState: RuntimeFlowLatestState, @unchecked Sendable {
     static let innerFlowArgument = Int64.min
     static let stateArgument = Int64.min + 1
 
-    private let lock = NSLock()
     private let mapperFnPtr: Int
-    private let collectionScope: RuntimeCoroutineScope
-    private let collectionJob: RuntimeJobHandle
-    private var activeJob: RuntimeJobHandle?
     private var values: [Int] = []
-    private var failure = 0
 
     init(
         mapperFnPtr: Int,
@@ -2209,35 +2187,11 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         collectionJob: RuntimeJobHandle
     ) {
         self.mapperFnPtr = mapperFnPtr
-        self.collectionScope = collectionScope
-        self.collectionJob = collectionJob
+        super.init(collectionScope: collectionScope, collectionJob: collectionJob)
     }
 
     func append(_ value: Int) {
-        lock.lock()
-        values.append(value)
-        lock.unlock()
-    }
-
-    private func failureSnapshot() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return failure
-    }
-
-    private func recordFailure(_ exception: Int) {
-        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if failure == 0 { failure = exception }
-        lock.unlock()
-    }
-
-    private func takeActiveJob() -> RuntimeJobHandle? {
-        lock.lock()
-        let job = activeJob
-        activeJob = nil
-        lock.unlock()
-        return job
+        lock.withLock { values.append(value) }
     }
 
     func receive(_ value: Int) -> Int {
@@ -2263,19 +2217,13 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
                 outThrown: &mapperFailure
             )
         } else {
-            let mapper = unsafeBitCast(
-                mapperFnPtr,
-                to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-            )
-            innerHandle = mapper(0, value, &mapperFailure)
+            (innerHandle, mapperFailure) = runtimeFlowCall(mapperFnPtr, value)
         }
         if mapperFailure != 0 {
             recordFailure(mapperFailure)
             return mapperFailure
         }
-        guard innerHandle != 0, runtimeFlowHandle(from: innerHandle) != nil else {
-            return 0
-        }
+        guard let innerFlow = runtimeFlowHandle(from: innerHandle) else { return 0 }
 
         let actionScope = RuntimeCoroutineScope(context: collectionScope.context)
         actionScope.blockingScheduler = collectionScope.blockingScheduler
@@ -2288,7 +2236,6 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         let actionHandle = actionJob.identityHandle
         collectionJob.registerChild(actionHandle)
 
-        let innerFlow = runtimeFlowHandle(from: innerHandle)!
         let template = innerFlow.emitterTemplateState
         let continuationRaw = kk_coroutine_continuation_new(template.map { Int($0.functionID) } ?? 0)
         guard let continuationState = runtimeContinuationState(from: continuationRaw) else {
@@ -2306,16 +2253,12 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         continuationState.jobHandle = actionJob
         continuationState.flowCollectContext = runtimeFlowLatestInnerCollectContext(innerFlow, state: self)
 
-        lock.lock()
-        activeJob = actionJob
-        lock.unlock()
+        installActiveJob(actionJob)
         actionJob.markStarted()
 
         let entryPointRaw: Int
-        if case let .emitter(emitterFnPtr, emitterTemplate) = innerFlow.source,
-           emitterTemplate != nil
-        {
-            entryPointRaw = emitterFnPtr
+        if template != nil {
+            entryPointRaw = innerFlow.emitterFnPtr
         } else {
             entryPointRaw = unsafeBitCast(
                 runtimeFlowLatestFlatMapInnerBody as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
@@ -2339,9 +2282,7 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
             }
             self?.collectionJob.detachChild(actionHandle)
             _ = runtimeReleaseObject(actionHandle)
-            self?.lock.lock()
-            if self?.activeJob === actionJob { self?.activeJob = nil }
-            self?.lock.unlock()
+            self?.clearActiveJob(actionJob)
         }
         return failureSnapshot()
     }
@@ -2355,21 +2296,8 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
             }
             _ = active.join()
         }
-        let nestedFailure = collectionScope.waitForChildren()
-        let actionFailure = failureSnapshot()
-        let cancellation = collectionJob.cancellationSnapshot()
-            ? collectionJob.cancellationCauseSnapshot() : 0
-        let finalFailure = actionFailure != 0 ? actionFailure
-            : (upstreamFailure != 0 ? upstreamFailure
-                : (nestedFailure != 0 ? nestedFailure : cancellation))
-        if finalFailure != 0 {
-            _ = collectionJob.completeExceptionally(with: finalFailure)
-        } else {
-            _ = collectionJob.complete(with: 0)
-        }
-        lock.lock()
-        let resultValues = values
-        lock.unlock()
+        let finalFailure = settle(upstreamFailure: upstreamFailure)
+        let resultValues = lock.withLock { values }
         return RuntimeFlowExecutionResult(values: resultValues, failure: finalFailure == 0 ? nil : finalFailure)
     }
 }
@@ -2484,69 +2412,34 @@ private func runtimeFlowEvaluateMerge(
     return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
 }
 
-private func runtimeFlowEvaluateZip(
+private func runtimeFlowEvaluatePairs(
     leftHandle: Int,
     rightHandle: Int,
     combinerFnPtr: Int,
+    repeatLast: Bool,
     ops: [RuntimeFlowOp]
 ) -> RuntimeFlowExecutionResult {
     guard let leftFlow = runtimeFlowHandle(from: leftHandle),
           let rightFlow = runtimeFlowHandle(from: rightHandle) else {
         return RuntimeFlowExecutionResult(values: [], failure: nil)
     }
-    let leftResult  = runtimeFlowEvaluate(flow: leftFlow)
+    let leftResult = runtimeFlowEvaluate(flow: leftFlow)
     let rightResult = runtimeFlowEvaluate(flow: rightFlow)
-    if let f = leftResult.failure  { return RuntimeFlowExecutionResult(values: [], failure: f) }
+    if let f = leftResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
     if let f = rightResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
     guard combinerFnPtr != 0 else { return runtimeFlowRunNormalStage(leftResult, ops: ops) }
-    let combiner = unsafeBitCast(
-        combinerFnPtr,
-        to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    let count = min(leftResult.values.count, rightResult.values.count)
+    let left = leftResult.values
+    let right = rightResult.values
+    if repeatLast, left.isEmpty || right.isEmpty {
+        return RuntimeFlowExecutionResult(values: [], failure: nil)
+    }
+    let combiner = unsafeBitCast(combinerFnPtr, to: KKClosureFunctionEntryPoint2.self)
+    let count = repeatLast ? max(left.count, right.count) : min(left.count, right.count)
     var all: [Int] = []
     all.reserveCapacity(count)
     for i in 0 ..< count {
         var thrown = 0
-        let combined = combiner(0, leftResult.values[i], rightResult.values[i], &thrown)
-        if thrown != 0 {
-            return RuntimeFlowExecutionResult(values: all, failure: thrown)
-        }
-        all.append(combined)
-    }
-    return runtimeFlowRunNormalStage(RuntimeFlowExecutionResult(values: all, failure: nil), ops: ops)
-}
-
-private func runtimeFlowEvaluateCombine(
-    leftHandle: Int,
-    rightHandle: Int,
-    combinerFnPtr: Int,
-    ops: [RuntimeFlowOp]
-) -> RuntimeFlowExecutionResult {
-    guard let leftFlow = runtimeFlowHandle(from: leftHandle),
-          let rightFlow = runtimeFlowHandle(from: rightHandle) else {
-        return RuntimeFlowExecutionResult(values: [], failure: nil)
-    }
-    let leftResult  = runtimeFlowEvaluate(flow: leftFlow)
-    let rightResult = runtimeFlowEvaluate(flow: rightFlow)
-    if let f = leftResult.failure  { return RuntimeFlowExecutionResult(values: [], failure: f) }
-    if let f = rightResult.failure { return RuntimeFlowExecutionResult(values: [], failure: f) }
-    guard combinerFnPtr != 0 else { return runtimeFlowRunNormalStage(leftResult, ops: ops) }
-    guard !leftResult.values.isEmpty, !rightResult.values.isEmpty else {
-        return RuntimeFlowExecutionResult(values: [], failure: nil)
-    }
-    let combiner = unsafeBitCast(
-        combinerFnPtr,
-        to: (@convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    let count = max(leftResult.values.count, rightResult.values.count)
-    var all: [Int] = []
-    all.reserveCapacity(count)
-    for i in 0 ..< count {
-        let lv = leftResult.values[min(i, leftResult.values.count - 1)]
-        let rv = rightResult.values[min(i, rightResult.values.count - 1)]
-        var thrown = 0
-        let combined = combiner(0, lv, rv, &thrown)
+        let combined = combiner(0, left[min(i, left.count - 1)], right[min(i, right.count - 1)], &thrown)
         if thrown != 0 {
             return RuntimeFlowExecutionResult(values: all, failure: thrown)
         }
@@ -2567,11 +2460,7 @@ public func __kk_flow_flat_map_concat(_ flowHandle: Int, _ mapperFnPtr: Int, _: 
 
 @_cdecl("__kk_flow_flat_map_merge")
 public func __kk_flow_flat_map_merge(_ flowHandle: Int, _ mapperFnPtr: Int, _: Int) -> Int {
-    let derived = RuntimeFlowHandle(
-        source: .flatMapMerge(flowHandle, mapperFnPtr),
-        opChain: []
-    )
-    return runtimeRegisterFlowHandle(derived)
+    __kk_flow_flat_map_concat(flowHandle, mapperFnPtr, 0)
 }
 
 @_cdecl("__kk_flow_flat_map_latest")

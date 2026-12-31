@@ -274,7 +274,7 @@ extension CallTypeChecker {
                           let value = integerLiteralValues(argument.expr, ast: ctx.ast).signed
                     else { return nil }
                     type = ExprTypeChecker.intLiteralType(
-                        expectedType: nil, sema: sema, defaultType: sema.types.intType, literalValue: value
+                        expectedType: nil, sema: sema, literalValue: value
                     )
                     signedIntegerLiteral = value
                 }

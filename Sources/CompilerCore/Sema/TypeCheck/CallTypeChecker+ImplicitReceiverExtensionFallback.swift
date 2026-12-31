@@ -217,20 +217,19 @@ extension CallTypeChecker {
             return candidates
         }
         let scopeExtensionsOnly = candidates.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
-        let lambdaIndices = args.indices.filter {
-            if case .lambdaLiteral = ctx.ast.arena.expr(args[$0].expr) { return true }
-            return false
+        let contextualCallableIndices = args.indices.filter {
+            ctx.ast.arena.expr(args[$0].expr)?.isLambdaOrCallableRef == true
         }
-        func permitsContextualLambda(_ candidate: SymbolID) -> Bool {
-            guard scopeExtensionsOnly, !lambdaIndices.isEmpty,
+        func permitsContextualCallable(_ candidate: SymbolID) -> Bool {
+            guard scopeExtensionsOnly, !contextualCallableIndices.isEmpty,
                   let signature = ctx.sema.symbols.functionSignature(for: candidate),
                   let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
             else { return true }
-            // A lambda literal cannot have a scalar argument type. Reject
+            // A lambda literal or callable reference cannot have a scalar argument type. Reject
             // only this closed impossibility before choosing a receiver tier;
             // leave Any, function, SAM and unresolved/generic contexts to the
             // ordinary inference and applicability machinery.
-            return !lambdaIndices.contains { index in
+            return !contextualCallableIndices.contains { index in
                 guard let parameter = mapping[index], signature.parameterTypes.indices.contains(parameter),
                       !args[index].isSpread,
                       !(signature.valueParameterIsVararg.indices.contains(parameter)
@@ -244,7 +243,7 @@ extension CallTypeChecker {
         }
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let applicable = candidates.filter {
-                matchesReceiver($0, receiverType: entry.type) && permitsContextualLambda($0)
+                matchesReceiver($0, receiverType: entry.type) && permitsContextualCallable($0)
             }
             if !applicable.isEmpty {
                 return applicable
@@ -253,7 +252,7 @@ extension CallTypeChecker {
                 let matchingScopeCandidates = ctx.scope.lookup(name, matching: { candidate in
                     isScopeExtensionCandidate(candidate, ctx: ctx)
                         && matchesReceiver(candidate, receiverType: entry.type)
-                        && permitsContextualLambda(candidate)
+                        && permitsContextualCallable(candidate)
                 })
                 if !matchingScopeCandidates.isEmpty {
                     return matchingScopeCandidates

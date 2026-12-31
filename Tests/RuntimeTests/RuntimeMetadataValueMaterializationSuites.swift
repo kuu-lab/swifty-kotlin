@@ -97,6 +97,62 @@ struct RuntimeTypedAnnotationFactoryTests {
         return (token, __kk_kclass_create(token, 0))
     }
 
+    @Test func javaFieldLookupKeepsNearestSuperclassAndFreshWrappers() throws {
+        func registerClass(_ name: String, supertypes: String = "", flags: Int = 0) -> (Int, Int) {
+            let token = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: name))
+            _ = __kk_kclass_register_metadata(token, runtimeMakeStringRaw(name), runtimeMakeStringRaw(name),
+                                               runtimeMakeStringRaw(supertypes), flags, 0, 0, 0)
+            return (token, runtimeJavaClassHandle(typeToken: token, nameHint: runtimeMakeStringRaw(name)))
+        }
+        let (rootToken, root) = registerClass("sample.FieldRoot")
+        let (interfaceToken, _) = registerClass("sample.FieldInterface", flags: 1 << 3)
+        let (middleToken, _) = registerClass("sample.FieldMiddle", supertypes: "sample.FieldRoot")
+        let (leafToken, leaf) = registerClass(
+            "sample.FieldLeaf", supertypes: "sample.FieldInterface|sample.FieldMiddle"
+        )
+        let shadow = runtimeMakeStringRaw("shadow")
+        let inherited = runtimeMakeStringRaw("inherited")
+        let own = runtimeMakeStringRaw("own")
+        func field(_ token: Int, _ name: Int, _ annotation: String) {
+            _ = __kk_java_class_register_declared_field(token, name)
+            _ = __kk_java_field_register_single_annotation(token, name, runtimeMakeStringRaw(annotation), 0, 0)
+        }
+        field(rootToken, shadow, "sample.Root")
+        field(rootToken, inherited, "sample.Root")
+        field(interfaceToken, shadow, "sample.Interface")
+        field(middleToken, shadow, "sample.Middle")
+        field(leafToken, own, "sample.Leaf")
+        func verify(_ make: () -> Int, name: String, annotation: String) throws -> Int {
+            let count = runtimeStorage.withGCLock { $0.objectPointers.count }
+            let raw = make()
+            #expect(runtimeStorage.withGCLock { $0.objectPointers.count } == count + 1)
+            #expect(runtimeObjectTypeID(rawValue: raw) == runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field"))
+            let box = try #require(runtimeReflectionObject(from: raw, as: RuntimeJavaFieldBox.self))
+            #expect(box.metadata.name == name)
+            #expect(box.metadata.annotations.map(\.annotationFQName) == [annotation])
+            return raw
+        }
+        let declared = try verify({ __kk_java_class_get_declared_field(root, shadow) },
+                                  name: "shadow", annotation: "sample.Root")
+        let nearest = try verify({ __kk_java_class_get_field(leaf, shadow) },
+                                 name: "shadow", annotation: "sample.Middle")
+        #expect(declared != nearest)
+        _ = try verify({ __kk_java_class_get_field(leaf, inherited) },
+                       name: "inherited", annotation: "sample.Root")
+        let direct = try verify({ __kk_java_class_get_declared_field(leaf, own) },
+                                name: "own", annotation: "sample.Leaf")
+        let viaLookup = try verify({ __kk_java_class_get_field(leaf, own) },
+                                   name: "own", annotation: "sample.Leaf")
+        #expect(direct != viaLookup)
+        // A new subclass registration must take precedence over the inherited
+        // snapshot without modifying the previously created wrapper.
+        field(leafToken, shadow, "sample.Leaf")
+        _ = try verify({ __kk_java_class_get_field(leaf, shadow) },
+                       name: "shadow", annotation: "sample.Leaf")
+        #expect(runtimeReflectionObject(from: nearest, as: RuntimeJavaFieldBox.self)?
+            .metadata.annotations.map(\.annotationFQName) == ["sample.Middle"])
+    }
+
     @Test func javaFieldLegacyRegistrationSharesFactoryRecordAndMaterialization() throws {
         let (token, _) = klass("sample.FieldAnnotations")
         let classRaw = runtimeJavaClassHandle(typeToken: token, nameHint: runtimeMakeStringRaw("sample.FieldAnnotations"))
