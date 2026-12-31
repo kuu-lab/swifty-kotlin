@@ -123,18 +123,11 @@ private enum RegexNeverMatch {
     }()
 }
 
-private func regexStringFromFlat(
-    data: UnsafePointer<UInt8>?,
-    length: Int,
-    byteCount: Int,
-    hash: Int
-) -> String {
-    _ = (length, hash)
-    return runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
+private func regexICUString(_ units: [UInt16]) -> String {
+    regexStringFromICUUnits(regexEncodeICUUnits(units).icuUnits)
 }
 
-private func regexICUString(_ units: [UInt16]) -> String {
-    let icuUnits = regexEncodeICUUnits(units).icuUnits
+private func regexStringFromICUUnits(_ icuUnits: [UInt16]) -> String {
     guard !icuUnits.isEmpty else { return "" }
     return icuUnits.withUnsafeBufferPointer { buffer in
         NSString(characters: buffer.baseAddress!, length: buffer.count) as String
@@ -252,9 +245,7 @@ struct RegexSubject {
         icuUnits = encoded.icuUnits
         icuToUnit = encoded.icuToUnit
         unitToIcu = encoded.unitToIcu
-        icu = encoded.icuUnits.isEmpty ? "" : encoded.icuUnits.withUnsafeBufferPointer { buffer in
-            NSString(characters: buffer.baseAddress!, length: buffer.count) as String
-        }
+        icu = regexStringFromICUUnits(encoded.icuUnits)
     }
 
     init(encoded: String) {
@@ -262,18 +253,7 @@ struct RegexSubject {
     }
 
     init(icuSubject icu: String) {
-        let nsString = icu as NSString
-        var rawUnits = [unichar](repeating: 0, count: nsString.length)
-        nsString.getCharacters(&rawUnits, range: NSRange(location: 0, length: nsString.length))
-        let decoded = regexDecodeICUUnits(rawUnits)
-        let encoded = regexEncodeICUUnits(decoded)
-        units = decoded
-        icuUnits = encoded.icuUnits
-        icuToUnit = encoded.icuToUnit
-        unitToIcu = encoded.unitToIcu
-        self.icu = icuUnits.isEmpty ? "" : icuUnits.withUnsafeBufferPointer { buffer in
-            NSString(characters: buffer.baseAddress!, length: buffer.count) as String
-        }
+        self.init(units: regexUTF16Units(ofICUString: icu))
     }
 
     func unitRange(_ icuRange: NSRange) -> Range<Int>? {
@@ -1055,7 +1035,7 @@ public func kk_regex_create_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreate(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             outThrown: outThrown
         )
     }
@@ -1083,7 +1063,7 @@ public func kk_string_matches_regex_flat(
 ) -> Int {
     runtimeRegexMatches(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1097,7 +1077,7 @@ public func kk_string_contains_regex_flat(
 ) -> Int {
     runtimeRegexContainsMatchIn(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1113,7 +1093,7 @@ public func kk_regex_find_flat(
 ) -> Int {
     runtimeRegexFind(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
         startIndex: startIndex
     )
 }
@@ -1159,7 +1139,7 @@ public func kk_regex_findAll_flat(
 ) -> Int {
     runtimeRegexFindAll(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1241,7 +1221,7 @@ public func kk_string_split_regex_flat(
     _ regexRaw: Int
 ) -> Int {
     runtimeStringSplitRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+        runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
         regexRaw
     )
 }
@@ -1329,7 +1309,7 @@ public func kk_regex_matchEntire_flat(
 ) -> Int {
     runtimeRegexMatchEntire(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1420,7 +1400,7 @@ public func kk_regex_create_with_option_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOption(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionRaw: optionRaw,
             outThrown: outThrown
         )
@@ -1438,7 +1418,7 @@ public func kk_string_toRegex_with_option_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOption(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionRaw: optionRaw,
             outThrown: outThrown
         )
@@ -1473,7 +1453,7 @@ public func kk_regex_create_with_options_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOptions(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionsSetRaw: optionsSetRaw,
             outThrown: outThrown
         )
@@ -1491,7 +1471,7 @@ public func kk_string_toRegex_with_options_flat(
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         runtimeRegexCreateWithOptions(
-            pattern: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
+            pattern: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash),
             optionsSetRaw: optionsSetRaw,
             outThrown: outThrown
         )
@@ -1530,7 +1510,7 @@ public func kk_regex_containsMatchIn_flat(
 ) -> Int {
     runtimeRegexContainsMatchIn(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1631,7 +1611,7 @@ public func __kk_match_result_group_index_of_name_flat(
     _ hash: Int
 ) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw) else { return -1 }
-    let name = regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+    let name = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     return matchResult.namedGroups[name] ?? -1
 }
 
@@ -1668,7 +1648,7 @@ public func kk_regex_from_literal_flat(
 ) -> Int {
     _ = companionRef
     return runtimeRegexFromLiteral(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
@@ -1739,7 +1719,7 @@ public func kk_regex_matches_flat(
 ) -> Int {
     runtimeRegexMatches(
         regexRaw,
-        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
+        input: runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     )
 }
 
