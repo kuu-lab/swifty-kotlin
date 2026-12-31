@@ -1337,9 +1337,6 @@ public func kk_worker_execute(
     kk_gc_shadow_set(5, producedRaw)
 
     let futureHandle = kk_future_new()
-    guard futureHandle != 0 else {
-        return 0
-    }
     // `jobFnPtr`/`jobClosureRaw` can arrive as a `kk_function_create_1`-wrapped
     // handle instead of a raw pair: CallLowerer's `kk_worker_execute` call-site
     // expansion (CallLowerer+MemberCallEmission.swift / +ClosureAdapters.swift,
@@ -1388,9 +1385,6 @@ public func kk_worker_request_termination(_ workerHandle: Int, _ processSchedule
     worker.requestTermination(processScheduled: processScheduledRaw != 0)
     unregisterActiveWorker(handle: workerHandle)
     let futureHandle = kk_future_new()
-    guard futureHandle != 0 else {
-        return 0
-    }
     _ = kk_future_complete(futureHandle, 1)
     return futureHandle
 }
