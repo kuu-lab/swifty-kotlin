@@ -61,13 +61,12 @@ extension CallLowerer {
 
             // The encoded nominal token's unsigned payload is the same stable
             // class ID used by the concrete enum's generated entries property.
-            let shift = arena.appendExpr(.intLiteral(RuntimeTypeCheckToken.payloadShift), type: sema.types.intType)
-            instructions.append(.constValue(result: shift, value: .intLiteral(RuntimeTypeCheckToken.payloadShift)))
+            let shift = emitConstant(.intLiteral(RuntimeTypeCheckToken.payloadShift), type: sema.types.intType, arena: arena, into: &instructions)
             let classID = arena.appendTemporary(type: sema.types.longType)
             instructions.append(.call(callee: interner.intern("kk_op_ushr"), arguments: [token, shift],
                                       result: classID, canThrow: false))
             let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-            instructions.append(.call(callee: interner.intern("kk_enum_make_entries_list_cached"),
+            instructions.append(.call(callee: interner.intern("__kk_enum_make_entries_list_cached"),
                                       arguments: [array, count, classID], result: result, canThrow: false))
             return result
         }
@@ -123,9 +122,9 @@ extension CallLowerer {
         let runtimeCalleeName: String
         switch plan {
         case .enumValues:
-            runtimeCalleeName = "kk_enum_make_values_array"
+            runtimeCalleeName = "__kk_enum_make_values_array"
         case .enumEntries:
-            runtimeCalleeName = "kk_enum_make_entries_list_cached"
+            runtimeCalleeName = "__kk_enum_make_entries_list_cached"
         default:
             return nil
         }
@@ -352,8 +351,7 @@ func emitEnumEntryCollection(
     )
 
     let enumValuesArray = arena.appendTemporary(type: sema.types.anyType)
-    let entriesCountExpr = arena.appendExpr(.intLiteral(Int64(entries.count)), type: intType)
-    instructions.append(.constValue(result: entriesCountExpr, value: .intLiteral(Int64(entries.count))))
+    let entriesCountExpr = emitConstant(.intLiteral(Int64(entries.count)), type: intType, arena: arena, into: &instructions)
     instructions.append(.call(callee: interner.intern("kk_array_new"), arguments: [entriesCountExpr], result: enumValuesArray, canThrow: false))
 
     let stringType = sema.types.stringType
@@ -363,14 +361,11 @@ func emitEnumEntryCollection(
         symbols: sema.symbols,
         interner: interner
     )
-    let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+    let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     for (index, entry) in entries.enumerated() {
-        let indexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: intType)
-        instructions.append(.constValue(result: indexExpr, value: .intLiteral(Int64(index))))
+        let indexExpr = emitConstant(.intLiteral(Int64(index)), type: intType, arena: arena, into: &instructions)
 
-        let nameExpr = arena.appendExpr(.stringLiteral(entry.name), type: stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(entry.name)))
+        let nameExpr = emitConstant(.stringLiteral(entry.name), type: stringType, arena: arena, into: &instructions)
 
         // Box the ordinal (tagged with its declared name and the enum
         // class's stable nominal type ID, see kk_enum_box_ordinal) instead
@@ -400,13 +395,11 @@ func emitEnumEntryCollection(
         instructions.append(.call(symbol: countSymbol, callee: countHelperName, arguments: [], result: countResult, canThrow: false))
         countExpr = countResult
     } else {
-        let countLiteral = arena.appendExpr(.intLiteral(Int64(entries.count)), type: intType)
-        instructions.append(.constValue(result: countLiteral, value: .intLiteral(Int64(entries.count))))
+        let countLiteral = emitConstant(.intLiteral(Int64(entries.count)), type: intType, arena: arena, into: &instructions)
         countExpr = countLiteral
     }
 
-    let cachedClassIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-    instructions.append(.constValue(result: cachedClassIDExpr, value: .intLiteral(classID)))
+    let cachedClassIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
 
     let result = arena.appendTemporary(type: boundType)
     instructions.append(.call(

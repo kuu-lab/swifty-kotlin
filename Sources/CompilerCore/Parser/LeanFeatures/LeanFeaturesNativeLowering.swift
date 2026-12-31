@@ -318,15 +318,11 @@ package func tokenizeMacOSLinkerArgumentsWithLean(_ line: String) -> LeanLinkerA
     else { return nil }
 
     let byteCount = Int(byteCountWord)
-    let packed = Array(result.words.dropFirst())
-    guard packed.count >= (byteCount + 7) / 8 else { return nil }
-    var blob: [UInt8] = []
-    blob.reserveCapacity(byteCount)
-    for index in 0 ..< byteCount {
-        let word = packed[index / 8]
-        let shift = UInt64((index % 8) * 8)
-        blob.append(UInt8((word >> shift) & 0xff))
-    }
+    let packed = result.words.dropFirst()
+    let packedWordCount = (byteCount + 7) / 8
+    guard packed.count >= packedWordCount,
+          let blob = LeanParser.unpackBytes(packed.prefix(packedWordCount), count: byteCount)
+    else { return nil }
     guard blob.first == 1 else { return .failure }
 
     func u32(at offset: Int) -> Int? {

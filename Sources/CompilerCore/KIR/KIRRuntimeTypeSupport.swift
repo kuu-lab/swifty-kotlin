@@ -245,8 +245,7 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
 
     func emitTypeIDConst(_ symbol: SymbolID) -> KIRExprID {
         let typeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
-        let expr = arena.appendExpr(.intLiteral(typeID), type: intType)
-        instructions.append(.constValue(result: expr, value: .intLiteral(typeID)))
+        let expr = emitConstant(.intLiteral(typeID), type: intType, arena: arena, into: &instructions)
         return expr
     }
 
@@ -261,9 +260,9 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(superSymbol)?.kind
             let registerCallee: InternedString = if superKind == .interface {
-                interner.intern("kk_type_register_iface")
+                interner.intern("__kk_type_register_iface")
             } else {
-                interner.intern("kk_type_register_super")
+                interner.intern("__kk_type_register_super")
             }
             instructions.append(.call(callee: registerCallee, arguments: [childExpr, parentExpr], result: registerResult, canThrow: false))
             stack.append(superSymbol)

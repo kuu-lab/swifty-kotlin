@@ -127,8 +127,7 @@ extension KIRLoweringDriver {
         for propSymbol in lateinitSentinelPropertySymbols(memberProperties, shared: shared) {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let propType = sema.symbols.propertyType(for: targetSymbol) ?? sema.types.anyType
-            let nullExpr = arena.appendExpr(.null, type: propType)
-            body.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: propType, arena: arena, into: &body)
             let targetRef = arena.appendExpr(.symbolRef(targetSymbol), type: propType)
             body.append(.constValue(result: targetRef, value: .symbolRef(targetSymbol)))
             body.append(.copy(from: nullExpr, to: targetRef))

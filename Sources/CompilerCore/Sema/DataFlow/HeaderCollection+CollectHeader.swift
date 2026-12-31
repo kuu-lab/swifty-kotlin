@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 extension DataFlowSemaPhase {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -799,7 +800,8 @@ extension DataFlowSemaPhase {
                    types: types,
                    interner: interner
                ),
-               !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner) {
+               !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner),
+               symbols.externalLinkNameIfKnown(for: symbol).flatMap({ RuntimeABISpec.byName[$0]?.functionResultTypeToken }) == nil {
                 symbols.setParentSymbol(receiverSymbol, for: symbol)
 
                 // KSP-443: Runtime-linked bundled extension functions are registered

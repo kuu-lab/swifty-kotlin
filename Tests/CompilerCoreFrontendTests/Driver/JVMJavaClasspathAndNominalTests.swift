@@ -186,14 +186,14 @@ struct JVMJDKPackageBoundaryTests {
         ("java..util.``.Map.Entry", ["java/util"]),
     ] as [(String, Set<String>)])
     func preservesImportBoundaries(path: String, packages: Set<String>) {
-        #expect(JVMJDKClasspath.packagePaths(for: path) == packages)
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == packages)
     }
 
     @Test
     func acceptsPathsWithMoreThanOneWordOfFlags() {
         let package = ["java", "util"] + Array(repeating: "nested", count: 70)
         let path = (package + ["Class", "NestedClass"]).joined(separator: ".")
-        #expect(JVMJDKClasspath.packagePaths(for: path) == [package.joined(separator: "/")])
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == [package.joined(separator: "/")])
     }
 }
 
@@ -365,5 +365,41 @@ struct JVMJavaGenericProjectionTests {
     ])
     func rejectsMalformedGenericArguments(signature: String) {
         #expect(genericResult(signature, binary: "java/util/List") == nil)
+    }
+}
+
+extension JVMJDKImportSelectionTests {
+    @Test
+    func repeatedSourcePlansPreserveCapturesAndSinglePassOrder() {
+        let sources = [
+            "",
+            "package fixture\nimport java.util.* // trailing\nimport javax.`annotation`.processing.Generated as Marker",
+            "import java.nio.`Étage😀`.Nested.*\nfun f() = java.util.concurrent.atomic.AtomicInteger()",
+            "import kotlin.io.Path as FilePath\n// java.time.Instant\nfun f() = kotlin.io.path.absolute()",
+            "import java.util.* // trailing",
+        ]
+        #expect(JVMJDKClasspath.importedPaths(in: sources[1]) == [
+            "fixture", "java.util.*", "java.util", "javax.`annotation`.processing.Generated",
+        ])
+        #expect(JVMJDKClasspath.importedPaths(in: sources[2]) == [
+            "java.nio.`Étage😀`.Nested.*", "java.nio.`Étage😀`.Nested", "java.util.concurrent.atomic.AtomicInteger",
+        ])
+        #expect(JVMJDKClasspath.importedPaths(in: sources[3]) == [
+            "kotlin.io.Path", "java.time.Instant", "kotlin.io.path.absolute",
+        ])
+        let isolated = sources.map { JVMJDKClasspath.extractionPlan(for: [$0]) }
+        var visits: [Int] = []
+        let lazySources = sources.indices.lazy.map { index in
+            visits.append(index)
+            return sources[index]
+        }
+        let plan = JVMJDKClasspath.extractionPlan(for: lazySources)
+        #expect(visits == Array(sources.indices))
+        #expect(Set(plan.patterns) == Set(isolated.flatMap(\.patterns)))
+        #expect(plan.requiredLazyClassNames == Set(isolated.flatMap(\.requiredLazyClassNames)))
+        #expect(plan.patterns == JVMJDKClasspath.extractionPlan(for: sources.reversed()).patterns)
+        let empty = JVMJDKClasspath.extractionPlan(for: [String]())
+        #expect(empty.patterns == isolated[0].patterns)
+        #expect(empty.requiredLazyClassNames == isolated[0].requiredLazyClassNames)
     }
 }

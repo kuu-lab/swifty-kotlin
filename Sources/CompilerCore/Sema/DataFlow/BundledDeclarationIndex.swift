@@ -10,6 +10,7 @@ package struct BundledDeclarationIndex: Sendable {
     static let empty = BundledDeclarationIndex(keys: [], nominalFQNames: [])
 
     private let keys: Set<BundledMemberKey>
+    private let importedDefaultCallKeys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>]
@@ -18,9 +19,13 @@ package struct BundledDeclarationIndex: Sendable {
     private let sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
+    // JVM stdlib production intentionally indexes its user-origin source files.
+    // Retain that exact authority for structural generated-copy overlap checks.
+    private let indexedUserSourceFiles: Set<FileID>
 
     init(
         keys: Set<BundledMemberKey> = [],
+        importedDefaultCallKeys: Set<BundledMemberKey> = [],
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:],
@@ -28,9 +33,11 @@ package struct BundledDeclarationIndex: Sendable {
         sourceLinkedMemberProperties: [BundledMemberKey: Set<String>] = [:],
         sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:],
-        importedMemberIndex: PrecomputedBundledMemberIndex? = nil
+        importedMemberIndex: PrecomputedBundledMemberIndex? = nil,
+        indexedUserSourceFiles: Set<FileID> = []
     ) {
         self.keys = keys
+        self.importedDefaultCallKeys = importedDefaultCallKeys
         self.topLevelFunctionExtensions = topLevelFunctionExtensions
         self.linkedConcreteExtensions = linkedConcreteExtensions
         self.linkedConcreteMembers = linkedConcreteMembers
@@ -39,6 +46,7 @@ package struct BundledDeclarationIndex: Sendable {
         self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.sourceLinkedMutableMemberProperties = sourceLinkedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
+        self.indexedUserSourceFiles = indexedUserSourceFiles
     }
 
     func contains(_ key: BundledMemberKey) -> Bool {
@@ -57,6 +65,12 @@ package struct BundledDeclarationIndex: Sendable {
     func contains(ownerFQName: [InternedString], name: InternedString) -> Bool {
         keys.contains { $0.ownerFQName == ownerFQName && $0.name == name }
             || importedMemberIndex?.contains(owner: ownerFQName, name: name) == true
+    }
+
+    /// An imported member may own a positional call with trailing defaults
+    /// without changing the declaration's full arity in the ordinary index.
+    func containsImportedDefaultedMember(ownerFQName: [InternedString], name: InternedString, arity: Int) -> Bool {
+        importedDefaultCallKeys.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity))
     }
 
     // The member inventory also includes properties and nominal members; only
@@ -99,6 +113,7 @@ package struct BundledDeclarationIndex: Sendable {
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
+            importedDefaultCallKeys: importedDefaultCallKeys,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             linkedConcreteMembers: linkedConcreteMembers,
@@ -106,7 +121,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: importedMemberIndex
+            importedMemberIndex: importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -116,6 +132,7 @@ package struct BundledDeclarationIndex: Sendable {
     ) {
         self = BundledDeclarationIndex(
             keys: self.keys.union(keys),
+            importedDefaultCallKeys: importedDefaultCallKeys,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             linkedConcreteMembers: linkedConcreteMembers,
@@ -123,7 +140,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
+            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -166,25 +184,8 @@ package struct BundledDeclarationIndex: Sendable {
         return PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner)
     }
 
-    static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
-        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager, interner: interner)
-        let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
-        return BundledDeclarationIndex(
-            keys: sourceKeys,
-            topLevelFunctionExtensions: extensions,
-            linkedConcreteExtensions: linkedExtensions,
-            linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner),
-            sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
-            sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
-            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
-        )
-    }
-
     static func build(
         ast: ASTModule,
-        symbols _: SymbolTable,
-        types _: TypeSystem,
         sourceManager: SourceManager,
         interner: StringInterner,
         includeUserSources: Bool = false
@@ -194,13 +195,15 @@ package struct BundledDeclarationIndex: Sendable {
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
         return BundledDeclarationIndex(
             keys: sourceKeys,
+            importedDefaultCallKeys: memberOwnership.importedDefaultCallKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles),
             sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
-            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
+            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties,
+            indexedUserSourceFiles: extraFiles
         )
     }
 
@@ -219,27 +222,44 @@ package struct BundledDeclarationIndex: Sendable {
         linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>],
         linkedMemberProperties: [BundledMemberKey: Set<String>],
         computedMutableMemberProperties: Set<BundledMemberKey>,
-        linkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
+        linkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>],
+        importedDefaultCallKeys: Set<BundledMemberKey>
     ) {
         let bundled = bundledFileIDs(in: sourceManager)
         var result: [BundledMemberKey: Set<String>] = [:]
         var computed: Set<BundledMemberKey> = []
         var linked: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:]
         var linkedMembers: [BundledLinkedConcreteMemberSignature: Set<SourceRange>] = [:]
-        func collectMembers(_ decl: Decl, parent: [InternedString], authored: Bool) {
+        var importedDefaultCallKeys: Set<BundledMemberKey> = []
+        func collectMembers(_ decl: Decl, parent: [InternedString], authored: Bool, importedClassfile: Bool) {
             let shape: (name: InternedString, properties: [DeclID], functions: [DeclID], isInterface: Bool)
             switch decl {
             case let .classDecl(value): shape = (value.name, value.memberProperties, value.memberFunctions, false)
-            case let .interfaceDecl(value): shape = (value.name, value.memberProperties, [], true)
-            case let .objectDecl(value): shape = (bundledObjectOwnerName(value, interner: interner), value.memberProperties, [], false)
+            case let .interfaceDecl(value): shape = (value.name, value.memberProperties, value.memberFunctions, true)
+            case let .objectDecl(value): shape = (bundledObjectOwnerName(value, interner: interner), value.memberProperties, value.memberFunctions, false)
             default: return
             }
             let owner = parent + [shape.name]
-            if authored {
+            if authored, case .classDecl = decl {
                 for id in shape.functions {
                     if let signature = BundledLinkedConcreteMemberSignature(declaration: id, ownerFQName: owner, ast: ast),
                        case let .funDecl(function)? = ast.arena.decl(id) {
                         linkedMembers[signature, default: []].insert(function.range)
+                    }
+                }
+            }
+            if importedClassfile {
+                for id in shape.functions {
+                    guard case let .funDecl(function)? = ast.arena.decl(id),
+                          function.receiverType == nil, function.contextReceivers.isEmpty, function.typeParams.isEmpty,
+                          function.modifiers.intersection([.private, .protected, .internal]).isEmpty,
+                          !function.valueParams.contains(where: \.isVararg)
+                    else { continue }
+                    var arity = function.valueParams.count
+                    for parameter in function.valueParams.reversed() {
+                        guard parameter.defaultValue != nil else { break }
+                        arity -= 1
+                        importedDefaultCallKeys.insert(BundledMemberKey(ownerFQName: owner, name: function.name, arity: arity))
                     }
                 }
             }
@@ -288,19 +308,20 @@ package struct BundledDeclarationIndex: Sendable {
             }
             for nested in decl.nestedNominalDecls {
                 if let child = ast.arena.decl(nested) {
-                    collectMembers(child, parent: owner, authored: authored)
+                    collectMembers(child, parent: owner, authored: authored, importedClassfile: importedClassfile)
                 }
             }
         }
         for file in ast.sortedFiles where bundled.contains(file.fileID) {
             let authored = sourceManager.origin(of: file.fileID) == .bundledStdlib
                 && sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
+            let importedClassfile = sourceManager.jvmProvenance(of: file.fileID) == .importedClassfile
             for id in file.topLevelDecls {
                 guard let decl = ast.arena.decl(id) else { continue }
-                collectMembers(decl, parent: file.packageFQName, authored: authored)
+                collectMembers(decl, parent: file.packageFQName, authored: authored, importedClassfile: importedClassfile)
             }
         }
-        return (linkedMembers, result, computed, linked)
+        return (linkedMembers, result, computed, linked, importedDefaultCallKeys)
     }
 
     static func build(sourceManager: SourceManager, symbols: SymbolTable, types: TypeSystem) -> BundledDeclarationIndex {
@@ -357,7 +378,7 @@ package struct BundledDeclarationIndex: Sendable {
             guard symbol.flags.contains(.synthetic) else { continue }
             guard !symbol.flags.contains(.importedLibrary) else { continue }
             guard symbol.kind == .function || symbol.kind == .property else { continue }
-            guard !Self.isSyntheticAnnotationClassObjectMethod(symbol, symbols: symbols, interner: interner) else {
+            guard symbol.generatedAnnotationValueMethod(symbols: symbols, types: types, interner: interner) == nil else {
                 continue
             }
             guard !Self.isImportedEnumStaticEntries(symbol, symbols: symbols, interner: interner) else {
@@ -391,7 +412,8 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                sourceManager: sourceManager
+                sourceManager: sourceManager,
+                indexedUserSourceFiles: indexedUserSourceFiles
             ) {
                 continue
             }
@@ -424,6 +446,7 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager)
                 || Self.isDistinctLinkedConcreteExtensionOverload(symbol, symbols: symbols, types: types, sourceManager: sourceManager)
                 || isDistinctAuthoredLinkedMemberOverload(symbol, key: key, symbols: symbols, sourceManager: sourceManager)
+                || Self.isDistinctImportedClassfileMemberOverload(symbol, key: key, symbols: symbols, types: types, sourceManager: sourceManager)
             {
                 continue
             }
@@ -559,30 +582,6 @@ package struct BundledDeclarationIndex: Sendable {
         return hasDistinctOverload
     }
 
-    private static func isSyntheticAnnotationClassObjectMethod(
-        _ symbol: SemanticSymbol,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> Bool {
-        guard symbol.kind == .function,
-              symbol.flags.contains(.overrideMember),
-              let ownerID = symbols.parentSymbol(for: symbol.id),
-              symbols.symbol(ownerID)?.kind == .annotationClass,
-              let signature = symbols.functionSignature(for: symbol.id)
-        else {
-            return false
-        }
-
-        switch interner.resolve(symbol.name) {
-        case "equals":
-            return signature.parameterTypes.count == 1
-        case "hashCode", "toString":
-            return signature.parameterTypes.isEmpty
-        default:
-            return false
-        }
-    }
-
     // Imported `entries` records carry no `.static` flag, so the qualified
     // `E.entries` read of an imported enum always resolves through the
     // synthetic static property registered at import time. That property
@@ -612,15 +611,20 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        sourceManager: SourceManager?
+        sourceManager: SourceManager?,
+        indexedUserSourceFiles: Set<FileID>
     ) -> Bool {
+        func hasAuthority(_ file: FileID) -> Bool {
+            sourceManager?.hasBundledDeclarationAuthority(for: file) == true
+                || (indexedUserSourceFiles.contains(file) && sourceManager?.origin(of: file) == .user)
+        }
         guard symbol.kind == .function, symbols.isGeneratedDataClassCopy(symbol.id),
               let ownerID = symbols.parentSymbol(for: symbol.id),
               let owner = symbols.symbol(ownerID), owner.fqName == key.ownerFQName,
               owner.flags.contains(.dataType),
               let ownerFile = symbols.sourceFileID(for: ownerID) ?? owner.declSite?.start.file,
               ownerFile == symbol.declSite?.start.file,
-              sourceManager?.hasBundledDeclarationAuthority(for: ownerFile) == true,
+              hasAuthority(ownerFile),
               let member = symbols.functionSignature(for: symbol.id),
               let memberReceiver = member.receiverType,
               let memberBinders = invariantReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
@@ -647,7 +651,7 @@ package struct BundledDeclarationIndex: Sendable {
                   !symbols.isSyntheticStubSymbol(candidateID),
                   symbols.isImportedStdlibSymbol(candidateID)
                       || (symbols.sourceFileID(for: candidateID) ?? candidate.declSite?.start.file)
-                        .map({ sourceManager?.hasBundledDeclarationAuthority(for: $0) == true }) == true,
+                        .map(hasAuthority) == true,
                   let signature = symbols.functionSignature(for: candidateID),
                   signature.parameterTypes.count == key.arity,
                   let receiver = signature.receiverType,
@@ -896,6 +900,115 @@ package struct BundledDeclarationIndex: Sendable {
                 sites.count == 1 && sites.contains(site)
                     && shape.ownerFQName == key.ownerFQName && shape.name == key.name
                     && shape.parameters.map(\.name) == names && shape.link == link
+            }
+        }
+    }
+
+    /// A real imported Java class can share an owner and arity with a
+    /// synthetic compatibility overload without duplicating its signature.
+    /// Require actual classfile provenance and disjoint concrete argument
+    /// types; unknown, equal or overlapping alternatives remain diagnostic.
+    private static func isDistinctImportedClassfileMemberOverload(
+        _ symbol: SemanticSymbol, key: BundledMemberKey, symbols: SymbolTable,
+        types: TypeSystem, sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .class,
+              let ownerFile = symbols.sourceFileID(for: owner),
+              sourceManager?.jvmProvenance(of: ownerFile) == .importedClassfile,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              let receiver = fallback.receiverType,
+              case let .classType(receiverNominal) = types.kind(of: types.makeNonNullable(receiver)),
+              receiverNominal.classSymbol == owner,
+              fallback.parameterTypes.count == key.arity,
+              !symbol.flags.contains(.memberExtension),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty, !fallback.isSuspend,
+              !fallback.valueParameterHasDefaultValues.contains(true), !fallback.valueParameterIsVararg.contains(true),
+              symbols.externalLinkName(for: symbol.id)?.isEmpty == false
+        else { return false }
+
+        func concrete(_ type: TypeID) -> Bool {
+            switch types.kind(of: types.makeNonNullable(type)) {
+            case .primitive: return true
+            case let .classType(nominal):
+                guard let declaration = symbols.symbol(nominal.classSymbol),
+                      declaration.kind == .class || declaration.kind == .interface,
+                      nominal.enclosingTypeArgs.isEmpty,
+                      types.nominalTypeParameterSymbols(for: nominal.classSymbol).count == nominal.args.count
+                else { return false }
+                return nominal.args.allSatisfy { argument in
+                    switch argument {
+                    case let .invariant(inner), let .in(inner), let .out(inner): return concrete(inner)
+                    case .star: return false
+                    }
+                }
+            default: return false
+            }
+        }
+        guard concrete(receiver), fallback.parameterTypes.allSatisfy(concrete) else { return false }
+        func finalConcrete(_ type: TypeID) -> Bool {
+            switch types.kind(of: types.makeNonNullable(type)) {
+            case .primitive: return true
+            case let .classType(nominal):
+                guard let declaration = symbols.symbol(nominal.classSymbol),
+                      declaration.kind == .class,
+                      nominal.args.isEmpty else { return false }
+                return !declaration.flags.contains(.openType)
+                    && !declaration.flags.contains(.abstractType)
+                    && !declaration.flags.contains(.sealedType)
+            default: return false
+            }
+        }
+        func distinctRoots(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
+            switch (types.kind(of: lhs), types.kind(of: rhs)) {
+            case let (.primitive(left, _), .primitive(right, _)):
+                return left != right
+            case let (.classType(left), .classType(right)):
+                guard left.classSymbol != right.classSymbol else { return false }
+                let leftClosure = types.nominalSupertypeClosure(for: left.classSymbol)
+                let rightClosure = types.nominalSupertypeClosure(for: right.classSymbol)
+                return !leftClosure.symbols.contains(right.classSymbol)
+                    && !rightClosure.symbols.contains(left.classSymbol)
+                    && !leftClosure.linkedTargets.contains(right.classSymbol)
+                    && !rightClosure.linkedTargets.contains(left.classSymbol)
+            case (.primitive, .classType), (.classType, .primitive):
+                return true
+            default: return false
+            }
+        }
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let declaration = symbols.symbol(id), declaration.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner,
+                  let signature = symbols.functionSignature(for: id)
+            else { return false }
+            return signature.parameterTypes.count == key.arity
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let declaration = symbols.symbol(id), let site = declaration.declSite,
+                  site.start.file == ownerFile,
+                  sourceManager?.jvmProvenance(of: site.start.file) == .importedClassfile,
+                  let signature = symbols.functionSignature(for: id),
+                  let ordinaryReceiver = signature.receiverType,
+                  types.makeNonNullable(ordinaryReceiver) == types.makeNonNullable(receiver),
+                  case let .classType(ordinaryNominal) = types.kind(of: types.makeNonNullable(ordinaryReceiver)),
+                  ordinaryNominal.classSymbol == owner,
+                  !declaration.flags.contains(.memberExtension),
+                  signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+                  !signature.valueParameterHasDefaultValues.contains(true), !signature.valueParameterIsVararg.contains(true),
+                  signature.parameterTypes.allSatisfy(concrete)
+            else { return false }
+            return zip(fallback.parameterTypes, signature.parameterTypes).contains { lhs, rhs in
+                let left = types.makeNonNullable(lhs), right = types.makeNonNullable(rhs)
+                // A final concrete type cannot acquire another interface
+                // through subclassing. Two open/interface roots are not a
+                // disjointness proof, even if neither subtypes the other.
+                return (types.nullability(of: lhs) == .nonNull || types.nullability(of: rhs) == .nonNull)
+                    && (finalConcrete(left) || finalConcrete(right))
+                    && distinctRoots(left, right)
+                    && !types.isSubtype(left, right) && !types.isSubtype(right, left)
             }
         }
     }

@@ -11,6 +11,38 @@ func canonicalRangeClassType(
     return sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
 }
 
+func primitiveRangeType(
+    named name: InternedString, knownNames: KnownCompilerNames, sema: SemaModule
+) -> TypeID {
+    if let declared = canonicalRangeClassType(named: name, knownNames: knownNames, sema: sema) {
+        return declared
+    }
+    let symbol = sema.symbols.rangeCarrierSymbol(named: name, knownNames: knownNames, types: sema.types)
+    return sema.types.make(.classType(ClassType(classSymbol: symbol)))
+}
+
+func isRangeCarrierType(_ type: TypeID, sema: SemaModule) -> Bool {
+    guard case let .classType(classType) = sema.types.kind(of: type) else { return false }
+    return sema.symbols.isRangeCarrier(classType.classSymbol)
+}
+
+func primitiveProgressionType(
+    for kind: MemberDispatchReceiverKind, knownNames: KnownCompilerNames, sema: SemaModule
+) -> TypeID {
+    let name: InternedString
+    if kind.isLongRangeLike {
+        name = knownNames.longProgression
+    } else if kind.isUIntRangeLike {
+        name = knownNames.uintProgression
+    } else if kind.isULongRangeLike {
+        name = knownNames.ulongProgression
+    } else if kind.isCharRangeLike {
+        name = knownNames.charProgression
+    } else {
+        name = knownNames.intProgression
+    }
+    return primitiveRangeType(named: name, knownNames: knownNames, sema: sema)
+}
 
 func nominalRangeElementType(
     for rangeType: TypeID,
@@ -1195,9 +1227,14 @@ struct TypeCheckHelpers {
 
         case let .annotated(base, annotations):
             let baseType = resolveChild(base)
+            let fileID = usageRange?.start.file ?? inferenceContext?.currentFileID
+            let owner = inferenceContext?.currentDeclSymbol ?? inferenceContext?.enclosingClassSymbol
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
+                file: fileID.flatMap { ast.file(for: $0) },
+                sourceManager: inferenceContext?.visibilityChecker.sourceManager,
+                lexicalOwners: [owner.flatMap { sema.symbols.symbol($0)?.fqName } ?? []],
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,

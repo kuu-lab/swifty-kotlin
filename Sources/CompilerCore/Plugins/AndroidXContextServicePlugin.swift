@@ -83,20 +83,11 @@ extension JVMFunctionBuilder {
         let resolvedReceiver: JVMValue
         switch callPlan.receiverSource {
         case .providedValue:
-            guard let receiverValue else {
-                preconditionFailure("Lean selected a provided Context receiver without a value")
-            }
-            resolvedReceiver = receiverValue
+            resolvedReceiver = requireLeanResult(receiverValue)
         case .expression:
-            guard let expression = receiver else {
-                preconditionFailure("Lean selected a source Context receiver without an expression")
-            }
-            resolvedReceiver = try requireValue(expression)
+            resolvedReceiver = try requireValue(requireLeanResult(receiver))
         case .implicitExtension:
-            guard let implicitReceiver else {
-                preconditionFailure("Lean selected an implicit Context receiver without a value")
-            }
-            resolvedReceiver = implicitReceiver
+            resolvedReceiver = requireLeanResult(implicitReceiver)
         case .none:
             preconditionFailure("Lean did not select a Context receiver source")
         }

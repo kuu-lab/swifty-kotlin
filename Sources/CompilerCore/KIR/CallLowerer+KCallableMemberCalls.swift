@@ -91,6 +91,17 @@ extension CallLowerer {
         if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
            let property = sema.bindings.identifierSymbol(for: exprID),
            let propertyType = sema.symbols.propertyType(for: property) {
+            // An ordinary selected extension getter is not reflective interface
+            // dispatch. Leave its receiver to the normal property path, which
+            // must evaluate it exactly once even for imported declarations.
+            if sema.symbols.extensionPropertyReceiverType(for: property) != nil,
+               let getter = sema.symbols.extensionPropertyGetterAccessor(for: property),
+               sema.bindings.callBinding(for: exprID)?.chosenCallee == getter,
+               sema.symbols.memberExtensionOwnerSymbol(for: getter) == nil,
+               sema.symbols.isSourceBackedSymbol(getter),
+               !sema.symbols.isSyntheticStubSymbol(getter) {
+                return nil
+            }
             let receiver = driver.exprLowerer.lowerExpr(
                 receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
@@ -549,10 +560,8 @@ extension CallLowerer {
             sema: sema,
             interner: interner
         )
-        let interfaceTypeIDExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: sema.types.intType)
-        instructions.append(.constValue(result: interfaceTypeIDExpr, value: .intLiteral(interfaceTypeID)))
-        let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: sema.types.intType)
-        instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
+        let interfaceTypeIDExpr = emitConstant(.intLiteral(interfaceTypeID), type: sema.types.intType, arena: arena, into: &instructions)
+        let methodSlotExpr = emitConstant(.intLiteral(Int64(methodSlot)), type: sema.types.intType, arena: arena, into: &instructions)
         return (receiver, interfaceTypeIDExpr, methodSlotExpr)
     }
 
@@ -653,12 +662,10 @@ extension CallLowerer {
             ))
         }
         while forwardedArgs.count < 2 {
-            let placeholder = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            instructions.append(.constValue(result: placeholder, value: .intLiteral(0)))
+            let placeholder = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             forwardedArgs.append(placeholder)
         }
-        let arityExpr = arena.appendExpr(.intLiteral(Int64(args.count)), type: sema.types.intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(args.count))))
+        let arityExpr = emitConstant(.intLiteral(Int64(args.count)), type: sema.types.intType, arena: arena, into: &instructions)
         return emitKPropertyReflectionCall(
             "__kk_kproperty_get_delegate",
             arguments: [receiver, interfaceTypeIDExpr, methodSlotExpr, forwardedArgs[0], forwardedArgs[1], arityExpr],

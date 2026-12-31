@@ -2,13 +2,14 @@ package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
     val isSuspend: Boolean
+    val typeParameters: List<KTypeParameter>
     val name: String
     val parameters: List<KParameter>
     val returnType: KType
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; override val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R>, kotlin.Function<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean
@@ -23,19 +24,24 @@ interface KMutableProperty<V>: KProperty<V> {
 interface KProperty0<out V>: KProperty<V>, () -> V {
     fun get(): V
     fun getDelegate(): Any?
-    override operator fun invoke(): V
     override val getter: Getter<V>
-    interface Getter<out V>: KProperty.Getter<V> { operator fun invoke(): V }
+    interface Getter<out V>: KProperty.Getter<V>, () -> V
 }
 interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
     override val getter: Getter<T, V>
     interface Getter<T, out V>: KProperty.Getter<V>, (T) -> V
 }
+interface KProperty2<D, E, out V>: KProperty<V>, (D, E) -> V {
+    fun get(receiver1: D, receiver2: E): V
+    fun getDelegate(receiver1: D, receiver2: E): Any?
+    override val getter: Getter<D, E, V>
+    interface Getter<D, E, out V>: KProperty.Getter<V>, (D, E) -> V
+}
 interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     fun set(value: V)
     override val setter: Setter<V>
-    interface Setter<V>: KMutableProperty.Setter<V> { operator fun invoke(value: V) }
+    interface Setter<V>: KMutableProperty.Setter<V>, (V) -> Unit
 }
 interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     fun set(receiver: T, value: V)

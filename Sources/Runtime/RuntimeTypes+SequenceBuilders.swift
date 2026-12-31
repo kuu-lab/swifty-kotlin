@@ -8,7 +8,6 @@ enum SequenceStepKind {
     case filterStep(fnPtr: Int, closureRaw: Int)
     case filterNotStep(fnPtr: Int, closureRaw: Int)
     case takeStep(count: Int)
-    case builder(elements: [Int])
     case generator(seed: Int, fnPtr: Int, closureRaw: Int)
     case nullableGenerator(fnPtr: Int, closureRaw: Int)
     case dropStep(count: Int)
@@ -37,7 +36,7 @@ enum SequenceStepKind {
 
     var isPlainSource: Bool {
         switch self {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+        case .source, .valueSource, .stringSource, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
             true
         default:
             false

@@ -1042,7 +1042,7 @@ public func kk_mutable_collection_remove_throwing(
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
         if let list = runtimeListBox(from: collectionRaw) {
-            guard let index = list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, elem) }) else {
+            guard let index = list.values.firstIndex(where: { list.elementsEqual(elem, $0.legacyRawValue) }) else {
                 return kk_box_bool(0)
             }
             if list.isMapValuesView {
@@ -1316,7 +1316,7 @@ public func kk_mutable_list_remove_dispatch(
         }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return kk_box_bool(0) }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return kk_box_bool(0) }
-        guard let index = list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, elem) }) else {
+        guard let index = list.values.firstIndex(where: { list.elementsEqual(elem, $0.legacyRawValue) }) else {
             return kk_box_bool(0)
         }
         guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }

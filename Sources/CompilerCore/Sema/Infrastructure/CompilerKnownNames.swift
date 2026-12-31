@@ -219,7 +219,6 @@ package struct KnownCompilerNames {
     let javaClass: InternedString
     let objectInstance: InternedString
     let sealedSubclasses: InternedString
-    let constructors: InternedString
     let isInstance: InternedString
     let size: InternedString
     let isEmpty: InternedString
@@ -633,7 +632,6 @@ package struct KnownCompilerNames {
     let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
     let javaLangSystemCompanionArraycopyFQName: [InternedString]
-    let javaLangThreadLocalFQName: [InternedString]
     let kotlinReflectKClassFQName: [InternedString]
     let kotlinReflectKDeclarationContainerFQName: [InternedString]
 
@@ -1295,7 +1293,6 @@ package struct KnownCompilerNames {
         javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
-        javaLangThreadLocalFQName = ["java", "lang", "ThreadLocal"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
         reusableSyntheticSourceBackedFQNames = Set([
@@ -1878,7 +1875,6 @@ package struct KnownCompilerNames {
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
         sealedSubclasses = interner.intern("sealedSubclasses")
-        constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
         coroutineContextLikeFQNames = [
             kotlinCoroutinesCoroutineContextFQName,

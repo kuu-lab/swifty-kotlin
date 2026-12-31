@@ -63,6 +63,8 @@ extension DataFlowSemaPhase {
         }
         validateOrphanActualDeclarations(
             candidates: expectActualCandidates,
+            arena: ast.arena,
+            symbolToDecl: symbolToDecl,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -457,13 +459,22 @@ extension DataFlowSemaPhase {
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
         candidates: ExpectActualCandidates,
+        arena: ASTArena,
+        symbolToDecl: [SymbolID: DeclID],
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
         guard let diagnostics, !candidates.actuals.isEmpty else { return }
         let expectNames = Set(candidates.expects.map(\.fqName))
-        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+        let actuals = candidates.actuals.filter { symbol in
+            guard symbol.kind == .property,
+                  let id = symbolToDecl[symbol.id],
+                  case let .propertyDecl(property)? = arena.decl(id)
+            else { return true }
+            return !property.isSynthesizedPrimaryConstructorProperty
+        }
+        let facts: [LeanParser.OrphanActualFacts] = actuals.map { symbol in
             guard let declSite = symbol.declSite else { return [] }
             if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
                 return [.hasDeclarationSite, .bundledStdlib]
@@ -483,7 +494,7 @@ extension DataFlowSemaPhase {
             diagnostics.error(
                 "KSWIFTK-SEMA-0410",
                 "actual declaration has no corresponding expected declaration.",
-                range: candidates.actuals[index].declSite
+                range: actuals[index].declSite
             )
         }
     }
