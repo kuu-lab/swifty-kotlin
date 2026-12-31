@@ -1,22 +1,13 @@
 import Foundation
 
-private struct RuntimeCancellationCallback: Sendable {
-    private let callback: RuntimeRootedUnaryCallback?
-    let native: (@Sendable (Int) -> Void)?
+private typealias RuntimeCancellationCallback = @Sendable (Int) -> Void
 
-    init(fnPtr: Int, closureRaw: Int, native: (@Sendable (Int) -> Void)? = nil) {
-        self.callback = fnPtr == 0 || native != nil ? nil : RuntimeRootedUnaryCallback(
-            fnPtr: fnPtr, closureRaw: closureRaw
-        )
-        self.native = native
-    }
-
-    func invoke(_ cause: Int) {
-        if let native {
-            native(cause)
-            return
-        }
-        guard let callback else { return }
+private func runtimeCancellationCallback(fnPtr: Int) -> RuntimeCancellationCallback {
+    // A zero callback still occupies the registration slot. Nonzero raw
+    // operands must remain rooted for the lifetime of the stored closure.
+    guard fnPtr != 0 else { return { _ in } }
+    let callback = RuntimeRootedUnaryCallback(fnPtr: fnPtr, closureRaw: 0)
+    return { cause in
         var thrown = 0
         _ = callback.invoke(cause, outThrown: &thrown)
         if thrown != 0 { _ = kk_native_processUnhandledException(thrown, nil) }
@@ -156,28 +147,26 @@ final class RuntimeCancellableContinuation: @unchecked Sendable {
 
         if handlerID != 0 { parent?.removeCompletionHandler(id: handlerID) }
         if cause != 0 {
-            handler?.invoke(cause)
-            callback?.invoke(cause)
+            handler?(cause)
+            callback?(cause)
         }
     }
 
     func resume(value: Int, onCancellation: @escaping @Sendable () -> Void) {
-        resume(runtimeResultSuccess(value), callback: RuntimeCancellationCallback(
-            fnPtr: 0, closureRaw: 0, native: { _ in onCancellation() }
-        ), outThrown: nil)
+        resume(runtimeResultSuccess(value), callback: { _ in onCancellation() }, outThrown: nil)
     }
 
     func resume(failure cause: Int) {
-        resume(runtimeResultFailure(cause), callback: RuntimeCancellationCallback(fnPtr: 0, closureRaw: 0), outThrown: nil)
+        resume(runtimeResultFailure(cause), callback: { _ in }, outThrown: nil)
     }
 
-    fileprivate func resume(_ proposed: Int, callback: RuntimeCancellationCallback, outThrown: UnsafeMutablePointer<Int>?) {
+    fileprivate func resume(_ proposed: Int, callback: @escaping RuntimeCancellationCallback, outThrown: UnsafeMutablePointer<Int>?) {
         lock.lock()
         if state == .cancelled && !resumedAfterCancellation {
             resumedAfterCancellation = true
             let cause = cancelCause
             lock.unlock()
-            callback.invoke(cause)
+            callback(cause)
             return
         }
         guard state == .active else {
@@ -224,13 +213,13 @@ final class RuntimeCancellableContinuation: @unchecked Sendable {
         resumeCancellation = nil
         let shouldDispatch = wasActive && suspended
         lock.unlock()
-        handler?.invoke(resolved)
-        callback?.invoke(resolved)
+        handler?(resolved)
+        callback?(resolved)
         if shouldDispatch { dispatchResult(runtimeResultFailure(resolved)) }
         return wasActive
     }
 
-    fileprivate func invokeOnCancellation(_ handler: RuntimeCancellationCallback, outThrown: UnsafeMutablePointer<Int>?) {
+    fileprivate func invokeOnCancellation(_ handler: @escaping RuntimeCancellationCallback, outThrown: UnsafeMutablePointer<Int>?) {
         lock.lock()
         guard cancellationHandler == nil else {
             lock.unlock()
@@ -240,7 +229,7 @@ final class RuntimeCancellableContinuation: @unchecked Sendable {
         cancellationHandler = handler
         let cause = cancelCause
         lock.unlock()
-        if cause != 0 { handler.invoke(cause) }
+        if cause != 0 { handler(cause) }
     }
 
     func tryResume(_ proposed: Int, idempotent: Int) -> Int {
@@ -331,7 +320,7 @@ public func __kk_cancellable_continuation_resume(
     _ handle: Int, _ result: Int, _ fnPtr: Int, _ outThrown: UnsafeMutablePointer<Int>?
 ) {
     runtimeThrowingBridge(outThrown) {
-        cancellableContinuation(handle).resume(result, callback: RuntimeCancellationCallback(fnPtr: fnPtr, closureRaw: 0), outThrown: outThrown)
+        cancellableContinuation(handle).resume(result, callback: runtimeCancellationCallback(fnPtr: fnPtr), outThrown: outThrown)
     }
 }
 
@@ -345,7 +334,7 @@ public func __kk_cancellable_continuation_invoke_on_cancellation(
     _ handle: Int, _ fnPtr: Int, _ outThrown: UnsafeMutablePointer<Int>?
 ) {
     runtimeThrowingBridge(outThrown) {
-        cancellableContinuation(handle).invokeOnCancellation(RuntimeCancellationCallback(fnPtr: fnPtr, closureRaw: 0), outThrown: outThrown)
+        cancellableContinuation(handle).invokeOnCancellation(runtimeCancellationCallback(fnPtr: fnPtr), outThrown: outThrown)
     }
 }
 
