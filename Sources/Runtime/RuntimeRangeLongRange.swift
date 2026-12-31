@@ -143,11 +143,7 @@ public func __kk_ulong_range_hasNext(_ iterRaw: Int) -> Int {
     guard let iterator = runtimeRangeIteratorBox(from: iterRaw) else {
         return 0
     }
-    let current = UInt(bitPattern: iterator.current)
-    let last = UInt(bitPattern: iterator.last)
-    if iterator.step > 0 { return current <= last ? 1 : 0 }
-    if iterator.step < 0 { return current >= last ? 1 : 0 }
-    return 0
+    return runtimeUnsignedRangeIteratorHasNext(iterator)
 }
 
 @_cdecl("__kk_ulong_range_next")
@@ -158,20 +154,7 @@ public func __kk_ulong_range_next(_ iterRaw: Int) -> Int {
     guard let iterator = runtimeRangeIteratorBox(from: iterRaw) else {
         return 0
     }
-    let current = iterator.current
-    let uCurrent = UInt(bitPattern: current)
-    if iterator.step > 0 {
-        let uStep = UInt(bitPattern: iterator.step)
-        let (next, overflow) = uCurrent.addingReportingOverflow(uStep)
-        iterator.current = overflow ? iterator.last : Int(bitPattern: next)
-        if overflow { iterator.step = 0; iterator.hasNextValue = false }
-    } else if iterator.step < 0 {
-        let uStep = UInt(iterator.step.magnitude)
-        let (next, overflow) = uCurrent.subtractingReportingOverflow(uStep)
-        iterator.current = overflow ? iterator.last : Int(bitPattern: next)
-        if overflow { iterator.step = 0; iterator.hasNextValue = false }
-    }
-    return current
+    return runtimeUnsignedRangeIteratorNext(iterator)
 }
 
 
