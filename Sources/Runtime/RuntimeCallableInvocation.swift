@@ -13,6 +13,18 @@ private func callableMetadata(_ raw: Int) -> RuntimeCallableRefMetadata? {
         ?? runtimeReflectionObject(from: raw, as: RuntimePropertyAccessorContext.self)?.metadata
 }
 
+@discardableResult
+private func updateCallableMetadata(
+    _ raw: Int, _ update: (inout RuntimeCallableRefMetadata) -> Void
+) -> Bool {
+    runtimeStorage.withDelegateLock { state in
+        guard var metadata = state.callableRefMetadataByValue[raw] else { return false }
+        update(&metadata)
+        state.callableRefMetadataByValue[raw] = metadata
+        return true
+    }
+}
+
 @_cdecl("__kk_kcallable_register")
 public func __kk_kcallable_register(
     _ raw: Int, _ invoker: Int, _ environment: Int, _ parameters: Int,
@@ -25,8 +37,7 @@ public func __kk_kcallable_register(
         parameterBox?.boundArguments = boundArguments
         parameterBox?.callableRaw = raw
     }
-    runtimeStorage.withDelegateLock { state in
-        guard var metadata = state.callableRefMetadataByValue[raw] else { return }
+    updateCallableMetadata(raw) { metadata in
         metadata.invoker = invoker
         metadata.environment = environment
         metadata.parameters = parameters
@@ -35,21 +46,13 @@ public func __kk_kcallable_register(
         metadata.visibility = visibility
         metadata.setterInvoker = setterInvoker
         metadata.setterParameters = setterParameters
-        state.callableRefMetadataByValue[raw] = metadata
     }
     return raw
 }
 
 @_cdecl("__kk_kcallable_register_return_type")
 public func __kk_kcallable_register_return_type(_ raw: Int, _ returnTypeKTypeRaw: Int) -> Int {
-    var updatedMetadata = false
-    runtimeStorage.withDelegateLock { state in
-        guard var metadata = state.callableRefMetadataByValue[raw] else { return }
-        metadata.returnTypeKTypeRaw = returnTypeKTypeRaw
-        state.callableRefMetadataByValue[raw] = metadata
-        updatedMetadata = true
-    }
-    if !updatedMetadata {
+    if !updateCallableMetadata(raw, { $0.returnTypeKTypeRaw = returnTypeKTypeRaw }) {
         if let box = runtimeReflectionObject(from: raw, as: RuntimeKFunctionBox.self) {
             box.returnTypeKTypeRaw = returnTypeKTypeRaw
         } else if let stub = runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self) {
@@ -68,15 +71,7 @@ public func __kk_kcallable_register_return_type(_ raw: Int, _ returnTypeKTypeRaw
 @_cdecl("__kk_kcallable_set_visibility")
 public func __kk_kcallable_set_visibility(_ raw: Int, _ visibilityOrdinal: Int) -> Int {
     guard (0..<4).contains(visibilityOrdinal) else { return raw }
-    var updatedMetadata = false
-    runtimeStorage.withDelegateLock { state in
-        if var metadata = state.callableRefMetadataByValue[raw] {
-            metadata.visibility = visibilityOrdinal
-            state.callableRefMetadataByValue[raw] = metadata
-            updatedMetadata = true
-        }
-    }
-    if !updatedMetadata {
+    if !updateCallableMetadata(raw, { $0.visibility = visibilityOrdinal }) {
         if let box = runtimeReflectionObject(from: raw, as: RuntimeKFunctionBox.self) {
             box.visibilityOrdinal = visibilityOrdinal
         } else if let stub = runtimeReflectionObject(from: raw, as: RuntimeKPropertyStub.self) {
@@ -139,15 +134,14 @@ private func runtimePropertyAccessor(_ raw: Int, isSetter: Bool) -> Int {
     {
         return runtimeLocalDelegatedPropertyAccessor(raw: raw, stub: stub, isSetter: isSetter)
     }
-    guard var metadata = callableMetadata(raw), metadata.kind == .property,
-          !isSetter || metadata.setterInvoker != 0 else { return runtimeNullSentinelInt }
+    guard let property = callableMetadata(raw), property.kind == .property,
+          !isSetter || property.setterInvoker != 0 else { return runtimeNullSentinelInt }
     // The JVM caches each accessor on its KProperty instance: repeated
     // `ref.getter`/`ref.setter` evaluations on the same reference return the
     // same accessor object, and with it the same parameter boxes.
-    if isSetter ? metadata.setterAccessor != 0 : metadata.getterAccessor != 0 {
-        return isSetter ? metadata.setterAccessor : metadata.getterAccessor
-    }
-    let arity = metadata.arity + (isSetter ? 1 : 0)
+    let cached = isSetter ? property.setterAccessor : property.getterAccessor
+    if cached != 0 { return cached }
+    let arity = property.arity + (isSetter ? 1 : 0)
     let functionPointer: Int
     switch arity {
     case 0:
@@ -163,25 +157,22 @@ private func runtimePropertyAccessor(_ raw: Int, isSetter: Bool) -> Int {
         let function: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = runtimePropertyAccessorInvoke3
         functionPointer = unsafeBitCast(function, to: Int.self)
     }
-    let context = RuntimePropertyAccessorContext(metadata: metadata)
+    let context = RuntimePropertyAccessorContext(metadata: property)
     let contextRaw = registerRuntimeObject(context)
     let box = RuntimeFunctionValueBox(fnPtr: functionPointer, closureRaw: contextRaw, arity: arity)
     let accessor = registerRuntimeObject(box, typeID: kFunctionRuntimeTypeID)
     runtimeRegisterKCallableItableIfNeeded(rawValue: accessor, typeID: kFunctionRuntimeTypeID)
-    metadata.property = raw
-    metadata.parameters = runtimePropertyAccessorParameters(
-        metadata: metadata, isSetter: isSetter, accessorRaw: accessor
+    let parameters = runtimePropertyAccessorParameters(
+        metadata: property, isSetter: isSetter, accessorRaw: accessor
     )
-    if isSetter {
-        metadata.invoker = metadata.setterInvoker
-    }
-    let name = extractString(from: UnsafeMutableRawPointer(bitPattern: metadata.nameRaw)) ?? ""
-    metadata = RuntimeCallableRefMetadata(
+    let name = extractString(from: UnsafeMutableRawPointer(bitPattern: property.nameRaw)) ?? ""
+    var metadata = RuntimeCallableRefMetadata(
         nameRaw: runtimeMakeStringRaw(isSetter ? "<set-\(name)>" : "<get-\(name)>"),
-        returnTypeRaw: isSetter ? runtimeMakeStringRaw("kotlin.Unit") : metadata.returnTypeRaw,
-        arity: metadata.arity + (isSetter ? 1 : 0), kind: .function, isSuspend: false,
-        invoker: metadata.invoker, environment: metadata.environment, parameters: metadata.parameters,
-        typeParameters: metadata.typeParameters, flags: metadata.flags & 7, visibility: metadata.visibility,
+        returnTypeRaw: isSetter ? runtimeMakeStringRaw("kotlin.Unit") : property.returnTypeRaw,
+        arity: arity, kind: .function, isSuspend: false,
+        invoker: isSetter ? property.setterInvoker : property.invoker,
+        environment: property.environment, parameters: parameters,
+        typeParameters: property.typeParameters, flags: property.flags & 7, visibility: property.visibility,
         property: raw,
         // The setter is a `set(T) -> Unit` callable on the JVM, not a
         // `() -> T` one — its reflected return type is always kotlin.Unit.
@@ -192,7 +183,7 @@ private func runtimePropertyAccessor(_ raw: Int, isSetter: Bool) -> Int {
                 registerRuntimeObject(RuntimeListBox(elements: [])),
                 0
             )
-            : metadata.returnTypeKTypeRaw
+            : property.returnTypeKTypeRaw
     )
     // `C::v.getter == C::v.getter` across separate `C::v` evaluations: the
     // accessor is its own KCallable (kind .function and an arity one step
@@ -335,22 +326,17 @@ func callableArguments(_ raw: Int) -> [Int]? {
     return runtimeArrayBox(from: raw)?.elements
 }
 
+private func callableCaptures(_ raw: Int) -> [Int]? {
+    raw == runtimeNullSentinelInt ? [] : callableArguments(raw)
+}
+
 @_cdecl("__kk_callable_ref_set_identity")
 public func __kk_callable_ref_set_identity(_ callable: Int, _ targetRaw: Int, _ capturesRaw: Int) {
     guard targetRaw != 0 else { return }
-    let captures: [Int]
-    if capturesRaw == runtimeNullSentinelInt {
-        captures = []
-    } else if let values = callableArguments(capturesRaw) {
-        captures = values
-    } else {
-        return
-    }
-    runtimeStorage.withDelegateLock { state in
-        guard var metadata = state.callableRefMetadataByValue[callable] else { return }
+    guard let captures = callableCaptures(capturesRaw) else { return }
+    updateCallableMetadata(callable) { metadata in
         metadata.identityTargetRaw = targetRaw
         metadata.identityCaptures = captures
-        state.callableRefMetadataByValue[callable] = metadata
     }
 }
 
@@ -370,19 +356,22 @@ public func __kk_function_value_set_callable_ref_identity(
     _ kindRaw: Int,
     _ flags: Int
 ) {
+    setCallableReferenceIdentity(
+        callable, targetRaw: targetRaw, capturesRaw: capturesRaw, returnTypeRaw: 0,
+        arity: arity, kindRaw: kindRaw, flags: flags
+    )
+}
+
+private func setCallableReferenceIdentity(
+    _ callable: Int, targetRaw: Int, capturesRaw: Int, returnTypeRaw: Int,
+    arity: Int, kindRaw: Int, flags: Int
+) {
     guard callable != 0, targetRaw != 0, arity >= 0, (0...1).contains(kindRaw) else { return }
-    let captures: [Int]
-    if capturesRaw == runtimeNullSentinelInt {
-        captures = []
-    } else if let values = callableArguments(capturesRaw) {
-        captures = values
-    } else {
-        return
-    }
+    guard let captures = callableCaptures(capturesRaw) else { return }
     runtimeStorage.withDelegateLock { state in
         state.functionValueCallableRefIdentityByValue[callable] = RuntimeCallableReferenceIdentity(
             targetRaw: targetRaw,
-            returnTypeRaw: 0,
+            returnTypeRaw: returnTypeRaw,
             arity: arity,
             kind: kindRaw == 0 ? .function : .property,
             isSuspend: (flags & 1) != 0,
@@ -414,40 +403,26 @@ public func __kk_reflection_member_set_identity(
     _ kindRaw: Int,
     _ flags: Int
 ) {
-    guard member != 0, targetRaw != 0, arity >= 0, (0...1).contains(kindRaw) else { return }
-    runtimeStorage.withDelegateLock { state in
-        state.functionValueCallableRefIdentityByValue[member] = RuntimeCallableReferenceIdentity(
-            targetRaw: targetRaw,
-            returnTypeRaw: returnTypeRaw,
-            arity: arity,
-            kind: kindRaw == 0 ? .function : .property,
-            isSuspend: (flags & 1) != 0,
-            modifierFlags: flags & ~1,
-            captures: []
-        )
-    }
+    setCallableReferenceIdentity(
+        member, targetRaw: targetRaw, capturesRaw: runtimeNullSentinelInt, returnTypeRaw: returnTypeRaw,
+        arity: arity, kindRaw: kindRaw, flags: flags
+    )
 }
 
 /// `flags` packs KFunction modifier bits like `kk_callable_ref_tag_kfunction`:
 /// bit0=suspend, bit1=inline, bit2=operator, bit3=infix, bit4=external.
-private func runtimeSetCallableAdapterIdentity(
+@_cdecl("__kk_callable_adapter_set_identity")
+public func __kk_callable_adapter_set_identity(
     _ callable: Int,
-    samInterfaceTypeID: Int,
+    _ samInterfaceTypeID: Int,
     _ targetRaw: Int,
     _ capturesRaw: Int,
     _ arity: Int,
     _ flags: Int,
-    returnTypeRaw: Int = 0
+    _ returnTypeRaw: Int
 ) {
     guard callable != 0, targetRaw != 0 else { return }
-    let captures: [Int]
-    if capturesRaw == runtimeNullSentinelInt {
-        captures = []
-    } else if let values = callableArguments(capturesRaw) {
-        captures = values
-    } else {
-        return
-    }
+    guard let captures = callableCaptures(capturesRaw) else { return }
     runtimeStorage.withDelegateLock { state in
         state.callableAdapterIdentityByValue[callable] = RuntimeCallableAdapterIdentity(
             samInterfaceTypeID: Int64(samInterfaceTypeID),
@@ -461,22 +436,6 @@ private func runtimeSetCallableAdapterIdentity(
     }
 }
 
-@_cdecl("__kk_callable_adapter_set_identity")
-public func __kk_callable_adapter_set_identity(
-    _ callable: Int,
-    _ samInterfaceTypeID: Int,
-    _ targetRaw: Int,
-    _ capturesRaw: Int,
-    _ arity: Int,
-    _ flags: Int,
-    _ returnTypeRaw: Int
-) {
-    runtimeSetCallableAdapterIdentity(
-        callable, samInterfaceTypeID: samInterfaceTypeID,
-        targetRaw, capturesRaw, arity, flags, returnTypeRaw: returnTypeRaw
-    )
-}
-
 @_cdecl("__kk_sam_adapter_set_identity")
 public func __kk_sam_adapter_set_identity(
     _ callable: Int,
@@ -487,10 +446,7 @@ public func __kk_sam_adapter_set_identity(
     _ flags: Int
 ) {
     guard interfaceTypeID != 0 else { return }
-    runtimeSetCallableAdapterIdentity(
-        callable, samInterfaceTypeID: interfaceTypeID,
-        targetRaw, capturesRaw, arity, flags
-    )
+    __kk_callable_adapter_set_identity(callable, interfaceTypeID, targetRaw, capturesRaw, arity, flags, 0)
 }
 
 func runtimeCallableRoots() -> [Int] {
@@ -644,7 +600,7 @@ private func callableEmptyVarargArray(_ raw: Int) -> Int? {
     let typeID = (wide >> RuntimeTypeTokenEncoding.payloadShift) & RuntimeTypeTokenEncoding.payloadMask
     guard callableVarargArrayTypeIDs.contains(typeID) else { return nil }
     let genericArrayID = runtimeStableNominalTypeID(fqName: "kotlin.Array")
-    guard typeID != genericArrayID || parameter.arrayComponentType.map({ $0 != 0 }) == true else { return nil }
+    guard typeID != genericArrayID || (parameter.arrayComponentType ?? 0) != 0 else { return nil }
     let empty = kk_array_new(0)
     if let component = parameter.arrayComponentType {
         runtimeArrayBox(from: empty)?.installComponentTypeIfAbsent(component)
