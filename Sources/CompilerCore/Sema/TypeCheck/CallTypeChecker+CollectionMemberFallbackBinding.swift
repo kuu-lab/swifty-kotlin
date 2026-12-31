@@ -872,9 +872,7 @@ extension CallTypeChecker {
             interner: interner
         ) {
             ctx.sema.diagnostics.emit(projectionDiagnostic)
-            let invalidType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-            sema.bindings.bindExprType(exprID, type: invalidType)
-            return invalidType
+            return driver.helpers.bindAndReturnErrorType(exprID, sema: sema)
         }
 
         guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
