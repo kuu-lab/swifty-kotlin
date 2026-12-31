@@ -172,7 +172,7 @@ private func runtimeSequenceVisitLegacy(
 public func kk_sequence_contains(_ seqRaw: Int, _ element: Int) -> Int {
     var found = false
     runtimeSequenceVisitLegacy(seqRaw, caller: #function) { elem in
-        if runtimeLookupValuesEqual(elem, element) {
+        if runtimeLookupValuesEqual(element, elem) {
             found = true
             return false
         }
@@ -187,7 +187,7 @@ private func runtimeSequenceLookupIndex(
     var index = -1
     var currentIndex = 0
     runtimeSequenceVisitLegacy(seqRaw, caller: caller) { elem in
-        if runtimeLookupValuesEqual(elem, element) {
+        if runtimeLookupValuesEqual(element, elem) {
             index = currentIndex
             if !last { return false }
         }
