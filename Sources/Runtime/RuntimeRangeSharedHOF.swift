@@ -136,98 +136,6 @@ private func runtimeRangeValues<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range
     return elements
 }
 
-private func runtimeRangeToList<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox) -> Int {
-    runtimeRangeElementList(runtimeRangeValues(Kind.self, range), kind: range.kind)
-}
-
-private func runtimeRangeForEach<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        _ = lambda(closureRaw, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        return true
-    }
-    return 0
-}
-
-private func runtimeRangeMap<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
-    var mapped: [Int] = []
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        let result = lambda(closureRaw, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        mapped.append(result)
-        return true
-    }
-    return runtimeRangeList(mapped)
-}
-
-private func runtimeRangeMapIndexed<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedLambda.self)
-    var mapped: [Int] = []
-    _ = Kind.traverse(range) { value, index in
-        var thrown = 0
-        let result = lambda(closureRaw, index, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        mapped.append(result)
-        return true
-    }
-    return runtimeRangeList(mapped)
-}
-
-private func runtimeRangeMapNotNull<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
-    var mapped: [Int] = []
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        let result = lambda(closureRaw, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        if result != runtimeNullSentinelInt {
-            mapped.append(result)
-        }
-        return true
-    }
-    return runtimeRangeList(mapped)
-}
-
 private func runtimeRangeFilter<Kind: RuntimeRangeHOFKind>(
     _: Kind.Type,
     _ range: RuntimeRangeBox,
@@ -246,30 +154,6 @@ private func runtimeRangeFilter<Kind: RuntimeRangeHOFKind>(
             return false
         }
         if (result != 0) == keepOnTrue {
-            filtered.append(value)
-        }
-        return true
-    }
-    return runtimeRangeElementList(filtered, kind: range.kind)
-}
-
-private func runtimeRangeFilterIndexed<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedLambda.self)
-    var filtered: [Int] = []
-    _ = Kind.traverse(range) { value, index in
-        var thrown = 0
-        let result = lambda(closureRaw, index, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
-        }
-        if result != 0 {
             filtered.append(value)
         }
         return true
@@ -415,7 +299,7 @@ private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
 
 extension RuntimeRangeHOFKind {
     static func toList(_ range: RuntimeRangeBox) -> Int {
-        runtimeRangeToList(Self.self, range)
+        runtimeRangeElementList(runtimeRangeValues(Self.self, range), kind: range.kind)
     }
 
     static func forEach(
@@ -424,7 +308,17 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeForEach(Self.self, range, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            _ = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            return true
+        }
+        return 0
     }
 
     static func map(
@@ -433,7 +327,19 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeMap(Self.self, range, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        var mapped: [Int] = []
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            let result = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            mapped.append(result)
+            return true
+        }
+        return runtimeRangeList(mapped)
     }
 
     static func mapIndexed(
@@ -442,7 +348,19 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeMapIndexed(Self.self, range, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedLambda.self)
+        var mapped: [Int] = []
+        _ = Self.traverse(range) { value, index in
+            var thrown = 0
+            let result = lambda(closureRaw, index, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            mapped.append(result)
+            return true
+        }
+        return runtimeRangeList(mapped)
     }
 
     static func mapNotNull(
@@ -451,7 +369,21 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeMapNotNull(Self.self, range, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        var mapped: [Int] = []
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            let result = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            if result != runtimeNullSentinelInt {
+                mapped.append(result)
+            }
+            return true
+        }
+        return runtimeRangeList(mapped)
     }
 
     static func filter(
@@ -469,7 +401,21 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeFilterIndexed(Self.self, range, fnPtr, closureRaw, outThrown)
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeIndexedLambda.self)
+        var filtered: [Int] = []
+        _ = Self.traverse(range) { value, index in
+            var thrown = 0
+            let result = lambda(closureRaw, index, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            if result != 0 {
+                filtered.append(value)
+            }
+            return true
+        }
+        return runtimeRangeElementList(filtered, kind: range.kind)
     }
 
     static func filterNot(
