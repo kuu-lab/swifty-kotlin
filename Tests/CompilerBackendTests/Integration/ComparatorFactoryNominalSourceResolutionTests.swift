@@ -301,3 +301,85 @@ struct ComparatorFactoryNominalSourceResolutionTests {
         }
     }
 }
+
+@Suite(.serialized)
+struct ExplicitSAMMappedLambdaContextTests {
+    @Test(arguments: [false, true])
+    func onlyMappedSAMLambdaUsesUniqueExplicitContext(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("OrdinarySAM.kklib")
+        let provider = "/virtual/ordinary-sam-provider.kt"
+        let consumer = "/virtual/ordinary-sam-consumer.kt"
+        let source = """
+        package sample
+        fun interface Reducer<K> { fun reduce(a:K,b:K):K }
+        fun <T> route(first:(T)->T, second:(T)->T):Int = 1
+        fun <T,K> route(reducer:Reducer<K>, selector:(T)->K):Int = 2
+        """
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(
+                inputs: [provider], moduleName: "OrdinarySAM", emit: .library,
+                outputPath: library.path, includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            _ = producer.sourceManager.addFile(path: provider, contents: Data(source.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+            try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
+        }
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: imported ? [consumer] : [provider, consumer],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        if !imported { _ = ctx.sourceManager.addFile(path: provider, contents: Data(source.utf8)) }
+        _ = ctx.sourceManager.addFile(path: consumer, contents: Data("""
+            package client
+            import sample.*
+            fun positional():Int = route<Int,Int>({ a,b -> a-b }) { it }
+            fun reversed():Int = route<Int,Int>(selector={it},reducer={ a,b -> a-b })
+            fun ordinary():Int = route<Int>({it},{it})
+            fun fixed(r:Reducer<Int>):Int = route<Int,Int>(r) { it }
+            """.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, [CallArgument])? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id), ctx.sourceManager.path(of: range.start.file) == consumer,
+                  case let .call(callee, _, args, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  ctx.interner.resolve(name) == "route" else { return nil }
+            return (id, args)
+        }.sorted { ast.arena.exprRange($0.0)!.start.offset < ast.arena.exprRange($1.0)!.start.offset }
+        #expect(calls.count == 4)
+        for (index, row) in calls.enumerated() {
+            let binding = sema.bindings.callBinding(for: row.0)
+            #expect(binding != nil)
+            guard let binding else { continue }
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName.map(ctx.interner.resolve) == ["sample", "route"])
+            #expect(selected.flags.contains(.importedLibrary) == imported)
+            #expect(binding.parameterMapping == (index == 1 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            #expect(binding.substitutedTypeArguments == (index == 2
+                ? [sema.types.intType] : [sema.types.intType, sema.types.intType]))
+            #expect(sema.bindings.callableTarget(for: row.0) == .symbol(binding.chosenCallee))
+            #expect(sema.bindings.exprType(for: row.0) == sema.types.intType)
+            for (argIndex, argument) in row.1.enumerated() {
+                let isSAM = index < 2 && argIndex == (index == 1 ? 1 : 0)
+                #expect(sema.bindings.isSamConversion(argument.expr) == isSAM)
+                if isSAM {
+                    let type = try #require(sema.bindings.samUnderlyingFunctionType(for: argument.expr))
+                    guard case let .functionType(function) = sema.types.kind(of: type) else {
+                        Issue.record("Expected ordinary SAM function witness"); continue
+                    }
+                    #expect(function.params == [sema.types.intType, sema.types.intType])
+                    #expect(function.returnType == sema.types.intType)
+                }
+            }
+        }
+    }
+}
