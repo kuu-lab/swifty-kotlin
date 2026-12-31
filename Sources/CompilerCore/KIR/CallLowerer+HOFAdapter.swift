@@ -240,9 +240,7 @@ extension CallLowerer {
                 return functionType
             }
             guard let expectedFunctionType else { return nil }
-            let arity = expectedFunctionType.contextReceivers.count
-                + (expectedFunctionType.receiver == nil ? 0 : 1)
-                + expectedFunctionType.params.count
+            let arity = expectedFunctionType.inputCount
             guard let inheritedFunctionType = sema.types.inheritedFunctionInterfaceClassType(
                 of: classType,
                 arity: arity,

@@ -492,9 +492,7 @@ extension CallLowerer {
             case .typeParam, .intersection:
                 return "java.lang.Object"
             case let .functionType(functionType):
-                let arity = functionType.contextReceivers.count
-                    + (functionType.receiver == nil ? 0 : 1)
-                    + functionType.params.count
+                let arity = functionType.inputCount
                 let prefix = functionType.isSuspend ? "kotlin.coroutines.SuspendFunction" : "kotlin.jvm.functions.Function"
                 return "\(prefix)\(arity)"
             case .kClassType:
