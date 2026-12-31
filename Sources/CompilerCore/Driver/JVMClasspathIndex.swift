@@ -1,3 +1,4 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 import Foundation
 
 /// Classpath lookup follows the caller's entry order. ZIP decoding is shared
@@ -22,7 +23,7 @@ final class JVMClasspathIndex {
     private var kotlinFacadeGetters: [FileID: [JVMForeignMethod]] = [:]
     let pluginBindings = JVMClasspathPluginBindings()
     var importedComposableParameters: [SymbolID: Set<Int>] { pluginBindings.callbackParameters }
-    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] { pluginBindings.importedCalls }
+    var importedComposeCalls: [SymbolID: JVMImportedComposeCall] { pluginBindings.importedCalls }
     var importedComposableSymbols: Set<SymbolID> { pluginBindings.composableSymbols }
     private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
 
