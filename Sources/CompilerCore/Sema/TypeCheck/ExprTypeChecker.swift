@@ -720,25 +720,22 @@ final class ExprTypeChecker {
                     range: range
                 )
             }
-            if let typeRef = ast.arena.typeRef(typeRefID),
-               let namedType = typeRef.namedType,
-               !namedType.args.isEmpty,
-               !isNullToNullableCast
-            {
-                let hasNonStarArg = namedType.args.contains { arg in
-                    if case .star = arg {
-                        return false
-                    }
+            let uncheckedGenericCast: Bool
+            if case let .classType(targetClass) = sema.types.kind(of: targetType) {
+                uncheckedGenericCast = !sema.types.hasKnownCastArguments(from: sourceType, to: targetClass)
+            } else {
+                uncheckedGenericCast = ast.arena.typeRef(typeRefID)?.namedType?.args.contains { arg in
+                    if case .star = arg { return false }
                     return true
-                }
-                if hasNonStarArg {
-                    let operatorText = isSafe ? "as?" : "as"
-                    ctx.sema.diagnostics.warning(
-                        "KSWIFTK-SEMA-UNCHECKED-CAST",
-                        "Unchecked cast '\(operatorText)' to generic type erases type arguments at runtime.",
-                        range: range
-                    )
-                }
+                } == true
+            }
+            if uncheckedGenericCast, !isNullToNullableCast {
+                let operatorText = isSafe ? "as?" : "as"
+                ctx.sema.diagnostics.warning(
+                    "KSWIFTK-SEMA-UNCHECKED-CAST",
+                    "Unchecked cast '\(operatorText)' to generic type erases type arguments at runtime.",
+                    range: range
+                )
             }
             if !ctx.isConditionallyEvaluated,
                !isSafe,
