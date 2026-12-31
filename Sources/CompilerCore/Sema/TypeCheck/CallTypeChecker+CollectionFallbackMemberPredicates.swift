@@ -495,16 +495,16 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
-    /// The retained Sequence positional bridge has the same declared slot
-    /// contract as elementAtOrElse. Only reject provably invalid operands;
-    /// contextual callbacks and unconstrained result inference remain ordinary
-    /// declaration work rather than a second solver in the bootstrap path.
-    func collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
-        callID: ExprID, args: [CallArgument], expectedType: TypeID?,
+    /// Both retained Sequence element access bridges share the declared Int
+    /// index slot. Only reject provably invalid operands; contextual callbacks
+    /// and unconstrained result inference remain ordinary declaration work.
+    func collectionFallbackSequenceElementAccessArgumentsAreAdmissible(
+        callID: ExprID, args: [CallArgument], hasDefaultCallback: Bool, expectedType: TypeID?,
         ctx: TypeInferenceContext, locals: inout LocalBindings
     ) -> Bool {
         let sema = ctx.sema
-        guard args.count == 2, let range = ctx.ast.arena.exprRange(callID),
+        let parameterCount = hasDefaultCallback ? 2 : 1
+        guard args.count == parameterCount, let range = ctx.ast.arena.exprRange(callID),
               !args.contains(where: \.isSpread)
         else { return false }
         let callArgs = args.map {
@@ -512,8 +512,11 @@ extension CallTypeChecker {
                            callRange: range, ast: ctx.ast)
         }
         guard case let .success(mapping) = OverloadResolver.mapArgumentShape(
-            names: [ctx.interner.intern("index"), ctx.interner.intern("defaultValue")],
-            hasDefaults: [false, false], isVararg: [false, false],
+            names: hasDefaultCallback
+                ? [ctx.interner.intern("index"), ctx.interner.intern("defaultValue")]
+                : [ctx.interner.intern("index")],
+            hasDefaults: Array(repeating: false, count: parameterCount),
+            isVararg: Array(repeating: false, count: parameterCount),
             isCallableParameter: { $0 == 1 }, callArgs: callArgs,
             isCallableArgument: { index in
                 let arg = callArgs[index]
@@ -521,15 +524,17 @@ extension CallTypeChecker {
                     || sema.types.uniqueStructuralFunctionType(for: arg.type) != nil
                     || sema.types.nominalFunctionType(for: arg.type) != nil
             }
-        ), let index = mapping.parameterMapping.first(where: { $0.value == 0 })?.key,
-           let callback = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+        ), let index = mapping.parameterMapping.first(where: { $0.value == 0 })?.key
         else { return false }
+        let callback = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+        guard !hasDefaultCallback || callback != nil else { return false }
         let indexExpr = args[index].expr
         if ctx.ast.arena.expr(indexExpr)?.isLambdaOrCallableRef == true { return false }
         if let indexType = checkableCollectionFallbackArgumentType(indexExpr, sema: sema, ctx: ctx, locals: &locals),
            !sema.types.isSubtype(indexType, sema.types.intType) {
             return false
         }
+        guard let callback else { return true }
         let callbackExpr = args[callback].expr
         if ctx.ast.arena.expr(callbackExpr)?.isLambdaOrCallableRef == true { return true }
         guard let callbackType = checkableCollectionFallbackArgumentType(callbackExpr, sema: sema, ctx: ctx, locals: &locals)
