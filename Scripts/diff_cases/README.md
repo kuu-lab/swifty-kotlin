@@ -178,8 +178,8 @@ navigation and other Java interop remain in `java_interop.kt`.
 
 ## Standalone exceptions
 
-- [Native time](../diff_source_cases/time.kt) groups Duration unit extensions
-  and whole-unit conversions that need the bundled stdlib compiled in-module.
+- [Native time](../diff_source_cases/time.kt) groups Duration cases
+  that need the bundled stdlib compiled in-module.
   The artifact lane has a distinct DurationUnit ordinal path. Nightly selects
   only this domain at O0 and O2 with `DIFF_NATIVE_STDLIB_MODE=source`, outside
   the cached corpus. Both programs must exit zero and reproduce the adjacent
