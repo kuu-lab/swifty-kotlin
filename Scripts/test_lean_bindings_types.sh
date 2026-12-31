@@ -1968,6 +1968,21 @@ def scanFFI (ctx count : USize) : IO UInt64 :=
   else pure ((ParserProofs.Runtime.BorrowedTokenTests.read ctx 0).toUInt64 * 8 + 1)
 end ParserProofs.Runtime.CompoundAssignmentFFI
 
+namespace ParserProofs.Runtime.PrimaryConstructorHeaderFFI
+@[extern "kswiftk_lean_emit_primary_constructor_header_item"]
+opaque emitItem (context : USize) (isAnnotation : UInt8)
+    (start nameStart nameEnd argumentsStart endIndex : USize) : IO Unit
+@[export kswiftk_lean_primary_constructor_header]
+def scanFrom (ctx count start : USize) : IO UInt64 := do
+  if start > count then throw (IO.userError "test header IO failure")
+  if start == count then return count.toUInt64
+  let token := ParserProofs.Runtime.BorrowedTokenTests.read ctx start
+  if token != 1539 then return 0
+  emitItem ctx 0 start 0 0 0 0
+  emitItem ctx 1 (start + 1) (start + 2) (start + 3) (start + 4) count
+  return count.toUInt64
+end ParserProofs.Runtime.PrimaryConstructorHeaderFFI
+
 namespace ParserProofs.Runtime.SecondaryConstructorDelegation
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
@@ -2827,6 +2842,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe scalar ParserProofs.Runtime.ScalarOptU32.run
 #describe borrowedTokenScan ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom
 #describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
+#describe borrowedQueryScan ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem
 #describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 #describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 #describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
@@ -2950,6 +2966,7 @@ typedef uint32_t (*read_token_fn)(void *, size_t);
 typedef struct { void *state; read_token_fn read_token; } parser_callbacks;
 extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t, size_t);
 extern lean_object *kswiftk_lean_compound_assignment_scan(size_t, size_t);
+extern lean_object *kswiftk_lean_primary_constructor_header(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_type_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t);
@@ -3358,6 +3375,29 @@ let startScans = [
 precondition(BorrowedTokenStartScan.topLevelSemicolonSpan(resolve: { _ in nil }) == nil)
 typealias FailPreparation = @convention(c) (UInt8) -> Void
 let failPreparation = LeanParser.featureSymbol("kswiftk_test_fail_preparation", as: FailPreparation.self)!
+let primaryScan = PrimaryConstructorHeaderBorrowedScan(resolve: LeanParser.resolve)!
+struct HeaderTrace { var indices: [Int] = []; var items: [[Int]] = [] }
+var headerTrace = HeaderTrace()
+let headerRead: PrimaryConstructorHeaderBorrowedScan.Reader = { state, index in
+    state.assumingMemoryBound(to: HeaderTrace.self).pointee.indices.append(index)
+    return 1539
+}
+let headerEmit: PrimaryConstructorHeaderBorrowedScan.Callback = { state, kind, start, first, last, args, end in
+    state.assumingMemoryBound(to: HeaderTrace.self).pointee.items.append([Int(kind), start, first, last, args, end])
+}
+withUnsafeMutablePointer(to: &headerTrace) { state in
+    failPreparation(1)
+    precondition(primaryScan.call(state, headerRead, headerEmit, 5, 0) == .max)
+    failPreparation(0)
+    precondition(primaryScan.call(state, headerRead, headerEmit, 0, 1) == .max)
+    precondition(primaryScan.call(state, headerRead, headerEmit, 8, 8) == 8)
+    let start = Int.max - 5
+    precondition(primaryScan.call(state, headerRead, headerEmit, Int.max, start) == UInt64(Int.max))
+    precondition(state.pointee.indices == [start])
+    precondition(state.pointee.items == [
+        [0, start, 0, 0, 0, 0], [1, start + 1, start + 2, start + 3, start + 4, Int.max],
+    ])
+}
 let delegationScan = SecondaryConstructorDelegationBorrowedScan(resolve: LeanParser.resolve)!
 precondition(SecondaryConstructorDelegationBorrowedScan(resolve: { _ in nil }) == nil)
 var delegationState = BorrowedStartState(index: 0, value: 1)

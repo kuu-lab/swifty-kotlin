@@ -954,15 +954,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitPrimaryConstructorHeaderItem = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, Int, Int, Int, Int, Int
-    ) -> Void
-    private typealias ScanPrimaryConstructorHeader = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, EmitPrimaryConstructorHeaderItem, Int, Int
-    ) -> UInt64
-
-    private static let scanPrimaryConstructorHeaderEntry = featureSymbol(
-        "kswiftk_lean_parser_primary_constructor_header", as: ScanPrimaryConstructorHeader.self
+    private static let scanPrimaryConstructorHeaderEntry = PrimaryConstructorHeaderBorrowedScan(
+        resolve: resolveFeatureSymbol
     )
 
     struct PrimaryConstructorHeaderScan: Equatable {
@@ -985,7 +978,7 @@ extension LeanParser {
         var annotations: [PrimaryConstructorHeaderScan.AnnotationRange] = []
     }
 
-    private static let readPrimaryConstructorHeaderToken: ReadToken = { state, index in
+    private static let readPrimaryConstructorHeaderToken: PrimaryConstructorHeaderBorrowedScan.Reader = { state, index in
         let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self).pointee
         guard input.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         let token = input.tokens[index]
@@ -1004,7 +997,7 @@ extension LeanParser {
         return result
     }
 
-    private static let emitPrimaryConstructorHeaderItem: EmitPrimaryConstructorHeaderItem = {
+    private static let emitPrimaryConstructorHeaderItem: PrimaryConstructorHeaderBorrowedScan.Callback = {
         state, isAnnotation, start, nameStart, nameEnd, argumentsStart, end in
         let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self)
         if isAnnotation == 0 {
@@ -1026,7 +1019,7 @@ extension LeanParser {
         }
         var input = PrimaryConstructorHeaderInput(tokens: tokens, interner: interner)
         let result = withUnsafeMutablePointer(to: &input) { state in
-            scan(
+            scan.call(
                 UnsafeMutableRawPointer(state), readPrimaryConstructorHeaderToken, emitPrimaryConstructorHeaderItem,
                 tokens.count, classIndex + 1
             )
