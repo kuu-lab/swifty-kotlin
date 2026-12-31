@@ -376,23 +376,12 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func isLegalAnnotationMemberType(
-        _ type: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        isLegalAnnotationMemberTypeWithLean(
-            type, symbols: symbols, types: types, interner: interner
-        )
-    }
-
     private typealias AnnotationTypeNode = (
         kind: UInt8, nullability: UInt8, projection: UInt8, parent: Int,
         fqOffset: Int, fqLength: Int
     )
 
-    private func isLegalAnnotationMemberTypeWithLean(
+    private func isLegalAnnotationMemberType(
         _ type: TypeID,
         symbols: SymbolTable,
         types: TypeSystem,
@@ -480,27 +469,30 @@ extension DataFlowSemaPhase {
         stringBytes.append(contentsOf: fqBytes)
         nodes.append((kind, nullability, projection, parent, fqOffset, fqBytes.count))
         for argument in arguments {
+            let projected: (element: TypeID, projection: UInt8)
             switch argument {
-            case let .invariant(element):
-                guard appendAnnotationTypeNode(element, projection: 1, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
-            case let .out(element):
-                guard appendAnnotationTypeNode(element, projection: 2, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
-            case let .in(element):
-                guard appendAnnotationTypeNode(element, projection: 3, parent: index, symbols: symbols, types: types, interner: interner, nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1) else { return false }
+            case let .invariant(element): projected = (element, 1)
+            case let .out(element): projected = (element, 2)
+            case let .in(element): projected = (element, 3)
             case .star:
-                guard appendStarAnnotationTypeNode(projection: 4, parent: index, nodes: &nodes) else { return false }
+                guard appendStarAnnotationTypeNode(parent: index, nodes: &nodes) else { return false }
+                continue
             }
+            guard appendAnnotationTypeNode(
+                projected.element, projection: projected.projection, parent: index,
+                symbols: symbols, types: types, interner: interner,
+                nodes: &nodes, stringBytes: &stringBytes, depth: depth + 1
+            ) else { return false }
         }
         return true
     }
 
     private func appendStarAnnotationTypeNode(
-        projection: UInt8,
         parent: Int,
         nodes: inout [AnnotationTypeNode]
     ) -> Bool {
         guard nodes.count < 65534 else { return false }
-        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, projection, parent, 0, 0))
+        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, 4, parent, 0, 0))
         return true
     }
 
