@@ -38,9 +38,16 @@ extension JVMFunctionBuilder {
               !entry.declarations.contains(where: \.isVararg) else { return nil }
         let defaults = entry.declarations.map(\.hasDefaultValue)
         // The existing adapter has exactly one default contract: a trailing
-        // Int limit replaced by zero. Do not admit another omission shape.
+        // Int limit replaced by zero. Require the actual authored default on
+        // both sides, rather than inferring its value from the descriptor.
+        func hasZeroDefault(_ declarations: [ValueParamDecl]) -> Bool {
+            guard let expression = declarations.last?.defaultValue,
+                  case .intLiteral(0, _)? = arena.expr(expression) else { return false }
+            return true
+        }
         guard !defaults.dropLast().contains(true),
-              defaults.last != true || (defaults.count > 1 && method.parameters.last == .int)
+              defaults.last != true || (defaults.count > 1 && method.parameters.last == .int
+                  && hasZeroDefault(entry.declarations))
         else { return nil }
         let shape = entry.regexExtensionMember
         let symbols = program.sema.symbols
@@ -53,7 +60,8 @@ extension JVMFunctionBuilder {
                   member.method.parameters == shape.parameters, member.method.result == shape.result,
                   !member.method.isStatic, !member.method.isConstructor, !member.method.isSuspend,
                   !member.method.isInterface, !member.declarations.contains(where: \.isVararg),
-                  member.declarations.map(\.hasDefaultValue) == [false] + Array(defaults.dropFirst())
+                  member.declarations.map(\.hasDefaultValue) == [false] + Array(defaults.dropFirst()),
+                  defaults.last != true || hasZeroDefault(member.declarations)
             else { return nil }
             return member.method
         }
