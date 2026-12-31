@@ -45,8 +45,7 @@ extension CallLowerer {
             let argumentIndex = paramIndex + 1
             guard argumentIndex < arguments.count else { continue }
             let (defaultValue, type) = entry
-            let exprID = arena.appendExpr(defaultValue, type: type)
-            instructions.append(.constValue(result: exprID, value: defaultValue))
+            let exprID = emitConstant(defaultValue, type: type, arena: arena, into: &instructions)
             arguments[argumentIndex] = exprID
         }
     }
