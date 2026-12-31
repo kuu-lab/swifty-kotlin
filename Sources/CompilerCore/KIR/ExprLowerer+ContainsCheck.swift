@@ -114,8 +114,7 @@ extension ExprLowerer {
         }
         guard negated else { return containsResult }
         let result = arena.appendTemporary(type: boundType ?? boolType)
-        let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+        let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         instructions.append(.binary(op: .equal, lhs: containsResult, rhs: falseValue, result: result))
         return result
     }
@@ -358,8 +357,7 @@ extension ExprLowerer {
                 rhs: end,
                 result: belowEnd
             ))
-            let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-            instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+            let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
             instructions.append(.copy(from: falseValue, to: resultID))
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfEqual(lhs: aboveStart, rhs: falseValue, target: endLabel))

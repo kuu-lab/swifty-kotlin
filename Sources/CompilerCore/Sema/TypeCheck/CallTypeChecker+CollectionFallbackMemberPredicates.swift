@@ -428,7 +428,7 @@ extension CallTypeChecker {
             ])
         }
         return expectedShapeFQNames.contains { fqName in
-            guard let shapeSymbol = sema.symbols.lookup(fqName: fqName) else {
+            guard let shapeSymbol = lookupStdlibSymbol(fqName, symbols: sema.symbols) else {
                 return false
             }
             let expectedType = sema.types.make(.classType(ClassType(
@@ -483,7 +483,7 @@ extension CallTypeChecker {
         let randomFQName: [InternedString] = [
             interner.intern("kotlin"), interner.intern("random"), interner.intern("Random"),
         ]
-        guard let randomSymbol = sema.symbols.lookup(fqName: randomFQName) else {
+        guard let randomSymbol = lookupStdlibSymbol(randomFQName, symbols: sema.symbols) else {
             // Without even the nominal declaration, a known value cannot
             // supply the Random receiver. Preserve bottom/error recovery.
             return argumentType == sema.types.nothingType

@@ -394,8 +394,7 @@ extension CallLowerer {
                 emit: &instructions
             )
             let transformTag = RuntimeFlowTag.transform.rawValue
-            let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
-            instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
+            let tagExpr = emitConstant(.intLiteral(transformTag), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("kk_flow_emit"),
                 arguments: [loweredReceiver, loweredLambda, tagExpr],

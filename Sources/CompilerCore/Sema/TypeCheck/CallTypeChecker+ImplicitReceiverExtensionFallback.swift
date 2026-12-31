@@ -594,11 +594,11 @@ extension CallTypeChecker {
         let boundResultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         var resultType = boundResultType
         if usesMutableCollectionIterator,
-           let mutableIteratorSymbol = sema.symbols.lookup(fqName: [
+           let mutableIteratorSymbol = lookupCollectionIteratorInterface(fqName: [
                ctx.interner.intern("kotlin"),
                ctx.interner.intern("collections"),
                ctx.interner.intern("MutableIterator"),
-           ]) {
+           ], symbols: sema.symbols) {
             let elementType = getCollectionElementType(
                 nonNullReceiver,
                 sema: sema,

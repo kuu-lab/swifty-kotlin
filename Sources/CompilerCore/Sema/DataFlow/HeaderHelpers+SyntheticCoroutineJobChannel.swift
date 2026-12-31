@@ -57,7 +57,10 @@ extension DataFlowSemaPhase {
             parameters: @autoclosure () -> [(name: String, type: TypeID)],
             ret: @autoclosure () -> TypeID
         ) {
-            if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern(name), arity: arity) {
+            let jobFQName = coroutinesPkg + [interner.intern("Job")]
+            let memberName = interner.intern(name)
+            if !bundledIndex.contains(ownerFQName: jobFQName, name: memberName, arity: arity),
+               !bundledIndex.containsImportedDefaultedMember(ownerFQName: jobFQName, name: memberName, arity: arity) {
                 jobMembers.fn(name, link, parameters(), ret: ret())
             }
         }

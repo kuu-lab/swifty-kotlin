@@ -144,8 +144,7 @@ extension CallLowerer {
         let ordinal = arena.appendTemporary(type: intType)
         instructions.append(.call(callee: interner.intern("kk_unbox_int"), arguments: [receiver.loweredID], result: ordinal, canThrow: false))
 
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+        let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_enum_hash_code"), arguments: [ordinal, classIDExpr], result: result, canThrow: false))
         return true
     }
@@ -216,8 +215,7 @@ extension CallLowerer {
 
         let probed = arena.appendTemporary(type: sema.types.nullableAnyType)
         instructions.append(.call(callee: interner.intern(probeName), arguments: probeArguments, result: probed, canThrow: false))
-        let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        instructions.append(.constValue(result: null, value: .null))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
         let interfaceLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfEqual(lhs: probed, rhs: null, target: interfaceLabel))
@@ -535,8 +533,7 @@ extension CallLowerer {
                 return nil
             }
             let propertyType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
             let loaded = arena.appendTemporary(type: propertyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -733,8 +730,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let callArguments = ([closureParam] + valueParams).map { parameter in
-            let ref = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: ref, value: .symbolRef(parameter.symbol)))
+            let ref = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             return ref
         }
         let binding = CallableValueCallBinding(

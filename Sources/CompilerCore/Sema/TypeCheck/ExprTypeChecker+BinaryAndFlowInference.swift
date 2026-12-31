@@ -1129,7 +1129,6 @@ extension ExprTypeChecker {
                 if sema.bindings.isRangeExpr(id),
                    !driver.helpers.isRangeInterfaceType(returnType, sema: sema, interner: interner) {
                     if [.rangeTo, .rangeUntil, .downTo].contains(op) {
-                        sema.bindings.markRangeExpr(id)
                         if lhs == ulongType || rhs == ulongType {
                             sema.bindings.markULongRangeExpr(id)
                         } else if lhs == uintType || rhs == uintType
@@ -1150,7 +1149,6 @@ extension ExprTypeChecker {
                             sema.bindings.bindFloatingPointRangeElementType(elementType, forExpr: id)
                         }
                     } else {
-                        sema.bindings.markRangeExpr(id)
                         if lhs == uintType || sema.bindings.isUIntRangeExpr(lhsID) {
                             sema.bindings.markUIntRangeExpr(id)
                         }
@@ -1591,17 +1589,12 @@ extension ExprTypeChecker {
                 return false
             }
 
-            let argumentType: TypeID
             switch classType.args[0] {
-            case let .invariant(type):
-                argumentType = type
-            case let .in(type):
-                argumentType = type
+            case let .invariant(type), let .in(type):
+                return type == targetType
             default:
                 return false
             }
-
-            return argumentType == targetType
 
         case let .intersection(parts):
             return parts.contains {

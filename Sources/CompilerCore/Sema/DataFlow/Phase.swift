@@ -52,8 +52,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
-                symbols: symbols,
-                types: types,
                 sourceManager: ctx.sourceManager,
                 interner: ctx.interner,
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
@@ -328,6 +326,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        if ctx.options.emit.isJVM {
+            registerImportedJVMOutputStreamListFallback(symbols: symbols, types: types,
+                interner: ctx.interner, jvmImports: ctx.jvmSemaImports)
+        }
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
@@ -335,7 +337,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
-        registerMissingCInteropLongToPointerFallback(
+        registerMissingCInteropPointerConversionFallbacks(
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.

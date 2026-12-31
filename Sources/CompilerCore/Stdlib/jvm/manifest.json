@@ -2050,7 +2050,8 @@
       "path": "declarations/Result.kt",
       "virtualPath": "<kswiftk-jvm>/result.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/ResultKt"
+      "runtimeFacade": "kotlin/ResultKt",
+      "preserveAuthoredMemberSignaturesFor": [["kotlin", "Result", "Companion"]]
     },
     {
       "path": "declarations/Coroutines.kt",

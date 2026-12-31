@@ -272,12 +272,17 @@ struct NativeInputStreamDeclarationTests {
             let encoder = MetadataEncoder()
             let wire = encoder.serializeVTableSlots(layout.vtableSlots, symbols: symbols, interner: ctx.interner, mangler: NameMangler(), types: sema.types)
             if let baselineWire { #expect(wire == baselineWire) } else { baselineWire = wire }
+            let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+            let lowerer = CallLowerer(driver: driver)
+            defer { withExtendedLifetime(driver) {} }
             for (symbol, slot) in own {
                 let member = try #require(symbols.symbol(symbol)), signature = try #require(symbols.functionSignature(for: symbol))
                 try #require(links.indices.contains(slot))
                 #expect(symbols.externalLinkName(for: symbol) == links[slot])
                 #expect(member.flags.contains(.openType) == (1...11).contains(slot))
                 #expect(signature.parameterTypes.count == arities[slot])
+                #expect(lowerer.isJavaIOStreamVirtualBridge(symbol, sema: sema, interner: ctx.interner)
+                    == (1...11).contains(slot))
                 if mode == 1 { #expect(member.declSite.map { manager.path(of: $0.start.file) } == sourcePath) }
                 if slot == 4 {
                     guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
@@ -311,6 +316,43 @@ struct NativeInputStreamDeclarationTests {
                 return slot
             }
             #expect(slots == Array(1...11))
+
+            // Both overloads share one raw ABI link but have distinct typed slots.
+            let listMember = try #require(own.first { $0.value == 4 }?.key)
+            let bytesMember = try #require(own.first { $0.value == 5 }?.key)
+            let listSignature = try #require(symbols.functionSignature(for: listMember))
+            let bytesSignature = try #require(symbols.functionSignature(for: bytesMember))
+            symbols.setFunctionSignature(bytesSignature, for: listMember)
+            symbols.setFunctionSignature(listSignature, for: bytesMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setFunctionSignature(listSignature, for: listMember)
+            symbols.setFunctionSignature(bytesSignature, for: bytesMember)
+
+            var wrongSlots = layout.vtableSlots
+            wrongSlots[listMember] = 5
+            wrongSlots.removeValue(forKey: bytesMember)
+            symbols.setNominalLayout(NominalLayout(
+                objectHeaderWords: layout.objectHeaderWords,
+                instanceFieldCount: layout.instanceFieldCount,
+                instanceSizeWords: layout.instanceSizeWords,
+                fieldOffsets: layout.fieldOffsets,
+                vtableSlots: wrongSlots,
+                itableSlots: layout.itableSlots,
+                vtableSize: layout.vtableSize,
+                itableSize: layout.itableSize,
+                superClass: layout.superClass,
+                pendingRuntimeExternalSlots: layout.pendingRuntimeExternalSlots
+            ), for: owner)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setNominalLayout(layout, for: owner)
+
+            symbols.setExternalLinkName("__kk_input_stream_not_a_virtual_member", for: listMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            symbols.setExternalLinkName(links[4], for: listMember)
+            #expect(lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
         }
     }
 }

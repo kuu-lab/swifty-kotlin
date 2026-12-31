@@ -310,6 +310,19 @@ extension JVMFunctionBuilder {
                   isBuiltinArraySizeProperty(binding.property)
         {
             raw = try textLength(object)
+        } else if let owner = program.sema.symbols.parentSymbol(for: binding.property),
+                  let ownerKind = program.sema.symbols.symbol(owner)?.kind,
+                  ownerKind == .class || ownerKind == .interface,
+                  program.sema.symbols.extensionPropertyReceiverType(for: binding.property) == nil,
+                  let property = resolvedPropertyBinding(for: binding.property),
+                  property.field == nil, !property.getter.isStatic,
+                  property.getter.parameters.isEmpty,
+                  context.jvmImports?.classes[property.getter.owner]?.methods.contains(where: {
+                      $0.name == property.getter.name && $0.descriptor == property.getter.descriptor && !$0.isStatic
+                  }) == true {
+            // Use the existing physical instance getter selected for the property;
+            // receiver and getter are evaluated once before the selected invoke.
+            raw = try readProperty(property, receiver: object, at: id, special: isSuper(receiver), superReceiver: receiver)
         } else {
             throw fail("Unsupported JVM callable property.", id)
         }
@@ -392,6 +405,18 @@ extension JVMFunctionBuilder {
         let resultType = try program.expressionType(id)
         switch decision.lowering {
         case .successCarrier:
+            // The payload is a generic Object boundary, not the value
+            // carrier of a nested nominal value-class argument.
+            if resultType.descriptor == carrier.descriptor,
+               let semantic = program.sema.bindings.exprType(for: argumentExpr),
+               let box = JVMClasspathIndex.nominalBoxForErasedObject(
+                   program.specialized(semantic), carrier: argument.type, sema: program.sema, ctx: context
+               ) {
+                let nominal = try convert(argument, to: box)
+                let erased = try value(resultType)
+                instructions.append(.copy(nominal, erased))
+                return JVMIntrinsicResult(value: erased)
+            }
             return JVMIntrinsicResult(value: try convert(argument, to: resultType))
         case .successBoxed:
             let value = try convert(argument, to: carrier)

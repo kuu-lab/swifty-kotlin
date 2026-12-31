@@ -1184,7 +1184,7 @@ private func runtimeSequenceTransformElement(
         forwardNestedResult(subRaw, caller: #function)
     case .shuffledStep:
         return
-    case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+    case .source, .valueSource, .stringSource, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
         forward(element)
     case .delegatedSource, .concatSource, .minusSource:
         forward(element)
@@ -1314,7 +1314,7 @@ func runtimeTraverseSequenceWithState(
 
     for step in seq.steps {
         switch step {
-        case let .source(sourceElements), let .builder(sourceElements):
+        case let .source(sourceElements):
             for element in sourceElements {
                 emit(element)
                 if state.stop { break }
@@ -1526,8 +1526,6 @@ private func extractSourceElements(from step: SequenceStepKind, outThrown: Unsaf
         return sourceElements
     case let .valueSource(sourceValues):
         return sourceValues.map(\.legacyRawValue)
-    case let .builder(builderElements):
-        return builderElements
     case let .lazyBuilder(coroutine):
         let iterator = coroutine.freshIterator()
         var elements: [Int] = []

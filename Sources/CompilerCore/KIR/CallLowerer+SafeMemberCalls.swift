@@ -484,12 +484,20 @@ extension CallLowerer {
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            emitRethrowingToStringCall(
-                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
+            let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
+            if case .primitive = sema.types.kind(of: nonNullAnyFallbackReceiverType) {
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_to_string"),
+                    arguments: [loweredReceiverID, tagID],
+                    result: result,
+                    canThrow: false
+                ))
+            } else {
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            }
             instructions.append(.label(endLabel))
             return result
         }
@@ -510,8 +518,7 @@ extension CallLowerer {
                 into: &instructions.instructions
             )
             let receiverTag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("kk_any_hashCode"),
                 arguments: [hashReceiverID, receiverTagID],
@@ -548,10 +555,8 @@ extension CallLowerer {
                 arena: arena,
                 into: &instructions.instructions
             )
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-            let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-            instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
+            let argTagID = emitConstant(.intLiteral(argTag), type: intType, arena: arena, into: &instructions)
             emitTaggedAnyEquality(
                 chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
                 receiverType: anyFallbackReceiverType,
@@ -1634,7 +1639,52 @@ extension CallLowerer {
         }
         switch owner.fqName.map(interner.resolve) {
         case ["java", "io", "InputStream"]:
-            return linkName.hasPrefix("__kk_input_stream_")
+            guard owner.kind == .class,
+                  let rawSlot = sema.symbols.nominalLayout(for: owner.id)?.vtableSlots[callee],
+                  let slot = RuntimeInputStreamVTableSlot(rawValue: rawSlot),
+                  let signature = sema.symbols.functionSignature(for: callee)
+            else { return false }
+            let row = InputStreamMemberContract.virtual(slot)
+            func matches(_ type: TypeID, _ expected: InputStreamMemberContract.MemberType) -> Bool {
+                switch expected {
+                case .int: return type == sema.types.intType
+                case .unit: return type == sema.types.unitType
+                case .boolean: return type == sema.types.booleanType
+                case .string: return type == sema.types.stringType
+                case .buffered: return false
+                case .bytes, .list:
+                    guard case let .classType(nominal) = sema.types.kind(of: type),
+                          nominal.nullability == .nonNull,
+                          nominal.enclosingTypeArgs.isEmpty,
+                          let symbol = sema.symbols.symbol(nominal.classSymbol)
+                    else { return false }
+                    switch expected {
+                    case .bytes:
+                        return symbol.fqName.map(interner.resolve) == ["kotlin", "ByteArray"] && nominal.args.isEmpty
+                    case .list:
+                        return symbol.fqName.map(interner.resolve) == ["kotlin", "collections", "List"]
+                            && nominal.args == [.out(sema.types.intType)]
+                    default:
+                        return false
+                    }
+                }
+            }
+            guard let receiver = signature.receiverType,
+                  case let .classType(nominal) = sema.types.kind(of: receiver),
+                  nominal.classSymbol == owner.id,
+                  nominal.nullability == .nonNull,
+                  nominal.enclosingTypeArgs.isEmpty,
+                  nominal.args.isEmpty
+            else { return false }
+            return row.link == linkName
+                && row.name == interner.resolve(member.name)
+                && !signature.isSuspend
+                && signature.contextReceiverTypes.isEmpty
+                && signature.contextParameterTypes.isEmpty
+                && signature.typeParameterSymbols.isEmpty
+                && signature.parameterTypes.count == row.parameters.count
+                && zip(signature.parameterTypes, row.parameters).allSatisfy { matches($0.0, $0.1.1) }
+                && matches(signature.returnType, row.result)
         case ["java", "io", "OutputStream"]:
             guard owner.kind == .class,
                   let rawSlot = sema.symbols.nominalLayout(for: owner.id)?.vtableSlots[callee],
