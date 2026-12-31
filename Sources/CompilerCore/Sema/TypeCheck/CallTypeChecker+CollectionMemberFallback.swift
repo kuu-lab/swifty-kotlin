@@ -458,7 +458,10 @@ extension CallTypeChecker {
             return lambdaExpectation(at: 0, params: [receiverElementType], returns: lambdaReturnType)
         }
 
-        if memberName == knownNames.chunked, argCount == 2 {
+        if (memberName == knownNames.chunked && argCount == 2)
+            || (memberName == knownNames.windowed && (2...4).contains(argCount)
+                && (args.last.map { isLambdaOrCallableRefArg($0.expr, ast: ctx.ast) } ?? false))
+        {
             let listType: TypeID
             if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName, symbols: sema.symbols) {
                 listType = sema.types.make(.classType(ClassType(
@@ -469,29 +472,7 @@ extension CallTypeChecker {
             } else {
                 listType = sema.types.anyType
             }
-            return lambdaExpectation(at: 1, params: [listType], returns: sema.types.nullableAnyType)
-        }
-
-        if memberName == knownNames.windowed, (2...4).contains(argCount) {
-            let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
-                                                 let lastExprNode = ctx.ast.arena.expr(lastExpr) {
-                lastExprNode.isLambdaOrCallableRef
-            } else {
-                false
-            }
-            if lastArgIsFunctionLike {
-                let listType: TypeID
-                if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName, symbols: sema.symbols) {
-                    listType = sema.types.make(.classType(ClassType(
-                        classSymbol: listSymbol,
-                        args: [.invariant(receiverElementType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    listType = sema.types.anyType
-                }
-                return lambdaExpectation(at: argCount - 1, params: [listType], returns: sema.types.nullableAnyType)
-            }
+            return lambdaExpectation(at: argCount - 1, params: [listType], returns: sema.types.nullableAnyType)
         }
 
         if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
