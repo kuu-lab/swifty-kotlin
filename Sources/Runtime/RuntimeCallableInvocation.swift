@@ -166,11 +166,10 @@ private func runtimePropertyAccessor(_ raw: Int, isSetter: Bool) -> Int {
         metadata: property, isSetter: isSetter, accessorRaw: accessor
     )
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: property.nameRaw)) ?? ""
-    let metadata = RuntimeCallableRefMetadata(
+    var metadata = RuntimeCallableRefMetadata(
         nameRaw: runtimeMakeStringRaw(isSetter ? "<set-\(name)>" : "<get-\(name)>"),
         returnTypeRaw: isSetter ? runtimeMakeStringRaw("kotlin.Unit") : property.returnTypeRaw,
         arity: arity, kind: .function, isSuspend: false,
-        modifierFlags: property.modifierFlags,
         invoker: isSetter ? property.setterInvoker : property.invoker,
         environment: property.environment, parameters: parameters,
         typeParameters: property.typeParameters, flags: property.flags & 7, visibility: property.visibility,
@@ -184,9 +183,16 @@ private func runtimePropertyAccessor(_ raw: Int, isSetter: Bool) -> Int {
                 registerRuntimeObject(RuntimeListBox(elements: [])),
                 0
             )
-            : property.returnTypeKTypeRaw,
-        identityTargetRaw: property.identityTargetRaw, identityCaptures: property.identityCaptures
+            : property.returnTypeKTypeRaw
     )
+    // `C::v.getter == C::v.getter` across separate `C::v` evaluations: the
+    // accessor is its own KCallable (kind .function and an arity one step
+    // apart keep it distinct from the property and the sibling accessor)
+    // but shares the property's callable target and bound captures, matching
+    // the JVM where accessor equality follows the underlying descriptor.
+    metadata.identityTargetRaw = callableMetadata(raw)?.identityTargetRaw ?? 0
+    metadata.identityCaptures = callableMetadata(raw)?.identityCaptures ?? []
+    metadata.modifierFlags = callableMetadata(raw)?.modifierFlags ?? 0
     context.metadata = metadata
     // kotlin-reflect renders accessor parameters "of fun Owner.`<get|set-x>`":
     // pin the accessor's callable description, derived from the property's
@@ -281,7 +287,14 @@ private func runtimePropertyAccessorFunctionDescription(
     guard let separator = text.range(of: ": ", options: .backwards) else { return nil }
     let ownerAndName = text[..<separator.lowerBound]
     let typeName = text[separator.upperBound...]
-    let ownerPrefix = ownerAndName.hasSuffix(".\(name)") ? String(ownerAndName.dropLast(name.count)) : ""
+    let ownerPrefix: String
+    if ownerAndName == Substring(name) {
+        ownerPrefix = ""
+    } else if ownerAndName.hasSuffix(".\(name)") {
+        ownerPrefix = String(ownerAndName.dropLast(name.count + 1)) + "."
+    } else {
+        ownerPrefix = ""
+    }
     let accessorName = isSetter ? "`<set-\(name)>`" : "`<get-\(name)>`"
     return isSetter
         ? "fun \(ownerPrefix)\(accessorName)(\(typeName)): kotlin.Unit"
