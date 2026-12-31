@@ -54,6 +54,25 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val companion = metadata.isClass && (metadata.root.number(1) and 448) == 384
         return if (!bound && ((field.getModifiers() and 8) == 0 || companion)) 1 else 0
     }
+    internal override fun callableModifiers(): RuntimeCallableModifiers = propertyModifiers(0)
+    internal fun propertyModifiers(accessor: Int): RuntimeCallableModifiers {
+        var declaring: Any? = ownerClass
+        while (declaring != null) {
+            val current = declaring!! as java.lang.Class<*>
+            val property = matchingProperty(RuntimeMetadata(current))
+            if (property != null) {
+                val flags = property.number(11, property.number(1, 518))
+                return kotlinCallableModifiers(if (accessor == 0) flags else property.number(accessor, flags), false)
+            }
+            val physical = declaredMethodOrNull(current, signatureString)
+            if (physical != null) {
+                return javaCallableModifiers((physical as java.lang.reflect.Executable).getModifiers(), false)
+            }
+            declaring = current.getSuperclass()
+        }
+        throw IllegalStateException("Missing reflected property: $signatureString")
+    }
+
     override val isLateinit: Boolean get() = (propertyNode.number(11) and 4096) != 0
     override val isConst: Boolean get() = (propertyNode.number(11) and 2048) != 0
     protected override fun resultType(): Proto = metadata.type(propertyNode, 3, 9)

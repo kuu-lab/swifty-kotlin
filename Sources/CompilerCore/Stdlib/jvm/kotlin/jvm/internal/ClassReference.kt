@@ -20,22 +20,8 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     override val visibility: KVisibility? get() {
         if (__jvmClassIsLocal(jClass) || __jvmClassIsAnonymous(jClass)) return null
         val info = metadata
-        if (info.isClass) {
-            return when ((info.root.number(1, 6) and 14) ushr 1) {
-                0 -> KVisibility.INTERNAL
-                1, 4 -> KVisibility.PRIVATE
-                2 -> KVisibility.PROTECTED
-                3 -> KVisibility.PUBLIC
-                else -> null
-            }
-        }
-        val modifiers = __jvmClassModifiers(jClass)
-        return when {
-            (modifiers and 1) != 0 -> KVisibility.PUBLIC
-            (modifiers and 2) != 0 -> KVisibility.PRIVATE
-            (modifiers and 4) != 0 -> KVisibility.PROTECTED
-            else -> null
-        }
+        if (info.isClass) return kotlinVisibility(info.root.number(1, 6))
+        return javaVisibility(__jvmClassModifiers(jClass))
     }
     override val annotations: List<Annotation> get() = visibleAnnotations(jClass)
     override val members: Collection<KCallable<*>> get() {

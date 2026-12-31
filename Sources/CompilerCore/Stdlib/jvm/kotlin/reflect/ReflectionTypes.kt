@@ -1,6 +1,10 @@
 package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
+    val visibility: KVisibility?
+    val isFinal: Boolean
+    val isOpen: Boolean
+    val isAbstract: Boolean
     val isSuspend: Boolean
     val typeParameters: List<KTypeParameter>
     fun callBy(args: Map<KParameter, Any?>): R

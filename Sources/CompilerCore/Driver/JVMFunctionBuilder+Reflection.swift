@@ -570,15 +570,19 @@ extension JVMFunctionBuilder {
             ?? sema.symbols.accessorOwnerProperty(for: selected) ?? selected
         guard let property = sema.symbols.symbol(symbol), property.kind == .property,
               let declaring = try catalogReflectionInterface(of: property),
-              let result = sema.symbols.propertyType(for: symbol),
-              case let .classType(accessor) = sema.types.kind(of: result),
-              sema.symbols.parentSymbol(for: accessor.classSymbol) == declaring.id,
-              sema.symbols.symbol(accessor.classSymbol)?.kind == .interface
+              let result = sema.symbols.propertyType(for: symbol)
         else { return nil }
+        if declaring.id != sema.types.kCallableInterfaceSymbol {
+            guard case let .classType(accessor) = sema.types.kind(of: result),
+                  sema.symbols.parentSymbol(for: accessor.classSymbol) == declaring.id,
+                  sema.symbols.symbol(accessor.classSymbol)?.kind == .interface
+            else { return nil }
+        }
         let owner = declaring.name
         let name = context.interner.resolve(property.name)
+        let booleanIs = name.hasPrefix("is") && name.dropFirst(2).first?.isUppercase == true
         let method = try program.explicitAccessorJvmName(for: symbol, target: "get")
-            ?? "get" + name.prefix(1).uppercased() + name.dropFirst()
+            ?? (booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst())
         return JVMIntrinsicResult(value: try jdkCall(
             owner, method, [], program.type(result),
             receiver: convert(requireValue(receiver), to: .reference(owner, nullable: false)),
@@ -760,7 +764,7 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall(accessorOwner, "get" + kind, [], accessor,
                     receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
-            if propertyOwner != nil, let accessor = try catalogPropertyAccessor(id, receiver: receiverID) {
+            if isCallable, let accessor = try catalogPropertyAccessor(id, receiver: receiverID) {
                 return accessor
             }
             let callableProperties = ["name", "parameters", "returnType", "isInline", "isOperator", "isSuspend", "isLateinit", "isConst"]

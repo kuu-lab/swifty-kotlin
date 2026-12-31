@@ -3,18 +3,27 @@ package kotlin.reflect.jvm.internal
 import kotlin.reflect.*
 import kotlin.jvm.internal.*
 
-internal open class RuntimePropertyGetter(protected val owner: RuntimeProperty): KProperty.Getter<Any?> {
+internal abstract class RuntimePropertyAccessor<R>(
+    private val reference: RuntimeProperty, private val accessor: Int
+): KFunction<R> {
+    override val visibility: KVisibility? get() = reference.propertyModifiers(accessor).visibility
+    override val isFinal: Boolean get() = reference.propertyModifiers(accessor).isFinal
+    override val isOpen: Boolean get() = reference.propertyModifiers(accessor).isOpen
+    override val isAbstract: Boolean get() = reference.propertyModifiers(accessor).isAbstract
+    override val isSuspend: Boolean get() = false
+    override val isInline: Boolean get() = false
+    override val isOperator: Boolean get() = false
+    override val isInfix: Boolean get() = false
+    override val isExternal: Boolean get() = false
+}
+
+internal open class RuntimePropertyGetter(protected val owner: RuntimeProperty): RuntimePropertyAccessor<Any?>(owner, 7), KProperty.Getter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<get-" + owner.name + ">"
     override val parameters: List<KParameter> get() = owner.parameters
     override val returnType: KType get() = owner.returnType
     override val annotations: List<Annotation> get() = owner.annotations
     override val typeParameters: List<KTypeParameter> get() = emptyList()
-    override val isSuspend: Boolean get() = false
-    override val isInline: Boolean get() = false
-    override val isOperator: Boolean get() = false
-    override val isInfix: Boolean get() = false
-    override val isExternal: Boolean get() = false
     override fun call(vararg args: Any?): Any? = owner.callArray(args)
     override fun callBy(args: Map<KParameter, Any?>): Any? = owner.callBy(args)
 }
@@ -39,35 +48,25 @@ internal class RuntimeProperty2Getter(owner: RuntimeProperty): RuntimePropertyGe
     }
 }
 
-internal class RuntimeProperty0Getter(private val owner: RuntimeProperty): KProperty0.Getter<Any?> {
+internal class RuntimeProperty0Getter(private val owner: RuntimeProperty): RuntimePropertyAccessor<Any?>(owner, 7), KProperty0.Getter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<get-" + owner.name + ">"
     override val parameters: List<KParameter> get() = owner.parameters
     override val returnType: KType get() = owner.returnType
     override val annotations: List<Annotation> get() = owner.annotations
     override val typeParameters: List<KTypeParameter> get() = emptyList()
-    override val isSuspend: Boolean get() = false
-    override val isInline: Boolean get() = false
-    override val isOperator: Boolean get() = false
-    override val isInfix: Boolean get() = false
-    override val isExternal: Boolean get() = false
     override fun call(vararg args: Any?): Any? = owner.callArray(args)
     override fun callBy(args: Map<KParameter, Any?>): Any? = owner.callBy(args)
     override fun invoke(): Any? = owner.readZero()
 }
 
-internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): KMutableProperty0.Setter<Any?> {
+internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): RuntimePropertyAccessor<Unit>(owner, 8), KMutableProperty0.Setter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList(), KParameter.Kind.VALUE))
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
-    override val isSuspend: Boolean get() = false
-    override val isInline: Boolean get() = false
-    override val isOperator: Boolean get() = false
-    override val isInfix: Boolean get() = false
-    override val isExternal: Boolean get() = false
     override fun call(vararg args: Any?) {
         if (args.size != 1) throw IllegalArgumentException("Setter expects one argument.")
         owner.writeZero(args[0])
@@ -80,7 +79,7 @@ internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): KMuta
     override fun invoke(value: Any?) { owner.writeZero(value) }
 }
 
-internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMutableProperty1.Setter<Any?, Any?> {
+internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): RuntimePropertyAccessor<Unit>(owner, 8), KMutableProperty1.Setter<Any?, Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
@@ -91,11 +90,6 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMuta
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
-    override val isSuspend: Boolean get() = false
-    override val isInline: Boolean get() = false
-    override val isOperator: Boolean get() = false
-    override val isInfix: Boolean get() = false
-    override val isExternal: Boolean get() = false
     override fun invoke(receiver: Any?, value: Any?) {
         val reference = owner as? KMutableProperty1<Any?, Any?>
         if (reference != null) reference.set(receiver, value)
@@ -125,11 +119,6 @@ internal class RuntimeProperty2Setter(private val owner: MutablePropertyReferenc
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
-    override val isSuspend: Boolean get() = false
-    override val isInline: Boolean get() = false
-    override val isOperator: Boolean get() = false
-    override val isInfix: Boolean get() = false
-    override val isExternal: Boolean get() = false
     override fun invoke(receiver1: Any?, receiver2: Any?, value: Any?) {
         owner.set(receiver1, receiver2, value)
     }
