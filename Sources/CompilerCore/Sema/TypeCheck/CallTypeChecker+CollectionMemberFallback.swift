@@ -36,8 +36,7 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> TypeID? {
         switch spec.returnStrategy {
-        case .any, .nullableAny, .receiver,
-             .destinationArgument, .double, .list, .set, .map:
+        case .any, .nullableAny, .receiver:
             return nil
         case .receiverElement:
             return receiverElementType
@@ -395,9 +394,6 @@ extension CallTypeChecker {
             returnType = sema.types.booleanType
         case .unit:
             returnType = sema.types.unitType
-        case .any, .nullableAny, .int, .double, .destinationElement, .destinationMapKey,
-             .destinationMapValue, .collectionOfDestinationElement, .pairOfDestinationKeyValue:
-            return nil
         }
         let expectedType = sema.types.make(.functionType(FunctionType(
             params: parameterTypes,
@@ -414,7 +410,6 @@ extension CallTypeChecker {
         receiverElementType: TypeID,
         isMapReceiver: Bool,
         isSetReceiver: Bool,
-        isMutableMapReceiver: Bool,
         args: [CallArgument],
         ctx: TypeInferenceContext,
         interner: StringInterner,

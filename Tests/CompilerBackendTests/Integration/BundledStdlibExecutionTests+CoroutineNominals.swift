@@ -97,10 +97,49 @@ extension BundledStdlibExecutionTests {
                     val testScope = this
                     launch { delay(10000); println("auto t=${testScope.currentTime}") }
                 }
+                runTest {
+                    launch {
+                        println("boundary start")
+                        delay(10)
+                        println("boundary endpoint")
+                        delay(5)
+                        println("boundary later")
+                    }
+                    runCurrent()
+                    println("boundary before $currentTime")
+                    advanceTimeBy(10)
+                    println("boundary at $currentTime")
+                    advanceTimeBy(0)
+                    println("boundary zero $currentTime")
+                    runCurrent()
+                    println("boundary after runCurrent $currentTime")
+                    advanceTimeBy(5)
+                    println("boundary later wait $currentTime")
+                    advanceUntilIdle()
+                    println("boundary idle $currentTime")
+                }
                 println("done")
             }
             """,
-            expectedOutput: "in-test\n0\nt=5000\ndelayed\nidle t=10000\nauto t=10000\ndone\n",
+            expectedOutput: """
+            in-test
+            0
+            t=5000
+            delayed
+            idle t=10000
+            auto t=10000
+            boundary start
+            boundary before 0
+            boundary at 10
+            boundary zero 10
+            boundary endpoint
+            boundary after runCurrent 10
+            boundary later wait 15
+            boundary later
+            boundary idle 15
+            done
+
+            """,
             allowDefaultStdlibLibrary: true
         )
     }

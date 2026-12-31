@@ -8,7 +8,8 @@ extension CallTypeChecker {
         receiverType: inout TypeID?,
         ctx: TypeInferenceContext,
         locals: LocalBindings,
-        pretypedArgumentTypes: [Int: TypeID]? = nil
+        pretypedArgumentTypes: [Int: TypeID]? = nil,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:]
     ) {
         guard let calleeName,
               locals[calleeName] == nil,
@@ -60,7 +61,8 @@ extension CallTypeChecker {
         guard narrowedCallCandidates(
             candidates: candidates, args: args, callRange: callRange,
             inferredNonLambdaArgTypes: nonLambdaArgumentTypes,
-            receiverType: receiverType, forImplicitMemberApplicability: true, ctx: ctx
+            receiverType: receiverType, forImplicitMemberApplicability: true,
+            projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
         ).isEmpty else { return }
 
         candidates = fallbackCandidates

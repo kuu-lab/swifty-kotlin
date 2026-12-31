@@ -1310,10 +1310,7 @@ public func kk_worker_execute(
     _ jobClosureRaw: Int
 ) -> Int {
     _ = modeRaw
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     guard producerFnPtr != 0, jobFnPtr != 0 else {
@@ -1385,10 +1382,7 @@ public func kk_worker_execute(
 
 @_cdecl("kk_worker_request_termination")
 public func kk_worker_request_termination(_ workerHandle: Int, _ processScheduledRaw: Int) -> Int {
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     worker.requestTermination(processScheduled: processScheduledRaw != 0)
@@ -1403,10 +1397,7 @@ public func kk_worker_request_termination(_ workerHandle: Int, _ processSchedule
 
 @_cdecl("kk_worker_is_terminated")
 public func kk_worker_is_terminated(_ workerHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle) else {
-        return 1
-    }
-    guard let worker = tryCast(ptr, to: RuntimeWorkerBox.self) else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 1
     }
     return worker.isTerminated ? 1 : 0
@@ -1414,10 +1405,7 @@ public func kk_worker_is_terminated(_ workerHandle: Int) -> Int {
 
 @_cdecl("kk_worker_name")
 public func kk_worker_name(_ workerHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle) else {
-        return 0
-    }
-    guard let worker = tryCast(ptr, to: RuntimeWorkerBox.self) else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     guard let name = worker.name else {

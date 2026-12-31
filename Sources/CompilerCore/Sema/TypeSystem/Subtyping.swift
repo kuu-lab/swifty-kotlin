@@ -56,6 +56,21 @@ extension TypeSystem {
             return parts.allSatisfy { isSubtype(subtype, $0) }
         }
         if case let .intersection(parts) = lhs {
+            // T & Any carries an explicit non-null proof. Its declared (or
+            // captured) nullable upper bounds can therefore be viewed as
+            // non-null, just as the existing LUB bound walk projects them.
+            // Keep that traversal cycle-guarded, and do not narrow raw T or
+            // arbitrary intersections without the explicit Any conjunct.
+            if parts.count == 2, parts.contains(anyType),
+               let parameter = parts.first(where: {
+                   if case .typeParam = kind(of: $0) { return true }
+                   return false
+               }),
+               nullability(of: supertype) == .nonNull, makeNullable(supertype) != supertype
+            {
+                return parts.contains(supertype) || isSubtype(anyType, supertype)
+                    || isNonNullLubSubtype(parameter, supertype, visitedParameters: [])
+            }
             return parts.contains { isSubtype($0, supertype) }
         }
         if case .error = lhs {

@@ -59,8 +59,7 @@ func runtimeSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
 }
 
 func runtimeMonotonicNowNanoseconds() -> Int64 {
-    let now = DispatchTime.now().uptimeNanoseconds
-    return now <= UInt64(Int64.max) ? Int64(now) : Int64.max
+    Int64(clamping: DispatchTime.now().uptimeNanoseconds)
 }
 
 // The `_boxed` suffix marks the synthetic-stub (`--no-stdlib`) contract:

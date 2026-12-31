@@ -208,3 +208,116 @@ struct ToStringExtensionScopeOwnershipTests {
         }
     }
 }
+
+
+@Suite
+struct EncodingExtensionScopeOwnershipTests {
+    private static let names = [
+        "encode", "decode", "encodeToByteArray", "encodeIntoByteArray",
+        "decodeIntoByteArray", "encodeToAppendable",
+    ]
+
+    private static let provider = """
+        package hidden
+        class Encoder {
+        \(names.map { "fun \($0)(input: Int): Int = input" }.joined(separator: "\n"))
+        }
+        \(names.map { "fun Encoder.\($0)(input: String): String = input" }.joined(separator: "\n"))
+        """
+
+    private static func client(visible: Bool) -> String {
+        let imports = visible ? names.map { "import hidden.\($0)" }.joined(separator: "\n") : ""
+        let functions = names.enumerated().map { index, name in
+            """
+            fun direct\(index)(e: Encoder): String = e.\(name)(input = "value")
+            fun safe\(index)(e: Encoder?): String? = e?.\(name)("value")
+            \(visible ? "fun member\(index)(e: Encoder): Int = e.\(name)(1)" : "")
+            """
+        }.joined(separator: "\n")
+        return "package caller\nimport hidden.Encoder\n\(imports)\n\(functions)"
+    }
+
+    @Test
+    func sourceRequiresOrdinaryVisibleEncodingExtension() throws {
+        let valid = try semaContext(from: [Self.provider, Self.client(visible: true)], includeStdlib: false)
+        try checkValid(valid, imported: false)
+        let invalid = try semaContext(from: [Self.provider, Self.client(visible: false)],
+            expecting: [.error(atLeast: true)], includeStdlib: false)
+        try checkInvalid(invalid)
+    }
+
+    @Test
+    func importedProjectRequiresOrdinaryVisibleEncodingExtension() throws {
+        let dir = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = dir.appendingPathComponent("EncodingScopeProvider.kklib")
+        try withTemporaryFile(contents: Self.provider) { provider in
+            let options = CompilerOptions(moduleName: "EncodingScopeProvider", inputs: [provider],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.client(visible: true)) { path in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            try checkValid(ctx, imported: true)
+        }
+        try withTemporaryFile(contents: Self.client(visible: false)) { path in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            try checkInvalid(ctx)
+        }
+    }
+
+    private func calls(_ ctx: CompilationContext) throws -> [(ExprID, String)] {
+        let ast = try #require(ctx.ast)
+        let names = Set(Self.names)
+        return ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, String)? in
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                let spelling = ctx.interner.resolve(name)
+                return names.contains(spelling) ? (ExprID(rawValue: Int32(index)), spelling) : nil
+            default: return nil
+            }
+        }.sorted { ast.arena.exprRange($0.0)!.start.offset < ast.arena.exprRange($1.0)!.start.offset }
+    }
+
+    private func checkValid(_ ctx: CompilationContext, imported: Bool) throws {
+        let sema = try #require(ctx.sema)
+        let calls = try calls(ctx)
+        try #require(calls.count == Self.names.count * 3)
+        for (index, call) in calls.enumerated() {
+            let (id, name) = call
+            let isMember = index % 3 == 2
+            let isSafe = index % 3 == 1
+            #expect(name == Self.names[index / 3])
+            #expect(sema.bindings.exprType(for: id) == (isMember ? sema.types.intType
+                : isSafe ? sema.types.makeNullable(sema.types.stringType) : sema.types.stringType))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(target.fqName.map(ctx.interner.resolve) == (isMember ? ["hidden", "Encoder", name] : ["hidden", name]))
+            #expect(target.flags.contains(.importedLibrary) == imported)
+        }
+    }
+
+    private func checkInvalid(_ ctx: CompilationContext) throws {
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = try calls(ctx)
+        try #require(calls.count == Self.names.count * 2)
+        for (id, name) in calls {
+            let range = try #require(ast.arena.exprRange(id))
+            #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+            if let binding = sema.bindings.callBinding(for: id),
+               let symbol = sema.symbols.symbol(binding.chosenCallee) {
+                #expect(symbol.fqName.map(ctx.interner.resolve) != ["hidden", name])
+            }
+        }
+    }
+}

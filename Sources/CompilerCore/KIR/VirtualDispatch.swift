@@ -16,11 +16,55 @@ private enum VirtualDispatchInterfaceLayout: UInt8 {
     case unqueried, missing, available
 }
 
+/// A nominal spelling is not a runtime representation contract. Require
+/// actual user/project provenance for the selected declaration and owner,
+/// and for a receiver inheriting that owner through the ordinary type graph.
+func isUserOwnedNominalVirtualMember(
+    callee: SymbolID?,
+    receiverType: TypeID?,
+    sema: SemaModule,
+    sourceManager: SourceManager?
+) -> Bool {
+    let symbols = sema.symbols
+    guard let callee, let member = symbols.symbol(callee), member.kind == .function,
+          let ownerID = symbols.parentSymbol(for: callee),
+          let owner = symbols.symbol(ownerID), owner.kind == .interface || owner.kind == .class,
+          let receiverType,
+          case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+          !symbols.isSyntheticStubSymbol(callee),
+          !symbols.isSyntheticStubSymbol(ownerID),
+          CallLowerer.isSourceBackedLinkName(symbols.externalLinkName(for: callee))
+    else { return false }
+
+    func isUserDeclaration(_ symbol: SemanticSymbol) -> Bool {
+        if symbol.flags.contains(.importedLibrary) {
+            return !symbols.isImportedStdlibSymbol(symbol.id)
+        }
+        guard let declSite = symbol.declSite, let sourceManager else { return false }
+        return sourceManager.origin(of: symbols.sourceFileID(for: symbol.id) ?? declSite.start.file) == .user
+    }
+
+    // Preserve the direct owner's source/project provenance contract. For
+    // inherited members also require a real user/project receiver, not just
+    // a range spelling or a readable generic upper bound.
+    guard owner.flags.contains(.importedLibrary) == member.flags.contains(.importedLibrary),
+          isUserDeclaration(owner), isUserDeclaration(member)
+    else { return false }
+    if receiver.classSymbol == ownerID { return true }
+    guard sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: ownerID),
+          let receiverSymbol = symbols.symbol(receiver.classSymbol),
+          receiverSymbol.kind == .class || receiverSymbol.kind == .interface,
+          !symbols.isSyntheticStubSymbol(receiver.classSymbol)
+    else { return false }
+    return isUserDeclaration(receiverSymbol)
+}
+
 func resolveVirtualDispatchKind(
     callee: SymbolID,
     receiverTypeID: TypeID?,
     sema: SemaModule,
-    interner: StringInterner
+    interner: StringInterner,
+    sourceManager: SourceManager? = nil
 ) -> KIRDispatchKind? {
     guard let member = sema.symbols.symbol(callee), member.kind == .function else { return nil }
 
@@ -29,7 +73,7 @@ func resolveVirtualDispatchKind(
         && TypeCheckHelpers().declaresExtensionReceiver(callee, sema: sema, interner: interner)
         && sema.symbols.memberExtensionOwnerSymbol(for: callee) == nil
     // Runtime range boxes provide no Kotlin dispatch tables.
-    let rangeReceiver = !privateMember && !unownedExtension && receiverTypeID.map {
+    let rangeReceiverCandidate = !privateMember && !unownedExtension && receiverTypeID.map {
         MemberRuntimeDispatch.rangeReceiverKind(for: $0, sema: sema, interner: interner) != nil
     } == true
     guard let ownerID = sema.symbols.parentSymbol(for: callee),
@@ -48,9 +92,16 @@ func resolveVirtualDispatchKind(
         return nil
     }
     let ownerKind = virtualDispatchOwnerKind(owner)
-    let rangeOwner = ownerKind == .nominalClass
-        && !privateMember && !unownedExtension && !rangeReceiver
+    let rangeOwnerCandidate = ownerKind == .nominalClass
+        && !privateMember && !unownedExtension && !rangeReceiverCandidate
         && isRuntimeRangeBoxOwner(owner, interner: interner)
+    let ordinaryUserRangeMember = (rangeReceiverCandidate || rangeOwnerCandidate)
+        && isUserOwnedNominalVirtualMember(
+            callee: callee, receiverType: receiverTypeID,
+            sema: sema, sourceManager: sourceManager
+        )
+    let rangeReceiver = rangeReceiverCandidate && !ordinaryUserRangeMember
+    let rangeOwner = rangeOwnerCandidate && !ordinaryUserRangeMember
 
     let jobCompletion = !privateMember && !unownedExtension && !rangeReceiver && !rangeOwner
         && member.name == interner.intern("invokeOnCompletion")

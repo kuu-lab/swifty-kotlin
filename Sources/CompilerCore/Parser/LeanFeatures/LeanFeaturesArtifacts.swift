@@ -347,14 +347,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let decodeZipDirectoryEntry = featureSymbol("kswiftk_lean_parser_decode_zip_directory", as: DecodeZipDirectory.self)
-
-    private typealias EmitZipEntry = @convention(c) (
-        UnsafeMutableRawPointer, UInt64, UInt64, UInt64, UInt64, UInt16, UInt32, UInt32
-    ) -> Void
-    private typealias DecodeZipDirectory = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt64, UInt64, UnsafeMutableRawPointer, EmitZipEntry, UnsafeMutablePointer<UInt64>
-    ) -> UInt64
+    private static let decodeZipDirectoryEntry = ZipDirectoryBorrowedByteEventScan(
+        resolve: resolveFeatureSymbol
+    )
 
     private struct ZipDecodeOutput {
         let bytes: UnsafeBufferPointer<UInt8>
@@ -365,7 +360,7 @@ extension LeanParser {
         }
     }
 
-    private static let emitZipEntry: EmitZipEntry = { context, nameStart, nameEnd, dataStart, dataEnd,
+    private static let emitZipEntry: ZipDirectoryBorrowedByteEventScan.Emitter = { context, nameStart, nameEnd, dataStart, dataEnd,
         method, crc, uncompressedSize in
         let output = context.assumingMemoryBound(to: ZipDecodeOutput.self)
         let name = output.pointee.name(from: nameStart, to: nameEnd)
@@ -383,7 +378,7 @@ extension LeanParser {
             var output = ZipDecodeOutput(bytes: input)
             return try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 2) { errorName in
                 let status = withUnsafeMutablePointer(to: &output) { state in
-                    decodeZipDirectoryCall(
+                    decodeZipDirectoryCall.call(
                         input.baseAddress, input.count, UInt64(bitPattern: Int64(maximumEntryBytes)),
                         UInt64(bitPattern: Int64(maximumTotalBytes)), state, emitZipEntry, errorName.baseAddress!
                     )
@@ -560,27 +555,13 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias KlibCallableWriteText = @convention(c) (
-        UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int
-    ) -> Void
-
-    private typealias KlibCallableResolveType = @convention(c) (
-        UnsafeMutableRawPointer?, UInt64, UnsafeMutableRawPointer?, KlibCallableWriteText
-    ) -> Void
-
-    private typealias KlibCallableSignatureFn = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UInt8, Int, UnsafeMutableRawPointer?,
-        KlibCallableResolveType, KlibCallableWriteText
-    ) -> Int32
-
     private struct KlibCallableSignatureState {
         let resolve: (UInt64) -> String?
         var signature: String?
     }
 
-    private static let klibCallableSignatureEntry = featureSymbol(
-        "kswiftk_lean_klib_callable_signature", as: KlibCallableSignatureFn.self
-    )
+    private static let klibCallableSignatureEntry =
+        KlibCallableSignatureBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func klibCallableSignature(
         _ base: KlibFunctionBase,
@@ -616,7 +597,7 @@ extension LeanParser {
             })
             let status = input.withUnsafeBufferPointer { words in
                 withUnsafeMutablePointer(to: &state) { pointer in
-                    entry(words.baseAddress, words.count, flags, base.contextParameters.count, pointer, {
+                    entry.call(words.baseAddress, words.count, flags, base.contextParameters.count, pointer, {
                         state, index, slot, setText in
                         let state = state!.assumingMemoryBound(to: KlibCallableSignatureState.self)
                         guard var signature = state.pointee.resolve(index) else { return }
@@ -839,14 +820,8 @@ extension LeanParser {
         let compatibility: (Int, Int) -> KlibConstructorCompatibility
     }
 
-    private typealias KlibConstructorArity = @convention(c) (UnsafeRawPointer, UInt64) -> UInt64
-    private typealias KlibConstructorMatch = @convention(c) (UnsafeRawPointer, UInt64, UInt64) -> UInt8
-    private typealias KlibConstructorSelectionEntry = @convention(c) (
-        UInt64, UInt64, UnsafeRawPointer, KlibConstructorArity, KlibConstructorMatch
-    ) -> UInt64
-
-    private static let klibConstructorSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_external_constructor_select", as: KlibConstructorSelectionEntry.self
+    private static let klibConstructorSelectionEntry = KlibConstructorBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func klibConstructorArgumentStorage(
@@ -873,7 +848,7 @@ extension LeanParser {
             withoutActuallyEscaping(compatibility) { compatibility in
                 let facts = KlibConstructorFacts(arity: arity, compatibility: compatibility)
                 let result = withUnsafePointer(to: facts) { pointer in
-                    entry(UInt64(argumentCount), UInt64(candidateCount), pointer, { raw, candidate in
+                    entry.call(UInt64(argumentCount), UInt64(candidateCount), pointer, { raw, candidate in
                         let facts = raw.assumingMemoryBound(to: KlibConstructorFacts.self).pointee
                         return facts.arity(Int(candidate)).map(UInt64.init) ?? .max
                     }, { raw, candidate, argument in

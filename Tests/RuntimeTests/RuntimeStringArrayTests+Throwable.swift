@@ -65,6 +65,40 @@ extension RuntimeStringArrayTests {
         }
     }
 
+    private typealias CharSequenceLength = @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+    private typealias CharSequenceGet = @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+    private typealias CharSequenceSubSequence = @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
+
+    @Test
+    func testThrowableMessageDispatchesAsCharSequence() throws {
+        let message = __kk_throwable_message(runtimeAllocateThrowable(message: "cannot be cast"))
+        let get = kk_itable_lookup(message, 0, 0)
+        let subSequence = kk_itable_lookup(message, 0, 1)
+        let length = kk_itable_lookup(message, 0, 2)
+        try #require(get != 0 && subSequence != 0 && length != 0)
+
+        var thrown = 0
+        #expect(unsafeBitCast(length, to: CharSequenceLength.self)(message, &thrown) == 14)
+        #expect(unsafeBitCast(get, to: CharSequenceGet.self)(message, 0, &thrown) == 99)
+        let slice = unsafeBitCast(subSequence, to: CharSequenceSubSequence.self)(message, 0, 6, &thrown)
+        #expect(runtimeTestStringValue(slice) == "cannot")
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func testCoroutineNameDispatchesAsCharSequence() throws {
+        let element = kk_coroutine_name_create(Int(bitPattern: makeRuntimeString("worker")))
+
+        for name in [kk_coroutine_name_get(element), kk_context_get_name(element)] {
+            let length = kk_itable_lookup(name, 0, 2)
+            try #require(length != 0)
+
+            var thrown = 0
+            #expect(unsafeBitCast(length, to: CharSequenceLength.self)(name, &thrown) == 6)
+            #expect(thrown == 0)
+        }
+    }
+
     /// JVM parity: `Throwable(message)` keeps the argument String's reference,
     /// so the getter returns the same handle it was constructed with.
     @Test

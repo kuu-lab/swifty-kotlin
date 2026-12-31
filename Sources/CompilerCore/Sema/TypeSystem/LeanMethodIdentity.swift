@@ -1,13 +1,6 @@
 enum LeanMethodIdentity {
-    private typealias Read = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, UInt32, UInt32, Int
-    ) -> UInt64
-    private typealias Match = @convention(c) (
-        UnsafeMutableRawPointer, Read, UInt32, UInt32, UInt8
-    ) -> UInt8
-
     private static let match = requireLeanResult(
-        LeanParser.featureSymbol("kswiftk_lean_method_identity", as: Match.self)
+        MethodIdentityBorrowedQueryScan(resolve: LeanParser.resolveFeatureSymbol)
     )
 
     static func matches(
@@ -15,7 +8,7 @@ enum LeanMethodIdentity {
     ) -> Bool {
         var input = Input(types: types)
         let result = withUnsafeMutablePointer(to: &input) {
-            match(
+            match.call(
                 $0, read, UInt32(bitPattern: candidate.rawValue), UInt32(bitPattern: interface.rawValue),
                 allowTypeParameterWildcards ? 1 : 0
             )
@@ -74,7 +67,7 @@ enum LeanMethodIdentity {
         }
     }
 
-    private static let read: Read = { state, field, id, peer, index in
+    private static let read: MethodIdentityBorrowedQueryScan.Query = { state, field, id, peer, index in
         let input = state.assumingMemoryBound(to: Input.self)
         let types = input.pointee.types
         let kind = types.kind(of: TypeID(rawValue: Int32(bitPattern: id)))

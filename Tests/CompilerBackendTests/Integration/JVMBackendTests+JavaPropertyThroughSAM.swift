@@ -134,7 +134,7 @@ extension JVMBackendTests {
             try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
             let child = try jvmTool("javac", ["--release", "8", "-cp", dependency, "-d", dependency, "JavaChild.java"], root: root)
             try #require(child.exitCode == 0, "\(child.stderr)")
-            let classpath = [dependency, try m11Runtime()]
+            let classpath = [dependency] + (try m11Runtime()).components(separatedBy: ":")
             let source = """
             import interop.Bean
             import interop.JavaChild

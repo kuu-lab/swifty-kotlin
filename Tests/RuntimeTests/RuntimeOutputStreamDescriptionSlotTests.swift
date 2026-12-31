@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private let streamDescriptionProbe: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
@@ -17,6 +18,69 @@ struct RuntimeOutputStreamDescriptionSlotTests {
         let entry = try #require(methods[0])
         #expect(kk_vtable_lookup(raw, 0) == entry)
         return unsafeBitCast(entry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+    }
+
+    @Test func registeredSlotsPreserveRawWriteAndLifecycleContracts() throws {
+        let stream = __kk_bytearray_output_stream_new_default()
+        let methods = runtimeStorage.withMetadataLock {
+            $0.objectVtableMethods[UInt(bitPattern: stream)] ?? [:]
+        }
+        #expect(Set(methods.keys) == Set(0...6))
+        #expect(methods[2] == methods[3])
+        func registeredEntry(_ slot: Int) throws -> Int {
+            let entry = try #require(methods[slot])
+            try #require(entry != 0)
+            #expect(kk_vtable_lookup(stream, slot) == entry)
+            return entry
+        }
+        typealias Write = @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias RangeWrite = @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias Lifecycle = @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+        let writeByte = unsafeBitCast(try registeredEntry(1), to: Write.self)
+        let writeList = unsafeBitCast(try registeredEntry(2), to: Write.self)
+        let writeArray = unsafeBitCast(try registeredEntry(3), to: Write.self)
+        let writeRange = unsafeBitCast(try registeredEntry(4), to: RangeWrite.self)
+        let flush = unsafeBitCast(try registeredEntry(5), to: Lifecycle.self)
+        let close = unsafeBitCast(try registeredEntry(6), to: Lifecycle.self)
+        let list = registerRuntimeObject(RuntimeListBox(elements: [66, 67]))
+        let bytes = runtimeMakeArrayRaw([68, 69])
+        var thrown = 0
+        _ = writeByte(stream, 65, &thrown)
+        #expect(thrown == 0)
+        _ = writeList(stream, list, &thrown)
+        #expect(thrown == 0)
+        _ = writeArray(stream, bytes, &thrown)
+        #expect(thrown == 0)
+        _ = writeRange(stream, bytes, 1, 1, &thrown)
+        #expect(thrown == 0)
+        _ = writeRange(stream, bytes, 2, 1, &thrown)
+        #expect(thrown != 0)
+        _ = flush(stream, &thrown)
+        #expect(thrown == 0)
+        _ = close(stream, &thrown)
+        #expect(thrown == 0)
+        let snapshot = try #require(runtimeArrayBox(from: __kk_bytearray_output_stream_to_byte_array(stream)))
+        #expect((0..<snapshot.count).map { snapshot[$0] } == [65, 66, 67, 68, 69, 69])
+    }
+
+    @Test func byteArrayBridgeSlotsPreserveFrozenABI() throws {
+        let links = [
+            "__kk_bytearray_output_stream_to_string",
+            "__kk_output_stream_write_byte", "__kk_output_stream_write_bytes",
+            "__kk_output_stream_write_bytes", "__kk_output_stream_write_range",
+            "__kk_output_stream_flush", "__kk_output_stream_close_throwing",
+        ]
+        let arities = [1, 2, 2, 2, 4, 1, 1]
+        let slots = RuntimeOutputStreamVTableSlot.allCases
+        #expect(slots.map(\.rawValue) == Array(0...6))
+        #expect(slots.map(\.byteArrayBridgeLinkName) == links)
+        for (slot, arity) in zip(slots, arities) {
+            let spec = try #require(RuntimeABISpec.byName[slot.byteArrayBridgeLinkName])
+            let hasOutThrown = spec.parameters.last?.type == .nullableIntptrPointer
+            #expect(hasOutThrown == (slot != .description))
+            #expect(spec.isThrowing == hasOutThrown)
+            #expect(spec.parameters.count - (hasOutThrown ? 1 : 0) == arity)
+        }
     }
 
     @Test func byteArrayOutputDescriptionUsesCurrentBytes() throws {

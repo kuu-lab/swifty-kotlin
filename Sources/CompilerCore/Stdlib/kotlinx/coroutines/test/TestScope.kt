@@ -50,7 +50,6 @@ public val TestScope.currentTime: Long
 @ExperimentalCoroutinesApi
 public fun TestScope.advanceTimeBy(delayTimeMillis: Long) {
     testScheduler.advanceTimeBy(delayTimeMillis)
-    testScheduler.runCurrent()
 }
 
 @ExperimentalCoroutinesApi

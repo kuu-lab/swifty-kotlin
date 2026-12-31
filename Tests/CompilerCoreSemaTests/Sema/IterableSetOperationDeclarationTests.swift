@@ -631,7 +631,16 @@ extension IterableSetOperationDeclarationTests {
         fun wrongType(v: Bag<Int>) = v.onEach { entry: String -> val s: String = entry }
         fun wrongRef(v: Set<Int>) = v.onEach(::badEntry)
         fun wrongArity(v: Collection<Int>) = v.onEachIndexed { entry -> }
-        """], expecting: [.error(count: 3)], includeStdlib: false)
+        fun wrongSafe(v: Iterable<Int>?, f: (String) -> Unit) = v?.onEach(f)
+        fun wrongSafeIndexed(v: Iterable<Int>?, f: (Int, String) -> Unit) = v?.onEachIndexed(f)
+        fun wrongSafeArity(v: Iterable<Int>?, f: (Int, Int) -> Unit) = v?.onEach(f)
+        fun wrongLabel(v: Iterable<Int>?, f: (Int) -> Unit) = v?.onEach(wrong = f)
+        fun badFactory(f: (String) -> Unit): (String) -> Unit = f
+        fun badIndexedFactory(f: (Int, String) -> Unit): (Int, String) -> Unit = f
+        fun wrongFactory(v: Iterable<Int>, f: (String) -> Unit) = v.onEach(badFactory(f))
+        fun wrongIndexedFactory(v: Iterable<Int>, f: (Int, String) -> Unit) = v.onEachIndexed(badIndexedFactory(f))
+        fun wrongSafeFactory(v: Iterable<Int>?, f: (String) -> Unit) = v?.onEach(badFactory(f))
+        """], expecting: [.error(count: 10)], includeStdlib: false)
     }
 
     @Test func noStdlibDoesNotManufactureObservationDeclaration() throws {
@@ -642,6 +651,10 @@ extension IterableSetOperationDeclarationTests {
         _ = try semaContext(from: [namedObservationDeclarations, """
         fun safe(v: Set<Int>?): Set<Int>? = v?.onEach { x -> val n: Int = x }
         fun indexed(v: Iterable<Int>?): Iterable<Int>? = v?.onEachIndexed { i, x -> val n: Int = i + x }
+        fun factory(f: (Int) -> Unit): (Int) -> Unit = f
+        fun indexedFactory(f: (Int, Int) -> Unit): (Int, Int) -> Unit = f
+        fun directFactory(v: Iterable<Int>, f: (Int) -> Unit): Iterable<Int> = v.onEach(factory(f))
+        fun safeFactory(v: Iterable<Int>?, f: (Int, Int) -> Unit): Iterable<Int>? = v?.onEachIndexed(indexedFactory(f))
         """], includeStdlib: false)
     }
 

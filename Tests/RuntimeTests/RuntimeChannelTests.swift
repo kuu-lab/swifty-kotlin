@@ -1748,6 +1748,66 @@ struct RuntimeChannelTests {
         #expect(kk_op_is(iterator, nominalToken("kotlinx.coroutines.channels.ChannelIterator")) == 1)
     }
 
+    @Test func channelIteratorRepeatedHasNextPreservesBufferedValues() {
+        let channel = kk_channel_create(2)
+        #expect(kk_channel_try_send(channel, 11) == kChannelResultSuccess)
+        #expect(kk_channel_try_send(channel, 22) == kChannelResultSuccess)
+        _ = kk_channel_close(channel)
+        let iterator = kk_channel_iterator(channel)
+        var thrown = 0
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_channel_iterator_next(iterator) == 11)
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_channel_iterator_next(iterator) == 22)
+        for _ in 0..<2 {
+            #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 0)
+            #expect(thrown == 0)
+        }
+    }
+
+    @Test func channelIteratorRepeatedHasNextPreservesNullableValueAndCloseCause() {
+        let channel = kk_channel_create(2)
+        #expect(kk_channel_try_send(channel, runtimeNullSentinelInt) == kChannelResultSuccess)
+        #expect(kk_channel_try_send(channel, 22) == kChannelResultSuccess)
+        let cause = runtimeAllocateIllegalStateException(message: "closed")
+        _ = kk_channel_close_cause(channel, cause)
+        let iterator = kk_channel_iterator(channel)
+        var thrown = 0
+        for _ in 0..<2 {
+            #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(thrown == 0)
+        }
+        #expect(kk_channel_iterator_next(iterator) == runtimeNullSentinelInt)
+        for _ in 0..<2 {
+            #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+            #expect(thrown == 0)
+        }
+        #expect(kk_channel_iterator_next(iterator) == 22)
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == cause)
+    }
+
+    @Test func channelIteratorRepeatedHasNextKeepsPeekedValueAfterCancellation() {
+        let channel = kk_channel_create(1)
+        #expect(kk_channel_try_send(channel, 7) == kChannelResultSuccess)
+        let iterator = kk_channel_iterator(channel)
+        var thrown = 0
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+
+        let cause = runtimeAllocateCancellationException(message: "stop")
+        #expect(__kk_channel_cancel_with_cause(channel, cause) == 1)
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_channel_iterator_next(iterator) == 7)
+        #expect(kk_channel_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == cause)
+    }
+
     /// KUU-3847: `hasNext` ends iteration only on a cause-less close; a
     /// `close(cause)` channel drains its buffer and then surfaces the retained
     /// cause — upstream `ChannelIteratorImpl.hasNext` throws `closeCause` on

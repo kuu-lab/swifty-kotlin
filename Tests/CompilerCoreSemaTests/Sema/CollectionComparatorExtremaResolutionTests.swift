@@ -5,6 +5,41 @@ import Testing
 @Suite
 struct CollectionComparatorExtremaResolutionTests {
     @Test
+    func retainedComparatorExtremaKeepResultsWithAndWithoutNominalComparator() throws {
+        let present = try semaContext(from: """
+            package kotlin
+            fun interface Comparator<T> { fun compare(a: T, b: T): Int }
+            fun max(xs: Sequence<Int>, cmp: Comparator<Int>): Int = xs.maxWith(cmp)
+            fun min(xs: List<Int>, cmp: Comparator<Int>): Int? = xs.minWithOrNull(cmp)
+            fun selected(xs: List<Int>, cmp: Comparator<String>): String = xs.maxOfWith(cmp) { it.toString() }
+            fun selectedNullable(xs: List<Int>, cmp: Comparator<String>): String? = xs.minOfWithOrNull(cmp) { it.toString() }
+            """, includeStdlib: false)
+        let absent = try semaContext(from: """
+            fun maximum(xs: Sequence<Int>): Int = xs.maxWith { a: Int, b: Int -> a - b }
+            fun minimum(xs: List<Int>): Int? = xs.minWithOrNull { a: Int, b: Int -> a - b }
+            fun selector(xs: List<Int>): Int = xs.maxOfWith({ a: Int, b: Int -> a - b }) { it + 1 }
+            fun selectorNullable(xs: List<Int>): Int? = xs.minOfWithOrNull({ a: Int, b: Int -> a - b }) { it + 1 }
+            """, includeStdlib: false)
+        for (ctx, selectorsAreStrings) in [(present, true), (absent, false)] {
+            let sema = try #require(ctx.sema)
+            let ast = try #require(ctx.ast)
+            let names = Set(["maxWith", "minWithOrNull", "maxOfWith", "minOfWithOrNull"].map(ctx.interner.intern))
+            let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                guard case let .memberCall(_, name, _, _, _) = ast.arena.exprs[index],
+                      names.contains(name)
+                else { return nil }
+                return ExprID(rawValue: Int32(index))
+            }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+            let selector = selectorsAreStrings ? sema.types.stringType : sema.types.intType
+            #expect(calls.count == 4)
+            #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+                sema.types.intType, sema.types.makeNullable(sema.types.intType),
+                selector, sema.types.makeNullable(selector),
+            ])
+        }
+    }
+
+    @Test
     func requiresApplicableComparatorOverload() throws {
         let cases: [(call: String, code: String)] = [
             ("listOf(1,2).maxWith(1)", "KSWIFTK-SEMA-0473"),

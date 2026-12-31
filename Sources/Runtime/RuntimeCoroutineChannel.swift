@@ -1673,6 +1673,11 @@ private final class RuntimeChannelIterator: @unchecked Sendable {
             lock.unlock()
             return .closed
         }
+        // hasNext only peeks; next consumes this already received element.
+        if peekedValue != nil {
+            lock.unlock()
+            return .success
+        }
         lock.unlock()
 
         var value = 0

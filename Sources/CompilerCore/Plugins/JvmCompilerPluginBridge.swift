@@ -547,7 +547,6 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         guard !plan.syntheticConstructors.isEmpty else { return }
         let symbols = context.symbols
         let interner = context.interner
-        let types = context.types
         let initName = interner.intern("<init>")
 
         for ctorPlan in plan.syntheticConstructors {
@@ -560,21 +559,9 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
 
             var superCtor: SymbolID? = nil
             var supertypeTypeArguments: [TypeArg] = []
-            if let edgeSupertype = symbols.directSupertypes(for: classSymbol).first(where: {
-                let kind = symbols.symbol($0)?.kind
-                return kind == .class || kind == .enumClass
-            }) {
-                var superclassSymbol = edgeSupertype
-                if let actual = symbols.actualSymbol(for: edgeSupertype),
-                   let edgeKind = symbols.symbol(edgeSupertype)?.kind,
-                   symbols.symbol(actual)?.kind == edgeKind
-                {
-                    superclassSymbol = actual
-                }
-                supertypeTypeArguments = symbols.supertypeTypeArgs(for: classSymbol, supertype: edgeSupertype)
-                if supertypeTypeArguments.isEmpty {
-                    supertypeTypeArguments = symbols.supertypeTypeArgs(for: classSymbol, supertype: superclassSymbol)
-                }
+            if let edge = NoArgPlugin.superclassEdge(of: classSymbol, symbols: symbols) {
+                let superclassSymbol = edge.superclass
+                supertypeTypeArguments = edge.typeArguments
                 if let superclassInfo = symbols.symbol(superclassSymbol) {
                     let candidates = symbols.lookupAll(fqName: superclassInfo.fqName + [initName]).filter {
                         symbols.symbol($0)?.kind == .constructor && symbols.parentSymbol(for: $0) == superclassSymbol
@@ -595,69 +582,10 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
                 }
             }
 
-            let ownTypeParams = types.nominalTypeParameterSymbols(for: classSymbol)
-            let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classSymbol)
-            let typeParamSymbols = enclosingTypeParams + ownTypeParams
-            let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-                own: ownTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-                enclosing: enclosingTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) }
-            )
-            let classType = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: selfArgs.own,
-                enclosingTypeArgs: selfArgs.enclosing,
-                nullability: .nonNull
-            )))
-
-            let ctorSymbol = symbols.define(
-                kind: .constructor,
-                name: classInfo.name,
-                fqName: ctorFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(classSymbol, for: ctorSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: classType,
-                    parameterTypes: [],
-                    returnType: classType,
-                    valueParameterSymbols: [],
-                    typeParameterSymbols: typeParamSymbols,
-                    classTypeParameterCount: typeParamSymbols.count
-                ),
-                for: ctorSymbol
-            )
-
-            if let superCtor {
-                let substitutedTypeArguments = supertypeTypeArguments.map { arg -> TypeID in
-                    switch arg {
-                    case let .invariant(type), let .in(type), let .out(type):
-                        return type
-                    case .star:
-                        return types.anyType
-                    }
-                }
-                context.bindings.bindConstructorDelegationCall(
-                    ctorSymbol,
-                    binding: CallBinding(
-                        chosenCallee: superCtor,
-                        substitutedTypeArguments: substitutedTypeArguments,
-                        parameterMapping: [:]
-                    )
-                )
-            }
-
-            symbols.setAnnotations(
-                [MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: ["level=HIDDEN"]
-                )],
-                for: ctorSymbol
-            )
-            context.sema.pluginGeneratedConstructors[ctorSymbol] = PluginGeneratedConstructorInfo(
-                runsInitializers: ctorPlan.runsInitializers
+            NoArgPlugin.defineHiddenConstructor(
+                for: classInfo, ctorFQName: ctorFQName, delegatingTo: superCtor,
+                superTypeArguments: supertypeTypeArguments, runsInitializers: ctorPlan.runsInitializers,
+                context: context
             )
         }
     }

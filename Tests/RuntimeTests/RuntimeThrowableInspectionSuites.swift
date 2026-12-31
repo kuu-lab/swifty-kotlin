@@ -204,3 +204,49 @@ struct RuntimeNativeStackTraceAddressesTests {
         #expect(list.elements == throwable.stackTraceAddresses)
     }
 }
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeThrowableRegisteredHandleTests {
+    @Test func throwableReadersKeepSourceNativeAndUnregisteredSemantics() throws {
+        let throwableID = runtimeStableNominalTypeID(fqName: "kotlin.Throwable")
+        let sourceID = runtimeStableNominalTypeID(fqName: "kotlin.IllegalStateException")
+        runtimeRegisterTypeEdge(childTypeID: sourceID, parentTypeID: throwableID)
+        let source = RuntimeObjectBox(length: 0, classID: sourceID)
+        source.throwableMessage = "source"
+        let sourceRaw = registerRuntimeObject(source)
+        let nativeRaw = runtimeAllocateThrowable(message: "native")
+        let native = try #require(resolveRuntimeHandle(nativeRaw, as: RuntimeThrowableBox.self))
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a Throwable"))
+        let tagged = kk_box_int(12_345)
+        defer {
+            _ = runtimeReleaseObject(wrong)
+            _ = runtimeReleaseObject(tagged)
+        }
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        #expect(runtimeIsThrowableRaw(sourceRaw))
+        #expect(runtimeIsThrowableRaw(nativeRaw))
+        #expect(runtimeStringFromRaw(__kk_throwable_toString(sourceRaw)) == "java.lang.IllegalStateException: source")
+        #expect(runtimeStringFromRaw(__kk_throwable_toString(nativeRaw)) == "java.lang.Throwable: native")
+
+        for name in ["kotlin.Error", "kotlin.io.AccessDeniedException",
+                     "java.nio.charset.MalformedInputException", "kotlin.text.CharacterCodingException"] {
+            #expect(runtimeSourceThrowableQualifiedName(for: runtimeStableNominalTypeID(fqName: name)) == name)
+        }
+        let customName = "test.OwnException"
+        let token = runtimeNominalTypeToken(sourceID)
+        _ = __kk_kclass_register_metadata(token, runtimeMakeStringRaw(customName), runtimeMakeStringRaw("OwnException"), 0, 0, 0, 0, 0)
+        #expect(runtimeSourceThrowableQualifiedName(for: sourceID) == customName)
+        #expect(runtimeStringFromRaw(__kk_throwable_toString(sourceRaw)) == "test.OwnException: source")
+
+        #expect(runtimeReleaseObject(sourceRaw))
+        #expect(runtimeReleaseObject(nativeRaw))
+        withExtendedLifetime((source, native)) {
+            for raw in [sourceRaw, nativeRaw, wrong, tagged, 0, runtimeNullSentinelInt] {
+                #expect(!runtimeIsThrowableRaw(raw))
+                var thrown = 123
+                #expect(runtimeStringFromRaw(__kk_throwable_toString(raw, &thrown)) == "kotlin.Throwable")
+                #expect(thrown == 0)
+            }
+        }
+    }
+}

@@ -276,8 +276,7 @@ public func __kk_class_for_name(_ classNameRaw: Int) -> Int {
         runtimeStructuredPanic("invalid runtime classifier")
     }
     let kotlinName = runtimeKotlinClassName(forJavaClassName: className)
-    let token = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: kotlinName))
-    return runtimeJavaClassHandle(typeToken: token, nameHint: runtimeMakeStringRaw(kotlinName))
+    return runtimeJavaClassHandle(forQualifiedName: kotlinName)
 }
 
 @_cdecl("__kk_class_toString")

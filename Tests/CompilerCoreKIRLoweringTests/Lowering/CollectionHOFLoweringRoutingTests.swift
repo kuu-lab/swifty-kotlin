@@ -319,11 +319,27 @@ struct MapCountLoweringRoutingTests {
         for call in initialCalls {
             let symbolID = try #require(call.symbol, "every count(predicate) call must resolve to a symbol")
             #expect(sema.symbols.isSourceBackedSymbol(symbolID), "count(predicate) must be source-backed")
+            #expect(!sema.symbols.isSyntheticStubSymbol(symbolID))
             let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "missing source file")
-            #expect(
-                ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/MapHOF.kt",
-                "count(predicate) must resolve to MapHOF.kt; got \(String(describing: ctx.sourceManager.path(of: fileID)))"
-            )
+            #expect(ctx.sourceManager.origin(of: fileID)?.isBundledStdlib == true)
+            let symbol = try #require(sema.symbols.symbol(symbolID))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "count"])
+            let signature = try #require(sema.symbols.functionSignature(for: symbolID))
+            let receiverType = try #require(signature.receiverType)
+            let receiver = try #require(resolveClassTypeSymbol(receiverType, sema: sema))
+            #expect(receiver.symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Map"])
+            #expect(signature.parameterTypes.count == 1)
+            #expect(signature.returnType == sema.types.intType)
+            let parameter = try #require(signature.parameterTypes.first)
+            guard case let .functionType(predicate) = sema.types.kind(of: parameter) else {
+                Issue.record("Map.count must take a predicate")
+                continue
+            }
+            #expect(predicate.params.count == 1)
+            #expect(predicate.returnType == sema.types.booleanType)
+            let entryType = try #require(predicate.params.first)
+            let entry = try #require(resolveClassTypeSymbol(entryType, sema: sema))
+            #expect(entry.symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Map", "Entry"])
         }
 
         let module = try runCollectionLiteralPassOnly(ctx)

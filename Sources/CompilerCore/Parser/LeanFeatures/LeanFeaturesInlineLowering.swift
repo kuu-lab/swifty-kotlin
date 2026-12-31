@@ -247,15 +247,8 @@ private final class InlineMetadataDependencyQuery {
 }
 
 extension LeanParser {
-    private typealias LoadRow = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Int
-    private typealias ReadEdge = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias EmitSymbol = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias InlineMetadataClosure = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, LoadRow, ReadEdge, EmitSymbol
-    ) -> Int32
-
-    private static let inlineMetadataClosureEntry = featureSymbol(
-        "kswiftk_lean_inline_metadata_dependencies", as: InlineMetadataClosure.self
+    private static let inlineMetadataClosureEntry = InlineMetadataDependenciesBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     fileprivate static func inlineMetadataDependencies(
@@ -267,7 +260,7 @@ extension LeanParser {
         let query = InlineMetadataDependencyQuery(dependencies: dependencies)
         let input = roots.map { InlineMetadataDependencyNode.symbol($0).word }
         let status = input.withUnsafeBufferPointer { buffer in
-            entry(buffer.baseAddress!, buffer.count, Unmanaged.passUnretained(query).toOpaque(), { context, word in
+            entry.call(buffer.baseAddress!, buffer.count, Unmanaged.passUnretained(query).toOpaque(), { context, word in
                 let query = Unmanaged<InlineMetadataDependencyQuery>.fromOpaque(context).takeUnretainedValue()
                 query.row = query.dependencies(InlineMetadataDependencyNode(word: word))
                 return query.row.count
@@ -479,18 +472,8 @@ extension LeanParser {
 extension LeanParser {
     typealias InlineSnapshotDependency = (symbol: SymbolID, isBodylessCall: Bool)
 
-    private typealias AppendSnapshotDependency = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Void
-    private typealias ScanSnapshotDependencies = @convention(c) (
-        UnsafeMutableRawPointer, UInt32, UnsafeMutableRawPointer, AppendSnapshotDependency
-    ) -> Void
-    private typealias EmitInlineSnapshot = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias ScheduleInlineSnapshots = @convention(c) (
-        UnsafePointer<UInt32>?, Int, UnsafeMutableRawPointer, ScanSnapshotDependencies, EmitInlineSnapshot
-    ) -> UInt8
-
-    private static let inlineSnapshotScheduleEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_snapshot_schedule", as: ScheduleInlineSnapshots.self
-    )
+    private static let inlineSnapshotScheduleEntry =
+        InlineSnapshotBorrowedArrayQuery(resolve: resolveFeatureSymbol)
 
     private final class InlineSnapshotScheduleState {
         let dependencies: (SymbolID) -> [InlineSnapshotDependency]
@@ -508,7 +491,7 @@ extension LeanParser {
         guard let schedule = inlineSnapshotScheduleEntry else { return nil }
         let state = InlineSnapshotScheduleState(dependencies: dependencies)
         let status = roots.map { UInt32(bitPattern: $0.rawValue) }.withUnsafeBufferPointer { input in
-            schedule(
+            schedule.call(
                 input.baseAddress, input.count, Unmanaged.passUnretained(state).toOpaque(),
                 { opaque, symbol, output, append in
                     let state = Unmanaged<InlineSnapshotScheduleState>.fromOpaque(opaque).takeUnretainedValue()
