@@ -2350,7 +2350,7 @@ extension OverloadResolver {
                   let variable = typeVarBySymbol[declared.symbol],
                   let inferred = substitution[variable],
                   case let .typeParam(projected) = types.kind(of: inferred),
-                  let capture = projected.capture, projected.nullability == .nullable,
+                  let capture = projected.capture, projected.nullability == .nullable, !projected.isMarkedNullableCapture,
                   types.nullability(of: capture.lower) != .nullable,
                   types.typeContainsTypeParam(receiver, symbol: declared.symbol)
             else { continue }

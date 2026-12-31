@@ -432,6 +432,12 @@ public extension TypeSystem {
             case .original:
                 return type
             case .wrapNullable:
+                if case let .typeParam(parameter) = self.kind(of: concrete), let capture = parameter.capture {
+                    return make(.typeParam(TypeParamType(
+                        symbol: parameter.symbol, nullability: .nullable,
+                        capture: capture, isMarkedNullableCapture: true
+                    )))
+                }
                 return makeNullable(concrete)
             case .useConcretePlain:
                 return concrete

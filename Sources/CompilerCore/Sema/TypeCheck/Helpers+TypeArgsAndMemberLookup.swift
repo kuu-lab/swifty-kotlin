@@ -1529,19 +1529,31 @@ extension TypeCheckHelpers {
             else {
                 continue
             }
+            let origin = CapturedTypeOrigin(
+                receiverType: nonNullReceiver,
+                receiverDeclaration: receiverDeclaration,
+                parameter: typeParamSymbol,
+                argumentIndex: index
+            )
             switch ownerTypeArgs[index] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
+            case let .invariant(inner):
                 substitution[typeVar] = inner
+            case let .out(inner):
+                substitution[typeVar] = sema.types.makeCapturedType(
+                    parameter: typeParamSymbol, lower: sema.types.nothingType, upper: inner,
+                    writeForbidden: true, origin: origin
+                )
+            case let .in(inner):
+                let bounds = sema.types.declaredUpperBounds(for: typeParamSymbol)
+                substitution[typeVar] = sema.types.makeCapturedType(
+                    parameter: typeParamSymbol, lower: inner,
+                    upper: sema.types.effectiveUpperBound(of: bounds), origin: origin
+                )
             case .star:
                 substitution[typeVar] = sema.types.capturedTypeForStarProjection(
                     parameter: typeParamSymbol,
                     ownerTypeParameters: ownerTypeParamSymbols,
-                    origin: CapturedTypeOrigin(
-                        receiverType: nonNullReceiver,
-                        receiverDeclaration: receiverDeclaration,
-                        parameter: typeParamSymbol,
-                        argumentIndex: index
-                    )
+                    origin: origin
                 )
             }
         }

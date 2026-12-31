@@ -22,9 +22,16 @@ extension TypeSystem {
         return primitive != .boolean
     }
 
-    private func capturedLowerApproximation(of type: TypeID) -> TypeID {
+    func capturedWritableLowerBound(of type: TypeID) -> TypeID {
         if case let .typeParam(parameter) = kind(of: type), let capture = parameter.capture {
-            return withNullability(parameter.nullability, for: capture.lower)
+            return parameter.isMarkedNullableCapture ? makeNullable(capture.lower) : capture.lower
+        }
+        return type
+    }
+
+    private func capturedLowerApproximation(of type: TypeID) -> TypeID {
+        if case let .typeParam(parameter) = kind(of: type), parameter.capture != nil {
+            return capturedWritableLowerBound(of: type)
         }
         return containsCapturedTypes(type) ? nothingType : type
     }
@@ -56,6 +63,17 @@ extension TypeSystem {
         }
     }
 
+    func approximatingInferredLocalType(_ type: TypeID) -> TypeID {
+        guard case let .classType(nominal) = kind(of: type),
+              allTypeArguments(for: nominal).contains(where: { argument in
+                  guard case let .invariant(inner) = argument, case let .typeParam(parameter) = kind(of: inner)
+                  else { return false }
+                  return parameter.isMarkedNullableCapture
+              })
+        else { return type }
+        return approximatingCapturedTypes(in: type)
+    }
+
     func approximatingCapturedTypes(in type: TypeID) -> TypeID {
         switch kind(of: type) {
         case let .typeParam(parameter):
@@ -74,7 +92,7 @@ extension TypeSystem {
                 let variance = variances.indices.contains(index) ? variances[index] : .invariant
                 if case let .typeParam(parameter) = kind(of: inner), let capture = parameter.capture {
                     if variance == .in || (variance == .invariant && capture.lower != nothingType) {
-                        return .in(withNullability(parameter.nullability, for: capture.lower))
+                        return .in(capturedWritableLowerBound(of: inner))
                     }
                     return .out(withNullability(parameter.nullability, for: capture.upper))
                 }

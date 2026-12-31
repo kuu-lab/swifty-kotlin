@@ -88,11 +88,16 @@ public struct TypeParamType: Hashable, Sendable, Codable {
     public let symbol: SymbolID
     public let nullability: Nullability
     public let capture: CapturedTypeBounds?
+    public let isMarkedNullableCapture: Bool
 
-    public init(symbol: SymbolID, nullability: Nullability = .nonNull, capture: CapturedTypeBounds? = nil) {
+    public init(
+        symbol: SymbolID, nullability: Nullability = .nonNull,
+        capture: CapturedTypeBounds? = nil, isMarkedNullableCapture: Bool = false
+    ) {
         self.symbol = symbol
         self.nullability = nullability
         self.capture = capture
+        self.isMarkedNullableCapture = isMarkedNullableCapture
     }
 }
 
@@ -240,7 +245,8 @@ extension TypeKind {
                     upper: transform(capture.upper),
                     writeForbidden: capture.writeForbidden,
                     origin: origin
-                )
+                ),
+                isMarkedNullableCapture: type.isMarkedNullableCapture
             ))
         case let .classType(type):
             return .classType(ClassType(

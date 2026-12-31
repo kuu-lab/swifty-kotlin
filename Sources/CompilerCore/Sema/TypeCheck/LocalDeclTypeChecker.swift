@@ -152,7 +152,7 @@ final class LocalDeclTypeChecker {
                         $0, currentType: initializerType, ast: ast, sema: sema
                     )
                 } ?? initializerType
-                localType = isMutable
+                let inferredType = isMutable
                     ? inferredMutableLocalStorageType(
                         initializer: initializer,
                         initializerType: initializerType,
@@ -160,6 +160,7 @@ final class LocalDeclTypeChecker {
                         locals: locals
                     ) ?? retypedInitializerType
                     : retypedInitializerType
+                localType = sema.types.approximatingInferredLocalType(inferredType)
             } else {
                 localType = sema.types.errorType
             }
