@@ -596,27 +596,7 @@ public func kk_coroutine_scope_async(
     let plan = runtimeScopeChildContextPlan(scope: scope, contextRaw: contextRaw)
     let context = plan.context
 
-    let captures: [Int]
-    let resolvedEntryPointRaw: Int
-    if let functionValue = runtimeFunctionValueBox(from: entryPointRaw) {
-        resolvedEntryPointRaw = functionValue.fnPtr
-        captures = [functionValue.closureRaw]
-    } else if let object = runtimeCallableObjectPair(from: entryPointRaw) {
-        resolvedEntryPointRaw = object.fnPtr
-        captures = [object.closureRaw]
-    } else if closureRaw == 0 {
-        resolvedEntryPointRaw = entryPointRaw
-        captures = []
-    } else if let envBox = resolveRuntimeHandle(closureRaw, as: RuntimeObjectBox.self),
-              envBox.classID == 0,
-              envBox.elements.count > 2
-    {
-        resolvedEntryPointRaw = entryPointRaw
-        captures = Array(envBox.elements.dropFirst(2))
-    } else {
-        resolvedEntryPointRaw = entryPointRaw
-        captures = [closureRaw]
-    }
+    let (resolvedEntryPointRaw, captures) = runtimeScopeReceiverBlock(entryPointRaw, closureRaw)
     let childScope = RuntimeCoroutineScope(context: context)
     childScope.blockingScheduler = scope.blockingScheduler
     childScope.parent = scope
