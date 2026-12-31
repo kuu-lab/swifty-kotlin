@@ -194,8 +194,7 @@ func emitMutableCaptureCellInitialization(
     interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let countExpr = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-    instructions.append(.constValue(result: countExpr, value: .intLiteral(1)))
+    let countExpr = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
 
     let cellExpr = arena.appendTemporary(type: sema.types.anyType)
     emitNonThrowingCall(
@@ -205,8 +204,7 @@ func emitMutableCaptureCellInitialization(
         into: &instructions
     )
 
-    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+    let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
 
     let setResult = arena.appendTemporary(type: sema.types.anyType)
     instructions.append(.call(
