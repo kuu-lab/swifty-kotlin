@@ -2698,7 +2698,7 @@ final class JVMClasspathIndex {
     private static let syntheticJavaNames: Set<String> = [
         // java.io stream/file surface synthesized for kotlin.io interop
         // (HeaderHelpers+SyntheticJavaIOStreamStubs).
-        "java/io/Closeable", "java/io/File", "java/io/InputStream",
+        "java/io/Closeable", "java/io/File",
         "java/io/OutputStream",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
