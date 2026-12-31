@@ -151,8 +151,6 @@ extension DataFlowSemaPhase {
         ownerType: TypeID,
         valueType: TypeID,
         prefix: String,
-        typeParameterSymbols: [SymbolID] = [],
-        classTypeParameterCount: Int = 0,
         includeLegacyArithmeticAliases: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner
@@ -161,8 +159,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "fetchAndAdd", externalLinkName: "\(prefix)_fetchAndAdd",
             returnType: valueType, parameters: [(name: "delta", type: valueType)],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -170,8 +166,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndAdd", externalLinkName: "\(prefix)_fetchAndAdd",
                 returnType: valueType, parameters: [(name: "delta", type: valueType)],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
@@ -179,8 +173,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "addAndFetch", externalLinkName: "\(prefix)_addAndFetch",
             returnType: valueType, parameters: [(name: "delta", type: valueType)],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -188,8 +180,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "addAndGet", externalLinkName: "\(prefix)_addAndFetch",
                 returnType: valueType, parameters: [(name: "delta", type: valueType)],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
@@ -197,8 +187,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "fetchAndIncrement", externalLinkName: "\(prefix)_fetchAndIncrement",
             returnType: valueType, parameters: [],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -206,8 +194,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndIncrement", externalLinkName: "\(prefix)_fetchAndIncrement",
                 returnType: valueType, parameters: [],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
@@ -215,8 +201,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "fetchAndDecrement", externalLinkName: "\(prefix)_fetchAndDecrement",
             returnType: valueType, parameters: [],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -224,8 +208,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "getAndDecrement", externalLinkName: "\(prefix)_fetchAndDecrement",
                 returnType: valueType, parameters: [],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
@@ -233,8 +215,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "incrementAndFetch", externalLinkName: "\(prefix)_incrementAndFetch",
             returnType: valueType, parameters: [],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -242,8 +222,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "incrementAndGet", externalLinkName: "\(prefix)_incrementAndFetch",
                 returnType: valueType, parameters: [],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
@@ -251,8 +229,6 @@ extension DataFlowSemaPhase {
             ownerSymbol: ownerSymbol, ownerType: ownerType,
             name: "decrementAndFetch", externalLinkName: "\(prefix)_decrementAndFetch",
             returnType: valueType, parameters: [],
-            typeParameterSymbols: typeParameterSymbols,
-            classTypeParameterCount: classTypeParameterCount,
             symbols: symbols, interner: interner
         )
         if includeLegacyArithmeticAliases {
@@ -260,8 +236,6 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol, ownerType: ownerType,
                 name: "decrementAndGet", externalLinkName: "\(prefix)_decrementAndFetch",
                 returnType: valueType, parameters: [],
-                typeParameterSymbols: typeParameterSymbols,
-                classTypeParameterCount: classTypeParameterCount,
                 symbols: symbols, interner: interner
             )
         }
