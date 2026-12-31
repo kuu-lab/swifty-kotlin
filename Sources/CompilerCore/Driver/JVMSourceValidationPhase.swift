@@ -685,6 +685,7 @@ private struct JVMSourceGrammar {
                 try require(.symbol(.lParen))
                 while kind == .symbol(.at) { try annotation() }
                 try name(); try require(.symbol(.colon)); try type()
+                _ = take(.symbol(.comma))
                 try require(.symbol(.rParen)); try block()
             }
             if take(.keyword(.finally)) { handled = true; try block() }
