@@ -1568,15 +1568,96 @@ private func runtimeFlowLatestCollectorBody(
     }
 }
 
-private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
-    private let lock = NSLock()
+private func runtimeFlowWithCollectionScope<T>(
+    cancellationMessage: String,
+    _ body: (RuntimeCoroutineScope, RuntimeJobHandle) -> T
+) -> T {
+    let callerState = RuntimeContinuationState.current
+    let previousScope = RuntimeCoroutineScope.current
+    let previousJob = RuntimeJobHandle.current
+    let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
+    let parentStateScope = callerState?.scope
+    let parentStateJob = callerState?.jobHandle
+    let collectionScope = RuntimeCoroutineScope(
+        context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
+    )
+    collectionScope.blockingScheduler = previousScope?.blockingScheduler
+    RuntimeJobHandle.current = parentJob
+    let collectionJob = collectionScope.installJob(defaultCancellationMessage: cancellationMessage)
+    RuntimeCoroutineScope.current = collectionScope
+    RuntimeJobHandle.current = collectionJob
+    callerState?.scope = collectionScope
+    callerState?.jobHandle = collectionJob
+    defer {
+        callerState?.scope = parentStateScope
+        callerState?.jobHandle = parentStateJob
+        RuntimeCoroutineScope.current = previousScope
+        RuntimeJobHandle.current = previousJob
+        parentJob?.detachChild(collectionJob.identityHandle)
+        _ = runtimeReleaseObject(collectionJob.identityHandle)
+    }
+    return body(collectionScope, collectionJob)
+}
+
+private class RuntimeFlowLatestState: @unchecked Sendable {
+    let collectionScope: RuntimeCoroutineScope
+    let collectionJob: RuntimeJobHandle
+    let lock = NSLock()
+    private var activeJob: RuntimeJobHandle?
+    private var failure = 0
+
+    init(collectionScope: RuntimeCoroutineScope, collectionJob: RuntimeJobHandle) {
+        self.collectionScope = collectionScope
+        self.collectionJob = collectionJob
+    }
+
+    final func failureSnapshot() -> Int {
+        lock.withLock { failure }
+    }
+
+    final func installActiveJob(_ job: RuntimeJobHandle) {
+        lock.withLock { activeJob = job }
+    }
+
+    final func clearActiveJob(_ job: RuntimeJobHandle) {
+        lock.withLock {
+            if activeJob === job { activeJob = nil }
+        }
+    }
+
+    final func takeActiveJob() -> RuntimeJobHandle? {
+        lock.withLock {
+            defer { activeJob = nil }
+            return activeJob
+        }
+    }
+
+    final func recordFailure(_ exception: Int) {
+        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
+        lock.withLock {
+            if failure == 0 { failure = exception }
+        }
+    }
+
+    final func settle(upstreamFailure: Int) -> Int {
+        let nestedFailure = collectionScope.waitForChildren()
+        let actionFailure = failureSnapshot()
+        let cancellation = collectionJob.cancellationSnapshot()
+            ? collectionJob.cancellationCauseSnapshot() : 0
+        let finalFailure = [actionFailure, upstreamFailure, nestedFailure, cancellation].first { $0 != 0 } ?? 0
+        if finalFailure != 0 {
+            _ = collectionJob.completeExceptionally(with: finalFailure)
+        } else {
+            _ = collectionJob.complete(with: 0)
+        }
+        return finalFailure
+    }
+}
+
+private final class RuntimeFlowLatestCollectState: RuntimeFlowLatestState, @unchecked Sendable {
     private let collectorFnPtr: Int
     private let collectorEnvPtr: Int
     private let continuation: Int
-    private let collectionScope: RuntimeCoroutineScope
-    private let collectionJob: RuntimeJobHandle
-    private var activeJob: RuntimeJobHandle?
-    private var failure = 0
 
     init(
         collectorFnPtr: Int,
@@ -1588,29 +1669,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         self.collectorFnPtr = collectorFnPtr
         self.collectorEnvPtr = collectorEnvPtr
         self.continuation = continuation
-        self.collectionScope = collectionScope
-        self.collectionJob = collectionJob
-    }
-
-    private func failureSnapshot() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return failure
-    }
-
-    private func takeActiveJob() -> RuntimeJobHandle? {
-        lock.lock()
-        let job = activeJob
-        activeJob = nil
-        lock.unlock()
-        return job
-    }
-
-    private func recordFailure(_ exception: Int) {
-        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if failure == 0 { failure = exception }
-        lock.unlock()
+        super.init(collectionScope: collectionScope, collectionJob: collectionJob)
     }
 
     func receive(_ value: Int) -> Int {
@@ -1660,9 +1719,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         actionContinuation.jobHandle = actionJob
         actionContinuation.flowCollectContext = runtimeFlowCurrentEmitContext()
 
-        lock.lock()
-        activeJob = actionJob
-        lock.unlock()
+        installActiveJob(actionJob)
         actionJob.markStarted()
 
         let entryPointRaw = unsafeBitCast(
@@ -1677,9 +1734,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
         ) { [weak self, actionScope, actionJob, actionHandle] result, thrown in
             let nestedFailure = actionScope.waitForChildren()
             let finalThrown = thrown != 0 ? thrown : nestedFailure
-            if finalThrown != 0, kk_is_cancellation_exception(finalThrown) == 0 {
-                self?.recordFailure(finalThrown)
-            }
+            self?.recordFailure(finalThrown)
             if finalThrown != 0 {
                 _ = actionJob.completeExceptionally(with: finalThrown)
             } else {
@@ -1690,9 +1745,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
             if finalThrown != 0, kk_is_cancellation_exception(finalThrown) == 0 {
                 _ = self?.collectionJob.cancel(cause: finalThrown)
             }
-            self?.lock.lock()
-            if self?.activeJob === actionJob { self?.activeJob = nil }
-            self?.lock.unlock()
+            self?.clearActiveJob(actionJob)
         }
         return failureSnapshot()
     }
@@ -1704,19 +1757,7 @@ private final class RuntimeFlowLatestCollectState: @unchecked Sendable {
             }
             _ = active.join()
         }
-        let nestedFailure = collectionScope.waitForChildren()
-        let actionFailure = failureSnapshot()
-        let cancellation = collectionJob.cancellationSnapshot()
-            ? collectionJob.cancellationCauseSnapshot() : 0
-        let finalFailure = actionFailure != 0 ? actionFailure
-            : (upstreamFailure != 0 ? upstreamFailure
-                : (nestedFailure != 0 ? nestedFailure : cancellation))
-        if finalFailure != 0 {
-            _ = collectionJob.completeExceptionally(with: finalFailure)
-        } else {
-            _ = collectionJob.complete(with: 0)
-        }
-        return finalFailure
+        return settle(upstreamFailure: upstreamFailure)
     }
 }
 
@@ -1886,52 +1927,29 @@ public func __kk_flow_collectLatest(_ flowHandle: Int, _ collectorFnPtr: Int, _ 
     return runtimeThrowingBridge(outThrown) {
         guard let flow = runtimeFlowHandle(from: flowHandle), collectorFnPtr != 0 else { return 0 }
 
-        let callerState = RuntimeContinuationState.current
-        let previousScope = RuntimeCoroutineScope.current
-        let previousJob = RuntimeJobHandle.current
-        let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
-        let parentStateScope = callerState?.scope
-        let parentStateJob = callerState?.jobHandle
-        let collectionScope = RuntimeCoroutineScope(
-            context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
-        )
-        collectionScope.blockingScheduler = previousScope?.blockingScheduler
-        RuntimeJobHandle.current = parentJob
-        let collectionJob = collectionScope.installJob(defaultCancellationMessage: "Flow collection was cancelled")
-        RuntimeCoroutineScope.current = collectionScope
-        RuntimeJobHandle.current = collectionJob
-        callerState?.scope = collectionScope
-        callerState?.jobHandle = collectionJob
-        defer {
-            callerState?.scope = parentStateScope
-            callerState?.jobHandle = parentStateJob
-            RuntimeCoroutineScope.current = previousScope
-            RuntimeJobHandle.current = previousJob
-            parentJob?.detachChild(collectionJob.identityHandle)
-            _ = runtimeReleaseObject(collectionJob.identityHandle)
+        return runtimeFlowWithCollectionScope(cancellationMessage: "Flow collection was cancelled") { collectionScope, collectionJob in
+            let latestState = RuntimeFlowLatestCollectState(
+                collectorFnPtr: collectorFnPtr,
+                collectorEnvPtr: collectorEnvPtr,
+                continuation: continuation,
+                collectionScope: collectionScope,
+                collectionJob: collectionJob
+            )
+            let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
+            let receiverRaw = unsafeBitCast(
+                runtimeFlowLatestCollectorReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
+                to: Int.self
+            )
+            let upstreamFailure = runtimeFlowCollectLazy(
+                flow,
+                collectorFnPtr: receiverRaw,
+                collectorEnvPtr: stateHandle,
+                continuation: 0
+            )
+            let failure = latestState.finish(upstreamFailure: upstreamFailure)
+            outThrown?.pointee = failure
+            return failure
         }
-
-        let latestState = RuntimeFlowLatestCollectState(
-            collectorFnPtr: collectorFnPtr,
-            collectorEnvPtr: collectorEnvPtr,
-            continuation: continuation,
-            collectionScope: collectionScope,
-            collectionJob: collectionJob
-        )
-        let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
-        let receiverRaw = unsafeBitCast(
-            runtimeFlowLatestCollectorReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
-            to: Int.self
-        )
-        let upstreamFailure = runtimeFlowCollectLazy(
-            flow,
-            collectorFnPtr: receiverRaw,
-            collectorEnvPtr: stateHandle,
-            continuation: 0
-        )
-        let failure = latestState.finish(upstreamFailure: upstreamFailure)
-        outThrown?.pointee = failure
-        return failure
     }
 }
 
@@ -2134,62 +2152,34 @@ private func runtimeFlowEvaluateFlatMapLatest(
     guard mapperFnPtr != 0 else {
         return runtimeFlowEvaluate(flow: sourceFlow)
     }
-    let callerState = RuntimeContinuationState.current
-    let previousScope = RuntimeCoroutineScope.current
-    let previousJob = RuntimeJobHandle.current
-    let parentJob = callerState?.jobHandle ?? previousJob ?? previousScope?.job
-    let parentStateScope = callerState?.scope
-    let parentStateJob = callerState?.jobHandle
-    let collectionScope = RuntimeCoroutineScope(
-        context: previousScope?.context ?? callerState?.makeContinuationContext() ?? RuntimeCoroutineContext()
-    )
-    collectionScope.blockingScheduler = previousScope?.blockingScheduler
-    RuntimeJobHandle.current = parentJob
-    let collectionJob = collectionScope.installJob(defaultCancellationMessage: "flatMapLatest collection was cancelled")
-    RuntimeCoroutineScope.current = collectionScope
-    RuntimeJobHandle.current = collectionJob
-    callerState?.scope = collectionScope
-    callerState?.jobHandle = collectionJob
-    defer {
-        callerState?.scope = parentStateScope
-        callerState?.jobHandle = parentStateJob
-        RuntimeCoroutineScope.current = previousScope
-        RuntimeJobHandle.current = previousJob
-        parentJob?.detachChild(collectionJob.identityHandle)
-        _ = runtimeReleaseObject(collectionJob.identityHandle)
+    return runtimeFlowWithCollectionScope(cancellationMessage: "flatMapLatest collection was cancelled") { collectionScope, collectionJob in
+        let latestState = RuntimeFlowLatestFlatMapState(
+            mapperFnPtr: mapperFnPtr,
+            collectionScope: collectionScope,
+            collectionJob: collectionJob
+        )
+        let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
+        let receiverRaw = unsafeBitCast(
+            runtimeFlowLatestFlatMapReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
+            to: Int.self
+        )
+        let upstreamFailure = runtimeFlowCollectLazy(
+            sourceFlow,
+            collectorFnPtr: receiverRaw,
+            collectorEnvPtr: stateHandle,
+            continuation: 0
+        )
+        let latestResult = latestState.finish(upstreamFailure: upstreamFailure)
+        return runtimeFlowRunNormalStage(latestResult, ops: ops)
     }
-
-    let latestState = RuntimeFlowLatestFlatMapState(
-        mapperFnPtr: mapperFnPtr,
-        collectionScope: collectionScope,
-        collectionJob: collectionJob
-    )
-    let stateHandle = Int(bitPattern: Unmanaged.passUnretained(latestState).toOpaque())
-    let receiverRaw = unsafeBitCast(
-        runtimeFlowLatestFlatMapReceiver as @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int,
-        to: Int.self
-    )
-    let upstreamFailure = runtimeFlowCollectLazy(
-        sourceFlow,
-        collectorFnPtr: receiverRaw,
-        collectorEnvPtr: stateHandle,
-        continuation: 0
-    )
-    let latestResult = latestState.finish(upstreamFailure: upstreamFailure)
-    return runtimeFlowRunNormalStage(latestResult, ops: ops)
 }
 
-private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
+private final class RuntimeFlowLatestFlatMapState: RuntimeFlowLatestState, @unchecked Sendable {
     static let innerFlowArgument = Int64.min
     static let stateArgument = Int64.min + 1
 
-    private let lock = NSLock()
     private let mapperFnPtr: Int
-    private let collectionScope: RuntimeCoroutineScope
-    private let collectionJob: RuntimeJobHandle
-    private var activeJob: RuntimeJobHandle?
     private var values: [Int] = []
-    private var failure = 0
 
     init(
         mapperFnPtr: Int,
@@ -2197,35 +2187,11 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         collectionJob: RuntimeJobHandle
     ) {
         self.mapperFnPtr = mapperFnPtr
-        self.collectionScope = collectionScope
-        self.collectionJob = collectionJob
+        super.init(collectionScope: collectionScope, collectionJob: collectionJob)
     }
 
     func append(_ value: Int) {
-        lock.lock()
-        values.append(value)
-        lock.unlock()
-    }
-
-    private func failureSnapshot() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return failure
-    }
-
-    private func recordFailure(_ exception: Int) {
-        guard exception != 0, kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if failure == 0 { failure = exception }
-        lock.unlock()
-    }
-
-    private func takeActiveJob() -> RuntimeJobHandle? {
-        lock.lock()
-        let job = activeJob
-        activeJob = nil
-        lock.unlock()
-        return job
+        lock.withLock { values.append(value) }
     }
 
     func receive(_ value: Int) -> Int {
@@ -2287,9 +2253,7 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
         continuationState.jobHandle = actionJob
         continuationState.flowCollectContext = runtimeFlowLatestInnerCollectContext(innerFlow, state: self)
 
-        lock.lock()
-        activeJob = actionJob
-        lock.unlock()
+        installActiveJob(actionJob)
         actionJob.markStarted()
 
         let entryPointRaw: Int
@@ -2318,9 +2282,7 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
             }
             self?.collectionJob.detachChild(actionHandle)
             _ = runtimeReleaseObject(actionHandle)
-            self?.lock.lock()
-            if self?.activeJob === actionJob { self?.activeJob = nil }
-            self?.lock.unlock()
+            self?.clearActiveJob(actionJob)
         }
         return failureSnapshot()
     }
@@ -2334,21 +2296,8 @@ private final class RuntimeFlowLatestFlatMapState: @unchecked Sendable {
             }
             _ = active.join()
         }
-        let nestedFailure = collectionScope.waitForChildren()
-        let actionFailure = failureSnapshot()
-        let cancellation = collectionJob.cancellationSnapshot()
-            ? collectionJob.cancellationCauseSnapshot() : 0
-        let finalFailure = actionFailure != 0 ? actionFailure
-            : (upstreamFailure != 0 ? upstreamFailure
-                : (nestedFailure != 0 ? nestedFailure : cancellation))
-        if finalFailure != 0 {
-            _ = collectionJob.completeExceptionally(with: finalFailure)
-        } else {
-            _ = collectionJob.complete(with: 0)
-        }
-        lock.lock()
-        let resultValues = values
-        lock.unlock()
+        let finalFailure = settle(upstreamFailure: upstreamFailure)
+        let resultValues = lock.withLock { values }
         return RuntimeFlowExecutionResult(values: resultValues, failure: finalFailure == 0 ? nil : finalFailure)
     }
 }
