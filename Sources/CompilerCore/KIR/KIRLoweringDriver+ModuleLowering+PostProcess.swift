@@ -171,8 +171,7 @@ extension KIRLoweringDriver {
                 symbol: symbol, callee: callee, arguments: arguments,
                 result: callResult, canThrow: true, thrownResult: context.exceptionSlot
             ))
-            let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            result.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
+            let unknownTypeToken = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &result)
             result.append(.copy(from: unknownTypeToken, to: context.exceptionTypeSlot))
             result.append(.jumpIfNotNull(value: context.exceptionSlot, target: context.thrownTarget))
         }
