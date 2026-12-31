@@ -12,6 +12,7 @@ final class RuntimeSequenceIteratorBox {
     fileprivate var index: Int = 0
     fileprivate var materialized: Bool = false
     private var flatMapCursor: RuntimeSequenceFlatMapIteratorCursor?
+    private var concatCursor: RuntimeSequenceConcatIteratorCursor?
     fileprivate var pullCursor: RuntimeSequencePullIteratorCursor?
     private var directDelegated: RuntimeSequenceSourceIterator?
     private var delegatedIteratorRaw: Int?
@@ -53,6 +54,9 @@ final class RuntimeSequenceIteratorBox {
                 return
             }
             source = .delegated(delegated)
+        case let .concatSource(lhsRaw, rhsRaw) where seq.steps.count == 1:
+            concatCursor = RuntimeSequenceConcatIteratorCursor(seq: seq, lhsRaw: lhsRaw, rhsRaw: rhsRaw)
+            return
         case .concatSource, .minusSource:
             source = .composite(RuntimeSequenceCompositeSourceCursor(step: firstStep))
         default:
@@ -63,7 +67,7 @@ final class RuntimeSequenceIteratorBox {
 
     func materialize(outThrown: UnsafeMutablePointer<Int>?) {
         guard !materialized else { return }
-        guard pullCursor == nil else { return }
+        guard pullCursor == nil, concatCursor == nil else { return }
         elements = evaluateSequence(seq, outThrown: outThrown, markConsumption: true)
         materialized = true
     }
@@ -71,6 +75,9 @@ final class RuntimeSequenceIteratorBox {
     func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
         if let directDelegated {
             return directDelegated.hasNext(outThrown: outThrown)
+        }
+        if let concatCursor {
+            return concatCursor.hasNext(outThrown: outThrown)
         }
         if let pullCursor {
             return pullCursor.hasNext(outThrown: outThrown)
@@ -88,6 +95,9 @@ final class RuntimeSequenceIteratorBox {
             // not add a hasNext probe or prefetch for the untransformed view.
             return directDelegated.nextReady(outThrown: outThrown)
         }
+        if let concatCursor {
+            return concatCursor.next(outThrown: outThrown)
+        }
         if let pullCursor {
             return pullCursor.next(outThrown: outThrown)
         }
@@ -100,6 +110,79 @@ final class RuntimeSequenceIteratorBox {
         let value = elements[index]
         index += 1
         return value
+    }
+}
+
+// Untransformed concatenation follows FlatteningSequence's iterator contract:
+// cache availability, never the element. A new source is consumed before
+// acquisition/probe, and the current iterator is replaced only after a
+// successful initial probe. The transformed evaluator remains pull-based.
+private final class RuntimeSequenceConcatIteratorCursor {
+    private enum Readiness { case unknown, ready, exhausted }
+
+    private let seq: RuntimeSequenceBox
+    private let sources: [Int]
+    private var nextSourceIndex = 0
+    private var current: RuntimeSequenceSourceIterator?
+    // Preserve the composite cursor's existing owned-source lifetime even
+    // after a segment is exhausted or its first probe has failed.
+    private var acquired: [RuntimeSequenceSourceIterator] = []
+    private var readiness: Readiness = .unknown
+    private var started = false
+
+    init(seq: RuntimeSequenceBox, lhsRaw: Int, rhsRaw: Int) {
+        self.seq = seq
+        sources = [lhsRaw, rhsRaw]
+    }
+
+    func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
+        switch readiness {
+        case .ready: return true
+        case .exhausted: return false
+        case .unknown: break
+        }
+        if !started {
+            started = true
+            guard runtimeSequenceBeginTraversal(seq, outThrown: outThrown) else {
+                readiness = .exhausted
+                return false
+            }
+        }
+        if let current {
+            let available = current.hasNext(outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+            if available {
+                readiness = .ready
+                return true
+            }
+        }
+        while nextSourceIndex < sources.count {
+            let raw = sources[nextSourceIndex]
+            nextSourceIndex += 1
+            guard let candidate = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
+                if (outThrown?.pointee ?? 0) != 0 { return false }
+                continue
+            }
+            acquired.append(candidate)
+            let available = candidate.hasNext(outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+            if available {
+                current = candidate
+                readiness = .ready
+                return true
+            }
+        }
+        current = nil
+        readiness = .exhausted
+        return false
+    }
+
+    func next(outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        let available = hasNext(outThrown: outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+        guard available, let current else { return runtimeThrowIteratorExhausted(outThrown) }
+        readiness = .unknown
+        return current.nextReady(outThrown: outThrown)
     }
 }
 
