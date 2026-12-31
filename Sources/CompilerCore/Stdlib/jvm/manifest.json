@@ -52,7 +52,7 @@
     "kotlin/sequences/SequenceRunningReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/Iterables.kt.tmpl",
-    "kotlin/collections/IterableSignedSums.kt.tmpl",
+    "kotlin/collections/ListCollectionOps.kt.tmpl",
     "kotlin/sequences/SequenceAverages.kt",
     "kotlin/sequences/SequenceAsIterable.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
@@ -2424,7 +2424,7 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "kotlin/collections/IterableSignedSums.kt.tmpl",
+      "path": "kotlin/collections/ListCollectionOps.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/iterable-numeric-aggregates.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
