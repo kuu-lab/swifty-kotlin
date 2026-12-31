@@ -227,6 +227,7 @@ private def Query.tag : ParserProofs.WasmFunctionName.Query → UInt8
   | .numberSuffix => 2
   | .syntheticPrefix => 3
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.WasmFunctionNameFFI.compute ParserProofs.Runtime.WasmFunctionNameFFI.query
 @[export kswiftk_lean_wasm_function_name_end]
 def compute (context : USize) (endOffset : UInt64) : UInt64 :=
   demangledEnd (fun kind endOffset =>
