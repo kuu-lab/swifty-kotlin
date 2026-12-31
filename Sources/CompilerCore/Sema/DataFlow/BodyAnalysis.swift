@@ -589,14 +589,14 @@ extension DataFlowSemaPhase {
                    )
                }) {
                 let supported = switch types.kind(of: baseType) {
-                case .typeParam: true
+                case .typeParam, .stringStruct, .any: true
                 case let .classType(nominal): !nominal.args.isEmpty
                 default: false
                 }
                 guard supported, types.nullability(of: baseType) == .nonNull else {
                     diagnostics?.error(
                         "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
-                        "@KsPlatformType requires a non-null-written type parameter or parameterized class type.",
+                        "@KsPlatformType requires a non-null-written type parameter, parameterized class, String or Any.",
                         range: usageRange
                     )
                     return baseType

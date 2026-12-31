@@ -3753,11 +3753,19 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            let returnType = method.isConstructor ? signature.returnType : platformType(
-                signature.returnType, array: array, types: sema.types,
-                includingArrayElements: info.isKotlinFileFacade == nil,
-                includingProjectedArguments: javaCollectionResult(method) != nil
-            )
+            let returnType: TypeID
+            let collectionResult = javaCollectionResult(method)
+            if method.isConstructor {
+                returnType = signature.returnType
+            } else if collectionResult == .previousValue {
+                returnType = sema.types.withNullability(.nullable, for: signature.returnType)
+            } else {
+                returnType = platformType(
+                    signature.returnType, array: array, types: sema.types,
+                    includingArrayElements: info.isKotlinFileFacade == nil,
+                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry
+                )
+            }
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,

@@ -100,10 +100,26 @@ extension JVMClasspathIndex {
     enum JavaCollectionResult {
         case comparator
         case mutableEntry
+        case previousValue
+        case computedValue
     }
 
     func javaCollectionResult(_ method: JVMForeignMethod) -> JavaCollectionResult? {
-        guard !method.isStatic, method.parameters.isEmpty, method.kotlinFunction == nil else { return nil }
+        guard !method.isStatic, method.kotlinFunction == nil else { return nil }
+        if method.parameters.count == 2,
+           method.result.referenceName == "java/lang/Object",
+           method.parameters[0].referenceName == "java/lang/Object",
+           isJavaConcurrentMapClass(method.owner),
+           let contract = classes["java/util/concurrent/ConcurrentMap"]?.methods.first(where: {
+               $0.name == method.name && $0.descriptor == method.descriptor && !$0.isStatic
+           }) {
+            switch method.parameters[1].referenceName {
+            case "java/lang/Object" where contract.isAbstract: return .previousValue
+            case "java/util/function/Function": return .computedValue
+            default: return nil
+            }
+        }
+        guard method.parameters.isEmpty else { return nil }
         switch method.result.referenceName {
         case "java/util/Comparator":
             if inheritsJavaType(method.owner, "java/util/SortedMap")
