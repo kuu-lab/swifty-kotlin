@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct VarianceCheckTests {
     private func expectVarianceDiagnostics(
-        _ source: String, count: Int, sourceLocation: SourceLocation = #_sourceLocation
+        _ source: String, count: Int, sourceLocation: Testing.SourceLocation = #_sourceLocation
     ) throws {
         let ctx = try semaContext(
             from: [source], expecting: count == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)],
