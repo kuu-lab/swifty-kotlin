@@ -79,7 +79,7 @@ struct ABIMismatchRuntimeExportParityTests {
     func testNullableDefaultRangeSelectionHasNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
-            "__kk_range_firstOrNull", "__kk_range_lastOrNull",
+            "__kk_int_range_box_or_null", "__kk_range_firstOrNull", "__kk_range_lastOrNull",
             "__kk_range_randomOrNull", "__kk_long_range_randomOrNull", "__kk_char_range_randomOrNull",
             "__kk_uint_range_randomOrNull", "__kk_ulong_range_randomOrNull",
         ] {

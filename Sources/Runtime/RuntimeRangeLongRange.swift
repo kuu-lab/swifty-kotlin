@@ -243,6 +243,11 @@ func runtimeRangeBox(from rawValue: Int) -> RuntimeRangeBox? {
     resolveRuntimeHandle(rawValue, as: RuntimeRangeBox.self)
 }
 
+@_cdecl("__kk_int_range_box_or_null")
+public func __kk_int_range_box_or_null(_ rangeRaw: Int) -> Int {
+    runtimeRangeBox(from: rangeRaw)?.kind == .intRange ? rangeRaw : runtimeNullSentinelInt
+}
+
 func runtimeRangeIteratorBox(from rawValue: Int) -> RuntimeRangeIteratorBox? {
     resolveRuntimeHandle(rawValue, as: RuntimeRangeIteratorBox.self)
 }

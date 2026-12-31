@@ -449,6 +449,7 @@ public extension RuntimeABISpec {
         rangeABI.nt("__kk_long_range_lastOrNull", "rangeRaw"),
         rangeABI.th("__kk_range_endExclusive", "rangeRaw outThrown"),
         rangeABI.nt("__kk_range_count", "rangeRaw"),
+        rangeABI.nt("__kk_int_range_box_or_null", "rangeRaw"),
         rangeABI.nt("__kk_range_contains", "rangeRaw value"),
         rangeABI.nt("__kk_range_isEmpty", "rangeRaw"),
         rangeABI.nt("__kk_range_sum", "rangeRaw"),
