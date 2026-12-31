@@ -117,8 +117,7 @@ func resolveOuterChainValue(
     var value = receiver
     for loadID in loadIDs {
         let load = loads[Int(loadID) - 1]
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(load.offset)), type: sema.types.intType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(load.offset))))
+        let offsetExpr = emitConstant(.intLiteral(Int64(load.offset)), type: sema.types.intType, arena: arena, into: &instructions)
         let nextValue = arena.appendTemporary(type: load.type)
         instructions.append(.call(
             callee: interner.intern("kk_array_get_inbounds"),
@@ -179,8 +178,7 @@ func resolveImmediateOuterInstance(
         args: [],
         nullability: .nonNull
     )))
-    let offsetExpr = arena.appendExpr(.intLiteral(Int64(outerOffset)), type: sema.types.intType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(outerOffset))))
+    let offsetExpr = emitConstant(.intLiteral(Int64(outerOffset)), type: sema.types.intType, arena: arena, into: &instructions)
     let outerValue = arena.appendTemporary(type: outerType)
     instructions.append(.call(
         callee: interner.intern("kk_array_get_inbounds"),
@@ -211,15 +209,13 @@ func allocateAndRegisterConstructedObject(
         ownerNominalSymbol = parentClassID
         slotCount = Int64(max(layout.instanceSizeWords, 1))
     }
-    let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-    instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+    let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
     let classIDValue: Int64 = if let ownerNominalSymbol {
         RuntimeTypeCheckToken.stableNominalTypeID(symbol: ownerNominalSymbol, sema: sema, interner: interner)
     } else {
         0
     }
-    let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-    instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+    let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
     let allocatedObj = arena.appendTemporary(type: allocType)
     instructions.append(.call(
         callee: interner.intern("kk_object_new"),
@@ -237,8 +233,7 @@ func allocateAndRegisterConstructedObject(
             into: &instructions
         )
         if let fieldMask = CallLowerer.dataClassFieldSlotMask(owner: ownerNominalSymbol, sema: sema) {
-            let maskExpr = arena.appendExpr(.intLiteral(fieldMask), type: intType)
-            instructions.append(.constValue(result: maskExpr, value: .intLiteral(fieldMask)))
+            let maskExpr = emitConstant(.intLiteral(fieldMask), type: intType, arena: arena, into: &instructions)
             let registerFieldsResult = arena.appendTemporary(type: intType)
             instructions.append(.call(
                 callee: interner.intern("kk_runtime_register_data_class_fields"),
@@ -363,8 +358,7 @@ private func storeInstanceSlot(
     sema: SemaModule, arena: KIRArena, interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) {
-    let offsetExpr = arena.appendExpr(.intLiteral(offset), type: offsetType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(offset)))
+    let offsetExpr = emitConstant(.intLiteral(offset), type: offsetType, arena: arena, into: &instructions)
     let storeResult = arena.appendTemporary(type: sema.types.anyType)
     instructions.append(.call(
         callee: interner.intern("kk_array_set"),
