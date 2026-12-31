@@ -322,19 +322,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferCompareByPairCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
-        ) {
-            return inferred
-        }
-
         if let inferred = inferCompareByVarargCall(
             id,
             args: args,
