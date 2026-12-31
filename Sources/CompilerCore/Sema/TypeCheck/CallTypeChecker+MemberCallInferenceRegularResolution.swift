@@ -253,9 +253,7 @@ extension CallTypeChecker {
                calleeValueExpr: request.receiverID
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(result, for: request)
         }
         let isSyntacticRangeCollectionMember = (request.calleeName == request.knownNames.plus || request.calleeName == request.knownNames.minus)
             && ControlFlowTypeChecker.isRangeExpression(request.receiverID, ast: request.ast)

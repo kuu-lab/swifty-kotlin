@@ -1027,10 +1027,7 @@ public func kk_mutable_collection_add_throwing(
             }
             return kk_box_bool(set.insert(value: value) ? 1 : 0)
         }
-        if let sourceResult = runtimeSourceMutableCollectionAdd(collectionRaw, elem, outThrown: outThrown) {
-            return sourceResult
-        }
-        return kk_box_bool(0)
+        return runtimeSourceMutableCollectionAdd(collectionRaw, elem, outThrown: outThrown) ?? kk_box_bool(0)
     }
 }
 
@@ -1058,16 +1055,13 @@ public func kk_mutable_collection_remove_throwing(
         if let set = runtimeSetBox(from: collectionRaw) {
             return kk_box_bool(set.remove(rawValue: elem) ? 1 : 0)
         }
-        if let result = runtimeSourceInterfaceCall1(
+        return runtimeSourceInterfaceCall1(
             collectionRaw, elem,
             interfaceTypeID: runtimeMutableCollectionInterfaceTypeID,
             methodSlot: 3,
             context: "MutableCollection.remove dispatch",
             outThrown: outThrown
-        ) {
-            return result
-        }
-        return kk_box_bool(0)
+        ) ?? kk_box_bool(0)
     }
 }
 
@@ -1090,16 +1084,13 @@ public func kk_mutable_collection_clear_throwing(
             _ = set.removeAll()
             return 0
         }
-        if let result = runtimeSourceInterfaceCall0(
+        return runtimeSourceInterfaceCall0(
             collectionRaw,
             interfaceTypeID: runtimeMutableCollectionInterfaceTypeID,
             methodSlot: 2,
             context: "MutableCollection.clear dispatch",
             outThrown: outThrown
-        ) {
-            return result
-        }
-        return 0
+        ) ?? 0
     }
 }
 
@@ -1122,16 +1113,13 @@ public func kk_mutable_collection_removeAll_throwing(
         if runtimeSetBox(from: collectionRaw) != nil {
             return kk_mutable_set_removeAll(collectionRaw, elementsRaw, outThrown)
         }
-        if let result = runtimeSourceInterfaceCall1(
+        return runtimeSourceInterfaceCall1(
             collectionRaw, elementsRaw,
             interfaceTypeID: runtimeMutableCollectionInterfaceTypeID,
             methodSlot: 4,
             context: "MutableCollection.removeAll dispatch",
             outThrown: outThrown
-        ) {
-            return result
-        }
-        return kk_box_bool(0)
+        ) ?? kk_box_bool(0)
     }
 }
 
@@ -1154,16 +1142,13 @@ public func kk_mutable_collection_retainAll_throwing(
         if runtimeSetBox(from: collectionRaw) != nil {
             return kk_mutable_set_retainAll(collectionRaw, elementsRaw, outThrown)
         }
-        if let result = runtimeSourceInterfaceCall1(
+        return runtimeSourceInterfaceCall1(
             collectionRaw, elementsRaw,
             interfaceTypeID: runtimeMutableCollectionInterfaceTypeID,
             methodSlot: 5,
             context: "MutableCollection.retainAll dispatch",
             outThrown: outThrown
-        ) {
-            return result
-        }
-        return kk_box_bool(0)
+        ) ?? kk_box_bool(0)
     }
 }
 
@@ -1259,16 +1244,13 @@ public func kk_mutable_list_add(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard let list = runtimeListBox(from: listRaw) else {
-            if let sourceResult = runtimeSourceInterfaceCall1(
+            return runtimeSourceInterfaceCall1(
                 listRaw, elem,
                 interfaceTypeID: runtimeMutableListInterfaceTypeID,
                 methodSlot: 2,
                 context: "MutableList.add dispatch",
                 outThrown: outThrown
-            ) {
-                return sourceResult
-            }
-            return kk_box_bool(0)
+            ) ?? kk_box_bool(0)
         }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return kk_box_bool(0) }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return kk_box_bool(0) }
@@ -1560,26 +1542,6 @@ public func kk_mutable_list_addAll(_ listRaw: Int, _ collectionRaw: Int) -> Int 
         return result
     }
     return kk_mutable_collection_addAll(listRaw, collectionRaw)
-}
-
-private func runtimeMutableSetAddAllSequence(set: RuntimeSetBox, sequenceRaw: Int) -> Int {
-    guard let values = runtimeSequenceSourceValues(from: sequenceRaw) else {
-        return kk_box_bool(0)
-    }
-    var modified = false
-    for value in values {
-        if set.insert(value: value) {
-            modified = true
-        }
-    }
-    return kk_box_bool(modified ? 1 : 0)
-}
-
-func runtimeMutableSetAddAllSequence(setRaw: Int, sequenceRaw: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw) else {
-        return kk_box_bool(0)
-    }
-    return runtimeMutableSetAddAllSequence(set: set, sequenceRaw: sequenceRaw)
 }
 
 @_cdecl("__kk_mutable_list_removeAll")

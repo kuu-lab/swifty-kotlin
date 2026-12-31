@@ -357,12 +357,15 @@ public extension TypeSystem {
         argumentTypes: [TypeID],
         suppliedIndices: [Int]
     ) -> Bool {
-        guard !suppliedIndices.isEmpty,
-              let lowerParameter = projectedCovariantWriteLowerBound(
-                  parameterType: parameterType, forbiddenOccurrences: forbiddenOccurrences,
-                  nullableWriteSymbols: nullableWriteSymbols
-              )
-        else { return false }
+        guard !suppliedIndices.isEmpty else { return false }
+        switch kind(of: parameterType) {
+        case .classType, .functionType: break
+        default: return false
+        }
+        guard let lowerParameter = concreteProjectedCovariantWriteLowerBound(
+            parameterType: parameterType, forbiddenOccurrences: forbiddenOccurrences,
+            nullableWriteSymbols: nullableWriteSymbols
+        ) else { return false }
         return suppliedIndices.allSatisfy { index in
             guard argumentTypes.indices.contains(index),
                   isConcreteProjectedWriteType(argumentTypes[index])
@@ -379,8 +382,21 @@ public extension TypeSystem {
         forbiddenOccurrences: Set<SymbolID>,
         nullableWriteSymbols: Set<SymbolID>
     ) -> TypeID? {
-        guard case .classType = kind(of: parameterType),
-              !forbiddenOccurrences.isEmpty,
+        guard case .classType = kind(of: parameterType) else { return nil }
+        return concreteProjectedCovariantWriteLowerBound(
+            parameterType: parameterType, forbiddenOccurrences: forbiddenOccurrences,
+            nullableWriteSymbols: nullableWriteSymbols
+        )
+    }
+
+    /// An already typed callable can use the same proven monotone lower
+    /// carrier. Contextual argument inference still admits only nominals.
+    private func concreteProjectedCovariantWriteLowerBound(
+        parameterType: TypeID,
+        forbiddenOccurrences: Set<SymbolID>,
+        nullableWriteSymbols: Set<SymbolID>
+    ) -> TypeID? {
+        guard !forbiddenOccurrences.isEmpty,
               forbiddenOccurrences.allSatisfy({
                   canApproximateCapturedUpperBound(in: parameterType, parameter: $0)
               })

@@ -1,13 +1,14 @@
 package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
+    val isSuspend: Boolean
     val name: String
     val parameters: List<KParameter>
     val returnType: KType
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean

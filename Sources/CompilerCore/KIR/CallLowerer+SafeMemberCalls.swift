@@ -1,3 +1,5 @@
+import RuntimeABI
+
 
 extension CallLowerer {
     // The recovered defaults describe the bundled collection, sequence and
@@ -1605,7 +1607,46 @@ extension CallLowerer {
         case ["java", "io", "InputStream"]:
             return linkName.hasPrefix("__kk_input_stream_")
         case ["java", "io", "OutputStream"]:
-            return linkName.hasPrefix("__kk_output_stream_") || linkName == "__kk_io_stream_to_string"
+            guard owner.kind == .class,
+                  let rawSlot = sema.symbols.nominalLayout(for: owner.id)?.vtableSlots[callee],
+                  let slot = RuntimeOutputStreamVTableSlot(rawValue: rawSlot),
+                  let signature = sema.symbols.functionSignature(for: callee)
+            else { return false }
+            let row = OutputStreamMemberContract.virtual(slot)
+            func matches(_ type: TypeID, _ expected: OutputStreamMemberContract.MemberType) -> Bool {
+                switch expected {
+                case .int: return type == sema.types.intType
+                case .unit: return type == sema.types.unitType
+                case .string: return type == sema.types.stringType
+                case .bytes, .list, .output:
+                    guard case let .classType(nominal) = sema.types.kind(of: type),
+                          nominal.nullability == .nonNull,
+                          nominal.enclosingTypeArgs.isEmpty,
+                          let symbol = sema.symbols.symbol(nominal.classSymbol)
+                    else { return false }
+                    switch expected {
+                    case .bytes:
+                        return symbol.fqName.map(interner.resolve) == ["kotlin", "ByteArray"] && nominal.args.isEmpty
+                    case .list:
+                        return symbol.fqName.map(interner.resolve) == ["kotlin", "collections", "List"]
+                            && nominal.args == [.out(sema.types.intType)]
+                    case .output:
+                        return symbol.id == owner.id && nominal.args.isEmpty
+                    default:
+                        return false
+                    }
+                }
+            }
+            return row.link == linkName
+                && row.name == interner.resolve(member.name)
+                && !signature.isSuspend
+                && signature.contextReceiverTypes.isEmpty
+                && signature.contextParameterTypes.isEmpty
+                && signature.typeParameterSymbols.isEmpty
+                && signature.receiverType.map { matches($0, .output) } == true
+                && signature.parameterTypes.count == row.parameters.count
+                && zip(signature.parameterTypes, row.parameters).allSatisfy { matches($0.0, $0.1.1) }
+                && matches(signature.returnType, row.result)
         case ["java", "io", "Writer"], ["java", "io", "BufferedWriter"]:
             // Writer-family members all link to the shared __kk_buffered_writer_*
             // bridges, which accept any RuntimeJavaWriter handle. Covering

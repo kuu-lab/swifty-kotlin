@@ -244,37 +244,72 @@ extension CallTypeChecker {
         func fixedInputCall() -> CallExpr? {
             // Boolean and String inputs have a fixed final type. The
             // package-function case can also probe known nonnull primitive
-            // locals. Leave contextual arguments and numeric literals (which
+            // locals. Explicit generic calls may additionally use a fixed
+            // nongeneric nominal local. Leave contextual arguments and numeric literals (which
             // may acquire their width from a candidate) to ordinary inference.
             var callArgs: [CallArg] = []
             for argument in args {
                 guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
                 let type: TypeID
+                var signedIntegerLiteral: Int64? = nil
                 switch ctx.ast.arena.expr(argument.expr) {
                 case .boolLiteral:
                     type = sema.types.booleanType
                 case .stringLiteral:
                     type = sema.types.stringType
+                case .longLiteral where !explicitTypeArgs.isEmpty:
+                    // A parsed Long is already fixed (including wide
+                    // unsuffixed literals); do not give it narrowing evidence.
+                    type = sema.types.longType
                 case let .nameRef(localName, _):
-                    guard let known = locals[localName]?.type else { return nil }
+                    guard let local = locals[localName] else { return nil }
+                    let known = local.type
                     if known != sema.types.booleanType, known != sema.types.stringType {
-                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty,
-                              case .primitive(_, .nonNull) = sema.types.kind(of: known)
-                        else { return nil }
+                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty else { return nil }
+                        switch sema.types.kind(of: known) {
+                        case .primitive(_, .nonNull):
+                            break
+                        case let .classType(nominal) where !explicitTypeArgs.isEmpty:
+                            // Ordinary initialized values carry their current
+                            // (possibly smart-cast) local type. No contextual
+                            // invocation, classifier value or open generic
+                            // carrier should participate in this probe.
+                            guard local.isInitialized,
+                                  ctx.whenSubjectTypes[argument.expr] == nil,
+                                  localName != KnownCompilerNames(interner: ctx.interner).thisName,
+                                  let symbol = ctx.cachedSymbol(local.symbol),
+                                  symbol.kind == .local || symbol.kind == .valueParameter,
+                                  nominal.nullability == .nonNull,
+                                  sema.types.allTypeArguments(for: nominal).isEmpty,
+                                  isClosedMemberInputType(known, sema: sema),
+                                  sema.types.allTypeParameterSymbols(for: nominal.classSymbol).isEmpty
+                            else { return nil }
+                        default:
+                            return nil
+                        }
                     }
                     type = known
                 default:
-                    return nil
+                    guard !explicitTypeArgs.isEmpty,
+                          isContextualizableIntegerLiteral(argument.expr, ast: ctx.ast),
+                          let value = integerLiteralValues(argument.expr, ast: ctx.ast).signed
+                    else { return nil }
+                    type = ExprTypeChecker.intLiteralType(
+                        expectedType: nil, sema: sema, literalValue: value
+                    )
+                    signedIntegerLiteral = value
                 }
-                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast,
+                                               signedIntegerLiteral: signedIntegerLiteral))
             }
             return CallExpr(range: range, calleeName: name, args: callArgs,
                             explicitTypeArgs: explicitTypeArgs)
         }
 
         // Explicit generic applications with genuinely fixed inputs can use
-        // the ordinary pure probe. Do not contextualize numeric literals,
-        // callbacks or deferred type parameters to choose an import tier.
+        // the ordinary pure probe, with the usual signed integer literal
+        // evidence. Do not infer callbacks or deferred type parameters
+        // to choose an import tier.
         let explicitFixedCall: CallExpr?
         if explicitTypeArgs.isEmpty {
             explicitFixedCall = nil

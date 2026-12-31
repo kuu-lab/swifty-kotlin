@@ -576,23 +576,17 @@ struct ConstantCollector {
             guard let value = integerValue(of: receiverConst) else { return nil }
             return .longLiteral(value)
         case "toFloat":
+            if let value = integerValue(of: receiverConst) {
+                return .floatLiteral(Double(Float(value)))
+            }
             switch receiverConst {
-            case let .intLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .longLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .charLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .floatLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .doubleLiteral(value): return .floatLiteral(Double(Float(value)))
+            case let .floatLiteral(value), let .doubleLiteral(value):
+                return .floatLiteral(Double(Float(value)))
             default: return nil
             }
         case "toDouble":
-            switch receiverConst {
-            case let .intLiteral(value): return .doubleLiteral(Double(value))
-            case let .longLiteral(value): return .doubleLiteral(Double(value))
-            case let .charLiteral(value): return .doubleLiteral(Double(value))
-            case let .floatLiteral(value): return .doubleLiteral(Double(Float(value)))
-            case let .doubleLiteral(value): return .doubleLiteral(value)
-            default: return nil
-            }
+            let value = floatingValue(of: receiverConst) ?? integerValue(of: receiverConst).map { Double($0) }
+            return value.map { .doubleLiteral($0) }
         case "toChar":
             guard let value = integerValue(of: receiverConst) else { return nil }
             return .charLiteral(UInt32(UInt16(truncatingIfNeeded: value)))

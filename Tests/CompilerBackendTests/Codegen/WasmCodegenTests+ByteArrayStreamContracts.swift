@@ -39,6 +39,7 @@ extension WasmCodegenTests {
             ("message", "__kk_throwable_message", 1, false),
             ("is", "kk_op_is", 2, false),
             ("reserveObject", "kk_object_new", 2, false),
+            ("list", "__kk_singleton_list_of", 1, false),
         ]
         for wrapper in wrappers.prefix(13) {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity))
@@ -78,6 +79,7 @@ extension WasmCodegenTests {
             ("virtualRead", 1, .vtable(slot: 1)),
             ("virtualAvailable", 1, .vtable(slot: 2)),
             ("virtualSkip", 2, .vtable(slot: 3)),
+            ("virtualReadList", 2, .vtable(slot: 4)),
             ("virtualReadBytes", 2, .vtable(slot: 5)),
             ("virtualReadRange", 4, .vtable(slot: 6)),
             ("interfaceClose", 1, .itableDynamic(interfaceTypeID: nominalIDs[2], methodSlot: 0)),
@@ -159,6 +161,15 @@ extension WasmCodegenTests {
         const x=e.rangeStream(a,1n,3n);check(e.readRange(x,b,0n,0n)===0n&&e.available(x)===3n,'zero before EOF');
         e.close(x);noError();check(e.read(x)===255n,'explicit close no-op');
         const er=e.readAll(e.stream(empty));noError();check(values(er)==='','empty readAll');
+        const slotInput=e.stream(bytes([65,66,67,68])),slotBuffer=bytes([0,0]);
+        const slotList=e.list(0n);
+        for(const readSlot of [e.virtualReadList,e.virtualReadBytes]) {
+          readSlot(slotInput,slotList);const err=e.lastError();
+          check(err && e.typeID(err)===e.type4(),'List carrier rejection');
+          check(e.available(slotInput)===4n,'rejected List changed cursor');
+        }
+        check(e.virtualReadList(slotInput,slotBuffer)===2n && values(slotBuffer)==='65,66','slot4 raw bridge');noError();
+        check(e.virtualReadBytes(slotInput,slotBuffer)===2n && values(slotBuffer)==='67,68','slot5 raw bridge');noError();
         for(const bad of [0n,-1n,9223372036854775807n,s,b]){if(bad===s)continue;for(const f of [e.read,e.available,e.reset,e.supported,e.close]){try{f(bad);throw Error('accepted invalid stream')}catch(err){check(err instanceof WebAssembly.RuntimeError,'trap expected')}}}
         """)
         let output = try #require(run)

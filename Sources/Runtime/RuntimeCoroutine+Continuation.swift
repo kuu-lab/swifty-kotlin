@@ -820,6 +820,18 @@ func runtimeStartLaunchedBody(
     )
 }
 
+/// Allocate and register only the launch job. Install the continuation in
+/// the caller so creation probes retain the original launch stack frames.
+func runtimeAllocateLaunchJob(debugName: String) -> (RuntimeJobHandle, UnsafeMutableRawPointer) {
+    let job = RuntimeJobHandle()
+    job.debugName = debugName
+    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
+    runtimeStorage.withGCLock { state in
+        state.objectPointers.insert(UInt(bitPattern: jobPtr))
+    }
+    return (job, jobPtr)
+}
+
 /// Queue a fully registered eager launch. Creation probes are captured by the
 /// caller when installing the continuation, before this shared scheduling path.
 func runtimeEnqueueEagerLaunch(
@@ -873,12 +885,7 @@ func runtimeEnqueueEagerLaunch(
 
 @_cdecl("kk_kxmini_launch")
 public func kk_kxmini_launch(_ entryPointRaw: Int, _ functionID: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "StandaloneCoroutine")
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state

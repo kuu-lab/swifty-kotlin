@@ -696,8 +696,12 @@ final class RuntimeIteratorBuilderBox: @unchecked Sendable {
             closureRaw: builderHandle,
             outThrown: &thrown
         )
+        markFinished(thrown: thrown)
+    }
+
+    private func markFinished(thrown: Int? = nil) {
         stateLock.lock()
-        failure = thrown
+        if let thrown { failure = thrown }
         state = .done
         stateLock.unlock()
         consumerGate.signal()
@@ -726,21 +730,14 @@ final class RuntimeIteratorBuilderBox: @unchecked Sendable {
                 entryPointRaw: fnPtr,
                 continuation: continuation,
                 onCompletion: { _, thrown, _ in
-                    box.stateLock.lock()
-                    box.failure = thrown
-                    box.state = .done
-                    box.stateLock.unlock()
-                    box.consumerGate.signal()
+                    box.markFinished(thrown: thrown)
                 }
             )
             return
         }
 
         guard let state = runtimeContinuationState(from: continuation) else {
-            stateLock.lock()
-            self.state = .done
-            stateLock.unlock()
-            consumerGate.signal()
+            markFinished()
             return
         }
         if let doubleResume = state.resume(with: 0) {

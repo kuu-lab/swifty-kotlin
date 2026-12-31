@@ -140,7 +140,7 @@ struct RangeWindowBootstrapTests {
         try withTemporaryFile(contents: declarations) { input in
             let options = CompilerOptions(
                 moduleName: "RangeWindowProject", inputs: [input], outputPath: library.path,
-                emit: .library, target: defaultTargetTriple(),
+                emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)

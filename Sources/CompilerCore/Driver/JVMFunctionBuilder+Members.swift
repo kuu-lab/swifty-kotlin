@@ -386,6 +386,14 @@ extension JVMFunctionBuilder {
                     return property
                 }
             }
+            // The ordinary source/imported routes above remain authoritative.
+            // Only explicit member writes may use a mapped catalog accessor pair.
+            switch arena.expr(id) {
+            case .memberAssign, .safeMemberAssign:
+                if let property = program.catalogMappedMutableProperty(for: symbol) { return property }
+            default:
+                break
+            }
         }
         let name: InternedString?
         switch arena.expr(id) {

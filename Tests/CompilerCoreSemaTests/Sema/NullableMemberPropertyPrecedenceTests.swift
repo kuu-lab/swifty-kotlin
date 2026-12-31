@@ -138,7 +138,18 @@ struct NullableMemberSetterPrecedenceTests {
         let direct = try #require(ids.first)
         let setter = try #require(sema.bindings.callBinding(for: direct)?.chosenCallee)
         #expect(sema.symbols.functionSignature(for: setter)?.parameterTypes == [sema.types.stringType])
-        let owner = try #require(sema.symbols.accessorOwnerProperty(for: setter))
+        // Authored extension accessors use the declaration parent and forward
+        // accessor registration, not the imported accessor metadata redirect.
+        let owner = try #require(sema.symbols.parentSymbol(for: setter))
+        let declaration = try #require(sema.symbols.symbol(owner))
+        #expect(declaration.kind == .property)
+        #expect(declaration.fqName.map(ctx.interner.resolve) == ["mark"])
+        #expect(declaration.declSite != nil)
+        #expect(!declaration.flags.contains(.importedLibrary))
+        let box = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("Box")]))
+        let receiver = sema.types.make(.classType(ClassType(classSymbol: box, args: [], nullability: .nullable)))
+        #expect(sema.symbols.extensionPropertyReceiverType(for: owner) == receiver)
+        #expect(sema.symbols.functionSignature(for: setter)?.receiverType == receiver)
         #expect(sema.symbols.extensionPropertySetterAccessor(for: owner) == setter)
         for id in ids.dropFirst() {
             #expect(sema.bindings.callBinding(for: id)?.chosenCallee != setter)
@@ -208,7 +219,18 @@ struct NullableMemberSetterPrecedenceTests {
         let direct = try #require(ids.first)
         let setter = try #require(sema.bindings.callBinding(for: direct)?.chosenCallee)
         #expect(sema.symbols.functionSignature(for: setter)?.parameterTypes == [sema.types.stringType])
-        let owner = try #require(sema.symbols.accessorOwnerProperty(for: setter))
+        // Authored extension accessors use the declaration parent and forward
+        // accessor registration, not the imported accessor metadata redirect.
+        let owner = try #require(sema.symbols.parentSymbol(for: setter))
+        let declaration = try #require(sema.symbols.symbol(owner))
+        #expect(declaration.kind == .property)
+        #expect(declaration.fqName.map(ctx.interner.resolve) == ["mark"])
+        #expect(declaration.declSite != nil)
+        #expect(!declaration.flags.contains(.importedLibrary))
+        let box = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("Box")]))
+        let receiver = sema.types.make(.classType(ClassType(classSymbol: box, args: [], nullability: .nullable)))
+        #expect(sema.symbols.extensionPropertyReceiverType(for: owner) == receiver)
+        #expect(sema.symbols.functionSignature(for: setter)?.receiverType == receiver)
         #expect(sema.symbols.extensionPropertySetterAccessor(for: owner) == setter)
         for id in ids.dropFirst() {
             #expect(sema.bindings.callBinding(for: id)?.chosenCallee != setter)
