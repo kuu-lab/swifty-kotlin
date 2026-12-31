@@ -371,6 +371,25 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func nominalAncestryRegistrationUsesInternalTwoWordExports() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for (name, parent) in [("__kk_type_register_super", "superTypeId"), ("__kk_type_register_iface", "ifaceTypeId")] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(spec.parameters.map(\.name) == ["childTypeId", parent])
+            #expect(spec.parameters.map(\.type) == [.intptr, .intptr])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let legacy = String(name.dropFirst(2))
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
+        }
+    }
+
+    @Test
     func testKClassMetadataRegistrationHasNoThrownResultChannel() throws {
         let name = "__kk_kclass_register_metadata"
         let exports = try runtimeExportedABIs()
