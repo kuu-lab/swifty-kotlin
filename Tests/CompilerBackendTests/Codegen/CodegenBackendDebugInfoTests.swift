@@ -20,7 +20,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: true,
                 includeStdlib: false
             )
@@ -41,7 +41,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 inputs: [path],
                 outputPath: noDebugBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: false,
                 includeStdlib: false
             )
@@ -76,7 +76,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .llvmIR,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: true,
                 includeStdlib: false
             )
@@ -119,13 +119,13 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backendWithDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
         )
         let backendNoDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics
@@ -201,7 +201,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
@@ -258,7 +258,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
@@ -309,13 +309,13 @@ struct CodegenBackendDwarfAndInstructionLocationTrackingTests {
         )
 
         let backendDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
         )
         let backendNoDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics
