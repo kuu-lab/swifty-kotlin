@@ -120,17 +120,7 @@ public enum JVMBytecode {
 
     /// The byte length of the instruction at `pc`, or nil if `code` is malformed.
     public static func length(of code: [UInt8], at pc: Int) -> Int? {
-        guard code.indices.contains(pc) else { return nil }
-        let alignedStart = pc & ~3
-        // A switch at pc can read through the last byte of its aligned header.
-        let header = code[alignedStart..<min(code.count, alignedStart + 16)]
-        let input = JVMInstructionLengthScanInput(
-            code: header.map(UInt64.init),
-            pc: UInt64(pc - alignedStart),
-            codeSize: UInt64(code.count - alignedStart)
-        )
-        guard let result = LeanParser.runScan(input), result.length != 0 else { return nil }
-        return Int(result.length)
+        LeanJVMRawClassfile.instructionLength(of: code, at: pc)
     }
 }
 
