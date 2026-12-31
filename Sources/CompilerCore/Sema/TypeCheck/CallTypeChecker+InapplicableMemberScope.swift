@@ -179,7 +179,7 @@ extension CallTypeChecker {
         locals: LocalBindings,
         excluding excluded: Set<SymbolID> = []
     ) -> [SymbolID]? {
-        guard explicitTypeArgs.isEmpty, locals[name] == nil,
+        guard locals[name] == nil,
               !original.isEmpty, let file = ctx.currentASTFile
         else { return nil }
         let originalExtensions = original.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
@@ -236,7 +236,7 @@ extension CallTypeChecker {
                 case let .nameRef(localName, _):
                     guard let known = locals[localName]?.type else { return nil }
                     if known != sema.types.booleanType, known != sema.types.stringType {
-                        guard originalPackageFunctions,
+                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty,
                               case .primitive(_, .nonNull) = sema.types.kind(of: known)
                         else { return nil }
                     }
@@ -246,15 +246,31 @@ extension CallTypeChecker {
                 }
                 callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
             }
-            return CallExpr(range: range, calleeName: name, args: callArgs)
+            return CallExpr(range: range, calleeName: name, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs)
         }
 
-        let closedPackageExtensions = originalExtensions && fixedInputCall() == nil
+        // Explicit generic applications with genuinely fixed inputs can use
+        // the ordinary pure probe. Do not contextualize numeric literals,
+        // callbacks or deferred type parameters to choose an import tier.
+        let explicitFixedCall: CallExpr?
+        if explicitTypeArgs.isEmpty {
+            explicitFixedCall = nil
+        } else {
+            guard originalExtensions, ctx.builderInference == nil,
+                  explicitTypeArgs.allSatisfy({ isClosedMemberInputType($0, sema: sema) }),
+                  let call = fixedInputCall()
+            else { return nil }
+            explicitFixedCall = call
+        }
+        let closedPackageExtensions = originalExtensions
+            && (explicitFixedCall != nil || fixedInputCall() == nil)
             && original.allSatisfy { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                 return !symbol.flags.contains(.localFunction)
                     && Array(symbol.fqName.dropLast()) == file.packageFQName
             }
+        guard explicitFixedCall == nil || closedPackageExtensions else { return nil }
         if originalPackageFunctions || closedPackageExtensions {
             // Nonreceiver package functions sit below an applicable explicitly
             // imported extension of an implicit receiver. A truly local
@@ -283,10 +299,15 @@ extension CallTypeChecker {
                     guard !tier.isEmpty, tier.allSatisfy(importedSet.contains) else { return nil }
                 }
                 guard !tier.isEmpty else { continue }
-                switch closedMemberInputApplicability(
-                    tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
-                    receiverType: entry.type, name: name, ctx: ctx, locals: locals
-                ) {
+                let applicability: MemberApplicabilityScopeVerdict = if explicitFixedCall != nil {
+                    .deferred
+                } else {
+                    closedMemberInputApplicability(
+                        tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                        receiverType: entry.type, name: name, ctx: ctx, locals: locals
+                    )
+                }
+                switch applicability {
                 case .applicable:
                     return tier
                 case .inapplicable:
@@ -297,7 +318,7 @@ extension CallTypeChecker {
                     // though its actual inputs are fixed. Probe the same
                     // ordinary tier without inventing an input type, then let
                     // normal resolution choose among all of its declarations.
-                    guard let call = fixedInputCall(),
+                    guard let call = explicitFixedCall ?? fixedInputCall(),
                           !ctx.resolver.probeCall(
                               candidates: tier, call: call, expectedType: nil,
                               implicitReceiverType: entry.type, ctx: sema
