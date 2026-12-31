@@ -101,6 +101,74 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func zeroReceiverSetterInheritsItsPhysicalFunctionType(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package setterprobe
+                import kotlin.reflect.KMutableProperty0
+                fun direct(property: KMutableProperty0<Int>, value: Int) { property.setter.invoke(value) }
+                fun setter(property: KMutableProperty0<Int>): KMutableProperty0.Setter<Int> = property.setter
+                fun throughSetter(setter: KMutableProperty0.Setter<Int>, value: Int) { setter(value) }
+                fun asFunction(property: KMutableProperty0<Int>): (Int) -> Unit = property.setter
+                fun nullable(property: KMutableProperty0<String?>): (String?) -> Unit = property.setter
+                fun ordinary(property: KMutableProperty0<Int>, value: Int) { property.set(value) }
+                fun read(property: KMutableProperty0<Int>): Int = property.get()
+                class Setter { fun invoke(value: Int): Int = value + 1 }
+                fun namesake(setter: Setter): Int = setter.invoke(76)
+                """
+            let driver = """
+                import setterprobe.*
+                var number = 7
+                var text: String? = "value"
+                fun main() {
+                    direct(::number, 11)
+                    println(number)
+                    throughSetter(setter(::number), 17)
+                    println(number)
+                    asFunction(::number)(31)
+                    println(number)
+                    nullable(::text)(null)
+                    println(text)
+                    ordinary(::number, 41)
+                    println(read(::number))
+                    println(namesake(Setter()))
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-Xverify:all", "-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "11\n17\n31\nnull\n41\n77\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "setter.jar" : "setter-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-Xverify:all", "-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "setterprobe.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KMutableProperty0.getSetter:()Lkotlin/reflect/KMutableProperty0$Setter;"))
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KMutableProperty0.set:(Ljava/lang/Object;)V"))
+            for method in ["direct", "throughSetter"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("invoke:(Ljava/lang/Object;)Ljava/lang/Object;"))
+            }
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func twoReceiverReflectionUsesDeclaredClassfileContract(mode: EmitMode) throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":")

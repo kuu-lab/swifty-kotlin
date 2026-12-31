@@ -42,7 +42,7 @@ interface KProperty2<D, E, out V>: KProperty<V>, (D, E) -> V {
 interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     fun set(value: V)
     override val setter: Setter<V>
-    interface Setter<V>: KMutableProperty.Setter<V> { operator fun invoke(value: V) }
+    interface Setter<V>: KMutableProperty.Setter<V>, (V) -> Unit
 }
 interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     fun set(receiver: T, value: V)
