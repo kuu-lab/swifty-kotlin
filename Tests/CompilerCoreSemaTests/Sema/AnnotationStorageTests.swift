@@ -486,7 +486,9 @@ struct IntroducedAtVersionOverloadingTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let ctx = try makeCompilationContext(
+                inputs: [path], bundledStdlibFiles: ["kotlin/ExperimentalVersionOverloading.kt"]
+            )
             try runSema(ctx)
 
             let diagnostics = diagnosticsForPath(path, in: ctx)
