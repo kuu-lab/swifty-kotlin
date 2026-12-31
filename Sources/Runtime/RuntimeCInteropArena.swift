@@ -129,6 +129,27 @@ func withLiveCInteropAllocation<T>(_ allocation: RuntimeCInteropAllocation?, _ b
     return body()
 }
 
+private func runtimeCInteropAllocateZeroed(
+    size: Int, align: Int, failureMessage: @autoclosure () -> String
+) -> RuntimeCInteropAllocation {
+    let byteSize = max(1, size)
+    let raw: UnsafeMutableRawPointer
+    if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
+        var ptr: UnsafeMutableRawPointer?
+        if posix_memalign(&ptr, align, byteSize) != 0 || ptr == nil {
+            runtimeStructuredPanic(failureMessage())
+        }
+        raw = ptr.unsafelyUnwrapped
+    } else {
+        guard let allocated = malloc(byteSize) else {
+            runtimeStructuredPanic(failureMessage())
+        }
+        raw = allocated
+    }
+    raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
+    return RuntimeCInteropAllocation(raw)
+}
+
 final class RuntimeCInteropArenaBox: @unchecked Sendable {
     private let lock = NSLock()
     private var allocations: [RuntimeCInteropAllocation] = []
@@ -151,22 +172,9 @@ final class RuntimeCInteropArenaBox: @unchecked Sendable {
         if cleared {
             runtimeStructuredPanic("kotlinx.cinterop: allocation into a cleared scope")
         }
-        let byteSize = max(1, size)
-        let raw: UnsafeMutableRawPointer
-        if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
-            var ptr: UnsafeMutableRawPointer?
-            if posix_memalign(&ptr, align, byteSize) != 0 || ptr == nil {
-                runtimeStructuredPanic("kotlinx.cinterop: allocation failed")
-            }
-            raw = ptr.unsafelyUnwrapped
-        } else {
-            guard let allocated = malloc(byteSize) else {
-                runtimeStructuredPanic("kotlinx.cinterop: allocation failed")
-            }
-            raw = allocated
-        }
-        raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
-        let allocation = RuntimeCInteropAllocation(raw)
+        let allocation = runtimeCInteropAllocateZeroed(
+            size: size, align: align, failureMessage: "kotlinx.cinterop: allocation failed"
+        )
         allocations.append(allocation)
         return allocation
     }
@@ -228,22 +236,9 @@ final class RuntimeCInteropNativeHeapBox: @unchecked Sendable {
     private var allocations: [UInt: RuntimeCInteropAllocation] = [:]
 
     func allocate(size: Int, align: Int) -> RuntimeCInteropAllocation {
-        let byteSize = max(1, size)
-        let raw: UnsafeMutableRawPointer
-        if align > MemoryLayout<UnsafeMutableRawPointer>.alignment {
-            var ptr: UnsafeMutableRawPointer?
-            if posix_memalign(&ptr, align, byteSize) != 0 || ptr == nil {
-                runtimeStructuredPanic("kotlinx.cinterop: nativeHeap allocation failed")
-            }
-            raw = ptr.unsafelyUnwrapped
-        } else {
-            guard let allocated = malloc(byteSize) else {
-                runtimeStructuredPanic("kotlinx.cinterop: nativeHeap allocation failed")
-            }
-            raw = allocated
-        }
-        raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteSize)
-        let allocation = RuntimeCInteropAllocation(raw)
+        let allocation = runtimeCInteropAllocateZeroed(
+            size: size, align: align, failureMessage: "kotlinx.cinterop: nativeHeap allocation failed"
+        )
         lock.lock()
         allocations[allocation.address] = allocation
         lock.unlock()
