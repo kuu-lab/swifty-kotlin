@@ -366,6 +366,9 @@ extension JVMClasspathIndex {
                     return boxed || nullable ? "Ljava/lang/\(wrapper);" : primitive.descriptor
                 }
             }
+            if let arity = JVMStdlibCatalog.callableReferenceArity(name), arguments.count == arity + 1, !hasClassFile(name) {
+                return "Lkotlin/reflect/KFunction;"
+            }
             if name == "kotlin/Any" { return "Ljava/lang/Object;" }
             if name == "kotlin/String" { return "Ljava/lang/String;" }
             return "L" + (Self.builtinName(name) ?? name) + ";"
