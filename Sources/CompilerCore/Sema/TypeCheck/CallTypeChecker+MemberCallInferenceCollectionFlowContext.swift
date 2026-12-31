@@ -154,21 +154,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         checker.extractIterableOrSequenceElementType(type, sema: sema, interner: interner)
     }
 
-    func resolvedCollectionElementType(
-        receiverID: ExprID,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        ctx: TypeInferenceContext
-    ) -> TypeID {
-        checker.resolvedCollectionElementType(
-            receiverID: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            ctx: ctx)
-    }
-
     func mutableCollectionDestinationExpectedType(
         argumentExpr: ExprID,
         elementType: TypeID,
