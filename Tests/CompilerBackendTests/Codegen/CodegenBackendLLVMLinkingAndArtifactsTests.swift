@@ -763,9 +763,12 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         #expect(ir.contains("@\(try runtimeLinkName("coroutine_state_get_spill"))("))
         #expect(ir.contains("@\(try runtimeLinkName("coroutine_state_set_completion"))("))
         #expect(ir.contains("@\(try runtimeLinkName("coroutine_state_get_completion"))("))
-        #expect(!ir.contains("@\(try runtimeLinkName("register_frame_map"))("))
-        #expect(!ir.contains("@\(try runtimeLinkName("push_frame"))("))
-        #expect(!ir.contains("@\(try runtimeLinkName("pop_frame"))("))
+        // These are Swift-only GC test hooks, not compiler ABI declarations.
+        // Keep the negative IR contract without asking the active catalog to resolve retired entries.
+        for operation in ["register_frame_map", "push_frame", "pop_frame"] {
+            #expect(!RuntimeABISpec.allFunctions.contains { runtimeOperation(in: $0.name) == operation })
+            #expect(!ir.contains("@\(runtimeLinkNamePrefix)\(operation)("))
+        }
         #expect(ir.contains("@\(try runtimeLinkName("register_coroutine_root"))("))
         #expect(ir.contains("@\(try runtimeLinkName("unregister_coroutine_root"))("))
         #expect(ir.contains("coroutine_root_register"))
