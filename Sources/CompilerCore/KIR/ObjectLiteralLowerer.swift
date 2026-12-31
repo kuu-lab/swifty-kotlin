@@ -119,9 +119,7 @@ final class ObjectLiteralLowerer {
                     interner: interner,
                     propertyConstantInitializers: propertyConstantInitializers
                 )
-                for memberDeclID in allDecls {
-                    driver.ctx.appendGeneratedCallableDecl(memberDeclID)
-                }
+                driver.ctx.appendGeneratedCallableDecls(allDecls)
             }
             let shared = KIRLoweringSharedContext(
                 ast: ast,
@@ -141,9 +139,7 @@ final class ObjectLiteralLowerer {
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
                 classSymbol: ownerSymbol, shared: shared
             )
-            for forwardingDeclID in forwardingDecls {
-                driver.ctx.appendGeneratedCallableDecl(forwardingDeclID)
-            }
+            driver.ctx.appendGeneratedCallableDecls(forwardingDecls)
             let initName = interner.intern("<init>")
             let ctorFQName = ownerFQName + [initName]
             for ctorSymbol in sema.symbols.lookupAll(fqName: ctorFQName).filter({
@@ -156,9 +152,7 @@ final class ObjectLiteralLowerer {
                     ownerSymbol: ownerSymbol,
                     shared: shared
                 )
-                for ctorDeclID in ctorDecls {
-                    driver.ctx.appendGeneratedCallableDecl(ctorDeclID)
-                }
+                driver.ctx.appendGeneratedCallableDecls(ctorDecls)
             }
 
         default:
@@ -197,9 +191,7 @@ final class ObjectLiteralLowerer {
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
                 classSymbol: objectSymbol, shared: shared
             )
-            for declID in forwardingDecls {
-                driver.ctx.appendGeneratedCallableDecl(declID)
-            }
+            driver.ctx.appendGeneratedCallableDecls(forwardingDecls)
         }
 
         let intType = sema.types.intType
@@ -838,9 +830,7 @@ final class ObjectLiteralLowerer {
             nestedObjects: [],
             shared: shared
         )
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func lowerObjectLiteralNestedMembers(
@@ -857,9 +847,7 @@ final class ObjectLiteralLowerer {
             nestedObjects: objectDecl.nestedObjects,
             shared: shared
         )
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func lowerObjectLiteralPropertyAccessors(
@@ -954,9 +942,7 @@ final class ObjectLiteralLowerer {
                 )
             }
         }
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func objectLiteralDelegateStorageSymbol(
