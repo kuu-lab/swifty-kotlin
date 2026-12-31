@@ -19,25 +19,23 @@ extension LeanParser {
         case u4 = 4
     }
 
-    private typealias JVMClassCursorScan = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>, UInt8, UInt64
-    ) -> UInt64
-
-    private static let jvmClassCursorScan = featureSymbol(
-        "kswiftk_lean_parser_scan_jvm_class_cursor", as: JVMClassCursorScan.self
-    )
-
     static func scanJVMClassCursor(
         _ bytes: [UInt8], position: inout Int, width: JVMClassCursorWidth, distance: Int = 0
     ) -> UInt32? {
         guard position >= 0 else { return nil }
-        let scan = requireLeanResult(jvmClassCursorScan)
-        let word = bytes.withUnsafeBufferPointer { buffer in
-            scan(buffer.baseAddress, buffer.count, &position, width.rawValue, UInt64(bitPattern: Int64(distance)))
+        let offset = position
+        let count = min(Int(width.rawValue), bytes.count - offset)
+        func byte(_ index: Int) -> UInt8 {
+            index < count ? bytes[offset + index] : 0
         }
-        let invalidCursor = UInt64(UInt32.max) + 1
-        precondition(word <= invalidCursor, "The bundled Lean library failed to scan the JVM class cursor.")
-        return UInt32(exactly: word)
+        let input = JVMClassCursorInput(
+            size: UInt64(bytes.count), offset: UInt64(offset),
+            width: width.rawValue, distance: UInt64(bitPattern: Int64(distance)),
+            b0: byte(0), b1: byte(1), b2: byte(2), b3: byte(3)
+        )
+        let result = requireLeanResult(try? wordTransport?.call(input))
+        position = Int(result.next)
+        return result.valid ? UInt32(result.value) : nil
     }
 }
 
