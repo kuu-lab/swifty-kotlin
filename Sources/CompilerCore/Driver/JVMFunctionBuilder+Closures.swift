@@ -400,7 +400,7 @@ extension JVMFunctionBuilder {
         }
         if let destination, !captures.isEmpty,
            !function.isSuspend, !composable, destination.type.referenceName == functionInterface.referenceName,
-           tokenTypes.isEmpty, function.receiver == nil, function.contextReceivers.isEmpty, contextArguments.isEmpty {
+           tokenTypes.isEmpty, function.contextReceivers.isEmpty, contextArguments.isEmpty {
             let name = container + "$defaultLambda$" + String(number)
             // Kotlin's default-lambda inliner identifies constructor capture
             // fields by their physical names and direct assignments.
