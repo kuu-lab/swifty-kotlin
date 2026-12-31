@@ -386,13 +386,6 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    /// KUU-3869: bundled java.util Queue/Deque-family shims declare `E?`
-    /// where the JVM signature is the unannotated `E`. Kotlin/JVM resolves
-    /// the call-site result as the flexible platform type `E!`, so bare
-    /// member calls, non-null targets, and `K`-parameter arguments are legal
-    /// while empty results still produce a real null (NPE on unchecked
-    /// non-null use). Pinned through bundled-source injection and a freshly
-    /// generated `.kklib` at O0 and O2.
     @Test
     func javaUtilQueueDequePlatformReturnsThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
@@ -442,6 +435,34 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
+    private static func assertQueueSignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let ends = ["peekFirst", "peekLast", "pollFirst", "pollLast"]
+        for name in ["Queue", "LinkedList", "ArrayDeque", "PriorityQueue", "concurrent.ConcurrentLinkedQueue"] {
+            let ownerName = "java.util." + name
+            let owner = try #require(context.symbol(ownerName))
+            let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+            let element = sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .platformType)))
+            let methods = ["peek", "poll"] + (name == "LinkedList" || name == "ArrayDeque" ? ends : [])
+            for method in methods {
+                let member = try #require(context.symbol(ownerName + "." + method))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.returnType == element, "\(ownerName).\(method)")
+            }
+            if name == "PriorityQueue" {
+                let member = try #require(context.symbol(ownerName + ".comparator"))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                guard case let .classType(comparator) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("Expected Comparator<in E!>!")
+                    continue
+                }
+                #expect(comparator.classSymbol == context.symbol("kotlin.Comparator"))
+                #expect(comparator.nullability == .platformType)
+                #expect(comparator.args == [.in(element)])
+            }
+        }
+    }
+
     private static func runQueueDequeSources(
         _ sources: [String],
         optLevel: OptimizationLevel,
@@ -472,6 +493,7 @@ extension StdlibArtifactRegressionTests {
                 interner: StringInterner()
             )
             try runToKIR(context)
+            try assertQueueSignatures(context)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
             try LinkPhase().run(context)

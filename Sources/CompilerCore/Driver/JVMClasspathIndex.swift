@@ -3491,14 +3491,19 @@ final class JVMClasspathIndex {
         return signatures.contains(signature)
     }
 
-    private func platformType(_ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false) -> TypeID {
+    private func platformType(
+        _ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false,
+        includingComparatorArgument: Bool = false
+    ) -> TypeID {
         switch types.kind(of: type) {
-        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
+        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array
+            || includingComparatorArgument && nominal.args.count == 1:
             let arguments = nominal.args.map { argument in
                 argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
             }
             return types.make(.classType(ClassType(
-                classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
+                classSymbol: nominal.classSymbol, args: arguments,
+                enclosingTypeArgs: nominal.enclosingTypeArgs, nullability: .platformType
             )))
         case .classType, .stringStruct, .any, .typeParam:
             return types.withNullability(.platformType, for: type)
@@ -3734,7 +3739,11 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
+            let returnType = method.isConstructor ? signature.returnType : platformType(
+                signature.returnType, array: array, types: sema.types,
+                includingArrayElements: info.isKotlinFileFacade == nil,
+                includingComparatorArgument: isJavaQueueComparatorResult(method)
+            )
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,

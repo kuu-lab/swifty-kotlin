@@ -23,8 +23,8 @@ struct JavaPlatformNullReturnAdjustmentTests {
             let original = types.make(kind)
             let actual = phase.javaPlatformNullReturnType(
                 original,
-                ownerFQName: ["java", "util", "LinkedList"],
-                memberName: "peekLast",
+                ownerFQName: ["java", "util", "concurrent", "ConcurrentHashMap"],
+                memberName: "computeIfAbsent",
                 classTypeParameterSymbols: [classParameter],
                 types: types
             )
@@ -82,32 +82,37 @@ struct JavaPlatformNullReturnAdjustmentTests {
         }
     }
 
-    @Test
-    func bundledPriorityQueueComparatorKeepsAnInProjectedPlatformArgument() throws {
-        let path = "__bundled_priority_queue.kt"
+    @Test(arguments: [SourceOrigin.user, .bundledStdlib])
+    func unannotatedQueueMembersStayNullable(origin: SourceOrigin) throws {
+        let path = "priority_queue.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         package java.util
         interface ReturnComparator<T>
         class PriorityQueue<E> {
             fun comparator(): ReturnComparator<in E>? = null
+            fun peek(): E? = null
+            fun poll(): E? = null
         }
-        """.utf8), origin: .bundledStdlib)
+        """.utf8), origin: origin)
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
         let sema = try #require(ctx.sema)
-        let symbol = try #require(sema.symbols.lookup(
-            fqName: ["java", "util", "PriorityQueue", "comparator"].map(ctx.interner.intern)
-        ))
-        let signature = try #require(sema.symbols.functionSignature(for: symbol))
-        let parameter = try #require(signature.typeParameterSymbols.first)
-        let platformArgument = sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .platformType)))
-        guard case let .classType(returnType) = sema.types.kind(of: signature.returnType) else {
-            Issue.record("Expected Comparator class return type")
-            return
+        let owner = try #require(ctx.symbol("java.util.PriorityQueue"))
+        let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+        for name in ["peek", "poll", "comparator"] {
+            let symbol = try #require(ctx.symbol("java.util.PriorityQueue." + name))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(sema.types.nullability(of: signature.returnType) == .nullable)
+            if name == "comparator" {
+                guard case let .classType(returnType) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("Expected comparator return type")
+                    return
+                }
+                let argument = sema.types.make(.typeParam(TypeParamType(symbol: parameter)))
+                #expect(returnType.args == [.in(argument)])
+            }
         }
-        #expect(returnType.nullability == .platformType)
-        #expect(returnType.args == [.in(platformArgument)])
     }
 }
 
