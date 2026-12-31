@@ -207,6 +207,39 @@ final class RuntimeChannelHandle: @unchecked Sendable {
 
     private var closeHandlers: [RuntimeChannelCloseHandler] = []
 
+    /// Caller holds the channel lock. A terminal status or a delivered value
+    /// releases it; nil means the caller still owns the lock and must continue.
+    private func offerToReceiverOrFinishAndUnlock(_ value: Int) -> ChannelOperationStatus? {
+        // Cancelled channel -- fail immediately with the cancellation
+        // cause (JVM `send` throws `CancellationException` on a cancelled
+        // channel). Checked before `closed` so callers can tell the two
+        // terminal states apart.
+        if cancelled {
+            lock.unlock()
+            return .cancelled
+        }
+
+        if closed {
+            lock.unlock()
+            return .closed
+        }
+
+        if let receiverEntry = withSelectClaimLock({ dequeueLiveReceiverUnlocked(deliverValue: value) }) {
+            switch receiverEntry {
+            case .suspended(let receiver):
+                receiver.result = value
+                lock.unlock()
+                // Preserve rendezvous handoff ordering: let the sender resume and
+                // return from `send` before the waiting receiver continues.
+                resumeReceiverAsync(receiver)
+            case .select:
+                lock.unlock()
+            }
+            return .success
+        }
+        return nil
+    }
+
     init(capacity: Int, bufferOverflow: ChannelBufferOverflow = .suspend) {
         // KUU-1403: `Channel.Factory` negative capacity sentinels resolve here
         // so every construction path (`Channel(capacity)`, `Channel(capacity,
@@ -257,33 +290,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             return .cancelled
         }
 
-        // Cancelled channel -- fail immediately with the cancellation
-        // cause (JVM `send` throws `CancellationException` on a cancelled
-        // channel). Checked before `closed` so callers can tell the two
-        // terminal states apart.
-        if cancelled {
-            lock.unlock()
-            return .cancelled
-        }
-
-        if closed {
-            lock.unlock()
-            return .closed
-        }
-
-        if let receiverEntry = withSelectClaimLock({ dequeueLiveReceiverUnlocked(deliverValue: value) }) {
-            switch receiverEntry {
-            case .suspended(let receiver):
-                receiver.result = value
-                lock.unlock()
-                // Preserve rendezvous handoff ordering: let the sender resume and
-                // return from `send` before the waiting receiver continues.
-                resumeReceiverAsync(receiver)
-            case .select:
-                lock.unlock()
-            }
-            return .success
-        }
+        if let status = offerToReceiverOrFinishAndUnlock(value) { return status }
 
         if capacity > 0, buffer.count < capacity {
             buffer.enqueue(value)
@@ -356,27 +363,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     func trySend(_ value: Int) -> ChannelOperationStatus {
         lock.lock()
 
-        if cancelled {
-            lock.unlock()
-            return .cancelled
-        }
-
-        if closed {
-            lock.unlock()
-            return .closed
-        }
-
-        if let receiverEntry = withSelectClaimLock({ dequeueLiveReceiverUnlocked(deliverValue: value) }) {
-            switch receiverEntry {
-            case .suspended(let receiver):
-                receiver.result = value
-                lock.unlock()
-                resumeReceiverAsync(receiver)
-            case .select:
-                lock.unlock()
-            }
-            return .success
-        }
+        if let status = offerToReceiverOrFinishAndUnlock(value) { return status }
 
         if capacity > 0, buffer.count < capacity {
             buffer.enqueue(value)
@@ -403,22 +390,9 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         return .failed
     }
 
-    func receive(continuation: Int = 0, outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
-        lock.lock()
-
-        if isCancelled(continuation: continuation) {
-            lock.unlock()
-            return .cancelled
-        }
-
-        // Cancelled channel -- fail immediately with the cancellation
-        // cause, even if elements remain buffered (JVM `cancel` discards
-        // pending elements).
-        if cancelled {
-            lock.unlock()
-            return .cancelled
-        }
-
+    /// Caller holds the channel lock. A successful take releases it exactly
+    /// once before resuming a sender; failure leaves the lock with the caller.
+    private func takeAvailableValueAndUnlock(_ outValue: UnsafeMutablePointer<Int>) -> Bool {
         if let value = buffer.dequeue() {
             if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
                 switch senderEntry {
@@ -435,7 +409,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 lock.unlock()
             }
             outValue.pointee = value
-            return .success
+            return true
         }
 
         if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
@@ -451,8 +425,28 @@ final class RuntimeChannelHandle: @unchecked Sendable {
                 lock.unlock()
                 outValue.pointee = value
             }
-            return .success
+            return true
         }
+        return false
+    }
+
+    func receive(continuation: Int = 0, outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
+        lock.lock()
+
+        if isCancelled(continuation: continuation) {
+            lock.unlock()
+            return .cancelled
+        }
+
+        // Cancelled channel -- fail immediately with the cancellation
+        // cause, even if elements remain buffered (JVM `cancel` discards
+        // pending elements).
+        if cancelled {
+            lock.unlock()
+            return .cancelled
+        }
+
+        if takeAvailableValueAndUnlock(outValue) { return .success }
 
         if closed {
             lock.unlock()
@@ -505,40 +499,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
     func tryReceive(outValue: UnsafeMutablePointer<Int>) -> ChannelOperationStatus {
         lock.lock()
 
-        if let value = buffer.dequeue() {
-            if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
-                switch senderEntry {
-                case .suspended(let sender):
-                    buffer.enqueue(sender.value)
-                    sender.delivered = true
-                    lock.unlock()
-                    resumeSender(sender)
-                case .select(let waiter):
-                    buffer.enqueue(waiter.value)
-                    lock.unlock()
-                }
-            } else {
-                lock.unlock()
-            }
-            outValue.pointee = value
-            return .success
-        }
-
-        if let senderEntry = withSelectClaimLock({ dequeueLiveSenderUnlocked() }) {
-            switch senderEntry {
-            case .suspended(let sender):
-                let value = sender.rootedValue()
-                sender.delivered = true
-                lock.unlock()
-                resumeSender(sender)
-                outValue.pointee = value
-            case .select(let waiter):
-                let value = waiter.rootedValue()
-                lock.unlock()
-                outValue.pointee = value
-            }
-            return .success
-        }
+        if takeAvailableValueAndUnlock(outValue) { return .success }
 
         if closed {
             lock.unlock()
@@ -1139,12 +1100,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
 
 @_cdecl("kk_channel_create")
 public func kk_channel_create(_ capacity: Int) -> Int {
-    let channel = RuntimeChannelHandle(capacity: capacity)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(channel).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    return runtimeRegisterObject(RuntimeChannelHandle(capacity: capacity))
 }
 
 /// KSP-1573: `Channel(capacity, onBufferOverflow)` factory bridge. The
@@ -1166,12 +1122,7 @@ public func __kk_channel_create_with_policy(_ capacity: Int, _ onBufferOverflow:
     default:
         overflow = .suspend
     }
-    let channel = RuntimeChannelHandle(capacity: capacity, bufferOverflow: overflow)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(channel).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    return runtimeRegisterObject(RuntimeChannelHandle(capacity: capacity, bufferOverflow: overflow))
 }
 
 @_cdecl("__kk_channel_invoke_on_close")
@@ -1237,6 +1188,16 @@ func runtimeProducerScopeForChannelHandle(_ raw: Int) -> RuntimeCoroutineScope? 
     runtimeChannelHandleObject(from: raw)?.producerScope
 }
 
+/// Preserve the existing raw Channel ABI contract: only a zero pointer is
+/// rejected here; positional registration probes remain at their callers.
+@inline(__always)
+private func runtimeRequireChannel(_ handle: Int, caller: StaticString) -> RuntimeChannelHandle {
+    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(caller) received invalid channel handle")
+    }
+    return Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+}
+
 private func runtimeResolveChannelCall(_ handle: Int, _ value: Int) -> (channel: RuntimeChannelHandle, value: Int) {
     let resolvedHandle: Int
     let resolvedValue: Int
@@ -1248,10 +1209,7 @@ private func runtimeResolveChannelCall(_ handle: Int, _ value: Int) -> (channel:
         resolvedValue = value
     }
 
-    guard let resolvedPtr = UnsafeMutableRawPointer(bitPattern: resolvedHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: channel ABI received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(resolvedPtr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(resolvedHandle, caller: "channel ABI")
     return (channel, resolvedValue)
 }
 
@@ -1320,10 +1278,7 @@ public func kk_channel_send(
             resolvedValue = value
         }
 
-        guard let resolvedPtr = UnsafeMutableRawPointer(bitPattern: resolvedHandle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_send received invalid channel handle")
-        }
-        let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(resolvedPtr).takeUnretainedValue()
+        let channel = runtimeRequireChannel(resolvedHandle, caller: "kk_channel_send")
         var suspendedResult = 0
         let status = channel.send(resolvedValue, continuation: continuation, suspendedResult: &suspendedResult)
         if suspendedResult != 0 { return suspendedResult }
@@ -1348,10 +1303,7 @@ public func kk_channel_receive(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_receive received invalid channel handle")
-        }
-        let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let channel = runtimeRequireChannel(handle, caller: "kk_channel_receive")
         let status: ChannelOperationStatus
         if let outValue {
             status = channel.receive(continuation: continuation, outValue: outValue)
@@ -1369,10 +1321,7 @@ public func kk_channel_receive(
 
 @_cdecl("kk_channel_close")
 public func kk_channel_close(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_close received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_close")
     return channel.close() ? 1 : 0
 }
 
@@ -1417,45 +1366,30 @@ public func kk_channel_is_closed_token(_ status: Int) -> Int {
 
 @_cdecl("kk_channel_is_closed_for_receive")
 public func kk_channel_is_closed_for_receive(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_closed_for_receive received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_closed_for_receive")
     return channel.isClosedForReceive ? 1 : 0
 }
 
 @_cdecl("kk_channel_is_closed_for_send")
 public func kk_channel_is_closed_for_send(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_closed_for_send received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_closed_for_send")
     return channel.isClosedSnapshot() ? 1 : 0
 }
 
 @_cdecl("kk_channel_is_empty")
 public func kk_channel_is_empty(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_is_empty received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_is_empty")
     return channel.isEmptySnapshot() ? 1 : 0
 }
 
 public func kk_channel_close_cause(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_close_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "kk_channel_close_cause")
     return channel.closeCauseSnapshot()
 }
 
 @_cdecl("__kk_channel_close_cause")
 public func kk_channel_close_cause(_ handle: Int, _ cause: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_close_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "__kk_channel_close_cause")
     return channel.close(cause: cause) ? 1 : 0
 }
 
@@ -1466,10 +1400,7 @@ public func __kk_channel_cancel(_ handle: Int) -> Int {
 
 @_cdecl("__kk_channel_cancel_with_cause")
 public func __kk_channel_cancel_with_cause(_ handle: Int, _ cause: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_cancel_with_cause received invalid channel handle")
-    }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let channel = runtimeRequireChannel(handle, caller: "__kk_channel_cancel_with_cause")
     let didCancel = channel.cancel(cause: cause)
     // ProducerCoroutine.cancel cancels its Job even when the underlying
     // channel was already closed normally by the producer body.
@@ -1519,6 +1450,14 @@ func runtimeSelectPollResultBox(status: Int, value: Int = 0, cause: Int = 0) -> 
     return result
 }
 
+private func runtimeChannelSendResult(channel: RuntimeChannelHandle, status: ChannelOperationStatus) -> Int {
+    let cause = channelResultSendCause(channel: channel, status: status)
+    // Successful sends store the shared Unit box (upstream's `success(Unit)`
+    // holder) so getOrNull/getOrThrow return a real object.
+    let boxValue = status == .success ? kk_box_unit(0) : 0
+    return runtimeChannelResultBox(status: status, value: boxValue, cause: cause)
+}
+
 private func channelResultSendCause(channel: RuntimeChannelHandle, status: ChannelOperationStatus) -> Int {
     guard status == .closed || status == .cancelled else {
         return 0
@@ -1557,20 +1496,14 @@ public func __kk_channel_try_receive(_ handle: Int) -> Int {
 public func __kk_channel_try_send(_ handle: Int, _ value: Int) -> Int {
     let (channel, resolvedValue) = runtimeResolveChannelCall(handle, value)
     let status = channel.trySend(resolvedValue)
-    let cause = channelResultSendCause(channel: channel, status: status)
-    // trySend succeeds with `Unit`: store the shared Unit box (upstream's
-    // `success(Unit)` holder) so getOrNull/getOrThrow return a real object.
-    let boxValue = status == .success ? kk_box_unit(0) : 0
-    return runtimeChannelResultBox(status: status, value: boxValue, cause: cause)
+    return runtimeChannelSendResult(channel: channel, status: status)
 }
 
 @_cdecl("__kk_channel_send_blocking")
 public func __kk_channel_send_blocking(_ handle: Int, _ value: Int) -> Int {
     let (channel, resolvedValue) = runtimeResolveChannelCall(handle, value)
     let status = channel.send(resolvedValue, continuation: 0)
-    let cause = channelResultSendCause(channel: channel, status: status)
-    let boxValue = status == .success ? kk_box_unit(0) : 0
-    return runtimeChannelResultBox(status: status, value: boxValue, cause: cause)
+    return runtimeChannelSendResult(channel: channel, status: status)
 }
 
 @_cdecl("__kk_channel_receive_catching")
@@ -1708,12 +1641,7 @@ public func kk_channel_iterator(_ handle: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_channel_iterator received invalid channel handle")
     }
     let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
-    let iter = RuntimeChannelIterator(channel: channel)
-    let iterPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(iter).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: iterPtr))
-    }
-    return Int(bitPattern: iterPtr)
+    return runtimeRegisterObject(RuntimeChannelIterator(channel: channel))
 }
 
 @_cdecl("kk_channel_iterator_hasNext")

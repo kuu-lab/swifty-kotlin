@@ -523,60 +523,36 @@ extension ControlFlowLowerer {
                     instructions.append(.copy(from: notNullResult, to: result))
                 }
                 routeUnknownThrown(into: &instructions)
-            case let .call(symbol, callee, arguments, result, _, thrownResult, isSuperCall, qualifiedSuperType)
-                where thrownResult == nil:
+            case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                let channel = thrownResult ?? exceptionSlot
                 instructions.append(.call(
                     symbol: symbol,
                     callee: callee,
                     arguments: arguments,
                     result: result,
-                    canThrow: true,
-                    thrownResult: exceptionSlot,
+                    canThrow: thrownResult == nil || canThrow,
+                    thrownResult: channel,
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ))
-                routeUnknownThrown(into: &instructions)
-            case let .call(symbol, callee, arguments, result, canThrow, thrownResult?, isSuperCall, qualifiedSuperType):
-                instructions.append(.call(
-                    symbol: symbol,
-                    callee: callee,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    isSuperCall: isSuperCall,
-                    qualifiedSuperType: qualifiedSuperType
-                ))
-                if thrownResult != exceptionSlot {
-                    instructions.append(.copy(from: thrownResult, to: exceptionSlot))
+                if channel != exceptionSlot {
+                    instructions.append(.copy(from: channel, to: exceptionSlot))
                 }
                 routeUnknownThrown(into: &instructions)
-            case let .virtualCall(symbol, callee, receiver, arguments, result, _, thrownResult, dispatch)
-                where thrownResult == nil:
+            case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
+                let channel = thrownResult ?? exceptionSlot
                 instructions.append(.virtualCall(
                     symbol: symbol,
                     callee: callee,
                     receiver: receiver,
                     arguments: arguments,
                     result: result,
-                    canThrow: true,
-                    thrownResult: exceptionSlot,
+                    canThrow: thrownResult == nil || canThrow,
+                    thrownResult: channel,
                     dispatch: dispatch
                 ))
-                routeUnknownThrown(into: &instructions)
-            case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult?, dispatch):
-                instructions.append(.virtualCall(
-                    symbol: symbol,
-                    callee: callee,
-                    receiver: receiver,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    dispatch: dispatch
-                ))
-                if thrownResult != exceptionSlot {
-                    instructions.append(.copy(from: thrownResult, to: exceptionSlot))
+                if channel != exceptionSlot {
+                    instructions.append(.copy(from: channel, to: exceptionSlot))
                 }
                 routeUnknownThrown(into: &instructions)
             case let .rethrow(value):

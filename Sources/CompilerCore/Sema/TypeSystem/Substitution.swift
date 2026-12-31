@@ -316,7 +316,19 @@ public extension TypeSystem {
                 ? signature.valueParameterUnsafeVarianceTypeParameterSymbols[index]
                 : []
             func isForbiddenOccurrence(_ symbol: SymbolID) -> Bool {
-                typeContainsTypeParam(paramType, symbol: symbol) && !unsafeVarianceSymbols.contains(symbol)
+                guard typeContainsTypeParam(paramType, symbol: symbol),
+                      !unsafeVarianceSymbols.contains(symbol)
+                else { return false }
+                // A callback's input is an output occurrence of the member
+                // receiver's captured type. Only the existing composed-variance
+                // proof may exempt it; mixed and invariant occurrences still
+                // require the original write applicability check.
+                if case .functionType = kind(of: paramType) {
+                    return !canApproximateCapturedUpperBound(
+                        in: paramType, parameter: symbol, position: .in
+                    )
+                }
+                return true
             }
             if writeForbiddenSymbols.contains(where: isForbiddenOccurrence),
                !canSupplyProjectedCovariantBottom(

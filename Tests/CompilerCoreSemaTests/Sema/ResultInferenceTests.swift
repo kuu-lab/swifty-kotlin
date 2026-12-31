@@ -238,7 +238,8 @@ struct ResultNothingGetOrElseInferenceTests {
         #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
         let names = Set(["getOrDefault", "getOrElse"].map(ctx.interner.intern))
-        let calls = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+        let userBindings = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
+        let calls = userBindings.values.compactMap { binding -> SemanticSymbol? in
             guard let declaration = sema.symbols.symbol(binding.chosenCallee),
                   names.contains(declaration.name)
             else { return nil }

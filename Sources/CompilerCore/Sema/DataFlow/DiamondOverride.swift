@@ -34,10 +34,7 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         importedFiles: Set<FileID> = []
     ) {
-        let declBySymbol = Dictionary(
-            bindings.declSymbols.map { ($0.value, $0.key) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let declBySymbol = bindings.declarationsBySymbol()
         var visited = Set<DeclID>()
         for file in ast.sortedFiles where !importedFiles.contains(file.fileID) {
             for declID in file.topLevelDecls {
@@ -66,10 +63,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine,
         interner: StringInterner
     ) {
-        let declBySymbol = Dictionary(
-            bindings.declSymbols.map { ($0.value, $0.key) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let declBySymbol = bindings.declarationsBySymbol()
         var visited = Set<DeclID>()
         for expr in ast.arena.exprs {
             let nestedDeclID: DeclID?
