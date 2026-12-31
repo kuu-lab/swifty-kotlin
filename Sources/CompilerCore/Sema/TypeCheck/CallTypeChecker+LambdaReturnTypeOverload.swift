@@ -42,6 +42,7 @@ extension CallTypeChecker {
 
     struct PreparedCallArguments {
         let argTypes: [TypeID]
+        let fixedFunctionArguments: [Int: FixedFunctionArgument]
         let lambdaLiteralIndices: Set<Int>
         let inputOnlyLambdaIndices: Set<Int>
         let blockedLambdaRefinement: Bool
@@ -313,6 +314,13 @@ extension CallTypeChecker {
         }
 
         var inferredNonLambdaArgTypes = preInferredNonLambdaArgTypes
+        var fixedFunctionArguments: [Int: FixedFunctionArgument] = [:]
+        let needsFixedArguments = candidates.count > 1 && receiverType == nil
+            && ctx.implicitReceiverType == nil && ctx.builderInference == nil && explicitTypeArgs.isEmpty
+            && args.contains {
+                if case .ifExpr = ast.arena.expr($0.expr) { return true }
+                return false
+            }
         var lambdaLiteralIndices: Set<Int> = []
         var inputOnlyLambdaIndices: Set<Int> = []
         var blockedLambdaRefinement = false
@@ -441,10 +449,16 @@ extension CallTypeChecker {
                 if inferredNonLambdaArgTypes[index] != nil {
                     continue
                 }
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
+                let inferred = driver.inferExpr(
                     argument.expr, ctx: argumentCtx, locals: &locals,
                     expectedType: expectedTypeOverrides[index]
                 )
+                inferredNonLambdaArgTypes[index] = inferred
+                if needsFixedArguments, case .nameRef = argumentExpr {
+                    fixedFunctionArguments[index] = fixedFunctionArgument(
+                        at: index, args: args, inferredType: inferred, locals: locals, ctx: ctx
+                    )
+                }
             }
         }
 
@@ -627,8 +641,8 @@ extension CallTypeChecker {
                         contextualExpectedType = uniformNumericConditionalParameterType(
                             at: index, args: args, candidates: candidates,
                             explicitTypeArgs: explicitTypeArgs,
-                            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes, locals: locals,
-                            callRange: callRange, ctx: ctx
+                            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                            fixedFunctionArguments: fixedFunctionArguments, callRange: callRange, ctx: ctx
                         )
                     }
                 case let .lambdaLiteral(lambdaParams, _, _, _):
@@ -1000,6 +1014,7 @@ extension CallTypeChecker {
                 args: args, range: callRange, argTypes: refinedArgTypes, candidates: candidates,
                 receiverType: receiverType, ctx: ctx
             ),
+            fixedFunctionArguments: fixedFunctionArguments,
             lambdaLiteralIndices: lambdaLiteralIndices,
             inputOnlyLambdaIndices: inputOnlyLambdaIndices,
             blockedLambdaRefinement: blockedLambdaRefinement,
