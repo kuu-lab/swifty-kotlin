@@ -427,12 +427,6 @@ extension CoroutineLoweringPass {
                 return flowExprIDs.insert(result.rawValue).inserted
             }
 
-            let symbolByExprRaw = propagatedSymbolReferences(
-                for: function,
-                interner: ctx.interner,
-                callableRefTagFunctionCallee: nil
-            )
-
             func flowRewriteCalleeTag(_ callee: InternedString) -> LeanFlowRewritePlanner.CalleeTag {
                 if callee == names.kkFlowCreate { return .flowCreate }
                 if callee == names.kkFlowEmit { return .flowEmit }
@@ -748,6 +742,13 @@ extension CoroutineLoweringPass {
                     continue
                 }
             }
+
+            // Non-Flow bodies return above without needing callback symbols.
+            let symbolByExprRaw = propagatedSymbolReferences(
+                for: function,
+                interner: ctx.interner,
+                callableRefTagFunctionCallee: nil
+            )
 
             let loweredBody = rewriteFlowInstructions(
                 originalBody: function.body,

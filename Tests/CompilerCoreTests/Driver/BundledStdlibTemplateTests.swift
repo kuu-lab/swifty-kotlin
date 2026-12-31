@@ -185,7 +185,15 @@ struct BundledStdlibTemplateTests {
             let stdlib = URL(fileURLWithPath: root).appendingPathComponent("Stdlib")
             let directory = stdlib.appendingPathComponent("jvm/kotlin")
             let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
-            #expect(platform.map(\.path) == ["Alpha.kt", "Beta.kt", "Real.kt"].map { directory.appendingPathComponent($0).path })
+            // Virtual template outputs do not exist on disk; compare their
+            // physical containing directory and exact filenames in order.
+            let canonicalDirectory = try #require(CompilerFileSystem.canonicalExistingURL(directory))
+            let platformPaths = try platform.map { source in
+                let url = URL(fileURLWithPath: source.path)
+                let parent = try #require(CompilerFileSystem.canonicalExistingURL(url.deletingLastPathComponent()))
+                return parent.appendingPathComponent(url.lastPathComponent).path
+            }
+            #expect(platformPaths == ["Alpha.kt", "Beta.kt", "Real.kt"].map { canonicalDirectory.appendingPathComponent($0).path })
             #expect(String(decoding: platform[0].contents, as: UTF8.self) == "package kotlin\n\nval LongValue = 1\n")
             #expect(String(decoding: platform[1].contents, as: UTF8.self) == "package kotlin\n\nval IntValue = 1\n")
 
@@ -197,9 +205,20 @@ struct BundledStdlibTemplateTests {
             let before = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
             #expect(before.contains("jvm/kotlin/Generated.kt.tmpl"))
             #expect(!before.contains("jvm/kotlin/ignored.json"))
+            let canonicalStdlib = try #require(CompilerFileSystem.canonicalExistingURL(stdlib))
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: canonicalStdlib) == before)
+            // A differently nested symlink to the same root must not leak
+            // its path depth into the content fingerprint or source order.
+            let aliasParent = URL(fileURLWithPath: root).appendingPathComponent("aliases/nested")
+            try FileManager.default.createDirectory(at: aliasParent, withIntermediateDirectories: true)
+            let alias = aliasParent.appendingPathComponent("source-root")
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: canonicalStdlib)
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: alias) == before)
             try Data((template + "// changed template\n").utf8).write(to: directory.appendingPathComponent("Generated.kt.tmpl"))
             let after = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
             #expect(before != after)
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: canonicalStdlib) == after)
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: alias) == after)
             try Data("changed".utf8).write(to: directory.appendingPathComponent("ignored.json"))
             #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib) == after)
         }

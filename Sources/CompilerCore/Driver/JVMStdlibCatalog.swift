@@ -161,6 +161,9 @@ package enum JVMStdlibCatalog {
     }
 
     static func runtimePlatformFingerprintParts(at root: URL) throws -> [String] {
+        // Enumerated paths use the physical ancestor (including /private/var
+        // on macOS). Derive relative keys from that same root.
+        let root = CompilerFileSystem.canonicalExistingURL(root) ?? root
         let jvm = root.appendingPathComponent("jvm")
         guard let files = FileManager.default.enumerator(at: jvm, includingPropertiesForKeys: nil) else {
             throw JVMFrontendError(message: "Missing JVM stdlib resources.")

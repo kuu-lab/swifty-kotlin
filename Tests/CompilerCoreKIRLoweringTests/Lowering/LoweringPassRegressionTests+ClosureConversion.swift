@@ -1099,4 +1099,64 @@ extension LoweringPassRegressionTests {
         }
     }
 }
+
+extension LoweringPassRegressionTests {
+    @Test
+    func closureConversionOrdinaryOnlyModuleDoesNotHideLaterCaptureCandidate() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let sema = makeSemaModule(types: types).ctx
+        let pass = LambdaClosureConversionPass()
+        let ordinary = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("ordinary"),
+            params: [], returnType: types.unitType,
+            body: [.call(callee: interner.intern("another"), arguments: [], result: nil, canThrow: false), .returnUnit],
+            isSuspend: false, isInline: false
+        )
+        let ordinaryDecl = arena.appendDecl(.function(ordinary))
+        let module = KIRModule(files: [], arena: arena)
+        let ctx = makeKIRContext(interner: interner, sema: sema)
+        #expect(!pass.shouldRun(module: module, ctx: ctx))
+        try pass.run(module: module, ctx: ctx)
+        #expect(arena.decl(ordinaryDecl)?.function?.body == ordinary.body)
+        #expect(arena.decl(ordinaryDecl)?.function?.instructionLocations == ordinary.instructionLocations)
+
+        // Reuse the pass after a no-candidate query. The candidate has a
+        // symbol-based call under a different name, exercising arity lookup.
+        let lambdaSymbol = SymbolID(rawValue: 2)
+        let capture = SymbolID(rawValue: -2_000_042)
+        let parameter = SymbolID(rawValue: -1_000_042)
+        let value = arena.appendExpr(.symbolRef(parameter), type: types.intType)
+        let lambda = KIRFunction(
+            symbol: lambdaSymbol, name: interner.intern("kk_lambda_42"),
+            params: [
+                KIRParameter(symbol: capture, type: types.intType),
+                KIRParameter(symbol: parameter, type: types.intType),
+            ], returnType: types.intType, body: [.returnValue(value)],
+            isSuspend: false, isInline: false
+        )
+        let result = arena.appendTemporary(type: types.intType)
+        let caller = KIRFunction(
+            symbol: SymbolID(rawValue: 3), name: interner.intern("caller"), params: [],
+            returnType: types.intType,
+            body: [
+                .call(symbol: lambdaSymbol, callee: interner.intern("different_name"),
+                      arguments: [arena.appendExpr(.intLiteral(40), type: types.intType),
+                                  arena.appendExpr(.intLiteral(2), type: types.intType)],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ], isSuspend: false, isInline: false
+        )
+        _ = arena.appendDecl(.function(lambda))
+        _ = arena.appendDecl(.function(caller))
+        module.invalidateFeatureScan()
+        #expect(pass.shouldRun(module: module, ctx: ctx))
+        try pass.run(module: module, ctx: ctx)
+        #expect(findAllKIRFunctions(in: module).contains {
+            ctx.interner.resolve($0.name).hasPrefix("kk_closure_invoke_")
+        })
+        #expect(arena.decl(ordinaryDecl)?.function?.body == ordinary.body)
+    }
+}
 #endif

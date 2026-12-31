@@ -739,18 +739,9 @@ public func __kk_produce_launch(_ channelHandle: Int, _ entryPointRaw: Int, _ en
     if let functionValue = runtimeFunctionValueBox(from: entryPointRaw) {
         resolvedEntryPointRaw = functionValue.fnPtr
         captures = [functionValue.closureRaw]
-    } else if envRaw == 0 {
-        resolvedEntryPointRaw = entryPointRaw
-        captures = []
-    } else if let envBox = resolveRuntimeHandle(envRaw, as: RuntimeObjectBox.self),
-              envBox.classID == 0,
-              envBox.elements.count > 2
-    {
-        resolvedEntryPointRaw = entryPointRaw
-        captures = Array(envBox.elements.dropFirst(2))
     } else {
         resolvedEntryPointRaw = entryPointRaw
-        captures = [envRaw]
+        captures = runtimeExpandPackedCaptures(envRaw)
     }
 
     KxMiniRuntime.launch {
@@ -783,6 +774,17 @@ public func __kk_produce_launch(_ channelHandle: Int, _ entryPointRaw: Int, _ en
         }
     }
     return channelHandle
+}
+
+/// Expand only a raw launcher environment; boxed function values keep their
+/// single closure slot even if that slot contains a packed environment.
+func runtimeExpandPackedCaptures(_ raw: Int) -> [Int] {
+    if raw == 0 { return [] }
+    if let env = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self),
+       env.classID == 0, env.elements.count > 2 {
+        return Array(env.elements.dropFirst(2))
+    }
+    return [raw]
 }
 
 /// Invokes a suspend launcher thunk `(cap0..capN, receiver, outThrown)` —

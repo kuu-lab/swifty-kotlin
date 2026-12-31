@@ -3,6 +3,11 @@
 import Testing
 
 private final class RuntimeArrayLoadOverrideProbe: RuntimeArrayBox {
+    override var values: [RuntimeValue] {
+        get { [RuntimeValue(raw: 456)] }
+        set { super.values = newValue }
+    }
+
     override func value(at index: Int) -> RuntimeValue {
         RuntimeValue(raw: 123)
     }
@@ -37,7 +42,11 @@ struct RuntimeNativeByteArrayAccessorsTests {
             #expect(array.legacyRawValueIfInBounds(i) == expected)
             #expect(array.value(at: i).legacyRawValue == expected)
         }
+        #expect(array.values.map(\.legacyRawValue) == [127, -1, -128])
+        #expect(array.elements == [127, -1, -128])
         bytes.pointee = 0xFF
+        #expect(array.values.map(\.legacyRawValue) == [-1, -1, -128])
+        #expect(array.elements == [-1, -1, -128])
         #expect(array[0] == -1)
         #expect(array.legacyRawValueIfInBounds(0) == -1)
         #expect(array.value(at: 0).legacyRawValue == -1)
@@ -51,6 +60,8 @@ struct RuntimeNativeByteArrayAccessorsTests {
         let array = RuntimeArrayLoadOverrideProbe(length: 1)
         array[0] = 42
         #expect(array.value(at: 0).legacyRawValue == 123)
+        #expect(array.values.map(\.legacyRawValue) == [456])
+        #expect(array.elements == [42])
         #expect(array[0] == 42)
         #expect(array.legacyRawValueIfInBounds(0) == 42)
         #expect(array.legacyRawValueIfInBounds(1) == nil)
