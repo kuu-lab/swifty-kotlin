@@ -38,3 +38,16 @@ package struct AndroidPreparationAttachment {
         (resources?.classFiles ?? []) + (resources?.libraryClassFiles ?? [])
     }
 }
+
+package enum AndroidPackagingError: Error, CustomStringConvertible {
+    case toolchain(String)
+    case commandFailed(tool: String, detail: String)
+    case invalidInput(String)
+
+    package var description: String {
+        switch self {
+        case let .toolchain(detail), let .invalidInput(detail): detail
+        case let .commandFailed(tool, detail): "\(tool) failed: \(detail)"
+        }
+    }
+}
