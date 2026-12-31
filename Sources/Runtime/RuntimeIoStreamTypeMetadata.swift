@@ -1,66 +1,30 @@
 import Foundation
 import RuntimeABI
 
-private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_io_stream_to_string(raw, thrown)
-}
+private let ioDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_io_stream_to_string
 
 private let ioByteOutputDescriptionEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = 0
     return __kk_bytearray_output_stream_to_string(raw)
 }
 
-private let ioInputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_input_stream_close_throwing(raw, thrown)
-}
+private let ioInputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_close_throwing
 
-private let ioInputReadEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_input_stream_read(raw, thrown)
-}
-private let ioInputAvailableEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_input_stream_available_throwing(raw, thrown)
-}
-private let ioInputSkipEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, count, thrown in
-    __kk_input_stream_skip(raw, count, thrown)
-}
-private let ioInputReadBytesEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, bytes, thrown in
-    __kk_input_stream_read_bytes(raw, bytes, thrown)
-}
-private let ioInputReadRangeEntry: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    raw, bytes, offset, count, thrown in
-    __kk_input_stream_read_range(raw, bytes, offset, count, thrown)
-}
-private let ioInputReadAllBytesEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_input_stream_readAllBytes(raw, thrown)
-}
-private let ioInputMarkEntry: @convention(c) (Int, Int) -> Int = { raw, readLimit in
-    __kk_input_stream_mark(raw, readLimit)
-}
-private let ioInputResetEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_input_stream_reset(raw, thrown)
-}
-private let ioInputMarkSupportedEntry: @convention(c) (Int) -> Int = { raw in
-    __kk_input_stream_mark_supported(raw)
-}
+private let ioInputReadEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_read
+private let ioInputAvailableEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_available_throwing
+private let ioInputSkipEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_skip
+private let ioInputReadBytesEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_read_bytes
+private let ioInputReadRangeEntry: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_read_range
+private let ioInputReadAllBytesEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_readAllBytes
+private let ioInputMarkEntry: @convention(c) (Int, Int) -> Int = __kk_input_stream_mark
+private let ioInputResetEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_reset
+private let ioInputMarkSupportedEntry: @convention(c) (Int) -> Int = __kk_input_stream_mark_supported
 
-private let ioOutputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_output_stream_close_throwing(raw, thrown)
-}
-private let ioOutputWriteByteEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    raw, value, thrown in
-    __kk_output_stream_write_byte(raw, value, thrown)
-}
-private let ioOutputWriteBytesEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    raw, bytes, thrown in
-    __kk_output_stream_write_bytes(raw, bytes, thrown)
-}
-private let ioOutputWriteRangeEntry: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    raw, bytes, offset, count, thrown in
-    __kk_output_stream_write_range(raw, bytes, offset, count, thrown)
-}
-private let ioOutputFlushEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
-    __kk_output_stream_flush(raw, thrown)
-}
+private let ioOutputCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_output_stream_close_throwing
+private let ioOutputWriteByteEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_output_stream_write_byte
+private let ioOutputWriteBytesEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_output_stream_write_bytes
+private let ioOutputWriteRangeEntry: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_output_stream_write_range
+private let ioOutputFlushEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = __kk_output_stream_flush
 private let ioBufferedReaderCloseEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = 0
     return __kk_buffered_reader_close(raw)
