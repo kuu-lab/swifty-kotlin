@@ -149,11 +149,9 @@ def run (input : Input) : Result :=
     ⟨false, #[]⟩
   else
     let count := words.size / 2
-    let decoded := (List.range count).map (decodeRow words)
-    if decoded.any Option.isNone then
-      ⟨false, #[]⟩
-    else
-      let rows := decoded.filterMap id
+    match (List.range count).mapM (decodeRow words) with
+    | none => ⟨false, #[]⟩
+    | some rows =>
       let existingMax :=
         if input.hasExistingMax then some (bitsToInt input.existingMax) else none
       let relocated := relocate rows existingMax
@@ -208,11 +206,9 @@ def run (input : ScanInput) : ScanResult :=
   else
     let budget := (wordAt words 1).toNat
     let rows := (count - 2) / 3
-    let decoded := (List.range rows).map (decodeRow words)
-    if decoded.any Option.isNone then
-      ⟨0, #[]⟩
-    else
-      let instructions := decoded.filterMap id
+    match (List.range rows).mapM (decodeRow words) with
+    | none => ⟨0, #[]⟩
+    | some instructions =>
       let failures := verify instructions (inlineOnly == 1) budget
       ⟨1, (failures.map UInt64.ofNat).toArray⟩
 
