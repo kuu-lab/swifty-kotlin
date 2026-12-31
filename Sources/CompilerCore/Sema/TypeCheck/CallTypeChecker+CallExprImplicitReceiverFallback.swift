@@ -149,7 +149,9 @@ extension CallTypeChecker {
                 guard isScopeExtensionCandidate(candidate, ctx: ctx),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                      !ctx.isCandidateBlockedByDslMarker(candidate),
+                      // This is a diagnostic probe of the actual hidden
+                      // receiver; ordinary visibility must not erase it.
+                      (canonicalHidden.contains(entry.type) || !ctx.isCandidateBlockedByDslMarker(candidate)),
                       ctx.visibilityChecker.isAccessible(
                           symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
                       )
