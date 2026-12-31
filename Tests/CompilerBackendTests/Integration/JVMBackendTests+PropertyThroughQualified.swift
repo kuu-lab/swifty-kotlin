@@ -169,5 +169,70 @@ extension JVMBackendTests {
             }
         }
     }
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func zeroReceiverGetterInheritsItsPhysicalFunctionType(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package getterprobe
+                import kotlin.reflect.KProperty0
+                fun direct(property: KProperty0<Int>): Int = property.getter.invoke()
+                fun getter(property: KProperty0<Int>): KProperty0.Getter<Int> = property.getter
+                fun throughGetter(getter: KProperty0.Getter<Int>): Int = getter()
+                fun asFunction(property: KProperty0<Int>): () -> Int = property.getter
+                fun nullable(property: KProperty0<String?>): () -> String? = property.getter
+                fun ordinary(property: KProperty0<Int>): Int = property.get()
+                fun outerInvoke(property: KProperty0<Int>): Int = property()
+                class Getter { fun invoke(): Int = 77 }
+                fun namesake(getter: Getter): Int = getter.invoke()
+                """
+            let driver = """
+                import getterprobe.*
+                var number = 7
+                val missing: String? = null
+                fun main() {
+                    println(direct(::number))
+                    println(throughGetter(getter(::number)))
+                    println(asFunction(::number)())
+                    println(nullable(::missing)())
+                    number = 11
+                    println(ordinary(::number))
+                    println(outerInvoke(::number))
+                    println(namesake(Getter()))
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-Xverify:all", "-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "7\n7\n7\nnull\n11\n11\n77\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "getter.jar" : "getter-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-Xverify:all", "-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "getterprobe.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KProperty0.getGetter:()Lkotlin/reflect/KProperty0$Getter;"))
+            #expect(listing.stdout.contains("InterfaceMethod kotlin/reflect/KProperty0.get:()Ljava/lang/Object;"))
+            for method in ["direct", "throughGetter", "outerInvoke"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("invoke:()Ljava/lang/Object;"))
+            }
+        }
+    }
+
 }
 #endif
