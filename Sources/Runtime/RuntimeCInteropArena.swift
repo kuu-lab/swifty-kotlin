@@ -61,7 +61,7 @@ func runtimeCInteropVarKind(forTypeToken token: Int) -> RuntimeCInteropVarKind? 
     }
 }
 
-func runtimeCInteropVarKind(forNominalTypeID typeID: Int64) -> RuntimeCInteropVarKind? {
+private let runtimeCInteropNominalVarKinds: [Int64: RuntimeCInteropVarKind] = {
     let names: [(String, RuntimeCInteropVarKind)] = [
         ("BooleanVar", .boolean), ("BooleanVarOf", .boolean),
         ("ByteVar", .int8), ("ByteVarOf", .int8),
@@ -79,11 +79,13 @@ func runtimeCInteropVarKind(forNominalTypeID typeID: Int64) -> RuntimeCInteropVa
         ("Vector128", .vector128),
         ("CStructVar", .aggregate), ("CVariable", .aggregate),
     ]
-    for (name, kind) in names
-    where runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.\(name)") == typeID {
-        return kind
-    }
-    return nil
+    return Dictionary(names.map { name, kind in
+        (runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.\(name)"), kind)
+    }, uniquingKeysWith: { first, _ in first })
+}()
+
+func runtimeCInteropVarKind(forNominalTypeID typeID: Int64) -> RuntimeCInteropVarKind? {
+    runtimeCInteropNominalVarKinds[typeID]
 }
 
 func runtimeCInteropNominalTypeID(forTypeToken token: Int) -> Int64 {
