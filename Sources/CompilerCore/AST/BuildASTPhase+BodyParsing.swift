@@ -355,7 +355,9 @@ extension BuildASTPhase {
             case .symbol(.lParen):
                 depth -= 1
                 if depth == 0 {
-                    guard cursor != previousTail.startIndex else {
+                    guard cursor != previousTail.startIndex,
+                          previousTail.index(after: cursor) != previousTail.index(before: previousTail.endIndex)
+                    else {
                         return false
                     }
                     let contextIndex = previousTail.index(before: cursor)
