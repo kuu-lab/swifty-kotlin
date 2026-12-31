@@ -14,19 +14,30 @@ struct SequenceBuilderCallRewriteExecutionTests {
 
         fun main() {
             val base = 3
-            val values = fromScope { yield(base); yieldAll(listOf(base + 1)) }
-            val it = kotlin.sequences.iterator { yieldAll(listOf("a", "b")) }
+            val values = fromScope {
+                yield(base)
+                yieldAll(listOf(base + 1))
+                yieldAll(elements = listOf(base + 2))
+                yieldAll(sequence = sequenceOf(base + 3))
+                yieldAll(iterator = listOf(base + 4).iterator())
+            }
+            val it = kotlin.sequences.iterator {
+                yieldAll(listOf("a", "b"))
+                yieldAll(elements = listOf("c"))
+                yieldAll(sequence = sequenceOf("d"))
+                yieldAll(iterator = listOf("e").iterator())
+            }
             val outer = fromScope { yield(fromScope { yield(5) }) }
             val explicit = fromScope<Long> { yield(6L) }
             println(values.toList())
-            println(it.next() + it.next())
+            println(it.next() + it.next() + it.next() + it.next() + it.next())
             println(outer.first().first())
             println(explicit.first())
         }
         """
         try assertKotlinOutput(
             source, moduleName: "SequenceFactoryReceiverConstraints",
-            expected: "[3, 4]\nab\n5\n6\n",
+            expected: "[3, 4, 5, 6, 7]\nabcde\n5\n6\n",
             allowDefaultStdlibLibrary: useStdlibArtifact,
             prepareTestStdlibCache: useStdlibArtifact
         )
