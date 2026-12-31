@@ -125,34 +125,14 @@ func runtimeAnyToStringOverrideText(_ raw: Int, outThrown: UnsafeMutablePointer<
 /// to guard tags 5/6/7 (Float?/Double?/ULong?) the way
 /// `CallLowerer.emitAnyToStringWithNullGuard` does.
 ///
-/// For tags 5/6/7, a genuinely-null value is always represented as the raw
-/// sentinel (never boxed), while a real non-null value of these tags is
-/// *always* boxed (RuntimeFloatBox/RuntimeDoubleBox/RuntimeLongBox) — the
-/// field/slot needs a representation for "null" distinct from every in-range
-/// value, including ones that share the sentinel's bit pattern (-0.0, or a
-/// ULong of exactly 2^63), so the ABI boxes any such value. That makes
-/// "is this boxed" a safe, purely-runtime way to disambiguate a real value
-/// from null — no compile-time knowledge of the specific value is needed,
-/// only that the *type* is nullable, which the caller already guarantees by
-/// choosing to call this entry point instead of `kk_any_to_string`. (For a
-/// *non-nullable* tag-5/6/7 value this distinction would be unsafe — such a
-/// value is never boxed even when in range, so callers must only use this
-/// for genuinely nullable-typed values.) Other tags have no such ambiguity,
-/// so this just forwards to `kk_any_to_string`.
+/// For tags 5/6/7, a nullable caller supplies the raw sentinel for null and
+/// a boxed payload for a non-null value. The sentinel is never a genuine
+/// registered object pointer or tagged primitive box, so it alone identifies
+/// null here without a membership probe. Non-nullable callers must use
+/// `kk_any_to_string`: raw Double -0.0 and ULong 2^63 share the sentinel's
+/// bit pattern. Other tags simply forward to `kk_any_to_string`.
 public func kk_any_to_string_nullable(_ value: Int, _ tag: Int) -> UnsafeMutableRawPointer {
-    let tag32 = Int32(truncatingIfNeeded: tag)
-    guard tag32 == 5 || tag32 == 6 || tag32 == 7 else {
-        return kk_any_to_string(value, tag)
-    }
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer {
-            return kk_any_to_string(value, tag)
-        }
-    }
-    if value == runtimeNullSentinelInt {
+    if value == runtimeNullSentinelInt, (5 ... 7).contains(Int32(truncatingIfNeeded: tag)) {
         return runtimeMakeStringPointer("null")
     }
     return kk_any_to_string(value, tag)
@@ -1724,9 +1704,8 @@ public func __kk_char_rangeUntil(_ startValue: Int, _ endValue: Int) -> Int {
 @_cdecl("__kk_any_to_string_throwing")
 public func __kk_any_to_string_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
     outThrown?.pointee = 0
-    if let raw = runtimeAnyToStringOverrideRaw(value, outThrown: outThrown) {
-        if raw == runtimeNullSentinelInt { return runtimeMakeStringPointer("null") }
-        if let pointer = UnsafeMutableRawPointer(bitPattern: raw) { return pointer }
+    if let pointer = runtimeAnyToStringOverride(value, outThrown: outThrown) {
+        return pointer
     }
     if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
     return kk_any_to_string(value, tag)
