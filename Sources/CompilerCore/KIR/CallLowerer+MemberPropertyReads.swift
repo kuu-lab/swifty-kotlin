@@ -9,8 +9,7 @@ func emitStoredPropertyFieldRead(
     sema: SemaModule, arena: KIRArena, interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+    let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
     let result = preallocatedResult ?? arena.appendTemporary(type: resultType)
     instructions.append(.call(
         callee: interner.intern("kk_array_get_inbounds"),
@@ -867,8 +866,7 @@ extension CallLowerer {
                SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
            ]
         {
-            let slot = arena.appendExpr(.intLiteral(Int64(getterSlot)), type: sema.types.intType)
-            instructions.append(.constValue(result: slot, value: .intLiteral(Int64(getterSlot))))
+            let slot = emitConstant(.intLiteral(Int64(getterSlot)), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: propertyCallResultType)
             instructions.append(.call(
                 callee: interner.intern("__kk_dispatcher_immediate"),
@@ -1344,8 +1342,7 @@ extension CallLowerer {
             arguments: [loweredReceiverID, endpoint], result: boxed,
             canThrow: false
         ))
-        let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        instructions.append(.constValue(result: null, value: .null))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
         let interfaceLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfEqual(lhs: boxed, rhs: null, target: interfaceLabel))

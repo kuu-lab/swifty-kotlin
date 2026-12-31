@@ -286,8 +286,7 @@ extension KIRLoweringDriver {
         let propertyConstantInitializers = shared.propertyConstantInitializers
 
         if propertyDecl.initializer == nil, propertyDecl.modifiers.contains(.lateinit) {
-            let nullExpr = arena.appendExpr(.null, type: propType)
-            allTopLevelInitInstructions.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: propType, arena: arena, into: &allTopLevelInitInstructions)
             let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
             allTopLevelInitInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
             allTopLevelInitInstructions.append(.copy(from: nullExpr, to: globalRef))
@@ -609,10 +608,8 @@ extension KIRLoweringDriver {
         )
         for superSymbol in sema.symbols.directSupertypes(for: ownerSymbol) {
             let parentTypeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: superSymbol, sema: sema, interner: interner)
-            let childExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-            instructions.append(.constValue(result: childExpr, value: .intLiteral(classIDValue)))
-            let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: intType)
-            instructions.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+            let childExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
+            let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let registerResult = arena.appendTemporary(type: intType)
             let registerCallee = sema.symbols.symbol(superSymbol)?.kind == .interface
                 ? interner.intern("kk_type_register_iface")
