@@ -434,10 +434,6 @@ func runtimeCharRangeRandom(
     }
 }
 
-func runtimeRandomBits(from randomRaw: Int) -> UInt64 {
-    runtimeRandomNextBits64(randomRaw)
-}
-
 func runtimeRandomIndex(upperBound: UInt64, randomRaw: Int?) -> UInt64 {
     precondition(upperBound > 0)
     if upperBound == 1 {
@@ -451,20 +447,14 @@ func runtimeRandomIndex(upperBound: UInt64, randomRaw: Int?) -> UInt64 {
     }
     let rejectionLimit = UInt64.max - (UInt64.max % upperBound)
     var candidate: UInt64
-    if let randomRaw {
-        candidate = runtimeRandomBits(from: randomRaw)
-    } else {
-        var rng = SystemRandomNumberGenerator()
-        candidate = rng.next()
-    }
-    while candidate >= rejectionLimit {
+    repeat {
         if let randomRaw {
-            candidate = runtimeRandomBits(from: randomRaw)
+            candidate = runtimeRandomNextBits64(randomRaw)
         } else {
             var rng = SystemRandomNumberGenerator()
             candidate = rng.next()
         }
-    }
+    } while candidate >= rejectionLimit
     return candidate % upperBound
 }
 
@@ -492,7 +482,7 @@ private func runtimeRandomIntInclusive(_ first: Int, _ last: Int, randomRaw: Int
     let lastOrdered = UInt64(bitPattern: Int64(last)) ^ signMask
     let distance = lastOrdered &- firstOrdered
     if distance == UInt64.max {
-        return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomBits(from: randomRaw)))
+        return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomNextBits64(randomRaw)))
     }
     let index = runtimeRandomIndex(upperBound: distance + 1, randomRaw: randomRaw)
     let chosenOrdered = firstOrdered &+ index
@@ -509,7 +499,7 @@ private func runtimeRandomLongInclusive(_ first: Int, _ last: Int, randomRaw: In
     if first > Int.min {
         return runtimeRandomNextLongRange(randomRaw, from: first - 1, until: last) &+ 1
     }
-    return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomBits(from: randomRaw)))
+    return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomNextBits64(randomRaw)))
 }
 
 private func runtimeRandomUIntInclusive(_ first: UInt64, _ last: UInt64, randomRaw: Int?) -> Int {
