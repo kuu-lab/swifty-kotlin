@@ -308,11 +308,7 @@ nonisolated(unsafe) private let runtimeGCTransientEpoch: UnsafeMutablePointer<In
     return cell
 }()
 
-private let runtimeGCTransientClearedEpochKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCTransientClearedEpochKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 func runtimeNoteTransientGCStateLocked() {
