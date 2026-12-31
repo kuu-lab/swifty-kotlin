@@ -175,7 +175,7 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     func registerChild(_ handle: Int) {
-        let childJob = runtimeJobHandle(from: handle) ?? runtimeAsyncTask(from: handle)?.completionJob
+        let childJob = runtimeCompletionJob(from: handle)
         if let job {
             job.registerChild(handle)
         } else {
@@ -245,8 +245,7 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
         let snapshot = children
         lock.unlock()
         return snapshot.compactMap { handle in
-            let childJob = runtimeJobHandle(from: handle)
-                ?? runtimeAsyncTask(from: handle)?.completionJob
+            let childJob = runtimeCompletionJob(from: handle)
             guard let childJob, !childJob.completedSnapshot() else {
                 return nil
             }
@@ -517,7 +516,7 @@ public func kk_coroutine_scope_register_child(_ scopeHandle: Int, _ childHandle:
 public func kk_coroutine_scope_new_with_context(_ contextRaw: Int) -> Int {
     let ctx = resolveToCoroutineContext(contextRaw)
     let jobRaw = kk_context_get_job(contextRaw)
-    let job = runtimeJobHandle(from: jobRaw) ?? runtimeAsyncTask(from: jobRaw)?.completionJob
+    let job = runtimeCompletionJob(from: jobRaw)
     var isSupervisor = false
     if let job {
         isSupervisor = job.isSupervisorMarker

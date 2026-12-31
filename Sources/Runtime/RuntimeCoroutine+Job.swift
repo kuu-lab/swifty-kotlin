@@ -325,7 +325,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func registerChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.attachParent(self)
         lock.lock()
         if !childJobHandles.contains(childHandle) {
@@ -345,7 +345,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func detachChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.clearParentIfMatches(self)
         lock.lock()
         childJobHandles.removeAll { $0 == childHandle }

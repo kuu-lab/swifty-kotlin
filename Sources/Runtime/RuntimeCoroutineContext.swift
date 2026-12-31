@@ -1359,8 +1359,7 @@ private func runtimeInstallWithContextChildContext(
         ? resolvedCtx.jobHandleRaw
         : (resolvedCtx.extraElement(for: runtimeJobKeyRaw)
             .flatMap { runtimeExtraElementGet($0, key: runtimeJobKeyRaw) } ?? 0)
-    let overrideJob = runtimeJobHandle(from: overrideJobHandle)
-        ?? runtimeAsyncTask(from: overrideJobHandle)?.completionJob
+    let overrideJob = runtimeCompletionJob(from: overrideJobHandle)
     let isNonCancellable = overrideJobHandle == kk_non_cancellable_instance()
     let blockJobRaw = kk_job_new()
     let blockJob = runtimeJobHandle(from: blockJobRaw)
@@ -1398,8 +1397,7 @@ private func runtimeInstallWithContextChildContext(
             if children.isEmpty { break }
             for child in children {
                 joined.insert(child)
-                guard let childJob = runtimeJobHandle(from: child)
-                    ?? runtimeAsyncTask(from: child)?.completionJob else { continue }
+                guard let childJob = runtimeCompletionJob(from: child) else { continue }
                 _ = childJob.join()
                 let failure = childJob.completionSnapshot(handoff: .exception).exception
                 if failure != 0, kk_is_cancellation_exception(failure) == 0 {
