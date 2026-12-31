@@ -165,8 +165,9 @@ struct InlineThrowReroutingTests {
 
     @Test
     func testFinallyGuardRegionsPassThroughUntouched() {
-        // Throws inside a guard region are already claimed by the guard's own
-        // dispatch, at any nesting depth.
+        // Calls inside a guard region are already claimed by the guard's own
+        // dispatch, at any nesting depth. A terminal rethrow has already
+        // escaped the callee's local handlers and must reach the caller.
         let body: [KIRInstruction] = [
             .beginFinallyGuard,
             .beginFinallyGuard,
@@ -190,9 +191,9 @@ struct InlineThrowReroutingTests {
             return
         }
         var expected = body
-        // Only the trailing unguarded call is rerouted; the call between the
-        // first `.endFinallyGuard` and the final `.endFinallyGuard` still sits
-        // inside the outer guard.
+        // Only the trailing unguarded call is rerouted among calls; the call
+        // between the first `.endFinallyGuard` and the final `.endFinallyGuard`
+        // still sits inside the outer guard.
         expected[7] = .call(
             symbol: SymbolID(rawValue: 10),
             callee: interner.intern("callee"),
@@ -203,6 +204,10 @@ struct InlineThrowReroutingTests {
             isSuperCall: true,
             qualifiedSuperType: SymbolID(rawValue: 11)
         )
+        expected.replaceSubrange(3...3, with: [
+            .copy(from: KIRExprID(rawValue: 5), to: callerSlot),
+            .jump(throwDispatchLabel),
+        ])
         #expect(reroutedInstructions == expected + [.jumpIfNotNull(value: callerSlot, target: throwDispatchLabel)])
     }
 
