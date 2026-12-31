@@ -58,4 +58,15 @@ fun main() {
     custom.cancel()
     println(recorder.seen == null)
     println(LocalJob().cancel(42))
+
+    runBlocking {
+        val task = launch(start = CoroutineStart.LAZY) {}
+        task.cancel()
+        println(task.isCancelled)
+        val named = launch(start = CoroutineStart.LAZY) {}
+        val original = IllegalStateException("raw")
+        named.cancel("task", original)
+        println(named.getCancellationException().message)
+        println(named.getCancellationException().cause === original)
+    }
 }

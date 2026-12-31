@@ -255,6 +255,20 @@ public func kk_job_cancel_with_cause(_ jobHandle: Int, _ cause: Int) -> Int {
     return 0
 }
 
+private let runtimeJobInterfaceTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.Job")
+
+func runtimeJobInterfaceMethod(_ receiver: Int, _ interfaceTypeID: Int, _ methodSlot: Int) -> Int? {
+    // Raw jobs and launch/async tasks have no Kotlin itable. Source wrappers
+    // must keep their own dispatch so user overrides still receive the cause.
+    guard methodSlot == 6, interfaceTypeID == Int(runtimeJobInterfaceTypeID),
+          resolveLiveRuntimeHandle(receiver, as: RuntimeJobHandle.self) != nil || runtimeAsyncTask(from: receiver) != nil
+    else { return nil }
+    let cancel: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { job, cause, outThrown in
+        runtimeThrowingBridge(outThrown) { kk_job_cancel_with_cause(job, cause) }
+    }
+    return unsafeBitCast(cancel, to: Int.self)
+}
+
 @_cdecl("kk_context_cancel")
 public func kk_context_cancel(_ contextRaw: Int, _ causeRaw: Int) -> Int {
     func cancelJob(_ raw: Int) {

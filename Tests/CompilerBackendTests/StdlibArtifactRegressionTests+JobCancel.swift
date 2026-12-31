@@ -133,7 +133,7 @@ extension StdlibArtifactRegressionTests {
         try assertStdlibArtifactDiffCase(
             "job_cancel.kt",
             moduleName: "JobCancel",
-            expected: "ordinary\nnamed\nnamed-job\ncompletable\nouter\ntrue\ntrue\ntrue\ntrue\ntrue\nthrough-extension\ntrue\ntrue\n42\n",
+            expected: "ordinary\nnamed\nnamed-job\ncompletable\nouter\ntrue\ntrue\ntrue\ntrue\ntrue\nthrough-extension\ntrue\ntrue\n42\ntrue\ntask\ntrue\n",
             useArtifact: useArtifact,
             optimization: optimization,
             checkEmptyStderr: true
