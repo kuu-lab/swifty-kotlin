@@ -40,6 +40,35 @@ struct KIRLabelRelocationLeanTests {
         #expect(body.maxLabelID == 22)
     }
 
+    @Test
+    func bulkReplacementRepairsLocationsAndRecomputesRemovedMaxima() {
+        let start = SourceLocation(file: FileID(rawValue: 2), offset: 7)
+        let end = SourceLocation(file: start.file, offset: 15)
+        let previous = SourceRange(start: start, end: start)
+        let current = SourceRange(start: start, end: end)
+        var body: KIRLoweringEmitContext = [.label(8), .jump(41), .returnUnit, .label(9)]
+        body.instructionLocations = [previous]
+        body.currentSourceRange = current
+        body.replaceSubrange(1..<3, with: [.label(6), .jump(12), .returnUnit])
+        #expect(body.instructions == [.label(8), .label(6), .jump(12), .returnUnit, .label(9)])
+        #expect(body.instructionLocations == [previous, current, current, current, nil])
+        #expect(body.maxLabelID == 12)
+
+        body.instructionLocations += [previous, previous]
+        body.currentSourceRange = nil
+        body.replaceSubrange(2..<3, with: [.label(5)])
+        #expect(body.instructionLocations == [previous, current, nil, current, nil])
+        #expect(body.maxLabelID == 9)
+        body.replaceSubrange(1..<1, with: [.jump(18), .label(20)])
+        #expect(body.instructionLocations == [previous, nil, nil, current, nil, current, nil])
+        #expect(body.maxLabelID == 20)
+        body.replaceSubrange(1..<3, with: [])
+        body.replaceSubrange(1..<1, with: [])
+        #expect(body.instructions == [.label(8), .label(6), .label(5), .returnUnit, .label(9)])
+        #expect(body.instructionLocations == [previous, current, nil, current, nil])
+        #expect(body.maxLabelID == 9)
+    }
+
     private func relocate(
         _ instructions: [KIRInstruction], existingMaxLabelID: Int32?
     ) -> [KIRInstruction] {

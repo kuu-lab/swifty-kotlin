@@ -3,7 +3,7 @@
 package kotlin.collections
 
 @Suppress("UNCHECKED_CAST")
-public fun <T : Any> Array<out T?>.requireNoNulls(): Array<T> {
+public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
     for (element in this) {
         if (element == null) throw IllegalArgumentException("null element found in $this.")
     }

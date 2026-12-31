@@ -19,6 +19,9 @@ package struct BundledDeclarationIndex: Sendable {
     private let sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
+    // JVM stdlib production intentionally indexes its user-origin source files.
+    // Retain that exact authority for structural generated-copy overlap checks.
+    private let indexedUserSourceFiles: Set<FileID>
 
     init(
         keys: Set<BundledMemberKey> = [],
@@ -30,7 +33,8 @@ package struct BundledDeclarationIndex: Sendable {
         sourceLinkedMemberProperties: [BundledMemberKey: Set<String>] = [:],
         sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:],
-        importedMemberIndex: PrecomputedBundledMemberIndex? = nil
+        importedMemberIndex: PrecomputedBundledMemberIndex? = nil,
+        indexedUserSourceFiles: Set<FileID> = []
     ) {
         self.keys = keys
         self.importedDefaultCallKeys = importedDefaultCallKeys
@@ -42,6 +46,7 @@ package struct BundledDeclarationIndex: Sendable {
         self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.sourceLinkedMutableMemberProperties = sourceLinkedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
+        self.indexedUserSourceFiles = indexedUserSourceFiles
     }
 
     func contains(_ key: BundledMemberKey) -> Bool {
@@ -116,7 +121,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: importedMemberIndex
+            importedMemberIndex: importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -134,7 +140,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
+            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -195,7 +202,8 @@ package struct BundledDeclarationIndex: Sendable {
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles),
             sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
-            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
+            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties,
+            indexedUserSourceFiles: extraFiles
         )
     }
 
@@ -370,7 +378,7 @@ package struct BundledDeclarationIndex: Sendable {
             guard symbol.flags.contains(.synthetic) else { continue }
             guard !symbol.flags.contains(.importedLibrary) else { continue }
             guard symbol.kind == .function || symbol.kind == .property else { continue }
-            guard !Self.isSyntheticAnnotationClassObjectMethod(symbol, symbols: symbols, interner: interner) else {
+            guard symbol.generatedAnnotationValueMethod(symbols: symbols, types: types, interner: interner) == nil else {
                 continue
             }
             guard !Self.isImportedEnumStaticEntries(symbol, symbols: symbols, interner: interner) else {
@@ -404,7 +412,8 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                sourceManager: sourceManager
+                sourceManager: sourceManager,
+                indexedUserSourceFiles: indexedUserSourceFiles
             ) {
                 continue
             }
@@ -573,30 +582,6 @@ package struct BundledDeclarationIndex: Sendable {
         return hasDistinctOverload
     }
 
-    private static func isSyntheticAnnotationClassObjectMethod(
-        _ symbol: SemanticSymbol,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> Bool {
-        guard symbol.kind == .function,
-              symbol.flags.contains(.overrideMember),
-              let ownerID = symbols.parentSymbol(for: symbol.id),
-              symbols.symbol(ownerID)?.kind == .annotationClass,
-              let signature = symbols.functionSignature(for: symbol.id)
-        else {
-            return false
-        }
-
-        switch interner.resolve(symbol.name) {
-        case "equals":
-            return signature.parameterTypes.count == 1
-        case "hashCode", "toString":
-            return signature.parameterTypes.isEmpty
-        default:
-            return false
-        }
-    }
-
     // Imported `entries` records carry no `.static` flag, so the qualified
     // `E.entries` read of an imported enum always resolves through the
     // synthetic static property registered at import time. That property
@@ -626,15 +611,20 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        sourceManager: SourceManager?
+        sourceManager: SourceManager?,
+        indexedUserSourceFiles: Set<FileID>
     ) -> Bool {
+        func hasAuthority(_ file: FileID) -> Bool {
+            sourceManager?.hasBundledDeclarationAuthority(for: file) == true
+                || (indexedUserSourceFiles.contains(file) && sourceManager?.origin(of: file) == .user)
+        }
         guard symbol.kind == .function, symbols.isGeneratedDataClassCopy(symbol.id),
               let ownerID = symbols.parentSymbol(for: symbol.id),
               let owner = symbols.symbol(ownerID), owner.fqName == key.ownerFQName,
               owner.flags.contains(.dataType),
               let ownerFile = symbols.sourceFileID(for: ownerID) ?? owner.declSite?.start.file,
               ownerFile == symbol.declSite?.start.file,
-              sourceManager?.hasBundledDeclarationAuthority(for: ownerFile) == true,
+              hasAuthority(ownerFile),
               let member = symbols.functionSignature(for: symbol.id),
               let memberReceiver = member.receiverType,
               let memberBinders = invariantReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
@@ -661,7 +651,7 @@ package struct BundledDeclarationIndex: Sendable {
                   !symbols.isSyntheticStubSymbol(candidateID),
                   symbols.isImportedStdlibSymbol(candidateID)
                       || (symbols.sourceFileID(for: candidateID) ?? candidate.declSite?.start.file)
-                        .map({ sourceManager?.hasBundledDeclarationAuthority(for: $0) == true }) == true,
+                        .map(hasAuthority) == true,
                   let signature = symbols.functionSignature(for: candidateID),
                   signature.parameterTypes.count == key.arity,
                   let receiver = signature.receiverType,

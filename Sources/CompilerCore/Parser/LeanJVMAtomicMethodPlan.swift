@@ -1,19 +1,28 @@
-struct JVMAtomicMethodPlan: Equatable {
-    let owner: String
-    let name: String
-    let parameters: [JVMValueType]
-    let result: JVMValueType
+import CompilerJVMABI
 
-    static func resolve(
+package struct JVMAtomicMethodPlan: Equatable {
+    package let owner: String
+    package let name: String
+    package let parameters: [JVMValueType]
+    package let result: JVMValueType
+
+    package init(owner: String, name: String, parameters: [JVMValueType], result: JVMValueType) {
+        self.owner = owner
+        self.name = name
+        self.parameters = parameters
+        self.result = result
+    }
+
+    package static func resolve(
         owner: String, member: String, ownerIsCalleeParent: Bool, isUserDeclaration: Bool,
-        target: JVMTarget, hasLabels: Bool, hasSpread: Bool, arity: Int
+        java8: Bool, hasLabels: Bool, hasSpread: Bool, arity: Int
     ) -> Self? {
         let input = JVMAtomicMethodInput(
             bytes: Array(owner.utf8) + Array(member.utf8),
             ownerSize: UInt64(owner.utf8.count),
             ownerIsCalleeParent: ownerIsCalleeParent,
             isUserDeclaration: isUserDeclaration,
-            java8: target == .java8,
+            java8: java8,
             hasLabels: hasLabels,
             hasSpread: hasSpread,
             arity: UInt64(arity)

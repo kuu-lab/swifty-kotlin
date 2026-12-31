@@ -12,12 +12,12 @@ struct KClassMemberCallTests {
         let probes: [(String, KClassMemberCallPolicy.Member)] = [
             ("java", .java),
             ("properties", .properties), ("objectInstance", .objectInstance),
-            ("sealedSubclasses", .sealedSubclasses), ("constructors", .constructors),
+            ("sealedSubclasses", .sealedSubclasses),
         ]
         for (literal, member) in probes {
             #expect(KClassMemberCallPolicy.Member.resolve(interner.intern(literal), knownNames: knownNames) == member)
         }
-        // The declared method is resolved by ordinary overload lookup.
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("constructors"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(knownNames.isInstance, knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("isinstance"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("js"), knownNames: knownNames) == nil)
