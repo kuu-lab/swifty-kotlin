@@ -171,9 +171,7 @@ extension CallTypeChecker {
                     arityPolicy: request.sema.symbols.extensionPropertyReceiverType(for: propResult.symbol) == nil
                         ? .receiverExplicitOrMemberDispatch(memberLookupType) : .receiverRequiredExplicit
                 ) {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(callableResult) : callableResult
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(callableResult, for: request)
                 }
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
@@ -207,9 +205,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindInvokeOperatorPropertyCall(request.id, binding: InvokeOperatorPropertyBinding(
                         property: propResult.symbol, propertyType: propResult.type, resultType: returnType
                     ))
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(returnType, for: request)
                 }
             }
         }
@@ -386,24 +382,13 @@ extension CallTypeChecker {
         isSuperCall: Bool,
         locals: inout LocalBindings
     ) -> TypeID {
-        if isClassNameReceiver,
-           request.args.isEmpty,
-           let classNameReceiverNominalSymbol,
-           let staticMember = resolveClassNameMemberValue(
-               ownerNominalSymbol: classNameReceiverNominalSymbol,
-               memberName: request.calleeName,
-               sema: request.sema,
-               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
-           ),
-           !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
-           !(request.ast.arena.isExplicitCall(request.id)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
-        {
-            return bindResolvedClassNameStaticMemberValue(
-                request, symbol: staticMember.symbol, type: staticMember.type,
-                diagnosticName: request.calleeStr
-            )
+        if let result = tryBindClassNameStaticMemberValue(
+            request, isClassNameReceiver: isClassNameReceiver,
+            ownerSymbol: classNameReceiverNominalSymbol,
+            receiverViaTypeAlias: receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx),
+            diagnosticName: request.calleeStr
+        ) {
+            return result
         }
         if request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),
@@ -414,9 +399,7 @@ extension CallTypeChecker {
                 : lookupReceiverType
             if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
                 let resultType = request.sema.types.intType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(resultType, for: request)
             }
             if !request.safeCall,
                request.sema.types.nullability(of: lookupReceiverType) == .nullable,
@@ -489,9 +472,7 @@ extension CallTypeChecker {
                 safeCall: request.safeCall,
                 calleeValueExpr: request.receiverID
             ) {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(callableResult) : callableResult
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(callableResult, for: request)
             }
         }
 

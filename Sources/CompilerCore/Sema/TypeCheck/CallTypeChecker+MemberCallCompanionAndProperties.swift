@@ -130,6 +130,50 @@ extension CallTypeChecker {
             && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
     }
 
+    /// Use the ordinary applicable value scope before the legacy package
+    /// preference when one explicitly imported project property competes
+    /// with an ordinary property from the current package.
+    private func preferredExplicitOrdinaryExtensionProperty(
+        over candidates: [SymbolID], named name: InternedString,
+        receiverType: TypeID, range: SourceRange, ctx: TypeInferenceContext
+    ) -> SymbolID? {
+        let sema = ctx.sema
+        // A same-package function with this name cannot participate in a
+        // property read; the ordinary getter collector also excludes it.
+        let propertyScopeCandidates = candidates.filter { sema.symbols.symbol($0)?.kind != .function }
+        guard let file = ctx.currentASTFile, ctx.builderInference == nil,
+              !propertyScopeCandidates.isEmpty,
+              propertyScopeCandidates.allSatisfy({ candidate in
+                  guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .property,
+                        requiresUserExtensionPropertyScope(candidate, sema: sema)
+                  else { return false }
+                  return declaration.fqName.dropLast().elementsEqual(file.packageFQName)
+              })
+        else { return nil }
+        let imports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
+        guard !imports.isEmpty else { return nil }
+        let call = CallExpr(range: range, calleeName: name, args: [],
+                            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type))
+        let applicable = ctx.valueScopeLookup(name, matching: { candidate in
+            guard let declaration = sema.symbols.symbol(candidate), declaration.kind == .property,
+                  requiresUserExtensionPropertyScope(candidate, sema: sema),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  ctx.visibilityChecker.isAccessible(declaration, fromFile: ctx.currentFileID,
+                                                     enclosingClass: ctx.enclosingClassSymbol),
+                  let getter = sema.symbols.extensionPropertyGetterAccessor(for: candidate)
+            else { return false }
+            return !ctx.resolver.probeCall(candidates: [getter], call: call, expectedType: nil,
+                                           implicitReceiverType: receiverType, ctx: sema).viableCandidates.isEmpty
+        }).matches
+        guard applicable.count == 1, let property = applicable.first,
+              let declaration = sema.symbols.symbol(property),
+              imports.contains(where: { $0.path == declaration.fqName })
+        else { return nil }
+        return property
+    }
+
     func resolveExtensionPropertyGetter(
         id: ExprID,
         calleeName: InternedString,
@@ -145,7 +189,7 @@ extension CallTypeChecker {
         onResolved: ((SymbolID, CallBinding) -> Void)? = nil
     ) -> TypeID? {
         let sema = ctx.sema
-        let scopedCandidates = if invocationCandidateFilter == nil {
+        let initialScopeCandidates = if invocationCandidateFilter == nil {
             ctx.cachedScopeLookup(calleeName, hasAdditionalDispatchReceiver: { property in
                 guard let getter = sema.symbols.extensionPropertyGetterAccessor(for: property) else {
                     return false
@@ -155,6 +199,14 @@ extension CallTypeChecker {
         } else {
             ctx.scope.lookupMergingChain(calleeName)
         }
+        let preferredOrdinaryProperty: SymbolID? = if invocationCandidateFilter == nil, bindExpression, bindCall {
+            preferredExplicitOrdinaryExtensionProperty(
+                over: initialScopeCandidates, named: calleeName, receiverType: receiverType,
+                range: range, ctx: ctx
+            )
+        } else { nil }
+        let scopedCandidates = preferredOrdinaryProperty.map { [$0] } ?? initialScopeCandidates
+        let preferredSourcePackage = preferredOrdinaryProperty == nil ? preferredSourcePackage : nil
         let visible = ctx.filterByVisibility(scopedCandidates).visible
         // `visible` keeps only the innermost scope tier, so a nearer
         // non-extension binding (an unrelated class member or local `val`

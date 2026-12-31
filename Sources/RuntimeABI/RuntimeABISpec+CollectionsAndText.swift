@@ -74,6 +74,10 @@ public extension RuntimeABISpec {
 }
 
 private let collectionArrayABI = RuntimeABISectionBuilder("Collection")
+private let collectionPrimitiveArrayABIStems = [
+    "int", "long", "byte", "short", "uInt", "uLong",
+    "double", "float", "boolean", "char", "uByte", "uShort",
+]
 
 public extension RuntimeABISpec {
     static let collectionArrayFunctions: [RuntimeABIFunctionSpec] = [
@@ -86,18 +90,9 @@ public extension RuntimeABISpec {
         collectionArrayABI.th("__kk_array_contentDeepHashCode", "arrayRaw outThrown"),
         collectionArrayABI.nt("__kk_array_toList", "arrayRaw"),
         collectionArrayABI.nt("kk_array_toMutableList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_intArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_longArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_byteArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_shortArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uIntArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uLongArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_doubleArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_floatArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_booleanArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_charArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uByteArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uShortArray_toList", "arrayRaw"),
+    ] + collectionPrimitiveArrayABIStems.map { kind in
+        collectionArrayABI.nt("__kk_\(kind)Array_toList", "arrayRaw")
+    } + [
         collectionArrayABI.nt("__kk_byteArray_asUByteArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_shortArray_asUShortArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_intArray_asUIntArray", "arrayRaw"),
@@ -119,18 +114,9 @@ public extension RuntimeABISpec {
         collectionArrayABI.nt("__kk_uShortArray_asShortArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_uIntArray_asIntArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_uLongArray_asLongArray", "arrayRaw"),
-        collectionArrayABI.nt("__kk_intArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_longArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_byteArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_shortArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uIntArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uLongArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_doubleArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_floatArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_booleanArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_charArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uByteArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uShortArray_size", "arrayRaw"),
+    ] + collectionPrimitiveArrayABIStems.map { kind in
+        collectionArrayABI.nt("__kk_\(kind)Array_size", "arrayRaw")
+    } + [
         collectionArrayABI.nt("__kk_array_copyOf", "arrayRaw"),
         collectionArrayABI.nt("kk_array_fill", "arrayRaw element"),
         collectionArrayABI.nt("kk_list_asSequence", "listRaw"),

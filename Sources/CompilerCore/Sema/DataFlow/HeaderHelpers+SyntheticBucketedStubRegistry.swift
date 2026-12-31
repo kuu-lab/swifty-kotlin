@@ -53,8 +53,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
-        },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
             if types.comparableInterfaceSymbol == nil {
                 phase.registerSyntheticComparableStub(symbols: symbols, types: types, interner: interner)
@@ -123,7 +121,7 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,
                 isJVMTarget: context.isJVMTarget, isWasmTarget: context.isWasmTarget,
-                bundledIndex: context.bundledIndex
+                bundledIndex: context.bundledIndex, jvmImports: context.jvmImports
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in

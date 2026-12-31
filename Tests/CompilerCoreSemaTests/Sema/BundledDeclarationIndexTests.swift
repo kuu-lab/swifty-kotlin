@@ -428,8 +428,6 @@ struct BundledDeclarationIndexTests {
 
         let bundledIndex = BundledDeclarationIndex.build(
             ast: ast,
-            symbols: symbols,
-            types: types,
             sourceManager: ctx.sourceManager,
             interner: ctx.interner
         )

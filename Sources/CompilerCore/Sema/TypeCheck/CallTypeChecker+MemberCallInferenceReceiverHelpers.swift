@@ -574,15 +574,8 @@ extension CallTypeChecker {
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol != declaredCt.classSymbol,
-           sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           hasTypeParameterArgument(declaredCt.args)
-        {
-            return true
-        }
-        if case let .classType(declaredCt) = sema.types.kind(of: declared),
-           case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol == declaredCt.classSymbol,
+           (actualCt.classSymbol == declaredCt.classSymbol
+               || sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol)),
            hasTypeParameterArgument(declaredCt.args)
         {
             return true

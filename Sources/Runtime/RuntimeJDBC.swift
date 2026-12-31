@@ -3,7 +3,7 @@ import Foundation
 
 private final class RuntimeJDBCConnectionBox {
     var database: OpaquePointer?
-    var isClosed = false
+    var isClosed: Bool { database == nil }
     var statements: [RuntimeJDBCStatementBox] = []
 
     init(database: OpaquePointer) {
@@ -57,37 +57,8 @@ private func runtimeAllocateSQLException(message: String?, messageRaw: Int = 0) 
     registerRuntimeObject(RuntimeSQLExceptionBox(message: message, messageRaw: messageRaw))
 }
 
-private func runtimeJDBCSetError(_ message: String, _ outThrown: UnsafeMutablePointer<Int>?) {
-    outThrown?.pointee = runtimeAllocateSQLException(message: message)
-}
-
-
-
-private func runtimeJDBCConnection(_ raw: Int) -> RuntimeJDBCConnectionBox? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let pointer = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeJDBCConnectionBox.self)
-}
-
-private func runtimeJDBCStatement(_ raw: Int) -> RuntimeJDBCStatementBox? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let pointer = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeJDBCStatementBox.self)
-}
-
-private func runtimeJDBCResultSet(_ raw: Int) -> RuntimeJDBCResultSetBox? {
-    guard raw != 0, raw != runtimeNullSentinelInt,
-          let pointer = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return nil
-    }
-    return tryCast(pointer, to: RuntimeJDBCResultSetBox.self)
+private func runtimeJDBCFailure(_ message: String) -> RuntimeThrownHandle {
+    RuntimeThrownHandle(runtimeAllocateSQLException(message: message))
 }
 
 private func runtimeJDBCErrorMessage(_ database: OpaquePointer?, fallback: String) -> String {
@@ -122,34 +93,49 @@ private func runtimeJDBCCloseStatement(_ statement: RuntimeJDBCStatementBox) {
     statement.isClosed = true
 }
 
-private func runtimeJDBCCheckStatement(
-    _ raw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> RuntimeJDBCStatementBox? {
-    guard let statement = runtimeJDBCStatement(raw), !statement.isClosed,
-          let connection = statement.connection, !connection.isClosed, connection.database != nil
-    else {
-        runtimeJDBCSetError("JDBC statement is closed or invalid", outThrown)
-        return nil
+private func runtimeJDBCOpenStatement(_ raw: Int) throws -> RuntimeJDBCStatementBox {
+    guard let statement = resolveRuntimeHandle(raw, as: RuntimeJDBCStatementBox.self),
+          !statement.isClosed, statement.connection?.isClosed == false else {
+        throw runtimeJDBCFailure("JDBC statement is closed or invalid")
     }
     return statement
 }
 
-private func runtimeJDBCPrepare(
-    database: OpaquePointer,
-    sql: String
-) -> (result: Int32, statement: OpaquePointer?) {
+private func runtimeJDBCPrepare(database: OpaquePointer, sql: String, fallback: String) throws -> OpaquePointer {
     var sqliteStatement: OpaquePointer?
     let result = sql.withCString { sqlite3_prepare_v2(database, $0, -1, &sqliteStatement, nil) }
-    return (result, sqliteStatement)
+    guard result == SQLITE_OK, let sqliteStatement else {
+        throw runtimeJDBCFailure(runtimeJDBCErrorMessage(database, fallback: fallback))
+    }
+    return sqliteStatement
+}
+
+private func runtimeJDBCPrepareRegularStatement(
+    _ raw: Int, sqlRaw: Int, fallback: String
+) throws -> (statement: RuntimeJDBCStatementBox, database: OpaquePointer, sqliteStatement: OpaquePointer) {
+    let statement = try runtimeJDBCOpenStatement(raw)
+    guard !statement.isPrepared, let database = statement.connection?.database else {
+        throw runtimeJDBCFailure("Statement is not a regular JDBC statement")
+    }
+    guard let sql = runtimeStringFromRaw(sqlRaw) else { throw runtimeJDBCFailure("SQL is invalid") }
+    if let previous = statement.resultSet { runtimeJDBCCloseResultSet(previous) }
+    let sqliteStatement = try runtimeJDBCPrepare(database: database, sql: sql, fallback: fallback)
+    return (statement, database, sqliteStatement)
+}
+
+private func runtimeJDBCStepToCompletion(_ sqliteStatement: OpaquePointer) -> Int32 {
+    var result: Int32
+    repeat {
+        result = sqlite3_step(sqliteStatement)
+    } while result == SQLITE_ROW
+    return result
 }
 
 @_cdecl("__kk_jdbc_open")
 public func kk_jdbc_open(_ urlRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    runtimeThrowingBridge(outThrown) {
         guard let url = runtimeStringFromRaw(urlRaw), url.hasPrefix("jdbc:sqlite:") else {
-            runtimeJDBCSetError("Only jdbc:sqlite: URLs are supported", outThrown)
-            return 0
+            throw runtimeJDBCFailure("Only jdbc:sqlite: URLs are supported")
         }
 
         let path = String(url.dropFirst("jdbc:sqlite:".count))
@@ -158,8 +144,7 @@ public func kk_jdbc_open(_ urlRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?)
         guard result == SQLITE_OK, let database else {
             let message = runtimeJDBCErrorMessage(database, fallback: "Unable to open SQLite database")
             if let database { _ = sqlite3_close_v2(database) }
-            runtimeJDBCSetError(message, outThrown)
-            return 0
+            throw runtimeJDBCFailure(message)
         }
         return registerRuntimeObject(RuntimeJDBCConnectionBox(database: database))
     }
@@ -167,7 +152,7 @@ public func kk_jdbc_open(_ urlRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?)
 
 @_cdecl("__kk_jdbc_connection_is_closed")
 public func kk_jdbc_connection_is_closed(_ connectionRaw: Int) -> Int {
-    guard let connection = runtimeJDBCConnection(connectionRaw) else { return 1 }
+    guard let connection = resolveRuntimeHandle(connectionRaw, as: RuntimeJDBCConnectionBox.self) else { return 1 }
     return connection.isClosed ? 1 : 0
 }
 
@@ -176,12 +161,11 @@ public func kk_jdbc_connection_create_statement(
     _ connectionRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let connection = runtimeJDBCConnection(connectionRaw),
-              !connection.isClosed, connection.database != nil
+    runtimeThrowingBridge(outThrown) {
+        guard let connection = resolveRuntimeHandle(connectionRaw, as: RuntimeJDBCConnectionBox.self),
+              !connection.isClosed
         else {
-            runtimeJDBCSetError("JDBC connection is closed or invalid", outThrown)
-            return 0
+            throw runtimeJDBCFailure("JDBC connection is closed or invalid")
         }
         let statement = RuntimeJDBCStatementBox(connection: connection, isPrepared: false)
         connection.statements.append(statement)
@@ -195,23 +179,16 @@ public func kk_jdbc_connection_prepare_statement(
     _ sqlRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let connection = runtimeJDBCConnection(connectionRaw),
-              !connection.isClosed, let database = connection.database
+    runtimeThrowingBridge(outThrown) {
+        guard let connection = resolveRuntimeHandle(connectionRaw, as: RuntimeJDBCConnectionBox.self),
+              let database = connection.database
         else {
-            runtimeJDBCSetError("JDBC connection is closed or invalid", outThrown)
-            return 0
+            throw runtimeJDBCFailure("JDBC connection is closed or invalid")
         }
         guard let sql = runtimeStringFromRaw(sqlRaw) else {
-            runtimeJDBCSetError("Prepared statement SQL is invalid", outThrown)
-            return 0
+            throw runtimeJDBCFailure("Prepared statement SQL is invalid")
         }
-        let prepared = runtimeJDBCPrepare(database: database, sql: sql)
-        guard prepared.result == SQLITE_OK, let sqliteStatement = prepared.statement else {
-            if let sqliteStatement = prepared.statement { _ = sqlite3_finalize(sqliteStatement) }
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to prepare SQL"), outThrown)
-            return 0
-        }
+        let sqliteStatement = try runtimeJDBCPrepare(database: database, sql: sql, fallback: "Unable to prepare SQL")
         let statement = RuntimeJDBCStatementBox(
             connection: connection,
             isPrepared: true,
@@ -224,21 +201,19 @@ public func kk_jdbc_connection_prepare_statement(
 
 @_cdecl("__kk_jdbc_connection_close")
 public func kk_jdbc_connection_close(_ connectionRaw: Int) {
-    guard let connection = runtimeJDBCConnection(connectionRaw), !connection.isClosed else { return }
+    guard let connection = resolveRuntimeHandle(connectionRaw, as: RuntimeJDBCConnectionBox.self),
+          let database = connection.database else { return }
     for statement in connection.statements {
         runtimeJDBCCloseStatement(statement)
     }
     connection.statements.removeAll()
-    if let database = connection.database {
-        _ = sqlite3_close_v2(database)
-        connection.database = nil
-    }
-    connection.isClosed = true
+    _ = sqlite3_close_v2(database)
+    connection.database = nil
 }
 
 @_cdecl("__kk_jdbc_statement_is_closed")
 public func kk_jdbc_statement_is_closed(_ statementRaw: Int) -> Int {
-    guard let statement = runtimeJDBCStatement(statementRaw) else { return 1 }
+    guard let statement = resolveRuntimeHandle(statementRaw, as: RuntimeJDBCStatementBox.self) else { return 1 }
     return statement.isClosed || statement.connection?.isClosed != false ? 1 : 0
 }
 
@@ -248,32 +223,14 @@ public func kk_jdbc_statement_execute_update(
     _ sqlRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              !statement.isPrepared, let database = statement.connection?.database
-        else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Statement is not a regular JDBC statement", outThrown) }
-            return 0
-        }
-        guard let sql = runtimeStringFromRaw(sqlRaw) else {
-            runtimeJDBCSetError("SQL is invalid", outThrown)
-            return 0
-        }
-        if let resultSet = statement.resultSet { runtimeJDBCCloseResultSet(resultSet) }
-        let prepared = runtimeJDBCPrepare(database: database, sql: sql)
-        guard prepared.result == SQLITE_OK, let sqliteStatement = prepared.statement else {
-            if let sqliteStatement = prepared.statement { _ = sqlite3_finalize(sqliteStatement) }
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to prepare SQL"), outThrown)
-            return 0
-        }
-        var result = sqlite3_step(sqliteStatement)
-        while result == SQLITE_ROW {
-            result = sqlite3_step(sqliteStatement)
-        }
+    runtimeThrowingBridge(outThrown) {
+        let (_, database, sqliteStatement) = try runtimeJDBCPrepareRegularStatement(
+            statementRaw, sqlRaw: sqlRaw, fallback: "Unable to prepare SQL"
+        )
+        let result = runtimeJDBCStepToCompletion(sqliteStatement)
         _ = sqlite3_finalize(sqliteStatement)
         guard result == SQLITE_DONE else {
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to execute SQL"), outThrown)
-            return 0
+            throw runtimeJDBCFailure(runtimeJDBCErrorMessage(database, fallback: "Unable to execute SQL"))
         }
         return Int(sqlite3_changes(database))
     }
@@ -285,24 +242,10 @@ public func kk_jdbc_statement_execute_query(
     _ sqlRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              !statement.isPrepared, let database = statement.connection?.database
-        else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Statement is not a regular JDBC statement", outThrown) }
-            return 0
-        }
-        guard let sql = runtimeStringFromRaw(sqlRaw) else {
-            runtimeJDBCSetError("SQL is invalid", outThrown)
-            return 0
-        }
-        if let previousResult = statement.resultSet { runtimeJDBCCloseResultSet(previousResult) }
-        let prepared = runtimeJDBCPrepare(database: database, sql: sql)
-        guard prepared.result == SQLITE_OK, let sqliteStatement = prepared.statement else {
-            if let sqliteStatement = prepared.statement { _ = sqlite3_finalize(sqliteStatement) }
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to prepare query"), outThrown)
-            return 0
-        }
+    runtimeThrowingBridge(outThrown) {
+        let (statement, _, sqliteStatement) = try runtimeJDBCPrepareRegularStatement(
+            statementRaw, sqlRaw: sqlRaw, fallback: "Unable to prepare query"
+        )
         let resultSet = RuntimeJDBCResultSetBox(
             statement: statement,
             sqliteStatement: sqliteStatement,
@@ -315,7 +258,7 @@ public func kk_jdbc_statement_execute_query(
 
 @_cdecl("__kk_jdbc_statement_close")
 public func kk_jdbc_statement_close(_ statementRaw: Int) {
-    guard let statement = runtimeJDBCStatement(statementRaw) else { return }
+    guard let statement = resolveRuntimeHandle(statementRaw, as: RuntimeJDBCStatementBox.self) else { return }
     runtimeJDBCCloseStatement(statement)
 }
 
@@ -327,18 +270,17 @@ public func kk_jdbc_prepared_statement_set_double(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) {
     runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              statement.isPrepared, let sqliteStatement = statement.sqliteStatement,
+        let statement = try runtimeJDBCOpenStatement(statementRaw)
+        guard statement.isPrepared, let sqliteStatement = statement.sqliteStatement,
               let index = Int32(exactly: parameterIndex), parameterIndex >= 1
         else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Prepared statement parameter index is invalid", outThrown) }
-            return
+            throw runtimeJDBCFailure("Prepared statement parameter index is invalid")
         }
         if let resultSet = statement.resultSet { runtimeJDBCCloseResultSet(resultSet) }
         let value = Double(bitPattern: UInt64(bitPattern: Int64(valueBits)))
         let result = sqlite3_bind_double(sqliteStatement, index, value)
         if result != SQLITE_OK {
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(statement.connection?.database, fallback: "Unable to bind Double"), outThrown)
+            throw runtimeJDBCFailure(runtimeJDBCErrorMessage(statement.connection?.database, fallback: "Unable to bind Double"))
         }
     }
 }
@@ -351,18 +293,17 @@ public func kk_jdbc_prepared_statement_set_int(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) {
     runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              statement.isPrepared, let sqliteStatement = statement.sqliteStatement,
+        let statement = try runtimeJDBCOpenStatement(statementRaw)
+        guard statement.isPrepared, let sqliteStatement = statement.sqliteStatement,
               let index = Int32(exactly: parameterIndex), parameterIndex >= 1,
               let sqliteValue = Int32(exactly: value)
         else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Prepared statement parameter index or Int value is invalid", outThrown) }
-            return
+            throw runtimeJDBCFailure("Prepared statement parameter index or Int value is invalid")
         }
         if let resultSet = statement.resultSet { runtimeJDBCCloseResultSet(resultSet) }
         let result = sqlite3_bind_int(sqliteStatement, index, sqliteValue)
         if result != SQLITE_OK {
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(statement.connection?.database, fallback: "Unable to bind Int"), outThrown)
+            throw runtimeJDBCFailure(runtimeJDBCErrorMessage(statement.connection?.database, fallback: "Unable to bind Int"))
         }
     }
 }
@@ -372,23 +313,18 @@ public func kk_jdbc_prepared_statement_execute_update(
     _ statementRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              statement.isPrepared, let database = statement.connection?.database,
+    runtimeThrowingBridge(outThrown) {
+        let statement = try runtimeJDBCOpenStatement(statementRaw)
+        guard statement.isPrepared, let database = statement.connection?.database,
               let sqliteStatement = statement.sqliteStatement
         else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Prepared statement is invalid", outThrown) }
-            return 0
+            throw runtimeJDBCFailure("Prepared statement is invalid")
         }
         if let resultSet = statement.resultSet { runtimeJDBCCloseResultSet(resultSet) }
         _ = sqlite3_reset(sqliteStatement)
-        var result = sqlite3_step(sqliteStatement)
-        while result == SQLITE_ROW {
-            result = sqlite3_step(sqliteStatement)
-        }
+        let result = runtimeJDBCStepToCompletion(sqliteStatement)
         guard result == SQLITE_DONE else {
-            runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to execute prepared SQL"), outThrown)
-            return 0
+            throw runtimeJDBCFailure(runtimeJDBCErrorMessage(database, fallback: "Unable to execute prepared SQL"))
         }
         return Int(sqlite3_changes(database))
     }
@@ -399,12 +335,11 @@ public func kk_jdbc_prepared_statement_execute_query(
     _ statementRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let statement = runtimeJDBCCheckStatement(statementRaw, outThrown: outThrown),
-              statement.isPrepared, let sqliteStatement = statement.sqliteStatement
+    runtimeThrowingBridge(outThrown) {
+        let statement = try runtimeJDBCOpenStatement(statementRaw)
+        guard statement.isPrepared, let sqliteStatement = statement.sqliteStatement
         else {
-            if outThrown?.pointee == 0 { runtimeJDBCSetError("Prepared statement is invalid", outThrown) }
-            return 0
+            throw runtimeJDBCFailure("Prepared statement is invalid")
         }
         if let previousResult = statement.resultSet { runtimeJDBCCloseResultSet(previousResult) }
         _ = sqlite3_reset(sqliteStatement)
@@ -420,7 +355,7 @@ public func kk_jdbc_prepared_statement_execute_query(
 
 @_cdecl("__kk_jdbc_result_set_is_closed")
 public func kk_jdbc_result_set_is_closed(_ resultSetRaw: Int) -> Int {
-    guard let resultSet = runtimeJDBCResultSet(resultSetRaw) else { return 1 }
+    guard let resultSet = resolveRuntimeHandle(resultSetRaw, as: RuntimeJDBCResultSetBox.self) else { return 1 }
     return resultSet.isClosed || resultSet.statement.isClosed || resultSet.statement.connection?.isClosed != false ? 1 : 0
 }
 
@@ -429,12 +364,11 @@ public func kk_jdbc_result_set_next(
     _ resultSetRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let resultSet = runtimeJDBCResultSet(resultSetRaw), !resultSet.isClosed,
+    runtimeThrowingBridge(outThrown) {
+        guard let resultSet = resolveRuntimeHandle(resultSetRaw, as: RuntimeJDBCResultSetBox.self), !resultSet.isClosed,
               !resultSet.statement.isClosed, let database = resultSet.statement.connection?.database
         else {
-            runtimeJDBCSetError("JDBC result set is closed or invalid", outThrown)
-            return 0
+            throw runtimeJDBCFailure("JDBC result set is closed or invalid")
         }
         let result = sqlite3_step(resultSet.sqliteStatement)
         if result == SQLITE_ROW {
@@ -443,22 +377,19 @@ public func kk_jdbc_result_set_next(
         }
         resultSet.hasCurrentRow = false
         if result == SQLITE_DONE { return 0 }
-        runtimeJDBCSetError(runtimeJDBCErrorMessage(database, fallback: "Unable to advance result set"), outThrown)
-        return 0
+        throw runtimeJDBCFailure(runtimeJDBCErrorMessage(database, fallback: "Unable to advance result set"))
     }
 }
 
 private func runtimeJDBCColumn(
     _ raw: Int,
-    columnIndex: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> (resultSet: RuntimeJDBCResultSetBox, index: Int32)? {
-    guard let resultSet = runtimeJDBCResultSet(raw), !resultSet.isClosed,
+    columnIndex: Int
+) throws -> (resultSet: RuntimeJDBCResultSetBox, index: Int32) {
+    guard let resultSet = resolveRuntimeHandle(raw, as: RuntimeJDBCResultSetBox.self), !resultSet.isClosed,
           !resultSet.statement.isClosed, resultSet.hasCurrentRow,
           let index = Int32(exactly: columnIndex), columnIndex >= 1
     else {
-        runtimeJDBCSetError("JDBC result set column index or cursor is invalid", outThrown)
-        return nil
+        throw runtimeJDBCFailure("JDBC result set column index or cursor is invalid")
     }
     return (resultSet, index - 1)
 }
@@ -469,8 +400,8 @@ public func kk_jdbc_result_set_get_int(
     _ columnIndex: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let column = runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex, outThrown: outThrown) else { return 0 }
+    runtimeThrowingBridge(outThrown) {
+        let column = try runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex)
         return Int(sqlite3_column_int(column.resultSet.sqliteStatement, column.index))
     }
 }
@@ -481,8 +412,8 @@ public func kk_jdbc_result_set_get_string(
     _ columnIndex: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let column = runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex, outThrown: outThrown) else { return 0 }
+    runtimeThrowingBridge(outThrown) {
+        let column = try runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex)
         guard let text = sqlite3_column_text(column.resultSet.sqliteStatement, column.index) else {
             return runtimeMakeStringRaw("")
         }
@@ -497,8 +428,8 @@ public func kk_jdbc_result_set_get_double(
     _ columnIndex: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let column = runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex, outThrown: outThrown) else { return 0 }
+    runtimeThrowingBridge(outThrown) {
+        let column = try runtimeJDBCColumn(resultSetRaw, columnIndex: columnIndex)
         let value = sqlite3_column_double(column.resultSet.sqliteStatement, column.index)
         return Int(bitPattern: UInt(value.bitPattern))
     }
@@ -506,7 +437,7 @@ public func kk_jdbc_result_set_get_double(
 
 @_cdecl("__kk_jdbc_result_set_close")
 public func kk_jdbc_result_set_close(_ resultSetRaw: Int) {
-    guard let resultSet = runtimeJDBCResultSet(resultSetRaw) else { return }
+    guard let resultSet = resolveRuntimeHandle(resultSetRaw, as: RuntimeJDBCResultSetBox.self) else { return }
     runtimeJDBCCloseResultSet(resultSet)
 }
 

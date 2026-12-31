@@ -9,8 +9,7 @@ func emitStoredPropertyFieldRead(
     sema: SemaModule, arena: KIRArena, interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+    let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
     let result = preallocatedResult ?? arena.appendTemporary(type: resultType)
     instructions.append(.call(
         callee: interner.intern("kk_array_get_inbounds"),
@@ -867,8 +866,7 @@ extension CallLowerer {
                SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
            ]
         {
-            let slot = arena.appendExpr(.intLiteral(Int64(getterSlot)), type: sema.types.intType)
-            instructions.append(.constValue(result: slot, value: .intLiteral(Int64(getterSlot))))
+            let slot = emitConstant(.intLiteral(Int64(getterSlot)), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: propertyCallResultType)
             instructions.append(.call(
                 callee: interner.intern("__kk_dispatcher_immediate"),
@@ -1173,8 +1171,7 @@ extension CallLowerer {
         let runtimeLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let interfaceLabel = driver.ctx.makeLoopLabel()
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: isRuntime, rhs: one, target: runtimeLabel))
         instructions.append(.jump(interfaceLabel))
         instructions.append(.label(runtimeLabel))
@@ -1201,8 +1198,7 @@ extension CallLowerer {
             callee: interner.intern("__kk_kclass_is_runtime"), arg: loweredReceiverID,
             resultType: sema.types.intType, arena: arena, into: &instructions
         )
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         let classLabel = driver.ctx.makeLoopLabel()
         let callableLabel = driver.ctx.makeLoopLabel()
         let parameterLabel = driver.ctx.makeLoopLabel()
@@ -1346,8 +1342,7 @@ extension CallLowerer {
             arguments: [loweredReceiverID, endpoint], result: boxed,
             canThrow: false
         ))
-        let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        instructions.append(.constValue(result: null, value: .null))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
         let interfaceLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfEqual(lhs: boxed, rhs: null, target: interfaceLabel))
@@ -1409,14 +1404,12 @@ extension CallLowerer {
         let runtimeLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let interfaceLabel = driver.ctx.makeLoopLabel()
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: runtimeName, rhs: one, target: runtimeLabel))
         instructions.append(.jump(interfaceLabel))
         instructions.append(.label(runtimeLabel))
         if let index = metadataMembers.firstIndex(of: member) {
-            let ordinal = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-            instructions.append(.constValue(result: ordinal, value: .intLiteral(Int64(index))))
+            let ordinal = emitConstant(.intLiteral(Int64(index)), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.call(callee: interner.intern(member == "annotations"
                                           ? "__kk_kcallable_get_annotations_typed" : "__kk_kcallable_get_metadata"),
                                       arguments: member == "annotations" ? [loweredReceiverID] : [loweredReceiverID, ordinal],

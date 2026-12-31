@@ -56,7 +56,7 @@ func runtimeAllocateJavaNetExceptionShared(
     ))
 }
 
-private func runtimeAllocateSocketException(_ message: String) -> Int {
+func runtimeAllocateSocketException(_ message: String) -> Int {
     runtimeAllocateJavaNetExceptionShared(
         "java.net.SocketException", "SocketException",
         ["java.io.IOException"], message)
@@ -74,13 +74,13 @@ private func runtimeAllocateBindException(_ message: String) -> Int {
         ["java.net.SocketException", "java.io.IOException"], message)
 }
 
-private func runtimeAllocateUnknownHostException(_ host: String) -> Int {
+func runtimeAllocateUnknownHostException(_ host: String) -> Int {
     runtimeAllocateJavaNetExceptionShared(
         "java.net.UnknownHostException", "UnknownHostException",
         ["java.io.IOException"], host)
 }
 
-private func runtimeAllocateSocketTimeoutException(_ message: String) -> Int {
+func runtimeAllocateSocketTimeoutException(_ message: String) -> Int {
     runtimeAllocateJavaNetExceptionShared(
         "java.net.SocketTimeoutException", "SocketTimeoutException",
         ["java.io.InterruptedIOException", "java.io.IOException"], message)
@@ -129,6 +129,36 @@ private func javaNetNumericHost(_ text: String) -> String {
     return groups.joined(separator: ":") + scope
 }
 
+private func withSockaddr<R>(
+    _ storage: inout sockaddr_storage, _ body: (UnsafeMutablePointer<sockaddr>) -> R
+) -> R {
+    withUnsafeMutablePointer(to: &storage) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1, body)
+    }
+}
+
+private func javaNetNumericEndpoint(
+    _ storage: inout sockaddr_storage, _ length: socklen_t
+) -> (ok: Bool, host: String, port: Int?) {
+    var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+    var service = [CChar](repeating: 0, count: Int(NI_MAXSERV))
+    let status = withSockaddr(&storage) {
+        getnameinfo(
+            $0, length, &host, socklen_t(host.count), &service, socklen_t(service.count),
+            NI_NUMERICHOST | NI_NUMERICSERV
+        )
+    }
+    return (
+        status == 0,
+        javaNetNumericHost(javaNetUTF8String(fromCString: host)),
+        Int(javaNetUTF8String(fromCString: service))
+    )
+}
+
+private func javaNetBindError(_ code: Int32) -> Int {
+    runtimeAllocateBindException(code == EADDRINUSE ? "Address already in use" : javaNetErrorMessage(code))
+}
+
 private func javaNetResolveAll(_ host: String) -> [String] {
     var hints = addrinfo()
     hints.ai_family = AF_UNSPEC
@@ -140,19 +170,13 @@ private func javaNetResolveAll(_ host: String) -> [String] {
     defer { freeaddrinfo(list) }
     var addresses: [String] = []
     var seen = Set<String>()
-    var current = list
-    while true {
+    for current in sequence(first: list, next: { $0.pointee.ai_next }) {
         let info = current.pointee
         var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
         if getnameinfo(info.ai_addr, info.ai_addrlen, &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
             let text = javaNetNumericHost(javaNetUTF8String(fromCString: buffer))
-            if !seen.contains(text) {
-                seen.insert(text)
-                addresses.append(text)
-            }
+            if seen.insert(text).inserted { addresses.append(text) }
         }
-        guard let next = info.ai_next else { break }
-        current = next
     }
     return addresses
 }
@@ -198,10 +222,8 @@ public func __kk_net_reverse_lookup(_ addressRaw: Int) -> Int {
     }
     guard length > 0 else { return runtimeMakeUTF8StringRaw("") }
     var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-    let ok = withUnsafePointer(to: &storage) { ptr -> Int32 in
-        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-            getnameinfo(sa, length, &hostBuffer, socklen_t(hostBuffer.count), nil, 0, NI_NAMEREQD)
-        }
+    let ok = withSockaddr(&storage) {
+        getnameinfo($0, length, &hostBuffer, socklen_t(hostBuffer.count), nil, 0, NI_NAMEREQD)
     }
     guard ok == 0 else { return runtimeMakeUTF8StringRaw("") }
     return runtimeMakeUTF8StringRaw(javaNetUTF8String(fromCString: hostBuffer))
@@ -216,13 +238,38 @@ public func __kk_net_local_host_name() -> Int {
     return runtimeMakeUTF8StringRaw("localhost")
 }
 
-private enum JavaNetSocketOption {
-    static let soTimeout = 0
-    static let soReuseAddr = 1
-    static let soKeepAlive = 2
-    static let tcpNoDelay = 3
-    static let soSndBuf = 4
-    static let soRcvBuf = 5
+private enum JavaNetSocketOption: Int {
+    case soTimeout = 0
+    case soReuseAddr = 1
+    case soKeepAlive = 2
+    case tcpNoDelay = 3
+    case soSndBuf = 4
+    case soRcvBuf = 5
+
+    private var integerOption: (level: Int32, name: Int32)? {
+        switch self {
+        case .soReuseAddr: (SOL_SOCKET, SO_REUSEADDR)
+        case .soKeepAlive: (SOL_SOCKET, SO_KEEPALIVE)
+        case .tcpNoDelay: (Int32(IPPROTO_TCP), Int32(TCP_NODELAY))
+        case .soSndBuf: (SOL_SOCKET, SO_SNDBUF)
+        case .soRcvBuf: (SOL_SOCKET, SO_RCVBUF)
+        case .soTimeout: nil
+        }
+    }
+
+    func getInteger(fd: Int32) -> Int {
+        guard let key = integerOption else { return 0 }
+        var value: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        _ = getsockopt(fd, key.level, key.name, &value, &length)
+        return Int(value)
+    }
+
+    func setInteger(fd: Int32, value: Int) {
+        guard let key = integerOption else { return }
+        var intValue = Int32(truncatingIfNeeded: value)
+        _ = setsockopt(fd, key.level, key.name, &intValue, socklen_t(MemoryLayout<Int32>.size))
+    }
 }
 
 final class RuntimeJavaNetSocketBox {
@@ -255,20 +302,12 @@ final class RuntimeJavaNetSocketBox {
     func refreshLocalPeer() {
         var storage = sockaddr_storage()
         var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
-        var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-        var servBuffer = [CChar](repeating: 0, count: Int(NI_MAXSERV))
-        if withUnsafeMutablePointer(to: &storage, { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
-        }) == 0 {
-            if withUnsafePointer(to: &storage, { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    getnameinfo($0, length, &buffer, socklen_t(buffer.count), &servBuffer, socklen_t(servBuffer.count), NI_NUMERICHOST | NI_NUMERICSERV)
-                }
-            }) == 0 {
-                localAddress = javaNetNumericHost(javaNetUTF8String(fromCString: buffer))
-                localPort = Int(javaNetUTF8String(fromCString: servBuffer)) ?? -1
-            }
-        }
+        let status = withSockaddr(&storage) { getsockname(fd, $0, &length) }
+        guard status == 0 else { return }
+        let endpoint = javaNetNumericEndpoint(&storage, length)
+        guard endpoint.ok else { return }
+        localAddress = endpoint.host
+        localPort = endpoint.port ?? -1
     }
 }
 
@@ -293,6 +332,16 @@ private final class RuntimeSocketInputStreamBox: RuntimeInputStreamBox, RuntimeI
         return value
     }
 
+    private func recordReadError(_ code: Int32) {
+        if code == EAGAIN || code == EWOULDBLOCK {
+            throwable = runtimeAllocateSocketTimeoutException("Read timed out")
+        } else if code == ECONNRESET {
+            throwable = runtimeAllocateSocketException("Connection reset")
+        } else {
+            throwable = runtimeAllocateSocketException(javaNetErrorMessage(code))
+        }
+    }
+
     override func readByte() -> Int {
         guard !streamClosed, socket.alive else { return -1 }
         var byte: UInt8 = 0
@@ -307,13 +356,7 @@ private final class RuntimeSocketInputStreamBox: RuntimeInputStreamBox, RuntimeI
                 return -1
             }
             if readErrno == EINTR { continue }
-            if readErrno == EAGAIN || readErrno == EWOULDBLOCK {
-                throwable = runtimeAllocateSocketTimeoutException("Read timed out")
-            } else if readErrno == ECONNRESET {
-                throwable = runtimeAllocateSocketException("Connection reset")
-            } else {
-                throwable = runtimeAllocateSocketException(javaNetErrorMessage(readErrno))
-            }
+            recordReadError(readErrno)
             return -1
         }
     }
@@ -352,13 +395,7 @@ private final class RuntimeSocketInputStreamBox: RuntimeInputStreamBox, RuntimeI
                 return []
             }
             if readErrno == EINTR { continue }
-            if readErrno == EAGAIN || readErrno == EWOULDBLOCK {
-                throwable = runtimeAllocateSocketTimeoutException("Read timed out")
-            } else if readErrno == ECONNRESET {
-                throwable = runtimeAllocateSocketException("Connection reset")
-            } else {
-                throwable = runtimeAllocateSocketException(javaNetErrorMessage(readErrno))
-            }
+            recordReadError(readErrno)
             return []
         }
     }
@@ -451,13 +488,10 @@ private func javaNetResolveSockaddr(_ host: String, port: Int) -> [(addr: sockad
     }
     defer { freeaddrinfo(list) }
     var addrs: [(sockaddr_storage, socklen_t)] = []
-    var current = list
-    while true {
+    for current in sequence(first: list, next: { $0.pointee.ai_next }) {
         var storage = sockaddr_storage()
         memcpy(&storage, current.pointee.ai_addr, Int(current.pointee.ai_addrlen))
         addrs.append((storage, current.pointee.ai_addrlen))
-        guard let next = current.pointee.ai_next else { break }
-        current = next
     }
     return addrs
 }
@@ -501,11 +535,7 @@ public func __kk_net_socket_connect(
             if timeoutMillis > 0 {
                 let flags = fcntl(box.fd, F_GETFL, 0)
                 _ = fcntl(box.fd, F_SETFL, flags | O_NONBLOCK)
-                let result = withUnsafePointer(to: &local) { ptr in
-                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        connect(box.fd, $0, length)
-                    }
-                }
+                let result = withSockaddr(&local) { connect(box.fd, $0, length) }
                 if result != 0 && errno != EINPROGRESS {
                     lastError = errno
                     _ = fcntl(box.fd, F_SETFL, flags)
@@ -528,11 +558,7 @@ public func __kk_net_socket_connect(
                     }
                 }
             } else {
-                let result = withUnsafePointer(to: &local) { ptr in
-                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        connect(box.fd, $0, length)
-                    }
-                }
+                let result = withSockaddr(&local) { connect(box.fd, $0, length) }
                 if result != 0 {
                     lastError = errno
                     continue
@@ -541,15 +567,9 @@ public func __kk_net_socket_connect(
 
             box.connected = true
             box.bound = true
-            var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            var servBuffer = [CChar](repeating: 0, count: Int(NI_MAXSERV))
-            _ = withUnsafePointer(to: &local) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    getnameinfo($0, length, &hostBuffer, socklen_t(hostBuffer.count), &servBuffer, socklen_t(servBuffer.count), NI_NUMERICHOST | NI_NUMERICSERV)
-                }
-            }
-            box.remoteAddress = javaNetNumericHost(javaNetUTF8String(fromCString: hostBuffer))
-            box.remotePort = Int(javaNetUTF8String(fromCString: servBuffer)) ?? port
+            let endpoint = javaNetNumericEndpoint(&local, length)
+            box.remoteAddress = endpoint.host
+            box.remotePort = endpoint.port ?? port
             box.refreshLocalPeer()
             return
         }
@@ -584,18 +604,9 @@ public func __kk_net_socket_bind(
             outThrown?.pointee = runtimeAllocateSocketException(javaNetErrorMessage(errno))
             return
         }
-        let result = withUnsafePointer(to: &storage) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(box.fd, $0, first.len)
-            }
-        }
+        let result = withSockaddr(&storage) { bind(box.fd, $0, first.len) }
         if result != 0 {
-            let bindErrno = errno
-            if bindErrno == EADDRINUSE {
-                outThrown?.pointee = runtimeAllocateBindException("Address already in use")
-            } else {
-                outThrown?.pointee = runtimeAllocateBindException(javaNetErrorMessage(bindErrno))
-            }
+            outThrown?.pointee = javaNetBindError(errno)
             return
         }
         box.bound = true
@@ -679,42 +690,16 @@ public func __kk_net_socket_local_port(_ boxRaw: Int) -> Int {
 @_cdecl("__kk_net_socket_get_option")
 public func __kk_net_socket_get_option(_ boxRaw: Int, _ option: Int) -> Int {
     guard let box = javaNetSocket(boxRaw), box.fd >= 0 else { return 0 }
-    switch option {
-    case JavaNetSocketOption.soTimeout:
+    guard let option = JavaNetSocketOption(rawValue: option) else { return 0 }
+    if option == .soTimeout {
         var tv = timeval()
         var len = socklen_t(MemoryLayout<timeval>.size)
         if getsockopt(box.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, &len) == 0 {
             return Int(tv.tv_sec) * 1000 + Int(tv.tv_usec) / 1000
         }
         return box.soTimeoutMillis
-    case JavaNetSocketOption.soReuseAddr:
-        var value: Int32 = 0
-        var len = socklen_t(MemoryLayout<Int32>.size)
-        _ = getsockopt(box.fd, SOL_SOCKET, SO_REUSEADDR, &value, &len)
-        return Int(value)
-    case JavaNetSocketOption.soKeepAlive:
-        var value: Int32 = 0
-        var len = socklen_t(MemoryLayout<Int32>.size)
-        _ = getsockopt(box.fd, SOL_SOCKET, SO_KEEPALIVE, &value, &len)
-        return Int(value)
-    case JavaNetSocketOption.tcpNoDelay:
-        var value: Int32 = 0
-        var len = socklen_t(MemoryLayout<Int32>.size)
-        _ = getsockopt(box.fd, Int32(IPPROTO_TCP), Int32(TCP_NODELAY), &value, &len)
-        return Int(value)
-    case JavaNetSocketOption.soSndBuf:
-        var value: Int32 = 0
-        var len = socklen_t(MemoryLayout<Int32>.size)
-        _ = getsockopt(box.fd, SOL_SOCKET, SO_SNDBUF, &value, &len)
-        return Int(value)
-    case JavaNetSocketOption.soRcvBuf:
-        var value: Int32 = 0
-        var len = socklen_t(MemoryLayout<Int32>.size)
-        _ = getsockopt(box.fd, SOL_SOCKET, SO_RCVBUF, &value, &len)
-        return Int(value)
-    default:
-        return 0
     }
+    return option.getInteger(fd: box.fd)
 }
 
 @_cdecl("__kk_net_socket_set_option")
@@ -722,24 +707,13 @@ public func __kk_net_socket_set_option(_ boxRaw: Int, _ option: Int, _ value: In
     guard let box = javaNetSocket(boxRaw) else { return }
     if box.fd < 0 { _ = box.ensureSocket(family: AF_INET) }
     guard box.fd >= 0 else { return }
-    var intValue = Int32(truncatingIfNeeded: value)
-    switch option {
-    case JavaNetSocketOption.soTimeout:
+    guard let option = JavaNetSocketOption(rawValue: option) else { return }
+    if option == .soTimeout {
         box.soTimeoutMillis = value
         var tv = javaNetTimeval(timeoutMillis: value)
         _ = setsockopt(box.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-    case JavaNetSocketOption.soReuseAddr:
-        _ = setsockopt(box.fd, SOL_SOCKET, SO_REUSEADDR, &intValue, socklen_t(MemoryLayout<Int32>.size))
-    case JavaNetSocketOption.soKeepAlive:
-        _ = setsockopt(box.fd, SOL_SOCKET, SO_KEEPALIVE, &intValue, socklen_t(MemoryLayout<Int32>.size))
-    case JavaNetSocketOption.tcpNoDelay:
-        _ = setsockopt(box.fd, Int32(IPPROTO_TCP), Int32(TCP_NODELAY), &intValue, socklen_t(MemoryLayout<Int32>.size))
-    case JavaNetSocketOption.soSndBuf:
-        _ = setsockopt(box.fd, SOL_SOCKET, SO_SNDBUF, &intValue, socklen_t(MemoryLayout<Int32>.size))
-    case JavaNetSocketOption.soRcvBuf:
-        _ = setsockopt(box.fd, SOL_SOCKET, SO_RCVBUF, &intValue, socklen_t(MemoryLayout<Int32>.size))
-    default:
-        break
+    } else {
+        option.setInteger(fd: box.fd, value: value)
     }
 }
 
@@ -809,20 +783,10 @@ public func __kk_net_server_socket_bind(
             outThrown?.pointee = runtimeAllocateSocketException(javaNetErrorMessage(errno))
             return
         }
-        var reuse: Int32 = 1
-        _ = setsockopt(box.fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        let bindResult = withUnsafePointer(to: &storage) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(box.fd, $0, first.len)
-            }
-        }
+        JavaNetSocketOption.soReuseAddr.setInteger(fd: box.fd, value: 1)
+        let bindResult = withSockaddr(&storage) { bind(box.fd, $0, first.len) }
         if bindResult != 0 {
-            let bindErrno = errno
-            if bindErrno == EADDRINUSE {
-                outThrown?.pointee = runtimeAllocateBindException("Address already in use")
-            } else {
-                outThrown?.pointee = runtimeAllocateBindException(javaNetErrorMessage(bindErrno))
-            }
+            outThrown?.pointee = javaNetBindError(errno)
             return
         }
         if listen(box.fd, Int32(max(1, backlog))) != 0 {
@@ -832,18 +796,10 @@ public func __kk_net_server_socket_bind(
         box.bound = true
         var boundStorage = sockaddr_storage()
         var boundLen = socklen_t(MemoryLayout<sockaddr_storage>.size)
-        var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-        var servBuffer = [CChar](repeating: 0, count: Int(NI_MAXSERV))
-        _ = withUnsafeMutablePointer(to: &boundStorage) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(box.fd, $0, &boundLen) }
-        }
-        _ = withUnsafePointer(to: &boundStorage) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getnameinfo($0, boundLen, &hostBuffer, socklen_t(hostBuffer.count), &servBuffer, socklen_t(servBuffer.count), NI_NUMERICHOST | NI_NUMERICSERV)
-            }
-        }
-        box.localAddress = javaNetNumericHost(javaNetUTF8String(fromCString: hostBuffer))
-        box.localPort = Int(javaNetUTF8String(fromCString: servBuffer)) ?? port
+        _ = withSockaddr(&boundStorage) { getsockname(box.fd, $0, &boundLen) }
+        let endpoint = javaNetNumericEndpoint(&boundStorage, boundLen)
+        box.localAddress = endpoint.host
+        box.localPort = endpoint.port ?? port
     }
 }
 
@@ -871,11 +827,7 @@ public func __kk_net_server_socket_accept(_ boxRaw: Int, _ outThrown: UnsafeMuta
         var peer = sockaddr_storage()
         var peerLen = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-        let clientFd = withUnsafeMutablePointer(to: &peer) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                accept(box.fd, $0, &peerLen)
-            }
-        }
+        let clientFd = withSockaddr(&peer) { accept(box.fd, $0, &peerLen) }
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         guard clientFd >= 0 else {
             let acceptErrno = errno
@@ -890,15 +842,9 @@ public func __kk_net_server_socket_accept(_ boxRaw: Int, _ outThrown: UnsafeMuta
         client.fd = clientFd
         client.connected = true
         client.bound = true
-        var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-        var servBuffer = [CChar](repeating: 0, count: Int(NI_MAXSERV))
-        _ = withUnsafePointer(to: &peer) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getnameinfo($0, peerLen, &hostBuffer, socklen_t(hostBuffer.count), &servBuffer, socklen_t(servBuffer.count), NI_NUMERICHOST | NI_NUMERICSERV)
-            }
-        }
-        client.remoteAddress = javaNetNumericHost(javaNetUTF8String(fromCString: hostBuffer))
-        client.remotePort = Int(javaNetUTF8String(fromCString: servBuffer)) ?? -1
+        let endpoint = javaNetNumericEndpoint(&peer, peerLen)
+        client.remoteAddress = endpoint.host
+        client.remotePort = endpoint.port ?? -1
         client.refreshLocalPeer()
         return registerRuntimeObject(client)
     }
@@ -946,15 +892,11 @@ public func __kk_net_server_socket_set_timeout(_ boxRaw: Int, _ timeoutMillis: I
 @_cdecl("__kk_net_server_socket_get_reuse_address")
 public func __kk_net_server_socket_get_reuse_address(_ boxRaw: Int) -> Int {
     guard let box = javaNetServerSocket(boxRaw), box.fd >= 0 else { return 1 }
-    var value: Int32 = 0
-    var len = socklen_t(MemoryLayout<Int32>.size)
-    _ = getsockopt(box.fd, SOL_SOCKET, SO_REUSEADDR, &value, &len)
-    return Int(value)
+    return JavaNetSocketOption.soReuseAddr.getInteger(fd: box.fd)
 }
 
 @_cdecl("__kk_net_server_socket_set_reuse_address")
 public func __kk_net_server_socket_set_reuse_address(_ boxRaw: Int, _ value: Int) {
     guard let box = javaNetServerSocket(boxRaw), box.fd >= 0 else { return }
-    var intValue = Int32(truncatingIfNeeded: value)
-    _ = setsockopt(box.fd, SOL_SOCKET, SO_REUSEADDR, &intValue, socklen_t(MemoryLayout<Int32>.size))
+    JavaNetSocketOption.soReuseAddr.setInteger(fd: box.fd, value: value)
 }

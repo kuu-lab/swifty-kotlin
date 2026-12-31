@@ -427,7 +427,15 @@ private fun caseJavaClassAssignabilityAndInheritedMethods() {
     println(Int::class.java.name)
     println(Double::class.java.name)
     println(String::class.java.name)
+    println(BooleanArray::class.java.name)
+    println(ByteArray::class.java.name)
+    println(CharArray::class.java.name)
+    println(DoubleArray::class.java.name)
+    println(FloatArray::class.java.name)
     println(IntArray::class.java.name)
+    println(LongArray::class.java.name)
+    println(ShortArray::class.java.name)
+    println(IntArray::class.java.simpleName)
     val output: Any = System.out
     println(output === System.out)
 

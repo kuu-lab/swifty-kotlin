@@ -398,6 +398,21 @@ extension JVMFunctionBuilder {
             instructions.append(.getStatic(field, destination))
             return destination
         }
+        if let destination, !captures.isEmpty,
+           !function.isSuspend, !composable, destination.type.referenceName == functionInterface.referenceName,
+           tokenTypes.isEmpty, function.contextReceivers.isEmpty, contextArguments.isEmpty {
+            let name = container + "$defaultLambda$" + String(number)
+            // Kotlin's default-lambda inliner identifies constructor capture
+            // fields by their physical names and direct assignments.
+            let generated = try program.closureClass(
+                name, captures: captures.map { ("$" + $0.0, $0.1.type) },
+                inputs: instantiatedInputs, result: instantiatedResult, helper: adapterReference
+            )
+            let constructor = JVMForeignMethod.constructor(of: name, parameters: captures.map { $0.1.type })
+            program.closureClasses.append(generated)
+            instructions.append(.inlineDefaultLambdaConstruction(constructor, captures: captures.map(\.1), destination: destination))
+            return destination
+        }
         let samDescriptor = "(" + String(repeating: objectType.descriptor, count: arity) + ")" + objectType.descriptor
         let instantiatedDescriptor = "(" + instantiatedInputs.map(\.descriptor).joined() + ")" + instantiatedResult.descriptor
         instructions.append(.invokeDynamic(

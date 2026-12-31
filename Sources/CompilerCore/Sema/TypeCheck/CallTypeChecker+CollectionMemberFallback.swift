@@ -460,7 +460,7 @@ extension CallTypeChecker {
 
         if memberName == knownNames.chunked, argCount == 2 {
             let listType: TypeID
-            if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
+            if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName, symbols: sema.symbols) {
                 listType = sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(receiverElementType)],
@@ -481,7 +481,7 @@ extension CallTypeChecker {
             }
             if lastArgIsFunctionLike {
                 let listType: TypeID
-                if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
+                if let listSymbol = lookupStdlibSymbol(knownNames.kotlinCollectionsListFQName, symbols: sema.symbols) {
                     listType = sema.types.make(.classType(ClassType(
                         classSymbol: listSymbol,
                         args: [.invariant(receiverElementType)],
@@ -509,7 +509,7 @@ extension CallTypeChecker {
 
         if memberName == knownNames.sortedWith, argCount == 1 {
             let comparatorFQName: [InternedString] = knownNames.kotlinComparatorFQName
-            let expectedType: TypeID = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
+            let expectedType: TypeID = if let comparatorSymbol = lookupStdlibSymbol(comparatorFQName, symbols: sema.symbols) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: comparatorSymbol,
                     args: [.in(receiverElementType)],

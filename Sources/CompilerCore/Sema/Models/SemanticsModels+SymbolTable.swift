@@ -634,6 +634,7 @@ public final class SymbolTable {
         precondition(lazyImportedMetadataLoader == nil)
         let worker = SymbolTable()
         worker.symbolsStorage = symbolsStorage
+        worker.rangeCarrierSymbols = rangeCarrierSymbols
         worker.byFQName = byFQName
         worker.byShortName = byShortName
         worker.byKind = byKind
@@ -2084,6 +2085,48 @@ public final class SymbolTable {
 
     public func classDelegationForwardingPropertyInfo(for forwardingSymbol: SymbolID) -> (interfaceSymbol: SymbolID, interfacePropertySymbol: SymbolID, fieldSymbol: SymbolID)? {
         classDelegationForwardingPropertyInfo[forwardingSymbol]
+    }
+
+    private var rangeCarrierSymbols: [InternedString: SymbolID] = [:]
+
+    func rangeCarrierSymbol(named name: InternedString, knownNames: KnownCompilerNames, types: TypeSystem) -> SymbolID {
+        lock.lock()
+        defer { lock.unlock() }
+        if let symbol = rangeCarrierSymbols[name] { return symbol }
+        let id = SymbolID(rawValue: Int32(symbolsStorage.count))
+        symbolsStorage.append(SemanticSymbol(
+            id: id, kind: .class, name: name, fqName: knownNames.kotlinRangesPackage + [name],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        ))
+        rangeCarrierSymbols[name] = id
+
+        // A primitive range is a progression of the same element width.
+        // With neither declaration available, preserve this relationship
+        // between the internal carrier identities in both nominal graphs.
+        // Never invent an edge to a real (possibly user-owned) declaration.
+        let progressionName: InternedString? = switch name {
+        case knownNames.intRange: knownNames.intProgression
+        case knownNames.longRange: knownNames.longProgression
+        case knownNames.charRange: knownNames.charProgression
+        case knownNames.uintRange: knownNames.uintProgression
+        case knownNames.ulongRange: knownNames.ulongProgression
+        default: nil
+        }
+        if let progressionName,
+           lookupNominal(fqName: knownNames.kotlinRangesPackage + [progressionName])
+               .flatMap({ symbol($0)?.kind }) != .class
+        {
+            let parent = rangeCarrierSymbol(named: progressionName, knownNames: knownNames, types: types)
+            setDirectSupertypes([parent], for: id)
+            types.setNominalDirectSupertypes([parent], for: id)
+        }
+        return id
+    }
+
+    func isRangeCarrier(_ symbol: SymbolID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return rangeCarrierSymbols.values.contains(symbol)
     }
 
     public func setNominalLayout(_ layout: NominalLayout, for symbol: SymbolID) {

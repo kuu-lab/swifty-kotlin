@@ -115,13 +115,25 @@ extension JVMFunctionBuilder {
 
     private func emitResultMember(
         _ lowering: LeanJVMCoroutineMemberPlan.Lowering,
-        source: JVMValue, resultType: () throws -> JVMValueType, id: ExprID
+        source: JVMValue, preservesErasedResult: Bool = false,
+        resultType: () throws -> JVMValueType, id: ExprID
     ) throws -> JVMValue? {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         switch lowering {
         case .resultGetOrThrow:
             _ = try jdkCall("kotlin/ResultKt", "throwOnFailure", [object], .unit, arguments: [source])
             let result = try resultType()
+            // A direct call consumes the logical payload's carrier. The
+            // callable-reference helper instead keeps the erased result.
+            if !preservesErasedResult, source.type.descriptor == object.descriptor,
+               let semanticResult = program.sema.bindings.exprType(for: id),
+               let box = JVMClasspathIndex.nominalBoxForErasedObject(
+                   program.specialized(semanticResult), carrier: result, sema: program.sema, ctx: context
+               ) {
+                let nominal = try value(box)
+                instructions.append(.copy(source, nominal))
+                return try convert(nominal, to: result)
+            }
             return result == .unit ? nil : try convert(source, to: result)
         case .resultIsSuccess, .resultIsFailure:
             let check = try value(.boolean)
@@ -226,7 +238,9 @@ extension JVMFunctionBuilder {
         helper.isStaticBody = true
         let boxedInput = try helper.value(boxedType)
         let source = try helper.convert(boxedInput, to: carrier)
-        let returned = try helper.emitResultMember(decision.lowering, source: source, resultType: { resultType }, id: id)
+        let returned = try helper.emitResultMember(
+            decision.lowering, source: source, preservesErasedResult: true, resultType: { resultType }, id: id
+        )
         helper.instructions.append(.returnValue(resultType == .unit ? nil : try returned.map { try helper.convert($0, to: resultType) }))
         program.syntheticFunctions[container, default: []].append(helper.finish())
         let className = container + "$Reference" + String(number)

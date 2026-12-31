@@ -186,10 +186,9 @@ extension JVMProgramBuilder {
             function.isSynthetic = false
             return function
         }
-        var helper = JVMClass(name: name, superclass: "java/lang/Object", interfaces: [], access: 0x0031, functions: functions, properties: [])
+        var helper = rawClass(name, access: 0x0031, functions: functions)
         helper.outerName = plan.name
         helper.innerName = "DefaultImpls"
-        helper.emitMetadata = false
         if let site = sema.symbols.symbol(plan.symbol)?.declSite {
             helper.sourceFileName = URL(fileURLWithPath: context.sourceManager.path(of: site.start.file)).lastPathComponent
         }

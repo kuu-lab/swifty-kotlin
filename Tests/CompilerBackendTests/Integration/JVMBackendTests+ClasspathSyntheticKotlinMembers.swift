@@ -290,11 +290,19 @@ extension JVMBackendTests {
             """.write(to: javaProbe, atomically: true, encoding: .utf8)
             var rejected = false
             do {
-                _ = try javac(["-cp", library.path, "-d", root.appendingPathComponent("java-probe-out").path, javaProbe.path])
+                _ = try javac(["-XDrawDiagnostics", "-cp", library.path, "-d", root.appendingPathComponent("java-probe-out").path, javaProbe.path])
             } catch CommandRunnerError.nonZeroExit(let rejection) {
                 rejected = true
-                #expect(rejection.stderr.contains("cannot find symbol")
-                    || rejection.stdout.contains("cannot find symbol"))
+                let expectedMethods = ["getHidden", "getTopHidden"]
+                let diagnostics = (rejection.stderr + "\n" + rejection.stdout)
+                    .split(whereSeparator: \.isNewline)
+                    .filter { $0.contains("compiler.err.") }
+                #expect(diagnostics.count == expectedMethods.count)
+                for name in expectedMethods {
+                    #expect(diagnostics.filter {
+                        $0.contains("compiler.err.cant.resolve.location.args: kindname.method, \(name),")
+                    }.count == 1)
+                }
             }
             #expect(rejected, "javac resolved @get:JvmSynthetic property getters")
         }

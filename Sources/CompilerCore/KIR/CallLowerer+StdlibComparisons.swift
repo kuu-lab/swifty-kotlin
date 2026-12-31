@@ -146,10 +146,8 @@ extension CallLowerer {
         }
 
         var comparisonArgIndices = Array(args.indices)
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
+        let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
 
         enum ComparisonStrategy {
             case primitive
@@ -412,8 +410,7 @@ extension CallLowerer {
             return result
         }
 
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+        let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
 
         let conditionExpr = arena.appendTemporary(type: boolType)
         instructions.append(.binary(

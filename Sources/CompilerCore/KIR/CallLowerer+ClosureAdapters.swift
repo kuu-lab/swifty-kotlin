@@ -154,8 +154,7 @@ extension CallLowerer {
             let arrayGet = interner.intern("kk_array_get_inbounds")
             for (captureIndex, captureExpr) in callableInfo.captureArguments.enumerated() {
                 let captureType = arena.exprType(captureExpr) ?? sema.types.anyType
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(captureIndex + 2)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(captureIndex + 2))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(captureIndex + 2)), type: sema.types.intType, arena: arena, into: &body)
                 let loadedExpr = arena.appendTemporary(type: captureType
                 )
                 body.append(.call(callee: arrayGet, arguments: [closureExpr, offsetExpr], result: loadedExpr, canThrow: false))
@@ -175,16 +174,8 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
         if callableInfo.captureArguments.count >= 2 {
-            let slotCountExpr = arena.appendExpr(
-                .intLiteral(Int64(2 + callableInfo.captureArguments.count)),
-                type: sema.types.intType
-            )
-            instructions.append(.constValue(
-                result: slotCountExpr,
-                value: .intLiteral(Int64(2 + callableInfo.captureArguments.count))
-            ))
-            let classIDExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
+            let slotCountExpr = emitConstant(.intLiteral(Int64(2 + callableInfo.captureArguments.count)), type: sema.types.intType, arena: arena, into: &instructions)
+            let classIDExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             let closureObjExpr = arena.appendTemporary(type: sema.types.anyType
             )
             instructions.append(.call(
@@ -194,14 +185,7 @@ extension CallLowerer {
                 canThrow: false
             ))
             for (captureIndex, captureArg) in callableInfo.captureArguments.enumerated() {
-                let offsetExpr = arena.appendExpr(
-                    .intLiteral(Int64(captureIndex + 2)),
-                    type: sema.types.intType
-                )
-                instructions.append(.constValue(
-                    result: offsetExpr,
-                    value: .intLiteral(Int64(captureIndex + 2))
-                ))
+                let offsetExpr = emitConstant(.intLiteral(Int64(captureIndex + 2)), type: sema.types.intType, arena: arena, into: &instructions)
                 let unusedResult = arena.appendTemporary(type: sema.types.anyType
                 )
                 instructions.append(.call(
@@ -379,8 +363,7 @@ extension CallLowerer {
         {
             return closureRaw
         }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         return zeroExpr
     }
 

@@ -24,24 +24,12 @@ extension CallTypeChecker {
         let receiverViaTypeAlias = receiverQualifierIsTypeAlias(
             receiverID: request.receiverID, ctx: request.ctx
         )
-        if isClassNameReceiver,
-           request.args.isEmpty,
-           let ownerSymbol = classNameReceiverNominalSymbol,
-           let staticMember = resolveClassNameMemberValue(
-               ownerNominalSymbol: ownerSymbol,
-               memberName: request.calleeName,
-               sema: request.sema,
-               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
-           ),
-           !(receiverViaTypeAlias
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
-           !(request.ast.arena.isExplicitCall(request.id)
-               && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
-        {
-            return bindResolvedClassNameStaticMemberValue(
-                request, symbol: staticMember.symbol, type: staticMember.type,
-                diagnosticName: request.interner.resolve(request.calleeName)
-            )
+        if let result = tryBindClassNameStaticMemberValue(
+            request, isClassNameReceiver: isClassNameReceiver,
+            ownerSymbol: classNameReceiverNominalSymbol, receiverViaTypeAlias: receiverViaTypeAlias,
+            diagnosticName: request.interner.resolve(request.calleeName)
+        ) {
+            return result
         }
 
         if isClassNameReceiver,
@@ -395,21 +383,15 @@ extension CallTypeChecker {
                     )
                     return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
                 }
-                let aliasTypeArgs: [TypeArg] = if request.explicitTypeArgs.isEmpty {
-                    aliasTypeParameters.map {
-                        .invariant(request.sema.types.make(.typeParam(TypeParamType(
-                            symbol: $0, nullability: .nonNull
-                        ))))
-                    }
-                } else {
-                    request.explicitTypeArgs.enumerated().map { index, type in
-                        let resolved = type == TypeID.invalid
-                            ? request.sema.types.make(.typeParam(TypeParamType(
-                                symbol: aliasTypeParameters[index], nullability: .nonNull
-                            )))
-                            : type
-                        return .invariant(resolved)
-                    }
+                let hasExplicitTypeArgs = !request.explicitTypeArgs.isEmpty
+                let aliasTypeArgs: [TypeArg] = aliasTypeParameters.enumerated().map { index, parameter in
+                    let type = hasExplicitTypeArgs ? request.explicitTypeArgs[index] : TypeID.invalid
+                    let resolved = type == TypeID.invalid
+                        ? request.sema.types.make(.typeParam(TypeParamType(
+                            symbol: parameter, nullability: .nonNull
+                        )))
+                        : type
+                    return .invariant(resolved)
                 }
                 if let expanded = driver.helpers.expandTypeAlias(
                     aliasSymbol,
@@ -490,6 +472,15 @@ extension CallTypeChecker {
                request.sema.symbols.symbol(nestedOwner)?.flags.contains(.innerClass) == true
             {
                 return reportClassNameInnerConstructorError(request, owner: nestedOwner)
+            }
+            func tryNestedCompanionInvoke() -> TypeID? {
+                guard let nestedOwner = nestedOwnerSymbols.first else { return nil }
+                return inferQualifiedNestedClassifierCompanionInvoke(
+                    request,
+                    classifierSymbol: nestedAliasExpandedOwner ?? nestedOwner,
+                    argTypes: argTypes,
+                    locals: &locals
+                )
             }
             let nestedCtorFQName = owner.fqName + [request.calleeName, request.knownNames.initName]
             var nestedCtorCandidates = request.sema.symbols.lookupAll(fqName: nestedCtorFQName).filter { candidate in
@@ -577,13 +568,7 @@ extension CallTypeChecker {
                     if hasFactoryFunctionCandidates {
                         return nil
                     }
-                    if let nestedOwner = nestedOwnerSymbols.first,
-                       let invokeType = inferQualifiedNestedClassifierCompanionInvoke(
-                           request,
-                           classifierSymbol: nestedAliasExpandedOwner ?? nestedOwner,
-                           argTypes: argTypes,
-                           locals: &locals
-                       )
+                    if let invokeType = tryNestedCompanionInvoke()
                     {
                         return invokeType
                     }
@@ -711,13 +696,7 @@ extension CallTypeChecker {
                             if hasFactoryFunctionCandidates {
                                 return nil
                             }
-                            if let nestedOwner = nestedOwnerSymbols.first,
-                               let invokeType = inferQualifiedNestedClassifierCompanionInvoke(
-                                   request,
-                                   classifierSymbol: nestedAliasExpandedOwner ?? nestedOwner,
-                                   argTypes: argTypes,
-                                   locals: &locals
-                               )
+                            if let invokeType = tryNestedCompanionInvoke()
                             {
                                 return invokeType
                             }
@@ -740,19 +719,40 @@ extension CallTypeChecker {
                 }
             }
             if nestedCtorCandidates.isEmpty,
-               let nestedOwner = nestedOwnerSymbols.first,
-               let companionInvokeType = inferQualifiedNestedClassifierCompanionInvoke(
-                   request,
-                   classifierSymbol: nestedAliasExpandedOwner ?? nestedOwner,
-                   argTypes: argTypes,
-                   locals: &locals
-               )
+               let companionInvokeType = tryNestedCompanionInvoke()
             {
                 return companionInvokeType
             }
         }
 
         return nil
+    }
+
+    /// Preserve the same late static-value probe at each resolution stage.
+    /// The caller still controls whether its alias fact was already read.
+    func tryBindClassNameStaticMemberValue(
+        _ request: MemberCallInferenceRequest,
+        isClassNameReceiver: Bool,
+        ownerSymbol: SymbolID?,
+        receiverViaTypeAlias: @autoclosure () -> Bool,
+        diagnosticName: @autoclosure () -> String
+    ) -> TypeID? {
+        guard isClassNameReceiver,
+              request.args.isEmpty,
+              let ownerSymbol,
+              let staticMember = resolveClassNameMemberValue(
+                  ownerNominalSymbol: ownerSymbol, memberName: request.calleeName,
+                  sema: request.sema, isExplicitCall: request.ast.arena.isExplicitCall(request.id)
+              ),
+              !(receiverViaTypeAlias()
+                  && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
+              !(request.ast.arena.isExplicitCall(request.id)
+                  && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
+        else { return nil }
+        return bindResolvedClassNameStaticMemberValue(
+            request, symbol: staticMember.symbol, type: staticMember.type,
+            diagnosticName: diagnosticName()
+        )
     }
 
     func bindResolvedClassNameStaticMemberValue(
