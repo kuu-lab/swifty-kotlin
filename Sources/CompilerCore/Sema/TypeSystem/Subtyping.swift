@@ -15,8 +15,21 @@ extension TypeSystem {
             return nullabilitySubtype(left.nullability, right.nullability)
         }
         if case let .typeParam(parameter) = rhs, let capture = parameter.capture {
+            // The opened parameter inherits the upper bound's nullability
+            // for reads. A nullable upper bound does not prove that the
+            // unknown receiver accepts null as an input.
+            if capture.isDeclarationBoundProjection, case let .intersection(parts) = lhs,
+               parts.contains(where: { part in
+                   guard case let .typeParam(refined) = kind(of: part) else { return false }
+                   return refined.symbol == parameter.symbol && refined.capture == capture
+                       && nullabilitySubtype(refined.nullability, parameter.nullability)
+               }) {
+                return true
+            }
+            let lower = capture.isDeclarationBoundProjection
+                ? capture.lower : withNullability(parameter.nullability, for: capture.lower)
             return nullabilitySubtype(nullability(of: subtype), parameter.nullability)
-                && isSubtype(subtype, withNullability(parameter.nullability, for: capture.lower))
+                && isSubtype(subtype, lower)
         }
         if case let .typeParam(parameter) = lhs, let capture = parameter.capture {
             return isSubtype(withNullability(parameter.nullability, for: capture.upper), supertype)
