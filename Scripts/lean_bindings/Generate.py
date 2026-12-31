@@ -1431,6 +1431,12 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query",
         "kswiftk_lean_query_abstract_actual_member_flags", "status",
     ),
+    "ParserProofs.Runtime.UnsafeVarianceSymbols.collect": (
+        "UnsafeVarianceSymbolsBorrowedQueryScan", "kswiftk_lean_parser_unsafe_variance_symbols",
+        "kswiftk_lean_unsafe_variance_collect",
+        "ParserProofs.Runtime.UnsafeVarianceSymbols.exchange",
+        "kswiftk_lean_unsafe_variance_exchange", "unsafeVariance",
+    ),
     "ParserProofs.Runtime.LateinitIsInitializedFFI.compute": (
         "LateinitBorrowedQueryScan", "kswiftk_lean_parser_lateinit_is_initialized",
         "kswiftk_lean_lateinit_is_initialized_compute",
@@ -1617,6 +1623,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
+        "unsafeVariance": (["USize", "UInt32"], "IO UInt64", ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
         "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
@@ -1633,7 +1640,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember")
+    mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember", "unsafeVariance")
     context_slot = len(entry_parameters) - 1 if shape == "indexed" else 0
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1642,6 +1649,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "unsafeVariance": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
@@ -1662,7 +1670,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
     def host_parameters(state, callback, operands):
-        if shape == "indexed":
+        if shape in ("indexed", "unsafeVariance"):
             return ", ".join([*operands, state, callback])
         if shape == "decision":
             return ", ".join([state, *operands, callback])
