@@ -1,4 +1,5 @@
 import ParserProofs.GeneratedEnumCodes
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.TypeAliasToDisplay
 import Std.Data.HashMap
 
@@ -177,7 +178,6 @@ def decodeNullability (tag : Nat) : Option Nullability :=
 /- Each postorder node consumes its name bytes and replaces its children on the stack.
    The row holds form, style, nullability, name byte count, child count, context count,
    receiver presence and suspend status. Names are concatenated UTF-8 in row order. -/
-@[export kswiftk_lean_type_display_compute]
 def render (nodes : Array Nat) (names : ByteArray) : Option String := do
   let width := 8
   if nodes.size % width != 0 then return ← none
@@ -200,4 +200,25 @@ def render (nodes : Array Nat) (names : ByteArray) : Option String := do
   if stack.size != 1 || nameStart != names.size then none else stack[0]?
 
 end ParserProofs.Runtime.TypeDisplay
+
+namespace ParserProofs.Runtime.TypeDisplayPlan
+
+structure Input where
+  names : ByteArray
+  nodes : Array UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.TypeDisplayPlan.run
+def run (input : Input) : Result :=
+  match TypeDisplay.render (input.nodes.map UInt64.toNat) input.names with
+  | none => ⟨false, 0, #[]⟩
+  | some text =>
+    let bytes := text.toUTF8
+    ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
+
+end ParserProofs.Runtime.TypeDisplayPlan
 end
