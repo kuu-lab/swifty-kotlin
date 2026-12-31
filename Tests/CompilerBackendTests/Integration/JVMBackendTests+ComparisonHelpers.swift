@@ -78,6 +78,53 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "0\n1\n[a, bb]\n5\nx\nNaN\n-1\nx\ny\n5\n1\nnull\n")
             #expect(execution.stderr.isEmpty)
+            // Real platform producer source emits both public facade wrappers
+            // without removing the implementation part's existing ABI.
+            let facade = try javap(["-p", "-s", "-classpath", app.0.path, "kotlin.comparisons.ComparisonsKt"])
+            let part = try javap(["-p", "-s", "-classpath", app.0.path, "kotlin.comparisons.ComparisonsKt__ComparisonsKt"])
+            #expect(facade.exitCode == 0)
+            #expect(part.exitCode == 0)
+            for result in [facade, part] {
+                #expect(result.stdout.contains("java.util.Comparator<T> naturalOrder();"))
+                #expect(result.stdout.contains("java.util.Comparator<T> reverseOrder();"))
+            }
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func comparatorOrderFactoriesUsePublicFacade(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.comparisons.*
+            fun main() {
+                val natural: Comparator<Int> = naturalOrder<Int>()
+                val reverse: Comparator<Int> = reverseOrder<Int>()
+                val inferred: Comparator<Int> = naturalOrder()
+                val inferredReverse: Comparator<Int> = reverseOrder()
+                println(natural.compare(1, 2))
+                println(reverse.compare(1, 2))
+                println(inferred.compare(1, 2))
+                println(inferredReverse.compare(1, 2))
+            }
+            """
+            let compilation = try compile(source, root: root, mode: mode)
+            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let bytecode = try javap(["-c", "-p", "-classpath", artifact, "HelloKt"])
+            try #require(bytecode.exitCode == 0, bytecode.stderr)
+            for name in ["naturalOrder", "reverseOrder"] {
+                #expect(bytecode.stdout.contains("kotlin/comparisons/ComparisonsKt.\(name):()Ljava/util/Comparator;"))
+                #expect(!bytecode.stdout.contains("kotlin/comparisons/ComparisonsKt__ComparisonsKt.\(name):"))
+            }
+            let runtime = try m11Runtime()
+            let generated = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(generated.exitCode == 0, generated.stderr)
+            #expect(generated.stdout == "-1\n1\n-1\n1\n")
+            let reference = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
+            try #require(reference.exitCode == 0, reference.stderr)
+            let official = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            #expect(official.exitCode == 0, official.stderr)
+            #expect(official.stdout == generated.stdout)
         }
     }
 }

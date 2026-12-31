@@ -249,6 +249,21 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func orderFactoriesUseExactPublicFacadeOverrides() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.runtimeFacade != nil && $0.legacyFunctionFacadeOverrides != nil
+        }
+        let declaration = try #require(entries.first)
+        #expect(entries.count == 1)
+        #expect(declaration.path == "kotlin/comparisons/ComparisonFactories.kt")
+        #expect(declaration.runtimeFacade == "kotlin/comparisons/ComparisonsKt__ComparisonsKt")
+        #expect(declaration.legacyFunctionFacadeOverrides == [
+            "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+            "reverseOrder": "kotlin/comparisons/ComparisonsKt",
+        ])
+    }
+
+    @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })

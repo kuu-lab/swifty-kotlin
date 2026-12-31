@@ -466,8 +466,9 @@ extension JVMProgramBuilder {
                            context.jvmStdlibDeclarationFiles.contains(file.fileID),
                            sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "getValue"] { continue }
                         let receiver = try signature.receiverType.map(type)
-                        let javaArrayToString = usesJavaArrayToString(facade: owner, name: source, receiver: receiver)
-                        try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : owner,
+                        let functionOwner = catalog?.legacyFunctionFacadeOverrides?[source] ?? owner
+                        let javaArrayToString = usesJavaArrayToString(facade: functionOwner, name: source, receiver: receiver)
+                        try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : functionOwner,
                                    name: javaArrayToString ? "toString" : source,
                                    declarations: function.valueParams, extensionReceiver: receiver, staticMember: true)
                         if function.isInline { inlineDeclarations[symbol] = function }
