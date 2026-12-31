@@ -457,19 +457,14 @@ public func __kk_job_invoke_on_completion(
     guard let job = runtimeJobHandle(from: jobHandle) ?? runtimeAsyncTask(from: jobHandle)?.completionJob else {
         return 0
     }
-    let capturedFnPtr = handlerFnPtr
-    let capturedClosureRaw = handlerClosureRaw
+    let callback = handlerFnPtr == 0 ? nil : RuntimeRootedUnaryCallback(
+        fnPtr: handlerFnPtr, closureRaw: handlerClosureRaw
+    )
     return job.addCompletionHandler(
         onCancelling: onCancelling != 0,
         invokeImmediately: invokeImmediately != 0
     ) { cause in
-        guard capturedFnPtr != 0 else { return }
-        _ = runtimeInvokeCollectionLambda1MaybeWrapped(
-            fnPtr: capturedFnPtr,
-            closureRaw: capturedClosureRaw,
-            value: cause,
-            outThrown: nil
-        )
+        _ = callback?.invoke(cause, outThrown: nil)
     }
 }
 
