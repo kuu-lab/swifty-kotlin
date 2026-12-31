@@ -1,5 +1,12 @@
 import CompilerJVMABI
 
+// Decoded class metadata records retain their original Core reader names.
+typealias JVMKotlinClassMetadata = CompilerJVMABI.JVMKotlinClassMetadata
+typealias JVMKotlinFunctionInfo = CompilerJVMABI.JVMKotlinFunctionInfo
+typealias JVMKotlinParameterInfo = CompilerJVMABI.JVMKotlinParameterInfo
+typealias JVMKotlinPropertyInfo = CompilerJVMABI.JVMKotlinPropertyInfo
+typealias JVMKotlinTypeAliasInfo = CompilerJVMABI.JVMKotlinTypeAliasInfo
+
 // Package clients retain the original Core metadata names.
 typealias JVMKotlinCallableTypeParameter = CompilerJVMABI.JVMKotlinCallableTypeParameter
 typealias JVMKotlinSuspendFunction = CompilerJVMABI.JVMKotlinSuspendFunction
