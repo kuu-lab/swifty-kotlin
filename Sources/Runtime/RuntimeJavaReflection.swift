@@ -298,6 +298,13 @@ public func __kk_java_field_register_annotation_factory(
     return 0
 }
 
+private func runtimeJavaFieldHandle(_ metadata: RuntimeJavaFieldMetadata) -> Int {
+    registerRuntimeObject(
+        RuntimeJavaFieldBox(metadata: metadata),
+        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
+    )
+}
+
 @_cdecl("__kk_java_class_get_declared_field")
 public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
     let javaClass = requiredRuntimeJavaClass(classRaw)
@@ -305,10 +312,7 @@ public func __kk_java_class_get_declared_field(_ classRaw: Int, _ nameRaw: Int) 
     guard let metadata = runtimeJavaFieldRegistry.field(for: javaClass.typeToken, name: name) else {
         runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
     }
-    return registerRuntimeObject(
-        RuntimeJavaFieldBox(metadata: metadata),
-        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
-    )
+    return runtimeJavaFieldHandle(metadata)
 }
 
 @_cdecl("__kk_java_class_get_field")
@@ -317,24 +321,16 @@ public func __kk_java_class_get_field(_ classRaw: Int, _ nameRaw: Int) -> Int {
     let name = extractString(from: UnsafeMutableRawPointer(bitPattern: nameRaw)) ?? ""
     var currentToken = javaClass.typeToken
     var visitedTokens: Set<Int> = []
-    var foundMetadata: RuntimeJavaFieldMetadata? = nil
-    while foundMetadata == nil && visitedTokens.insert(currentToken).inserted {
+    while visitedTokens.insert(currentToken).inserted {
         if let metadata = runtimeJavaFieldRegistry.field(for: currentToken, name: name) {
-            foundMetadata = metadata
-            break
+            return runtimeJavaFieldHandle(metadata)
         }
         guard let metadataEntry = runtimeKClassMetadataRegistry.lookup(typeToken: currentToken),
               let superclass = runtimeJavaSuperclassMetadata(of: metadataEntry)
         else { break }
         currentToken = Int(truncatingIfNeeded: runtimeTypeToken(forQualifiedName: superclass.qualifiedName))
     }
-    guard let metadata = foundMetadata else {
-        runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
-    }
-    return registerRuntimeObject(
-        RuntimeJavaFieldBox(metadata: metadata),
-        typeID: runtimeStableNominalTypeID(fqName: "java.lang.reflect.Field")
-    )
+    runtimeStructuredPanic("java.lang.NoSuchFieldException: \(name)")
 }
 
 @_cdecl("__kk_java_field_get_name")
