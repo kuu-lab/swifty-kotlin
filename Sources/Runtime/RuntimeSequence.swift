@@ -1364,6 +1364,17 @@ func runtimeTraverseSequenceWithState(
         )
     }
 
+    func flushChunkedTransformsIfSuccessful() {
+        if (outThrown?.pointee ?? 0) == 0 {
+            runtimeSequenceFlushChunkedTransforms(
+                transformSteps,
+                state: state,
+                outThrown: outThrown,
+                yield: yield
+            )
+        }
+    }
+
     for step in seq.steps {
         switch step {
         case let .source(sourceElements), let .builder(sourceElements):
@@ -1371,28 +1382,14 @@ func runtimeTraverseSequenceWithState(
                 emit(element)
                 if state.stop { break }
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .valueSource(sourceValues):
             for value in sourceValues {
                 emit(value.legacyRawValue)
                 if state.stop { break }
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .pullSource(produce):
             while true {
@@ -1401,14 +1398,7 @@ func runtimeTraverseSequenceWithState(
                 emit(element)
                 if state.stop { break }
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .delegatedSource(raw):
             guard let source = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else { return }
@@ -1416,14 +1406,7 @@ func runtimeTraverseSequenceWithState(
                 guard let element = source.next(outThrown: outThrown) else { break }
                 emit(element)
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .concatSource(lhsRaw, rhsRaw):
             let source = RuntimeSequenceCompositeSourceCursor(step: .concatSource(lhsRaw: lhsRaw, rhsRaw: rhsRaw))
@@ -1431,14 +1414,7 @@ func runtimeTraverseSequenceWithState(
                 guard let element = source.next(outThrown: outThrown) else { break }
                 emit(element)
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .minusSource(sourceRaw, element):
             let source = RuntimeSequenceCompositeSourceCursor(step: .minusSource(sourceRaw: sourceRaw, element: element))
@@ -1446,14 +1422,7 @@ func runtimeTraverseSequenceWithState(
                 guard let nextElement = source.next(outThrown: outThrown) else { break }
                 emit(nextElement)
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .lazyBuilder(coroutine):
             let coroutine = coroutine.freshIterator()
@@ -1469,14 +1438,7 @@ func runtimeTraverseSequenceWithState(
                 }
                 if state.stop { break }
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .stringSource(source):
             // NOTE: Kotlin Char is a UTF-16 code unit (16-bit). Iterating unicodeScalars
@@ -1488,14 +1450,7 @@ func runtimeTraverseSequenceWithState(
                 emit(Int(codeUnit))
                 if state.stop { break }
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .generator(seed, fnPtr, closureRaw):
             let nextFn = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
@@ -1523,14 +1478,7 @@ func runtimeTraverseSequenceWithState(
                 emit(next)
                 current = next
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case let .nullableGenerator(fnPtr, closureRaw):
             let noArgFn = unsafeBitCast(fnPtr, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
@@ -1545,14 +1493,7 @@ func runtimeTraverseSequenceWithState(
                 if next == runtimeNullSentinelInt { break }
                 emit(next)
             }
-            if (outThrown?.pointee ?? 0) == 0 {
-                runtimeSequenceFlushChunkedTransforms(
-                    transformSteps,
-                    state: state,
-                    outThrown: outThrown,
-                    yield: yield
-                )
-            }
+            flushChunkedTransformsIfSuccessful()
             return
         case .mapStep, .filterStep, .filterNotStep, .takeStep, .dropStep, .distinctStep,
              .distinctByStep, .takeWhileStep, .dropWhileStep, .onEachStep,
