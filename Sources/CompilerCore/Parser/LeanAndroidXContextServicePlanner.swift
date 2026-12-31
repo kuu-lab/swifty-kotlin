@@ -1,16 +1,23 @@
-import Foundation
+import CompilerJVMABI
 
 /// Typed Swift façade for the Lean AndroidX Context service classpath plan. Scan bytes are little-endian and mirror the runtime parser:
 /// schema, facade class input, Context presence, then the ContextCompat class
 /// input. Strings are UInt64 byte lengths followed by UTF-8 bytes.
-enum LeanAndroidXContextServicePlanner {
-    enum Rejection: UInt64 {
-        case none = 0
-        case incompleteFacade = 1
-        case missingEntry = 2
-        case missingContext = 3
-        case missingCompatClass = 4
-        case missingCompatMethod = 5
+package enum LeanAndroidXContextServicePlanner {
+    package enum Rejection: Hashable {
+        case none, incompleteFacade, missingEntry, missingContext, missingCompatClass, missingCompatMethod
+
+        fileprivate init?(rawValue: UInt64) {
+            switch rawValue {
+            case 0: self = .none
+            case 1: self = .incompleteFacade
+            case 2: self = .missingEntry
+            case 3: self = .missingContext
+            case 4: self = .missingCompatClass
+            case 5: self = .missingCompatMethod
+            default: return nil
+            }
+        }
     }
 
     struct EntryIdentity: Equatable {
@@ -18,11 +25,11 @@ enum LeanAndroidXContextServicePlanner {
         let staticEntry: Bool
     }
 
-    struct ClasspathPlan: Equatable {
-        let compatible: Bool
-        let rejection: Rejection
-        let entryIndex: Int?
-        let methodIndex: Int?
+    package struct ClasspathPlan: Equatable {
+        package let compatible: Bool
+        package let rejection: Rejection
+        package let entryIndex: Int?
+        package let methodIndex: Int?
         let observations: UInt64
     }
 
@@ -38,7 +45,7 @@ enum LeanAndroidXContextServicePlanner {
         return EntryIdentity(entryShape: result.entryShape != 0, staticEntry: result.staticEntry != 0)
     }
 
-    static func classpathPlan(
+    package static func classpathPlan(
         facade: JVMClassInfo?,
         contextPresent: Bool,
         compat: JVMClassInfo?
@@ -60,5 +67,23 @@ enum LeanAndroidXContextServicePlanner {
             methodIndex: JVMClasspathScanEncoding.decodeIndex(result.methodPlusOne),
             observations: result.observations
         )
+    }
+}
+
+package enum JVMAndroidXContextService {
+    package static let facade = "androidx/core/content/ContextKt"
+    package static let compat = "androidx/core/content/ContextCompat"
+    static let name = "getSystemService"
+
+    package static func isEntry(owner: String, name: String, descriptor: String) -> Bool {
+        LeanAndroidXContextServicePlanner.entryIdentity(
+            owner: owner, name: name, descriptor: descriptor, isStatic: false
+        ).entryShape
+    }
+
+    package static func isEntry(_ method: JVMForeignMethod) -> Bool {
+        LeanAndroidXContextServicePlanner.entryIdentity(
+            owner: method.owner, name: method.name, descriptor: method.descriptor, isStatic: method.isStatic
+        ).staticEntry
     }
 }
