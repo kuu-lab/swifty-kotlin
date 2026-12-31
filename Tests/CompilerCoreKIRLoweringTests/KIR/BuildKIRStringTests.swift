@@ -91,7 +91,7 @@ extension BuildKIRRegressionTests {
             var value = "ab"
             return ++value
         }
-        """, includeStdlib: true)
+        """, includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -122,7 +122,7 @@ extension BuildKIRRegressionTests {
             const val a: String = "$"
             val bNonConst = "1234$a"
         }
-        """, includeStdlib: true)
+        """, includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -164,7 +164,7 @@ extension BuildKIRRegressionTests {
             println("v " + (1u + 2u))
             println("w " + (1uL + 2uL))
         }
-        """, includeStdlib: true)
+        """, includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
