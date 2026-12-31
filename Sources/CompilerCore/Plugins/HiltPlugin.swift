@@ -70,7 +70,7 @@ extension JVMFunctionBuilder {
         guard let imports = context.jvmImports, let file = imports.pluginFile(for: HiltPlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let methods = imports.hiltViewModelMethods else { return nil }
-        let callPlan = LeanHiltViewModelPlanner.callPlan(
+        let callPlan = LeanHiltViewModelCallPlan.plan(
             hasExplicitOwner: args.first != nil,
             hasComposer: activeComposer != nil,
             hasReifiedType: binding.substitutedTypeArguments.first != nil
