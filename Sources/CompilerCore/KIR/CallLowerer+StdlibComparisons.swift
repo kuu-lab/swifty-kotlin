@@ -252,17 +252,11 @@ extension CallLowerer {
                 ))
                 comparisonOperands = (compareResultExpr, zeroExpr)
             }
-            let conditionExpr = arena.appendTemporary(type: boolType)
-            instructions.append(.binary(
-                op: plan.predicate,
-                lhs: comparisonOperands.lhs,
-                rhs: comparisonOperands.rhs,
-                result: conditionExpr
-            ))
             currentExpr = selectComparisonCandidate(
                 lhs: plan.foldFromRight ? currentExpr : candidateExpr,
                 rhs: plan.foldFromRight ? candidateExpr : currentExpr,
-                conditionExpr: conditionExpr, falseExpr: falseExpr,
+                comparisonOperands: comparisonOperands, comparisonOp: plan.predicate,
+                boolType: boolType, falseExpr: falseExpr,
                 resultType: resultType, arena: arena, instructions: &instructions
             )
         }
@@ -319,12 +313,21 @@ extension CallLowerer {
     private func selectComparisonCandidate(
         lhs: KIRExprID,
         rhs: KIRExprID,
-        conditionExpr: KIRExprID,
+        comparisonOperands: (lhs: KIRExprID, rhs: KIRExprID),
+        comparisonOp: KIRBinaryOp,
+        boolType: TypeID,
         falseExpr: KIRExprID,
         resultType: TypeID,
         arena: KIRArena,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        let conditionExpr = arena.appendTemporary(type: boolType)
+        instructions.append(.binary(
+            op: comparisonOp,
+            lhs: comparisonOperands.lhs,
+            rhs: comparisonOperands.rhs,
+            result: conditionExpr
+        ))
         let useRightLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let resultExpr = arena.appendTemporary(type: resultType)
@@ -412,25 +415,16 @@ extension CallLowerer {
 
         let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
 
-        let conditionExpr = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(
-            op: comparisonOp,
-            lhs: lhsExpr,
-            rhs: rhsExpr,
-            result: conditionExpr
-        ))
+        func select(_ lhs: KIRExprID, _ rhs: KIRExprID, into instructions: inout [KIRInstruction]) -> KIRExprID {
+            selectComparisonCandidate(
+                lhs: lhs, rhs: rhs, comparisonOperands: (lhs, rhs), comparisonOp: comparisonOp,
+                boolType: boolType, falseExpr: falseExpr,
+                resultType: resultType, arena: arena, instructions: &instructions
+            )
+        }
 
-        let selected = selectComparisonCandidate(
-            lhs: lhsExpr, rhs: rhsExpr, conditionExpr: conditionExpr, falseExpr: falseExpr,
-            resultType: resultType, arena: arena, instructions: &instructions
-        )
+        let selected = select(lhsExpr, rhsExpr, into: &instructions)
         guard let thirdExpr else { return selected }
-
-        let secondCondition = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: selected, rhs: thirdExpr, result: secondCondition))
-        return selectComparisonCandidate(
-            lhs: selected, rhs: thirdExpr, conditionExpr: secondCondition, falseExpr: falseExpr,
-            resultType: resultType, arena: arena, instructions: &instructions
-        )
+        return select(selected, thirdExpr, into: &instructions)
     }
 }
