@@ -77,18 +77,7 @@ public func kk_sequence_drop(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
 }
 
 public func kk_sequence_distinct(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .distinctStep,
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.distinctStep)
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.distinctStep, to: seqRaw, caller: #function)
 }
 
 public func kk_sequence_distinctBy(
@@ -97,18 +86,7 @@ public func kk_sequence_distinctBy(
     _ closureRaw: Int,
     _ : UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.distinctByStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_takeWhile")
