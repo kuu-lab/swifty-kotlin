@@ -16,8 +16,14 @@ struct NativeObjectDependencies {
         let objects: [String]
         var library: String { root.lastPathComponent }
 
-        func abi() throws -> NativeStdlibABI? {
+        func abi(prelinkedObject: String? = nil) throws -> NativeStdlibABI? {
             guard manifest.hasNativeStdlibABI else { return nil }
+            if let prelinkedObject {
+                guard let digest = manifest.nativePrelinkedObjectDigest,
+                      try NativeStdlibABI.hash(prelinkedObject) == digest else {
+                    throw NativeStdlibABI.Invalid.receipt
+                }
+            }
             return try NativeStdlibABI.read(
                 in: root, digest: manifest.nativeStdlibABIDigest, paths: objects, inlineDir: manifest.inlineKIRDir
             )
@@ -42,6 +48,32 @@ struct NativeObjectDependencies {
         }
     }
 
+    static func incrementalFingerprint(for options: CompilerOptions) -> [String] {
+        guard !options.target.isWasm, options.emit == .library || options.emit == .executable,
+              options.stdlibOnly || !options.effectiveLibrarySearchPaths.isEmpty,
+              let bindings = LLVMCAPIBindings.loadUsable(),
+              let tool = NativeObjectInventory.matchingTool(for: bindings),
+              let signature = IncrementalEnvironmentFingerprint.signature(of: tool) else { return [] }
+        let capability = "native-stdlib-abi-v1=\(signature)"
+        if options.stdlibOnly { return [capability] }
+        let inputs = LinkPhase().discoverLibraryLinkInputs(searchPaths: options.effectiveLibrarySearchPaths, target: options.target)
+        let dependencies = inputs.dependencies
+        guard dependencies.providers.count == 1,
+              options.emit == .library || !dependencies.consumers.isEmpty else { return [] }
+        if dependencies.hasCurrentReceipts { return [capability] }
+        return [capability, "native-stdlib-abi=unreadable:\(UUID())"]
+    }
+
+    var hasCurrentReceipts: Bool {
+        do {
+            for provider in providers { _ = try provider.abi(prelinkedObject: prelinked.first) }
+            for consumer in consumers { _ = try consumer.abi() }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func check(
         emitted: [String],
         inline: NativeInlineReferences? = nil,
@@ -54,18 +86,16 @@ struct NativeObjectDependencies {
             let scan = try inventory(paths)
             var available = try scan.summary(of: provider.objects).definitions
             let abi: NativeStdlibABI?
-            do { abi = try provider.abi() } catch { return .invalidReceipt(library: provider.library) }
+            do {
+                abi = try provider.abi(prelinkedObject: prelinked.first)
+            } catch {
+                return .invalidReceipt(library: provider.library)
+            }
             if let abi, !abi.inlineDependencies.isEmpty || !abi.unavailable.isEmpty
                 || !abi.signatures.keys.allSatisfy({ available[Data($0.utf8)] != nil }) {
                 return .invalidReceipt(library: provider.library)
             }
-            if let path = prelinked.first {
-                if abi != nil {
-                    guard let digest = provider.manifest.nativePrelinkedObjectDigest,
-                          (try? NativeStdlibABI.hash(path)) == digest else {
-                        return .invalidReceipt(library: provider.library)
-                    }
-                }
+            if !prelinked.isEmpty {
                 let selected = try scan.summary(of: prelinked)
                 available = available.filter { selected.definitions[$0.key] != nil }
             }

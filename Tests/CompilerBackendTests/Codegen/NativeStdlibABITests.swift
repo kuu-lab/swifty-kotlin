@@ -231,6 +231,47 @@ struct NativeStdlibABITests {
         #expect(result == .incompatible(library: "consumer.kklib", symbol: "entry"))
     }
 
+    @Test(.enabled(if: LLVMCAPIBindings.loadUsable().flatMap { Inventory.matchingTool(for: $0) } != nil))
+    func libraryCacheRequiresCurrentObjectAndInlineReceipts() throws {
+        let f = Fixture()
+        defer { try? FileManager.default.removeItem(at: f.root) }
+        try f.create()
+        let digest = try f.capture()
+        let providerHash = try NativeStdlibABI.hash(f.provider.appendingPathComponent("native-stdlib-abi.json").path)
+        try """
+        {"formatVersion":2,"libraryKind":"stdlib","moduleName":"Stdlib","objects":["stdlib.o"],"nativeStdlibABI":"\(providerHash)"}
+        """.write(to: f.provider.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try """
+        {"formatVersion":2,"moduleName":"Caller","sourceVarargStorageABI":"array-v1","objects":["main.o","other.o"],
+         "inlineKIRDir":"inline-kir","requiredNativeStdlibSymbols":["entry"],"nativeStdlibABI":"\(digest)"}
+        """.write(to: f.caller.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        var options = CompilerOptions(
+            moduleName: "Relay", inputs: [], outputPath: f.root.appendingPathComponent("out").path,
+            emit: .library, searchPaths: [f.caller.path], target: .hostDefault(), includeStdlib: false,
+            stdlibLibraryPath: f.provider.path, allowDefaultStdlibLibrary: false
+        )
+        let stable = incrementalEnvironmentFingerprint(for: options)
+        #expect(!stable.isEmpty)
+        #expect(incrementalEnvironmentFingerprint(for: options) == stable)
+        let consumerABI = f.caller.appendingPathComponent("native-stdlib-abi.json")
+        let providerABI = f.provider.appendingPathComponent("native-stdlib-abi.json")
+        for path in [f.body, URL(fileURLWithPath: f.main), consumerABI, providerABI] {
+            let bytes = try Data(contentsOf: path)
+            let time = try #require(FileManager.default.attributesOfItem(atPath: path.path)[.modificationDate] as? Date)
+            try Data(repeating: 1, count: bytes.count).write(to: path)
+            try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: path.path)
+            let stale = incrementalEnvironmentFingerprint(for: options)
+            #expect(stale != stable)
+            #expect(stale != incrementalEnvironmentFingerprint(for: options))
+            try bytes.write(to: path)
+            #expect(incrementalEnvironmentFingerprint(for: options) == stable)
+        }
+        try FileManager.default.removeItem(at: consumerABI)
+        #expect(incrementalEnvironmentFingerprint(for: options) != stable)
+        options.target = .wasmWASI
+        #expect(incrementalEnvironmentFingerprint(for: options).isEmpty)
+    }
+
     @Test
     func selectedPrelinkedObjectMustMatchItsReceipt() throws {
         let f = Fixture()
@@ -252,7 +293,9 @@ struct NativeStdlibABITests {
         let result = inputs.check(emitted: [f.main, f.other]) { _ in scan }
         guard case let .verified(symbols, _) = result else { throw NativeStdlibABI.Invalid.receipt }
         #expect(symbols == ["entry"])
+        #expect(inputs.hasCurrentReceipts)
         try Data("different object".utf8).write(to: combined)
+        #expect(!inputs.hasCurrentReceipts)
         let invalid = inputs.check(emitted: [f.main, f.other]) { _ in scan }
         #expect(invalid == .invalidReceipt(library: "stdlib.kklib"))
     }
