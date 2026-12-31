@@ -593,6 +593,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/Cloneable.kt",
+      "commonSource": true,
+      "virtualPath": "<kswiftk-jvm>/cloneable.kt",
+      "excludeFromStdlibBuild": false
+    },
+    {
       "path": "declarations/Arrays.kt",
       "virtualPath": "<kswiftk-jvm>/arrays.kt",
       "excludeFromStdlibBuild": false
