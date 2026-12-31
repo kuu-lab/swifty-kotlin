@@ -165,14 +165,23 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let scanBracketLiteralEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_bracket_literal", as: ScanBracketLiteral.self
-    )
+    private static let scanBracketLiteralEntry = BracketLiteralBorrowedScan(resolve: resolveFeatureSymbol)
 
-    private typealias ParseBracketElement = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias ScanBracketLiteral = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, ParseBracketElement, Int, Int
-    ) -> UInt64
+    private struct BracketCursor {
+        let accepted: Bool
+        let endIndex: Int
+
+        var elementWord: UInt64 {
+            (UInt64(max(endIndex, 0)) << 1) | (accepted ? 1 : 0)
+        }
+
+        static func scanResult(_ word: UInt64, start: Int, count: Int) -> Self? {
+            guard word != .max, let consumed = Int(exactly: word >> 1) else { return nil }
+            let (end, overflow) = start.addingReportingOverflow(consumed)
+            guard !overflow, end >= start, end <= count else { return nil }
+            return Self(accepted: word & 1 != 0, endIndex: end)
+        }
+    }
 
     private final class BracketLiteralState {
         let parser: BuildASTPhase.ExpressionParser
@@ -183,26 +192,26 @@ extension LeanParser {
         }
     }
 
-    private static let readBracketToken: ReadToken = { state, index in
+    private static let readBracketToken: BracketLiteralBorrowedScan.Reader = { state, index in
         let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
         guard literal.parser.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return tokenCode(literal.parser.tokens[index].kind).rawValue
     }
 
-    private static let parseBracketElement: ParseBracketElement = { state, index in
+    private static let parseBracketElement: BracketLiteralBorrowedScan.Callback = { state, index in
         let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
         let parser = literal.parser
         guard index >= parser.tokens.startIndex, index <= parser.tokens.endIndex else {
-            return UInt64(max(index, 0)) << 1
+            return BracketCursor(accepted: false, endIndex: index).elementWord
         }
         parser.index = index
         guard let expression = parser.parseExpression(minPrecedence: 0),
-              let endIndex = UInt64(exactly: parser.index), endIndex <= UInt64.max >> 1
+              parser.index >= index, parser.index <= parser.tokens.endIndex
         else {
-            return UInt64(max(parser.index, 0)) << 1
+            return BracketCursor(accepted: false, endIndex: parser.index).elementWord
         }
         literal.arguments.append(CallArgument(expr: expression))
-        return (endIndex << 1) | 1
+        return BracketCursor(accepted: true, endIndex: parser.index).elementWord
     }
 
     /// Scans a bracket literal by driving element parsing from Lean: the scan
@@ -220,24 +229,17 @@ extension LeanParser {
         let start = parser.index
         let count = parser.tokens.endIndex
         let result = withExtendedLifetime(state) {
-            scanBracketLiteralCall(
+            scanBracketLiteralCall.call(
                 Unmanaged.passUnretained(state).toOpaque(), readBracketToken, parseBracketElement,
                 count, start
             )
         }
-        guard result != UInt64.max,
-              let consumed = Int(exactly: result >> 1)
-        else {
+        guard let cursor = BracketCursor.scanResult(result, start: start, count: count) else {
             reportUnavailable(parser.diagnostics, at: parser.current()?.range)
             return nil
         }
-        let (endIndex, overflow) = start.addingReportingOverflow(consumed)
-        guard !overflow, endIndex >= start, endIndex <= parser.tokens.endIndex else {
-            reportUnavailable(parser.diagnostics, at: parser.current()?.range)
-            return nil
-        }
-        parser.index = endIndex
-        return (result & 1 != 0, state.arguments)
+        parser.index = cursor.endIndex
+        return (cursor.accepted, state.arguments)
     }
 }
 

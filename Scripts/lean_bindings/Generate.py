@@ -1936,6 +1936,11 @@ def secondary_constructor_result():
 
 
 BORROWED_TOKEN_CALLBACKS = {
+    "TypeArguments.FFI.scanBracketLiteralFrom": TokenCallback(
+        "BracketLiteralBorrowedScan", "kswiftk_lean_parser_scan_bracket_literal", "kswiftk_lean_scan_bracket_literal",
+        (("USize", "start"),), "TypeArguments.FFI.parseBracketElement", "kswiftk_lean_parse_bracket_element",
+        (("USize", "index"),), callback_result="IO UInt64",
+    ),
     "ParserProofs.Runtime.AnnotationHead.scanFrom": TokenCallback(
         "AnnotationHeadBorrowedScan", "kswiftk_lean_parser_annotation_head", "kswiftk_lean_annotation_head",
         (("USize", "start"), ("UInt8", "allowUseSiteTarget")),
