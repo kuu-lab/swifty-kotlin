@@ -969,6 +969,7 @@ extension WasmRuntimeHelpers {
     static func emitStringUTF16MatchesBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         // string, cursor, needle (String or Char), isChar, ignoreCase.
         let needleCursor = 5, aRecord = 6, bRecord = 7, a = 8, b = 9
+        let aNext = 10, bNext = 11
         code.openLoop()
         code.localGet(3)
         code.i64Truthy()
@@ -1047,8 +1048,75 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
-        emitAsciiCase(&code, local: a)
-        emitAsciiCase(&code, local: b)
+        // String matching combines complete supplementary pairs only when
+        // both pairs are contained in this comparison span. A Char needle
+        // took its one-code-unit path above.
+        for unit in [a, b] {
+            code.localGet(unit)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x3FF)
+            code.op(WasmOpcode.i64LeU)
+        }
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        for (string, record, next) in [(0, aRecord, aNext), (2, bRecord, bNext)] {
+            code.localGet(string)
+            code.localGet(record)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+            code.localTee(next)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(0xDC00)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x3FF)
+            code.op(WasmOpcode.i64LeU)
+        }
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        for (unit, record, next) in [(a, aRecord, aNext), (b, bRecord, bNext)] {
+            code.localGet(unit)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(10)
+            code.op(WasmOpcode.i64Shl)
+            code.localGet(next)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(0xDC00)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i64Add)
+            code.i64Const(0x10000)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(unit)
+            code.localGet(next)
+            code.localSet(record)
+        }
+        code.end()
+        code.end()
+        // Use the existing full scalar mappings; a missing mapping or an
+        // isolated surrogate keeps its original value. Match the Native
+        // equality order: exact, uppercase, then lowercase of uppercase.
+        for bridge in ["__kk_char_uppercase_code", "__kk_char_lowercase_code"] {
+            code.localGet(a)
+            code.localGet(b)
+            code.op(WasmOpcode.i64Ne)
+            code.openIf()
+            for unit in [a, b] {
+                code.localGet(unit)
+                emitHelperCall(&code, ctx: ctx, bridge, 1)
+                code.localTee(aNext)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64GeS)
+                code.openIf()
+                code.localGet(aNext)
+                code.localSet(unit)
+                code.end()
+            }
+            code.end()
+        }
         code.end()
         code.localGet(a)
         code.localGet(b)
