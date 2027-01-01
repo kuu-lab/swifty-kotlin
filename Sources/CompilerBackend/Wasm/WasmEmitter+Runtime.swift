@@ -3148,7 +3148,7 @@ enum WasmRuntimeHelpers {
         switch name {
         case "__kk_wasm_box_uint", "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
              "__kk_wasm_box_byte", "__kk_wasm_box_short":
-            extraLocals = 1
+            extraLocals = 2
             emitNarrowBoxBody(&code, ctx: ctx, helper: name)
         case "__kk_wasm_unbox_int":
             extraLocals = 0

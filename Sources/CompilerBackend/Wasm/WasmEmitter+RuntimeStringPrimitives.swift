@@ -486,11 +486,9 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.op(WasmOpcode.return)
         code.end()
-        // Only dynamic receivers can contain a narrow integer box. Pass
-        // the raw payload to the same formatter as a concrete receiver.
-        code.localGet(1)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Eq)
+        // Both erased and nullable typed calls may pass a narrow box.
+        // The reference tag keeps address-valued raw words out of this path.
+        code.equalsAny(1, [1] + narrowBoxes.map(\.tag))
         code.openIf()
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)

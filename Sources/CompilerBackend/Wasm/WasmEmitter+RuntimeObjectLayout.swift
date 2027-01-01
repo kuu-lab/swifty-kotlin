@@ -1088,6 +1088,25 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
             code.returnIf(0)
         }
+        // FunctionN casts check the closure carrier and its arity. The
+        // argument's own type is checked later by the erased adapter.
+        code.localGet(2)
+        code.i64Const(18)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
+        code.op(WasmOpcode.i32Eqz)
+        code.returnIf(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.functionValueTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.returnIf(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.functionArityOffset)
+        code.localGet(3)
+        code.op(WasmOpcode.i64Eq)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         // An erased narrow integer must match its exact runtime type.
         // Raw Ints (including words equal to heap addresses) have no kind.
         code.localGet(0)
