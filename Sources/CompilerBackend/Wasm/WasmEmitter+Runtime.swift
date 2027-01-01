@@ -1029,7 +1029,27 @@ enum WasmRuntimeHelpers {
             code.i64Const(4)
             code.i64Const(L.nonCancellableTypeID)
             emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
-            code.localTee(0)
+            code.localSet(0)
+            // Mirror the source inheritance and Native singleton metadata.
+            // These edges describe identity only; they do not implement Job
+            // lifecycle methods or create a scheduler.
+            let job = stableNominalTypeID("kotlinx.coroutines.Job")
+            let abstractElement = stableNominalTypeID("kotlin.coroutines.AbstractCoroutineContextElement")
+            let element = stableNominalTypeID("kotlin.coroutines.CoroutineContext.Element")
+            let context = stableNominalTypeID("kotlin.coroutines.CoroutineContext")
+            for (child, parent, helper) in [
+                (L.nonCancellableTypeID, job, "__kk_type_register_iface"),
+                (L.nonCancellableTypeID, abstractElement, "__kk_type_register_super"),
+                (job, element, "__kk_type_register_iface"),
+                (abstractElement, element, "__kk_type_register_iface"),
+                (element, context, "__kk_type_register_iface"),
+            ] {
+                code.i64Const(child)
+                code.i64Const(parent)
+                emitHelperCall(&code, ctx: ctx, helper, 2)
+                code.op(WasmOpcode.drop)
+            }
+            code.localGet(0)
             code.globalSet(cached)
             code.end()
             code.localGet(0)
