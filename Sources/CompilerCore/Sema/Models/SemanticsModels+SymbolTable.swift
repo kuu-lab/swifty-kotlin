@@ -577,6 +577,9 @@ public final class SymbolTable {
     /// this version instead of re-running the drain+filter pipeline on every
     /// query (KUU-4021).
     private var fqNameListVersions: [[InternedString]: Int] = [:]
+    // Shared epoch of the exact per-name version writes below. Memoized
+    // package scopes can skip the whole vector when no binding changed.
+    private var fqNameListMutationVersion: UInt64 = 0
     private var childrenDrainInProgress: Set<[InternedString]> = []
     private var shortNameDrainInProgress: Set<InternedString> = []
     private var importedLayoutSynthesizer: ((SymbolID) -> Void)?
@@ -640,6 +643,7 @@ public final class SymbolTable {
         worker.byKind = byKind
         worker.byParentFQName = byParentFQName
         worker.fqNameListVersions = fqNameListVersions
+        worker.fqNameListMutationVersion = fqNameListMutationVersion
         worker.byDeclSite = byDeclSite
         worker.functionSignatures = functionSignatures
         worker.generatedDataClassCopySymbols = generatedDataClassCopySymbols
@@ -1363,7 +1367,7 @@ public final class SymbolTable {
     /// `lookupAll` plus the binding list's mutation version in one critical
     /// section, so a concurrent `define` cannot slip between the read and its
     /// version stamp. Callers memoizing the result revalidate with
-    /// `fqNameListVersionsMatch` instead of re-querying (KUU-4021).
+    /// `validatedFQNameListVersion` instead of re-querying (KUU-4021).
     func lookupAllWithVersion(fqName: [InternedString]) -> (symbols: [SymbolID], version: Int) {
         lock.lock()
         defer { lock.unlock() }
@@ -1372,19 +1376,22 @@ public final class SymbolTable {
         return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0)
     }
 
-    /// Whether every `(fqName, version)` pair still matches the live binding
-    /// list — one critical section for a whole batch of memoized snapshots.
-    /// A symbol registering or reordering under any listed name bumps its
-    /// version and fails the check.
-    func fqNameListVersionsMatch<S: Sequence>(
-        _ expected: S
-    ) -> Bool where S.Element == (fqName: [InternedString], version: Int) {
+    /// Validates a per-name vector and returns its table-wide epoch in the
+    /// same critical section. A previously validated epoch proves the vector
+    /// is unchanged without hashing every FQName; unrelated mutations still
+    /// use the precise original per-name checks.
+    func validatedFQNameListVersion<S: Sequence>(
+        _ expected: S, previouslyValidated: UInt64? = nil
+    ) -> UInt64? where S.Element == (fqName: [InternedString], version: Int) {
         lock.lock()
         defer { lock.unlock() }
-        for entry in expected where (fqNameListVersions[entry.fqName] ?? 0) != entry.version {
-            return false
+        if previouslyValidated == fqNameListMutationVersion {
+            return fqNameListMutationVersion
         }
-        return true
+        for entry in expected where (fqNameListVersions[entry.fqName] ?? 0) != entry.version {
+            return nil
+        }
+        return fqNameListMutationVersion
     }
 
     /// Read existing FQName binding versions without looking up or
@@ -1452,6 +1459,7 @@ public final class SymbolTable {
         while let current = stack.popLast() {
             guard let fqName = self.symbol(current)?.fqName else { continue }
             fqNameListVersions[fqName, default: 0] += 1
+            fqNameListMutationVersion += 1
             if let children = childrenByParent[current] {
                 stack.append(contentsOf: children)
             }
@@ -1601,6 +1609,7 @@ public final class SymbolTable {
             byFQName[fqName, default: []].append(id)
         }
         fqNameListVersions[fqName, default: 0] += 1
+        fqNameListMutationVersion += 1
         byShortName[name, default: []].append(id)
         byKind[kind, default: []].append(id)
         if fqName.count >= 1 {
