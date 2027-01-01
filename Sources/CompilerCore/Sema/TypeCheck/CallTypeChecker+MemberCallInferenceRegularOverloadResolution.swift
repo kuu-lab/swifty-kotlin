@@ -268,7 +268,7 @@ extension CallTypeChecker {
             }
             let origin = CapturedTypeOrigin(
                 receiverType: receiver, receiverDeclaration: receiverDeclaration,
-                parameter: parameter, argumentIndex: slot
+                parameter: parameter, argumentIndex: slot, role: .openedCallbackReceiver
             )
             let capture = types.makeCapturedType(
                 parameter: parameter, lower: types.nothingType, upper: upper,

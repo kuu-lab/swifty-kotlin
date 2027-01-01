@@ -1,9 +1,10 @@
 extension CapturedTypeBounds {
     /// A projected receiver opened for a mixed callback has a declaration
-    /// identity and a forbidden write. Neither an ordinary type-only capture
-    /// nor a readable star projection carries both.
+    /// identity and a forbidden write. Property projections may also carry
+    /// both, but only an explicitly opened callback owns this scoped authority.
     var isDeclarationBoundProjection: Bool {
         writeForbidden && origin?.receiverDeclaration != nil
+            && origin?.role == .openedCallbackReceiver
     }
 }
 
@@ -527,6 +528,12 @@ public extension TypeSystem {
             case .original:
                 return type
             case .wrapNullable:
+                if case let .typeParam(parameter) = self.kind(of: concrete), let capture = parameter.capture {
+                    return make(.typeParam(TypeParamType(
+                        symbol: parameter.symbol, nullability: .nullable,
+                        capture: capture, isMarkedNullableCapture: true
+                    )))
+                }
                 return makeNullable(concrete)
             case .useConcretePlain:
                 return concrete

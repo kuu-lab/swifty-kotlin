@@ -1049,7 +1049,8 @@ extension TypeCheckHelpers {
                     receiverType: receiverType,
                     receiverDeclaration: receiverDeclaration,
                     ownerSymbol: owner,
-                    sema: sema
+                    sema: sema,
+                    readDirectOutProjection: true
                 )
                 if let existing = inheritedInterface {
                     // Preserve class/root and same-owner lookup precedence.
@@ -1489,7 +1490,8 @@ extension TypeCheckHelpers {
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         ownerSymbol: SymbolID,
-        sema: SemaModule
+        sema: SemaModule,
+        readDirectOutProjection: Bool = false
     ) -> TypeID {
         let nonNullReceiver = nominalReceiverThroughTypeParameterBounds(
             sema.types.nominalKClassReceiverType(receiverType) ?? receiverType,
@@ -1522,20 +1524,41 @@ extension TypeCheckHelpers {
             else {
                 continue
             }
+            let origin = CapturedTypeOrigin(
+                receiverType: nonNullReceiver,
+                receiverDeclaration: receiverDeclaration,
+                parameter: typeParamSymbol,
+                argumentIndex: index
+            )
             switch ownerTypeArgs[index] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
+            case let .invariant(inner):
                 substitution[typeVar] = inner
+            case let .out(inner):
+                // An ordinary direct read exposes the projected upper type.
+                // Keep the capture for nested carriers and write/callable
+                // authority; scoped callback receivers are invariant here.
+                if readDirectOutProjection,
+                   case let .typeParam(readParameter) = sema.types.kind(of: propertyType),
+                   readParameter.symbol == typeParamSymbol, readParameter.capture == nil {
+                    substitution[typeVar] = inner
+                } else {
+                    substitution[typeVar] = sema.types.makeCapturedType(
+                        parameter: typeParamSymbol, lower: sema.types.nothingType, upper: inner,
+                        writeForbidden: true, origin: origin
+                    )
+                }
+            case let .in(inner):
+                let bounds = sema.types.declaredUpperBounds(for: typeParamSymbol)
+                substitution[typeVar] = sema.types.makeCapturedType(
+                    parameter: typeParamSymbol, lower: inner,
+                    upper: sema.types.effectiveUpperBound(of: bounds), origin: origin
+                )
             case .star:
                 substitution[typeVar] = sema.types.capturedTypeForStarProjection(
                     parameter: typeParamSymbol,
                     ownerTypeParameters: ownerTypeParamSymbols,
                     owner: ownerSymbol, argumentIndex: index,
-                    origin: CapturedTypeOrigin(
-                        receiverType: nonNullReceiver,
-                        receiverDeclaration: receiverDeclaration,
-                        parameter: typeParamSymbol,
-                        argumentIndex: index
-                    )
+                    origin: origin
                 )
             }
         }
