@@ -66,13 +66,72 @@ struct SignedWidthConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(!signature.canThrow)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                #expect(symbol.flags.contains(.compilerDefinedMember))
                 let sourceExpected = bundled && receiver != result
+                #expect(sema.symbols.annotations(for: id).contains {
+                    $0.annotationFQName == "kotlin.internal.KsPrimitiveMember"
+                } == sourceExpected)
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (sourceExpected ? bridgePath : nil))
             }
+        }
+    }
+
+    @Test(arguments: [SourceOrigin.user, .residualStdlib, .bundledStdlib])
+    func primitiveMemberMarkerRequiresAuthoredOriginAndExactShape(origin: SourceOrigin) throws {
+        let path = "primitive-member-authority-probe.kt"
+        let ctx = try makeCompilationContext(inputs: [path], bundledStdlibFiles: ["kotlin/internal/Annotations.kt"])
+        let source = """
+        package kotlin
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_member")
+        public external fun Int.fixtureMember(): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_nullable")
+        public external fun Int?.fixtureNullable(): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_arity")
+        public external fun Int.fixtureArity(value: Int): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_generic")
+        public external fun <T> Int.fixtureGeneric(): Int
+        """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        for name in ["fixtureMember", "fixtureNullable", "fixtureArity", "fixtureGeneric"] {
+            let symbol = try #require(sema.symbols.lookupAll(fqName: ["kotlin", name].map(ctx.interner.intern)).first)
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember)
+                == (origin == .bundledStdlib && name == "fixtureMember"))
+        }
+    }
+
+    @Test
+    func nonStdlibImportedPrimitiveMemberMarkerDoesNotElevate() throws {
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
+        defer { try? FileManager.default.removeItem(at: library) }
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"MarkerProbe","metadata":"metadata.bin"}"#
+            .write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(
+            kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "fixture_member",
+            fqName: "kotlin.fixtureMember", arity: 0, receiverOwnerFQName: "kotlin.Int",
+            typeSignature: "F0<RI,I>", externalLinkName: "fixture_member",
+            annotations: [
+                MetadataAnnotationRecord(annotationFQName: "kotlin.internal.KsPrimitiveMember", retention: .binary),
+                MetadataAnnotationRecord(annotationFQName: "kotlin.internal.KsSymbolName", arguments: ["\"fixture_member\""])
+            ]
+        )
+        try MetadataEncoder().serializeCompactIndexed([record]).write(to: library.appendingPathComponent("metadata.bin"))
+        try withTemporaryFile(contents: "fun probe(value: Int): Int = value.fixtureMember()") { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path])
+            try runSema(ctx)
+            let sema = try #require(ctx.sema)
+            let symbol = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "fixtureMember"].map(ctx.interner.intern)).first)
+            _ = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(!ctx.diagnostics.hasError)
+            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == symbol })
+            #expect(sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == "kotlin.internal.KsPrimitiveMember" })
+            #expect(!sema.symbols.isImportedStdlibSymbol(symbol))
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember) == false)
         }
     }
 
