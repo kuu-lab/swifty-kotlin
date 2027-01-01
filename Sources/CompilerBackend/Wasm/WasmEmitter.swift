@@ -512,6 +512,27 @@ final class WasmModuleContext {
     func externLinkNameHelper(forLinkName linkName: String) -> (name: String, arity: Int)? {
         switch Self.demangleKkFnName(linkName) {
         case "isInitialized": return ("kk_lazy_is_initialized", 1)
+        case "add":
+            // Imported ArrayList.add(E) can be represented only by its exact
+            // external address when the ordinary body did not materialize.
+            // Recover that declaration, not an arbitrary demangled add (or
+            // ArrayList.add(Int, E)); reuse the existing typed member thunk.
+            guard let symbols, let types else { return nil }
+            let path = ["kotlin", "collections", "ArrayList", "add"].map(interner.intern)
+            let matches = symbols.lookupAll(fqName: path).filter { symbol in
+                guard let declaration = symbols.symbol(symbol),
+                      declaration.kind == .function,
+                      declaration.flags.contains(.importedLibrary),
+                      symbols.externalLinkNameIfKnown(for: symbol) == linkName
+                else { return false }
+                return true
+            }
+            guard matches.count == 1, let symbol = matches.first,
+                  let signature = symbols.functionSignature(for: symbol),
+                  signature.parameterTypes.count == 1, signature.returnType == types.booleanType,
+                  let thunk = slotThunk(for: symbol)
+            else { return nil }
+            return (thunk.helper, thunk.arity)
         default: return nil
         }
     }
