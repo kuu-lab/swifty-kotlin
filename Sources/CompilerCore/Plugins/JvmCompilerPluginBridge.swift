@@ -677,25 +677,21 @@ final class JvmPluginLoweringPass: LoweringPass {
                     instructions.append(.returnUnit)
                 case .returnInt:
                     let val = instr.intValue ?? 0
-                    let expr = arena.appendExpr(.intLiteral(Int64(val)), type: sema.types.intType)
-                    instructions.append(.constValue(result: expr, value: .intLiteral(Int64(val))))
+                    let expr = emitConstant(.intLiteral(Int64(val)), type: sema.types.intType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 case .returnString:
                     let val = instr.stringValue ?? ""
                     let internedStr = interner.intern(val)
-                    let expr = arena.appendExpr(.stringLiteral(internedStr), type: sema.types.stringType)
-                    instructions.append(.constValue(result: expr, value: .stringLiteral(internedStr)))
+                    let expr = emitConstant(.stringLiteral(internedStr), type: sema.types.stringType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 case .returnBoolean:
                     let val = instr.boolValue ?? false
-                    let expr = arena.appendExpr(.boolLiteral(val), type: sema.types.booleanType)
-                    instructions.append(.constValue(result: expr, value: .boolLiteral(val)))
+                    let expr = emitConstant(.boolLiteral(val), type: sema.types.booleanType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 }
             }
         } else if let intRet = plan.defaultIntReturn {
-            let constExpr = arena.appendExpr(.intLiteral(Int64(intRet)), type: sema.types.intType)
-            instructions.append(.constValue(result: constExpr, value: .intLiteral(Int64(intRet))))
+            let constExpr = emitConstant(.intLiteral(Int64(intRet)), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.returnValue(constExpr))
         } else {
             instructions.append(.returnUnit)
