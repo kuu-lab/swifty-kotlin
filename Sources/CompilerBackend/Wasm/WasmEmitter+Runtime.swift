@@ -673,6 +673,7 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "__kk_semaphore_create": 1,
         "__kk_semaphore_availablePermits": 1,
+        "__kk_job_is_runtime": 1,
         "__kk_semaphore_tryAcquire": 1,
         "kk_semaphore_release": 1,
         "__kk_bytearray_output_stream_new_default": 0,
@@ -2742,6 +2743,19 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 0
             emitChannelResultQueryBody(&code, ctx: ctx, name: name)
+        case "__kk_job_is_runtime":
+            extraLocals = 0
+            // Only the actual runtime NonCancellable singleton is currently
+            // represented. Nominal source Job implementations still dispatch
+            // their own keys. A probe never allocates the singleton.
+            let cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_non_cancellable_instance")
+            code.globalGet(cached)
+            code.i64Truthy()
+            code.globalGet(cached)
+            code.localGet(0)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.i64ExtendFromComparison()
         case "__kk_semaphore_create":
             extraLocals = 1
             emitSemaphoreNewBody(&code, ctx: ctx)
