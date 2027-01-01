@@ -343,6 +343,7 @@ public struct CompilerOptions: Equatable {
 
     /// When true, compile only the bundled/residual stdlib into a .kklib.
     public var stdlibOnly: Bool
+    var skipsDeclaredBundledBodies = false
     /// Path to a prebuilt stdlib .kklib. Disables bundled source injection.
     public var stdlibLibraryPath: String?
     /// Whether the compiler may resolve the process default stdlib artifact.
