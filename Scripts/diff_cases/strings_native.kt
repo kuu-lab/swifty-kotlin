@@ -1416,6 +1416,19 @@ private fun case_string_decode_to_string() {
     } catch (e: Throwable) {
         println("bounds")
     }
+    val bytes = byteArrayOf(65, 66, 67)
+    for ((start, end) in listOf(-1 to 0, 0 to 4, 2 to 1, 4 to 3, 1 to -1, -1 to -2, -1 to 4, 5 to 4, 0 to 0, 3 to 3)) {
+        for (strict in listOf(false, true)) {
+            try {
+                val decoded = if (strict) bytes.decodeToString(start, end, true) else bytes.decodeToString(start, end)
+                println("decode:$start:$end:$strict:${decoded.length}")
+            } catch (e: IndexOutOfBoundsException) {
+                println("decode:$start:$end:$strict:bounds:${e.message}")
+            } catch (e: IllegalArgumentException) {
+                println("decode:$start:$end:$strict:argument:${e.message}")
+            }
+        }
+    }
 }
 
 private fun case_match_group_index() {
