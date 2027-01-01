@@ -306,7 +306,7 @@ extension BuildKIRRegressionTests {
             }
             return function.body.compactMap { instruction -> (slot: Int64, method: SymbolID)? in
                 guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      interner.resolve(callee) == "kk_object_register_vtable_method",
+                      interner.resolve(callee) == "__kk_object_register_vtable_method",
                       arguments.count == 3,
                       let slot = intConstants[arguments[1]],
                       let method = symbolConstants[arguments[2]]

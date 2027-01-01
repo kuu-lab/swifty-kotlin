@@ -275,7 +275,7 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
     )
     if !implementations.isEmpty {
         let intType = sema.types.intType
-        let registerCallee = interner.intern("kk_object_register_vtable_method")
+        let registerCallee = interner.intern("__kk_object_register_vtable_method")
         let anyToStringDispatchSymbol = sema.symbols.lookupAll(
             fqName: [interner.intern("kotlin"), interner.intern("Any"), interner.intern("toString")]
         ).first { symbolID in
@@ -789,7 +789,7 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
     }
 
     let intType = sema.types.intType
-    let registerCallee = interner.intern("kk_object_register_vtable_method")
+    let registerCallee = interner.intern("__kk_object_register_vtable_method")
     let throwableMessageSlot = sema.symbols.throwableMessageGetterSlot(for: nominalSymbol, interner: interner)
     for implementation in implementations {
         // Runtime-allocated exceptions answer the Throwable `message` slot with
@@ -1564,7 +1564,7 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
     guard !implementationsBySlot.isEmpty else { return }
 
     let intType = sema.types.intType
-    let registerCallee = interner.intern("kk_object_register_vtable_method")
+    let registerCallee = interner.intern("__kk_object_register_vtable_method")
     for (slot, entry) in implementationsBySlot.sorted(by: { $0.key < $1.key }) {
         let bridgeSymbol = itableBridgeSymbolForMethod(
             interfaceMethod: entry.dispatchMethod,

@@ -297,7 +297,7 @@ extension WasmCodegenTests {
             .constValue(result: slot, value: .intLiteral(0)),
             .constValue(result: reference, value: .symbolRef(equals)),
             .call(
-                callee: interner.intern("kk_object_register_vtable_method"),
+                callee: interner.intern("__kk_object_register_vtable_method"),
                 arguments: [object, slot, reference], result: nil, canThrow: false
             ),
             .virtualCall(

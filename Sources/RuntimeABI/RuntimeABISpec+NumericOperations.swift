@@ -239,7 +239,7 @@ public extension RuntimeABISpec {
         operatorABI.nt("__kk_type_register_iface", "childTypeId ifaceTypeId"),
         operatorABI.nt("kk_object_register_itable_iface", "objectRaw ifaceTypeId ifaceSlot"),
         operatorABI.nt("kk_object_register_itable_method", "objectRaw ifaceSlot methodSlot functionRaw"),
-        operatorABI.nt("kk_object_register_vtable_method", "objectRaw methodSlot functionRaw"),
+        operatorABI.nt("__kk_object_register_vtable_method", "objectRaw methodSlot functionRaw"),
         operatorABI.nt("kk_object_register_equals_override", "objectRaw functionRaw"),
         operatorABI.nt("kk_object_register_hashcode_override", "objectRaw functionRaw"),
         operatorABI.nt("kk_object_register_any_to_string", "objectRaw functionRaw"),
