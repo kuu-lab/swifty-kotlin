@@ -754,10 +754,6 @@ package final class MetadataEncoder {
             valueParameterNames = signature.valueParameterSymbols.compactMap { paramSymbol in
                 symbols.symbol(paramSymbol).map { interner.resolve($0.name) }
             }
-            // The synthetic enum `valueOf` signature can have an arity without
-            // a corresponding value-parameter symbol. Its public Kotlin
-            // parameter is still named `name`, which imported consumers need
-            // for named-argument resolution.
             if interner.resolve(symbol.name) == "valueOf",
                signature.parameterTypes.count == 1,
                Self.isPublicImplicitEnumClassHelper(symbol, interner: interner),
@@ -767,7 +763,8 @@ package final class MetadataEncoder {
                    excludedSourceFileIDs: [],
                    allowShellBackedEnum: true
                ) {
-                valueParameterNames = ["name"]
+                let parent = symbols.parentSymbol(for: symbol.id).flatMap { symbols.symbol($0) }
+                valueParameterNames = parent?.kind == .enumClass ? ["value"] : ["name"]
             }
             reifiedTypeParameterIndices = signature.reifiedTypeParameterIndices
             receiverOwnerFQName = signature.receiverType.flatMap { receiverType in
@@ -876,7 +873,7 @@ package final class MetadataEncoder {
             // precompiled artifact so consumers do not materialize an
             // unresolved global slot for the property itself.
             let enumEntriesGetterSymbol: SymbolID? = {
-                guard symbol.name == interner.intern("entries"),
+                guard symbol.name == interner.intern("entries"), symbol.flags.contains(.synthetic),
                       let ownerID = symbols.parentSymbol(for: symbol.id),
                       let owner = symbols.symbol(ownerID)
                 else {
@@ -901,21 +898,10 @@ package final class MetadataEncoder {
                 else {
                     return nil
                 }
-                let entriesGetName = interner.intern("entries$get")
-                var getterFQNames = [enumSymbol.fqName + [entriesGetName]]
-                if let companionID = symbols.companionObjectSymbol(for: enumID),
-                   let companion = symbols.symbol(companionID)
-                {
-                    getterFQNames.append(companion.fqName + [entriesGetName])
-                }
-                for getterFQName in getterFQNames {
-                    if let getter = symbols.lookupAll(fqName: getterFQName).first(where: { candidate in
-                        symbols.symbol(candidate)?.kind == .function
-                    }) {
-                        return getter
-                    }
-                }
-                return nil
+                guard let type = symbols.propertyType(for: symbol.id) else { return nil }
+                return symbols.generatedEnumEntriesGetter(
+                    for: enumID, named: interner.intern("entries$get"), returning: type
+                )
             }()
             let getterSymbol = enumEntriesGetterSymbol
                 ?? symbols.extensionPropertyGetterAccessor(for: symbol.id)

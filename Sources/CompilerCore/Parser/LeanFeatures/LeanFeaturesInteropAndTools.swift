@@ -139,45 +139,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    typealias JVMMutableCollectionSelection = LeanBindings.JVMTypeCheckSelection.MutableCollectionKind
-    typealias JVMCastSelectionRoute = LeanBindings.JVMTypeCheckSelection.CastRoute
-    typealias JVMInstanceCheckSelectionRoute = LeanBindings.JVMTypeCheckSelection.InstanceCheckRoute
-
-    static func jvmMutableCollectionSelection(kind: String) -> JVMMutableCollectionSelection? {
-        switch kind {
-        case "MutableIterable": .mutableIterable
-        case "MutableIterator": .mutableIterator
-        case "MutableCollection": .mutableCollection
-        case "MutableList": .mutableList
-        case "MutableSet": .mutableSet
-        case "MutableMap": .mutableMap
-        default: nil
-        }
-    }
-
-    private static let jvmCastSelectionBinding = JVMCastSelectionScalar(resolve: resolveFeatureSymbol)
-    private static let jvmInstanceCheckSelectionBinding = JVMInstanceCheckSelectionScalar(resolve: resolveFeatureSymbol)
-
-    static func jvmCastSelection(_ input: JVMCastSelectionInput) -> (route: JVMCastSelectionRoute, inlineOperation: UInt8) {
-        let output = requireLeanResult(jvmCastSelectionBinding?.call(input))
-        return (output.route, output.inlineOperation)
-    }
-
-    static func jvmInstanceCheckSelection(_ input: JVMInstanceCheckSelectionInput) -> (route: JVMInstanceCheckSelectionRoute, nullIsInstance: Bool) {
-        let output = requireLeanResult(jvmInstanceCheckSelectionBinding?.call(input))
-        return (output.route, output.nullIsInstance)
-    }
-}
-
-typealias JVMVarargElementAction = LeanBindings.JVMVarargElement.ElementAction
-
-extension LeanParser {
-    private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = JVMVarargElementSelectionScalar(resolve: resolveFeatureSymbol)
     private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
-
-    static func jvmVarargElementAction(_ input: JVMVarargElementSelectionInput) -> JVMVarargElementAction? {
-        jvmVarargElementSelectionScalarBinding?.call(input)?.action
-    }
 
     static func jvmVarargCopiesSpreadArray(spread: Bool, componentIsReference: Bool) -> Bool? {
         let input = JVMVarargSpreadPlanInput(spread: spread, componentIsReference: componentIsReference)
@@ -1603,27 +1565,6 @@ package struct JVMGlanceActivityTargetScan: Equatable {
     }
 }
 
-enum JVMGlanceActivityCallRoute: Equatable {
-    case none
-    case ordinary
-    case `default`
-}
-
-enum JVMGlanceActivityArgumentSlot: Equatable {
-    case activity
-    case explicitParameters
-    case zeroParameters
-    case defaultMask
-    case zeroMarker
-}
-
-struct JVMGlanceActivityCallPlan: Equatable {
-    let requiresDiagnostic: Bool
-    let route: JVMGlanceActivityCallRoute
-    let arguments: [JVMGlanceActivityArgumentSlot]
-    let mask: UInt32
-}
-
 package enum LeanJVMGlanceActivityTargets {
     package static func scan<Ordinary, Default>(
         ordinaryMethods: [Ordinary],
@@ -1688,53 +1629,4 @@ package enum LeanJVMGlanceActivityTargets {
             bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
         }
     }
-}
-
-extension LeanParser {
-    static func glanceActivityActionCallPlan(
-        hasTypeArgument: Bool,
-        isConcreteClass: Bool,
-        hasParametersArgument: Bool
-    ) -> JVMGlanceActivityCallPlan? {
-        guard let result = runWordBatch([GlanceActivityActionCallInput(
-            hasTypeArgument: hasTypeArgument,
-            isConcreteClass: isConcreteClass,
-            hasParametersArgument: hasParametersArgument
-        )])?.first,
-              result.argumentCount <= 4,
-              result.mask <= UInt64(UInt32.max)
-        else { return nil }
-
-        let count = Int(result.argumentCount)
-        let encoded = [result.firstArgument, result.secondArgument, result.thirdArgument, result.fourthArgument]
-        guard encoded[count...].allSatisfy({ $0 == 255 }) else { return nil }
-        var arguments: [JVMGlanceActivityArgumentSlot] = []
-        arguments.reserveCapacity(count)
-        for word in encoded.prefix(count) {
-            switch word {
-            case 0: arguments.append(.activity)
-            case 1: arguments.append(.explicitParameters)
-            case 2: arguments.append(.zeroParameters)
-            case 3: arguments.append(.defaultMask)
-            case 4: arguments.append(.zeroMarker)
-            default: return nil
-            }
-        }
-
-        let route: JVMGlanceActivityCallRoute
-        switch result.route {
-        case 0: route = .none
-        case 1: route = .ordinary
-        case 2: route = .default
-        default: return nil
-        }
-        guard result.requiresDiagnostic == (route == .none) else { return nil }
-        return JVMGlanceActivityCallPlan(
-            requiresDiagnostic: result.requiresDiagnostic,
-            route: route,
-            arguments: arguments,
-            mask: UInt32(result.mask)
-        )
-    }
-
 }

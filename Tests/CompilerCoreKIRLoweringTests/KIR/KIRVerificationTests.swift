@@ -73,6 +73,21 @@ struct KIRVerifierTests {
         #expect(failures.contains { $0.kind == .undefinedJumpTarget })
     }
 
+    @Test(arguments: [false, true])
+    func minimumJumpOperandRequiresALocalDefinition(inlineOnly: Bool) {
+        let interner = StringInterner()
+        let missing = makeModule(
+            arena: KIRArena(), interner: interner, body: [.jump(.min), .returnUnit], isInlineOnly: inlineOnly
+        )
+        let failures = KIRVerifier.verify(module: missing, symbols: nil, interner: interner)
+        #expect(failures.map(\.kind) == [.undefinedJumpTarget])
+        let local = makeModule(
+            arena: KIRArena(), interner: interner, body: [.jump(.min), .label(.min), .returnUnit],
+            isInlineOnly: inlineOnly
+        )
+        #expect(KIRVerifier.verify(module: local, symbols: nil, interner: interner).isEmpty)
+    }
+
     @Test
     func testUndefinedRegisterReadIsReported() {
         let interner = StringInterner()

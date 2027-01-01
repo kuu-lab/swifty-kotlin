@@ -16,6 +16,7 @@ public enum RuntimeCollectionInterfaceSlots {
         public static let get = 0
         public static let listIteratorAt = 1
         public static let subList = 2
+        public static let listIterator = 5
         public static let indexOf = 6
         public static let lastIndexOf = 7
     }

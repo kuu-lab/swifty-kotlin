@@ -552,6 +552,52 @@ extension CallLowerer {
         return materialized
     }
 
+    private func expandedWorkerExecuteArguments(
+        _ arguments: [KIRExprID],
+        producer: ExprID,
+        job: ExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        if let callable = driver.ctx.callableValueInfo(for: arguments[3]) {
+            let captures: [KIRExprID]
+            if sema.bindings.callableRefKind(for: job) == .functionRef,
+               let target = sema.bindings.identifierSymbol(for: job)
+            {
+                captures = driver.ctx.localValue(for: target)
+                    .flatMap { driver.ctx.callableValueInfo(for: $0) }?.captureArguments ?? []
+            } else {
+                captures = callable.unboxedSymbol
+                    .map { arena.lambdaCaptureArgsBySymbol[$0] ?? [] }
+                    ?? callable.captureArguments
+            }
+            if captures.contains(where: { capture in
+                guard let dependency = driver.ctx.callableValueInfo(for: capture),
+                      dependency.captureArguments.isEmpty,
+                      sema.symbols.symbol(dependency.symbol)?.flags.contains(.localFunction) == true
+                else { return true }
+                return false
+            }) {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0430",
+                    "Worker.execute job must be a non-capturing lambda or an unbound callable reference.",
+                    range: sema.bindings.workerExecuteJobRanges[job]
+                )
+            }
+        }
+        let producerArgs = makeClosureThunkExpandedArguments(
+            loweredArgID: arguments[2], argExprID: producer,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        let jobArgs = makeCollectionHOFExpandedArguments(
+            loweredArgID: arguments[3], argExprID: job,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        return [arguments[0], arguments[1]] + producerArgs + jobArgs
+    }
+
     func materializeSourceBackedFunctionValueArguments(
         chosenCallee: SymbolID?,
         sourceArgExprs: [ExprID],
@@ -568,6 +614,23 @@ extension CallLowerer {
         guard let chosenCallee,
               let signature = sema.symbols.functionSignature(for: chosenCallee)
         else {
+            return
+        }
+
+        if sema.bindings.workerExecuteCallees.contains(chosenCallee),
+           arguments.count == 4, sourceArgExprs.count == 3
+        {
+            let mapping = parameterMapping ?? callBinding?.parameterMapping
+            func argument(for parameter: Int) -> ExprID {
+                let index = sourceArgExprs.indices.first { (mapping?[$0] ?? $0) == parameter } ?? parameter
+                return sourceArgExprs[index]
+            }
+            arguments = expandedWorkerExecuteArguments(
+                arguments,
+                producer: argument(for: 1),
+                job: argument(for: 2),
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             return
         }
 
@@ -645,26 +708,6 @@ extension CallLowerer {
                     || !signature.valueParameterIsVararg[parameterIndex]
             else {
                 continue
-            }
-            if parameterIndex == 2,
-               sema.bindings.workerExecuteCallees.contains(chosenCallee),
-               let callable = driver.ctx.callableValueInfo(for: arguments[finalArgIndex]),
-               ({
-                   callable.unboxedSymbol
-                       .map { arena.lambdaCaptureArgsBySymbol[$0] ?? [] }
-                       ?? callable.captureArguments
-               })().contains(where: { capture in
-                   guard let dependency = driver.ctx.callableValueInfo(for: capture),
-                         dependency.captureArguments.isEmpty,
-                         sema.symbols.symbol(dependency.symbol)?.flags.contains(.localFunction) == true
-                   else { return true }
-                   return false
-               }) {
-                sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0430",
-                    "Worker.execute job must be a non-capturing lambda or an unbound callable reference.",
-                    range: sema.bindings.workerExecuteJobRanges[sourceArgExprs[sourceArgExprIndex]]
-                )
             }
             let suppliedArgument = arguments[finalArgIndex]
             arguments[finalArgIndex] = forwardingLambdaForOpaqueFunctionValue(
@@ -1177,36 +1220,6 @@ extension CallLowerer {
             return loweredArguments
         }
 
-        // Worker.execute has an explicit receiver followed by:
-        // (mode, producer, job). The runtime ABI expects both lambdas as
-        // (fnPtr, closureRaw) pairs.
-        if (externalLinkName == "kk_worker_execute"
-                && loweredArguments.count == originalArgs.count + 1
-                && originalArgs.count == 3)
-            || (externalLinkName == "kk_worker_execute"
-                && loweredArguments.count == originalArgs.count
-                && originalArgs.count == 4)
-        {
-            let producerIndex = originalArgs.count - 2
-            let producerArgs = makeClosureThunkExpandedArguments(
-                loweredArgID: loweredArguments[2],
-                argExprID: originalArgs[producerIndex].expr,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: loweredArguments[3],
-                argExprID: originalArgs[producerIndex + 1].expr,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
-        }
-
         // The bundled Worker.executeAfter validates its delay before calling
         // the private external bridge. Both syntactic receiver forms must
         // forward the operation as the four-slot runtime ABI
@@ -1319,26 +1332,6 @@ extension CallLowerer {
             let env = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
             instructions.append(.constValue(result: env, value: .intLiteral(0)))
             return [loweredArguments[0], loweredArguments[1], env]
-        }
-
-        // KSP-1583: `runTest` forwards `testBody` — a suspend
-        // `TestScope.() -> Unit` value, usually a variable-held lambda
-        // rather than a literal — to the blocking-run bridge. Expand it to
-        // the (fnPtr, envRaw) pair suspend launcher thunks use at the ABI
-        // boundary; the runtime unpacks env into positional captures and
-        // binds the minted scope handle as `this` itself (the same
-        // convention `__kk_produce_launch` drives).
-        // Literal blocks never reach this path — CoroutineLoweringPass
-        // routes them through `kk_test_run_blocking_with_cont` instead.
-        if externalLinkName == "kk_test_run_blocking", loweredArguments.count == 3 {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                loweredArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
         }
 
         if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {

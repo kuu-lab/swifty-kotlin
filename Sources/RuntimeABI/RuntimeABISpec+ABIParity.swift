@@ -1,4 +1,8 @@
 private let abiParity = RuntimeABISectionBuilder("ABIParity")
+private let cinteropScalarABIStems = [
+    "bool", "byte", "ubyte", "short", "ushort",
+    "int", "uint", "long", "ulong", "float", "double",
+]
 
 public extension RuntimeABISpec {
     static let iteratorNextSpec: RuntimeABIFunctionSpec = abiParity.th("kk_iterator_next", "iterRaw outThrown")
@@ -75,28 +79,12 @@ public extension RuntimeABISpec {
         abiParity.th("kk_arena_clear", "scope outThrown"),
         abiParity.nt("kk_cvar_ptr", "varHandle"),
         abiParity.nt("kk_cvar_raw_ptr", "varHandle"),
-        abiParity.nt("kk_cvar_bool_load", "varHandle"),
-        abiParity.nt("kk_cvar_bool_store", "varHandle value"),
-        abiParity.nt("kk_cvar_byte_load", "varHandle"),
-        abiParity.nt("kk_cvar_byte_store", "varHandle value"),
-        abiParity.nt("kk_cvar_ubyte_load", "varHandle"),
-        abiParity.nt("kk_cvar_ubyte_store", "varHandle value"),
-        abiParity.nt("kk_cvar_short_load", "varHandle"),
-        abiParity.nt("kk_cvar_short_store", "varHandle value"),
-        abiParity.nt("kk_cvar_ushort_load", "varHandle"),
-        abiParity.nt("kk_cvar_ushort_store", "varHandle value"),
-        abiParity.nt("kk_cvar_int_load", "varHandle"),
-        abiParity.nt("kk_cvar_int_store", "varHandle value"),
-        abiParity.nt("kk_cvar_uint_load", "varHandle"),
-        abiParity.nt("kk_cvar_uint_store", "varHandle value"),
-        abiParity.nt("kk_cvar_long_load", "varHandle"),
-        abiParity.nt("kk_cvar_long_store", "varHandle value"),
-        abiParity.nt("kk_cvar_ulong_load", "varHandle"),
-        abiParity.nt("kk_cvar_ulong_store", "varHandle value"),
-        abiParity.nt("kk_cvar_float_load", "varHandle"),
-        abiParity.nt("kk_cvar_float_store", "varHandle value"),
-        abiParity.nt("kk_cvar_double_load", "varHandle"),
-        abiParity.nt("kk_cvar_double_store", "varHandle value"),
+    ] + cinteropScalarABIStems.flatMap { kind in
+        [
+            abiParity.nt("kk_cvar_\(kind)_load", "varHandle"),
+            abiParity.nt("kk_cvar_\(kind)_store", "varHandle value"),
+        ]
+    } + [
         abiParity.nt("kk_cvar_cpointer_load", "varHandle pointeeTypeToken"),
         abiParity.nt("kk_cvar_cpointer_store", "varHandle value"),
         abiParity.nt("kk_cpointer_pointed", "handle"),
@@ -105,17 +93,9 @@ public extension RuntimeABISpec {
         abiParity.nt("kk_cpointer_get_pointer", "handle scope"),
         abiParity.nt("kk_cpointer_raw_ptr", "handle"),
         abiParity.nt("kk_cpointer_plus", "handle index"),
-        abiParity.nt("kk_cpointer_set_bool", "handle index value"),
-        abiParity.nt("kk_cpointer_set_byte", "handle index value"),
-        abiParity.nt("kk_cpointer_set_ubyte", "handle index value"),
-        abiParity.nt("kk_cpointer_set_short", "handle index value"),
-        abiParity.nt("kk_cpointer_set_ushort", "handle index value"),
-        abiParity.nt("kk_cpointer_set_int", "handle index value"),
-        abiParity.nt("kk_cpointer_set_uint", "handle index value"),
-        abiParity.nt("kk_cpointer_set_long", "handle index value"),
-        abiParity.nt("kk_cpointer_set_ulong", "handle index value"),
-        abiParity.nt("kk_cpointer_set_float", "handle index value"),
-        abiParity.nt("kk_cpointer_set_double", "handle index value"),
+    ] + cinteropScalarABIStems.map { kind in
+        abiParity.nt("kk_cpointer_set_\(kind)", "handle index value")
+    } + [
         abiParity.nt("kk_cpointer_set_cpointer", "handle index value"),
         abiParity.nt("kk_interpret_cpointer", "nativePtrHandle typeToken"),
         abiParity.nt("kk_long_to_cpointer", "value pointeeTypeToken"),

@@ -12,33 +12,13 @@ namespace ParserProofs.Runtime.JVMCastSelection
 
 open ParserProofs.JVMTypeCheckSelection
 
-structure DecisionInput where
-  safe : Bool
-  hasSemanticTarget : Bool
-  runtimeTokenAvailable : Bool
-  inlineReifiedAvailable : Bool
-  mutableCollection : Option MutableCollectionKind
-  targetNullable : Bool
-  objectNullable : Bool
-  referenceTargetSupported : Bool
-
 structure DecisionResult where
   route : CastRoute
   inlineOperation : UInt8
 
 -- @describe scalar ParserProofs.Runtime.JVMCastSelection.run
-def run (input : DecisionInput) : DecisionResult :=
-  let facts : CastFacts := {
-    safe := input.safe
-    hasSemanticTarget := input.hasSemanticTarget
-    runtimeTokenAvailable := input.runtimeTokenAvailable
-    inlineReifiedAvailable := input.inlineReifiedAvailable
-    mutableCollection := input.mutableCollection
-    targetNullable := input.targetNullable
-    objectNullable := input.objectNullable
-    referenceTargetSupported := input.referenceTargetSupported
-  }
-  ⟨decideCast facts, castInlineOperation facts⟩
+def run (input : CastFacts) : DecisionResult :=
+  ⟨decideCast input, castInlineOperation input⟩
 
 end ParserProofs.Runtime.JVMCastSelection
 end
@@ -48,29 +28,13 @@ namespace ParserProofs.Runtime.JVMInstanceCheckSelection
 
 open ParserProofs.JVMTypeCheckSelection
 
-structure DecisionInput where
-  runtimeTokenAvailable : Bool
-  inlineReifiedAvailable : Bool
-  mutableCollection : Option MutableCollectionKind
-  referenceFactsKnown : Bool
-  referenceTargetSupported : Bool
-  nullableTarget : Bool
-
 structure DecisionResult where
   route : InstanceCheckRoute
   nullIsInstance : Bool
 
 -- @describe scalar ParserProofs.Runtime.JVMInstanceCheckSelection.run
-def run (input : DecisionInput) : DecisionResult :=
-  let facts : InstanceCheckFacts := {
-    runtimeTokenAvailable := input.runtimeTokenAvailable
-    inlineReifiedAvailable := input.inlineReifiedAvailable
-    mutableCollection := input.mutableCollection
-    referenceFactsKnown := input.referenceFactsKnown
-    referenceTargetSupported := input.referenceTargetSupported
-    nullableTarget := input.nullableTarget
-  }
-  ⟨decideInstanceCheck facts, instanceNullIsInstance facts⟩
+def run (input : InstanceCheckFacts) : DecisionResult :=
+  ⟨decideInstanceCheck input, instanceNullIsInstance input⟩
 
 end ParserProofs.Runtime.JVMInstanceCheckSelection
 end
@@ -164,18 +128,12 @@ structure ScanInput where
   bytes : ByteArray
   pathLength : UInt64
 
-structure ScanResult where
-  usesKotlinPath : Bool
-  recursiveImport : Bool
-  includeConcurrentParent : Bool
-
 -- @describe word ParserProofs.Runtime.JVMJDKImportSelection.run
-def run (input : ScanInput) : ScanResult :=
+def run (input : ScanInput) : ParserProofs.JVMJDKImportSelection.Selection :=
   let pathEnd := input.pathLength.toNat
   let path := (String.fromUTF8? (input.bytes.extract 0 pathEnd)).getD ""
   let packagePath := (String.fromUTF8? (input.bytes.extract pathEnd input.bytes.size)).getD ""
-  let selection := ParserProofs.JVMJDKImportSelection.select path packagePath
-  ⟨selection.usesKotlinPath, selection.recursiveImport, selection.includeConcurrentParent⟩
+  ParserProofs.JVMJDKImportSelection.select path packagePath
 
 end ParserProofs.Runtime.JVMJDKImportSelection
 

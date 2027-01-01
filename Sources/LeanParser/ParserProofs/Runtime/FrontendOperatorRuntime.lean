@@ -18,21 +18,13 @@ structure Input where
   resultKind : OperandKind
   wrapResult : Bool
 
-structure Result where
-  callee : UInt8
-  elementConversion : Conversion
-  valueConversion : Conversion
-  resultConversion : Conversion
-
 -- @describe scalar ParserProofs.Runtime.IndexedCompoundOperation.run
-def run (input : Input) : Result :=
-  if input.operation > 5 then ⟨0, .identity, .identity, .identity⟩
+def run (input : Input) : Plan :=
+  if input.operation > 5 then { callee := 0 }
   else
     match binaryOperator (inputFromCode input.operation.toNat) .none with
-    | some op =>
-      let result := plan op input.elementKind input.valueKind input.resultKind input.wrapResult
-      ⟨result.callee, result.elementConversion, result.valueConversion, result.resultConversion⟩
-    | none => ⟨0, .identity, .identity, .identity⟩
+    | some op => plan op input.elementKind input.valueKind input.resultKind input.wrapResult
+    | none => { callee := 0 }
 
 end ParserProofs.Runtime.IndexedCompoundOperation
 

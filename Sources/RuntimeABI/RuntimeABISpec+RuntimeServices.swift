@@ -245,6 +245,7 @@ public extension RuntimeABISpec {
         coroutineABI.th("kk_test_run_blocking", "contextRaw timeoutRaw entryPointRaw closureRaw outThrown"),
         coroutineABI.th("kk_test_run_blocking_with_cont", "contextRaw timeoutRaw entryPointRaw continuation scopeSlotRaw outThrown"),
         coroutineABI.nt("kk_test_scope_scheduler", "scopeHandle"),
+        coroutineABI.nt("kk_test_scope_background_scope", "scopeHandle"),
         testScopeCurrentTimeSpec,
         coroutineABI.nt("kk_test_scheduler_new"),
         testSchedulerCurrentTimeSpec,
@@ -355,6 +356,17 @@ public extension RuntimeABISpec {
 
 private let exceptionABI = RuntimeABISectionBuilder("Exception")
 
+private func exceptionConstructorFunctions(_ stems: [String]) -> [RuntimeABIFunctionSpec] {
+    stems.flatMap { stem in
+        [
+            exceptionABI.nt("__kk_\(stem)_new"),
+            exceptionABI.nt("__kk_\(stem)_new_message", "messageRaw"),
+            exceptionABI.nt("__kk_\(stem)_new_message_cause", "messageRaw causeRaw"),
+            exceptionABI.nt("__kk_\(stem)_new_cause", "causeRaw"),
+        ]
+    }
+}
+
 public extension RuntimeABISpec {
     static let bridgeThrowableNewSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new", "message:nullableOpaquePointer", ret: .opaquePointer)
     static let bridgeThrowableNewCauseSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new_cause", "causeRaw", ret: .opaquePointer)
@@ -412,35 +424,19 @@ public extension RuntimeABISpec {
         // the type-erased __kk_throwable_new/__kk_throwable_new_with_cause, so the
         // allocated RuntimeThrowableBox subclass carries the correct runtime type
         // identity for kk_op_is / catch-clause dispatch.
-        exceptionABI.nt("__kk_exception_new"),
-        exceptionABI.nt("__kk_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_exception_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["exception"]) + [
         exceptionABI.nt("__kk_character_coding_exception_new"),
         exceptionABI.nt("__kk_character_coding_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_kotlin_nothing_value_exception_new"),
-        exceptionABI.nt("__kk_kotlin_nothing_value_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_kotlin_nothing_value_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_kotlin_nothing_value_exception_new_cause", "causeRaw"),
-        exceptionABI.nt("__kk_error_new"),
-        exceptionABI.nt("__kk_error_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_error_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_error_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["kotlin_nothing_value_exception", "error"]) + [
         exceptionABI.nt("__kk_exception_in_initializer_error_new"),
         exceptionABI.nt("__kk_exception_in_initializer_error_new_message", "messageRaw"),
         exceptionABI.nt("__kk_exception_in_initializer_error_new_cause", "causeRaw"),
-        exceptionABI.nt("__kk_kotlin_reflection_not_supported_error_new"),
-        exceptionABI.nt("__kk_kotlin_reflection_not_supported_error_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_kotlin_reflection_not_supported_error_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_kotlin_reflection_not_supported_error_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["kotlin_reflection_not_supported_error"]) + [
         exceptionABI.nt("__kk_not_implemented_error_new"),
         exceptionABI.nt("__kk_not_implemented_error_new_message", "messageRaw"),
         exceptionABI.nt("__kk_out_of_memory_error_new"),
         exceptionABI.nt("__kk_out_of_memory_error_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_stack_overflow_error_new"),
-        exceptionABI.nt("__kk_stack_overflow_error_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_stack_overflow_error_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_stack_overflow_error_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["stack_overflow_error"]) + [
         // Per-frame stack guard invoked by generated function prologues:
         // returns 0 while the caller's stack marker sits above the current
         // thread's overflow bound, or a StackOverflowError handle once it
@@ -454,24 +450,10 @@ public extension RuntimeABISpec {
         exceptionABI.nt("__kk_illegal_state_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_illegal_state_exception_new_message_cause", "messageRaw causeRaw"),
         exceptionABI.nt("__kk_illegal_state_exception_new_cause", "causeRaw"),
-        exceptionABI.nt("__kk_cancellation_exception_new"),
-        exceptionABI.nt("__kk_cancellation_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_cancellation_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_cancellation_exception_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["cancellation_exception"]) + [
         exceptionABI.nt("__kk_closed_receive_channel_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_closed_send_channel_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_illegal_argument_exception_new"),
-        exceptionABI.nt("__kk_illegal_argument_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_illegal_argument_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_illegal_argument_exception_new_cause", "causeRaw"),
-        exceptionABI.nt("__kk_invalid_parameter_exception_new"),
-        exceptionABI.nt("__kk_invalid_parameter_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_invalid_parameter_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_invalid_parameter_exception_new_cause", "causeRaw"),
-        exceptionABI.nt("__kk_unsupported_operation_exception_new"),
-        exceptionABI.nt("__kk_unsupported_operation_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_unsupported_operation_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_unsupported_operation_exception_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["illegal_argument_exception", "invalid_parameter_exception", "unsupported_operation_exception"]) + [
         exceptionABI.nt("__kk_no_such_element_exception_new"),
         exceptionABI.nt("__kk_no_such_element_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_arithmetic_exception_new"),
@@ -480,10 +462,7 @@ public extension RuntimeABISpec {
         exceptionABI.nt("__kk_class_cast_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_type_cast_exception_new"),
         exceptionABI.nt("__kk_type_cast_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_uninitialized_property_access_exception_new"),
-        exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message", "messageRaw"),
-        exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message_cause", "messageRaw causeRaw"),
-        exceptionABI.nt("__kk_uninitialized_property_access_exception_new_cause", "causeRaw"),
+    ] + exceptionConstructorFunctions(["uninitialized_property_access_exception"]) + [
         exceptionABI.nt("kk_negative_array_size_exception_new"),
         exceptionABI.nt("kk_negative_array_size_exception_new_message", "messageRaw"),
         throwableIsCancellationSpec,
@@ -516,18 +495,15 @@ private let fileSystemExceptionABI = RuntimeABISectionBuilder("FileSystemExcepti
 
 public extension RuntimeABISpec {
     static let fileSystemExceptionFunctions: [RuntimeABIFunctionSpec] = [
-        fileSystemExceptionABI.nt("__kk_file_system_exception_new_file", "fileRaw"),
-        fileSystemExceptionABI.nt("__kk_file_system_exception_new_file_other", "fileRaw otherRaw"),
-        fileSystemExceptionABI.nt("__kk_file_system_exception_new_file_other_reason", "fileRaw otherRaw reasonRaw"),
-        fileSystemExceptionABI.nt("__kk_file_already_exists_exception_new_file", "fileRaw"),
-        fileSystemExceptionABI.nt("__kk_file_already_exists_exception_new_file_other", "fileRaw otherRaw"),
-        fileSystemExceptionABI.nt("__kk_file_already_exists_exception_new_file_other_reason", "fileRaw otherRaw reasonRaw"),
-        fileSystemExceptionABI.nt("__kk_access_denied_exception_new_file", "fileRaw"),
-        fileSystemExceptionABI.nt("__kk_access_denied_exception_new_file_other", "fileRaw otherRaw"),
-        fileSystemExceptionABI.nt("__kk_access_denied_exception_new_file_other_reason", "fileRaw otherRaw reasonRaw"),
-        fileSystemExceptionABI.nt("__kk_no_such_file_exception_new_file", "fileRaw"),
-        fileSystemExceptionABI.nt("__kk_no_such_file_exception_new_file_other", "fileRaw otherRaw"),
-        fileSystemExceptionABI.nt("__kk_no_such_file_exception_new_file_other_reason", "fileRaw otherRaw reasonRaw"),
+        "file_system_exception", "file_already_exists_exception",
+        "access_denied_exception", "no_such_file_exception",
+    ].flatMap { stem in
+        [
+            fileSystemExceptionABI.nt("__kk_\(stem)_new_file", "fileRaw"),
+            fileSystemExceptionABI.nt("__kk_\(stem)_new_file_other", "fileRaw otherRaw"),
+            fileSystemExceptionABI.nt("__kk_\(stem)_new_file_other_reason", "fileRaw otherRaw reasonRaw"),
+        ]
+    } + [
         fileSystemExceptionABI.nt("__kk_file_system_exception_file", "selfRaw"),
         fileSystemExceptionABI.nt("__kk_file_system_exception_other", "selfRaw"),
         fileSystemExceptionABI.nt("__kk_file_system_exception_reason", "selfRaw"),
