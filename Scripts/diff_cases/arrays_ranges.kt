@@ -7414,6 +7414,31 @@ private fun caseUnsignedArrayComparatorExtrema() {
     }
 }
 
+private fun intRangeFoldNonLocalReturn(r: IntRange): String {
+    r.fold("seed") { acc, element ->
+        if (element == 2) return "range:$acc:$element"
+        "$acc:$element"
+    }
+    return "miss"
+}
+
+private fun intProgressionFoldIndexedNonLocalReturn(r: IntProgression): String {
+    r.foldIndexed("seed") { index, acc, element ->
+        if (index == 1) return "progression:$index:$acc:$element"
+        "$acc:$element"
+    }
+    return "miss"
+}
+
+private fun caseIntRangeOrdinaryInlineFold() {
+    println(intRangeFoldNonLocalReturn(1..3))
+    println(intProgressionFoldIndexedNonLocalReturn(5 downTo 1 step 2))
+    println(intRangeFoldNonLocalReturn(3..1))
+    println(intProgressionFoldIndexedNonLocalReturn(1 downTo 3))
+    println((1..3).fold<Int, String>("seed") { acc, element -> "$acc:$element" })
+    println((1..3).foldIndexed(operation = { index, acc, element -> "$acc:$index:$element" }, initial = "seed"))
+}
+
 private fun caseDefaultRangeMaxima() {
     println("[default_range_maxima]")
     val c: Random = Random.Default
@@ -9020,6 +9045,7 @@ fun main() {
     caseUnsignedArrayByThrowing()
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
+    caseIntRangeOrdinaryInlineFold()
     caseDefaultRangeMaxima()
     println("[signed_explicit_range_random]")
     caseSignedExplicitRangeRandom()
