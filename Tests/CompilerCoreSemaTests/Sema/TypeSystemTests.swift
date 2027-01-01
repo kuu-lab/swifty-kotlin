@@ -369,6 +369,70 @@ struct TypeSystemTests {
     }
 
     @Test
+    func reflexiveBuiltinDisguisePreservesCanonicalInterningAndSubtypeAttribution() {
+        for nullability in [Nullability.nonNull, .nullable, .platformType] {
+            let ts = TypeSystem()
+            let attribution = TypeCheckAttribution()
+            ts.attribution = attribution
+            let string = SymbolID(rawValue: 10)
+            let char = SymbolID(rawValue: 11)
+            let unit = SymbolID(rawValue: 12)
+            let any = SymbolID(rawValue: 13)
+            ts.stringClassSymbol = string
+            ts.charClassSymbol = char
+            ts.unitClassSymbol = unit
+            ts.anyClassSymbol = any
+            let unitKind: TypeKind = switch nullability {
+            case .nonNull: .unit
+            case .nullable: .nullableUnit
+            case .platformType: .platformUnit
+            }
+            let cases: [(SymbolID, TypeKind)] = [
+                (string, .stringStruct(nullability)),
+                (char, .primitive(.char, nullability)),
+                (unit, unitKind),
+                (any, .any(nullability)),
+            ]
+            for (symbol, canonicalKind) in cases {
+                let disguised = ts.make(.classType(ClassType(classSymbol: symbol, nullability: nullability)))
+                let count = ts.internedTypeCount
+                let kinds = ts.workerTypeKinds(since: 0)
+                let oldIndex = kinds.firstIndex(of: canonicalKind)
+                let expected = TypeID(rawValue: Int32(oldIndex ?? count))
+                let expectedCount = count + (oldIndex == nil ? 1 : 0)
+                let checks = attribution.value(.subtypeChecks)
+                #expect(ts.isSubtype(disguised, disguised))
+                #expect(ts.internedTypeCount == expectedCount)
+                #expect(ts.kind(of: expected) == canonicalKind)
+                #expect(attribution.value(.subtypeChecks) == checks + 1)
+                // Distinct raw IDs must still normalize to the same canonical builtin.
+                #expect(disguised != expected)
+                #expect(ts.isSubtype(disguised, expected))
+                #expect(ts.isSubtype(expected, disguised))
+                #expect(ts.isSubtype(disguised, disguised))
+                #expect(ts.internedTypeCount == expectedCount)
+            }
+            let normal = ts.make(.classType(ClassType(classSymbol: SymbolID(rawValue: 20), nullability: nullability)))
+            let capture = ts.makeCapturedType(parameter: SymbolID(rawValue: 21),
+                                              lower: ts.nothingType, upper: ts.nullableAnyType)
+            let t = ts.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 22), nullability: nullability)))
+            let intersection = ts.make(.intersection([t, ts.anyType]))
+            let invalid = TypeID(rawValue: -1)
+            let count = ts.internedTypeCount
+            let captures = ts.captureAllocationCount
+            for type in [normal, capture, t, intersection, invalid, ts.intType, ts.errorType] {
+                let checks = attribution.value(.subtypeChecks)
+                #expect(ts.isSubtype(type, type))
+                #expect(attribution.value(.subtypeChecks) == checks + 1)
+                #expect(ts.internedTypeCount == count)
+                #expect(ts.captureAllocationCount == captures)
+            }
+            #expect(!ts.isSubtype(ts.intType, ts.stringType))
+            #expect(!ts.isSubtype(ts.stringType, ts.intType))
+        }
+    }
+
+    @Test
     func testNothingIsSubtypeOfEverything() {
         let ts = TypeSystem()
         let intType = ts.make(.primitive(.int, .nonNull))
