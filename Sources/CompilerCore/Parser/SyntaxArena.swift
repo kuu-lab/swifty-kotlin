@@ -38,12 +38,18 @@ public struct SyntaxNode: Equatable {
     public let childCount: Int32
 }
 
+struct ParsedLoopBoundaries {
+    var conditionByDo: [SourceLocation: SourceLocation] = [:]
+    var whileHeaderEnds: Set<SourceLocation> = []
+}
+
 /// Concurrency model:
 /// single-owner lifecycle (`KotlinParser` build, then one AST build task reads it).
 public final class SyntaxArena: @unchecked Sendable {
     public private(set) var nodes: [SyntaxNode] = []
     public private(set) var children: [SyntaxChild] = []
     public private(set) var tokens: [Token] = []
+    var loops = ParsedLoopBoundaries()
 
     public init() {}
 
@@ -52,6 +58,7 @@ public final class SyntaxArena: @unchecked Sendable {
         copy.nodes = nodes
         copy.children = children
         copy.tokens = tokens
+        copy.loops = loops
         return copy
     }
 

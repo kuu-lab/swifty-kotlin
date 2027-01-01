@@ -4,6 +4,36 @@ import Foundation
 import Testing
 
 @Suite
+struct LineCommentScanLeanTests {
+    @Test(arguments: ["\n", "\r", "\r\n"], [false, true])
+    func commentsLeaveNewlineForTriviaScanner(newline: String, shebang: Bool) throws {
+        let comment = shebang ? "#!/x}" : "// x}"
+        let source = comment + newline + "x"
+        let bytes = Data(source.utf8)
+        let commentEnd = comment.utf8.count
+        let tokenStart = commentEnd + newline.utf8.count
+        let scan = try #require(LeanParser.scanTrivia(bytes, at: 0))
+        #expect(scan.kind == (shebang ? .shebang : .lineComment))
+        #expect(scan.end == commentEnd)
+        let newlineScan = try #require(LeanParser.scanTrivia(bytes, at: commentEnd))
+        #expect(newlineScan.kind == .newline)
+        #expect(newlineScan.end == tokenStart)
+        let file = FileID(rawValue: 16)
+        let interner = StringInterner()
+        let (tokens, diagnostics) = lexInFixture(file, interner, source)
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(tokens == [
+            Token(kind: .identifier(interner.intern("x")), range: lexerFixtureRange(file, tokenStart, tokenStart + 1),
+                  leadingTrivia: [shebang ? .shebang(comment) : .lineComment(comment), .newline]),
+            Token(kind: .eof, range: lexerFixtureRange(file, tokenStart + 1, tokenStart + 1)),
+        ])
+        let atEOF = try #require(LeanParser.scanTrivia(Data(comment.utf8), at: 0))
+        #expect(atEOF.kind == scan.kind)
+        #expect(atEOF.end == commentEnd)
+    }
+}
+
+@Suite
 struct BlockCommentScanLeanTests {
     @Test
     func typedBlockCommentScanRetainsBytePayloadAndConsumedLength() throws {

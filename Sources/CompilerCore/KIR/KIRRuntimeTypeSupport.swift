@@ -1,5 +1,15 @@
 import RuntimeABI
 
+extension KIRLoweringContext {
+    func lowerCapturedOrSymbolReifiedToken(
+        _ tokenSymbol: SymbolID, tokenType: @autoclosure () -> TypeID,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        if let captured = localValue(for: tokenSymbol) { return captured }
+        return emitConstant(.symbolRef(tokenSymbol), type: tokenType(), arena: arena, into: &instructions)
+    }
+}
+
 typealias KIRRuntimeRangeFactory = RuntimeRangeFactory
 
 enum KIRDefaultFieldInitializer {
@@ -127,7 +137,8 @@ extension CallLowerer {
               let className = factory.nominalClassName
         else { return }
         let package = [interner.intern("kotlin"), interner.intern("ranges")]
-        guard let nominalSymbol = sema.symbols.lookup(fqName: package + [interner.intern(className)])
+        guard let nominalSymbol = sema.symbols.lookupNominal(fqName: package + [interner.intern(className)]),
+              sema.symbols.symbol(nominalSymbol)?.kind == .class
         else { return }
         // Range factories return object handles, even when Sema keeps a scalar
         // element type for operator and loop inference. Do not box the handle
@@ -136,7 +147,9 @@ extension CallLowerer {
             classSymbol: nominalSymbol, args: [], nullability: .nonNull
         ))), for: objectValue)
         for interfaceName in ["ClosedRange", "OpenEndRange"] {
-            guard let interface = sema.symbols.lookup(fqName: package + [interner.intern(interfaceName)]) else { continue }
+            guard let interface = sema.symbols.lookupNominal(fqName: package + [interner.intern(interfaceName)]),
+                  sema.symbols.symbol(interface)?.kind == .interface
+            else { continue }
             appendObjectItableMethodRegistrations(
                 objectValue: objectValue,
                 nominalSymbol: nominalSymbol,
@@ -242,8 +255,7 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
 
     func emitTypeIDConst(_ symbol: SymbolID) -> KIRExprID {
         let typeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
-        let expr = arena.appendExpr(.intLiteral(typeID), type: intType)
-        instructions.append(.constValue(result: expr, value: .intLiteral(typeID)))
+        let expr = emitConstant(.intLiteral(typeID), type: intType, arena: arena, into: &instructions)
         return expr
     }
 
@@ -258,9 +270,9 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(superSymbol)?.kind
             let registerCallee: InternedString = if superKind == .interface {
-                interner.intern("kk_type_register_iface")
+                interner.intern("__kk_type_register_iface")
             } else {
-                interner.intern("kk_type_register_super")
+                interner.intern("__kk_type_register_super")
             }
             instructions.append(.call(callee: registerCallee, arguments: [childExpr, parentExpr], result: registerResult, canThrow: false))
             stack.append(superSymbol)
@@ -421,8 +433,7 @@ enum UnsignedElementRead {
             instructions.append(.call(callee: interner.intern("kk_uint_narrow"), arguments: [raw], result: result, canThrow: false))
             return
         }
-        let maskID = arena.appendExpr(.intLiteral(mask), type: sema.types.intType)
-        instructions.append(.constValue(result: maskID, value: .intLiteral(mask)))
+        let maskID = emitConstant(.intLiteral(mask), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_bitwise_and"), arguments: [raw, maskID], result: result, canThrow: false))
     }
 }
@@ -447,9 +458,7 @@ enum UnsignedElementStore {
             return result
         }
         func literal(_ number: Int64) -> KIRExprID {
-            let id = arena.appendExpr(.intLiteral(number), type: sema.types.intType)
-            instructions.append(.constValue(result: id, value: .intLiteral(number)))
-            return id
+            emitConstant(.intLiteral(number), type: sema.types.intType, arena: arena, into: &instructions)
         }
         // The mask makes the result independent of how `value` was extended.
         func signExtend(mask: Int64, signBit: Int64) -> KIRExprID {

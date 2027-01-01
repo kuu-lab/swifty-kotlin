@@ -571,7 +571,7 @@ extension CallTypeChecker {
             isSuspend: functionType.isSuspend,
             isCallableReference: functionType.isCallableReference,
             nullability: functionType.nullability,
-            throws: functionType.throws
+            throws: functionType.throws, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 
@@ -823,17 +823,29 @@ extension CallTypeChecker {
                     knownParameterTypes[parameterIndex] = type
                 }
             }
-            let parameterType = contextualCallableParameterType(
-                signature.parameterTypes[parameterIndex],
-                signature: signature,
-                candidate: candidate,
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: receiverType,
-                inferredNonLambdaArgTypes: knownParameterTypes,
-                resolver: resolver,
-                sema: sema
-            )
+            func contextualType() -> TypeID {
+                contextualCallableParameterType(
+                    signature.parameterTypes[parameterIndex],
+                    signature: signature,
+                    candidate: candidate,
+                    explicitTypeArgs: explicitTypeArgs,
+                    receiverType: receiverType,
+                    inferredNonLambdaArgTypes: knownParameterTypes,
+                    resolver: resolver,
+                    sema: sema
+                )
+            }
+            let parameterType = contextualType()
             if candidates.count == 1 {
+                if explicitTypeArgs.isEmpty, args.indices.contains(index),
+                   let witness = callableReferenceWitness(
+                       for: args[index].expr, parameter: signature.parameterTypes[parameterIndex],
+                       provisionalType: parameterType, signature: signature,
+                       knownArguments: knownParameterTypes, ctx: ctx
+                   ) {
+                    knownParameterTypes[parameterIndex] = witness
+                    return contextualType()
+                }
                 return parameterType
             }
             if case .functionType = sema.types.kind(of: parameterType) {
@@ -848,9 +860,6 @@ extension CallTypeChecker {
         let allSame = matchingParameterTypes.dropFirst().allSatisfy { $0 == firstType }
         return allSame ? firstType : nil
     }
-
-    static let inputOnlyExternalLinkNames: Set<String> = [
-    ]
 
     func lambdaParameterTypeForArgument(
         at index: Int,
@@ -890,28 +899,10 @@ extension CallTypeChecker {
         let effectiveReceiverType = receiverType ?? ctx.implicitReceiverType
         let lambdaInputAnnotations = explicitLambdaInputAnnotations(at: index, args: args, ctx: ctx)
 
-        if !candidates.isEmpty,
-           candidates.allSatisfy({
-               Self.inputOnlyExternalLinkNames.contains(sema.symbols.externalLinkName(for: $0) ?? "")
-           }),
-           let signature = sema.symbols.functionSignature(for: candidates[0]),
-           let rawType = lambdaParameterTypeForArgument(
-               at: index,
-               args: args,
-               callRange: callRange,
-               in: signature,
-               ctx: ctx
-           )
-        {
-            let substituted = contextualCallableParameterType(
-                rawType,
-                signature: signature,
-                candidate: candidates[0],
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: effectiveReceiverType,
-                sema: sema
-            )
-            return (substituted, true, false, false)
+        // The empty input-only link set cannot match a nonempty candidate
+        // list. Preserve the original first lookup's lazy metadata demand.
+        if let first = candidates.first {
+            _ = sema.symbols.externalLinkName(for: first)
         }
 
         if candidates.count == 1,
@@ -924,6 +915,24 @@ extension CallTypeChecker {
                fixReceiverBeforeInferenceInputs: false, sema: sema, ctx: ctx
            )
         {
+            return (substituted, false, false, false)
+        }
+
+        // An explicit type-argument list may prove one ordinary SAM
+        // overload's shape even when the other overloads supply conflicting
+        // structural lambda hints. Contextualize only the actual mapped SAM
+        // lambda, not the entire argument list or overload candidate set.
+        if let proved = uniqueExplicitSAMLambdaContextCandidate(
+            at: index, args: args, callRange: callRange, candidates: candidates,
+            explicitTypeArgs: explicitTypeArgs, receiverType: effectiveReceiverType, ctx: ctx
+        ), let substituted = contextualLambdaParameterType(
+            at: index, args: args, callRange: callRange, candidate: proved.candidate,
+            explicitTypeArgs: explicitTypeArgs, receiverType: effectiveReceiverType,
+            contextualCallResultType: contextualCallResultType,
+            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+            lambdaInputAnnotations: lambdaInputAnnotations, resolver: resolver,
+            fixReceiverBeforeInferenceInputs: false, sema: sema, ctx: ctx
+        ), substituted == proved.expectedType {
             return (substituted, false, false, false)
         }
 
@@ -989,6 +998,78 @@ extension CallTypeChecker {
             return (nil, false, contextualCandidates.count > 1, isImplicitSingleParameterAmbiguous)
         }
         return (sharedType, true, false, false)
+    }
+
+    private func uniqueExplicitSAMLambdaContextCandidate(
+        at index: Int, args: [CallArgument], callRange: SourceRange,
+        candidates: [SymbolID], explicitTypeArgs: [TypeID],
+        receiverType: TypeID?, ctx: TypeInferenceContext
+    ) -> (candidate: SymbolID, expectedType: TypeID)? {
+        let sema = ctx.sema
+        let types = sema.types
+        guard candidates.count > 1, args.count > 1, args.indices.contains(index),
+              !explicitTypeArgs.isEmpty,
+              explicitTypeArgs.allSatisfy({
+                  $0 != TypeID.invalid && !typeContainsErrorType($0, sema: sema)
+                      && !types.typeContainsAnyTypeParam($0)
+              }),
+              receiverType == nil, ctx.implicitReceiverMemberLookupEntries().isEmpty,
+              ctx.builderInference == nil, !args.contains(where: \.isSpread),
+              case let .lambdaLiteral(parameters, _, _, _) = ctx.ast.arena.expr(args[index].expr),
+              !parameters.isEmpty
+        else { return nil }
+
+        var matching: (SymbolID, FunctionSignature)?
+        for candidate in candidates {
+            // With no class-owned, constructor or context parameters, the
+            // ordinary resolver's explicit own arity is exactly this count.
+            // Any candidate outside that proved domain leaves context alone.
+            guard let symbol = sema.symbols.symbol(candidate), symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil, signature.classTypeParameterCount == 0,
+                  signature.contextParameterSymbols.isEmpty,
+                  signature.contextParameterTypes.isEmpty,
+                  signature.contextReceiverTypes.isEmpty,
+                  !symbol.fqName.isEmpty
+            else { return nil }
+            let packagePath = Array(symbol.fqName.dropLast())
+            if let parent = sema.symbols.parentSymbol(for: candidate) {
+                guard let owner = sema.symbols.symbol(parent),
+                      owner.kind == .package, owner.fqName == packagePath
+                else { return nil }
+            } else if !packagePath.isEmpty {
+                // Source headers may omit the package parent edge. Only
+                // accept a known package path with no competing owner kind.
+                let owners = sema.symbols.lookupAll(fqName: packagePath)
+                guard !owners.isEmpty, owners.allSatisfy({
+                    sema.symbols.symbol($0)?.kind == .package
+                }) else { return nil }
+            }
+            guard signature.typeParameterSymbols.count == explicitTypeArgs.count else { continue }
+            guard matching == nil else { return nil }
+            matching = (candidate, signature)
+        }
+        guard let (candidate, signature) = matching,
+              !signature.valueParameterIsVararg.contains(true),
+              let mapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx),
+              mapping.count == args.count, let slot = mapping[index],
+              signature.parameterTypes.indices.contains(slot)
+        else { return nil }
+        let specialized = applyExplicitTypeArgs(
+            to: signature.parameterTypes[slot], signature: signature,
+            candidate: candidate, explicitTypeArgs: explicitTypeArgs, sema: sema
+        )
+        guard !types.typeContainsAnyTypeParam(specialized),
+              !typeContainsErrorType(specialized, sema: sema),
+              let sam = driver.helpers.samFunctionType(for: specialized, sema: sema),
+              sam.receiver == nil, sam.contextReceivers.isEmpty, !sam.isSuspend,
+              sam.throws.isEmpty, sam.params.count == parameters.count,
+              (sam.params + [sam.returnType]).allSatisfy({
+                  !types.typeContainsAnyTypeParam($0) && !typeContainsErrorType($0, sema: sema)
+              })
+        else { return nil }
+        return (candidate, specialized)
     }
 
     func typeMentionsTypeParameter(_ type: TypeID, sema: SemaModule) -> Bool {
@@ -1110,7 +1191,8 @@ extension CallTypeChecker {
             params: first.functionType.params,
             returnType: types.nullableAnyType,
             isSuspend: first.functionType.isSuspend,
-            nullability: first.functionType.nullability
+            nullability: first.functionType.nullability,
+            receiverDslMarkers: first.functionType.receiverDslMarkers
         )))
     }
 
@@ -1120,7 +1202,7 @@ extension CallTypeChecker {
     ) -> Bool {
         guard lhs.isSuspend == rhs.isSuspend,
               lhs.params.count == rhs.params.count,
-              lhs.receiver == rhs.receiver
+              lhs.receiver == rhs.receiver, lhs.receiverDslMarkers == rhs.receiverDslMarkers
         else {
             return false
         }

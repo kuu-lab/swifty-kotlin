@@ -256,9 +256,7 @@ import Testing
 // by KUU-3945) `by` delegation on expect declarations.
 
 private func semaContextWithoutStdlib(for source: String) throws -> CompilationContext {
-    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-    let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
-    _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+    let ctx = makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
     try runSema(ctx)
     return ctx
 }

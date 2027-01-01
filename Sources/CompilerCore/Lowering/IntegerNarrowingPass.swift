@@ -89,6 +89,16 @@ final class IntegerNarrowingPass: LoweringPass {
         )
 
         module.arena.transformFunctions { function in
+            // No relevant raw call means no type, symbol or planner query.
+            // Keep the existing path for malformed location sidecars and all
+            // matching calls, including those with no result.
+            if function.instructionLocations.count == function.body.count,
+               !function.body.contains(where: { instruction in
+                   guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                   return operations[callee] != nil
+               }) {
+                return function
+            }
             var updated = function
             var newBody = KIRLoweringEmitContext()
             newBody.instructions.reserveCapacity(function.body.count)

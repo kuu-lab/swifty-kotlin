@@ -41,34 +41,22 @@ struct OverloadResolverTests {
 
         // A zero-parameter signature rejects the call's argument count during
         // argument mapping, before any constraint diagnostics are produced.
-        let wrongArity = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "wrongArity",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [], returnType: intType),
-            for: wrongArity
+        let wrongArity = defineCallable(
+            kind: .function, name: "foo", suffix: "wrongArity",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [], returnType: intType)
         )
         candidates.append(wrongArity)
 
         // An extension function is inapplicable without an implicit receiver.
-        let extensionWithoutReceiver = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "extension",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
+        let extensionWithoutReceiver = defineCallable(
+            kind: .function, name: "foo", suffix: "extension",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(
                 receiverType: types.stringType,
                 parameterTypes: [intType],
                 returnType: intType
-            ),
-            for: extensionWithoutReceiver
+            )
         )
         candidates.append(extensionWithoutReceiver)
 
@@ -93,16 +81,10 @@ struct OverloadResolverTests {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
         let intType = types.make(.primitive(.int, .nonNull))
         let boolType = types.make(.primitive(.boolean, .nonNull))
-        let fn = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "concreteReturn",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [intType], returnType: intType),
-            for: fn
+        let fn = defineCallable(
+            kind: .function, name: "foo", suffix: "concreteReturn",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [intType], returnType: intType)
         )
 
         let call = CallExpr(
@@ -132,28 +114,16 @@ struct OverloadResolverTests {
             args: [CallArg(type: intType)]
         )
 
-        let first = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "first",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [intType], returnType: intType),
-            for: first
+        let first = defineCallable(
+            kind: .function, name: "foo", suffix: "first",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [intType], returnType: intType)
         )
 
-        let second = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "second",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [intType], returnType: intType),
-            for: second
+        let second = defineCallable(
+            kind: .function, name: "foo", suffix: "second",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [intType], returnType: intType)
         )
 
         let resolved = resolver.resolveCall(
@@ -173,16 +143,10 @@ struct OverloadResolverTests {
         let intType = types.make(.primitive(.int, .nonNull))
         let boolType = types.make(.primitive(.boolean, .nonNull))
 
-        let constructor = defineSymbol(
-            kind: .constructor,
-            name: "Ctor",
-            suffix: "ctor",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [intType, boolType], returnType: boolType),
-            for: constructor
+        let constructor = defineCallable(
+            kind: .constructor, name: "Ctor", suffix: "ctor",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [intType, boolType], returnType: boolType)
         )
 
         let call = CallExpr(
@@ -210,28 +174,16 @@ struct OverloadResolverTests {
         let intType = types.make(.primitive(.int, .nonNull))
         let anyType = types.anyType
 
-        let genericLike = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "any",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [anyType], returnType: anyType),
-            for: genericLike
+        let genericLike = defineCallable(
+            kind: .function, name: "foo", suffix: "any",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [anyType], returnType: anyType)
         )
 
-        let intSpecific = defineSymbol(
-            kind: .function,
-            name: "foo",
-            suffix: "int",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [intType], returnType: intType),
-            for: intSpecific
+        let intSpecific = defineCallable(
+            kind: .function, name: "foo", suffix: "int",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(parameterTypes: [intType], returnType: intType)
         )
 
         let call = CallExpr(
@@ -264,20 +216,14 @@ struct OverloadResolverTests {
         )
         let typeParamType = types.make(.typeParam(TypeParamType(symbol: typeParamSymbol, nullability: .nonNull)))
 
-        let generic = defineSymbol(
-            kind: .function,
-            name: "id",
-            suffix: "generic",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
+        let generic = defineCallable(
+            kind: .function, name: "id", suffix: "generic",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(
                 parameterTypes: [typeParamType],
                 returnType: typeParamType,
                 typeParameterSymbols: [typeParamSymbol]
-            ),
-            for: generic
+            )
         )
 
         let call = CallExpr(
@@ -298,6 +244,35 @@ struct OverloadResolverTests {
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
     }
 
+    // P5-126: fun <T> unwrap(list: List<T>): T – infer T = Int from List<Int> argument
+    @Test func testUnifiedInference_InferTypeArgFromNestedClassTypeParameter() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let tSym = defineSymbol(kind: .typeParameter, name: "T", suffix: "unw_T", symbols: symbols, interner: interner)
+        let tType = types.make(.typeParam(TypeParamType(symbol: tSym)))
+        let listClassSym = defineSymbol(kind: .class, name: "List", suffix: "unw_List", symbols: symbols, interner: interner)
+        let listOfT = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(tType)])))
+        let listOfInt = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(intType)])))
+
+        let fn = defineSymbol(kind: .function, name: "unwrap", suffix: "unw_unwrap", symbols: symbols, interner: interner)
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [listOfT], returnType: tType, typeParameterSymbols: [tSym]),
+            for: fn
+        )
+
+        // unwrap(listOf(1, 2)) where arg type is List<Int>
+        let call = CallExpr(
+            range: makeRange(start: 5080, end: 5090),
+            calleeName: interner.intern("unwrap"),
+            args: [CallArg(type: listOfInt)]
+        )
+        let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: intType, ctx: ctx)
+
+        #expect(resolved.chosenCallee == fn)
+        #expect(resolved.diagnostic == nil)
+        #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+    }
+
     @Test func testResolveCallReturnsConstraintDiagnosticForGenericMismatch() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
 
@@ -312,20 +287,14 @@ struct OverloadResolverTests {
         )
         let typeParamType = types.make(.typeParam(TypeParamType(symbol: typeParamSymbol, nullability: .nonNull)))
 
-        let generic = defineSymbol(
-            kind: .function,
-            name: "id",
-            suffix: "constraint_generic",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
+        let generic = defineCallable(
+            kind: .function, name: "id", suffix: "constraint_generic",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(
                 parameterTypes: [typeParamType],
                 returnType: typeParamType,
                 typeParameterSymbols: [typeParamSymbol]
-            ),
-            for: generic
+            )
         )
 
         // An explicit type argument pins T = Boolean, so the Int argument
@@ -355,20 +324,14 @@ struct OverloadResolverTests {
         let intType = types.make(.primitive(.int, .nonNull))
         let stringType = types.stringType
 
-        let ext = defineSymbol(
-            kind: .function,
-            name: "ext",
-            suffix: "extension",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
+        let ext = defineCallable(
+            kind: .function, name: "ext", suffix: "extension",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(
                 receiverType: stringType,
                 parameterTypes: [],
                 returnType: intType
-            ),
-            for: ext
+            )
         )
 
         let call = CallExpr(
@@ -393,20 +356,14 @@ struct OverloadResolverTests {
         let intType = types.make(.primitive(.int, .nonNull))
         let stringType = types.stringType
 
-        let ext = defineSymbol(
-            kind: .function,
-            name: "ext",
-            suffix: "extension_with_receiver",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
+        let ext = defineCallable(
+            kind: .function, name: "ext", suffix: "extension_with_receiver",
+            symbols: symbols, interner: interner,
+            signature: FunctionSignature(
                 receiverType: stringType,
                 parameterTypes: [],
                 returnType: intType
-            ),
-            for: ext
+            )
         )
 
         let call = CallExpr(
@@ -424,6 +381,19 @@ struct OverloadResolverTests {
 
         #expect(resolved.chosenCallee == ext)
         #expect(resolved.diagnostic == nil)
+    }
+
+    private func defineCallable(
+        kind: SymbolKind,
+        name: String,
+        suffix: String,
+        symbols: SymbolTable,
+        interner: StringInterner,
+        signature: @autoclosure () -> FunctionSignature
+    ) -> SymbolID {
+        let symbol = defineSymbol(kind: kind, name: name, suffix: suffix, symbols: symbols, interner: interner)
+        symbols.setFunctionSignature(signature(), for: symbol)
+        return symbol
     }
 
     func defineSymbol(

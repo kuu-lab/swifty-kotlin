@@ -31,12 +31,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                knownNames.reverse,
            ].contains(calleeName)
         {
-            let elementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let elementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             let mutableSourceArguments: [TypeID] = [elementType]
             func bindMutableSource(matchingParameterType: TypeID? = nil) -> Bool {
                 bindBundledListSourceFunction(
@@ -53,7 +48,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 // A declared index overload must undergo ordinary lexical
                 // selection, argument checking and deprecation diagnostics.
                 if hasDeclaredBundledExtensionForRecovery(
-                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel
+                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel,
+                    includesScopedOrdinaryImports: true
                 ) {
                     didReturnNil = true
                     return nil
@@ -129,12 +125,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            !args.isEmpty
         {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let collectionElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             // The bundled `zip` overloads take `other: Iterable<R>` /
             // `Array<out R>` (plus an optional `(T, R) -> V` transform). A
             // first argument whose type provably has a different shape — e.g.
@@ -275,10 +266,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard let destinationType = checker.retainedToCollectionDestinationType(
-                callID: id, args: args, elementType: resolvedCollectionElementType(
-                    receiverID: receiverID, receiverType: receiverType,
-                    sema: sema, interner: interner, ctx: ctx
-                ), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
+                callID: id, args: args, elementType: getCollectionElementType(receiverType, sema: sema, interner: interner), expectedType: expectedType, knownNames: knownNames, ctx: ctx, locals: &locals
             ) else {
                 didReturnNil = true
                 return nil
@@ -313,12 +301,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
+            let collectionElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
             let typeArguments: [TypeID]
             if isMapReceiver,
                let mapClassType = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),
@@ -370,7 +353,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     /// ordinary scoped candidate discovery for the actual receiver; the
     /// general resolver remains responsible for arguments and diagnostics.
     private func hasDeclaredBundledExtensionForRecovery(
-        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil
+        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil,
+        includesScopedOrdinaryImports: Bool = false
     ) -> Bool {
         guard ctx.builderInference == nil else { return false }
         if case .superRef = ast.arena.expr(receiverID) { return false }
@@ -388,6 +372,18 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 else { return false }
             }
             if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
+            // A real imported declaration with the matching stable source
+            // parameter contract also owns applicability and deprecation.
+            // Keep this decision in the existing lexical extension tier;
+            // do not treat arbitrary imported compatibility stubs as source.
+            if includesScopedOrdinaryImports,
+               ctx.cachedSymbol(candidate)?.flags.contains(.importedLibrary) == true,
+               sema.symbols.externalLinkName(for: candidate)?.isEmpty == false,
+               checker.isScopeExtensionCandidate(candidate, ctx: ctx),
+               ctx.scope.lookupMergingChain(calleeName).contains(candidate)
+            {
+                return true
+            }
             guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
             return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
         }

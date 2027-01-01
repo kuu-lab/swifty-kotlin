@@ -308,6 +308,9 @@ public final class ASTArena: @unchecked Sendable {
         return _exprs
     }
 
+    // Valid only while building one file. Snapshots must not retain CST state.
+    var parsedLoops = ParsedLoopBoundaries()
+
     public init() {}
 
     public init(snapshot: ASTArenaSnapshot) {

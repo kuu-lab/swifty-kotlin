@@ -179,7 +179,7 @@ extension CallTypeChecker {
         locals: LocalBindings,
         excluding excluded: Set<SymbolID> = []
     ) -> [SymbolID]? {
-        guard explicitTypeArgs.isEmpty, locals[name] == nil,
+        guard locals[name] == nil,
               !original.isEmpty, let file = ctx.currentASTFile
         else { return nil }
         let originalExtensions = original.allSatisfy { isScopeExtensionCandidate($0, ctx: ctx) }
@@ -199,11 +199,33 @@ extension CallTypeChecker {
         }
         guard originalExtensions || originalPackageFunctions else { return nil }
         let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
-        guard !explicitImports.isEmpty else { return nil }
         let sema = ctx.sema
-        let imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
-        guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
-            return nil
+        let usesDefaultImportTier = explicitImports.isEmpty
+        let imported: [SymbolID]
+        let defaultReceiverTower: ImplicitReceiverLookupTower?
+        if usesDefaultImportTier {
+            // A package nonreceiver function must not conceal an applicable
+            // extension supplied by an implicit receiver's default imports.
+            // Keep the actual scope authority; do not search global names.
+            guard originalPackageFunctions else { return nil }
+            let tower = ctx.implicitReceiverLookupTower()
+            // A hidden receiver has its own diagnostic/tower semantics. Do
+            // not promote a farther default import across that receiver.
+            guard !tower.entries.isEmpty, tower.hiddenReceiverTypes.isEmpty else { return nil }
+            defaultReceiverTower = tower
+            var scope: Scope? = ctx.scope
+            while let current = scope as? BaseScope, !(current is DefaultImportScope) {
+                scope = current.parent
+            }
+            guard let defaultScope = scope as? DefaultImportScope else { return nil }
+            imported = defaultScope.candidates(for: name).filter { isScopeExtensionCandidate($0, ctx: ctx) }
+            guard !imported.isEmpty else { return nil }
+        } else {
+            defaultReceiverTower = nil
+            imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
+            guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
+                return nil
+            }
         }
 
         func visibleExtension(_ candidate: SymbolID) -> Bool {
@@ -219,50 +241,102 @@ extension CallTypeChecker {
             return true
         }
 
-        func fixedInputCall() -> CallExpr? {
+        func fixedInputCall(allowImplicitNumericLiteral: Bool = false) -> CallExpr? {
             // Boolean and String inputs have a fixed final type. The
             // package-function case can also probe known nonnull primitive
-            // locals. Leave contextual arguments and numeric literals (which
-            // may acquire their width from a candidate) to ordinary inference.
+            // locals. Explicit generic calls may additionally use a fixed
+            // nongeneric nominal local. Only the deferred explicit-import
+            // package-function probe may supply implicit numeric literals,
+            // with ordinary signed-literal evidence, not a guessed width.
             var callArgs: [CallArg] = []
             for argument in args {
                 guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
                 let type: TypeID
+                var signedIntegerLiteral: Int64? = nil
                 switch ctx.ast.arena.expr(argument.expr) {
                 case .boolLiteral:
                     type = sema.types.booleanType
                 case .stringLiteral:
                     type = sema.types.stringType
+                case .longLiteral where !explicitTypeArgs.isEmpty || allowImplicitNumericLiteral:
+                    // A parsed Long is already fixed (including wide
+                    // unsuffixed literals); do not give it narrowing evidence.
+                    type = sema.types.longType
                 case let .nameRef(localName, _):
-                    guard let known = locals[localName]?.type else { return nil }
+                    guard let local = locals[localName] else { return nil }
+                    let known = local.type
                     if known != sema.types.booleanType, known != sema.types.stringType {
-                        guard originalPackageFunctions,
-                              case .primitive(_, .nonNull) = sema.types.kind(of: known)
-                        else { return nil }
+                        guard originalPackageFunctions || !explicitTypeArgs.isEmpty else { return nil }
+                        switch sema.types.kind(of: known) {
+                        case .primitive(_, .nonNull):
+                            break
+                        case let .classType(nominal) where !explicitTypeArgs.isEmpty:
+                            // Ordinary initialized values carry their current
+                            // (possibly smart-cast) local type. No contextual
+                            // invocation, classifier value or open generic
+                            // carrier should participate in this probe.
+                            guard local.isInitialized,
+                                  ctx.whenSubjectTypes[argument.expr] == nil,
+                                  localName != KnownCompilerNames(interner: ctx.interner).thisName,
+                                  let symbol = ctx.cachedSymbol(local.symbol),
+                                  symbol.kind == .local || symbol.kind == .valueParameter,
+                                  nominal.nullability == .nonNull,
+                                  sema.types.allTypeArguments(for: nominal).isEmpty,
+                                  isClosedMemberInputType(known, sema: sema),
+                                  sema.types.allTypeParameterSymbols(for: nominal.classSymbol).isEmpty
+                            else { return nil }
+                        default:
+                            return nil
+                        }
                     }
                     type = known
                 default:
-                    return nil
+                    guard !explicitTypeArgs.isEmpty || allowImplicitNumericLiteral,
+                          isContextualizableIntegerLiteral(argument.expr, ast: ctx.ast),
+                          let value = integerLiteralValues(argument.expr, ast: ctx.ast).signed
+                    else { return nil }
+                    type = ExprTypeChecker.intLiteralType(
+                        expectedType: nil, sema: sema, literalValue: value
+                    )
+                    signedIntegerLiteral = value
                 }
-                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast,
+                                               signedIntegerLiteral: signedIntegerLiteral))
             }
-            return CallExpr(range: range, calleeName: name, args: callArgs)
+            return CallExpr(range: range, calleeName: name, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs)
         }
 
-        let closedPackageExtensions = originalExtensions && fixedInputCall() == nil
+        // Explicit generic applications with genuinely fixed inputs can use
+        // the ordinary pure probe, with the usual signed integer literal
+        // evidence. Do not infer callbacks or deferred type parameters
+        // to choose an import tier.
+        let explicitFixedCall: CallExpr?
+        if explicitTypeArgs.isEmpty {
+            explicitFixedCall = nil
+        } else {
+            guard originalExtensions, ctx.builderInference == nil,
+                  explicitTypeArgs.allSatisfy({ isClosedMemberInputType($0, sema: sema) }),
+                  let call = fixedInputCall()
+            else { return nil }
+            explicitFixedCall = call
+        }
+        let closedPackageExtensions = originalExtensions
+            && (explicitFixedCall != nil || fixedInputCall() == nil)
             && original.allSatisfy { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                 return !symbol.flags.contains(.localFunction)
                     && Array(symbol.fqName.dropLast()) == file.packageFQName
             }
+        guard explicitFixedCall == nil || closedPackageExtensions else { return nil }
         if originalPackageFunctions || closedPackageExtensions {
-            // Nonreceiver package functions sit below an applicable explicitly
-            // imported extension of an implicit receiver. A truly local
+            // Nonreceiver package functions sit below an applicable imported
+            // extension of an implicit receiver. A truly local
             // function is not in this package-only group. Use the normal
             // closed-input overload probe, including literal and default
             // argument mapping; do not guess deferred/contextual arguments.
             let importedSet = Set(imported)
-            for entry in ctx.implicitReceiverMemberLookupEntries() {
+            for entry in defaultReceiverTower?.entries ?? ctx.implicitReceiverMemberLookupEntries() {
                 // For competing package extensions, preserve the receiver
                 // already chosen by ordinary scope lookup. An outer imported
                 // extension must not displace a nearer local/package extension.
@@ -272,10 +346,15 @@ extension CallTypeChecker {
                     continue
                 }
                 let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                    guard (closedPackageExtensions || importedSet.contains(candidate)),
+                    guard (usesDefaultImportTier || closedPackageExtensions || importedSet.contains(candidate)),
                           visibleExtension(candidate) else { return false }
                     return callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                 }).matches
+                if usesDefaultImportTier, !tier.isEmpty, !tier.allSatisfy(importedSet.contains) {
+                    // Do not bypass another lexical/import tier or alter its
+                    // deferred resolution in this default-import recovery.
+                    return nil
+                }
                 if closedPackageExtensions {
                     // Only promote the genuinely visible explicit tier over
                     // the same receiver's package tier. Unknown applicability
@@ -283,21 +362,31 @@ extension CallTypeChecker {
                     guard !tier.isEmpty, tier.allSatisfy(importedSet.contains) else { return nil }
                 }
                 guard !tier.isEmpty else { continue }
-                switch closedMemberInputApplicability(
-                    tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
-                    receiverType: entry.type, name: name, ctx: ctx, locals: locals
-                ) {
+                let applicability: MemberApplicabilityScopeVerdict = if explicitFixedCall != nil {
+                    .deferred
+                } else {
+                    closedMemberInputApplicability(
+                        tier, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
+                        receiverType: entry.type, name: name, ctx: ctx, locals: locals
+                    )
+                }
+                switch applicability {
                 case .applicable:
                     return tier
                 case .inapplicable:
                     if closedPackageExtensions { return nil }
                     continue
                 case .deferred:
+                    // Default-import promotion needs proven closed inputs.
+                    // Leave generic/contextual cases on the existing path.
+                    guard !usesDefaultImportTier else { return nil }
                     // A generic declaration may have a deferred signature even
                     // though its actual inputs are fixed. Probe the same
                     // ordinary tier without inventing an input type, then let
                     // normal resolution choose among all of its declarations.
-                    guard let call = fixedInputCall(),
+                    guard let call = explicitFixedCall ?? fixedInputCall(
+                        allowImplicitNumericLiteral: originalPackageFunctions
+                    ),
                           !ctx.resolver.probeCall(
                               candidates: tier, call: call, expectedType: nil,
                               implicitReceiverType: entry.type, ctx: sema

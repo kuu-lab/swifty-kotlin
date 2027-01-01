@@ -171,6 +171,7 @@ extension DataFlowSemaPhase {
                 contractImplicationEffects: metadataRecord.contractImplicationEffects,
                 canThrow: metadataRecord.canThrow,
                 valueParameterNames: metadataRecord.valueParameterNames,
+                parameterReceiverDslMarkers: metadataRecord.parameterReceiverDslMarkers,
                 reifiedTypeParameterIndices: metadataRecord.reifiedTypeParameterIndices,
                 typeSignature: metadataRecord.typeSignature,
                 typeParameterUpperBoundsSignatures: metadataRecord.typeParameterUpperBoundsSignatures,
@@ -521,22 +522,26 @@ extension DataFlowSemaPhase {
                     returnCondition: effect.returnCondition, argumentCondition: effect.argumentCondition,
                     targetType: targetType), for: ownerSymbol)
         }
+        var parameterTypes = functionType.params
+        if record.parameterReceiverDslMarkers.count == parameterTypes.count {
+            for (index, markers) in record.parameterReceiverDslMarkers.enumerated() where !markers.isEmpty {
+                parameterTypes[index] = types.attachingReceiverDslMarkers(markers, to: parameterTypes[index])
+            }
+        }
         return FunctionSignature(
             receiverType: functionType.receiver,
             contextReceiverTypes: functionType.contextReceivers,
             contextParameterTypes: functionType.contextReceivers,
             parameterTypes: isStdlibArtifact ? javaComparatorParameterTypes(
                 javaCollectionsParameterTypes(
-                    functionType.params, fqName: record.fqName, types: types, interner: interner
+                    parameterTypes, fqName: record.fqName, types: types, interner: interner
                 ),
                 fqName: record.fqName,
                 types: types,
                 interner: interner
-            ) : functionType.params,
+            ) : parameterTypes,
             returnType: isStdlibArtifact ? javaCollectionsReturnType(
-                javaThreadLocalReturnType(
-                    functionType.returnType, fqName: record.fqName, types: types, interner: interner
-                ), fqName: record.fqName, types: types, interner: interner
+                functionType.returnType, fqName: record.fqName, types: types, interner: interner
             ) : functionType.returnType,
             isSuspend: functionType.isSuspend,
             canThrow: record.canThrow,
@@ -1071,6 +1076,13 @@ extension DataFlowSemaPhase {
                 }
                 .sorted(by: { $0.id.rawValue < $1.id.rawValue })
             guard let classSymbol = candidates.first?.id else {
+                let names = KnownCompilerNames(interner: interner)
+                if args.isEmpty, let name = fqName.last, names.isRangeLikeClassName(name),
+                   fqName.dropLast().elementsEqual(names.kotlinRangesPackage)
+                {
+                    let carrier = symbols.rangeCarrierSymbol(named: name, knownNames: names, types: types)
+                    return types.make(.classType(ClassType(classSymbol: carrier)))
+                }
                 if allowPlaceholders, fqName.count >= 2 {
                     let placeholder = symbols.define(
                         kind: .class,

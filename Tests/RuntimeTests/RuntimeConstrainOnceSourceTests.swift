@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private let sequenceInterface = runtimeStableNominalTypeID(fqName: "kotlin.sequences.Sequence")
@@ -35,7 +36,7 @@ private let incrementSourceValue: @convention(c) (Int, Int, UnsafeMutablePointer
     value + 1
 }
 
-private func makeObservedSequence(error: Int = 0) -> (Int, Int) {
+private func makeObservedSource(interface: Int64 = sequenceInterface, error: Int = 0) -> (Int, Int) {
     let iterator = kk_object_new(2, 0)
     _ = kk_object_register_itable_iface(iterator, Int(iteratorInterface), 0)
     _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(sourceHasNext, to: Int.self))
@@ -43,7 +44,7 @@ private func makeObservedSequence(error: Int = 0) -> (Int, Int) {
     let sequence = kk_object_new(3, 0)
     _ = kk_array_set(sequence, 1, iterator, nil)
     _ = kk_array_set(sequence, 2, error, nil)
-    _ = kk_object_register_itable_iface(sequence, Int(sequenceInterface), 0)
+    _ = kk_object_register_itable_iface(sequence, Int(interface), 0)
     _ = kk_object_register_itable_method(sequence, 0, 0, unsafeBitCast(acquireIterator, to: Int.self))
     return (sequence, iterator)
 }
@@ -108,6 +109,31 @@ private let nestedSourceTransform: @convention(c) (Int, Int, UnsafeMutablePointe
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeConstrainOnceSourceTests {
+    @Test(arguments: [false, true], [false, true])
+    func concatUsesIterableOverrideWhenReachingTheRightOperand(mapped: Bool, fails: Bool) throws {
+        let exception = fails ? runtimeAllocateIllegalStateException(message: "iterator") : 0
+        let (right, _) = makeObservedSource(
+            interface: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable"), error: exception
+        )
+        let state = try #require(sourceBox(right))
+        state.backingListBox = RuntimeListBox(elements: [99])
+        let concat = kk_sequence_plus(kk_sequence_of_single(1), right)
+        let sequence = mapped ? kk_sequence_map(concat, unsafeBitCast(incrementSourceValue, to: Int.self), 0) : concat
+        var thrown = 0
+        let iterator = kk_sequence_box_iterator(sequence, &thrown)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (mapped ? 2 : 1))
+        #expect(thrown == 0)
+        #expect(state.elements[0] == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == (fails ? 0 : 1))
+        #expect(thrown == exception)
+        #expect(state.elements[0] == 1)
+        if !fails {
+            #expect(kk_sequence_iterator_next(iterator, &thrown) == (mapped ? 11 : 10))
+            #expect(thrown == 0)
+            #expect(state.elements[0] == 1)
+        }
+    }
+
     @Test func concatArrayIteratorReturnsLatestNestedSequenceIdentity() {
         let first = kk_sequence_of_single(1)
         let second = kk_sequence_of_single(2)
@@ -320,7 +346,7 @@ struct RuntimeConstrainOnceSourceTests {
 
     @Test
     func sourceViewAcquiresExactlyOneIteratorAndDoesNotPrefetch() throws {
-        let (source, iterator) = makeObservedSequence()
+        let (source, iterator) = makeObservedSource()
         let sourceState = try #require(sourceBox(source))
         let iteratorState = try #require(sourceBox(iterator))
         let constrained = kk_sequence_constrainOnce(source)
@@ -358,7 +384,7 @@ struct RuntimeConstrainOnceSourceTests {
     @Test
     func sourceAcquisitionExceptionConsumesTheOneShotView() throws {
         let exception = runtimeAllocateException(message: "iterator")
-        let (source, iterator) = makeObservedSequence(error: exception)
+        let (source, iterator) = makeObservedSource(error: exception)
         let constrained = kk_sequence_constrainOnce(source)
         var thrown = 0
         #expect(kk_sequence_box_iterator(constrained, &thrown) == 0)
@@ -371,7 +397,7 @@ struct RuntimeConstrainOnceSourceTests {
 
     @Test
     func mappedAndTakenViewShortCircuitsAndSharesConsumption() throws {
-        let (source, iterator) = makeObservedSequence()
+        let (source, iterator) = makeObservedSource()
         let constrained = kk_sequence_constrainOnce(source)
         let mapped = kk_sequence_map(constrained, unsafeBitCast(incrementSourceValue, to: Int.self), 0)
         var thrown = 0
@@ -548,6 +574,22 @@ extension RuntimeSequenceTests {
         #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
         #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
         #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalStateException")
+    }
+
+    @Test
+    func iteratorBuilderYieldHasNoDirectThrownResultChannel() throws {
+        let name = "__kk_iterator_builder_yield"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(spec.parameters.map(\.name) == ["builderRaw", "value"])
+        #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
+        #expect(spec.returnType == .intptr)
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        let extern = try #require(RuntimeABIExterns.externDecl(named: name))
+        #expect(extern.parameterTypes == spec.parameterTypeStrings)
+        let checked = try #require(RuntimeABISpec.byName["__kk_sequence_builder_yieldAll_checked"])
+        #expect(checked.isThrowing)
+        #expect(checked.parameters.last?.name == "outThrown")
     }
 
     @Test

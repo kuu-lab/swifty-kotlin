@@ -74,8 +74,14 @@ example : cpScan [1, 0, 3] = .failure := by decide
 -- `context()` — empty final segment fails.
 example : cpScan [1, 2, 3] = .failure := by decide
 
--- `context(T,)` — empty trailing segment fails.
-example : cpScan [1, 2, 0, 4, 3] = .failure := by decide
+-- `context(T,)` — retain the trailing comma and the close position.
+example : cpScan [1, 2, 0, 4, 3] = .success [3] 4 := by decide
+example : cpScan [1, 2, 0, 4, 0, 4, 3] = .success [3, 5] 6 := by decide
+example : cpScan [1, 2, 2, 0, 4, 0, 3, 4, 3] = .success [7] 8 := by decide
+
+-- Empty leading or doubled trailing segments still fail.
+example : cpScan [1, 2, 4, 0, 3] = .failure := by decide
+example : cpScan [1, 2, 0, 4, 4, 3] = .failure := by decide
 
 -- `context(T,,U)` — empty middle segment fails.
 example : cpScan [1, 2, 0, 4, 4, 0, 3] = .failure := by decide
@@ -89,6 +95,21 @@ example : cpScan [1, 2, 5, 0, 4, 6, 3] = .success [] 6 := by decide
 -- Comma inside braces is not a boundary.
 example : cpScan [1, 2, 7, 4, 8, 3] = .failure ∨ cpScan [1, 2, 7, 4, 8, 3] = .success [] 5 := by
   decide
+
+-- Generic commas are internal; only context-type separators survive.
+example : cpScan [1, 2, 0, 11, 0, 4, 0, 12, 3] = .success [] 8 := by decide
+example : cpScan [1, 2, 0, 11, 0, 4, 0, 11, 0, 12, 12, 4, 0, 3] =
+    .success [11] 13 := by decide
+example : cpScan [1, 2, 0, 11, 0, 4, 12, 4, 3] = .success [7] 8 := by decide
+-- Angle comparisons inside grouped annotation expressions do not change depth.
+example : cpScan [1, 2, 2, 0, 11, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3] =
+    .success [13] 15 := by decide
+example : cpScan [1, 2, 0, 11, 5, 0, 12, 0, 6, 0, 4, 0, 12, 4, 0, 3] =
+    .success [13] 15 := by decide
+example : cpScan [1, 2, 0, 0, 11, 0, 4, 0, 12, 2, 0, 12, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3] =
+    .success [20] 22 := by decide
+example : cpScan [1, 2, 0, 11, 0, 4, 0, 3] = .failure := by decide
+example : cpScan [1, 2, 0, 11, 0, 4, 0, 12, 4, 4, 0, 3] = .failure := by decide
 
 -- EOF before close fails.
 example : cpScan [1, 2, 0, 4, 0] = .failure := by decide

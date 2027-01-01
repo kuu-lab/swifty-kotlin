@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private final class ScopeFailurePublicationGate: @unchecked Sendable {
@@ -34,6 +35,36 @@ struct RuntimeCoroutineScopeContextTests {
         Unmanaged<RuntimeCancellationBox>.fromOpaque(UnsafeRawPointer(bitPattern: raw)!).takeUnretainedValue()
     }
 
+    @Test
+    func contextCancelHasNoDirectThrownResultChannel() throws {
+        for (name, parameters) in [("kk_context_cancel", ["contextRaw", "causeRaw"]),
+                                   ("kk_context_cancel_no_cause", ["contextRaw"])] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.parameters.map(\.name) == parameters)
+            #expect(spec.parameterTypeStrings == Array(repeating: "intptr_t", count: parameters.count))
+            #expect(spec.returnType == .intptr)
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(RuntimeABIExterns.externDecl(named: name)?.parameterTypes == spec.parameterTypeStrings)
+        }
+        let checked = try #require(RuntimeABISpec.byName["kk_coroutine_check_cancellation"])
+        #expect(checked.isThrowing)
+        #expect(checked.parameters.last?.name == "outThrown")
+    }
+
+    @Test
+    func contextCancelNoJobAndNoCauseAlias() {
+        let empty = runtimeRegisterObject(RuntimeCoroutineContext())
+        let emptyRoot = RuntimeGCRootedValue(empty)
+        let jobRaw = kk_job_new()
+        let jobRoot = RuntimeGCRootedValue(jobRaw)
+        defer { withExtendedLifetime(emptyRoot) {}; withExtendedLifetime(jobRoot) {} }
+        #expect(kk_context_cancel_no_cause(empty) == 0)
+        #expect(kk_context_cancel_no_cause(jobRaw) == 0)
+        #expect(kk_job_is_cancelled(jobRaw) == 1)
+        #expect(kk_is_cancellation_exception(kk_job_get_cancellation_exception(jobRaw)) == 1)
+    }
+
     @Test(arguments: [false, true], [false, true])
     func contextCancelPreservesExplicitCause(embedded: Bool, task: Bool) {
         let jobRaw = task ? runtimeRegisterObject(RuntimeAsyncTask()) : kk_job_new()
@@ -47,12 +78,30 @@ struct RuntimeCoroutineScopeContextTests {
             withExtendedLifetime(contextRoot) {}
             withExtendedLifetime(causeRoot) {}
         }
+        let job = runtimeJobHandle(from: jobRaw) ?? runtimeAsyncTask(from: jobRaw)?.completionJob
+        let childRaw = kk_job_new()
+        let childRoot = RuntimeGCRootedValue(childRaw)
+        defer { withExtendedLifetime(childRoot) {} }
+        job?.registerChild(childRaw)
+        let observed = DispatchSemaphore(value: 0)
+        _ = job?.addCompletionHandler(onCancelling: true) { value in
+            if value == cause { observed.signal() }
+        }
         #expect(kk_context_cancel(contextRaw, cause) == 0)
+        #expect(observed.wait(timeout: .now()) == .success)
         #expect(kk_job_is_cancelled(jobRaw) == 1)
+        #expect(kk_job_is_cancelled(childRaw) == 1)
+        let continuation = kk_coroutine_continuation_new(9003)
+        defer { _ = kk_coroutine_state_exit(continuation, 0) }
+        runtimeContinuationState(from: continuation)?.jobHandle = job
+        var thrown = 0
+        #expect(kk_coroutine_check_cancellation(continuation, &thrown) == 1)
+        #expect(thrown == cause)
         #expect(kk_job_get_cancellation_exception(jobRaw) == cause)
         let later = runtimeAllocateCancellationException(message: "later context cause")
         #expect(kk_context_cancel(contextRaw, later) == 0)
         #expect(kk_job_get_cancellation_exception(jobRaw) == cause)
+        #expect(observed.wait(timeout: .now()) == .timedOut)
     }
 
     @Test(arguments: [false, true], [false, true])

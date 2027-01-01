@@ -307,29 +307,10 @@ struct ParcelizePlugin: CompilerPlugin {
         types: TypeSystem,
         interner: StringInterner
     ) -> (TypeID, SymbolID?) {
-        let parcelFQName = [
-            interner.intern("android"),
-            interner.intern("os"),
-            interner.intern("Parcel"),
-        ]
-        if let parcelSym = symbols.lookup(fqName: parcelFQName) {
-            return (types.make(.classType(ClassType(
-                classSymbol: parcelSym,
-                args: [],
-                nullability: .nonNull
-            ))), parcelSym)
-        }
-        if let parcelSym = symbols.lookup(fqName: [interner.intern("Parcel")]) {
-            return (types.make(.classType(ClassType(
-                classSymbol: parcelSym,
-                args: [],
-                nullability: .nonNull
-            ))), parcelSym)
-        }
-        if let parcelSym = symbols.lookupByShortName(interner.intern("Parcel")).first(where: {
-            let k = symbols.symbol($0)?.kind
-            return k == .interface || k == .class
-        }) {
+        if let parcelSym = CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: ["android", "os", "Parcel"], shortName: "Parcel",
+            symbols: symbols, interner: interner
+        ) {
             return (types.make(.classType(ClassType(
                 classSymbol: parcelSym,
                 args: [],

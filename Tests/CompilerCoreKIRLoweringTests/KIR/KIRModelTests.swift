@@ -390,6 +390,13 @@ struct KIRLoweringContextTests {
         let drained = ctx.drainGeneratedCallableDecls()
         #expect(drained.map(\.rawValue) == [10, 20])
         #expect(ctx.pendingGeneratedCallableDeclIDs.isEmpty)
+
+        ctx.appendGeneratedCallableDecl(KIRDeclID(rawValue: 30))
+        ctx.appendGeneratedCallableDecls([])
+        ctx.appendGeneratedCallableDecls([KIRDeclID(rawValue: 40), KIRDeclID(rawValue: 30)])
+        ctx.appendGeneratedCallableDecl(KIRDeclID(rawValue: 50))
+        #expect(ctx.drainGeneratedCallableDecls().map(\.rawValue) == [30, 40, 30, 50])
+        #expect(ctx.pendingGeneratedCallableDeclIDs.isEmpty)
     }
 
     @Test func testDrainGeneratedCallableDeclsReturnsEmptyWhenNothingPending() {

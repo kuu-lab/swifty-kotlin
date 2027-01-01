@@ -1,14 +1,5 @@
 import Foundation
 
-package struct AndroidToolchain: Sendable {
-    package let buildToolsDirectory: URL
-    package let d8Path: String
-    package let aapt2Path: String?
-    package let zipalignPath: String?
-    package let apksignerPath: String?
-    package let androidJarPath: String?
-}
-
 package enum AndroidSDKError: Error, CustomStringConvertible {
     case sdkRootNotFound(String)
     case buildToolsNotFound(String)

@@ -32,8 +32,8 @@ extension WasmCodegenTests {
       body.append(.returnValue(res))
       fixture.function(Int32(i + 1), "flag" + String(i), p, body)
     }
-    for (i, name) in ["create", "tag", "property", "unrelated", "object", "constructorRow"].enumerated() {
-      let p = fixture.param(name == "tag" ? 2 : 1)
+    for (i, name) in ["create", "tag", "property", "unrelated", "object", "constructorRow", "visibility"].enumerated() {
+      let p = fixture.param(name == "tag" || name == "visibility" ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var body: [KIRInstruction] = zip(a, p).map {
         .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
@@ -45,6 +45,8 @@ extension WasmCodegenTests {
           "__kk_kfunction_create", [fixture.int(0), fixture.int(0), fixture.int(0), a[0], fixture.int(0), fixture.int(0)], &body)
       case "tag":
         result = fixture.call("kk_callable_ref_tag_kfunction", [a[0], fixture.int(0), fixture.int(0), fixture.int(0), a[1]], &body)
+      case "visibility":
+        result = fixture.call("__kk_kcallable_set_visibility", a, &body)
       case "property":
         result = fixture.call("kk_callable_ref_tag_kproperty", [a[0], fixture.int(0), fixture.int(0), fixture.int(0)], &body)
       case "unrelated":
@@ -66,6 +68,10 @@ extension WasmCodegenTests {
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)
     #expect(emission.stubbedCallees.isEmpty)
+    let wasi = try WasmEmitter().emitModule(
+      module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+      target: .wasmWASI, diagnostics: nil)
+    #expect(wasi.stubbedCallees.isEmpty)
     guard nodePath() != nil else { return }
     let run = try runUnderNode(
       emission.bytes,
@@ -95,12 +101,22 @@ extension WasmCodegenTests {
          const head=Number(mem.getBigInt64(Number(rec)+80,true));
          check(mem.getBigInt64(head+16,true)===18n && mem.getBigInt64(head+24,true)===2n && mem.getBigInt64(head+32,true)===31n && mem.getBigInt64(head+40,true)===456n,'constructor record intact');
          check(row(ref)===expected,'constructor metadata cannot alias function flags');
+         for(let visibility=0;visibility<4;visibility++){
+          e.tag(ref,BigInt(bits));e.visibility(ref,BigInt(visibility));
+          check(row(ref)===expected,'visibility after tag '+bits+':'+visibility);
+          const latest=Number(mem.getBigInt64(Number(rec)+80,true));
+          check(mem.getBigInt64(latest+16,true)===21n && mem.getBigInt64(latest+24,true)===1n && mem.getBigInt64(latest+32,true)===BigInt(visibility),'distinct visibility record intact');
+          e.visibility(ref,BigInt(visibility));e.tag(ref,BigInt(bits));
+          check(row(ref)===expected,'visibility before tag '+bits+':'+visibility);
+         }
         }
         check(e.property(ref)===ref,'property identity');
         check(row(ref)==='00000','property tagged flags');
+        e.visibility(ref,3n);check(row(ref)==='00000','visibility cannot alias property flags');
         e.constructorRow(ref);check(row(ref)==='00000','constructor metadata cannot alias property flags');
         e.tag(ref,31n);check(row(ref)==='11111','retag function after property');
         const boxed=e.create(4n);e.tag(boxed,31n);e.property(boxed);check(row(boxed)==='00100','direct box wins');
+        e.visibility(boxed,3n);check(row(boxed)==='00100','visibility cannot alias box flags');
         for(const v of [0n,-9223372036854775808n,9223372036854775807n,e.object(42n)])check(row(v)==='00000','unregistered');
         """)
     let result = try #require(run)

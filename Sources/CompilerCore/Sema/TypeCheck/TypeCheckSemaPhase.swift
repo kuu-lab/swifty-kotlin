@@ -115,14 +115,14 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 )
                 ctx.deferredExpectActualTypePairs = []
             }
+            let userDeclIDs = collectUserDeclIDs(ast: ast, sema: sema, sourceManager: ctx.sourceManager)
             validateInferredNothingProperties(
-                activeDeclIDs: activeDeclIDs, ast: ast, sema: sema,
-                sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics
+                userDeclIDs: userDeclIDs, ast: ast, sema: sema, diagnostics: ctx.diagnostics
             )
             let (inlineLambdaArguments, inlineAnonymousFunctionArguments, suspendLambdaArguments) =
                 collectInlineLambdaArguments(ast: ast, sema: sema)
             validateOperatorResultTypes(
-                ast: ast, sema: sema, diagnostics: ctx.diagnostics,
+                userDeclIDs: userDeclIDs, ast: ast, sema: sema, diagnostics: ctx.diagnostics,
                 interner: ctx.interner, sourceManager: ctx.sourceManager
             )
             validateTailrecFunctions(
@@ -141,6 +141,7 @@ final class TypeCheckSemaPhase: CompilerPhase {
             )
             validateReturnLambdaPaths(ast: ast, sema: sema, diagnostics: ctx.diagnostics, inlineLambdaArguments: inlineLambdaArguments)
             validateInlineParameterUsages(
+                userDeclIDs: userDeclIDs,
                 ast: ast,
                 sema: sema,
                 diagnostics: ctx.diagnostics,
@@ -377,10 +378,51 @@ final class TypeCheckSemaPhase: CompilerPhase {
         }
     }
 
+    private func collectUserDeclIDs(ast: ASTModule, sema: SemaModule, sourceManager: SourceManager) -> [DeclID] {
+        var pending = Array(ast.activeDeclarationIDs)
+        for expr in ast.arena.exprs {
+            switch expr {
+            case let .objectLiteral(_, declID?, _), let .localNominalDecl(declID, _):
+                pending.append(declID)
+            default:
+                continue
+            }
+        }
+        pending.removeAll { declID in
+            guard let file = ast.arena.decl(declID)?.range.start.file else { return true }
+            return sourceManager.origin(of: file) != .user || sema.jvmClasspathStubFiles.contains(file)
+        }
+        var visited: Set<DeclID> = []
+        while let declID = pending.popLast() {
+            guard sema.bindings.declSymbols[declID] != nil,
+                  visited.insert(declID).inserted,
+                  let decl = ast.arena.decl(declID)
+            else { continue }
+            switch decl {
+            case let .classDecl(classDecl):
+                pending += classDecl.memberFunctions + classDecl.memberProperties
+                    + classDecl.nestedClasses + classDecl.nestedObjects
+                pending += classDecl.enumEntries.flatMap { $0.memberFunctions + $0.memberProperties + $0.nestedClasses }
+                if let companion = classDecl.companionObject { pending.append(companion) }
+            case let .interfaceDecl(interfaceDecl):
+                pending += interfaceDecl.memberFunctions + interfaceDecl.memberProperties
+                    + interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
+                if let companion = interfaceDecl.companionObject { pending.append(companion) }
+            case let .objectDecl(objectDecl):
+                pending += objectDecl.memberFunctions + objectDecl.memberProperties
+                    + objectDecl.nestedClasses + objectDecl.nestedObjects
+            default:
+                continue
+            }
+        }
+        return visited.sorted { $0.rawValue < $1.rawValue }
+    }
+
     /// Check the final inferred or declared result of explicit source
     /// operators. An inherited operator modifier is not itself a source
     /// operator declaration (a valid override may narrow to Nothing).
     private func validateOperatorResultTypes(
+        userDeclIDs: [DeclID],
         ast: ASTModule,
         sema: SemaModule,
         diagnostics: DiagnosticEngine,
@@ -403,13 +445,12 @@ final class TypeCheckSemaPhase: CompilerPhase {
             )
         }
 
-        let declaredOperators = ast.activeDeclarationIDs.compactMap { id -> DeclID? in
+        let declaredOperators = userDeclIDs.filter { id in
             guard !sema.unreachableTopLevelFunctionDecls.contains(id),
-                  case let .funDecl(function) = ast.arena.decl(id),
-                  function.modifiers.contains(.operator)
-            else { return nil }
-            return id
-        }.sorted { $0.rawValue < $1.rawValue }
+                  case let .funDecl(function) = ast.arena.decl(id)
+            else { return false }
+            return function.modifiers.contains(.operator)
+        }
         for id in declaredOperators {
             guard case let .funDecl(function) = ast.arena.decl(id),
                   let symbol = sema.bindings.declSymbols[id]
@@ -449,19 +490,16 @@ final class TypeCheckSemaPhase: CompilerPhase {
     /// Validate the final property type after prechecking and all accessor/body inference.
     /// Local variables are expression declarations, not propertyDecls.
     private func validateInferredNothingProperties(
-        activeDeclIDs: Set<DeclID>,
+        userDeclIDs: [DeclID],
         ast: ASTModule,
         sema: SemaModule,
-        sourceManager: SourceManager,
         diagnostics: DiagnosticEngine
     ) {
-        for declID in activeDeclIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for declID in userDeclIDs {
             guard case let .propertyDecl(property)? = ast.arena.decl(declID),
                   property.type == nil,
                   !property.modifiers.contains(.override),
                   !property.isSynthesizedPrimaryConstructorProperty,
-                  sourceManager.origin(of: property.range.start.file) == .user,
-                  !sema.jvmClasspathStubFiles.contains(property.range.start.file),
                   let symbol = sema.bindings.declSymbols[declID],
                   sema.symbols.propertyType(for: symbol) == sema.types.nothingType
             else { continue }
@@ -474,6 +512,7 @@ final class TypeCheckSemaPhase: CompilerPhase {
     }
 
     private func validateInlineParameterUsages(
+        userDeclIDs: [DeclID],
         ast: ASTModule,
         sema: SemaModule,
         diagnostics: DiagnosticEngine,
@@ -482,6 +521,25 @@ final class TypeCheckSemaPhase: CompilerPhase {
         inlineLambdaArguments: Set<ExprID>,
         inlineAnonymousFunctionArguments: Set<ExprID>
     ) {
+        for declID in userDeclIDs {
+            guard case let .funDecl(funDecl) = ast.arena.decl(declID),
+                  funDecl.isInline || funDecl.modifiers.contains(.inline),
+                  let symbol = sema.bindings.declSymbols[declID],
+                  let signature = sema.symbols.functionSignature(for: symbol)
+            else { continue }
+            for (parameter, parameterType) in zip(funDecl.valueParams, signature.parameterTypes) {
+                if Self.hasIllegalInlineParameterModifier(
+                    parameter, parameterType: parameterType, types: sema.types
+                ) {
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+                        "Modifier is only allowed for function parameters of an inline function ('\(interner.resolve(parameter.name))').",
+                        range: funDecl.range
+                    )
+                }
+            }
+        }
+
         var functionDeclBySymbol: [SymbolID: FunDecl] = [:]
         var inlineFunctions: [(decl: FunDecl, signature: FunctionSignature)] = []
         for declID in ast.activeDeclarationIDs {
@@ -512,21 +570,6 @@ final class TypeCheckSemaPhase: CompilerPhase {
             functionDeclBySymbol: functionDeclBySymbol
         )
         for (funDecl, signature) in inlineFunctions {
-            if sourceManager.origin(of: funDecl.range.start.file) == .user,
-               !sema.jvmClasspathStubFiles.contains(funDecl.range.start.file)
-            {
-                for (parameter, parameterType) in zip(funDecl.valueParams, signature.parameterTypes) {
-                    if Self.hasIllegalInlineParameterModifier(
-                        parameter, parameterType: parameterType, types: sema.types
-                    ) {
-                        diagnostics.error(
-                            "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
-                            "Modifier is only allowed for function parameters of an inline function ('\(interner.resolve(parameter.name))').",
-                            range: funDecl.range
-                        )
-                    }
-                }
-            }
             walker.check(funDecl: funDecl, signature: signature)
         }
     }
