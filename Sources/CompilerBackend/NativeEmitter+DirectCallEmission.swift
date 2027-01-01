@@ -336,6 +336,22 @@ extension NativeEmitter.FunctionEmissionContext {
         return true
     }
 
+    func emitFunctionValuePair(
+        _ function: LLVMCAPIBindings.LLVMValueRef, at index: Int
+    ) -> (pointer: LLVMCAPIBindings.LLVMValueRef, environment: LLVMCAPIBindings.LLVMValueRef)? {
+        let spec = RuntimeABISpec.functionValuePair
+        guard let getter = declareExternalFunction(
+            named: spec.name, argumentCount: spec.parameters.count, appendThrownChannel: spec.isThrowing
+        ), let slot = allocateI64Slot(name: "function_environment_slot_\(index)"),
+           let pointer = bindings.buildCall(
+               builder, functionType: getter.type, callee: getter.value, arguments: [function, slot],
+               name: "function_pointer_\(index)"
+           ), let environment = bindings.buildLoad(
+               builder, type: int64Type, pointer: slot, name: "function_environment_\(index)"
+           ) else { return nil }
+        return (pointer, environment)
+    }
+
     func emitDirectCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -569,24 +585,11 @@ extension NativeEmitter.FunctionEmissionContext {
                argumentTypes.indices.contains(callbackIndex),
                let callbackType = argumentTypes[callbackIndex],
                let typeSystem,
-               case .functionType = typeSystem.kind(of: typeSystem.makeNonNullable(callbackType))
+               case .functionType = typeSystem.kind(of: typeSystem.makeNonNullable(callbackType)),
+               let pair = emitFunctionValuePair(argumentValues[callbackIndex], at: instructionIndex)
             {
-                let callback = argumentValues[callbackIndex]
-                var expandedCallback: [LLVMCAPIBindings.LLVMValueRef] = []
-                for getter in ["kk_function_value_fn_ptr", "kk_function_value_closure_raw"] {
-                    if let function = declareExternalFunction(named: getter, argumentCount: 1, appendThrownChannel: false),
-                       let value = bindings.buildCall(
-                           builder, functionType: function.type, callee: function.value,
-                           arguments: [callback], name: "\(getter)_\(instructionIndex)"
-                       )
-                    {
-                        expandedCallback.append(value)
-                    }
-                }
-                if expandedCallback.count == 2 {
-                    argumentValues.replaceSubrange(callbackIndex...callbackIndex, with: expandedCallback)
-                    argumentTypes.replaceSubrange(callbackIndex...callbackIndex, with: [nil, nil])
-                }
+                argumentValues.replaceSubrange(callbackIndex...callbackIndex, with: [pair.pointer, pair.environment])
+                argumentTypes.replaceSubrange(callbackIndex...callbackIndex, with: [nil, nil])
             }
         }
         let externalRuntimeSpec = NativeEmitter.runtimeABIFunctionByName[effectiveExternalName]

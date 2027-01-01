@@ -5,14 +5,27 @@ extension WasmRuntimeHelpers {
     static func emitBoxReceiverGuard(
         _ code: inout WasmCode, ctx: WasmModuleContext, typeID: Int64, minimumWords: Int64, missing: Int64?
     ) {
-        func reject(_ code: inout WasmCode) {
+        emitBoxReceiverGuard(&code, ctx: ctx, typeIDs: [typeID], minimumWords: minimumWords) { code in
             if let missing {
-                code.returnIf(missing)
+                code.i64Const(missing)
+                code.op(WasmOpcode.return)
             } else {
-                code.openIf()
                 code.op(WasmOpcode.unreachable)
-                code.end()
             }
+        }
+    }
+
+    // Reuse the same extent/alignment/type checks when a typed adapter has
+    // multiple compatible private layouts or a specific exception contract.
+    static func emitBoxReceiverGuard(
+        _ code: inout WasmCode, ctx: WasmModuleContext, typeIDs: [Int64], minimumWords: Int64,
+        onInvalid: (inout WasmCode) -> Void
+    ) {
+        precondition(!typeIDs.isEmpty)
+        func reject(_ code: inout WasmCode) {
+            code.openIf()
+            onInvalid(&code)
+            code.end()
         }
         code.globalGet(ctx.heapGlobal)
         code.op(WasmOpcode.i64Eqz)
@@ -34,9 +47,12 @@ extension WasmRuntimeHelpers {
         code.i64Truthy()
         code.op(WasmOpcode.i32Or)
         reject(&code)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(typeID)
-        code.op(WasmOpcode.i64Ne)
+        for (index, typeID) in typeIDs.enumerated() {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Ne)
+            if index != 0 { code.op(WasmOpcode.i32And) }
+        }
         reject(&code)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
         code.i64Const(minimumWords)
@@ -981,6 +997,8 @@ extension WasmRuntimeHelpers {
              ["kotlin.collections.ArrayList", "kotlin.collections.MutableList",
               "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable",
               "kotlin.collections.RandomAccess"]),
+            ([L.bidirectionalListIteratorTypeID],
+             ["kotlin.collections.ListIterator", "kotlin.collections.Iterator"]),
             ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
              ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],

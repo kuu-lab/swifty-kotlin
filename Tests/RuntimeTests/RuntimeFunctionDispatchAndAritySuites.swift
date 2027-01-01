@@ -378,6 +378,22 @@ struct RuntimeFunctionObjectDispatchTests {
         #expect(thrown == 0)
     }
 
+    @Test func extractsBothValuesFromCapturedRawAndCallableFunctions() {
+        let raw = unsafeBitCast(rawIncrement, to: Int.self)
+        var thrown = 0
+        let captured = kk_function_create_1(unsafeBitCast(capturedIncrement, to: Int.self), 17, &thrown)
+        let object = makeCallable(1)
+        #expect(thrown == 0)
+        for (function, expected) in [(raw, 0), (captured, 17), (object, object)] {
+            var environment = -1
+            let pointer = kk_function_value_pair(function, &environment)
+            #expect(pointer == kk_function_value_fn_ptr(function))
+            #expect(environment == kk_function_value_closure_raw(function))
+            #expect(kk_function_value_pair(function, nil) == pointer)
+            #expect(environment == expected)
+        }
+    }
+
     @Test func dispatchesMultiArityFunctionObjectsByRequestedArity() {
         let object = makeCallableSupportingArities([0, 1])
         var thrown = 0

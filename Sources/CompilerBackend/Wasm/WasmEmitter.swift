@@ -184,6 +184,8 @@ final class WasmModuleContext {
         static let listTypeID: Int64 = -9_010
         static let arrayListTypeID: Int64 = -9_011
         static let listIteratorTypeID: Int64 = -9_012
+        // Explicit read-only ListIterator shares the forward cursor layout.
+        static let bidirectionalListIteratorTypeID: Int64 = -9_046
         /// List/iterator body slot offsets (object slots 2/3/4): slot2 holds
         /// the backing array (or the list, for iterators), slot3 the element
         /// count (or iterator index), slot4 flags (or expected modCount).
