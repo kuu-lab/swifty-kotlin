@@ -185,7 +185,7 @@ package enum JVMStdlibCatalog {
         }
         let source = try read(declaration.path, commonSource: declaration.commonSource == true)
         guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
-        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)
+        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path, platform: .jvm)
         // Each JVM manifest entry owns one virtual path and one facade.
         guard expanded.count == 1, let expansion = expanded.first else {
             throw JVMFrontendError(message: "JVM declaration template must expand to one source: " + declaration.path)
@@ -215,7 +215,7 @@ package enum JVMStdlibCatalog {
             if url.pathExtension == "kt" {
                 try append(path: url.path, contents: contents)
             } else {
-                for output in try BundledStdlibTemplate.expand(contents, at: url.path) {
+                for output in try BundledStdlibTemplate.expand(contents, at: url.path, platform: .jvm) {
                     try append(path: output.relativePath + ".kt", contents: output.contents)
                 }
             }
@@ -289,6 +289,12 @@ package enum JVMStdlibCatalog {
 
     static func injectDeclarations(into ctx: CompilationContext, selected: [Declaration]? = nil) throws {
         for declaration in try selected ?? selectedDeclarations(in: ctx) {
+            if let companion = declaration.companionSingletonField,
+               let owner = ctx.jvmImports?.hierarchyClassInfo(companion.owner),
+               !owner.fields.contains(where: {
+                   $0.name == companion.name && $0.descriptor == "L" + companion.companion + ";"
+                       && $0.isPublic && $0.isStatic && !$0.inherited
+               }) { continue }
             var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)

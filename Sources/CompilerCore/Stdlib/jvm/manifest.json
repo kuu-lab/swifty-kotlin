@@ -69,6 +69,7 @@
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
     "kotlin/sequences/SequenceMapDestinations.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/uuid/Uuid.kt.tmpl",
     "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/sequences/SequenceAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
@@ -1043,6 +1044,20 @@
       "virtualPath": "<kswiftk-jvm>/experimental-uuid-api.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
+    },
+    {
+      "path": "kotlin/uuid/Uuid.kt.tmpl",
+      "commonSource": true,
+      "virtualPath": "<kswiftk-jvm>/uuid.kt",
+      "excludeFromStdlibBuild": true,
+      "companionSingletonField": {
+        "owner": "kotlin/uuid/Uuid",
+        "name": "Companion",
+        "companion": "kotlin/uuid/Uuid$Companion"
+      },
+      "runtimeFacade": "kotlin/uuid/UuidKt",
+      "legacyTextLibraryBinding": "nominalMembers",
+      "consumerIdentifiers": ["Uuid"]
     },
     {
       "path": "declarations/Pair.kt",

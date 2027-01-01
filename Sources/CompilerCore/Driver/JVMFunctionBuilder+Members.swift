@@ -237,7 +237,8 @@ extension JVMFunctionBuilder {
                         .flatMap { context.jvmImports?.classes[$0] }
                     for fieldOwner in [info, containing].compactMap({ $0 }) {
                         guard let field = fieldOwner.fields.first(where: {
-                            $0.name == name && $0.isStatic && $0.isPublic && $0.constantValue == nil && $0.descriptor == type.descriptor
+                            $0.name == name && $0.isStatic && $0.isPublic && $0.descriptor == type.descriptor
+                                && ($0.constantValue == nil || program.textLibraryFields[symbol]?.owner == fieldOwner.name)
                         }) else { continue }
                         let getter = JVMForeignMethod(owner: fieldOwner.name, name: name, descriptor: "()" + type.descriptor,
                             parameters: [], result: type, isStatic: true, isInterface: fieldOwner.isInterface, isAbstract: false)

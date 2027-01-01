@@ -74,7 +74,33 @@ struct BundledStdlibTemplateTests {
         }
     }
 
-    @Test(arguments: ["@native", "@wasm @wasm", "Int @native", "@native @other", "@native @wasm Int"])
+    @Test
+    func sharedTemplatesSelectTheJvmBodyOnlyForJvm() throws {
+        let template = Data("""
+        //@ file Sample @jvm @bundled
+        //@ header
+        package example
+        //@ body
+        class Common
+        //@ only @jvm
+        class JvmMember
+        //@ else
+        class SharedMember
+        //@ end
+        """.utf8)
+        let path = "example/Sample.kt.tmpl"
+        let jvm = try BundledStdlibTemplate.expand(template, at: path, platform: .jvm)
+        #expect(jvm.map(\.contents) == [Data("package example\nclass Common\nclass JvmMember\n".utf8)])
+        for wasm in [false, true] {
+            let shared = try BundledStdlibTemplate.expand(template, at: path, forWasmTarget: wasm)
+            #expect(shared.map(\.contents) == [Data("package example\nclass Common\nclass SharedMember\n".utf8)])
+        }
+    }
+
+    @Test(arguments: [
+        "@native", "@wasm @wasm", "Int @native", "@native @other", "@native @wasm Int",
+        "@bundled", "@jvm @jvm", "@jvm @native", "@bundled @wasm", "@jvm @bundled Int",
+    ])
     func targetTemplatesRejectIncompleteOrMixedSelectors(selectors: String) throws {
         let template = "//@ file Sample \(selectors)\n//@ header\npackage example\n//@ body\nclass Common\n"
         try withStdlibResources(["example/Sample.kt.tmpl": template]) { path in
@@ -105,6 +131,20 @@ struct BundledStdlibTemplateTests {
 
         """)
         #expect(outputs[1].text == "package p\n\nfun ByteArray.a() = 1\n\nfun ByteElse() = 2\n")
+    }
+
+    @Test
+    func testUuidTemplateRetainsNativeAndWasmSourceBytes() throws {
+        let path = "__bundled_kotlin/uuid/Uuid.kt"
+        let native = try Self.bundledNativeSources.get().filter { $0.path == path }
+        try #require(native.count == 1)
+        let bytes = try #require(native.first?.contents)
+        #expect(bytes.count == 19000)
+        var hash = StableFNV1a64.Hasher()
+        hash.update(bytes: bytes)
+        #expect(hash.hexString() == "5579a4289b984d04")
+        let wasm = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true)
+        #expect(wasm.filter { $0.path == path }.map(\.contents) == [bytes])
     }
 
     @Test
