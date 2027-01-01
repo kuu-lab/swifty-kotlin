@@ -1,33 +1,5 @@
 import Foundation
 
-struct JVMDefaultMethodLayout {
-    let parameters: [JVMValueType]
-    let receiverIndex: Int?
-    let originalIndices: Range<Int>
-    let maskIndices: Range<Int>
-
-    init?(receiver: JVMValueType?, original: [JVMValueType], valueParameterCount: Int, isSuspend: Bool = false) {
-        let plan = requireLeanResult(LeanParser.runWordBatch([JVMDefaultMethodLayoutInput(
-            parameterCount: UInt64(original.count),
-            parameterSlots: UInt64(original.reduce(0) { $0 + $1.width }),
-            valueParameterCount: UInt64(valueParameterCount),
-            hasReceiver: receiver != nil,
-            hasContinuation: isSuspend
-        )])?.first)
-        guard plan.valid else { return nil }
-
-        originalIndices = Int(plan.parameterStart)..<Int(plan.maskStart)
-        maskIndices = Int(plan.maskStart)..<Int(plan.markerIndex)
-        receiverIndex = receiver.map { _ in Int(plan.parameterStart) - 1 }
-
-        var parameters = original
-        if let receiver, let receiverIndex { parameters.insert(receiver, at: receiverIndex) }
-        parameters.insert(contentsOf: repeatElement(.int, count: maskIndices.count), at: maskIndices.lowerBound)
-        parameters.insert(.reference("java/lang/Object", nullable: true), at: maskIndices.upperBound)
-        self.parameters = parameters
-    }
-}
-
 extension JVMProgramBuilder {
     func defaultOwner(_ symbol: SymbolID) -> SymbolID {
         var current = symbol, seen: Set<SymbolID> = []
@@ -69,6 +41,21 @@ extension JVMProgramBuilder {
         else { throw JVMFrontendError(message: "JVM default method parameter slot limit exceeded.") }
         var result = JVMFunctionReference(name: (ref?.name ?? method!.name) + "$default", parameters: layout.parameters, result: ref?.result ?? method!.result, owner: ref?.owner ?? method!.owner, ownerIsInterface: ref?.ownerIsInterface == true || method?.isInterface == true, isSuspend: isSuspend)
         result.suspendDefaultMasks = isSuspend ? layout.maskIndices.count : 0
+        if ref == nil, let imported = context.jvmImports?.method(for: symbol),
+           imported.isInterface, !imported.isStatic, imported.isSuspend,
+           imported.kotlinComposeABI == nil, context.jvmImports?.isExtension(symbol) != true,
+           let signature = sema.symbols.functionSignature(for: symbol),
+           signature.contextParameterTypes.isEmpty,
+           let site = sema.symbols.symbol(symbol)?.declSite,
+           context.sourceManager.jvmProvenance(of: site.start.file) == .importedClassfile {
+            guard let helper = context.jvmImports?.physicalSuspendInterfaceDefaultMethod(
+                for: symbol, name: result.name, descriptor: result.suspendABI.descriptor
+            ) else {
+                throw JVMFrontendError(message: "Missing physical JVM interface suspend default method.")
+            }
+            result.owner = helper.owner
+            result.ownerIsInterface = helper.isInterface
+        }
         return result
     }
 

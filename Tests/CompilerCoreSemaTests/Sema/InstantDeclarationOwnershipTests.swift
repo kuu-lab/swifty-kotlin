@@ -262,7 +262,7 @@ struct InstantScalarGetterSourceTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource(
+        let ctx = makeContextFromSources([
             """
             import kotlin.time.*
 
@@ -272,10 +272,30 @@ struct InstantScalarGetterSourceTests {
             fun hashed(a: Instant): Int = a.hashCode()
             fun rendered(a: Instant): String = a.toString()
             """,
-            emit: useArtifact ? .executable : .kirDump,
-            includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
-        )
+            """
+            package custom
+            import kotlin.time.Instant
+
+            fun Instant.equals(other: Any?): Boolean = false
+            fun Instant.hashCode(): Int = -1
+            fun Instant.toString(): String = "extension"
+            fun Instant.compareTo(other: Instant): Int = 7
+            """,
+            """
+            package client
+            import kotlin.time.*
+            import custom.equals
+            import custom.hashCode
+            import custom.toString
+            import custom.compareTo as customOrder
+
+            fun equal(a: Instant, b: Instant): Boolean = a.equals(b)
+            fun hashed(a: Instant): Int = a.hashCode()
+            fun rendered(a: Instant): String = a.toString()
+            fun order(a: Instant, b: Instant): Int = a.compareTo(b)
+            fun alternate(a: Instant, b: Instant): Int = a.customOrder(b)
+            """,
+        ], includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try runSema(ctx)
         #expect((ctx.options.stdlibLibraryPath != nil) == useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -300,12 +320,19 @@ struct InstantScalarGetterSourceTests {
             ("hashCode", 0, sema.types.intType),
             ("toString", 0, sema.types.stringType),
         ]
-        for (name, arity, resultType) in expected {
+        func selected(_ name: String, count: Int) throws -> SemanticSymbol {
             let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
-            try #require(calls.count == 1)
-            let call = try #require(calls.first)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            try #require(calls.count == count)
+            let ids = try calls.map { call in
+                let binding = try #require(sema.bindings.callBinding(for: call))
+                return binding.chosenCallee
+            }
+            try #require(Set(ids).count == 1)
+            let id = try #require(ids.first)
+            return try #require(sema.symbols.symbol(id))
+        }
+        for (name, arity, resultType) in expected {
+            let declaration = try selected(name, count: 2)
             let signature = try #require(sema.symbols.functionSignature(for: declaration.id))
             #expect(declaration.fqName == ["kotlin", "time", "Instant", name].map(ctx.interner.intern))
             #expect(sema.symbols.parentSymbol(for: declaration.id) == instant)
@@ -314,5 +341,11 @@ struct InstantScalarGetterSourceTests {
             #expect(signature.parameterTypes.count == arity)
             #expect(signature.returnType == resultType)
         }
+        let standard = try selected("compareTo", count: 1)
+        #expect(standard.fqName == ["kotlin", "time", "compareTo"].map(ctx.interner.intern))
+        #expect(sema.symbols.isImportedStdlibSymbol(standard.id) == useArtifact)
+        let custom = try selected("customOrder", count: 1)
+        #expect(custom.fqName == ["custom", "compareTo"].map(ctx.interner.intern))
+        #expect(!sema.symbols.isImportedStdlibSymbol(custom.id))
     }
 }

@@ -110,6 +110,32 @@ extension JVMBackendTests {
                     Set<Object> set = new HashSet<>();
                     set.add(plain);
                     System.out.println(set.contains(receiver));
+                    Object companion = projectionType.getField("Companion").get(null);
+                    Method starGetter = companion.getClass().getMethod("getSTAR");
+                    Object star = starGetter.invoke(companion);
+                    Object invariant = projectionType.getMethod("invariant", kType).invoke(null, argumentType);
+                    Object contra = projectionType.getMethod("contravariant", kType).invoke(null, argumentType);
+                    Object covariant = projectionType.getMethod("covariant", kType).invoke(null, argumentType);
+                    System.out.println(star.toString().equals("*"));
+                    System.out.println(invariant.toString().equals(argumentType.toString()));
+                    System.out.println(contra.toString().equals("in " + argumentType));
+                    System.out.println(covariant.toString().equals("out " + argumentType));
+                    System.out.println(star == starGetter.invoke(companion));
+                    Class<?> varianceType = Class.forName("kotlin.reflect.KVariance");
+                    Object variance = projectionType.getMethod("getVariance").invoke(covariant);
+                    Object copy = projectionType.getMethod("copy", varianceType, kType)
+                        .invoke(covariant, variance, argumentType);
+                    System.out.println(copy != covariant && copy.equals(covariant)
+                        && copy.hashCode() == covariant.hashCode()
+                        && !copy.equals(invariant));
+                    for (Object[] invalid : new Object[][]{{null, argumentType}, {variance, null}}) {
+                        try {
+                            projectionType.getConstructor(varianceType, kType).newInstance(invalid);
+                            System.out.println(false);
+                        } catch (java.lang.reflect.InvocationTargetException e) {
+                            System.out.println(e.getCause() instanceof IllegalArgumentException);
+                        }
+                    }
                 }
             }
             """.write(to: root.appendingPathComponent("ReflectionProbe.java"), atomically: true, encoding: .utf8)
@@ -131,7 +157,7 @@ extension JVMBackendTests {
 
             let officialProbe = try java(["-cp", probeClasses.path + ":" + app + ":" + (try m11Runtime()), "ReflectionProbe"])
             #expect(officialProbe.exitCode == 0, "\(officialProbe.stderr)")
-            #expect(officialProbe.stdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
+            #expect(officialProbe.stdout == String(repeating: "true\n", count: 15))
             let ownProbe = try java(["-cp", probeClasses.path + ":" + app + ":" + ownStdlib.path, "ReflectionProbe"])
             #expect(ownProbe.exitCode == 0, "\(ownProbe.stderr)")
             #expect(ownProbe.stdout == officialProbe.stdout)

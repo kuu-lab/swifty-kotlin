@@ -45,6 +45,7 @@ import Testing
 @Suite struct JVMGenericTrailingLambdaGrammarTests {
     @Test(arguments: [
         "fun main() { consume<Int> { 1 } }",
+        "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int, String> { \"value\" } }",
         "fun main() { receiver.consume<Int> { 1 } }",
         "fun main() { consume<Int> label@ { return@label 1 } }",
@@ -122,7 +123,6 @@ import Testing
 
     @Test(arguments: [
         "fun main() { consume<> { 1 } }",
-        "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int> { 1 }",
         "fun main() { consume<Int> }",
         "fun main() { consume<Int> label@ 1 }",

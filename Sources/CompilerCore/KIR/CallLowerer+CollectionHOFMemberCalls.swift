@@ -134,8 +134,7 @@ extension CallLowerer {
         else {
             return loweredArgIDs
         }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         return [comparatorArgID, zeroExpr]
     }
 }

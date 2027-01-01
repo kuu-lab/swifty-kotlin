@@ -484,12 +484,20 @@ extension CallLowerer {
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            emitRethrowingToStringCall(
-                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
-            )
+            let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
+            if case .primitive = sema.types.kind(of: nonNullAnyFallbackReceiverType) {
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_to_string"),
+                    arguments: [loweredReceiverID, tagID],
+                    result: result,
+                    canThrow: false
+                ))
+            } else {
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
+            }
             instructions.append(.label(endLabel))
             return result
         }
@@ -510,8 +518,7 @@ extension CallLowerer {
                 into: &instructions.instructions
             )
             let receiverTag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("kk_any_hashCode"),
                 arguments: [hashReceiverID, receiverTagID],
@@ -548,10 +555,8 @@ extension CallLowerer {
                 arena: arena,
                 into: &instructions.instructions
             )
-            let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-            instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-            let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-            instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
+            let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
+            let argTagID = emitConstant(.intLiteral(argTag), type: intType, arena: arena, into: &instructions)
             emitTaggedAnyEquality(
                 chosenCallee: sema.bindings.callBindings[exprID]?.chosenCallee,
                 receiverType: anyFallbackReceiverType,
@@ -903,6 +908,21 @@ extension CallLowerer {
             instructions: &instructions.instructions
         ) {
             return finishSafeMemberCall(enumProperty, emit: &instructions)
+        }
+
+        if args.isEmpty, !ast.arena.isExplicitCall(exprID),
+           let property = sema.bindings.identifierSymbol(for: exprID)
+               ?? chosen.flatMap({ sema.symbols.accessorOwnerProperty(for: $0) }),
+           let endpoint = linkedFloatingOpenRangeEndpoint(
+               property: property, receiverType: nonNullSafeReceiverType, sema: sema, interner: interner
+           ),
+           let endpointValue = tryLowerInterfaceItablePropertyGetterRead(
+               propertySymbol: property, loweredReceiverID: loweredReceiverID,
+               resultType: sema.types.nullableAnyType, sema: sema, arena: arena,
+               interner: interner, openFloatingEndpoint: endpoint.selector, instructions: &instructions.instructions
+           )
+        {
+            return finishSafeMemberCall(endpointValue, emit: &instructions)
         }
 
         if args.isEmpty,
@@ -1357,6 +1377,20 @@ extension CallLowerer {
                 isSuperCall: isSuperCall
             ))
         } else {
+            if dispatchReceiver == nil,
+               let linkedName = chosen.flatMap(sema.symbols.externalLinkName(for:)),
+               linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+               emitLinkedFloatingOpenRangeDispatch(
+                   chosenCallee: chosen, receiverExpr: receiverExpr,
+                   receiverType: nonNullSafeReceiverType, receiverID: loweredReceiverID, ast: ast,
+                   arguments: finalArguments, result: memberResult, isSuperCall: isSuperCall,
+                   sema: sema, arena: arena, interner: interner, instructions: &instructions
+               )
+            {
+                // This selected member returns Boolean, not Nothing, and the
+                // receiver null guard has already run before argument evaluation.
+                return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
+            }
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
             // is a narrow Sema-set flag for collection HOFs, not a general "is this

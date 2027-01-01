@@ -147,30 +147,13 @@ extension DataEnumSealedSynthesisPass {
 
         let listExpr = module.arena.appendTemporary(type: returnType
         )
-        body.append(.call(callee: interner.intern("kk_enum_make_values_array"), arguments: [arrayExpr, countExpr, classIDExpr], result: listExpr, canThrow: false))
+        body.append(.call(callee: interner.intern("__kk_enum_make_values_array"), arguments: [arrayExpr, countExpr, classIDExpr], result: listExpr, canThrow: false))
 
         body.append(.returnValue(listExpr))
 
-        // Use the existing stub symbol when Sema already registered `values`
-        // directly on the enum class (collectSyntheticEnumValuesMember). Sema
-        // resolves `Direction.values()` call sites to that symbol's ID during
-        // type-checking, before this Lowering pass ever runs; calling
-        // `appendSyntheticFunctionIfNeeded` unconditionally would re-invoke
-        // `SymbolTable.define`, which mints a *second*, disconnected SymbolID
-        // for the same (fqName, .function) pair (functions are allowed to
-        // coexist as overloads), silently orphaning the already-resolved call
-        // sites from the KIR body generated here. Mirrors how
-        // `appendSyntheticEnumValueOfIfNeeded` reuses the companion's
-        // Sema-registered `valueOf` stub below.
-        let fqName = owner.fqName + [name]
-        let existingValues = sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let sym = sema.symbols.symbol(candidate),
-                  sym.kind == .function,
-                  sym.flags.contains(.synthetic),
-                  let parent = sema.symbols.parentSymbolIfKnown(for: candidate)
-            else { return false }
-            return parent == owner.id || sema.symbols.actualSymbol(for: parent) == owner.id
-        }
+        let existingValues = sema.symbols.generatedEnumFunction(
+            owner: owner.id, name: name, parameterTypes: [], returnType: returnType
+        )
         if let existingSymbol = existingValues, !existingFunctionSymbols.contains(existingSymbol) {
             sema.symbols.setParentSymbol(owner.id, for: existingSymbol)
             appendSyntheticFunctionWithSymbol(
@@ -251,7 +234,7 @@ extension DataEnumSealedSynthesisPass {
         let listExpr = module.arena.appendTemporary(type: returnType
         )
         body.append(.call(
-            callee: interner.intern("kk_enum_make_entries_list_cached"),
+            callee: interner.intern("__kk_enum_make_entries_list_cached"),
             arguments: [arrayExpr, countExpr, classIDExpr],
             result: listExpr,
             canThrow: false
@@ -743,18 +726,15 @@ extension DataEnumSealedSynthesisPass {
         existingFunctionSymbols: Set<SymbolID>,
         interner: StringInterner
     ) {
+        guard !sema.bundledIndex.contains(ownerFQName: owner.fqName, name: name, arity: 1) else { return }
         let stringType = sema.types.stringType
-
-        let fqName = owner.fqName + [name]
-        let parameterName = interner.intern("$name")
-        let parameterSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: parameterName,
-            fqName: fqName + [parameterName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
+        let valueOf = sema.symbols.registerEnumValueOf(
+            owner: owner.id, enumType: enumType, types: sema.types, interner: interner
         )
+        guard !existingFunctionSymbols.contains(valueOf),
+              let signature = sema.symbols.functionSignature(for: valueOf),
+              signature.receiverType == nil, let parameterSymbol = signature.valueParameterSymbols.first
+        else { return }
         let parameter = KIRParameter(symbol: parameterSymbol, type: stringType)
         let paramRef = module.arena.appendExpr(
             .symbolRef(parameterSymbol),
@@ -837,71 +817,10 @@ extension DataEnumSealedSynthesisPass {
         body.append(.call(callee: throwCallee, arguments: [qualifiedNameExpr], result: throwResult, canThrow: true))
         body.append(.returnValue(throwResult))
 
-        let isCompanionMember = owner.kind == .object
-        let companionType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
-        let signature = FunctionSignature(
-            receiverType: isCompanionMember ? companionType : nil,
-            parameterTypes: [stringType],
-            returnType: enumType,
-            isSuspend: false,
-            valueParameterSymbols: [parameterSymbol],
-            valueParameterHasDefaultValues: [false],
-            valueParameterIsVararg: [false]
+        appendSyntheticFunctionWithSymbol(
+            functionSymbol: valueOf, name: name, module: module, sema: sema,
+            signature: signature, params: [parameter], body: body.instructions
         )
-
-        let existingValueOf = sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let sym = sema.symbols.symbol(candidate),
-                  sym.kind == .function,
-                  sym.flags.contains(.synthetic),
-                  sema.symbols.parentSymbolIfKnown(for: candidate) == owner.id
-            else { return false }
-            return true
-        }
-        let params: [KIRParameter] = if isCompanionMember {
-            [
-                KIRParameter(
-                    symbol: sema.symbols.define(
-                        kind: .valueParameter,
-                        name: interner.intern("$self"),
-                        fqName: fqName + [interner.intern("$self")],
-                        declSite: owner.declSite,
-                        visibility: .private,
-                        flags: [.synthetic]
-                    ),
-                    type: companionType
-                ),
-                parameter,
-            ]
-        } else {
-            [parameter]
-        }
-
-        if let existingSymbol = existingValueOf, !existingFunctionSymbols.contains(existingSymbol) {
-            appendSyntheticFunctionWithSymbol(
-                functionSymbol: existingSymbol,
-                name: name,
-                module: module,
-                sema: sema,
-                signature: signature,
-                params: params,
-                body: body.instructions
-            )
-        } else {
-            appendSyntheticFunctionIfNeeded(
-                name: name,
-                owner: owner,
-                module: module,
-                sema: sema,
-                signature: signature,
-                params: params,
-                body: body.instructions,
-                existingFunctionSymbols: existingFunctionSymbols
-            )
-        }
     }
 
     func appendSyntheticEnumStaticInitIfNeeded(
@@ -992,7 +911,7 @@ extension DataEnumSealedSynthesisPass {
             ))
         }
         body.append(.call(
-            callee: interner.intern("kk_enum_register_values"),
+            callee: interner.intern("__kk_enum_register_values"),
             arguments: [typeTokenExpr, valuesArray, valuesCount],
             result: nil,
             canThrow: false

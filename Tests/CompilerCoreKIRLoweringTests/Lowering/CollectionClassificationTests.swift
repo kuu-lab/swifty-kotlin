@@ -413,7 +413,7 @@ struct CollectionClassificationTests {
         let iterableType = fixture.classType(["kotlin", "collections", "Iterable"])
         let sequenceType = fixture.classType(["kotlin", "sequences", "Sequence"])
         let symbol = fixture.sourceBackedFunctionSymbol(
-            ["kotlin", "sequences", "asSequence"], receiverType: iterableType, returnType: sequenceType
+            ["kotlin", "collections", "asSequence"], receiverType: iterableType, returnType: sequenceType
         )
         let receiver = fixture.arena.appendTemporary(type: iterableType)
         let result = fixture.arena.appendTemporary(type: sequenceType)
@@ -421,8 +421,6 @@ struct CollectionClassificationTests {
             fixture.virtualCall("asSequence", symbol: symbol, receiver: receiver, result: result),
         ]))
 
-        // Confirmed by reading Sequences.kt: `Iterable<T>.asSequence()`
-        // constructs a fresh `object : Sequence<T>`.
         #expect(state.sequenceSourceObjectExprIDs == [result.rawValue])
         #expect(state.sequenceExprIDs.isEmpty)
     }
@@ -500,7 +498,7 @@ struct CollectionClassificationTests {
         let sequenceType = fixture.classType(["kotlin", "sequences", "Sequence"])
         let iterableType = fixture.classType(["kotlin", "collections", "Iterable"])
         let sourceSymbol = fixture.sourceBackedFunctionSymbol(
-            ["kotlin", "sequences", "asSequence"],
+            ["kotlin", "collections", "asSequence"],
             receiverType: iterableType,
             returnType: sequenceType
         )
@@ -539,7 +537,7 @@ struct CollectionClassificationTests {
         let iterableType = fixture.classType(["kotlin", "collections", "Iterable"])
         let sequenceType = fixture.classType(["kotlin", "sequences", "Sequence"])
         let symbol = fixture.sourceBackedFunctionSymbol(
-            ["kotlin", "sequences", "asSequence"], receiverType: iterableType, returnType: sequenceType
+            ["kotlin", "collections", "asSequence"], receiverType: iterableType, returnType: sequenceType
         )
         let iterableReceiver = fixture.arena.appendTemporary(type: iterableType)
         let sourceObject = fixture.arena.appendTemporary(type: sequenceType)

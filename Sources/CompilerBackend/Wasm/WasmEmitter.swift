@@ -177,6 +177,8 @@ final class WasmModuleContext {
         // Opaque Instant payload follows the ordinary object dispatch slots.
         static let instantEpochSecondsOffset: Int64 = 16
         static let instantNanoOfSecondOffset: Int64 = 24
+        static let uuidMostSignificantBitsOffset: Int64 = 16
+        static let uuidLeastSignificantBitsOffset: Int64 = 24
         static let arrayTypeID: Int64 = -9_001
         static let stringTypeID: Int64 = -9_002
         static let listTypeID: Int64 = -9_010
@@ -371,8 +373,22 @@ final class WasmModuleContext {
             // not displace a hand-written wasm helper for the same stdlib
             // function (`downTo`, `step`, range iterators, ...): those bodies
             // are only the fallback for callees that would otherwise stub.
+            let shimName: String
+            if !name.hasPrefix("kk_fn_"),
+               let declaration = symbols?.symbol(symbol),
+               declaration.kind == .function, declaration.flags.contains(.importedLibrary),
+               declaration.fqName.first == interner.intern("kotlin"),
+               declaration.name == interner.intern(name),
+               let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
+               functionIndexByNameArity["\(linkName)/\(argumentCount)"] == index,
+               Self.demangleKkFnName(linkName) == name
+            {
+                shimName = linkName
+            } else {
+                shimName = name
+            }
             if let helper = preferredShimOverMaterializedBody(
-                name: name, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
+                name: shimName, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
             ) {
                 return helper
             }
