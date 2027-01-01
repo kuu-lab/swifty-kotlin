@@ -1941,6 +1941,7 @@ extension OverloadResolver {
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             starProjectedReceiverParameters: starProjectedReceiverParameters,
+            reifiedKClassArgument: reifiedKClassReceiverArgument(classReceiverType, owner: receiverOwner, ctx: ctx),
             range: call.range,
             ctx: ctx
         ) {
@@ -3260,6 +3261,15 @@ extension OverloadResolver {
             case .collapsibleMember:
                 // Imported singleton members are independently bound callables.
                 let symbol = candidate.symbol
+                if resolver.omittedDefaultCount(candidate) > 0,
+                   let owner = typeSystem.symbolTable?.parentSymbol(for: symbol),
+                   candidates.contains(where: {
+                       $0.instantiatedParameterTypes == candidate.instantiatedParameterTypes
+                           && $0.signature.parameterTypes != candidate.signature.parameterTypes
+                           && typeSystem.symbolTable?.parentSymbol(for: $0.symbol) == owner
+                   }) {
+                    return 0
+                }
                 return !call.boundObjectDispatchReceiverCandidates.contains(symbol)
                     && (!preserveMemberExtensionAmbiguity || typeSystem.symbolTable?.memberExtensionOwnerSymbol(for: symbol) == nil)
                     && resolver.isNominalMemberFunction(symbol, typeSystem: typeSystem) ? 1 : 0
@@ -3485,7 +3495,11 @@ extension OverloadResolver {
         {
             let comparesExtensionReceivers = isExtension(lhs, typeSystem: typeSystem)
                 && isExtension(rhs, typeSystem: typeSystem)
-            if comparesExtensionReceivers || lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes {
+            if comparesExtensionReceivers
+                || (lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes
+                    && lhs.usesVararg == rhs.usesVararg
+                    && omittedDefaultCount(lhs) == omittedDefaultCount(rhs))
+            {
                 let lhsReceiverSubRhs = typeSystem.isSubtype(lhsReceiver, rhsReceiver)
                 let rhsReceiverSubLhs = typeSystem.isSubtype(rhsReceiver, lhsReceiver)
                 if lhsReceiverSubRhs != rhsReceiverSubLhs {

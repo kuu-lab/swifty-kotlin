@@ -518,6 +518,7 @@ def encodeDecision : Target → Nat × Nat
   | .charIteratorNext => (1, 0)
   | .facade => (2, 0)
   | .operation index => (3, index + 1)
+  | .regexExtension => (4, 0)
 
 -- @describe word ParserProofs.Runtime.TextReferenceSelection.run
 def run (input : ScanInput) : ScanResult :=

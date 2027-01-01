@@ -128,7 +128,7 @@ final class SemaSnapshotCodec {
     private let types: TypeSystem
     private let canonicalizer: KIRCanonicalizer
     private let localOrdinals: [SymbolID: Int]
-    private let localsByOrdinal: [Int: SymbolID]
+    private let localsByOrdinal: [SymbolID]
     private var typeRefCache: [TypeID: SnapshotType?] = [:]
 
     init(
@@ -141,13 +141,11 @@ final class SemaSnapshotCodec {
         self.types = types
         canonicalizer = KIRCanonicalizer(arena: KIRArena(), interner: interner, symbols: symbols, types: types)
         var ordinals: [SymbolID: Int] = [:]
-        var byOrdinal: [Int: SymbolID] = [:]
         for (ordinal, symbol) in localSymbols.enumerated() {
             ordinals[symbol] = ordinal
-            byOrdinal[ordinal] = symbol
         }
         localOrdinals = ordinals
-        localsByOrdinal = byOrdinal
+        localsByOrdinal = localSymbols
     }
 
     func encode(symbol id: SymbolID) -> SnapshotSymbol? {
@@ -180,7 +178,7 @@ final class SemaSnapshotCodec {
             guard let lambda = exprMapping.expr(index), exprMapping.isLambda(lambda) else { return nil }
             return LeanParser.encodeSnapshotLambdaSymbol(owner: lambda, slot: slot)
         case let .local(ordinal):
-            return localsByOrdinal[ordinal]
+            return localsByOrdinal.indices.contains(ordinal) ? localsByOrdinal[ordinal] : nil
         case let .global(key, fqName):
             // `fqName` is normalized (ID-derived parts dropped), so it cannot be
             // looked up directly; narrow by short name and compare keys.

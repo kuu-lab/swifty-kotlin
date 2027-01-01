@@ -161,3 +161,16 @@ struct RuntimeKVarianceMappingTests {
         #expect(__kk_ktypeprojection_get_type(second) == runtimeNullSentinelInt)
     }
 }
+
+extension RuntimeKTypeReflectionTests {
+    @Test func renderingKeepsInvalidRegisteredTypeAndClassifierFallbacks() throws {
+        let wrong = runtimeMakeStringRaw("not a type")
+        let tagged = kk_box_int(12_347)
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            let projection = registerRuntimeObject(RuntimeKTypeProjectionBox(typeRaw: raw, variance: .out))
+            let type = RuntimeKTypeBox(classifierRaw: raw, argumentRaws: [raw, projection], isMarkedNullable: true)
+            #expect(runtimeKTypeToString(type) == "kotlin.Any<*, out kotlin.Any>?")
+        }
+    }
+}

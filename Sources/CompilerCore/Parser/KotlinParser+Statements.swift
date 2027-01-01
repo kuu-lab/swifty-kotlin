@@ -866,19 +866,31 @@ extension KotlinParser {
                         )
                     }
                 }
-                let header = parseBalancedGroup(opening: .lParen, closing: .rParen)
+                let (header, complete) = parseBalancedGroupWithCompletion(opening: .lParen, closing: .rParen)
                 children.append(.node(header))
                 range.append(arena.node(header).range)
+                if complete, loopToken.kind == .keyword(.while) {
+                    arena.loops.whileHeaderEnds.insert(arena.node(header).range.end)
+                }
             }
             appendLoopBody(into: &children, range: &range)
 
         case .keyword(.do):
+            // An unbraced nested control statement can own the first while
+            // returned by the flat body scan. Leave that pair unresolved.
+            let ownsCondition: Bool = switch stream.peek().kind {
+            case .keyword(.do), .keyword(.if), .keyword(.for), .symbol(.at): false
+            default: !(stream.peek().kind.isLabelName && stream.peek(1).kind == .symbol(.at))
+            }
             let bodyStart = stream.peek()
             appendDoWhileBody(into: &children, range: &range)
             if case .keyword(.while) = stream.peek().kind {
-                _ = consumeToken(into: &children, range: &range)
+                let keyword = consumeToken(into: &children, range: &range)
                 if case .symbol(.lParen) = stream.peek().kind {
-                    let condition = parseBalancedGroup(opening: .lParen, closing: .rParen)
+                    let (condition, complete) = parseBalancedGroupWithCompletion(opening: .lParen, closing: .rParen)
+                    if complete, ownsCondition {
+                        arena.loops.conditionByDo[loopToken.range.start] = keyword.range.start
+                    }
                     children.append(.node(condition))
                     range.append(arena.node(condition).range)
                     Self.validateEmptyDoWhile(bodyStart: bodyStart, afterCondition: stream.peek(), diagnostics: diagnostics)

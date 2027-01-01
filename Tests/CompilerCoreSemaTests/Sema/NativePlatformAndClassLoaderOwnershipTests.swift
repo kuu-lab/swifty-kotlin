@@ -5,38 +5,59 @@ import Foundation
 
 @Suite
 struct NativePlatformOwnershipTests {
-    @Test
-    func nativePlatformFallbackDoesNotClaimBundledNominalWithoutOldMarker() throws {
-        let interner = StringInterner()
-        let platform = ["kotlin", "native", "Platform"].map(interner.intern)
-        let marker = BundledMemberKey(ownerFQName: platform, name: interner.intern("canAccessUnaligned"), arity: 0)
-        let cases: [(BundledDeclarationIndex, Bool)] = [
-            (.init(nominalFQNames: [platform]), false),
-            (.init(keys: [marker]), false),
-            (.empty, true),
-        ]
+    private let names = ["Platform", "OsFamily", "CpuArchitecture", "MemoryModel"]
 
-        for (index, expectsFallback) in cases {
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            types.symbolTable = symbols
-            DataFlowSemaPhase().registerSyntheticNativePlatformStubs(
-                symbols: symbols, types: types, interner: interner, bundledIndex: index
-            )
-            let object = symbols.lookup(fqName: platform)
-            #expect((object != nil) == expectsFallback)
-            let processors = symbols.lookup(
-                fqName: platform + [interner.intern("getAvailableProcessors")]
-            )
-            #expect((processors != nil) == expectsFallback)
-            if expectsFallback {
-                let callable = try #require(processors)
-                #expect(symbols.parentSymbol(for: callable) == object)
-                #expect(symbols.functionSignature(for: callable)?.parameterTypes.isEmpty == true)
-                #expect(symbols.functionSignature(for: callable)?.returnType == types.intType)
-                #expect(symbols.externalLinkName(for: callable) == "kk_platform_getAvailableProcessors")
+    @Test
+    func nativePlatformTypesRequireStdlib() throws {
+        let ctx = try NativeStdlibOwnershipMode.none.context(for: "class Ordinary")
+        let sema = try #require(ctx.sema)
+        for name in names {
+            let fqName = ["kotlin", "native", name].map(ctx.interner.intern)
+            #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        }
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
+    func nativePlatformAndEnumMembersComeFromDeclarations(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+        @file:Suppress("DEPRECATION")
+        import kotlin.native.*
+
+        fun processors(): Int = Platform.getAvailableProcessors()
+        fun family(): OsFamily = Platform.osFamily
+        fun architecture(): CpuArchitecture = Platform.cpuArchitecture
+        fun model(): MemoryModel = Platform.memoryModel
+        fun models(): Array<MemoryModel> = MemoryModel.values()
+        fun strict(): MemoryModel = MemoryModel.valueOf("STRICT")
+        fun entries() = MemoryModel.entries
+        """)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let native = ["kotlin", "native"].map(ctx.interner.intern)
+        for name in names {
+            let fqName = native + [ctx.interner.intern(name)]
+            let symbol = try #require(symbols.lookupNominal(fqName: fqName))
+            let declaration = try #require(symbols.symbol(symbol))
+            #expect(declaration.kind == (name == "Platform" ? .object : .enumClass))
+            #expect(symbols.isSourceBackedSymbol(symbol))
+            #expect(symbols.isImportedStdlibSymbol(symbol) == (mode == .artifact))
+            let annotations = symbols.annotations(for: symbol)
+            #expect(annotations.contains { $0.annotationFQName == "kotlin.experimental.ExperimentalNativeApi" })
+            if name == "MemoryModel" {
+                #expect(annotations.contains {
+                    $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains {
+                        $0.contains("MemoryModel.EXPERIMENTAL")
+                    }
+                })
             }
         }
+        let processors = native + ["Platform", "getAvailableProcessors"].map(ctx.interner.intern)
+        let member = try #require(symbols.lookup(fqName: processors))
+        #expect(mode.matchesOrigin(of: member, in: ctx))
+        let signature = try #require(symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes.isEmpty)
+        #expect(signature.returnType == sema.types.intType)
     }
 }
 
@@ -272,12 +293,17 @@ struct NativeInputStreamDeclarationTests {
             let encoder = MetadataEncoder()
             let wire = encoder.serializeVTableSlots(layout.vtableSlots, symbols: symbols, interner: ctx.interner, mangler: NameMangler(), types: sema.types)
             if let baselineWire { #expect(wire == baselineWire) } else { baselineWire = wire }
+            let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+            let lowerer = CallLowerer(driver: driver)
+            defer { withExtendedLifetime(driver) {} }
             for (symbol, slot) in own {
                 let member = try #require(symbols.symbol(symbol)), signature = try #require(symbols.functionSignature(for: symbol))
                 try #require(links.indices.contains(slot))
                 #expect(symbols.externalLinkName(for: symbol) == links[slot])
                 #expect(member.flags.contains(.openType) == (1...11).contains(slot))
                 #expect(signature.parameterTypes.count == arities[slot])
+                #expect(lowerer.isJavaIOStreamVirtualBridge(symbol, sema: sema, interner: ctx.interner)
+                    == (1...11).contains(slot))
                 if mode == 1 { #expect(member.declSite.map { manager.path(of: $0.start.file) } == sourcePath) }
                 if slot == 4 {
                     guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
@@ -311,6 +337,43 @@ struct NativeInputStreamDeclarationTests {
                 return slot
             }
             #expect(slots == Array(1...11))
+
+            // Both overloads share one raw ABI link but have distinct typed slots.
+            let listMember = try #require(own.first { $0.value == 4 }?.key)
+            let bytesMember = try #require(own.first { $0.value == 5 }?.key)
+            let listSignature = try #require(symbols.functionSignature(for: listMember))
+            let bytesSignature = try #require(symbols.functionSignature(for: bytesMember))
+            symbols.setFunctionSignature(bytesSignature, for: listMember)
+            symbols.setFunctionSignature(listSignature, for: bytesMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setFunctionSignature(listSignature, for: listMember)
+            symbols.setFunctionSignature(bytesSignature, for: bytesMember)
+
+            var wrongSlots = layout.vtableSlots
+            wrongSlots[listMember] = 5
+            wrongSlots.removeValue(forKey: bytesMember)
+            symbols.setNominalLayout(NominalLayout(
+                objectHeaderWords: layout.objectHeaderWords,
+                instanceFieldCount: layout.instanceFieldCount,
+                instanceSizeWords: layout.instanceSizeWords,
+                fieldOffsets: layout.fieldOffsets,
+                vtableSlots: wrongSlots,
+                itableSlots: layout.itableSlots,
+                vtableSize: layout.vtableSize,
+                itableSize: layout.itableSize,
+                superClass: layout.superClass,
+                pendingRuntimeExternalSlots: layout.pendingRuntimeExternalSlots
+            ), for: owner)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setNominalLayout(layout, for: owner)
+
+            symbols.setExternalLinkName("__kk_input_stream_not_a_virtual_member", for: listMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            symbols.setExternalLinkName(links[4], for: listMember)
+            #expect(lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
         }
     }
 }

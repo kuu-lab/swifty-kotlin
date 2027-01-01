@@ -118,8 +118,6 @@ extension CallTypeChecker {
         let isMapReceiver = receiverClassification.isMapReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
         let isListReceiver = receiverClassification.isListReceiver
-        let isListFactoryReceiver = receiverClassification.isListFactoryReceiver
-        let isSyntheticSequenceReceiver = receiverClassification.isSyntheticSequenceReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
         if requiresDeclaredSequenceIndexedFoldValue(
             named: request.calleeName, args: request.args, receiverType: receiverType, ctx: request.ctx
@@ -152,11 +150,11 @@ extension CallTypeChecker {
         let isActiveCollectionHOFName: Bool = {
             guard request.knownNames.collectionHOFNames.contains(request.calleeName) else { return false }
             // Cataloged bootstrap operations do not establish overloads at
-            // other arities; let ordinary candidate lookup handle those calls.
+            // other arities or vararg shapes; leave those to ordinary lookup.
             if isSequenceReceiver,
-               sequenceCatalogAcceptsFallbackArity(
+               sequenceCatalogAcceptsFallbackShape(
                    memberName: request.calleeName,
-                   argCount: request.args.count,
+                   args: request.args,
                    interner: request.interner
                ) == false
             {
@@ -334,16 +332,6 @@ extension CallTypeChecker {
             receiverType: receiverType,
             receiverClassifier: receiverClassifier,
             receiverClassification: receiverClassification,
-            isCollectionReceiver: isCollectionReceiver,
-            isIterableReceiver: isIterableReceiver,
-            isArrayReceiver: isArrayReceiver,
-            isMapReceiver: isMapReceiver,
-            isMutableListReceiver: isMutableListReceiver,
-            isListReceiver: isListReceiver,
-            isListFactoryReceiver: isListFactoryReceiver,
-            isSyntheticSequenceReceiver: isSyntheticSequenceReceiver,
-            isSequenceReceiver: isSequenceReceiver,
-            isSetReceiver: isSetReceiver,
             isEnumEntriesReceiver: isEnumEntriesReceiver,
             isRangeReceiver: isRangeReceiver,
             calleeStr: calleeStr,

@@ -53,6 +53,42 @@ extension DataFlowSemaPhase {
         )
     }
 
+    func registerSyntheticAbstractCollectionConstructor(
+        ownerSymbol: SymbolID,
+        ownerFQName: [InternedString],
+        ownerType: TypeID,
+        typeParameterSymbol: SymbolID,
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) {
+        let initName = interner.intern("<init>")
+        let initFQName = ownerFQName + [initName]
+        if symbols.lookup(fqName: initFQName) == nil {
+            let initSymbol = symbols.define(
+                kind: .constructor,
+                name: initName,
+                fqName: initFQName,
+                declSite: nil,
+                visibility: .protected,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(ownerSymbol, for: initSymbol)
+            symbols.setFunctionSignature(
+                FunctionSignature(
+                    receiverType: nil,
+                    parameterTypes: [],
+                    returnType: ownerType,
+                    valueParameterSymbols: [],
+                    valueParameterHasDefaultValues: [],
+                    valueParameterIsVararg: [],
+                    typeParameterSymbols: [typeParameterSymbol],
+                    classTypeParameterCount: 1
+                ),
+                for: initSymbol
+            )
+        }
+    }
+
     private func registerSyntheticCollectionType(
         owner: SymbolID,
         in ownerFQName: [InternedString],
@@ -337,32 +373,11 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let initName = interner.intern("<init>")
-        let initFQName = abstractCollectionFQName + [initName]
-        if symbols.lookup(fqName: initFQName) == nil {
-            let initSymbol = symbols.define(
-                kind: .constructor,
-                name: initName,
-                fqName: initFQName,
-                declSite: nil,
-                visibility: .protected,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(abstractCollectionSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: nil,
-                    parameterTypes: [],
-                    returnType: abstractCollectionType,
-                    valueParameterSymbols: [],
-                    valueParameterHasDefaultValues: [],
-                    valueParameterIsVararg: [],
-                    typeParameterSymbols: [typeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: initSymbol
-            )
-        }
+        registerSyntheticAbstractCollectionConstructor(
+            ownerSymbol: abstractCollectionSymbol, ownerFQName: abstractCollectionFQName,
+            ownerType: abstractCollectionType, typeParameterSymbol: typeParamSymbol,
+            symbols: symbols, interner: interner
+        )
 
         return abstractCollectionSymbol
     }
@@ -376,7 +391,8 @@ extension DataFlowSemaPhase {
         parameterTypes: [TypeID],
         returnType: TypeID,
         symbols: SymbolTable,
-        interner: StringInterner
+        interner: StringInterner,
+        matchesDeclaration: (SemanticSymbol, FunctionSignature) -> Bool = { _, _ in true }
     ) {
         let memberName = interner.intern(name)
         let memberFQName = ownerFQName + [memberName]
@@ -388,7 +404,7 @@ extension DataFlowSemaPhase {
             else {
                 return false
             }
-            return signature.parameterTypes == parameterTypes
+            return signature.parameterTypes == parameterTypes && matchesDeclaration(member, signature)
         }
         guard !alreadyDeclared else { return }
 
@@ -605,32 +621,12 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(abstractMutableCollectionType, for: abstractMutableCollectionSymbol)
 
-        let initName = interner.intern("<init>")
-        let initFQName = abstractMutableCollectionFQName + [initName]
-        if symbols.lookup(fqName: initFQName) == nil {
-            let initSymbol = symbols.define(
-                kind: .constructor,
-                name: initName,
-                fqName: initFQName,
-                declSite: nil,
-                visibility: .protected,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(abstractMutableCollectionSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: nil,
-                    parameterTypes: [],
-                    returnType: abstractMutableCollectionType,
-                    valueParameterSymbols: [],
-                    valueParameterHasDefaultValues: [],
-                    valueParameterIsVararg: [],
-                    typeParameterSymbols: [typeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: initSymbol
-            )
-        }
+        registerSyntheticAbstractCollectionConstructor(
+            ownerSymbol: abstractMutableCollectionSymbol, ownerFQName: abstractMutableCollectionFQName,
+            ownerType: abstractMutableCollectionType, typeParameterSymbol: typeParamSymbol,
+            symbols: symbols, interner: interner
+        )
+
         return abstractMutableCollectionSymbol
     }
 

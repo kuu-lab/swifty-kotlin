@@ -38,8 +38,8 @@ final class ABILoweringPass: LoweringPass {
             ctx.interner.intern("kk_op_mod"),
             ctx.interner.intern("kk_op_floor_mod"),
             ctx.interner.intern("kk_op_lfloor_mod"),
-            ctx.interner.intern("kk_op_ffloor_mod"),
-            ctx.interner.intern("kk_op_dfloor_mod"),
+            ctx.interner.intern("__kk_op_ffloor_mod"),
+            ctx.interner.intern("__kk_op_dfloor_mod"),
             ctx.interner.intern("kk_op_fadd"),
             ctx.interner.intern("kk_op_fsub"),
             ctx.interner.intern("kk_op_fmul"),
@@ -298,28 +298,41 @@ final class ABILoweringPass: LoweringPass {
             newBody.instructions.reserveCapacity(function.body.count)
             var nullableGenericResults: Set<KIRExprID> = []
 
-            var intLiteralConstants: [KIRExprID: Int64] = [:]
-            var mutableIntConstants: Set<KIRExprID> = []
-            for ins in function.body {
-                switch ins {
-                case let .constValue(result, .intLiteral(value)):
-                    if let previous = intLiteralConstants[result], previous != value {
-                        mutableIntConstants.insert(result)
-                    }
-                    intLiteralConstants[result] = value
-                case let .constValue(result, _):
-                    mutableIntConstants.insert(result)
-                case let .copy(_, to):
-                    mutableIntConstants.insert(to)
-                case let .call(_, _, _, result, _, _, _, _):
-                    if let result { mutableIntConstants.insert(result) }
-                case let .virtualCall(_, _, _, _, result, _, _, _):
-                    if let result { mutableIntConstants.insert(result) }
-                default:
-                    break
+            // Most functions have no Flow emit with a nonliteral tag. Build
+            // the exact whole-body constant inventory only on that demand.
+            var cachedIntLiteralConstants: [KIRExprID: Int64]?
+            func flowEmitTag(for expr: KIRExprID) -> Int64? {
+                if case let .intLiteral(value)? = module.arena.expr(expr) {
+                    return value
                 }
+                if let cachedIntLiteralConstants {
+                    return cachedIntLiteralConstants[expr]
+                }
+                var intLiteralConstants: [KIRExprID: Int64] = [:]
+                var mutableIntConstants: Set<KIRExprID> = []
+                for ins in function.body {
+                    switch ins {
+                    case let .constValue(result, .intLiteral(value)):
+                        if let previous = intLiteralConstants[result], previous != value {
+                            mutableIntConstants.insert(result)
+                        }
+                        intLiteralConstants[result] = value
+                    case let .constValue(result, _):
+                        mutableIntConstants.insert(result)
+                    case let .copy(_, to):
+                        mutableIntConstants.insert(to)
+                    case let .call(_, _, _, result, _, _, _, _):
+                        if let result { mutableIntConstants.insert(result) }
+                    case let .virtualCall(_, _, _, _, result, _, _, _):
+                        if let result { mutableIntConstants.insert(result) }
+                    default:
+                        break
+                    }
+                }
+                for key in mutableIntConstants { intLiteralConstants.removeValue(forKey: key) }
+                cachedIntLiteralConstants = intLiteralConstants
+                return intLiteralConstants[expr]
             }
-            for key in mutableIntConstants { intLiteralConstants.removeValue(forKey: key) }
 
             func boxEnumOperand(
                 _ operand: KIRExprID, classSymbol: SymbolID,
@@ -931,17 +944,10 @@ final class ABILoweringPass: LoweringPass {
                 // arguments at this slot, so only the literal `.emit` tag is
                 // boxed. Values already boxed upstream keep their `.any`
                 // type and pass through untouched.
-                let flowEmitTag: Int64? = {
-                    guard boxedArguments.count == 3 else { return nil }
-                    if case let .intLiteral(value)? = module.arena.expr(boxedArguments[2]) {
-                        return value
-                    }
-                    return intLiteralConstants[boxedArguments[2]]
-                }()
                 if (effectiveCallee == kkFlowEmitCallee || runtimeLink == kkFlowEmitCallee),
                    boxedArguments.count == 3,
                    let types,
-                   flowEmitTag == RuntimeFlowTag.emit.rawValue,
+                   flowEmitTag(for: boxedArguments[2]) == RuntimeFlowTag.emit.rawValue,
                    let emittedType = intrinsicArgType(boxedArguments[1], arena: module.arena, types: types)
                 {
                     boxedArguments[1] = boxValueForAnySlot(

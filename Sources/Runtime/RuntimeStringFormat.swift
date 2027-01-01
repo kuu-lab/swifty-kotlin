@@ -142,11 +142,7 @@ private func runtimeValidateFormatSpecifier(_ specifier: RuntimeFormatSpecifier)
     case "b", "h":
         // '#' is checked ahead of missing width and the other bad flags
         // for %b/%h (java.util.Formatter's checkGeneral).
-        if flags.contains("#") {
-            throw RuntimeFormatError(
-                kind: "FormatFlagsConversionMismatchException",
-                message: "Conversion = \(conversion), Flags = #")
-        }
+        try flagsMismatch(["#"])
         if specifier.width == nil && flags.contains("-") { try missingFormatWidth() }
         try flagsMismatch(["+", " ", "0", ",", "("])
     case "s":
@@ -184,8 +180,7 @@ private func runtimeValidateFormatSpecifier(_ specifier: RuntimeFormatSpecifier)
         }
         switch conversion {
         case "d": try flagsMismatch(["#"])
-        case "o", "x": try flagsMismatch([","])
-        case "e": try flagsMismatch([","])
+        case "o", "x", "e": try flagsMismatch([","])
         case "g": try flagsMismatch(["#"])
         case "a": try flagsMismatch([",", "("])
         default: break
@@ -357,12 +352,7 @@ private func runtimeFormatArgumentClassName(_ value: RuntimeValue) -> String? {
 }
 
 private func runtimeFormatNominalClassName(typeID: Int64) -> String {
-    let token = Int(
-        truncatingIfNeeded: (typeID & RuntimeTypeTokenEncoding.payloadMask)
-            << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    return runtimeJavaBinaryNameForTypeToken(token)
+    runtimeJavaBinaryNameForTypeToken(runtimeNominalTypeToken(typeID))
 }
 
 private func runtimeFormatString(_ template: String, values arguments: [RuntimeValue], locale: Locale? = nil) throws -> String {
@@ -646,9 +636,6 @@ private func runtimeRenderFormattedArgument(
     locale: Locale?
 ) -> String {
     switch specifier.normalizedConversion {
-    case "s":
-        let rendered = runtimeFormatStringValue(value, specifier: specifier, locale: locale)
-        return runtimeApplyStringWidth(rendered, specifier: specifier)
     case "b":
         let boolean = runtimeFormatBooleanValue(value)
         let value = specifier.precision.map { String(boolean.prefix($0)) } ?? boolean

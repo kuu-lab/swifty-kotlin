@@ -51,7 +51,7 @@ struct LegacyAtomicValueSourceTests {
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let index = BundledDeclarationIndex.build(
-            ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+            ast: ast,
             sourceManager: ctx.sourceManager, interner: ctx.interner,
             includeUserSources: true
         )

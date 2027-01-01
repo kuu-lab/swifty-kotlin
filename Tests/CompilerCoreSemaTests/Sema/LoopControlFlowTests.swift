@@ -339,6 +339,7 @@ struct ForLoopVariableTypeAnnotationTests {
         """#, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let loopIndex = try #require(ast.arena.exprs.indices.first { index in
+            guard isUserSourceExpr(ExprID(rawValue: Int32(index)), in: ctx) else { return false }
             if case .forExpr = ast.arena.exprs[index] { return true }
             return false
         })
@@ -352,7 +353,9 @@ struct ForLoopVariableTypeAnnotationTests {
         #expect(ast.arena.expressionAnnotations(for: loopID).first?.arguments == [#""p""#])
 
         let bodyReferenceIndex = try #require(ast.arena.exprs.indices.first { index in
-            guard case let .nameRef(name, _) = ast.arena.exprs[index] else { return false }
+            guard isUserSourceExpr(ExprID(rawValue: Int32(index)), in: ctx),
+                  case let .nameRef(name, _) = ast.arena.exprs[index]
+            else { return false }
             return ctx.interner.resolve(name) == "i"
         })
         let sema = try #require(ctx.sema)

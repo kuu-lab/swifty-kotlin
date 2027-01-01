@@ -241,10 +241,7 @@ struct ObjectMemberFunctionImportTests {
 @Suite
 struct ObjectQualifiedNestedConstructorTests {
     private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
+        makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
     }
 
     @Test(arguments: [

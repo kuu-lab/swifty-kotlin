@@ -135,14 +135,8 @@ private func runtimeMultiplyMagnitudes(_ lhs: String, _ rhs: String) -> String {
             result[position] = product % 10
             carry = product / 10
         }
-        var position = leftIndex + right.count
-        while carry > 0 {
-            let sum = result[position] + carry
-            result[position] = sum % 10
-            carry = sum / 10
-            position += 1
-            if position == result.count, carry > 0 { result.append(0) }
-        }
+        // Earlier rows cannot reach this digit, and decimal carry is at most 9.
+        result[leftIndex + right.count] = carry
     }
     while result.count > 1, result.last == 0 { result.removeLast() }
     return String(decoding: result.reversed().map { UInt8($0) + 48 }, as: UTF8.self)
@@ -246,24 +240,13 @@ func runtimeBigDecimalCanonicalEquals(_ lhs: String, _ rhs: String) -> Bool {
     return lhsParts.digits == rhsParts.digits
 }
 
-private func runtimeBigDecimalFromIntegerText(_ value: Int64, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let canonical = try runtimeCanonicalDecimalString(String(value))
-            return registerRuntimeObject(RuntimeBigNumberBox(value: canonical, kind: .decimal))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
-    }
-}
-
 @_cdecl("__kk_int_toBigDecimal")
 public func __kk_int_toBigDecimal(
     _ valueRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeBigDecimalFromIntegerText(Int64(Int32(truncatingIfNeeded: valueRaw)), outThrown: outThrown)
+        registerRuntimeObject(RuntimeBigNumberBox(value: String(Int32(truncatingIfNeeded: valueRaw)), kind: .decimal))
     }
 }
 
@@ -273,7 +256,7 @@ public func __kk_long_toBigDecimal(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        runtimeBigDecimalFromIntegerText(Int64(valueRaw), outThrown: outThrown)
+        registerRuntimeObject(RuntimeBigNumberBox(value: String(Int64(valueRaw)), kind: .decimal))
     }
 }
 
@@ -282,7 +265,7 @@ public func __kk_double_toBigDecimal(
     _ valueRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         let bits = UInt64(bitPattern: Int64(valueRaw))
         let value = Double(bitPattern: bits)
         guard value.isFinite else {
@@ -320,11 +303,7 @@ public func __kk_double_toBigDecimal(
             negative: negative,
             scale: scale
         )
-        do {
-            return try runtimeMakeBigDecimal(parts)
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        return try runtimeMakeBigDecimal(parts)
     }
 }
 
@@ -339,6 +318,16 @@ private func runtimeArithmeticException(_ error: Error, outThrown: UnsafeMutable
     }
     outThrown?.pointee = runtimeAllocateArithmeticException(message: message)
     return 0
+}
+
+private func runtimeBigDecimalBridge(
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    _ body: () throws -> Int
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        do { return try body() }
+        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    }
 }
 
 private func runtimeAddBigDecimals(
@@ -388,9 +377,8 @@ public func __kk_bignum_add(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do { return try runtimeAddBigDecimals(lhsRaw, rhsRaw) }
-        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    return runtimeBigDecimalBridge(outThrown) {
+        return try runtimeAddBigDecimals(lhsRaw, rhsRaw)
     }
 }
 
@@ -400,9 +388,8 @@ public func __kk_bignum_subtract(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do { return try runtimeAddBigDecimals(lhsRaw, rhsRaw, subtract: true) }
-        catch { return runtimeArithmeticException(error, outThrown: outThrown) }
+    return runtimeBigDecimalBridge(outThrown) {
+        return try runtimeAddBigDecimals(lhsRaw, rhsRaw, subtract: true)
     }
 }
 
@@ -412,26 +399,22 @@ public func __kk_bignum_multiply(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
-            guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
-            // JDK BigDecimal.multiply clamps an out-of-range preferred scale
-            // only when the receiver is zero; a nonzero receiver still throws,
-            // including when the other operand is zero.
-            let scale = lhs.digits == "0"
-                ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
-                : combinedScale
-            return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
-                digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
-                negative: lhs.negative != rhs.negative,
-                scale: scale
-            ))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
+        guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
+        // JDK BigDecimal.multiply clamps an out-of-range preferred scale
+        // only when the receiver is zero; a nonzero receiver still throws,
+        // including when the other operand is zero.
+        let scale = lhs.digits == "0"
+            ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
+            : combinedScale
+        return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
+            digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
+            negative: lhs.negative != rhs.negative,
+            scale: scale
+        ))
     }
 }
 
@@ -443,6 +426,28 @@ private func runtimeZeroBigDecimalQuotient(preferredScale: Int) -> RuntimeBigDec
         negative: false,
         scale: min(max(preferredScale, Int(Int32.min)), Int(Int32.max))
     )
+}
+
+private func runtimeTwoFiveFactors(_ magnitude: String) -> (twos: Int, fives: Int)? {
+    var denominator = magnitude
+    var twos = 0
+    var fives = 0
+    while denominator != "1" {
+        let byTwo = runtimeDivideMagnitudes(denominator, "2")
+        if byTwo.1 == "0" {
+            denominator = byTwo.0
+            twos += 1
+            continue
+        }
+        let byFive = runtimeDivideMagnitudes(denominator, "5")
+        if byFive.1 == "0" {
+            denominator = byFive.0
+            fives += 1
+            continue
+        }
+        return nil
+    }
+    return (twos, fives)
 }
 
 private func runtimeExactDivide(
@@ -471,21 +476,7 @@ private func runtimeExactDivide(
     numerator = runtimeDivideMagnitudes(numerator, gcd).0
     denominator = runtimeDivideMagnitudes(denominator, gcd).0
 
-    var twos = 0
-    var fives = 0
-    while denominator != "1" {
-        let byTwo = runtimeDivideMagnitudes(denominator, "2")
-        if byTwo.1 == "0" {
-            denominator = byTwo.0
-            twos += 1
-            continue
-        }
-        let byFive = runtimeDivideMagnitudes(denominator, "5")
-        if byFive.1 == "0" {
-            denominator = byFive.0
-            fives += 1
-            continue
-        }
+    guard let (twos, fives) = runtimeTwoFiveFactors(denominator) else {
         throw RuntimeBigDecimalError.nonTerminating
     }
 
@@ -608,21 +599,8 @@ private func runtimeRoundedMathContextDivide(
 
 private func runtimeIsNonTerminatingDecimal(_ lhsDigits: String, _ rhsDigits: String) -> Bool {
     let gcd = runtimeGCD(lhsDigits, rhsDigits)
-    var denominator = runtimeDivideMagnitudes(rhsDigits, gcd).0
-    while true {
-        if denominator == "1" { return false }
-        let byTwo = runtimeDivideMagnitudes(denominator, "2")
-        if byTwo.1 == "0" {
-            denominator = byTwo.0
-            continue
-        }
-        let byFive = runtimeDivideMagnitudes(denominator, "5")
-        if byFive.1 == "0" {
-            denominator = byFive.0
-            continue
-        }
-        return true
-    }
+    let denominator = runtimeDivideMagnitudes(rhsDigits, gcd).0
+    return runtimeTwoFiveFactors(denominator) == nil
 }
 
 private func runtimeMathContextDivide(
@@ -666,14 +644,10 @@ public func __kk_bignum_divideMathContext(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeMathContextDivide(lhs, rhs, precision: precision, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeMathContextDivide(lhs, rhs, precision: precision, roundingMode: roundingMode))
     }
 }
 
@@ -683,14 +657,32 @@ public func __kk_bignum_divide(
     _ rhsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeExactDivide(lhs, rhs))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+    return runtimeBigDecimalBridge(outThrown) {
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeExactDivide(lhs, rhs))
+    }
+}
+
+private func runtimeShouldIncrementBigDecimal(
+    roundingMode: Int,
+    negative: Bool,
+    halfComparison: @autoclosure () -> Int,
+    lastDigitOdd: @autoclosure () -> Bool
+) throws -> Bool {
+    switch roundingMode {
+    case 0: return true
+    case 1: return false
+    case 2: return !negative
+    case 3: return negative
+    case 4, 5, 6:
+        let half = halfComparison()
+        if half != 0 { return half > 0 }
+        if roundingMode == 4 { return true }
+        if roundingMode == 5 { return false }
+        return lastDigitOdd()
+    case 7: throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
+    default: throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
     }
 }
 
@@ -702,34 +694,12 @@ private func runtimeRoundedQuotient(
 ) throws -> String {
     let (quotient, remainder) = runtimeDivideMagnitudes(numerator, denominator)
     guard remainder != "0" else { return quotient }
-    let shouldIncrement: Bool
-    switch roundingMode {
-    case 0: shouldIncrement = true
-    case 1: shouldIncrement = false
-    case 2: shouldIncrement = !negative
-    case 3: shouldIncrement = negative
-    case 4, 5, 6:
-        let halfComparison = runtimeCompareMagnitudes(
-            runtimeAddMagnitudes(remainder, remainder),
-            denominator
-        )
-        if halfComparison > 0 {
-            shouldIncrement = true
-        } else if halfComparison < 0 {
-            shouldIncrement = false
-        } else if roundingMode == 4 {
-            shouldIncrement = true
-        } else if roundingMode == 5 {
-            shouldIncrement = false
-        } else {
-            let lastDigit = quotient.utf8.last! - 48
-            shouldIncrement = lastDigit % 2 != 0
-        }
-    case 7:
-        throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
-    default:
-        throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
-    }
+    let shouldIncrement = try runtimeShouldIncrementBigDecimal(
+        roundingMode: roundingMode,
+        negative: negative,
+        halfComparison: runtimeCompareMagnitudes(runtimeAddMagnitudes(remainder, remainder), denominator),
+        lastDigitOdd: (quotient.utf8.last! - 48) % 2 != 0
+    )
     return shouldIncrement ? runtimeAddMagnitudes(quotient, "1") : quotient
 }
 
@@ -771,20 +741,16 @@ public func __kk_bignum_divideAtScale(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         guard (Int(Int32.min) ... Int(Int32.max)).contains(scale) else {
             return runtimeArithmeticException(
                 RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range"),
                 outThrown: outThrown
             )
         }
-        do {
-            let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
-            let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeScaledDivision(lhs, rhs, scale: scale, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
+        let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeScaledDivision(lhs, rhs, scale: scale, roundingMode: roundingMode))
     }
 }
 
@@ -824,18 +790,12 @@ private func runtimeSetBigDecimalScale(
         offsetBy: min(split + 1, value.digits.utf8.count)
     )).contains(where: { $0 != 48 })
 
-    let shouldIncrement: Bool
-    switch roundingMode {
-    case 0: shouldIncrement = true
-    case 1: shouldIncrement = false
-    case 2: shouldIncrement = !value.negative
-    case 3: shouldIncrement = value.negative
-    case 4: shouldIncrement = discardedIsHalfOrMore
-    case 5: shouldIncrement = discardedIsHalfOrMore && !exactlyHalf
-    case 6: shouldIncrement = discardedIsHalfOrMore && (!exactlyHalf || (kept.utf8.last! - 48) % 2 != 0)
-    case 7: throw RuntimeBigDecimalError.arithmetic("Rounding necessary")
-    default: throw RuntimeBigDecimalError.arithmetic("Invalid rounding mode")
-    }
+    let shouldIncrement = try runtimeShouldIncrementBigDecimal(
+        roundingMode: roundingMode,
+        negative: value.negative,
+        halfComparison: discardedIsHalfOrMore ? (exactlyHalf ? 0 : 1) : -1,
+        lastDigitOdd: (kept.utf8.last! - 48) % 2 != 0
+    )
     return RuntimeBigDecimalParts(
         digits: shouldIncrement ? runtimeAddMagnitudes(kept, "1") : kept,
         negative: value.negative,
@@ -850,19 +810,15 @@ public func __kk_bignum_setScale(
     _ roundingMode: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    return runtimeBigDecimalBridge(outThrown) {
         guard (Int(Int32.min) ... Int(Int32.max)).contains(scale) else {
             return runtimeArithmeticException(
                 RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range"),
                 outThrown: outThrown
             )
         }
-        do {
-            let value = try runtimeBigDecimalParts(runtimeBigDecimalValue(valueRaw, caller: #function))
-            return try runtimeMakeBigDecimal(runtimeSetBigDecimalScale(value, scale: scale, roundingMode: roundingMode))
-        } catch {
-            return runtimeArithmeticException(error, outThrown: outThrown)
-        }
+        let value = try runtimeBigDecimalParts(runtimeBigDecimalValue(valueRaw, caller: #function))
+        return try runtimeMakeBigDecimal(runtimeSetBigDecimalScale(value, scale: scale, roundingMode: roundingMode))
     }
 }
 

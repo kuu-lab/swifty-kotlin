@@ -1267,6 +1267,7 @@ extension BuildASTPhase.ExpressionParser {
         case .symbol(.rParen): return 2
         case .symbol(.at): return 3
         case .symbol(.colon): return 4
+        case .symbol(.comma): return 6
         default: return catchParameterName(kind) == nil ? 0 : 5
         }
     }

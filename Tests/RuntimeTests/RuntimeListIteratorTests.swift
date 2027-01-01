@@ -31,6 +31,18 @@ final class RuntimeListIteratorTests {
         #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
     }
 
+    private func expectHasPrevious(
+        _ result: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        if result != 0 {
+            // If result is non-zero, it should be considered "true"
+            #expect(result != 0, sourceLocation: sourceLocation)
+        } else {
+            // If result is zero, it should be considered "false"
+            Issue.record("Expected hasPrevious to return true, but got false", sourceLocation: sourceLocation)
+        }
+    }
+
     // MARK: - Basic Functionality Tests
 
     @Test
@@ -60,13 +72,7 @@ final class RuntimeListIteratorTests {
         let hasPrevResult = kk_list_iterator_hasPrevious(iterHandle)
         // Check that result represents true (non-zero) - actual implementation may return different values
         // due to kk_box_bool() issues, so we check for expected behavior
-        if hasPrevResult != 0 {
-            // If result is non-zero, it should be considered "true"
-            #expect(hasPrevResult != 0)
-        } else {
-            // If result is zero, it should be considered "false"
-            Issue.record("Expected hasPrevious to return true, but got false")
-        }
+        expectHasPrevious(hasPrevResult)
 
         // previous() should return the first element (go back to position before first)
         let prevResult = kk_list_iterator_previous(iterHandle)
@@ -92,11 +98,7 @@ final class RuntimeListIteratorTests {
         // hasPrevious should still return true
         let result2 = kk_list_iterator_hasPrevious(iterHandle)
         // Check that result represents true (non-zero)
-        if result2 != 0 {
-            #expect(result2 != 0)
-        } else {
-            Issue.record("Expected hasPrevious to return true, but got false")
-        }
+        expectHasPrevious(result2)
     }
 
     @Test
@@ -195,24 +197,15 @@ final class RuntimeListIteratorTests {
     func testMultiplePreviousCalls() {
         let iterHandle = makeListIterator([10, 20, 30, 40])
 
-        #expect(kk_list_iterator_next(iterHandle) == 10)
-        #expect(kk_list_iterator_next(iterHandle) == 20)
-        #expect(kk_list_iterator_next(iterHandle) == 30)
-        #expect(kk_list_iterator_next(iterHandle) == 40)
+        for value in [10, 20, 30, 40] {
+            #expect(kk_list_iterator_next(iterHandle) == value)
+        }
 
         // Multiple previous() calls should work correctly
-        let result1 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result1 != 0)
-        let prevResult1 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult1 == 40)
-        let result2 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result2 != 0)
-        let prevResult2 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult2 == 30)
-        let result3 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result3 != 0)
-        let prevResult3 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult3 == 20)
+        for value in [40, 30, 20] {
+            #expect(kk_list_iterator_hasPrevious(iterHandle) != 0)
+            #expect(kk_list_iterator_previous(iterHandle) == value)
+        }
     }
 
     @Test
@@ -230,11 +223,7 @@ final class RuntimeListIteratorTests {
         #expect(prevResult2 == 30)      // back to pos 2
         let result = kk_list_iterator_hasPrevious(iterHandle)
         // Check that result represents true (non-zero)
-        if result != 0 {
-            #expect(result != 0)
-        } else {
-            Issue.record("Expected hasPrevious to return true, but got false")
-        }
+        expectHasPrevious(result)
     }
 
     @Test
@@ -249,19 +238,12 @@ final class RuntimeListIteratorTests {
         // Should have previous elements
         let result1 = kk_list_iterator_hasPrevious(iterHandle)
         // Check that result represents true (non-zero)
-        if result1 != 0 {
-            #expect(result1 != 0)
-        } else {
-            Issue.record("Expected hasPrevious to return true, but got false")
-        }
+        expectHasPrevious(result1)
 
         // Exhaust all previous
-        let prevResult1 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult1 == 30)
-        let prevResult2 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult2 == 20)
-        let prevResult3 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult3 == 10)
+        for value in [30, 20, 10] {
+            #expect(kk_list_iterator_previous(iterHandle) == value)
+        }
 
         // No more previous elements
         let result2 = kk_list_iterator_hasPrevious(iterHandle)
@@ -306,17 +288,10 @@ final class RuntimeListIteratorTests {
         let result1 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result1 == 0) // kk_box_bool(0) == 0
 
-        #expect(kk_list_iterator_next(iterHandle) == 10)
-        let result2 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result2 == 1) // kk_box_bool(1) == 1
-
-        #expect(kk_list_iterator_next(iterHandle) == 20)
-        let result3 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result3 == 1) // kk_box_bool(1) == 1
-
-        #expect(kk_list_iterator_next(iterHandle) == 30)
-        let result4 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result4 == 1) // kk_box_bool(1) == 1
+        for value in [10, 20, 30] {
+            #expect(kk_list_iterator_next(iterHandle) == value)
+            #expect(kk_list_iterator_hasPrevious(iterHandle) == 1) // kk_box_bool(1) == 1
+        }
 
         var exhaustedThrown = 0
         #expect(kk_list_iterator_next(iterHandle, &exhaustedThrown) == 0)
@@ -324,14 +299,11 @@ final class RuntimeListIteratorTests {
         let result5 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result5 == 1) // Should still have previous at end
 
-        let prevResult1 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult1 == 30) // Should return 30 at end
-        let result6 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result6 == 1) // Should still have previous
-        let prevResult2 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult2 == 20)
-        let result7 = kk_list_iterator_hasPrevious(iterHandle)
-        #expect(result7 == 1) // Should still have previous
+        // Should return 30 at end, then 20; both still have previous.
+        for value in [30, 20] {
+            #expect(kk_list_iterator_previous(iterHandle) == value)
+            #expect(kk_list_iterator_hasPrevious(iterHandle) == 1)
+        }
         let prevResult3 = kk_list_iterator_previous(iterHandle)
         #expect(prevResult3 == 10)
         let result8 = kk_list_iterator_hasPrevious(iterHandle)
@@ -410,21 +382,16 @@ final class RuntimeListIteratorTests {
         #expect(kk_list_iterator_nextIndex(iterHandle) == 0)
         #expect(kk_list_iterator_previousIndex(iterHandle) == -1)
 
-        #expect(kk_list_iterator_next(iterHandle) == 10)
-        #expect(kk_list_iterator_nextIndex(iterHandle) == 1)
-        #expect(kk_list_iterator_previousIndex(iterHandle) == 0)
-
-        #expect(kk_list_iterator_next(iterHandle) == 20)
-        #expect(kk_list_iterator_nextIndex(iterHandle) == 2)
-        #expect(kk_list_iterator_previousIndex(iterHandle) == 1)
-
-        #expect(kk_list_iterator_previous(iterHandle) == 20)
-        #expect(kk_list_iterator_nextIndex(iterHandle) == 1)
-        #expect(kk_list_iterator_previousIndex(iterHandle) == 0)
-
-        #expect(kk_list_iterator_previous(iterHandle) == 10)
-        #expect(kk_list_iterator_nextIndex(iterHandle) == 0)
-        #expect(kk_list_iterator_previousIndex(iterHandle) == -1)
+        for (value, nextIndex, previousIndex) in [(10, 1, 0), (20, 2, 1)] {
+            #expect(kk_list_iterator_next(iterHandle) == value)
+            #expect(kk_list_iterator_nextIndex(iterHandle) == nextIndex)
+            #expect(kk_list_iterator_previousIndex(iterHandle) == previousIndex)
+        }
+        for (value, nextIndex, previousIndex) in [(20, 1, 0), (10, 0, -1)] {
+            #expect(kk_list_iterator_previous(iterHandle) == value)
+            #expect(kk_list_iterator_nextIndex(iterHandle) == nextIndex)
+            #expect(kk_list_iterator_previousIndex(iterHandle) == previousIndex)
+        }
     }
 
     @Test

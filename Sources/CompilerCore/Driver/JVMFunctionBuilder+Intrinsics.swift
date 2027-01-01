@@ -88,6 +88,13 @@ extension JVMFunctionBuilder {
         return object
     }
     func intrinsicCall(_ symbolID: SymbolID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
+        if program.sema.wellKnownSymbols.reflectIntrinsic(for: symbolID) == .typeOf {
+            guard args.isEmpty, let binding = program.sema.bindings.callBinding(for: id),
+                  binding.chosenCallee == symbolID, binding.substitutedTypeArguments.count == 1
+            else { throw fail("JVM typeOf requires one concrete type argument and no value arguments.", id) }
+            let type = program.specialized(binding.substitutedTypeArguments[0])
+            return JVMIntrinsicResult(value: try directTypeOf(type, id: id))
+        }
         if let method = program.builtinMethod(symbolID) {
             let receiver = try method.isConstructor || method.isStatic ? nil : instance(id)
             return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))

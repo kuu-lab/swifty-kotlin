@@ -1,12 +1,13 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 /// Per-index state for plugin-owned projected calls. Only explicit FileID
 /// registration by a producer can authorize a projected method.
 final class JVMClasspathPluginBindings {
-    private var projectedCalls: [FileID: (method: JVMForeignMethod, composable: JVMCompose.ImportedCall?)] = [:]
-    private(set) var importedCalls: [SymbolID: JVMCompose.ImportedCall] = [:]
+    private var projectedCalls: [FileID: (method: JVMForeignMethod, composable: JVMImportedComposeCall?)] = [:]
+    private(set) var importedCalls: [SymbolID: JVMImportedComposeCall] = [:]
     private(set) var composableSymbols: Set<SymbolID> = []
     private(set) var callbackParameters: [SymbolID: Set<Int>] = [:]
 
-    func registerProjectedCall(_ method: JVMForeignMethod, composable: JVMCompose.ImportedCall?, for file: FileID) {
+    func registerProjectedCall(_ method: JVMForeignMethod, composable: JVMImportedComposeCall?, for file: FileID) {
         projectedCalls[file] = (method, composable)
     }
 

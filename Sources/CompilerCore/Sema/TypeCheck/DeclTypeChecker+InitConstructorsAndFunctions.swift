@@ -1444,13 +1444,10 @@ extension DeclTypeChecker {
            case let .nameRef(returnsName, _) = returnsCalleeExpr,
            ["returns", "returnsNotNull"].contains(interner.resolve(returnsName))
         {
-            let returnsValue: Bool?
             let returnCondition: ContractReturnCondition
             if returnsName == knownNames.returnsNotNull, returnsArgs.isEmpty {
-                returnsValue = nil
                 returnCondition = .returnsNotNull
             } else if returnsName == knownNames.returns, returnsArgs.isEmpty {
-                returnsValue = nil
                 returnCondition = .normally
                 if sema.symbols.contractReturnsEffect(for: symbol) == nil {
                     sema.symbols.setContractReturnsEffect(
@@ -1461,19 +1458,16 @@ extension DeclTypeChecker {
             } else if returnsArgs.count == 1,
                       let boolValue = extractBooleanLiteral(returnsArgs[0].expr, ast: ast, interner: interner)
             {
-                returnsValue = boolValue
                 returnCondition = boolValue ? .returnsTrue : .returnsFalse
             } else if returnsArgs.count == 1,
                       isNullLiteralExpr(returnsArgs[0].expr, ast: ast)
             {
-                returnsValue = nil
                 returnCondition = .returnsNull
             } else {
                 return
             }
             recordReturnsImpliesEffect(
-                impliesArgs: impliesArgs,
-                returnsValue: returnsValue,
+                conditionExprID: impliesArgs[0].expr,
                 returnCondition: returnCondition,
                 function: function,
                 symbol: symbol,
@@ -1556,8 +1550,7 @@ extension DeclTypeChecker {
     }
 
     private func recordReturnsImpliesEffect(
-        impliesArgs: [CallArgument],
-        returnsValue: Bool?,
+        conditionExprID: ExprID,
         returnCondition: ContractReturnCondition,
         function: FunDecl,
         symbol: SymbolID,
@@ -1567,14 +1560,14 @@ extension DeclTypeChecker {
         sema: SemaModule,
         scope: Scope
     ) {
-        guard let conditionExpr = ast.arena.expr(impliesArgs[0].expr) else {
+        guard let conditionExpr = ast.arena.expr(conditionExprID) else {
             return
         }
 
         if case let .binary(.logicalAnd, lhs, rhs, _) = conditionExpr {
             for operand in [lhs, rhs] {
                 recordReturnsImpliesEffect(
-                    impliesArgs: [CallArgument(expr: operand)], returnsValue: returnsValue,
+                    conditionExprID: operand,
                     returnCondition: returnCondition, function: function, symbol: symbol,
                     signature: signature, ast: ast, interner: interner, sema: sema, scope: scope
                 )
@@ -1680,6 +1673,7 @@ extension DeclTypeChecker {
                 for: symbol
             )
             guard returnCondition != .returnsNotNull, returnCondition != .returnsNull else { return }
+            let returnsValue: Bool? = returnCondition == .normally ? nil : returnCondition == .returnsTrue
             sema.symbols.setContractConditionEffect(
                 ContractConditionEffect(
                     conditionParameterIndex: parameterIndex,

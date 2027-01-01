@@ -428,7 +428,7 @@ extension WasmRuntimeHelpers {
         edges: [(String, String)]
     ) {
         let edgeHelper = ctx.emittedHelperIndex(
-            for: "kk_type_register_super", argumentCount: 2
+            for: "__kk_type_register_super", argumentCount: 2
         )
         emitTypeEdges(&code, edgeHelper: edgeHelper, edges: edges)
     }

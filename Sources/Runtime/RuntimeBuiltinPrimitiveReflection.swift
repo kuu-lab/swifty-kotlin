@@ -3,17 +3,6 @@ import Foundation
 private let builtinPrimitiveMemberLock = NSLock()
 private let builtinPrimitiveConstructorLock = NSLock()
 
-private let builtinUnsignedDataGet: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    property, receiver, thrown in
-    let arguments = registerRuntimeObject(RuntimeListBox(elements: [receiver]))
-    return __kk_kcallable_call(property, arguments, thrown)
-}
-private let builtinUIntDataDelegate: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
-    _, _, thrown in
-    thrown?.pointee = 0
-    return runtimeNullSentinelInt
-}
-
 private func invokeBuiltinPrimitiveConstructor(
     _ token: Int, _ arguments: Int, _: Int, _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
@@ -355,6 +344,16 @@ private func compareBuiltinFloating<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) 
     return 0
 }
 
+private func builtinFloatingResult<T: BinaryFloatingPoint>(_ operation: Int, _ lhs: T, _ rhs: T) -> T {
+    switch operation {
+    case 0: lhs + rhs
+    case 1: lhs - rhs
+    case 2: lhs * rhs
+    case 3: lhs / rhs
+    default: lhs.truncatingRemainder(dividingBy: rhs)
+    }
+}
+
 private func invokeBuiltinFloatingArithmetic(_ member: Int, values: [Int]) -> Int {
     let isDouble = member >= 1900
     let base = isDouble ? 1900 : 1800
@@ -371,14 +370,7 @@ private func invokeBuiltinFloatingArithmetic(_ member: Int, values: [Int]) -> In
         default: rhs = kk_bits_to_double(kk_unbox_double(values[1]))
         }
         if operation == 5 { return kk_box_int(compareBuiltinFloating(lhs, rhs)) }
-        let result: Double
-        switch operation {
-        case 0: result = lhs + rhs
-        case 1: result = lhs - rhs
-        case 2: result = lhs * rhs
-        case 3: result = lhs / rhs
-        default: result = lhs.truncatingRemainder(dividingBy: rhs)
-        }
+        let result = builtinFloatingResult(operation, lhs, rhs)
         return kk_box_double_nonnull(kk_double_to_bits(result))
     }
     let lhs = kk_bits_to_float(kk_unbox_float(values[0]))
@@ -389,14 +381,7 @@ private func invokeBuiltinFloatingArithmetic(_ member: Int, values: [Int]) -> In
     default: rhs = kk_bits_to_float(kk_unbox_float(values[1]))
     }
     if operation == 5 { return kk_box_int(compareBuiltinFloating(lhs, rhs)) }
-    let result: Float
-    switch operation {
-    case 0: result = lhs + rhs
-    case 1: result = lhs - rhs
-    case 2: result = lhs * rhs
-    case 3: result = lhs / rhs
-    default: result = lhs.truncatingRemainder(dividingBy: rhs)
-    }
+    let result = builtinFloatingResult(operation, lhs, rhs)
     return kk_box_float(kk_float_to_bits(result))
 }
 
@@ -430,8 +415,14 @@ private func invokeBuiltinLongArithmetic(_ member: Int, values: [Int], outThrown
     let operation = (member - 700) / 8
     let kind = (member - 700) % 8
     let left = Int64(kk_unbox_long(values[0]))
+    return invokeBuiltinInt64Arithmetic(left, operation: operation, kind: kind, operand: values[1], outThrown: outThrown)
+}
+
+private func invokeBuiltinInt64Arithmetic(
+    _ left: Int64, operation: Int, kind: Int, operand: Int, outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
     if kind <= 3 {
-        let right = kind == 3 ? Int64(kk_unbox_long(values[1])) : Int64(Int32(truncatingIfNeeded: kk_unbox_int(values[1])))
+        let right = kind == 3 ? Int64(kk_unbox_long(operand)) : Int64(Int32(truncatingIfNeeded: kk_unbox_int(operand)))
         if (operation == 3 || operation == 4) && right == 0 {
             outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
             return runtimeNullSentinelInt
@@ -449,33 +440,15 @@ private func invokeBuiltinLongArithmetic(_ member: Int, values: [Int], outThrown
     }
     if kind == 4 {
         let lhs = Float(left)
-        let rhs = kk_bits_to_float(kk_unbox_float(values[1]))
-        if operation == 5 {
-            return kk_box_int(rhs.isNaN ? -1 : lhs < rhs ? -1 : lhs > rhs ? 1 : (lhs == 0 && rhs.sign == .minus ? 1 : 0))
-        }
-        let result: Float
-        switch operation {
-        case 0: result = lhs + rhs
-        case 1: result = lhs - rhs
-        case 2: result = lhs * rhs
-        case 3: result = lhs / rhs
-        default: result = lhs.truncatingRemainder(dividingBy: rhs)
-        }
+        let rhs = kk_bits_to_float(kk_unbox_float(operand))
+        if operation == 5 { return kk_box_int(compareBuiltinFloating(lhs, rhs)) }
+        let result = builtinFloatingResult(operation, lhs, rhs)
         return kk_box_float(kk_float_to_bits(result))
     }
     let lhs = Double(left)
-    let rhs = kk_bits_to_double(kk_unbox_double(values[1]))
-    if operation == 5 {
-        return kk_box_int(rhs.isNaN ? -1 : lhs < rhs ? -1 : lhs > rhs ? 1 : (lhs == 0 && rhs.sign == .minus ? 1 : 0))
-    }
-    let result: Double
-    switch operation {
-    case 0: result = lhs + rhs
-    case 1: result = lhs - rhs
-    case 2: result = lhs * rhs
-    case 3: result = lhs / rhs
-    default: result = lhs.truncatingRemainder(dividingBy: rhs)
-    }
+    let rhs = kk_bits_to_double(kk_unbox_double(operand))
+    if operation == 5 { return kk_box_int(compareBuiltinFloating(lhs, rhs)) }
+    let result = builtinFloatingResult(operation, lhs, rhs)
     return kk_box_double_nonnull(kk_double_to_bits(result))
 }
 
@@ -500,56 +473,7 @@ private func invokeBuiltinIntArithmetic(_ member: Int, values: [Int], outThrown:
         }
         return kk_box_int(Int(result))
     }
-    if operandKind == 3 {
-        let left = Int64(lhs)
-        let rhs = Int64(kk_unbox_long(values[1]))
-        if (operation == 3 || operation == 4) && rhs == 0 {
-            outThrown?.pointee = runtimeAllocateArithmeticException(message: "/ by zero")
-            return runtimeNullSentinelInt
-        }
-        if operation == 5 { return kk_box_int(left < rhs ? -1 : left > rhs ? 1 : 0) }
-        let result: Int64
-        switch operation {
-        case 0: result = left &+ rhs
-        case 1: result = left &- rhs
-        case 2: result = left &* rhs
-        case 3: result = left == .min && rhs == -1 ? .min : left / rhs
-        default: result = left == .min && rhs == -1 ? 0 : left % rhs
-        }
-        return kk_box_long_nonnull(Int(result))
-    }
-    if operandKind == 4 {
-        let left = Float(lhs)
-        let rhs = kk_bits_to_float(kk_unbox_float(values[1]))
-        if operation == 5 {
-            let result = rhs.isNaN ? -1 : left < rhs ? -1 : left > rhs ? 1 : (left == 0 && rhs.sign == .minus ? 1 : 0)
-            return kk_box_int(result)
-        }
-        let result: Float
-        switch operation {
-        case 0: result = left + rhs
-        case 1: result = left - rhs
-        case 2: result = left * rhs
-        case 3: result = left / rhs
-        default: result = left.truncatingRemainder(dividingBy: rhs)
-        }
-        return kk_box_float(kk_float_to_bits(result))
-    }
-    let left = Double(lhs)
-    let rhs = kk_bits_to_double(kk_unbox_double(values[1]))
-    if operation == 5 {
-        let result = rhs.isNaN ? -1 : left < rhs ? -1 : left > rhs ? 1 : (left == 0 && rhs.sign == .minus ? 1 : 0)
-        return kk_box_int(result)
-    }
-    let result: Double
-    switch operation {
-    case 0: result = left + rhs
-    case 1: result = left - rhs
-    case 2: result = left * rhs
-    case 3: result = left / rhs
-    default: result = left.truncatingRemainder(dividingBy: rhs)
-    }
-    return kk_box_double_nonnull(kk_double_to_bits(result))
+    return invokeBuiltinInt64Arithmetic(Int64(lhs), operation: operation, kind: operandKind, operand: values[1], outThrown: outThrown)
 }
 
 func ensureBuiltinPrimitiveMembers(_ kclassRaw: Int) {
@@ -589,145 +513,19 @@ func ensureBuiltinPrimitiveMembers(_ kclassRaw: Int) {
     let invoker = unsafeBitCast(invoke, to: Int.self)
     let emptyList = registerRuntimeObject(RuntimeListBox(elements: []))
     let receiverName = "kotlin.\(name)"
-    for (index, functionName, resultName, resultToken) in [
-        (0, "toString", "kotlin.String", RuntimeTypeTokenEncoding.stringBase),
-        (1, "hashCode", "kotlin.Int", RuntimeTypeTokenEncoding.intBase),
-        (2, "equals", "kotlin.Boolean", RuntimeTypeTokenEncoding.booleanBase),
-    ] {
-        let nameRaw = runtimeMakeStringRaw(functionName)
-        let returnRaw = runtimeMakeStringRaw(resultName)
-        let arity = index == 2 ? 2 : 1
-        let flags = index == 2 ? 4 : 0
-        let raw = __kk_kfunction_create(nameRaw, arity, returnRaw, flags, 0, 0)
-        _ = kk_callable_ref_tag_kfunction(raw, nameRaw, returnRaw, arity, flags)
-        // KUU-3947: `fun kotlin.Int.equals(kotlin.Any?): kotlin.Boolean` —
-        // pin the JVM-style signature so the handle does not render
-        // `<object 0x…>`.
-        __kk_function_set_description(
-            raw,
-            runtimeMakeStringRaw("fun \(receiverName).\(functionName)(\(index == 2 ? "kotlin.Any?" : "")): \(resultName)"),
-            0
-        )
-        let receiver = __kk_kparameter_create_typed(
-            0, runtimeNullSentinelInt, runtimeMakeStringRaw(receiverName), 0, 0, Int(token), raw
-        )
-        runtimeKParameterBox(from: receiver)?.reflectedTypeRaw = type(receiverName, token)
-        var parameters = [receiver]
-        if index == 2 {
-            let anyNullable = RuntimeTypeTokenEncoding.anyBase | RuntimeTypeTokenEncoding.nullableBit
-            let other = __kk_kparameter_create_typed(
-                1, runtimeMakeStringRaw("other"), runtimeMakeStringRaw("kotlin.Any?"), 0, 2, Int(anyNullable), raw
-            )
-            runtimeKParameterBox(from: other)?.reflectedTypeRaw = type("kotlin.Any?", anyNullable)
-            parameters.append(other)
-        }
-        let parameterList = registerRuntimeObject(RuntimeListBox(elements: parameters))
-        _ = __kk_kcallable_register(raw, invoker, index, parameterList, emptyList, 1, 0, 0, 0)
-        _ = __kk_kcallable_register_return_type(raw, type(resultName, resultToken))
-        _ = __kk_kclass_register_member(kclassRaw, raw)
-    }
-    if token == RuntimeTypeTokenEncoding.intBase || token == RuntimeTypeTokenEncoding.byteBase
-        || token == RuntimeTypeTokenEncoding.shortBase || token == RuntimeTypeTokenEncoding.longBase {
-        let operandTypes: [(String, Int64)] = [
-            ("Byte", RuntimeTypeTokenEncoding.byteBase), ("Short", RuntimeTypeTokenEncoding.shortBase),
-            ("Int", RuntimeTypeTokenEncoding.intBase), ("Long", RuntimeTypeTokenEncoding.longBase),
-            ("Float", RuntimeTypeTokenEncoding.floatBase), ("Double", RuntimeTypeTokenEncoding.doubleBase),
-        ]
-        for (operation, functionName) in ["plus", "minus", "times", "div", "rem", "compareTo"].enumerated() {
-            for (kind, (operandName, operandToken)) in operandTypes.enumerated() {
-                let isLongResult = token == RuntimeTypeTokenEncoding.longBase && kind <= 3 && operation != 5
-                let resultToken = operation == 5 ? RuntimeTypeTokenEncoding.intBase
-                    : isLongResult ? RuntimeTypeTokenEncoding.longBase
-                    : kind <= 2 ? RuntimeTypeTokenEncoding.intBase : operandToken
-                let resultName = operation == 5 ? "Int" : isLongResult ? "Long" : kind <= 2 ? "Int" : operandName
-                let nameRaw = runtimeMakeStringRaw(functionName)
-                let resultRaw = runtimeMakeStringRaw("kotlin.\(resultName)")
-                let raw = __kk_kfunction_create(nameRaw, 2, resultRaw, 4, 0, 0)
-                _ = kk_callable_ref_tag_kfunction(raw, nameRaw, resultRaw, 2, 4)
-                __kk_function_set_description(
-                    raw,
-                    runtimeMakeStringRaw("fun \(receiverName).\(functionName)(kotlin.\(operandName)): kotlin.\(resultName)"),
-                    0
-                )
-                let receiver = __kk_kparameter_create_typed(0, runtimeNullSentinelInt, runtimeMakeStringRaw(receiverName), 0, 0, Int(token), raw)
-                runtimeKParameterBox(from: receiver)?.reflectedTypeRaw = type(receiverName, token)
-                let operandTypeName = "kotlin.\(operandName)"
-                let other = __kk_kparameter_create_typed(1, runtimeMakeStringRaw("other"), runtimeMakeStringRaw(operandTypeName), 0, 2, Int(operandToken), raw)
-                runtimeKParameterBox(from: other)?.reflectedTypeRaw = type(operandTypeName, operandToken)
-                let parameters = registerRuntimeObject(RuntimeListBox(elements: [receiver, other]))
-                let memberBase = token == RuntimeTypeTokenEncoding.longBase ? 700 : 100
-                _ = __kk_kcallable_register(raw, invoker, memberBase + operation * 8 + kind, parameters, emptyList, 1, 0, 0, 0)
-                _ = __kk_kcallable_register_return_type(raw, type("kotlin.\(resultName)", resultToken))
-                _ = __kk_kclass_register_member(kclassRaw, raw)
-            }
-        }
-        func addIntMember(
-            _ functionName: String, resultName: String, resultToken: Int64,
-            operand: (name: String, type: String, token: Int64)? = nil, member: Int, flags: Int
-        ) {
-            let nameRaw = runtimeMakeStringRaw(functionName)
-            let resultRaw = runtimeMakeStringRaw(resultName)
-            let raw = __kk_kfunction_create(nameRaw, operand == nil ? 1 : 2, resultRaw, flags, 0, 0)
-            _ = kk_callable_ref_tag_kfunction(raw, nameRaw, resultRaw, operand == nil ? 1 : 2, flags)
-            __kk_function_set_description(
-                raw,
-                runtimeMakeStringRaw("fun \(receiverName).\(functionName)(\(operand.map { $0.type } ?? "")): \(resultName)"),
-                0
-            )
-            let receiver = __kk_kparameter_create_typed(0, runtimeNullSentinelInt, runtimeMakeStringRaw(receiverName), 0, 0, Int(token), raw)
-            runtimeKParameterBox(from: receiver)?.reflectedTypeRaw = type(receiverName, token)
-            var parameters = [receiver]
-            if let operand {
-                let other = __kk_kparameter_create_typed(1, runtimeMakeStringRaw(operand.name), runtimeMakeStringRaw(operand.type), 0, 2, Int(operand.token), raw)
-                runtimeKParameterBox(from: other)?.reflectedTypeRaw = type(operand.type, operand.token)
-                parameters.append(other)
-            }
-            let list = registerRuntimeObject(RuntimeListBox(elements: parameters))
-            _ = __kk_kcallable_register(raw, invoker, member, list, emptyList, 1, 0, 0, 0)
-            _ = __kk_kcallable_register_return_type(raw, type(resultName, resultToken))
-            _ = __kk_kclass_register_member(kclassRaw, raw)
-        }
-        let unary: [(String, String, Int64)] = [
-            ("unaryPlus", "Int", RuntimeTypeTokenEncoding.intBase), ("unaryMinus", "Int", RuntimeTypeTokenEncoding.intBase),
-            ("inc", "Int", RuntimeTypeTokenEncoding.intBase), ("dec", "Int", RuntimeTypeTokenEncoding.intBase),
-            ("inv", "Int", RuntimeTypeTokenEncoding.intBase), ("toByte", "Byte", RuntimeTypeTokenEncoding.byteBase),
-            ("toShort", "Short", RuntimeTypeTokenEncoding.shortBase), ("toInt", "Int", RuntimeTypeTokenEncoding.intBase),
-            ("toLong", "Long", RuntimeTypeTokenEncoding.longBase), ("toFloat", "Float", RuntimeTypeTokenEncoding.floatBase),
-            ("toDouble", "Double", RuntimeTypeTokenEncoding.doubleBase), ("toChar", "Char", RuntimeTypeTokenEncoding.charBase),
-        ]
-        for (index, entry) in unary.enumerated() {
-            let narrow = token == RuntimeTypeTokenEncoding.byteBase || token == RuntimeTypeTokenEncoding.shortBase
-            if narrow && index == 4 { continue }
-            let receiverResult = (narrow && (index == 2 || index == 3)) || (token == RuntimeTypeTokenEncoding.longBase && index < 5)
-            let memberBase = token == RuntimeTypeTokenEncoding.byteBase ? 500 : token == RuntimeTypeTokenEncoding.shortBase ? 600 : token == RuntimeTypeTokenEncoding.longBase ? 800 : 200
-            addIntMember(entry.0, resultName: receiverResult ? receiverName : "kotlin.\(entry.1)", resultToken: receiverResult ? token : entry.2, member: memberBase + index, flags: index < 4 ? 4 : 0)
-        }
-        if token == RuntimeTypeTokenEncoding.intBase || token == RuntimeTypeTokenEncoding.longBase {
-            for (index, name) in ["and", "or", "xor", "shl", "shr", "ushr"].enumerated() {
-                let operandToken = index < 3 ? token : RuntimeTypeTokenEncoding.intBase
-                let operandType = index < 3 ? receiverName : "kotlin.Int"
-                let memberBase = token == RuntimeTypeTokenEncoding.longBase ? 900 : 300
-                addIntMember(name, resultName: receiverName, resultToken: token,
-                             operand: (index < 3 ? "other" : "bitCount", operandType, operandToken), member: memberBase + index, flags: 8)
-            }
-        }
-        for (operation, name) in ["rangeTo", "rangeUntil"].enumerated() {
-            for (kind, (operandName, operandToken)) in operandTypes.prefix(4).enumerated() {
-                let resultName = token == RuntimeTypeTokenEncoding.longBase || kind == 3 ? "kotlin.ranges.LongRange" : "kotlin.ranges.IntRange"
-                let resultToken = (runtimeStableNominalTypeID(fqName: resultName) << RuntimeTypeTokenEncoding.payloadShift) | RuntimeTypeTokenEncoding.nominalBase
-                addIntMember(name, resultName: resultName, resultToken: resultToken,
-                             operand: ("other", "kotlin.\(operandName)", operandToken), member: (token == RuntimeTypeTokenEncoding.longBase ? 1000 : 400) + operation * 4 + kind, flags: 4)
-            }
-        }
-    }
+
     func addSpecificMember(
         _ functionName: String, resultName: String, resultToken: Int64,
         operand: (name: String, type: String, token: Int64)? = nil, member: Int, flags: Int
     ) {
         let functionNameRaw = runtimeMakeStringRaw(functionName)
         let resultRaw = runtimeMakeStringRaw(resultName)
-        let raw = __kk_kfunction_create(functionNameRaw, operand == nil ? 1 : 2, resultRaw, flags, 0, 0)
-        _ = kk_callable_ref_tag_kfunction(raw, functionNameRaw, resultRaw, operand == nil ? 1 : 2, flags)
+        let arity = operand == nil ? 1 : 2
+        let raw = __kk_kfunction_create(functionNameRaw, arity, resultRaw, flags, 0, 0)
+        _ = kk_callable_ref_tag_kfunction(raw, functionNameRaw, resultRaw, arity, flags)
+        // KUU-3947: `fun kotlin.Int.equals(kotlin.Any?): kotlin.Boolean` —
+        // pin the JVM-style signature so the handle does not render
+        // `<object 0x…>`.
         __kk_function_set_description(
             raw,
             runtimeMakeStringRaw("fun \(receiverName).\(functionName)(\(operand.map { $0.type } ?? "")): \(resultName)"),
@@ -746,15 +544,73 @@ func ensureBuiltinPrimitiveMembers(_ kclassRaw: Int) {
         _ = __kk_kcallable_register_return_type(raw, type(resultName, resultToken))
         _ = __kk_kclass_register_member(kclassRaw, raw)
     }
+    addSpecificMember("toString", resultName: "kotlin.String", resultToken: RuntimeTypeTokenEncoding.stringBase, member: 0, flags: 0)
+    addSpecificMember("hashCode", resultName: "kotlin.Int", resultToken: RuntimeTypeTokenEncoding.intBase, member: 1, flags: 0)
+    addSpecificMember(
+        "equals", resultName: "kotlin.Boolean", resultToken: RuntimeTypeTokenEncoding.booleanBase,
+        operand: ("other", "kotlin.Any?", RuntimeTypeTokenEncoding.anyBase | RuntimeTypeTokenEncoding.nullableBit),
+        member: 2, flags: 4
+    )
+
+    let operandTypes: [(String, Int64)] = [
+        ("Byte", RuntimeTypeTokenEncoding.byteBase), ("Short", RuntimeTypeTokenEncoding.shortBase),
+        ("Int", RuntimeTypeTokenEncoding.intBase), ("Long", RuntimeTypeTokenEncoding.longBase),
+        ("Float", RuntimeTypeTokenEncoding.floatBase), ("Double", RuntimeTypeTokenEncoding.doubleBase),
+    ]
+    if token == RuntimeTypeTokenEncoding.intBase || token == RuntimeTypeTokenEncoding.byteBase
+        || token == RuntimeTypeTokenEncoding.shortBase || token == RuntimeTypeTokenEncoding.longBase {
+        let arithmeticBase = token == RuntimeTypeTokenEncoding.longBase ? 700 : 100
+        for (operation, functionName) in ["plus", "minus", "times", "div", "rem", "compareTo"].enumerated() {
+            for (kind, (operandName, operandToken)) in operandTypes.enumerated() {
+                let isLongResult = token == RuntimeTypeTokenEncoding.longBase && kind <= 3 && operation != 5
+                let resultToken = operation == 5 ? RuntimeTypeTokenEncoding.intBase
+                    : isLongResult ? RuntimeTypeTokenEncoding.longBase
+                    : kind <= 2 ? RuntimeTypeTokenEncoding.intBase : operandToken
+                let resultName = operation == 5 ? "Int" : isLongResult ? "Long" : kind <= 2 ? "Int" : operandName
+                addSpecificMember(
+                    functionName, resultName: "kotlin.\(resultName)", resultToken: resultToken,
+                    operand: ("other", "kotlin.\(operandName)", operandToken),
+                    member: arithmeticBase + operation * 8 + kind, flags: 4
+                )
+            }
+        }
+        let unary: [(String, String, Int64)] = [
+            ("unaryPlus", "Int", RuntimeTypeTokenEncoding.intBase), ("unaryMinus", "Int", RuntimeTypeTokenEncoding.intBase),
+            ("inc", "Int", RuntimeTypeTokenEncoding.intBase), ("dec", "Int", RuntimeTypeTokenEncoding.intBase),
+            ("inv", "Int", RuntimeTypeTokenEncoding.intBase), ("toByte", "Byte", RuntimeTypeTokenEncoding.byteBase),
+            ("toShort", "Short", RuntimeTypeTokenEncoding.shortBase), ("toInt", "Int", RuntimeTypeTokenEncoding.intBase),
+            ("toLong", "Long", RuntimeTypeTokenEncoding.longBase), ("toFloat", "Float", RuntimeTypeTokenEncoding.floatBase),
+            ("toDouble", "Double", RuntimeTypeTokenEncoding.doubleBase), ("toChar", "Char", RuntimeTypeTokenEncoding.charBase),
+        ]
+        for (index, entry) in unary.enumerated() {
+            let narrow = token == RuntimeTypeTokenEncoding.byteBase || token == RuntimeTypeTokenEncoding.shortBase
+            if narrow && index == 4 { continue }
+            let receiverResult = (narrow && (index == 2 || index == 3)) || (token == RuntimeTypeTokenEncoding.longBase && index < 5)
+            let memberBase = token == RuntimeTypeTokenEncoding.byteBase ? 500 : token == RuntimeTypeTokenEncoding.shortBase ? 600 : token == RuntimeTypeTokenEncoding.longBase ? 800 : 200
+            addSpecificMember(entry.0, resultName: receiverResult ? receiverName : "kotlin.\(entry.1)", resultToken: receiverResult ? token : entry.2, member: memberBase + index, flags: index < 4 ? 4 : 0)
+        }
+        if token == RuntimeTypeTokenEncoding.intBase || token == RuntimeTypeTokenEncoding.longBase {
+            for (index, name) in ["and", "or", "xor", "shl", "shr", "ushr"].enumerated() {
+                let operandToken = index < 3 ? token : RuntimeTypeTokenEncoding.intBase
+                let operandType = index < 3 ? receiverName : "kotlin.Int"
+                let memberBase = token == RuntimeTypeTokenEncoding.longBase ? 900 : 300
+                addSpecificMember(name, resultName: receiverName, resultToken: token,
+                                  operand: (index < 3 ? "other" : "bitCount", operandType, operandToken), member: memberBase + index, flags: 8)
+            }
+        }
+        for (operation, name) in ["rangeTo", "rangeUntil"].enumerated() {
+            for (kind, (operandName, operandToken)) in operandTypes.prefix(4).enumerated() {
+                let resultName = token == RuntimeTypeTokenEncoding.longBase || kind == 3 ? "kotlin.ranges.LongRange" : "kotlin.ranges.IntRange"
+                let resultToken = (runtimeStableNominalTypeID(fqName: resultName) << RuntimeTypeTokenEncoding.payloadShift) | RuntimeTypeTokenEncoding.nominalBase
+                addSpecificMember(name, resultName: resultName, resultToken: resultToken,
+                                  operand: ("other", "kotlin.\(operandName)", operandToken), member: (token == RuntimeTypeTokenEncoding.longBase ? 1000 : 400) + operation * 4 + kind, flags: 4)
+            }
+        }
+    }
     if token == RuntimeTypeTokenEncoding.floatBase || token == RuntimeTypeTokenEncoding.doubleBase {
         let isDouble = token == RuntimeTypeTokenEncoding.doubleBase
-        let operands: [(String, Int64)] = [
-            ("Byte", RuntimeTypeTokenEncoding.byteBase), ("Short", RuntimeTypeTokenEncoding.shortBase),
-            ("Int", RuntimeTypeTokenEncoding.intBase), ("Long", RuntimeTypeTokenEncoding.longBase),
-            ("Float", RuntimeTypeTokenEncoding.floatBase), ("Double", RuntimeTypeTokenEncoding.doubleBase),
-        ]
         for (operation, name) in ["plus", "minus", "times", "div", "rem", "compareTo"].enumerated() {
-            for (kind, operand) in operands.enumerated() {
+            for (kind, operand) in operandTypes.enumerated() {
                 let resultToken = operation == 5 ? RuntimeTypeTokenEncoding.intBase
                     : isDouble || kind == 5 ? RuntimeTypeTokenEncoding.doubleBase : RuntimeTypeTokenEncoding.floatBase
                 let resultName = operation == 5 ? "kotlin.Int"
@@ -878,9 +734,9 @@ func ensureBuiltinPrimitiveMembers(_ kclassRaw: Int) {
             0
         )
         _ = kk_object_register_itable_iface(property, Int(kProperty1RuntimeTypeID), 1)
-        _ = kk_object_register_itable_method(property, 1, 0, unsafeBitCast(builtinUnsignedDataGet, to: Int.self))
-        _ = kk_object_register_itable_method(property, 1, 1, unsafeBitCast(builtinUIntDataDelegate, to: Int.self))
-        _ = kk_object_register_itable_method(property, 1, 2, unsafeBitCast(builtinUnsignedDataGet, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 0, unsafeBitCast(builtinPropertyGet, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 1, unsafeBitCast(builtinPropertyDelegate, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 2, unsafeBitCast(builtinPropertyGet, to: Int.self))
         let receiver = __kk_kparameter_create_typed(
             0, runtimeNullSentinelInt, runtimeMakeStringRaw(receiverName), 0, 0, Int(token), property
         )

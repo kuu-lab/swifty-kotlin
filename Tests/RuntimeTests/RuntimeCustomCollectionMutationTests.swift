@@ -203,6 +203,67 @@ struct RuntimeCustomCollectionMutationTests {
     }
 
     @Test
+    func mutableListSourceMutationsPreserveSlotAndThrownResult() throws {
+        typealias Entry = @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias Checked = (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias Legacy = (Int, Int) -> Int
+        let remove: Entry = { recordSourceCall($0, $1, $2, resultOffset: 100) }
+        let clear: KKFunctionEntryPoint1 = { recordSourceCall($0, -42, $1, resultOffset: 200) }
+        let removeAll: Entry = { recordSourceCall($0, $1, $2, resultOffset: 300) }
+        let retainAll: Entry = { recordSourceCall($0, $1, $2, resultOffset: 400) }
+        let raw = kk_object_new(4, 0)
+        let missing = kk_object_new(0, 0)
+        let failure = runtimeAllocateIllegalStateException(message: "source list mutation")
+        let roots = [raw, missing, failure].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        let box = try #require(resolveRuntimeHandle(raw, as: RuntimeObjectBox.self))
+        _ = kk_object_register_itable_iface(raw, Int(runtimeMutableListInterfaceTypeID), 0)
+        _ = kk_object_register_itable_method(raw, 0, 7, unsafeBitCast(remove, to: Int.self))
+        _ = kk_object_register_itable_method(raw, 0, 8, unsafeBitCast(clear, to: Int.self))
+        _ = kk_object_register_itable_method(raw, 0, 9, unsafeBitCast(removeAll, to: Int.self))
+        _ = kk_object_register_itable_method(raw, 0, 10, unsafeBitCast(retainAll, to: Int.self))
+        let cases: [(Int, Int, Int, Checked, Legacy)] = [
+            (7, 42, 142, kk_mutable_list_remove_checked, kk_mutable_list_remove),
+            (8, -42, 158, { raw, _, thrown in kk_mutable_list_clear_checked(raw, thrown) },
+             { raw, _ in kk_mutable_list_clear(raw) }),
+            (9, 42, 342, kk_mutable_list_removeAll_checked, kk_mutable_list_removeAll),
+            (10, 42, 442, kk_mutable_list_retainAll_checked, kk_mutable_list_retainAll),
+        ]
+        for (slot, operand, expected, checked, legacy) in cases {
+            let count = box.elements[1]
+            box.elements[0] = 0
+            var thrown = -99
+            let missingChecked = checked(missing, 42, &thrown)
+            #expect(thrown == 0)
+            let missingLegacy = legacy(missing, 42)
+            if slot == 8 {
+                #expect(missingChecked == 0 && missingLegacy == 0)
+            } else {
+                #expect(kk_unbox_bool(missingChecked) == 0 && kk_unbox_bool(missingLegacy) == 0)
+            }
+            #expect(box.elements[1] == count)
+
+            thrown = -99
+            #expect(checked(raw, 42, &thrown) == expected)
+            #expect(thrown == 0)
+            #expect(Array(box.elements[1...3]) == [count + 1, operand, 0])
+            #expect(legacy(raw, 42) == expected)
+            #expect(Array(box.elements[1...3]) == [count + 2, operand, 0])
+
+            box.elements[0] = failure
+            thrown = -99
+            #expect(checked(raw, 42, &thrown) == expected)
+            #expect(thrown == failure)
+            #expect(Array(box.elements[1...3]) == [count + 3, operand, 0])
+        }
+        let count = box.elements[1]
+        var thrown = -99
+        #expect(kk_mutable_list_remove_dispatch(raw, 42, &thrown) == 142)
+        #expect(thrown == failure)
+        #expect(Array(box.elements[1...3]) == [count + 1, 42, 0])
+    }
+
+    @Test
     func listsReadSourceIteratorForInsertionAndContainsForFiltering() throws {
         let list = registerRuntimeObject(RuntimeListBox(elements: [1, 3]))
         let box = try #require(runtimeListBox(from: list))

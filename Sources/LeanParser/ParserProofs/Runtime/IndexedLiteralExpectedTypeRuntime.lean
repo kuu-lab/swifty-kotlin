@@ -31,28 +31,11 @@ namespace ParserProofs.Runtime.UncheckedArrayViewLiteral
 
 open ParserProofs.IndexedLiteralExpectedType
 
-structure ViewInput where
-  valueIsLiteral : Bool
-  receiverIsUnsafeCast : Bool
-  castOperandHasType : Bool
-  sourceIsKotlinArray : Bool
-  sourcePrimitive : Option PrimitiveKind
-  viewIsKotlinArray : Bool
-  viewElementIsNonNullAny : Bool
-
 structure ViewResult where
   expected : Option PrimitiveKind
 
 -- @describe scalar ParserProofs.Runtime.UncheckedArrayViewLiteral.run
-def run (input : ViewInput) : ViewResult :=
-  ⟨uncheckedViewExpectedType {
-    valueIsLiteral := input.valueIsLiteral
-    receiverIsUnsafeCast := input.receiverIsUnsafeCast
-    castOperandHasType := input.castOperandHasType
-    sourceIsKotlinArray := input.sourceIsKotlinArray
-    sourcePrimitive := input.sourcePrimitive
-    viewIsKotlinArray := input.viewIsKotlinArray
-    viewElementIsNonNullAny := input.viewElementIsNonNullAny
-  }⟩
+def run (input : ViewFacts) : ViewResult :=
+  ⟨uncheckedViewExpectedType input⟩
 
 end ParserProofs.Runtime.UncheckedArrayViewLiteral
