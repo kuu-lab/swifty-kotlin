@@ -63,9 +63,22 @@ package enum LeanNativeSourceLocationPlanner {
         words.append(UInt64(plannedBodyCount))
         words.append(UInt64(plannedRanges.count))
 
-        let sortedFileIDs = debugFileIDs.sorted { $0.rawValue < $1.rawValue }
-        words.append(UInt64(sortedFileIDs.count))
-        words.append(contentsOf: sortedFileIDs.map { UInt64(bitPattern: Int64($0.rawValue)) })
+        if plannedRanges.isEmpty {
+            // Without instruction positions, Lean only observes membership of
+            // the function's file (and only when a source manager exists).
+            if sourceManagerAvailable, let file = functionRange?.start.file,
+               debugFileIDs.contains(file)
+            {
+                words.append(1)
+                words.append(UInt64(bitPattern: Int64(file.rawValue)))
+            } else {
+                words.append(0)
+            }
+        } else {
+            let sortedFileIDs = debugFileIDs.sorted { $0.rawValue < $1.rawValue }
+            words.append(UInt64(sortedFileIDs.count))
+            words.append(contentsOf: sortedFileIDs.map { UInt64(bitPattern: Int64($0.rawValue)) })
+        }
         for range in plannedRanges {
             if let start = range?.start {
                 words.append(1)
