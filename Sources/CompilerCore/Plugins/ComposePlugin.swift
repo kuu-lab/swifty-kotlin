@@ -8,6 +8,22 @@ struct ComposePlugin: CompilerPlugin {
     static let immutableFQName = "androidx.compose.runtime.Immutable"
     static let composerFQName = ["androidx", "compose", "runtime", "Composer"]
 
+    private struct DeclaredAnnotations {
+        let composable, readOnly, disallow, stable, immutable: Bool
+
+        init(_ context: CompilerPluginSemaContext) {
+            func isDeclared(_ fqName: String) -> Bool {
+                context.symbols.lookup(fqName: context.interner.internQualifiedName(fqName)) != nil
+            }
+
+            composable = isDeclared(ComposePlugin.composableFQName)
+            readOnly = isDeclared(ComposePlugin.readonlyComposableFQName)
+            disallow = isDeclared(ComposePlugin.disallowComposableCallsFQName)
+            stable = isDeclared(ComposePlugin.stableFQName)
+            immutable = isDeclared(ComposePlugin.immutableFQName)
+        }
+    }
+
     func applySemaTransform(_ context: CompilerPluginSemaContext) {
         let hasConfig = context.pluginConfig.values[id] != nil
         guard hasConfig || hasComposeAnnotations(in: context) else {
@@ -37,42 +53,19 @@ struct ComposePlugin: CompilerPlugin {
             )))
         }
 
-        let hasComposableSym = symbols.lookup(
-            fqName: ["androidx", "compose", "runtime", "Composable"].map { interner.intern($0) }
-        ) != nil
-        let hasReadOnlySym = symbols.lookup(
-            fqName: ["androidx", "compose", "runtime", "ReadOnlyComposable"].map { interner.intern($0) }
-        ) != nil
-        let hasDisallowSym = symbols.lookup(
-            fqName: ["androidx", "compose", "runtime", "DisallowComposableCalls"].map { interner.intern($0) }
-        ) != nil
-        let hasStableSym = symbols.lookup(
-            fqName: ["androidx", "compose", "runtime", "Stable"].map { interner.intern($0) }
-        ) != nil
-        let hasImmutableSym = symbols.lookup(
-            fqName: ["androidx", "compose", "runtime", "Immutable"].map { interner.intern($0) }
-        ) != nil
-
+        let declared = DeclaredAnnotations(context)
         for file in context.ast.sortedFiles {
             for declID in file.topLevelDecls {
-                scanDeclRecursively(
-                    declID: declID,
-                    context: context,
-                    hasComposableSym: hasComposableSym,
-                    hasReadOnlySym: hasReadOnlySym,
-                    hasDisallowSym: hasDisallowSym,
-                    hasStableSym: hasStableSym,
-                    hasImmutableSym: hasImmutableSym
-                )
+                scanDeclRecursively(declID: declID, context: context, declared: declared)
             }
         }
 
         for symbol in symbols.allSymbols() where symbol.kind == .function {
             let anns = symbols.annotations(for: symbol.id)
-            if anns.contains(where: { isComposableAnnotation($0.annotationFQName, allowShort: hasComposableSym) }) {
+            if anns.contains(where: { isComposableAnnotation($0.annotationFQName, allowShort: declared.composable) }) {
                 context.sema.composableFunctions.insert(symbol.id)
             }
-            if anns.contains(where: { isReadOnlyAnnotation($0.annotationFQName, allowShort: hasReadOnlySym) }) {
+            if anns.contains(where: { isReadOnlyAnnotation($0.annotationFQName, allowShort: declared.readOnly) }) {
                 context.sema.readonlyComposableFunctions.insert(symbol.id)
             }
         }
@@ -138,75 +131,47 @@ struct ComposePlugin: CompilerPlugin {
     private static func scanDeclRecursively(
         declID: DeclID,
         context: CompilerPluginSemaContext,
-        hasComposableSym: Bool,
-        hasReadOnlySym: Bool,
-        hasDisallowSym: Bool,
-        hasStableSym: Bool,
-        hasImmutableSym: Bool
+        declared: DeclaredAnnotations
     ) {
         guard let decl = context.ast.arena.decl(declID) else { return }
         let symbols = context.symbols
         let symID = context.bindings.declSymbols[declID]
+        var children: [DeclID] = []
 
         switch decl {
         case let .classDecl(classDecl):
             if let symID {
                 let symAnns = symbols.annotations(for: symID).map(\.annotationFQName)
                 if classDecl.annotations.contains(where: {
-                    isStableAnnotation($0.name, allowShort: hasStableSym)
-                        || isImmutableAnnotation($0.name, allowShort: hasImmutableSym)
+                    isStableAnnotation($0.name, allowShort: declared.stable)
+                        || isImmutableAnnotation($0.name, allowShort: declared.immutable)
                 }) || symAnns.contains(where: {
-                    isStableAnnotation($0, allowShort: hasStableSym)
-                        || isImmutableAnnotation($0, allowShort: hasImmutableSym)
+                    isStableAnnotation($0, allowShort: declared.stable)
+                        || isImmutableAnnotation($0, allowShort: declared.immutable)
                 }) {
                     context.sema.stableAnnotatedSymbols.insert(symID)
                 }
             }
-            for childDecl in classDecl.memberFunctions + classDecl.memberProperties + classDecl.nestedClasses + classDecl.nestedObjects + stubCompanion(classDecl.companionObject, at: classDecl.range, context: context) {
-                scanDeclRecursively(
-                    declID: childDecl,
-                    context: context,
-                    hasComposableSym: hasComposableSym,
-                    hasReadOnlySym: hasReadOnlySym,
-                    hasDisallowSym: hasDisallowSym,
-                    hasStableSym: hasStableSym,
-                    hasImmutableSym: hasImmutableSym
-                )
-            }
+            children = classDecl.memberFunctions + classDecl.memberProperties
+                + classDecl.nestedClasses + classDecl.nestedObjects
+                + stubCompanion(classDecl.companionObject, at: classDecl.range, context: context)
 
         case let .interfaceDecl(interfaceDecl):
-            for childDecl in interfaceDecl.memberFunctions + interfaceDecl.memberProperties + interfaceDecl.nestedClasses + interfaceDecl.nestedObjects + stubCompanion(interfaceDecl.companionObject, at: interfaceDecl.range, context: context) {
-                scanDeclRecursively(
-                    declID: childDecl,
-                    context: context,
-                    hasComposableSym: hasComposableSym,
-                    hasReadOnlySym: hasReadOnlySym,
-                    hasDisallowSym: hasDisallowSym,
-                    hasStableSym: hasStableSym,
-                    hasImmutableSym: hasImmutableSym
-                )
-            }
+            children = interfaceDecl.memberFunctions + interfaceDecl.memberProperties
+                + interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
+                + stubCompanion(interfaceDecl.companionObject, at: interfaceDecl.range, context: context)
 
         case let .objectDecl(objectDecl):
-            for childDecl in objectDecl.memberFunctions + objectDecl.memberProperties + objectDecl.nestedClasses + objectDecl.nestedObjects {
-                scanDeclRecursively(
-                    declID: childDecl,
-                    context: context,
-                    hasComposableSym: hasComposableSym,
-                    hasReadOnlySym: hasReadOnlySym,
-                    hasDisallowSym: hasDisallowSym,
-                    hasStableSym: hasStableSym,
-                    hasImmutableSym: hasImmutableSym
-                )
-            }
+            children = objectDecl.memberFunctions + objectDecl.memberProperties
+                + objectDecl.nestedClasses + objectDecl.nestedObjects
 
         case let .funDecl(funDecl):
             guard let symID else { return }
             let symAnns = symbols.annotations(for: symID).map(\.annotationFQName)
-            let isComposable = funDecl.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: hasComposableSym) })
-                || symAnns.contains(where: { isComposableAnnotation($0, allowShort: hasComposableSym) })
-            let isReadOnly = funDecl.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: hasReadOnlySym) })
-                || symAnns.contains(where: { isReadOnlyAnnotation($0, allowShort: hasReadOnlySym) })
+            let isComposable = funDecl.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: declared.composable) })
+                || symAnns.contains(where: { isComposableAnnotation($0, allowShort: declared.composable) })
+            let isReadOnly = funDecl.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: declared.readOnly) })
+                || symAnns.contains(where: { isReadOnlyAnnotation($0, allowShort: declared.readOnly) })
 
             if isComposable {
                 if funDecl.isSuspend {
@@ -242,18 +207,18 @@ struct ComposePlugin: CompilerPlugin {
                        typeRefHasAnnotation(
                            typeRef,
                            arena: context.ast.arena,
-                           predicate: { isComposableAnnotation($0.name, allowShort: hasComposableSym) }
+                           predicate: { isComposableAnnotation($0.name, allowShort: declared.composable) }
                        )
                     {
                         context.sema.composableFunctionParameters.insert(paramSym)
                     }
-                    let disallowOnParam = param.annotations.contains(where: { isDisallowAnnotation($0.name, allowShort: hasDisallowSym) })
-                        || paramSymAnns.contains(where: { isDisallowAnnotation($0, allowShort: hasDisallowSym) })
+                    let disallowOnParam = param.annotations.contains(where: { isDisallowAnnotation($0.name, allowShort: declared.disallow) })
+                        || paramSymAnns.contains(where: { isDisallowAnnotation($0, allowShort: declared.disallow) })
                         || (param.type.map {
                             typeRefHasAnnotation(
                                 $0,
                                 arena: context.ast.arena,
-                                predicate: { isDisallowAnnotation($0.name, allowShort: hasDisallowSym) }
+                                predicate: { isDisallowAnnotation($0.name, allowShort: declared.disallow) }
                             )
                         } ?? false)
                     if disallowOnParam {
@@ -265,12 +230,12 @@ struct ComposePlugin: CompilerPlugin {
         case let .propertyDecl(propDecl):
             guard let symID else { return }
             let symAnns = symbols.annotations(for: symID).map(\.annotationFQName)
-            let propComposable = propDecl.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: hasComposableSym) })
-                || symAnns.contains(where: { isComposableAnnotation($0, allowShort: hasComposableSym) })
-            let getterComposable = propDecl.getter?.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: hasComposableSym) }) == true
-            let isReadOnly = propDecl.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: hasReadOnlySym) })
-                || propDecl.getter?.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: hasReadOnlySym) }) == true
-                || symAnns.contains(where: { isReadOnlyAnnotation($0, allowShort: hasReadOnlySym) })
+            let propComposable = propDecl.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: declared.composable) })
+                || symAnns.contains(where: { isComposableAnnotation($0, allowShort: declared.composable) })
+            let getterComposable = propDecl.getter?.annotations.contains(where: { isComposableAnnotation($0.name, allowShort: declared.composable) }) == true
+            let isReadOnly = propDecl.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: declared.readOnly) })
+                || propDecl.getter?.annotations.contains(where: { isReadOnlyAnnotation($0.name, allowShort: declared.readOnly) }) == true
+                || symAnns.contains(where: { isReadOnlyAnnotation($0, allowShort: declared.readOnly) })
 
             if propComposable || getterComposable {
                 if propDecl.isVar {
@@ -286,23 +251,22 @@ struct ComposePlugin: CompilerPlugin {
                         range: propDecl.range
                     )
                 }
-                context.sema.composableFunctions.insert(symID)
-                let syntheticGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symID)
-                context.sema.composableFunctions.insert(syntheticGetter)
+                var ids = [symID, SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symID)]
                 if let extGetter = symbols.extensionPropertyGetterAccessor(for: symID) {
-                    context.sema.composableFunctions.insert(extGetter)
+                    ids.append(extGetter)
                 }
+                context.sema.composableFunctions.formUnion(ids)
                 if isReadOnly {
-                    context.sema.readonlyComposableFunctions.insert(symID)
-                    context.sema.readonlyComposableFunctions.insert(syntheticGetter)
-                    if let extGetter = symbols.extensionPropertyGetterAccessor(for: symID) {
-                        context.sema.readonlyComposableFunctions.insert(extGetter)
-                    }
+                    context.sema.readonlyComposableFunctions.formUnion(ids)
                 }
             }
 
         default:
             break
+        }
+
+        for child in children {
+            scanDeclRecursively(declID: child, context: context, declared: declared)
         }
     }
 

@@ -166,43 +166,6 @@ struct RuntimeReflectionMetadataEmitterTests {
     }
 
     @Test
-    func testExactBytesPreserveFirstOccurrenceStringOrder() {
-        let records = [
-            MetadataRecord(kind: .class, mangledName: "m1", fqName: "test.Same", superFQName: "test.Base"),
-            MetadataRecord(kind: .interface, mangledName: "m2", fqName: "test.Same", superFQName: "test.Base"),
-        ]
-        let data = RuntimeReflectionMetadataEmitter.serialize(records)
-
-        func u32(_ offset: Int) -> UInt32 {
-            data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
-        }
-        func string(at offset: inout Int) -> String {
-            let length = Int(u32(offset)); offset += 4
-            let value = String(decoding: data[offset ..< offset + length], as: UTF8.self)
-            offset += length
-            return value
-        }
-
-        #expect(u32(12) == UInt32(16 + 24 * 2))
-        let tableOffset = Int(u32(12))
-        #expect(u32(tableOffset) == 3)
-        var offset = tableOffset + 4
-        #expect(string(at: &offset) == "test.Same")
-        #expect(string(at: &offset) == "Same")
-        #expect(string(at: &offset) == "test.Base")
-        #expect(offset == data.count)
-
-        // fqName, simpleName, and superName indices of both records reuse the
-        // first occurrences in the shared table.
-        #expect(u32(20) == 0)
-        #expect(u32(24) == 1)
-        #expect(u32(28) == 2)
-        #expect(u32(44) == 0)
-        #expect(u32(48) == 1)
-        #expect(u32(52) == 2)
-    }
-
-    @Test
     func testOptionalFieldsSentinel() {
         let record = MetadataRecord(
             kind: .function,

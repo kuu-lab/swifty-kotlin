@@ -348,6 +348,7 @@ extension ControlFlowTypeChecker {
             var allSeenConditionKeys: Set<WhenConditionKey> = []
             var nextBranchFlowState = ctx.flowState.includingMembers(from: locals)
 
+            var ignoredCoverageConfirmed = false
             func recordCoverage(for conditionID: ExprID, conditionType: TypeID, isGuarded: Bool) {
                 guard let conditionExpr = ast.arena.expr(conditionID) else {
                     return
@@ -385,6 +386,12 @@ extension ControlFlowTypeChecker {
                     break
                 }
 
+                // Lean's guardedCoverageIsIgnored theorem and the .other
+                // case both yield zero actions. Confirm once within this when;
+                // all condition facts above and nonzero plans stay unchanged.
+                let ignoresCoverage = isGuarded || inputKind == .other
+                if ignoresCoverage, ignoredCoverageConfirmed { return }
+
                 let actions = requireLeanResult(LeanParser.whenCoverageInputActions(
                     kind: inputKind,
                     valueIsTrue: valueIsTrue,
@@ -394,6 +401,10 @@ extension ControlFlowTypeChecker {
                     isNegated: isNegated,
                     isGuarded: isGuarded
                 ))
+                if ignoresCoverage, actions.isEmpty {
+                    ignoredCoverageConfirmed = true
+                    return
+                }
 
                 func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString) {
                     guard let conditionSymbol = sema.symbols.symbol(conditionSymbolID) else {

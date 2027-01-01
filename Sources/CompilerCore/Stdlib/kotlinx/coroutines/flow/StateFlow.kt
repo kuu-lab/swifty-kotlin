@@ -31,19 +31,6 @@ internal class HotFlowSubscription<T> {
     private var waitingCollector: CompletableDeferred<T>? = null
     private val lock = SynchronizedObject()
 
-    fun emit(value: T) {
-        val waiting = synchronized(lock) {
-            val waiting = waitingCollector
-            if (waiting == null) {
-                pendingValues.add(value)
-            } else {
-                waitingCollector = null
-            }
-            waiting
-        }
-        waiting?.complete(value)
-    }
-
     fun emitConflated(value: T) {
         val waiting = synchronized(lock) {
             val waiting = waitingCollector
@@ -121,13 +108,8 @@ public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedF
         }
     }
 
-    private fun subscriptionCounter(): MutableStateFlow<Int> {
-        val existing = subscribers
-        if (existing != null) return existing
-        val counter = MutableStateFlow(0)
-        subscribers = counter
-        return counter
-    }
+    private fun subscriptionCounter(): MutableStateFlow<Int> =
+        subscribers ?: MutableStateFlow(0).also { subscribers = it }
 
     override fun tryEmit(value: T): Boolean {
         this.value = value
@@ -158,14 +140,7 @@ public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedF
         collectImpl(collector, null)
     }
 
-    internal suspend fun collectWithSharing(
-        collector: suspend (T) -> Unit,
-        sharing: SnapshotSharingController
-    ) {
-        collectImpl(collector, sharing)
-    }
-
-    private suspend fun collectImpl(
+    internal suspend fun collectImpl(
         collector: suspend (T) -> Unit,
         sharing: SnapshotSharingController?
     ) {

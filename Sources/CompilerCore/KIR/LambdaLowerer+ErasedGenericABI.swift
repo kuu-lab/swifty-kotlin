@@ -16,10 +16,19 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) -> TypeID {
-        erasedReturnBoxCallee(returnType, returnsErasedGeneric: returnsErasedGeneric,
-                              sema: sema, arena: arena, interner: interner) != nil
-            ? sema.types.anyType
-            : returnType
+        guard returnsErasedGeneric,
+              BoxingCalleeTable.forLowering(interner: interner, arena: arena).boxCallee(
+                  for: resolveValueClassKind(
+                      sema.types.kind(of: returnType),
+                      types: sema.types,
+                      symbols: sema.symbols
+                  ),
+                  requireNonNull: true
+              ) != nil
+        else {
+            return returnType
+        }
+        return sema.types.anyType
     }
 
     /// The box is emitted here rather than left to `ABILoweringPass` because the
@@ -61,28 +70,6 @@ extension LambdaLowerer {
             sema: sema,
             into: &instructions
         )
-    }
-
-    private func erasedReturnBoxCallee(
-        _ returnType: TypeID,
-        returnsErasedGeneric: Bool,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner
-    ) -> InternedString? {
-        guard returnsErasedGeneric,
-              let callee = BoxingCalleeTable.forLowering(interner: interner, arena: arena).boxCallee(
-                  for: resolveValueClassKind(
-                      sema.types.kind(of: returnType),
-                      types: sema.types,
-                      symbols: sema.symbols
-                  ),
-                  requireNonNull: true
-              )
-        else {
-            return nil
-        }
-        return callee
     }
 }
 

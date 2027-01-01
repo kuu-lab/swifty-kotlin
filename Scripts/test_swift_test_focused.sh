@@ -13,6 +13,7 @@ import tempfile
 
 scripts = Path(sys.argv[1])
 sys.path.insert(0, str(scripts))
+import resolve_ci_test_sources as resolver
 from resolve_ci_test_sources import resolve, focused_check
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -80,8 +81,18 @@ print(os.environ.get('RESULT', 'Test run with 2 tests in 1 suite passed'))
     # Normal CI also requires the constrained-extension provider and its dependencies (#28402).
     # It retains the additional unmatched member test, but not the unrelated trait.
     assert normal == {"ExampleTests": sorted(expected["ExampleTests"] + ["UnmatchedTests.swift"])}, normal
-    selected = resolve(root, targets, [check], focused=True)
-    assert selected == expected, selected
+    original_lexer = resolver.swift_tokens
+    tokenized = []
+    def count_tokens(source):
+        tokenized.append(source)
+        return original_lexer(source)
+    resolver.swift_tokens = count_tokens
+    try:
+        selected = resolve(root, targets, [check], focused=True)
+        assert selected == expected, selected
+        assert len(tokenized) == len(fixtures), tokenized
+    finally:
+        resolver.swift_tokens = original_lexer
     # A default resolver invocation after the local mode must still be unchanged.
     assert resolve(root, targets, [check]) == normal
 

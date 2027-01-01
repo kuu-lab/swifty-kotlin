@@ -77,6 +77,26 @@ func isUserSourceExpr(_ id: ExprID, in ctx: CompilationContext) -> Bool {
     return isUserSourceRange(range, in: ctx)
 }
 
+func firstUserExprID(
+    in ctx: CompilationContext,
+    where predicate: (ExprID, Expr) -> Bool
+) -> ExprID? {
+    guard let ast = ctx.ast else { return nil }
+    return firstExprID(in: ast) { exprID, expr in
+        isUserSourceExpr(exprID, in: ctx) && predicate(exprID, expr)
+    }
+}
+
+func userNameRefCallExprID(named name: String, in ctx: CompilationContext) -> ExprID? {
+    guard let ast = ctx.ast else { return nil }
+    return firstUserExprID(in: ctx) { _, expr in
+        guard case let .call(callee, _, _, _) = expr,
+              case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+        else { return false }
+        return ctx.interner.resolve(calleeName) == name
+    }
+}
+
 func isUserSourceRange(_ range: SourceRange, in ctx: CompilationContext) -> Bool {
     ctx.sourceManager.origin(of: range.start.file)?.isBundledStdlib != true
 }

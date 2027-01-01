@@ -291,16 +291,21 @@ public struct FunctionSignature: Hashable, Sendable, Codable {
         copy(receiverType: receiverType, returnType: self.returnType)
     }
 
+    func replacingParameterTypes(_ types: [TypeID]) -> FunctionSignature {
+        copy(receiverType: receiverType, returnType: returnType, parameterTypes: types)
+    }
+
     private func copy(
         receiverType: TypeID?,
-        returnType: TypeID
+        returnType: TypeID,
+        parameterTypes: [TypeID]? = nil
     ) -> FunctionSignature {
         FunctionSignature(
             receiverType: receiverType,
             contextReceiverTypes: contextReceiverTypes,
             contextParameterSymbols: contextParameterSymbols,
             contextParameterTypes: contextParameterTypes,
-            parameterTypes: parameterTypes,
+            parameterTypes: parameterTypes ?? self.parameterTypes,
             returnType: returnType,
             isSuspend: isSuspend,
             canThrow: canThrow,

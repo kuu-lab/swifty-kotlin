@@ -244,6 +244,35 @@ struct OverloadResolverTests {
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
     }
 
+    // P5-126: fun <T> unwrap(list: List<T>): T – infer T = Int from List<Int> argument
+    @Test func testUnifiedInference_InferTypeArgFromNestedClassTypeParameter() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let tSym = defineSymbol(kind: .typeParameter, name: "T", suffix: "unw_T", symbols: symbols, interner: interner)
+        let tType = types.make(.typeParam(TypeParamType(symbol: tSym)))
+        let listClassSym = defineSymbol(kind: .class, name: "List", suffix: "unw_List", symbols: symbols, interner: interner)
+        let listOfT = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(tType)])))
+        let listOfInt = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(intType)])))
+
+        let fn = defineSymbol(kind: .function, name: "unwrap", suffix: "unw_unwrap", symbols: symbols, interner: interner)
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [listOfT], returnType: tType, typeParameterSymbols: [tSym]),
+            for: fn
+        )
+
+        // unwrap(listOf(1, 2)) where arg type is List<Int>
+        let call = CallExpr(
+            range: makeRange(start: 5080, end: 5090),
+            calleeName: interner.intern("unwrap"),
+            args: [CallArg(type: listOfInt)]
+        )
+        let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: intType, ctx: ctx)
+
+        #expect(resolved.chosenCallee == fn)
+        #expect(resolved.diagnostic == nil)
+        #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+    }
+
     @Test func testResolveCallReturnsConstraintDiagnosticForGenericMismatch() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
 

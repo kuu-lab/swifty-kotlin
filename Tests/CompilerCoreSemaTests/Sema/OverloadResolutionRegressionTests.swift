@@ -156,7 +156,7 @@ struct OverloadResolutionByLambdaReturnTypeTests {
                 """,
             ],
             expecting: ambiguous ? [.anySeverity("KSWIFTK-SEMA-0003")] : [],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt"]
         )
         if ambiguous {
             #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0003").count == 1)

@@ -439,7 +439,7 @@ struct ImplicitExtensionPropertyReceiverTierTests {
             val Inner.label:String get()="inner"
             fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
             fun Outer.test(x:Inner):String=use(x){label}
-            """, includeStdlib: false)
+            """, bundledStdlibFiles: ["kotlin/DslMarker.kt"])
         let sema = try #require(context.sema)
         let property = try #require(sema.symbols.lookup(fqName: [context.interner.intern("label")]))
         let bindings = sema.bindings.identifierSymbols.filter { $0.value == property }
