@@ -135,11 +135,16 @@ extension StdlibArtifactRegressionTests {
                 #expect(result.stderr.isEmpty)
                 #expect(result.stdout == expected)
                 let sema = try #require(ctx.sema)
+                let owner = try #require(ctx.symbol("java.lang.ThreadLocal"))
+                let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+                let expectedReturn = sema.types.make(.typeParam(TypeParamType(
+                    symbol: parameter, nullability: .platformType
+                )))
                 for method in ["get", "initialValue"] {
                     let fq = ["java", "lang", "ThreadLocal", method].map(ctx.interner.intern)
                     let symbol = try #require(sema.symbols.lookup(fqName: fq))
                     let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                    #expect(sema.types.nullability(of: signature.returnType) == .platformType)
+                    #expect(signature.returnType == expectedReturn)
                 }
             }
         }

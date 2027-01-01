@@ -1542,6 +1542,7 @@ fi
 lean_proj="$TMP_DIR/lean_proj"
 mkdir -p "$lean_proj/ParserProofs/Runtime" "$lean_proj/gen"
 cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$lean_proj/lean-toolchain"
+cp "$REPO_ROOT/Sources/LeanParser/ParserProofs/Runtime/WordPlan.lean" "$lean_proj/ParserProofs/Runtime/"
 cat > "$lean_proj/lakefile.toml" <<'EOF'
 name = "bindingTypeTest"
 defaultTargets = ["ParserProofs"]

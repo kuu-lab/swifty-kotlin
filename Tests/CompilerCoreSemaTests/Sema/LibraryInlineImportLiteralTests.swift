@@ -269,13 +269,13 @@ struct LibraryInlineImportLabelTests {
         #expect(diags.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" })
     }
 
-    @Test
-    func testJumpTargetAtInt32MaxIsRejectedWithDiagnostic() throws {
+    @Test(arguments: [Int32.min, -1, Int32.max])
+    func testOutOfRangeJumpTargetIsRejectedWithDiagnostic(target: Int32) throws {
         let artifact = """
         version=2
         params=0
         body:
-        jump target=\(Int32.max)
+        jump target=\(target)
         returnUnit
         """
         let (function, diags) = try parseInlineArtifact(content: artifact)

@@ -11,7 +11,32 @@ annotation class Nested(val b: B1, val names: Array<String>)
 annotation class Numbers(val f: Float, val d: Double, val b: Boolean, val c: Char, val l: Long)
 annotation class Arrays(val b: BooleanArray, val c: CharArray, val d: DoubleArray)
 
+annotation class Mark(val value: Int)
+class Tags {
+    annotation class NestedMark(val value: Int)
+}
+
+private fun Mark.toString(extra: Int): String = "custom-$extra"
+private fun Mark.hashCode(extra: Int): Int = extra + 7
+
+private fun caseAnnotationValueOwnership() {
+    val first = Mark(2)
+    val equal = Mark(2)
+    val other = Mark(3)
+    println(first == equal)
+    println(first.equals(other))
+    println(first.equals(null))
+    println(first.hashCode())
+    println(first.toString())
+    println(first.toString(42))
+    println(first.hashCode(42))
+    val nested = Tags.NestedMark(2)
+    println(nested == Tags.NestedMark(2))
+    println(nested.hashCode())
+}
+
 fun main() {
+    caseAnnotationValueOwnership()
     println(B1(1) == B1(1))
     println(B1(1) == B1(2))
     println(B4("x") == B4("x"))

@@ -23,6 +23,42 @@ extension CallLowerer {
         }
     }
 
+    private func shouldFreezeSafeEqualityReceiver(
+        _ receiver: ExprID, raw: KIRExprID, member: ExprID, lhs: ExprID,
+        ast: ASTModule, sema: SemaModule, arena: KIRArena
+    ) -> Bool {
+        guard !sema.symbols.isRecordingOverloadReads,
+              needsEvaluationOrderFreeze(receiver, ast: ast, sema: sema),
+              expressionMayMutateState(lhs, ast: ast),
+              let local = sema.bindings.identifierSymbols[receiver],
+              driver.ctx.localValue(for: local) == raw,
+              let type = sema.bindings.exprTypes[receiver],
+              driver.ctx.localDeclaredType(for: local) == type,
+              arena.exprType(raw) == type,
+              case let .classType(instance) = sema.types.kind(of: type),
+              instance.nullability == .nullable,
+              let owner = sema.symbols.symbol(instance.classSymbol),
+              owner.kind == .class, !owner.flags.contains(.valueType),
+              !ast.arena.isExplicitCall(member),
+              let property = sema.bindings.identifierSymbol(for: member)
+                  ?? sema.bindings.callBindings[member]?.chosenCallee,
+              let declaration = sema.symbols.symbol(property), declaration.kind == .property,
+              // Open properties can dispatch through a getter even with a backing field.
+              declaration.flags.intersection([.openType, .abstractType]).isEmpty,
+              sema.symbols.parentSymbol(for: property) == instance.classSymbol,
+              sema.symbols.isSourceBackedSymbol(property),
+              !sema.symbols.isSyntheticStubSymbol(property),
+              sema.symbols.externalLinkNameIfKnown(for: property) == nil,
+              sema.symbols.extensionPropertyReceiverType(for: property) == nil,
+              !memberPropertyUsesAccessor(property, ast: ast, sema: sema),
+              let layout = sema.symbols.nominalLayout(for: instance.classSymbol),
+              layout.fieldOffsets[sema.symbols.backingFieldSymbol(for: property) ?? property] != nil
+        else { return false }
+        return driver.ctx.callableValueInfo(for: raw) == nil
+            && arena.callableValueInfo(for: raw) == nil
+            && arena.platformNullAssertMessages[raw] == nil
+            && !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+    }
 
     func lowerBinaryExpr(
         _ exprID: ExprID,
@@ -77,12 +113,10 @@ extension CallLowerer {
             sema.bindings.exprTypes[exprID]
         }
         if let constValue = sema.bindings.constExprValue(for: exprID) {
-            let constResult = arena.appendExpr(
-                constValue,
-                type: boundType ?? sema.types.anyType
+            return emitConstant(
+                constValue, type: boundType ?? sema.types.anyType,
+                arena: arena, into: &instructions
             )
-            instructions.append(.constValue(result: constResult, value: constValue))
-            return constResult
         }
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let stringType = sema.types.stringType
@@ -116,8 +150,7 @@ extension CallLowerer {
                     propertyConstantInitializers: propertyConstantInitializers,
                     instructions: &instructions
                 )
-                let foldedID = arena.appendExpr(.boolLiteral(op == .notEqual), type: boolType)
-                instructions.append(.constValue(result: foldedID, value: .boolLiteral(op == .notEqual)))
+                let foldedID = emitConstant(.boolLiteral(op == .notEqual), type: boolType, arena: arena, into: &instructions)
                 return foldedID
             }
         }
@@ -137,8 +170,7 @@ extension CallLowerer {
                 exprID, ast: ast, sema: sema, interner: interner
             ) {
                 let foldedSymbol = interner.intern(foldedText)
-                let literalID = arena.appendExpr(.stringLiteral(foldedSymbol), type: stringType)
-                instructions.append(.constValue(result: literalID, value: .stringLiteral(foldedSymbol)))
+                let literalID = emitConstant(.stringLiteral(foldedSymbol), type: stringType, arena: arena, into: &instructions)
                 return literalID
             }
         }
@@ -235,6 +267,11 @@ extension CallLowerer {
             ))
             instructions.append(.jump(endLabel))
             instructions.append(.label(nonNullLabel))
+            // The null check chose this receiver. Keep it for the property read
+            // even if the left operand reassigns the same local slot.
+            let memberReceiverID = safeArgs.isEmpty && shouldFreezeSafeEqualityReceiver(
+                safeReceiverExpr, raw: receiverID, member: rhs, lhs: lhs, ast: ast, sema: sema, arena: arena
+            ) ? freezeEvaluationOrderOperand(receiverID, arena: arena, instructions: &instructions) : receiverID
             rawLhsID = driver.lowerExpr(
                 lhs,
                 ast: ast,
@@ -256,7 +293,7 @@ extension CallLowerer {
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions,
-                precomputedReceiverID: receiverID
+                precomputedReceiverID: memberReceiverID
             )
         } else {
             rawLhsID = driver.lowerExpr(
@@ -594,8 +631,7 @@ extension CallLowerer {
             invalidMessage: @autoclosure () -> String,
             into instructions: inout [KIRInstruction]
         ) {
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             let cmpOp: KIRBinaryOp = switch op {
             case .lessThan: .lessThan
             case .lessOrEqual: .lessOrEqual
@@ -1155,8 +1191,7 @@ extension CallLowerer {
         let shortCircuitLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let result = arena.appendTemporary(type: boolType)
-        let shortCircuitLiteral = arena.appendExpr(.boolLiteral(shortCircuitsOn), type: boolType)
-        instructions.append(.constValue(result: shortCircuitLiteral, value: .boolLiteral(shortCircuitsOn)))
+        let shortCircuitLiteral = emitConstant(.boolLiteral(shortCircuitsOn), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: lhsID, rhs: shortCircuitLiteral, target: shortCircuitLabel))
         let rhsID = driver.lowerExpr(
             rhs,
@@ -1244,8 +1279,7 @@ extension CallLowerer {
             return
         }
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        let stringTag = arena.appendExpr(.intLiteral(3), type: intType)
-        instructions.append(.constValue(result: stringTag, value: .intLiteral(3)))
+        let stringTag = emitConstant(.intLiteral(3), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_any_to_string"), arguments: [valueID, stringTag], result: result, canThrow: false))
     }
 

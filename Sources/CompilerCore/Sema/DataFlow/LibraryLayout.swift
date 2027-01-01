@@ -451,9 +451,12 @@ extension DataFlowSemaPhase {
             let matches = symbols.lookupAll(fqName: entry.fqName).compactMap { candidate -> SymbolID? in
                 guard let symbol = symbols.symbol(candidate), symbol.kind == .function,
                       let owner = symbols.parentSymbol(for: candidate), ancestors.contains(owner),
-                      MetadataEncoder.referencedRuntimeClassMethodLink(
+                      let providerLink = MetadataEncoder.referencedRuntimeClassMethodLink(
                         symbol, symbols: symbols, types: types, bundledSourceFileIDs: bundledSourceFileIDs
-                      ) == entry.externalLinkName,
+                      ),
+                      providerLink == entry.externalLinkName || Self.isLegacyJobSupportCancelSlot(
+                        entry, providerLink: providerLink, interner: interner
+                      ),
                       let shape = symbols.functionSignature(for: candidate),
                       shape.parameterTypes.count == entry.arity, !shape.isSuspend
                 else { return nil }
@@ -484,6 +487,26 @@ extension DataFlowSemaPhase {
             vtableSlots: slots, itableSlots: layout.itableSlots,
             vtableSize: layout.vtableSize, itableSize: layout.itableSize, superClass: layout.superClass
         )
+    }
+
+    /// A pre-checked JobSupport provider recorded the legacy physical export
+    /// for this exact inherited slot. Keep that semantic slot reference valid
+    /// after the provider adopts its checked ABI; direct old calls still use
+    /// the unchanged legacy C export. Do not generalize to other link names.
+    static func isLegacyJobSupportCancelSlot(
+        _ reference: RuntimeExternalVTableReference, providerLink: String, interner: StringInterner
+    ) -> Bool {
+        guard reference.fqName == ["kotlinx", "coroutines", "JobSupport", "cancel"].map(interner.intern),
+              reference.slot == 7, reference.arity == 1,
+              reference.externalLinkName == "kk_job_cancel_with_cause",
+              providerLink == "__kk_job_cancel_with_cause_checked",
+              let legacy = RuntimeABISpec.byName[reference.externalLinkName],
+              let checked = RuntimeABISpec.byName[providerLink],
+              !legacy.isThrowing, checked.isThrowing,
+              legacy.returnType == checked.returnType,
+              checked.parameters.last?.isThrownResult == true
+        else { return false }
+        return checked.parameters.dropLast().elementsEqual(legacy.parameters)
     }
 
     private func resolveImportedMethodSymbol(

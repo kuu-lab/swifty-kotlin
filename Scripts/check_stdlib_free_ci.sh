@@ -45,12 +45,15 @@ expect_rejected 'KSWIFTK-SOURCE-0104' \
     --stdlib-from-source --profile minimal --emit kir "$work_dir/main.kt" -o "$work_dir/source.kir"
 expect_rejected 'KSWIFTK-SOURCE-0104' \
     --stdlib-only --profile minimal --emit library -o "$work_dir/stdlib.kklib"
+expect_rejected 'KSWIFTK-SOURCE-0104' \
+    --stdlib-only --emit jar -o "$work_dir/stdlib.jar"
 expect_rejected 'forbids StdlibArtifactBuilder.build()' \
     --profile minimal --emit kir "$work_dir/main.kt" -o "$work_dir/artifact.kir"
 
 test ! -e "$work_dir/source.kir"
 test ! -e "$work_dir/artifact.kir"
 test ! -e "$work_dir/stdlib.kklib"
+test ! -e "$work_dir/stdlib.jar"
 manifests="$(find "$work_dir/stdlib-cache" -name manifest.json -print)"
 test -z "$manifests"
 echo 'Stdlib-free compilation passed; source injection and cold artifact builds were rejected.'

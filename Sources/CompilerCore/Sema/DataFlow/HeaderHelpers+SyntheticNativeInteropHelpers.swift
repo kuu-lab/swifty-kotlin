@@ -1,4 +1,89 @@
 extension DataFlowSemaPhase {
+    func registerSyntheticCInteropConstructor(
+        ownerSymbol: SymbolID,
+        ownerType: TypeID,
+        externalLinkName: String? = nil,
+        parameters: [(name: String, type: TypeID)],
+        defaultValues: [Bool],
+        typeParameterSymbols: [SymbolID] = [],
+        classTypeParameterCount: Int = 0,
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) {
+        guard let ownerInfo = symbols.symbol(ownerSymbol) else { return }
+        let initName = interner.intern("<init>")
+        let constructorFQName = ownerInfo.fqName + [initName]
+        let parameterTypes = parameters.map(\.type)
+        if symbols.deferWorkUntilImportedMemberMaterializes(at: constructorFQName, work: { [self] in
+            registerSyntheticCInteropConstructor(
+                ownerSymbol: ownerSymbol,
+                ownerType: ownerType,
+                externalLinkName: externalLinkName,
+                parameters: parameters,
+                defaultValues: defaultValues,
+                typeParameterSymbols: typeParameterSymbols,
+                classTypeParameterCount: classTypeParameterCount,
+                symbols: symbols,
+                interner: interner
+            )
+        }) {
+            return
+        }
+        guard symbols.lookupAll(fqName: constructorFQName).first(where: { id in
+            guard symbols.symbol(id)?.kind == .constructor,
+                  let sig = symbols.functionSignature(for: id)
+            else {
+                return false
+            }
+            return sig.parameterTypes == parameterTypes
+        }) == nil else {
+            return
+        }
+
+        let constructorSymbol = symbols.define(
+            kind: .constructor,
+            name: initName,
+            fqName: constructorFQName,
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic]
+        )
+        symbols.setParentSymbol(ownerSymbol, for: constructorSymbol)
+        if let externalLinkName {
+            symbols.setExternalLinkName(externalLinkName, for: constructorSymbol)
+        }
+
+        let valueParameterSymbols = parameters.map { parameter in
+            let paramName = interner.intern(parameter.name)
+            let paramSymbol = symbols.define(
+                kind: .valueParameter,
+                name: paramName,
+                fqName: constructorFQName + [paramName],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(constructorSymbol, for: paramSymbol)
+            symbols.setPropertyType(parameter.type, for: paramSymbol)
+            return paramSymbol
+        }
+
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                receiverType: nil,
+                parameterTypes: parameterTypes,
+                returnType: ownerType,
+                isSuspend: false,
+                valueParameterSymbols: valueParameterSymbols,
+                valueParameterHasDefaultValues: defaultValues,
+                valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count),
+                typeParameterSymbols: typeParameterSymbols,
+                classTypeParameterCount: classTypeParameterCount
+            ),
+            for: constructorSymbol
+        )
+    }
+
     func appendStandardAnnotationMetadata(
         to symbol: SymbolID,
         targets: [String],

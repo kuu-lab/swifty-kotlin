@@ -312,7 +312,7 @@ extension JVMFunctionBuilder {
         _ type: TypeID, nullable: Bool, host: inout JVMReifiedHost, display: String, id: ExprID
     ) throws -> String {
         try reifiedHelper("typeOf|\(type.rawValue)|\(nullable)", host: &host) { name in
-            var builder = KTypeBuilder(function: self, display: display)
+            var builder = KTypeBuilder(function: self, destination: .helper(display))
             let result = try builder.build(type, nullable: nullable)
             let helper = program.rawFunction(
                 "", name: name, parameters: [], result: Self.kType, access: 0x1009,
@@ -322,20 +322,38 @@ extension JVMFunctionBuilder {
         }
     }
 
+    func directTypeOf(_ type: TypeID, id: ExprID) throws -> JVMValue {
+        var builder = KTypeBuilder(function: self, destination: .caller(id))
+        let result = try builder.build(type, nullable: false)
+        instructions.append(contentsOf: builder.instructions)
+        return result
+    }
+
     /// Builds the `Reflection.typeOf` call chain that Kotlin generates for `typeOf<T>()`.
     private struct KTypeBuilder {
+        enum Destination {
+            case helper(String)
+            case caller(ExprID)
+        }
+
         let function: JVMFunctionBuilder
-        let display: String
+        let destination: Destination
         var instructions: [JVMInstruction] = []
         var locals: [JVMValue] = []
         var referencedClasses: Set<String> = []
         var slot = 0
 
-        init(function: JVMFunctionBuilder, display: String) {
-            self.function = function; self.display = display
+        private func unsupportedType() -> Error {
+            switch destination {
+            case let .helper(display):
+                ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
+            case let .caller(id):
+                function.fail("JVM typeOf requires a concrete class type.", id)
+            }
         }
 
-        mutating func value(_ type: JVMValueType) -> JVMValue {
+        mutating func value(_ type: JVMValueType) throws -> JVMValue {
+            if case .caller = destination { return try function.value(type) }
             let result = JVMValue(slot: slot, type: type)
             slot += type.width
             locals.append(result)
@@ -354,13 +372,14 @@ extension JVMFunctionBuilder {
             let arguments: [TypeArg]
             switch program.sema.types.kind(of: type) {
             case let .classType(classType): arguments = classType.args
-            case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .kClassType: arguments = []
+            case let .kClassType(token): arguments = [.invariant(program.specialized(token.argument))]
+            case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit: arguments = []
             default:
-                throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
+                throw unsupportedType()
             }
             let isNullable = nullable || program.sema.types.nullability(of: type) != .nonNull
             let token = try program.classTokenType(type)
-            let classValue = value(.reference("java/lang/Class", nullable: false))
+            let classValue = try value(.reference("java/lang/Class", nullable: false))
             let primitives: [JVMValueType: String] = [
                 .byte: "Byte", .short: "Short", .char: "Character", .int: "Integer",
                 .long: "Long", .float: "Float", .double: "Double", .boolean: "Boolean",
@@ -370,7 +389,7 @@ extension JVMFunctionBuilder {
             } else {
                 let boxed = token.withBoxedUnit.boxedCarrier
                 guard let name = boxed.referenceName else {
-                    throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
+                    throw unsupportedType()
                 }
                 referencedClasses.insert(name)
                 instructions.append(.classLiteral(name, classValue))
@@ -378,7 +397,7 @@ extension JVMFunctionBuilder {
             let projectionType: JVMValueType = .reference("kotlin/reflect/KTypeProjection", nullable: false)
             var projections: [JVMValue] = []
             for argument in arguments {
-                let projection = value(projectionType)
+                let projection = try value(projectionType)
                 switch argument {
                 case let .invariant(inner), let .out(inner), let .in(inner):
                     let variance: String
@@ -391,18 +410,18 @@ extension JVMFunctionBuilder {
                 projections.append(projection)
             }
             let entry = isNullable ? "nullableTypeOf" : "typeOf"
-            let result = value(JVMFunctionBuilder.kType)
+            let result = try value(JVMFunctionBuilder.kType)
             if projections.count <= 2 {
                 let parameters = [classValue.type] + Array(repeating: projectionType, count: projections.count)
                 instructions.append(.foreignCall(Self.method("kotlin/jvm/internal/Reflection", entry, parameters, JVMFunctionBuilder.kType), receiver: nil, arguments: [classValue] + projections, result: result))
             } else {
                 let arrayType: JVMValueType = .reference("[Lkotlin/reflect/KTypeProjection;", nullable: false)
-                let array = value(arrayType)
-                let count = value(.int)
+                let array = try value(arrayType)
+                let count = try value(.int)
                 instructions.append(.constant(.int(Int32(projections.count)), count))
                 instructions.append(.newArray(projectionType, count: count, result: array))
                 for (index, projection) in projections.enumerated() {
-                    let position = value(.int)
+                    let position = try value(.int)
                     instructions.append(.constant(.int(Int32(index)), position))
                     instructions.append(.arraySet(array, position, projection))
                 }

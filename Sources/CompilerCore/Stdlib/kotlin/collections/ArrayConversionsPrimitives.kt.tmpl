@@ -1,0 +1,82 @@
+//@ file ArrayConversionsPrimitives Int Long Short Byte Char Boolean Double Float UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun {{T}}Array.sliceArray(indices: Collection<Int>): {{T}}Array {
+    val result = {{T}}Array(indices.size)
+    var targetIndex = 0
+    for (sourceIndex in indices) {
+        result[targetIndex++] = this[sourceIndex]
+    }
+    return result
+}
+
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun {{T}}Array.sliceArray(indices: IntRange): {{T}}Array =
+    if (indices.start > indices.endInclusive) {{T}}Array(0) else copyOfRange(indices.start, indices.endInclusive + 1)
+
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun {{T}}Array.reversedArray(): {{T}}Array {
+    val length = __kk{{T}}ArraySize(this)
+    if (length == 0) return this
+    val result = {{T}}Array(length)
+    var index = 0
+    while (index < length) {
+        result[length - index - 1] = this[index]
+        index++
+    }
+    return result
+}
+
+@Suppress("UNCHECKED_CAST")
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+//@ end
+public fun {{T}}Array.toTypedArray(): Array<{{T}}> {
+    val length = __kk{{T}}ArraySize(this)
+    val result = arrayOfNulls<{{T}}>(length)
+    var index = 0
+    while (index < length) {
+        result[index] = this[index]
+        index++
+    }
+    return result as Array<{{T}}>
+}
+
+//@ only UByte UShort ULong
+@ExperimentalUnsignedTypes
+//@ end
+//@ except UInt
+public fun List<{{T}}>.to{{T}}Array(): {{T}}Array {
+    val size = this.size
+    val result = {{T}}Array(size)
+    var i = 0
+    while (i < size) {
+        result[i] = this[i]
+        i++
+    }
+    return result
+}
+
+//@ end
+public fun {{T}}Array.reverse() {
+    var left = 0
+    var right = this.size - 1
+    while (left < right) {
+        val element = this[left]
+        this[left] = this[right]
+        this[right] = element
+        left += 1
+        right -= 1
+    }
+}
+
+public fun {{T}}Array.reversed(): List<{{T}}> = this.toList().reversed()
