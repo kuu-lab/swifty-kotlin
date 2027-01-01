@@ -37,7 +37,7 @@ public class CountDownLatch(count: Int) {
     }
 
     public fun await(timeout: Long, unit: TimeUnit): Boolean =
-        awaitNanos(unit.toNanos(timeout))
+        awaitNanos(unit.toNanos(timeout).coerceAtLeast(0L))
 
     private fun awaitNanos(nanos: Long): Boolean =
         remaining == 0 || jucAwait(guard, waiters, nanos) { remaining == 0 }

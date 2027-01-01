@@ -190,7 +190,7 @@ private class PooledExecutorService(private val workerCount: Int) : BaseExecutor
         get() = synchronized(guard) { terminated }
 
     override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
-        jucAwait(guard, terminationWaiters, unit.toNanos(timeout), includeRegistrationTime = true) { terminated }
+        jucAwait(guard, terminationWaiters, unit.toNanos(timeout).coerceAtLeast(0L), includeRegistrationTime = true) { terminated }
 }
 
 private class CachedThreadExecutorService : BaseExecutorService() {
@@ -244,5 +244,5 @@ private class CachedThreadExecutorService : BaseExecutorService() {
         get() = synchronized(guard) { shutdown && running == 0 }
 
     override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
-        jucAwait(guard, terminationWaiters, unit.toNanos(timeout), includeRegistrationTime = true) { isTerminated }
+        jucAwait(guard, terminationWaiters, unit.toNanos(timeout).coerceAtLeast(0L), includeRegistrationTime = true) { isTerminated }
 }

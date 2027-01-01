@@ -66,7 +66,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
     public override operator fun get(timeout: Long, unit: TimeUnit): T {
         if (isCompleted) return get()
         val handle = ParkingSupport.currentThreadHandle()
-        val deadline = jucDeadlineNanos(unit.toNanos(timeout))
+        val deadline = jucDeadlineNanos(unit.toNanos(timeout).coerceAtLeast(0L))
         addCompletionHandler { _, _ -> ParkingSupport.unpark(handle) }
         while (true) {
             if (isCompleted) return get()
