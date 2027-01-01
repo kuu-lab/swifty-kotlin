@@ -112,6 +112,169 @@ struct JVMCatalogJDKNominalBindingTests {
         }
     }
 
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "compatibility", "authored"])
+    func outputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.OutputStream
+            class WarningBox<T>
+            fun writes(out: OutputStream, bytes: ByteArray) {
+                out.write(1); out.write(bytes); out.write(bytes, 0, 1)
+                out.flush(); out.close()
+            }
+            """
+        case "alias":
+            source = "import java.io.OutputStream as Sink\nfun write(out: Sink) { out.write(1) }"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass OutputStream { fun write(value: Int) {} }\nfun call(out: OutputStream) { out.write(1) }"
+        case "compatibility":
+            source = "import java.io.OutputStream\nfun write(out: OutputStream, bytes: List<Int>) { out.write(bytes); out.buffered(); out.buffered(8) }"
+        default:
+            source = """
+            import java.io.OutputStream
+            class Tracking : OutputStream() {
+                override fun write(value: Int) {}
+                override fun toString(): String = "authored"
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("OutputStreamProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "OutputStreamOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let overlapWarnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+        }
+        #expect(overlapWarnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "OutputStream"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let file = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = file.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        #expect(links.contains("__kk_output_stream_write_bytes"))
+        #expect(links.contains("__kk_output_stream_buffered"))
+        #expect(links.contains("__kk_output_stream_buffered_sized"))
+        if physical {
+            let ownerFile = try #require(file)
+            let sourceClassName = imports.sourceClassName(file: ownerFile)
+            #expect(sourceClassName == "java/io/OutputStream")
+            let actual = members.compactMap { id -> String? in
+                guard let sourceFile = sema.symbols.sourceFileID(for: id),
+                      imports.declarationFiles.contains(sourceFile),
+                      let method = imports.method(for: id), method.owner == "java/io/OutputStream" else { return nil }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            let retainedList = members.filter {
+                sema.symbols.externalLinkName(for: $0) == "__kk_output_stream_write_bytes"
+            }
+            try #require(retainedList.count == 1)
+            let listMember = try #require(retainedList.first)
+            let listSignature = try #require(sema.symbols.functionSignature(for: listMember))
+            let listOwner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(context.interner.intern)))
+            let listType = sema.types.make(.classType(ClassType(
+                classSymbol: listOwner, args: [.out(sema.types.intType)], nullability: .nonNull
+            )))
+            #expect(listSignature.parameterTypes == [listType])
+            let listIsSourceBacked = sema.symbols.isSourceBackedSymbol(listMember)
+            #expect(!listIsSourceBacked)
+            if mode == "compatibility" {
+                let ast = try #require(context.ast)
+                let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+                    guard case let .memberCall(_, name, _, _, range) = expr,
+                          context.sourceManager.origin(of: range.start.file) == .user,
+                          context.interner.resolve(name) == "write" else { return nil }
+                    return ExprID(rawValue: Int32(index))
+                }
+                let call = try #require(calls.first)
+                let selected = sema.bindings.callBinding(for: call)?.chosenCallee
+                #expect(selected == listMember)
+            }
+            for method in ["write(I)V", "write([B)V", "write([BII)V", "flush()V", "close()V"] {
+                #expect(actual.contains(method))
+            }
+            #expect(!links.contains("__kk_io_stream_to_string"))
+            #expect(!links.contains("__kk_output_stream_write_byte"))
+            #expect(!links.contains("__kk_output_stream_write_range"))
+            #expect(!links.contains("__kk_output_stream_flush"))
+            #expect(!links.contains("__kk_output_stream_close_throwing"))
+            if mode == "explicit" {
+                // A true same-signature duplicate and an unknown argument
+                // must still warn on the actual imported classfile owner.
+                let write = try #require(members.first { id in
+                    imports.method(for: id)?.descriptor == "(I)V"
+                        && imports.method(for: id)?.name == "write"
+                })
+                let signature = try #require(sema.symbols.functionSignature(for: write))
+                let name = context.interner.intern("write")
+                let ownerName = try #require(sema.symbols.symbol(owner)?.fqName)
+                let duplicate = sema.symbols.define(kind: .function, name: name,
+                    fqName: ownerName + [name], declSite: nil, visibility: .public, flags: [.synthetic])
+                sema.symbols.setParentSymbol(owner, for: duplicate)
+                sema.symbols.setExternalLinkName("diagnostic-only-duplicate", for: duplicate)
+                for parameterType in [signature.parameterTypes[0], sema.types.errorType] {
+                    sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                        parameterTypes: [parameterType], returnType: signature.returnType), for: duplicate)
+                    let diagnostics = DiagnosticEngine()
+                    sema.bundledIndex.warnSyntheticOverlaps(symbols: sema.symbols, types: sema.types,
+                        diagnostics: diagnostics, interner: context.interner, sourceManager: context.sourceManager)
+                    let warnings = diagnostics.diagnostics.filter {
+                        $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+                    }
+                    #expect(warnings.count == 1)
+                }
+                // A final generic root is not a disjointness proof: the
+                // two projections can share WarningBox<Nothing>, even
+                // though neither projected type is a subtype of the other.
+                let box = try #require(sema.symbols.lookupNominal(
+                    fqName: [context.interner.intern("WarningBox")]))
+                let left = sema.types.make(.classType(ClassType(
+                    classSymbol: box, args: [.out(sema.types.intType)])))
+                let right = sema.types.make(.classType(ClassType(
+                    classSymbol: box, args: [.out(sema.types.longType)])))
+                let leftSubtype = sema.types.isSubtype(left, right)
+                let rightSubtype = sema.types.isSubtype(right, left)
+                #expect(!leftSubtype && !rightSubtype)
+                sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                    parameterTypes: [left], returnType: signature.returnType), for: write)
+                defer { sema.symbols.setFunctionSignature(signature, for: write) }
+                sema.symbols.setFunctionSignature(FunctionSignature(receiverType: signature.receiverType,
+                    parameterTypes: [right], returnType: signature.returnType), for: duplicate)
+                let diagnostics = DiagnosticEngine()
+                sema.bundledIndex.warnSyntheticOverlaps(symbols: sema.symbols, types: sema.types,
+                    diagnostics: diagnostics, interner: context.interner, sourceManager: context.sourceManager)
+                let warnings = diagnostics.diagnostics.filter {
+                    $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.OutputStream")
+                }
+                #expect(warnings.count == 1)
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func linkedJDKOwnersFollowActualCatalogFileIdentity(stdlibOnly: Bool) throws {
         let context = makeContext(stdlibOnly: stdlibOnly)
@@ -314,6 +477,320 @@ struct JVMCatalogJDKNominalBindingTests {
             #expect(method.owner == owner)
             #expect(method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;")
             #expect(!method.isStatic && !method.isInterface)
+        }
+    }
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "authored"])
+    func readerOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.Reader
+            fun readAll(reader: Reader, buffer: CharArray, count: Long) {
+                reader.read(buffer); reader.read(buffer, 0, 1); reader.read()
+                reader.skip(count); reader.ready(); reader.markSupported()
+                reader.mark(1); reader.reset(); reader.close()
+            }
+            """
+        case "alias":
+            source = "import java.io.Reader as Source\nfun read(reader: Source, buffer: CharArray): Int = reader.read(buffer)"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass Reader { fun read(): Int = 1 }\nfun read(reader: Reader): Int = reader.read()"
+        default:
+            source = """
+            import java.io.Reader
+            class LocalReader : Reader() {
+                override fun read(buffer: CharArray): Int = 1
+                override fun read(buffer: CharArray, offset: Int, length: Int): Int = 2
+                override fun close() {}
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("ReaderProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "ReaderOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let warnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.Reader")
+        }
+        #expect(warnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "Reader"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let ownerFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        if physical {
+            let file = try #require(ownerFile)
+            #expect(imports.sourceClassName(file: file) == "java/io/Reader")
+            let actual = members.compactMap { id -> String? in
+                guard let method = imports.method(for: id), method.owner == "java/io/Reader" else { return nil }
+                let declaration = sema.symbols.symbol(id)
+                let memberFile = sema.symbols.sourceFileID(for: id)
+                let declarationFile = declaration?.declSite?.start.file
+                #expect(declarationFile == file)
+                if method.name == "<init>" {
+                    // Imported constructors own a physical declaration site,
+                    // not the ordinary function source-file index.
+                    #expect(declaration?.kind == .constructor)
+                } else {
+                    #expect(declaration?.kind == .function)
+                    #expect(memberFile == file)
+                }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            for descriptor in ["read([C)I", "read([CII)I", "read()I", "skip(J)J", "ready()Z",
+                               "markSupported()Z", "mark(I)V", "reset()V", "close()V"] {
+                #expect(actual.contains(descriptor))
+            }
+            for constructor in ["<init>()V", "<init>(Ljava/lang/Object;)V"] {
+                #expect(actual.contains(constructor))
+            }
+            let directSupertypes = sema.symbols.directSupertypes(for: owner).compactMap {
+                sema.symbols.symbol($0)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            #expect(directSupertypes.contains("java.lang.Readable"))
+            #expect(directSupertypes.contains("java.io.Closeable"))
+            #expect(!links.contains("__kk_reader_read"))
+            #expect(!links.contains("__kk_reader_read_range"))
+        } else {
+            #expect(links.contains("__kk_reader_read"))
+            #expect(links.contains("__kk_reader_read_range"))
+        }
+        let buffered = try #require(sema.symbols.lookupNominal(
+            fqName: ["java", "io", "BufferedReader"].map(context.interner.intern)))
+        let bufferedLinks = sema.symbols.children(of: buffered).compactMap { sema.symbols.externalLinkName(for: $0) }
+        #expect(bufferedLinks.contains("__kk_buffered_reader_readLines"))
+        #expect(bufferedLinks.contains("__kk_buffered_reader_iterator"))
+    }
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "authored"])
+    func byteArrayOutputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.ByteArrayOutputStream
+            fun use(stream: ByteArrayOutputStream): ByteArray {
+                val empty = ByteArrayOutputStream()
+                val sized = ByteArrayOutputStream(1)
+                empty.write(65); sized.reset()
+                stream.size(); stream.toString(); stream.close()
+                return stream.toByteArray()
+            }
+            """
+        case "alias":
+            source = "import java.io.ByteArrayOutputStream as Sink\nfun size(stream: Sink): Int = stream.size()"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass ByteArrayOutputStream { fun size(): Int = 1 }\nfun size(stream: ByteArrayOutputStream): Int = stream.size()"
+        default:
+            source = """
+            import java.io.ByteArrayOutputStream
+            class LocalBytes : ByteArrayOutputStream(1) {
+                override fun toString(): String = "authored"
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("ByteArrayOutputStreamProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "ByteArrayOutputStreamOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let warnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.ByteArrayOutputStream")
+        }
+        #expect(warnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "ByteArrayOutputStream"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let ownerFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        if physical {
+            let file = try #require(ownerFile)
+            #expect(imports.sourceClassName(file: file) == "java/io/ByteArrayOutputStream")
+            let actual = members.compactMap { id -> String? in
+                guard let method = imports.method(for: id), method.owner == "java/io/ByteArrayOutputStream" else { return nil }
+                let declaration = sema.symbols.symbol(id)
+                let memberFile = sema.symbols.sourceFileID(for: id)
+                let declarationFile = declaration?.declSite?.start.file
+                #expect(declarationFile == file)
+                if method.name == "<init>" {
+                    // Imported constructors own a physical declaration site,
+                    // not the ordinary function source-file index.
+                    #expect(declaration?.kind == .constructor)
+                } else {
+                    #expect(declaration?.kind == .function)
+                    #expect(memberFile == file)
+                }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            for descriptor in ["toByteArray()[B", "reset()V", "size()I", "toString()Ljava/lang/String;",
+                               "write(I)V", "write([BII)V", "close()V"] {
+                #expect(actual.contains(descriptor))
+            }
+            for constructor in ["<init>()V", "<init>(I)V"] {
+                #expect(actual.contains(constructor))
+            }
+            let directSupertypes = sema.symbols.directSupertypes(for: owner).compactMap {
+                sema.symbols.symbol($0)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            #expect(directSupertypes.contains("java.io.OutputStream"))
+            #expect(!links.contains { $0.hasPrefix("__kk_bytearray_output_stream_") })
+        } else {
+            for link in ["new_default", "new", "to_byte_array", "reset", "size", "to_string"] {
+                #expect(links.contains("__kk_bytearray_output_stream_" + link))
+            }
+        }
+    }
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "authored"])
+    func bufferedInputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.InputStream
+            import java.io.FilterInputStream
+            import java.io.BufferedInputStream
+            fun use(input: InputStream): FilterInputStream {
+                val stream = BufferedInputStream(input)
+                val sized = BufferedInputStream(input, 2)
+                stream.read(); sized.mark(1); sized.reset()
+                stream.skip(4294967297L); stream.close()
+                return stream
+            }
+            """
+        case "alias":
+            source = "import java.io.BufferedInputStream as Buffer\nimport java.io.InputStream\nfun wrap(stream: InputStream): Buffer = Buffer(stream, 2)"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass BufferedInputStream { fun read(): Int = 1 }\nfun read(stream: BufferedInputStream): Int = stream.read()"
+        default:
+            source = """
+            import java.io.BufferedInputStream
+            import java.io.InputStream
+            class LocalBuffer(input: InputStream) : BufferedInputStream(input, 2) {
+                override fun read(): Int = 91
+                override fun close() {}
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("BufferedInputStreamProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "BufferedInputStreamOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let warnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.BufferedInputStream")
+        }
+        #expect(warnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "BufferedInputStream"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let ownerFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        if physical {
+            let file = try #require(ownerFile)
+            #expect(imports.sourceClassName(file: file) == "java/io/BufferedInputStream")
+            let actual = members.compactMap { id -> String? in
+                guard let method = imports.method(for: id), method.owner == "java/io/BufferedInputStream" else { return nil }
+                let declaration = sema.symbols.symbol(id)
+                let memberFile = sema.symbols.sourceFileID(for: id)
+                let declarationFile = declaration?.declSite?.start.file
+                #expect(declarationFile == file)
+                if method.name == "<init>" {
+                    // Imported constructors own a physical declaration site,
+                    // not the ordinary function source-file index.
+                    #expect(declaration?.kind == .constructor)
+                } else {
+                    #expect(declaration?.kind == .function)
+                    #expect(memberFile == file)
+                }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            for descriptor in ["read()I", "read([BII)I", "skip(J)J", "available()I",
+                               "mark(I)V", "reset()V", "markSupported()Z", "close()V"] {
+                #expect(actual.contains(descriptor))
+            }
+            for constructor in ["<init>(Ljava/io/InputStream;)V", "<init>(Ljava/io/InputStream;I)V"] {
+                #expect(actual.contains(constructor))
+            }
+            let directSupertypes = sema.symbols.directSupertypes(for: owner).compactMap {
+                sema.symbols.symbol($0)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            #expect(directSupertypes.contains("java.io.FilterInputStream"))
+            #expect(!directSupertypes.contains("java.io.InputStream"))
+            #expect(links.isEmpty)
+
+        } else {
+            let directSupertypes = sema.symbols.directSupertypes(for: owner).compactMap {
+                sema.symbols.symbol($0)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            #expect(directSupertypes == ["java.io.InputStream"])
+            #expect(links.isEmpty)
         }
     }
 

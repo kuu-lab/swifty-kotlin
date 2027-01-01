@@ -431,6 +431,55 @@ struct InheritedMemberOverloadWithoutDefaultsTests {
         fun abstractReceiver(d: AbstractDec): String = d.describe("ok")
         fun extensionReceiver(): String = Mid().ext("ok")
         """, includeStdlib: false)
+        let owners = try selectedOwners(in: ctx, names: ["describe", "ext"])
+        #expect(owners == ["Base", "Mid", "Dec", "Dec", "ext/2"], "\(owners)")
+    }
+
+    @Test
+    func inheritedFixedMemberCompetesWithNearerVarargAndGenericOverloads() throws {
+        let ctx = try semaContext(from: """
+        open class VarargBase { fun pick(x: Int): String = "base" }
+        class VarargDerived : VarargBase() { fun pick(vararg x: Int): String = "derived" }
+        open class GenericBase { fun pick(x: String): String = "base" }
+        class GenericDerived : GenericBase() { fun <T> pick(x: T): String = "derived" }
+
+        fun scalar() = VarargDerived().pick(1)
+        fun named() = VarargDerived().pick(x = 1)
+        fun spread(xs: IntArray) = VarargDerived().pick(*xs)
+        fun many() = VarargDerived().pick(1, 2)
+        fun empty() = VarargDerived().pick()
+        fun concrete() = GenericDerived().pick("a")
+        fun inferred() = GenericDerived().pick(1)
+        fun explicit() = GenericDerived().pick<String>("a")
+        """)
+        let owners = try selectedOwners(in: ctx, names: ["pick"])
+        #expect(owners == [
+            "VarargBase", "VarargBase", "VarargDerived", "VarargDerived", "VarargDerived",
+            "GenericBase", "GenericDerived", "GenericDerived",
+        ])
+    }
+
+    @Test
+    func varargsRemainDistinctAfterMethodTypeParameterAlignment() throws {
+        let ctx = try semaContext(from: """
+        open class Base {
+            fun <T> pick(x: T): String = "base"
+            open fun sum(vararg x: Int): String = "parent"
+        }
+        class Derived : Base() {
+            fun <R> pick(vararg x: R): String = "derived"
+            override fun sum(vararg x: Int): String = "override"
+        }
+
+        fun single() = Derived().pick(1)
+        fun several() = Derived().pick(1, 2)
+        fun overridden() = Derived().sum(1)
+        """)
+        let owners = try selectedOwners(in: ctx, names: ["pick", "sum"])
+        #expect(owners == ["Base", "Derived", "Derived"])
+    }
+
+    private func selectedOwners(in ctx: CompilationContext, names: Set<String>) throws -> [String] {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         var owners: [String] = []
@@ -438,7 +487,7 @@ struct InheritedMemberOverloadWithoutDefaultsTests {
             let id = ExprID(rawValue: Int32(index))
             guard let binding = sema.bindings.callBinding(for: id),
                   let callee = sema.symbols.symbol(binding.chosenCallee),
-                  ["describe", "ext"].contains(ctx.interner.resolve(callee.name))
+                  names.contains(ctx.interner.resolve(callee.name))
             else { continue }
             if let parentID = sema.symbols.parentSymbol(for: callee.id),
                let parent = sema.symbols.symbol(parentID),
@@ -450,6 +499,6 @@ struct InheritedMemberOverloadWithoutDefaultsTests {
                 owners.append("ext/\(arity)")
             }
         }
-        #expect(owners == ["Base", "Mid", "Dec", "Dec", "ext/2"], "\(owners)")
+        return owners
     }
 }

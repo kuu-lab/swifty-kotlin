@@ -126,6 +126,52 @@ struct RuntimeOutputStreamDescriptionSlotTests {
         #expect(runtimeStringFromRaw(describe(stream, &thrown)) == "" && thrown == 0)
     }
 
+    @Test func byteArrayDescriptionDecodesWithoutRegisteringInternalSnapshot() throws {
+        let cases: [([Int], String)] = [
+            ([], ""),
+            ([0, 65], "\0A"),
+            ([239, 187, 191, 65], "\u{FEFF}A"),
+            ([237, 160, 128], "�"),
+            ([226, 130, 65, 255], "�A�"),
+            ([240, 159, 152, 128], "😀"),
+            ([192, 175], "��"),
+            ([244, 144, 128, 128], "����"),
+            ([238, 160, 128], "\u{E800}"),
+        ]
+        for (bytes, expected) in cases {
+            var thrown = 0
+            let stream = __kk_bytearray_output_stream_new_default()
+            let describe = try registeredDescription(stream)
+            for byte in bytes {
+                _ = __kk_output_stream_write_byte(stream, byte, &thrown)
+                #expect(thrown == 0)
+            }
+            let snapshotRaw = __kk_bytearray_output_stream_to_byte_array(stream)
+            let snapshot = try #require(runtimeArrayBox(from: snapshotRaw))
+            let signed = bytes.map { Int(Int8(bitPattern: UInt8($0))) }
+            #expect(snapshot.elements == signed)
+            let expectedRaw = __kk_bytearray_decodeToString_charset(snapshotRaw, 0)
+            #expect(runtimeStringFromRaw(expectedRaw) == KotlinStringSurrogateEncoding.encode(expected))
+
+            let before = runtimeStorage.withGCLock { ($0.objectPointers.count, $0.arrayStorageByOwner.count) }
+            let description = __kk_bytearray_output_stream_to_string(stream)
+            let after = runtimeStorage.withGCLock { ($0.objectPointers.count, $0.arrayStorageByOwner.count) }
+            #expect(after.0 == before.0 + 1)
+            #expect(after.1 == before.1)
+            #expect(runtimeStringFromRaw(description) == runtimeStringFromRaw(expectedRaw))
+            #expect(runtimeStringFromRaw(describe(stream, &thrown)) == runtimeStringFromRaw(expectedRaw))
+            #expect(thrown == 0)
+            #expect(extractString(from: kk_any_member_to_string(stream)) == KotlinStringSurrogateEncoding.encode(expected))
+            #expect(__kk_bytearray_output_stream_size(stream) == bytes.count)
+
+            _ = __kk_bytearray_output_stream_reset(stream)
+            _ = __kk_output_stream_write_byte(stream, 90, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeStringFromRaw(__kk_bytearray_output_stream_to_string(stream)) == "Z")
+            #expect(snapshot.elements == signed)
+        }
+    }
+
     @Test func adapterDescriptionRetainsCallbackAndOriginalException() throws {
         let stateRaw = runtimeMakeArrayRaw([0, 0])
         let state = try #require(runtimeArrayBox(from: stateRaw))

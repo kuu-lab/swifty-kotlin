@@ -300,9 +300,9 @@ struct JVMClassReaderNestingTests {
                 + "Ljava/lang/String;"
                 + String(repeating: ">;", count: depth)
         }
-        #expect(try JVMClassReader.classSignature(signature(depth: 63)).supertypes.count == 1)
+        #expect(try LeanJVMRawClassfile.classSignature(signature(depth: 63)).supertypes.count == 1)
         #expect(throws: JVMClassfileFormatError.self) {
-            try JVMClassReader.classSignature(signature(depth: 64))
+            try LeanJVMRawClassfile.classSignature(signature(depth: 64))
         }
     }
 }

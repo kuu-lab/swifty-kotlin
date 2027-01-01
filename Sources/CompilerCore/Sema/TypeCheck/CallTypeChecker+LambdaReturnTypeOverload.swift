@@ -42,6 +42,7 @@ extension CallTypeChecker {
 
     struct PreparedCallArguments {
         let argTypes: [TypeID]
+        let fixedFunctionArguments: [Int: FixedFunctionArgument]
         let lambdaLiteralIndices: Set<Int>
         let inputOnlyLambdaIndices: Set<Int>
         let blockedLambdaRefinement: Bool
@@ -313,6 +314,13 @@ extension CallTypeChecker {
         }
 
         var inferredNonLambdaArgTypes = preInferredNonLambdaArgTypes
+        var fixedFunctionArguments: [Int: FixedFunctionArgument] = [:]
+        let needsFixedArguments = candidates.count > 1 && receiverType == nil
+            && ctx.implicitReceiverType == nil && ctx.builderInference == nil && explicitTypeArgs.isEmpty
+            && args.contains {
+                if case .ifExpr = ast.arena.expr($0.expr) { return true }
+                return false
+            }
         var lambdaLiteralIndices: Set<Int> = []
         var inputOnlyLambdaIndices: Set<Int> = []
         var blockedLambdaRefinement = false
@@ -441,10 +449,16 @@ extension CallTypeChecker {
                 if inferredNonLambdaArgTypes[index] != nil {
                     continue
                 }
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
+                let inferred = driver.inferExpr(
                     argument.expr, ctx: argumentCtx, locals: &locals,
                     expectedType: expectedTypeOverrides[index]
                 )
+                inferredNonLambdaArgTypes[index] = inferred
+                if needsFixedArguments, case .nameRef = argumentExpr {
+                    fixedFunctionArguments[index] = fixedFunctionArgument(
+                        at: index, args: args, inferredType: inferred, locals: locals, ctx: ctx
+                    )
+                }
             }
         }
 
@@ -621,6 +635,16 @@ extension CallTypeChecker {
                         receiverType: receiverType ?? ctx.implicitReceiverType,
                         ctx: ctx
                     )
+                    if contextualExpectedType == nil, receiverType == nil, ctx.implicitReceiverType == nil,
+                       lambdaLiteralIndices.isEmpty, inferredNonLambdaArgTypes[index] == sema.types.intType
+                    {
+                        contextualExpectedType = uniformNumericConditionalParameterType(
+                            at: index, args: args, candidates: candidates,
+                            explicitTypeArgs: explicitTypeArgs,
+                            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                            fixedFunctionArguments: fixedFunctionArguments, callRange: callRange, ctx: ctx
+                        )
+                    }
                 case let .lambdaLiteral(lambdaParams, _, _, _):
                     markInPlaceLambdaScopeIfApplicable(
                         argument.expr,
@@ -699,6 +723,77 @@ extension CallTypeChecker {
                     let perCandidateResultType = ctx.isElvisBranchExpectedTypeHint
                         ? contextualCallResultType.map { sema.types.makeNullable($0) }
                         : contextualCallResultType
+                    // A unique ordinary generic call can still need a
+                    // concrete result context to fix its callback input.
+                    // Reuse the same mapped sibling/result constraints used
+                    // by the multi-candidate specialization; never pin the
+                    // callback's return-only variable to the result hint.
+                    if expectedTypeCandidates.count == 1,
+                       let candidate = expectedTypeCandidates.first,
+                       explicitTypeArgs.isEmpty, lambdaParams.isEmpty,
+                       !expectation.isInputOnly, !expectation.blocksRefinement,
+                       !ctx.isElvisBranchExpectedTypeHint, ctx.builderInference == nil,
+                       receiverType == nil, ctx.implicitReceiverType == nil,
+                       let resultContext = perCandidateResultType,
+                       case let .classType(resultNominal) = sema.types.kind(of: resultContext),
+                       resultNominal.nullability == .nonNull,
+                       !typeContainsErrorType(resultContext, sema: sema),
+                       !sema.types.typeContainsAnyTypeParam(resultContext),
+                       resultNominal.args.allSatisfy({ if case .invariant = $0 { return true }; return false }),
+                       let signature = sema.symbols.functionSignature(for: candidate),
+                       signature.receiverType == nil, signature.classTypeParameterCount == 0,
+                       !args.contains(where: \.isSpread),
+                       case let .classType(declaredResult) = sema.types.kind(of: signature.returnType),
+                       declaredResult.classSymbol == resultNominal.classSymbol,
+                       declaredResult.args.count == resultNominal.args.count,
+                       let mapping = parameterMappingForCallArguments(
+                           args, in: signature, callRange: callRange, ctx: ctx
+                       ),
+                       mapping.count == args.count,
+                       mapping.values.allSatisfy({ position in
+                           !signature.valueParameterIsVararg.indices.contains(position)
+                               || !signature.valueParameterIsVararg[position]
+                       }),
+                       inferredNonLambdaArgTypes.keys.contains(where: { sibling in
+                           sibling != index
+                               && mapping[sibling] != nil
+                               && inferredNonLambdaArgTypes[sibling].map {
+                                   !typeContainsErrorType($0, sema: sema)
+                                       && !sema.types.typeContainsAnyTypeParam($0)
+                               } == true
+                       }),
+                       let ordinaryType = contextualExpectedType,
+                       case let .functionType(ordinary) = sema.types.kind(of: ordinaryType),
+                       ordinary.receiver == nil, ordinary.contextReceivers.isEmpty,
+                       ordinary.params.count == 1,
+                       case let .typeParam(input) = sema.types.kind(of: ordinary.params[0]),
+                       signature.typeParameterSymbols.contains(input.symbol),
+                       let resultPosition = declaredResult.args.firstIndex(where: {
+                           $0.projectionComponents.type == ordinary.params[0]
+                       }),
+                       let expectedInput = resultNominal.args[resultPosition].projectionComponents.type,
+                       declaredResult.args.indices.allSatisfy({ position in
+                           declaredResult.args[position].projectionComponents.type != ordinary.params[0]
+                               || resultNominal.args[position].projectionComponents.type == expectedInput
+                       }),
+                       let specializedType = contextualLambdaExpectedTypeForCandidate(
+                           signature: signature, argumentIndex: index, argumentLabel: argument.label,
+                           args: args, inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                           callResultType: resultContext, receiverType: nil, ctx: ctx
+                       ),
+                       case let .functionType(specialized) = sema.types.kind(of: specializedType),
+                       specialized.receiver == nil, specialized.contextReceivers.isEmpty,
+                       specialized.params.count == 1, specialized.params[0] == expectedInput,
+                       !typeContainsErrorType(specialized.params[0], sema: sema),
+                       !sema.types.typeContainsAnyTypeParam(specialized.params[0])
+                    {
+                        contextualExpectedType = sema.types.make(.functionType(FunctionType(
+                            contextReceivers: ordinary.contextReceivers, receiver: ordinary.receiver,
+                            params: specialized.params, returnType: ordinary.returnType,
+                            isSuspend: ordinary.isSuspend, isCallableReference: ordinary.isCallableReference,
+                            nullability: ordinary.nullability, throws: ordinary.throws
+                        )))
+                    }
                     if expectedTypeCandidates.count > 1,
                        let perCandidateResultType
                     {
@@ -838,6 +933,17 @@ extension CallTypeChecker {
                 if isCallableReferenceArgument, !isSamConversionArgument {
                     let parameters = candidates.flatMap { candidate -> [SymbolID] in
                         guard let signature = sema.symbols.functionSignature(for: candidate) else { return [] }
+                        // A constructor infers its own class arguments from the callback.
+                        // Captured enclosing parameters and explicit arguments are already fixed.
+                        if case .callableRef = ast.arena.expr(argument.expr),
+                           sema.symbols.symbol(candidate)?.kind == .constructor,
+                           let owner = sema.symbols.parentSymbol(for: candidate)
+                        {
+                            let captured = sema.types.enclosingTypeParameterSymbols(for: owner).count
+                            return signature.typeParameterSymbols.dropFirst(captured).enumerated().compactMap { index, parameter in
+                                resolvedExplicitTypeArgument(at: index, in: explicitTypeArgs) == nil ? parameter : nil
+                            }
+                        }
                         return Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount))
                     }
                     inferenceContext.callableReferenceInferenceParameters.formUnion(parameters)
@@ -919,6 +1025,7 @@ extension CallTypeChecker {
                 args: args, range: callRange, argTypes: refinedArgTypes, candidates: candidates,
                 receiverType: receiverType, ctx: ctx
             ),
+            fixedFunctionArguments: fixedFunctionArguments,
             lambdaLiteralIndices: lambdaLiteralIndices,
             inputOnlyLambdaIndices: inputOnlyLambdaIndices,
             blockedLambdaRefinement: blockedLambdaRefinement,
@@ -1440,6 +1547,11 @@ extension CallTypeChecker {
                 guard typeMentionsTypeParameter(parameterType, sema: sema) else {
                     return false
                 }
+                if nominalFunctionArgumentShapeIsImpossible(
+                    inferredType, for: parameterType, sema: sema
+                ) {
+                    return false
+                }
                 if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameterType)),
                    !isFunctionTypeLike(inferredType, sema: sema)
                 {
@@ -1752,6 +1864,40 @@ extension CallTypeChecker {
         sema.bindings.bindLambdaDeclaredExpectedReturnType(
             exprID, type: declaredFunction.returnType
         )
+    }
+
+    /// Only a known concrete nominal argument can disprove the shape of
+    /// a function parameter before its generic types are solved. Keep
+    /// nullable, projected, unknown, and structurally open values deferred.
+    func nominalFunctionArgumentShapeIsImpossible(
+        _ argument: TypeID, for parameter: TypeID, sema: SemaModule
+    ) -> Bool {
+        guard !typeContainsErrorType(argument, sema: sema),
+              case let .classType(nominal) = sema.types.kind(of: argument),
+              nominal.nullability == .nonNull,
+              nominal.args.allSatisfy({ if case .invariant = $0 { return true }; return false }),
+              !sema.types.typeContainsAnyTypeParam(argument),
+              sema.symbols.isSourceBackedSymbol(nominal.classSymbol),
+              !sema.symbols.isSyntheticStubSymbol(nominal.classSymbol),
+              case let .functionType(expected) = sema.types.kind(of: sema.types.makeNonNullable(parameter))
+        else { return false }
+
+        // Receiver/context and suspend conversions can alter the function
+        // form, but never its total number of inputs. Keep every same-arity
+        // structural or SAM witness; the ordinary resolver owns its types.
+        let arity = expected.inputCount
+        if sema.types.nominalFunctionType(for: argument)?.inputCount == arity
+            || sema.types.inheritedFunctionInterfaceClassType(
+                of: nominal, arity: arity, isSuspend: false
+            ) != nil
+            || sema.types.inheritedFunctionInterfaceClassType(
+                of: nominal, arity: arity, isSuspend: true
+            ) != nil
+            || driver.helpers.samFunctionType(for: argument, sema: sema)?.inputCount == arity
+        {
+            return false
+        }
+        return true
     }
 
     private func isFunctionTypeLike(_ type: TypeID, sema: SemaModule) -> Bool {

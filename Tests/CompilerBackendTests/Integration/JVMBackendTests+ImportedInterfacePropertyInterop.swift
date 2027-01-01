@@ -188,8 +188,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func implementsImportedKotlinInterfaceDefaults() throws {
+    @Test(arguments: ["disable", "no-compatibility", "enable"])
+    func implementsImportedKotlinInterfaceDefaults(abi: String) throws {
         try withWorkspace { root in
             try """
             package dependency
@@ -201,10 +201,10 @@ extension JVMBackendTests {
 
             interface Detailed : Options
             """.write(to: root.appendingPathComponent("Defaults.kt"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("kotlinc", ["-jvm-default=disable", "Defaults.kt", "-d", "defaults.jar"], root: root)
+            let built = try jvmTool("kotlinc", ["-jvm-default=" + abi, "Defaults.kt", "-d", "defaults.jar"], root: root)
+            try #require(built.exitCode == 0, "\(built.stderr)")
             let dependency = root.appendingPathComponent("defaults.jar").path
-            try assertJVMOutputInWorkspace(
-                """
+            let consumer = """
             import dependency.Detailed
             import dependency.Options
 
@@ -222,13 +222,76 @@ extension JVMBackendTests {
                 val customized: Options = Customized()
                 println(customized.describe("value"))
             }
-            """,
-                root: root,
-                expected: "option\noption value\ncustom=value\n",
-                classpath: [dependency],
-                runtimeClasspath: m11Runtime().components(separatedBy: ":"),
-                useJarLauncher: false
-            )
+            """
+            for mode: EmitMode in [.jvmClass, .jvmJar] {
+                try assertJVMOutputInWorkspace(
+                    consumer,
+                    root: root,
+                    expected: "option\noption value\ncustom=value\n",
+                    mode: mode,
+                    classpath: [dependency],
+                    runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+                    useJarLauncher: false
+                )
+                let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+                let bytecode = try javap(["-cp", output.path, "-p", "-c", "Inherited"])
+                try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+                if abi == "disable" {
+                    #expect(bytecode.stdout.contains("dependency/Options$DefaultImpls.getLabel:(Ldependency/Options;)Ljava/lang/String;"))
+                } else if abi == "no-compatibility" {
+                    #expect(!bytecode.stdout.contains("$DefaultImpls"))
+                }
+            }
+        }
+    }
+
+    @Test
+    func legacyDefaultGettersRequireConcretePropertiesAndOwnedHelpers() throws {
+        try withWorkspace { root in
+            let library = root.appendingPathComponent("library")
+            try """
+                package dependency
+                interface Missing { val text: String get() = "missing" }
+                interface Namesake { val text: String get() = "namesake" }
+                interface Mismatch { val text: String get() = "mismatch" }
+                interface Required { val text: String; fun present(): Boolean = true }
+                interface Writable { var text: String }
+                """.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let built = try jvmTool("kotlinc", ["-jvm-default=disable", "Provider.kt", "-d", library.path], root: root)
+            try #require(built.exitCode == 0, "\(built.stderr)")
+            for owner in ["Missing", "Namesake"] {
+                try FileManager.default.removeItem(at: library.appendingPathComponent("dependency/\(owner)$DefaultImpls.class"))
+            }
+            let namesake = root.appendingPathComponent("Namesake$DefaultImpls.java")
+            try """
+                package dependency;
+                public final class Namesake$DefaultImpls {
+                    public static String getText(Namesake owner) { return "other"; }
+                }
+                """.write(to: namesake, atomically: true, encoding: .utf8)
+            let fake = try javac(["-cp", library.path, "-d", library.path, namesake.path])
+            try #require(fake.exitCode == 0, "\(fake.stderr)")
+            try """
+                package dependency
+                interface Mismatch { val text: Int get() = 1 }
+                interface Required { val text: String get() = "other" }
+                """.write(to: root.appendingPathComponent("Other.kt"), atomically: true, encoding: .utf8)
+            let other = try jvmTool("kotlinc", ["-jvm-default=disable", "Other.kt", "-d", "other.jar"], root: root)
+            try #require(other.exitCode == 0, "\(other.stderr)")
+            let swapped = try jvmTool("jar", ["xf", root.appendingPathComponent("other.jar").path,
+                "dependency/Mismatch$DefaultImpls.class", "dependency/Required$DefaultImpls.class"], root: library)
+            try #require(swapped.exitCode == 0, "\(swapped.stderr)")
+
+            let owners = ["Missing", "Namesake", "Mismatch", "Required", "Writable"]
+            let source = owners.map { "class Inherit\($0) : dependency.\($0)" }.joined(separator: "\n")
+            let (exit, diagnostics) = try compile(source, root: root, classpath: [library.path])
+            #expect(exit != 0)
+            for owner in owners {
+                #expect(diagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-ABSTRACT"
+                        && $0.message.contains("Class 'Inherit\(owner)' must override abstract member 'text'")
+                }, "\(diagnostics.map(\.message))")
+            }
         }
     }
 }

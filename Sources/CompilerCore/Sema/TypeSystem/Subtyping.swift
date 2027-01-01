@@ -15,8 +15,21 @@ extension TypeSystem {
             return nullabilitySubtype(left.nullability, right.nullability)
         }
         if case let .typeParam(parameter) = rhs, let capture = parameter.capture {
+            // The opened parameter inherits the upper bound's nullability
+            // for reads. A nullable upper bound does not prove that the
+            // unknown receiver accepts null as an input.
+            if capture.isDeclarationBoundProjection, case let .intersection(parts) = lhs,
+               parts.contains(where: { part in
+                   guard case let .typeParam(refined) = kind(of: part) else { return false }
+                   return refined.symbol == parameter.symbol && refined.capture == capture
+                       && nullabilitySubtype(refined.nullability, parameter.nullability)
+               }) {
+                return true
+            }
+            let lower = capture.isDeclarationBoundProjection
+                ? capture.lower : withNullability(parameter.nullability, for: capture.lower)
             return nullabilitySubtype(nullability(of: subtype), parameter.nullability)
-                && isSubtype(subtype, withNullability(parameter.nullability, for: capture.lower))
+                && isSubtype(subtype, lower)
         }
         if case let .typeParam(parameter) = lhs, let capture = parameter.capture {
             return isSubtype(withNullability(parameter.nullability, for: capture.upper), supertype)
@@ -300,7 +313,14 @@ extension TypeSystem {
                     useSite: rightArguments[index]
                 )
                 if !isProjectionSubtype(lhsProjection, rhsProjection) {
-                    return false
+                    guard leftClass.classSymbol == nominalOwner,
+                          rightClass.classSymbol == nominalOwner,
+                          leftClass.enclosingTypeArgs.isEmpty, rightClass.enclosingTypeArgs.isEmpty,
+                          isCollapsedContravariantProjection(
+                              lhsProjection, rhsProjection, owner: nominalOwner,
+                              argumentIndex: index, argumentCount: leftArguments.count
+                          )
+                    else { return false }
                 }
             }
             return true
@@ -1012,6 +1032,81 @@ extension TypeSystem {
             .in(type)
         case .star:
             .star
+        }
+    }
+
+    /// A declared upper bound and an in-projection's lower bound form the
+    /// capture interval. If both ends are the exact same closed type, the
+    /// capture can satisfy that invariant argument without a subtype guess.
+    private func isCollapsedContravariantProjection(
+        _ lhs: Projection, _ rhs: Projection, owner: SymbolID,
+        argumentIndex: Int, argumentCount: Int
+    ) -> Bool {
+        guard case let .in(lower) = lhs, case let .invariant(target) = rhs,
+              lower == target, let symbols = symbolTable,
+              let declaration = symbols.symbol(owner),
+              declaration.kind == .class || declaration.kind == .interface,
+              enclosingTypeParameterSymbols(for: owner).isEmpty
+        else { return false }
+        let parameters = nominalTypeParameterSymbols(for: owner)
+        let variances = nominalTypeParameterVariances(for: owner)
+        guard parameters.count == argumentCount, variances.count == argumentCount,
+              parameters.indices.contains(argumentIndex), variances[argumentIndex] == .invariant
+        else { return false }
+
+        // Imported binder IDs are producer-local. Only the actual owner's
+        // slot establishes this bound; never consult a shared binder map.
+        let bounds: [TypeID]
+        if declaration.flags.contains(.importedLibrary) {
+            guard let ownerBounds = nominalTypeParameterUpperBounds(for: owner),
+                  ownerBounds.count == argumentCount
+            else { return false }
+            bounds = ownerBounds[argumentIndex]
+        } else {
+            let parameter = parameters[argumentIndex]
+            // Authored nominal parameters use an owner-specific private
+            // namespace rather than a registered SymbolTable parent.
+            // Require the reverse nominal registration and real declaration
+            // provenance, not a bare symbol-kind or synthetic ID match.
+            guard !declaration.flags.contains(.synthetic),
+                  let ownerRange = declaration.declSite,
+                  let binder = symbols.symbol(parameter), binder.kind == .typeParameter,
+                  binder.flags.intersection([.synthetic, .importedLibrary]).isEmpty,
+                  let binderRange = binder.declSite,
+                  binderRange.start.file == ownerRange.start.file,
+                  nominalOwner(ofTypeParameter: parameter) == owner,
+                  binder.fqName.count == declaration.fqName.count + 2,
+                  binder.fqName.dropLast(2).elementsEqual(declaration.fqName),
+                  symbols.parentSymbolIfKnown(for: parameter).map({ $0 == owner }) ?? true
+            else { return false }
+            bounds = symbols.typeParameterUpperBounds(for: parameter)
+        }
+        guard bounds == [lower], nullability(of: lower) != .platformType else { return false }
+
+        // Restrict the proof to resolved non-composite types. Generic,
+        // dependent, flexible and unresolved bounds need their own proof.
+        switch kind(of: lower) {
+        case .primitive, .stringStruct, .any, .unit, .nullableUnit:
+            return true
+        case let .classType(bound):
+            guard allTypeArguments(for: bound).isEmpty,
+                  allTypeParameterSymbols(for: bound.classSymbol).isEmpty,
+                  let boundDeclaration = symbols.symbol(bound.classSymbol),
+                  boundDeclaration.kind == .class || boundDeclaration.kind == .interface
+            else { return false }
+            // A nominal shell alone is not a resolved bound. Accept a real
+            // source declaration or a materialized winning import. Number's
+            // source-free canonical role is already used by primitive
+            // subtyping; it is not an arbitrary name-based synthetic shell.
+            if boundDeclaration.flags.contains(.importedLibrary) {
+                return !symbols.isUnmaterializedImportedShell(bound.classSymbol)
+                    && (symbols.importedProjectProvider(for: bound.classSymbol) != nil
+                        || symbols.isImportedStdlibSymbol(bound.classSymbol))
+            }
+            return (boundDeclaration.declSite != nil && !boundDeclaration.flags.contains(.synthetic))
+                || bound.classSymbol == numberClassSymbol
+        default:
+            return false
         }
     }
 

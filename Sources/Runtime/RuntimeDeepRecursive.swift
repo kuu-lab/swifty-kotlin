@@ -24,15 +24,18 @@ final class RuntimeDeepRecursiveScopeBox {
     var cont: Int = 0
 
     var crossFunctionStack: [(restore: RuntimeDeepRecursiveFunctionBox, originalCont: Int)] = []
-    var parentOf: [Int: Int] = [:]
-    var entryPointOf: [Int: Int] = [:]
-    /// Keep each active continuation alive until its trampoline step returns.
-    /// The generated state machine calls `kk_coroutine_state_exit` on normal
-    /// completion, but the trampoline still has to resume the continuation's
-    /// state machine while unwinding a deep recursive call. Without this
-    /// strong reference, allocator reuse can turn a stale raw handle into an
-    /// unrelated live state and truncate the recursion.
-    var continuationStateByHandle: [Int: RuntimeContinuationState] = [:]
+    struct Frame {
+        /// Keep each active continuation alive until its trampoline step returns.
+        /// The generated state machine calls `kk_coroutine_state_exit` on normal
+        /// completion, but the trampoline still has to resume the continuation's
+        /// state machine while unwinding a deep recursive call. Without this
+        /// strong reference, allocator reuse can turn a stale raw handle into an
+        /// unrelated live state and truncate the recursion.
+        let state: RuntimeContinuationState
+        let parent: Int
+        let entryPoint: Int
+    }
+    var frames: [Int: Frame] = [:]
 
     init(function: RuntimeDeepRecursiveFunctionBox) {
         currentFunction = function
@@ -238,7 +241,7 @@ private func runtimeRunDeepRecursiveTrampoline(
             guard let childState = runtimeContinuationState(from: child) else {
                 return (0, 0)
             }
-            scope.continuationStateByHandle[child] = childState
+            // The local childState remains strongly held through launcher setup.
             runtimeConfigureDeepRecursiveLauncherArgs(
                 continuation: child,
                 function: active,
@@ -246,17 +249,14 @@ private func runtimeRunDeepRecursiveTrampoline(
                 value: scope.value
             )
             let parent = scope.cont
-            scope.parentOf[child] = parent
-            scope.entryPointOf[child] = active.fnPtr
+            scope.frames[child] = .init(state: childState, parent: parent, entryPoint: active.fnPtr)
             let step = runtimeCallDeepRecursiveEntry(
                 entryPointRaw: active.fnPtr,
                 continuation: child,
                 taskKey: taskKey
             )
             if step.thrown != 0 || step.result != suspendedToken {
-                scope.continuationStateByHandle.removeValue(forKey: child)
-                scope.parentOf.removeValue(forKey: child)
-                scope.entryPointOf.removeValue(forKey: child)
+                scope.frames.removeValue(forKey: child)
             }
             work = runtimeDeepRecursiveWork(
                 after: step,
@@ -275,22 +275,19 @@ private func runtimeRunDeepRecursiveTrampoline(
                 scope.currentFunction = frame.restore
                 work = .resume(cont: frame.originalCont, value: value, thrown: thrown)
             default:
-                if let state = scope.continuationStateByHandle[cont],
-                   let entryPointRaw = scope.entryPointOf[cont]
-                {
-                    let parent = scope.parentOf[cont] ?? 0
+                if let frame = scope.frames[cont] {
+                    let state = frame.state
+                    let parent = frame.parent
                     state.completion = Int64(value)
                     state.thrownException = thrown
                     state.resetResumeState()
                     let step = runtimeCallDeepRecursiveEntry(
-                        entryPointRaw: entryPointRaw,
+                        entryPointRaw: frame.entryPoint,
                         continuation: cont,
                         taskKey: taskKey
                     )
                     if step.thrown != 0 || step.result != suspendedToken {
-                        scope.continuationStateByHandle.removeValue(forKey: cont)
-                        scope.parentOf.removeValue(forKey: cont)
-                        scope.entryPointOf.removeValue(forKey: cont)
+                        scope.frames.removeValue(forKey: cont)
                     }
                     work = runtimeDeepRecursiveWork(
                         after: step,

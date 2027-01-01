@@ -42,3 +42,24 @@ public fun Collection<Long>.toLongArray(): LongArray {
     for (element in this) array[index++] = element
     return array
 }
+
+public fun Collection<Char>.toCharArray(): CharArray {
+    val array = CharArray(size)
+    var index = 0
+    for (element in this) array[index++] = element
+    return array
+}
+
+public fun Collection<Short>.toShortArray(): ShortArray {
+    val array = ShortArray(size)
+    var index = 0
+    for (element in this) array[index++] = element
+    return array
+}
+
+public fun Collection<Double>.toDoubleArray(): DoubleArray {
+    val array = DoubleArray(size)
+    var index = 0
+    for (element in this) array[index++] = element
+    return array
+}
