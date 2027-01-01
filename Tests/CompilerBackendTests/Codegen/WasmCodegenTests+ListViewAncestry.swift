@@ -44,7 +44,7 @@ extension WasmCodegenTests {
             module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
             target: .wasmJS, diagnostics: nil)
         #expect(emission.stubbedCallees.isEmpty)
-        let run = try #require(runUnderNode(emission.bytes, script: """
+        let raw = try runUnderNode(emission.bytes, script: """
             import fs from 'node:fs';
             const e=(await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),{})).instance.exports;
             const token=s=>{let h=14695981039346656037n;for(const x of new TextEncoder().encode(s))h=BigInt.asUintN(64,(h^BigInt(x))*1099511628211n);return (((h&((1n<<55n)-1n))||1n)<<9n)|6n};
@@ -67,7 +67,8 @@ extension WasmCodegenTests {
             check(e.get(child,0n)===7n&&e.get(grand,0n)===8n,'nested views share storage');
             e.add(root,9n);for(const x of [parent,child,grand,sibling]){e.get(x,0n);check(e.isType(e.lastError(),C)===1n,'root structural edit stales all views')}
             console.log('ok');
-            """))
+            """)
+        let run = try #require(raw)
         #expect(run.status == 0, Comment(rawValue: run.stderr))
         #expect(run.stdout == "ok\n")
     }
