@@ -416,7 +416,22 @@ struct TypeCheckScopeBuilder {
             else { return false }
             switch symbol.kind {
             case .function:
-                return sema.symbols.functionSignature(for: id)?.receiverType != nil
+                guard !symbol.flags.contains(.overrideMember),
+                      sema.symbols.isSyntheticStubSymbol(id),
+                      sema.symbols.functionSignature(for: id)?.receiverType != nil
+                else { return false }
+                // A generated data/value-class method has a dispatch receiver
+                // even when it lacks the override flag. It supplies no package
+                // extension. Preserve linked stubs and actual extension aliases.
+                if symbol.declSite == nil,
+                   symbol.flags.intersection([.memberExtension, .extensionMemberAlias]).isEmpty,
+                   sema.symbols.externalLinkName(for: id) == nil,
+                   let ownerID = sema.symbols.parentSymbol(for: id),
+                   let owner = sema.symbols.symbol(ownerID),
+                   !owner.flags.intersection([.dataType, .valueType]).isEmpty {
+                    return false
+                }
+                return true
             case .property:
                 return symbol.flags.contains(.memberExtension)
             default:
