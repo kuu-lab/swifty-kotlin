@@ -45,6 +45,28 @@ struct RuntimeRangeValueSemanticsTests {
         #expect(expected.isEmpty ? average.isNaN : average == 3.0)
     }
 
+    @Test func intRangeBoxProbeRequiresARegisteredIntRange() {
+        let closed = kk_op_rangeTo(-2, 3)
+        let open = __kk_op_rangeUntil(-2, 3)
+        let empty = __kk_op_rangeUntil(0, Int(Int32.min))
+        for raw in [closed, open, empty] {
+            #expect(__kk_int_range_box_or_null(raw) == raw)
+            #expect(__kk_floating_range_contains_or_null(raw, 1) == runtimeNullSentinelInt)
+        }
+        #expect(kk_range_contains(closed, kk_box_int(3)) == 1)
+        #expect(kk_range_contains(open, kk_box_int(3)) == 0)
+        #expect(kk_range_isEmpty(empty) == 1)
+        for kind in RuntimeRangeKind.allCases where kind != .intRange {
+            let raw = registerRuntimeObject(RuntimeRangeBox(first: 1, last: 3, step: 1, kind: kind))
+            #expect(__kk_int_range_box_or_null(raw) == runtimeNullSentinelInt)
+        }
+        let nominal = Int(runtimeStableNominalTypeID(fqName: "kotlin.ranges.IntRange"))
+        for raw in [runtimeNullSentinelInt, 0, 1, Int.max, kk_object_new(5, nominal), kk_box_int(1),
+                    __kk_double_rangeUntil(0, 0), __kk_float_rangeUntil(0, 0)] {
+            #expect(__kk_int_range_box_or_null(raw) == runtimeNullSentinelInt)
+        }
+    }
+
     @Test func floatingRangeNominalIdentityMatchesFactory() {
         func token(_ name: String) -> Int {
             runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: name))

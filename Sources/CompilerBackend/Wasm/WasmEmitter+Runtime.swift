@@ -408,6 +408,7 @@ enum WasmRuntimeHelpers {
         "__kk_range_isEmpty",
         "__kk_range_sum",
         "__kk_range_reversed",
+        "__kk_int_range_box_or_null",
         "__kk_range_contains",
         "__kk_list_first",
         "__kk_list_last",
@@ -3041,6 +3042,7 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx,
                 typeID: Self.rangeBoxTypeID(for: name),
                 objectLocal: argumentCount,
+                intRange: name == "__kk_op_rangeTo",
                 unsignedBounds: name == "__kk_uint_rangeTo" || name == "__kk_ulong_rangeTo",
                 emitFirst: { $0.localGet(0) },
                 emitLast: { $0.localGet(1) },
@@ -3070,6 +3072,7 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx,
                 typeID: Self.rangeBoxTypeID(for: name),
                 objectLocal: argumentCount,
+                intRange: name == "__kk_op_rangeUntil",
                 emitFirst: { $0.localGet(0) },
                 emitLast: { $0.localGet(1) },
                 emitStep: { $0.i64Const(1) }
@@ -3183,6 +3186,9 @@ enum WasmRuntimeHelpers {
         case "__kk_range_reversed":
             extraLocals = 2
             emitRangeReversedBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_int_range_box_or_null":
+            extraLocals = 0
+            emitIntRangeBoxProbe(&code, ctx: ctx)
         case "__kk_range_contains":
             extraLocals = 0
             emitRangeContainsBody(&code)

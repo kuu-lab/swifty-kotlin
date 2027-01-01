@@ -1380,7 +1380,7 @@ extension CallLowerer {
             if dispatchReceiver == nil,
                let linkedName = chosen.flatMap(sema.symbols.externalLinkName(for:)),
                linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
-               emitLinkedFloatingOpenRangeDispatch(
+               emitLinkedOpenRangeDispatch(
                    chosenCallee: chosen, receiverExpr: receiverExpr,
                    receiverType: nonNullSafeReceiverType, receiverID: loweredReceiverID, ast: ast,
                    arguments: finalArguments, result: memberResult, isSuperCall: isSuperCall,
