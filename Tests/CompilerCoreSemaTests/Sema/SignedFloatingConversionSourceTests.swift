@@ -243,7 +243,11 @@ struct SignedIntegerConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                #expect(symbol.flags.contains(.compilerDefinedMember))
+                #expect(!signature.canThrow)
+                #expect(sema.symbols.annotations(for: id).contains {
+                    $0.annotationFQName == "kotlin.internal.KsPrimitiveMember"
+                } == bundled)
                 do {
                     let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern)
                     #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
@@ -259,24 +263,75 @@ struct SignedIntegerConversionSourceTests {
     }
 }
 
+
+enum SignedNarrowingConversionCase: String, CaseIterable, Sendable {
+    case intByte, intShort, longByte, longShort
+
+    var declaration: (owner: String, name: String, result: String, link: String) {
+        switch self {
+        case .intByte: ("Int", "toByte", "Byte", "kk_int_to_byte")
+        case .intShort: ("Int", "toShort", "Short", "kk_int_to_short")
+        case .longByte: ("Long", "toByte", "Byte", "kk_long_to_byte")
+        case .longShort: ("Long", "toShort", "Short", "kk_long_to_short")
+        }
+    }
+}
+
+extension SignedIntegerConversionSourceTests {
+    @Test(arguments: SignedNarrowingConversionCase.allCases, [false, true])
+    func signedNarrowingDirectSafeAndNullableLexicalAreOrdinary(conversion: SignedNarrowingConversionCase, bundled: Bool) throws {
+        let d = conversion.declaration
+        try SignedConversionAssertions.checkConversionDirectSafeAndNullableLexical(
+            owner: d.owner, name: d.name, result: d.result, link: d.link,
+            bundled: bundled, source: "native/SignedIntegerConversions.kt"
+        )
+    }
+
+    @Test(arguments: SignedNarrowingConversionCase.allCases, [false, true])
+    func signedNarrowingMemberBeatsShadowButExplicitGenericUsesLexical(conversion: SignedNarrowingConversionCase, bundled: Bool) throws {
+        let d = conversion.declaration
+        try SignedConversionAssertions.checkConversionMemberBeatsShadow(
+            owner: d.owner, name: d.name, result: d.result, link: d.link,
+            bundled: bundled, source: "native/SignedIntegerConversions.kt"
+        )
+    }
+}
+
 extension SignedFloatingConversionSourceTests {
     @Test(arguments: [false, true])
     func intToFloatDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
-        try checkFloatingDirectSafeAndNullableLexical(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
+        try SignedConversionAssertions.checkConversionDirectSafeAndNullableLexical(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
     }
 
     @Test(arguments: [false, true])
     func longToFloatDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
-        try checkFloatingDirectSafeAndNullableLexical(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
+        try SignedConversionAssertions.checkConversionDirectSafeAndNullableLexical(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
     }
 
     @Test(arguments: [false, true])
     func longToDoubleDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
-        try checkFloatingDirectSafeAndNullableLexical(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
+        try SignedConversionAssertions.checkConversionDirectSafeAndNullableLexical(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
     }
 
-    private func checkFloatingDirectSafeAndNullableLexical(owner: String, name: String, result: String, link: String, bundled: Bool) throws {
-        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
+    @Test(arguments: [false, true])
+    func intToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
+        try SignedConversionAssertions.checkConversionMemberBeatsShadow(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
+    }
+
+    @Test(arguments: [false, true])
+    func longToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
+        try SignedConversionAssertions.checkConversionMemberBeatsShadow(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
+    }
+
+    @Test(arguments: [false, true])
+    func longToDoubleMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
+        try SignedConversionAssertions.checkConversionMemberBeatsShadow(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
+    }
+}
+
+private enum SignedConversionAssertions {
+    static func checkConversionDirectSafeAndNullableLexical(owner: String, name: String, result: String, link: String, bundled: Bool, source: String = "native/SignedFloatingConversions.kt") throws {
+        let files = bundled ? ["kotlin/internal/Annotations.kt", source] : []
         let context = try semaContext(from: """
         fun \(owner)?.\(name)(): String = "nullable"
         fun direct(value: \(owner)): \(result) = value.\(name)()
@@ -287,7 +342,10 @@ extension SignedFloatingConversionSourceTests {
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let receiver = owner == "Int" ? sema.types.intType : sema.types.longType
-        let resultType = result == "Float" ? sema.types.floatType : sema.types.doubleType
+        let resultType = try #require([
+            "Float": sema.types.floatType, "Double": sema.types.doubleType,
+            "Byte": sema.types.byteType, "Short": sema.types.shortType,
+        ][result])
         var direct = 0, safe = 0, lexical = 0
         var selected: Set<SymbolID> = []
         for index in ast.arena.exprs.indices {
@@ -328,23 +386,8 @@ extension SignedFloatingConversionSourceTests {
         #expect(selected.count == 1)
     }
 
-    @Test(arguments: [false, true])
-    func intToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
-        try checkFloatingMemberBeatsShadow(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
-    }
-
-    @Test(arguments: [false, true])
-    func longToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
-        try checkFloatingMemberBeatsShadow(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
-    }
-
-    @Test(arguments: [false, true])
-    func longToDoubleMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
-        try checkFloatingMemberBeatsShadow(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
-    }
-
-    private func checkFloatingMemberBeatsShadow(owner: String, name: String, result: String, link: String, bundled: Bool) throws {
-        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
+    static func checkConversionMemberBeatsShadow(owner: String, name: String, result: String, link: String, bundled: Bool, source: String = "native/SignedFloatingConversions.kt") throws {
+        let files = bundled ? ["kotlin/internal/Annotations.kt", source] : []
         let context = try semaContext(from: """
         fun \(owner).\(name)(): String = "shadow"
         fun \(owner).implicitFloat(): \(result) = \(name)()
@@ -363,7 +406,10 @@ extension SignedFloatingConversionSourceTests {
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let receiver = owner == "Int" ? sema.types.intType : sema.types.longType
-        let resultType = result == "Float" ? sema.types.floatType : sema.types.doubleType
+        let resultType = try #require([
+            "Float": sema.types.floatType, "Double": sema.types.doubleType,
+            "Byte": sema.types.byteType, "Short": sema.types.shortType,
+        ][result])
         var ordinary = 0, generic = 0, implicit = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
