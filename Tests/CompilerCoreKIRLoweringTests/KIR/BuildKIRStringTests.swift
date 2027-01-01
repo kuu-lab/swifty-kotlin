@@ -5,6 +5,22 @@ import Testing
 @testable import CompilerTestSupport
 
 extension BuildKIRRegressionTests {
+    @Test(arguments: [("Any", ".", true), ("Any?", "?.", true), ("Int?", "?.", false)])
+    func hashCodeThroughTheAnyBridgeKeepsTheThrownChannel(type: String, access: String, throwing: Bool) throws {
+        let ctx = try kirContext(from: """
+        fun probe(value: \(type)) = value\(access)hashCode()
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let calls: [(String, Bool)] = body.compactMap { instruction in
+            guard case let .call(_, callee, _, _, canThrow, _, _, _) = instruction else { return nil }
+            let name = ctx.interner.resolve(callee)
+            return name.contains("hashCode") ? (name, canThrow) : nil
+        }
+        #expect(calls.map(\.0) == [throwing ? "__kk_any_hashCode_throwing" : "kk_any_hashCode"])
+        #expect(calls.map(\.1) == [throwing])
+    }
+
     @Test(arguments: ["Int", "Int?", "Long", "Long?"])
     func integralMemberToStringUsesTheSameTaggedRendererAsInterpolation(_ type: String) throws {
         let nullable = type.hasSuffix("?")

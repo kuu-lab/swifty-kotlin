@@ -545,6 +545,14 @@ public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
     runtimeAnyHashCodeWord(value, tag, outThrown: nil)
 }
 
+@_cdecl("__kk_any_hashCode_throwing")
+public func __kk_any_hashCode_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    let hash = runtimeAnyHashCodeWord(value, tag, outThrown: outThrown)
+    if let outThrown, outThrown.pointee != 0 { return 0 }
+    return hash
+}
+
 func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let tag32 = Int32(truncatingIfNeeded: tag)
     if tag32 == 14 {
