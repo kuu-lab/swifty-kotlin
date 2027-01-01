@@ -39,6 +39,17 @@ package enum LeanNativeSourceLocationPlanner {
             preconditionFailure("Native source-location plan input exceeds the supported size")
         }
 
+        // The Lean plan ignores misaligned positions, and an aligned table
+        // containing only nil ranges has the same uniform instruction choice:
+        // function-position fallback, no stack-trace position, default file.
+        // Ask Lean for one representative row and repeat its actual result;
+        // retain the original size guard and every nonuniform input.
+        let uniformInstructionPlan = bodyCount > 0
+            && (instructionRanges.count != bodyCount
+                || !instructionRanges.contains(where: { $0 != nil }))
+        let plannedBodyCount = uniformInstructionPlan ? 1 : bodyCount
+        let plannedRanges = uniformInstructionPlan ? [] : instructionRanges
+
         var words: [UInt64] = [
             sourceManagerAvailable ? 1 : 0,
             functionRange == nil ? 0 : 1,
@@ -49,13 +60,26 @@ package enum LeanNativeSourceLocationPlanner {
         } else {
             words.append(contentsOf: [0, 0])
         }
-        words.append(UInt64(bodyCount))
-        words.append(UInt64(instructionRanges.count))
+        words.append(UInt64(plannedBodyCount))
+        words.append(UInt64(plannedRanges.count))
 
-        let sortedFileIDs = debugFileIDs.sorted { $0.rawValue < $1.rawValue }
-        words.append(UInt64(sortedFileIDs.count))
-        words.append(contentsOf: sortedFileIDs.map { UInt64(bitPattern: Int64($0.rawValue)) })
-        for range in instructionRanges {
+        if plannedRanges.isEmpty {
+            // Without instruction positions, Lean only observes membership of
+            // the function's file (and only when a source manager exists).
+            if sourceManagerAvailable, let file = functionRange?.start.file,
+               debugFileIDs.contains(file)
+            {
+                words.append(1)
+                words.append(UInt64(bitPattern: Int64(file.rawValue)))
+            } else {
+                words.append(0)
+            }
+        } else {
+            let sortedFileIDs = debugFileIDs.sorted { $0.rawValue < $1.rawValue }
+            words.append(UInt64(sortedFileIDs.count))
+            words.append(contentsOf: sortedFileIDs.map { UInt64(bitPattern: Int64($0.rawValue)) })
+        }
+        for range in plannedRanges {
             if let start = range?.start {
                 words.append(1)
                 words.append(UInt64(bitPattern: Int64(start.file.rawValue)))
@@ -67,9 +91,9 @@ package enum LeanNativeSourceLocationPlanner {
 
         guard let result = LeanParser.runScan(
             NativeSourceLocationPlanScanInput(words: words),
-            capacityBoost: bodyCount * 4
+            capacityBoost: plannedBodyCount * 4
         ), result.valid != 0,
-              result.plan.count == 2 + bodyCount * 4,
+              result.plan.count == 2 + plannedBodyCount * 4,
               let functionPosition = PositionChoice(rawValue: result.plan[0]),
               let functionFile = FileChoice(rawValue: result.plan[1])
         else {
@@ -77,8 +101,8 @@ package enum LeanNativeSourceLocationPlanner {
         }
 
         var instructions: [InstructionPlan] = []
-        instructions.reserveCapacity(bodyCount)
-        for index in 0 ..< bodyCount {
+        instructions.reserveCapacity(plannedBodyCount)
+        for index in 0 ..< plannedBodyCount {
             let offset = 2 + index * 4
             guard let debugPosition = PositionChoice(rawValue: result.plan[offset]),
                   let localVariablePosition = PositionChoice(rawValue: result.plan[offset + 1]),
@@ -98,7 +122,9 @@ package enum LeanNativeSourceLocationPlanner {
         return Plan(
             functionPosition: functionPosition,
             functionFile: functionFile,
-            instructions: instructions
+            instructions: uniformInstructionPlan
+                ? Array(repeating: instructions[0], count: bodyCount)
+                : instructions
         )
     }
 }

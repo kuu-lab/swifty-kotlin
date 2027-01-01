@@ -11,19 +11,14 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
     ]
 
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {
-        var triggers = defaultTriggers
-        let additional = context.pluginConfig.optionValues(for: id, key: "additionalAnnotation")
-        for ann in additional {
-            triggers.insert(ann)
-        }
-
+        let triggers = defaultTriggers.union(context.pluginConfig.optionValues(for: id, key: "additionalAnnotation"))
         let symbols = context.symbols
 
         for symbol in symbols.allSymbols() {
             guard !symbol.flags.contains(.importedLibrary),
                   !symbol.flags.contains(.synthetic),
                   !symbol.flags.contains(.precomputedStdlibSynthetic),
-                  hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+                  context.hasAnnotation(symbol.id, in: triggers)
             else { continue }
 
             let isSupportedKind = symbol.kind == .class || symbol.kind == .object || symbol.kind == .enumClass
@@ -50,14 +45,6 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
                 context: context
             )
         }
-    }
-
-    private func hasTriggerAnnotation(
-        _ symbolID: SymbolID,
-        triggers: Set<String>,
-        symbols: SymbolTable
-    ) -> Bool {
-        symbols.annotations(for: symbolID).contains { triggers.contains($0.annotationFQName) }
     }
 
     static func synthesizeSerializationMembers(
@@ -110,14 +97,14 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         let serializerName = interner.intern("serializer")
         var companionSerializerSymbol: SymbolID? = nil
 
-        let existingSerializer = symbols.lookupAll(
+        let hasSerializer = symbols.lookupAll(
             fqName: compSym.fqName + [serializerName]
-        ).filter {
+        ).contains {
             symbols.symbol($0)?.kind == .function
                 && symbols.parentSymbol(for: $0) == compID
         }
 
-        if existingSerializer.isEmpty {
+        if !hasSerializer {
             let serializerSym = symbols.defineSynthetic(
                 .function, serializerName, fqName: compSym.fqName + [serializerName],
                 parent: compID
@@ -490,17 +477,10 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID? {
-        let kSerializerFQName = [
-            interner.intern("kotlinx"),
-            interner.intern("serialization"),
-            interner.intern("KSerializer"),
-        ]
-        if let sym = symbols.lookup(fqName: kSerializerFQName) { return sym }
-        if let sym = symbols.lookup(fqName: [interner.intern("KSerializer")]) { return sym }
-        return symbols.lookupByShortName(interner.intern("KSerializer")).first(where: {
-            let k = symbols.symbol($0)?.kind
-            return k == .interface || k == .class
-        })
+        CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: ["kotlinx", "serialization", "KSerializer"], shortName: "KSerializer",
+            symbols: symbols, interner: interner
+        )
     }
 
     private static func resolveSerializationType(
@@ -510,14 +490,9 @@ struct KotlinxSerializationPlugin: CompilerPlugin {
         types: TypeSystem,
         interner: StringInterner
     ) -> TypeID {
-        let internedFQ = fqName.map { interner.intern($0) }
-        if let sym = symbols.lookup(fqName: internedFQ)
-            ?? symbols.lookup(fqName: [interner.intern(shortName)])
-            ?? symbols.lookupByShortName(interner.intern(shortName)).first(where: {
-                let k = symbols.symbol($0)?.kind
-                return k == .interface || k == .class
-            })
-        {
+        if let sym = CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: fqName, shortName: shortName, symbols: symbols, interner: interner
+        ) {
             return types.make(.classType(ClassType(
                 classSymbol: sym,
                 args: [],

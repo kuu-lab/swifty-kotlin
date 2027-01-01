@@ -343,6 +343,7 @@ public struct CompilerOptions: Equatable {
 
     /// When true, compile only the bundled/residual stdlib into a .kklib.
     public var stdlibOnly: Bool
+    var skipsDeclaredBundledBodies = false
     /// Path to a prebuilt stdlib .kklib. Disables bundled source injection.
     public var stdlibLibraryPath: String?
     /// Whether the compiler may resolve the process default stdlib artifact.
@@ -470,17 +471,8 @@ public struct CompilerOptions: Equatable {
         self.stdlibSearchPaths = stdlibSearchPaths
         self.allowDefaultStdlibLibrary = allowDefaultStdlibLibrary
 
-        let shouldUseDefaultStdlib = Self.shouldUseDefaultStdlib(
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-            includeStdlib: includeStdlib,
-            stdlibOnly: stdlibOnly,
-            stdlibLibraryPath: stdlibLibraryPath,
-            emit: emit
-        )
-        let resolvedStdlibLibraryPath = stdlibLibraryPath ?? (shouldUseDefaultStdlib ? Self.defaultStdlibLibraryPath : nil)
-        self.stdlibLibraryPath = resolvedStdlibLibraryPath
-        self.includeStdlib = !emit.isJVM && includeStdlib && resolvedStdlibLibraryPath == nil
-
+        self.stdlibLibraryPath = stdlibLibraryPath
+        self.includeStdlib = !emit.isJVM && includeStdlib && stdlibLibraryPath == nil
         self.incrementalCachePath = incrementalCachePath
         self.diagnosticsFormat = diagnosticsFormat
         self.stdlibOnly = stdlibOnly
@@ -491,6 +483,22 @@ public struct CompilerOptions: Equatable {
         self.includeJVMRuntime = includeJVMRuntime
         self.stdlibProfile = stdlibProfile
         self.android = android
+
+        resolveDefaultStdlib { _, _ in Self.defaultStdlibLibraryPath }
+    }
+
+    package mutating func resolveDefaultStdlib(
+        using resolve: (TargetTriple, StdlibProfile) throws -> String?
+    ) rethrows {
+        guard Self.shouldUseDefaultStdlib(
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            includeStdlib: includeStdlib,
+            stdlibOnly: stdlibOnly,
+            stdlibLibraryPath: stdlibLibraryPath,
+            emit: emit
+        ), let path = try resolve(target, stdlibProfile) else { return }
+        stdlibLibraryPath = path
+        includeStdlib = false
     }
 
     /// Default search paths for locating Kotlin stdlib sources.

@@ -220,29 +220,15 @@ func runtimeCompleteLaunchJobExceptionally(
 }
 
 public func kk_kxmini_launch_with_exception_handler(_ entryPointRaw: Int, _ functionID: Int, _ handlerRaw: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
+    runtimeContinuationState(from: continuation)?.scope = callerScope
 
     let exceptionHandler: RuntimeExceptionHandlerBox? = {
         guard handlerRaw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: handlerRaw) else {
@@ -260,7 +246,7 @@ public func kk_kxmini_launch_with_exception_handler(_ entryPointRaw: Int, _ func
         job: job, callerScope: callerScope, callerJob: callerJob,
         exceptionHandler: exceptionHandler
     )
-    return Int(bitPattern: jobPtr)
+    return handle
 }
 
 @_cdecl("kk_kxmini_async_await")

@@ -1,6 +1,5 @@
 // DIFF_WASM
 // DIFF_SKIP_NATIVE
-// XFAIL: WASM StringBuilder.append(Char) is stubbed (KUU-5092)
 
 fun caseIntArrayJoinToString(): String {
     val values = IntArray(5) { it + 1 }
@@ -9,4 +8,8 @@ fun caseIntArrayJoinToString(): String {
 
 fun main() {
     println("[int_array_join_to_string] ${caseIntArrayJoinToString()}")
+    println(intArrayOf().joinToString())
+    println(intArrayOf(0).joinToString(prefix = "[", postfix = "]"))
+    println(intArrayOf(-12, 0, 34).joinToString(" | ", "<", ">"))
+    println(intArrayOf(7, 8).joinToString(separator = ""))
 }

@@ -31,10 +31,10 @@ expr e@11:16#1 memberCall recv=e@11:16 callee=returnType args=[] type=kotlin.ref
 expr e@11:5 localDecl type mutable=0 type=_ init=e@11:16#1 type=Unit ref=__local_1.type[kind=local;type=kotlin.reflect.KType;origin=fixture]
 expr e@12:12 name(name) type=String ref=__local_0.name[kind=local;type=String;origin=fixture]
 expr e@12:19 string(:) type=String
-expr e@12:12#1 binary(add) lhs=e@12:12 rhs=e@12:19 type=String
+expr e@12:12#1 binary(add) lhs=e@12:12 rhs=e@12:19 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@12:25 name(type) type=kotlin.reflect.KType ref=__local_1.type[kind=local;type=kotlin.reflect.KType;origin=fixture]
 expr e@12:25#1 memberCall recv=e@12:25 callee=toString args=[] type=String call=kotlin.Any.toString[kind=fun;recv=kotlin.Any;params=;ret=String]
-expr e@12:12#2 binary(add) lhs=e@12:12#1 rhs=e@12:25#1 type=String
+expr e@12:12#2 binary(add) lhs=e@12:12#1 rhs=e@12:25#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@12:5 return value=e@12:12#2 type=Nothing
 expr e@15:52 name(function) type=kotlin.reflect.KFunction<*> ref=readFunction.$1.function[kind=vparam;origin=fixture]
 expr e@15:52#1 memberCall recv=e@15:52 callee=returnType args=[] type=kotlin.reflect.KType ref=kotlin.reflect.KCallable.returnType[kind=prop;type=kotlin.reflect.KType]

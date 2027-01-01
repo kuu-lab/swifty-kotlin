@@ -162,6 +162,16 @@ struct JavaUtilQueueApiSurfaceTests {
         import java.util.PriorityQueue
         import java.util.concurrent.ConcurrentLinkedQueue
 
+        interface RequiredQueue : Queue<String> {
+            override fun peek(): String
+            override fun poll(): String
+        }
+
+        interface OptionalQueue : Queue<String> {
+            override fun peek(): String?
+            override fun poll(): String?
+        }
+
         fun drain(q: Queue<Int>) {
             while (!q.isEmpty()) {
                 val head = q.remove()

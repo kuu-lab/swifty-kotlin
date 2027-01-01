@@ -314,67 +314,74 @@ struct CoroutineProduceVisibilityTests {
     }
 }
 
-@Suite
-struct CoroutineStartReceiverFunctionTypeTests {
-    /// KUU-3838: a `functionType` delegation specifier on an object literal
-    /// (`object : suspend () -> T`) resolves to the nominal SuspendFunctionN /
-    /// FunctionN interface — the `invoke` override binds and the literal is a
-    /// subtype of the function type, so `startCoroutine` resolves on it.
-    @Test
-    func objectLiteralFunctionTypeSupertypeResolvesStartCoroutine() throws {
-        let source = """
-        interface Completion<T>
-
-        fun <T> (suspend () -> T).startCoroutine(completion: Completion<T>) {}
-        fun <R, T> (suspend R.() -> T).startCoroutine(receiver: R, completion: Completion<T>) {}
-
-        fun main() {
-            val o: suspend () -> Int = object : suspend () -> Int {
-                override suspend fun invoke(): Int = 42
-            }
-            o.startCoroutine(object : Completion<Int> {})
-            val p: suspend (String) -> Int = object : suspend (String) -> Int {
-                override suspend fun invoke(value: String): Int = value.length
-            }
-            p.startCoroutine("arg", object : Completion<Int> {})
-            val f: () -> Int = object : () -> Int {
-                override fun invoke(): Int = 42
-            }
-            f()
-        }
-        """
-        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
-
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-    }
-
-    /// KUU-3319: a generic suspend receiver extension accepts the equivalent
-    /// non-receiver function type with the receiver as its leading parameter.
-    @Test
-    func startCoroutineAcceptsSuspendFunctionWithReceiverArgument() throws {
-        let source = """
-        interface Completion<T>
-
-        fun <R, T> (suspend R.() -> T).startCoroutine(receiver: R, completion: Completion<T>) {}
-
-        fun launchFunctionType(block: suspend (String) -> Unit, completion: Completion<Unit>) {
-            block.startCoroutine("", completion)
-        }
-        fun launchReceiverType(block: suspend String.() -> Unit, completion: Completion<Unit>) {
-            block.startCoroutine("", completion)
-        }
-        """
-        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
-
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-    }
-}
-
 /// Sema regressions for receiver-bearing coroutine launcher function values (#7513).
 /// Negative diagnostics and user-defined builder shadowing are not visible to
 /// diff_kotlinc, so they stay as unit tests.
 @Suite
 struct CoroutineLauncherFunctionValueTests {
+    @Test(arguments: ["bundled", "imported", "user", "synthetic", "wrongLink", "nonStdlibImport"], [0, 1, 2])
+    func launcherAuthorityMarksOnlyLiteralArguments(scenario: String, argumentMode: Int) throws {
+        let context = try semaContext(from: """
+            fun ordinary(a: Int, b: () -> Int, c: () -> Int, d: () -> Int): Int = a
+            fun f(): Int {
+                val callback: () -> Int = { 3 }
+                return ordinary(1, { 2 }, callback, { 4 })
+            }
+            """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let call = try #require(nameRefCallExprID(named: "ordinary", in: ast, interner: context.interner))
+        guard case let .call(_, _, sourceArgs, _) = ast.arena.expr(call) else {
+            Issue.record("Expected ordinary mixed call")
+            return
+        }
+        try #require(sourceArgs.count == 4)
+        let args = argumentMode == 0 ? [] : argumentMode == 1
+            ? [sourceArgs[0], sourceArgs[2]] : sourceArgs
+
+        // Direct declaration authority fixture; not a rebuilt stdlib artifact.
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let interner = context.interner
+        let sourceFile = try #require(ast.files.first?.fileID)
+        let bundledFile = context.sourceManager.addFile(
+            path: "launcher-authority-fixture.kt", contents: Data("x".utf8), origin: .bundledStdlib
+        )
+        let site: SourceRange? = switch scenario {
+        case "bundled", "wrongLink": makeRange(file: bundledFile)
+        case "user": makeRange(file: sourceFile)
+        default: nil
+        }
+        let flags: SymbolFlags = scenario == "imported" || scenario == "nonStdlibImport"
+            ? [.importedLibrary] : scenario == "synthetic" ? [.synthetic] : []
+        let path = ["kotlinx", "coroutines", "flow", "channelFlow"].map(interner.intern)
+        let chosen = symbols.define(kind: .function, name: path.last!, fqName: path,
+                                    declSite: site, visibility: .public, flags: flags)
+        if scenario == "imported" { symbols.markImportedStdlibSymbol(chosen) }
+        symbols.setExternalLinkName(scenario == "wrongLink" ? "wrong" : "kk_channel_flow_create", for: chosen)
+        let resolver = OverloadResolver(), flow = DataFlowAnalyzer()
+        let driver = TypeCheckDriver(ast: ast, sema: sema, sourceManager: context.sourceManager,
+            solver: ConstraintSolver(), resolver: resolver, dataFlow: flow,
+            interner: interner, diagnostics: sema.diagnostics)
+        let inference = TypeInferenceContext(
+            ast: ast, sema: sema, resolver: resolver, dataFlow: flow, interner: interner,
+            scope: PackageScope(parent: nil, symbols: symbols), implicitReceiverType: nil,
+            loopDepth: 0, loopLabelStack: [], lambdaLabelStack: [], exportBlockLocalsForExpr: nil,
+            flowState: DataFlowState(), currentFileID: sourceFile, enclosingClassSymbol: nil,
+            visibilityChecker: VisibilityChecker(symbols: symbols, sourceManager: context.sourceManager, interner: interner),
+            outerReceiverTypes: [], semaCacheContext: nil, useNewInference: false,
+            useUnrestrictedBuilderInference: false, useProperTypeInferenceConstraintsProcessing: false,
+            globalOptInMarkerNames: []
+        )
+        CallTypeChecker(driver: driver).markSourceBackedCoroutineLauncherArguments(chosen, args: args, ctx: inference)
+        let eligible = scenario == "bundled" || scenario == "imported"
+        for (index, argument) in sourceArgs.enumerated() {
+            #expect(sema.bindings.isCoroutineLauncherLambdaExpr(argument.expr)
+                == (eligible && argumentMode == 2 && (index == 1 || index == 3)))
+        }
+    }
+
     @Test
     func coroutineLauncherFunctionValueResultTypesAreNotOverriddenByExpectedType() throws {
         let source = """

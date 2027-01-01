@@ -78,6 +78,12 @@ fun unicodeCases() {
 
 fun main() {
     unicodeCases()
+    val repeated: CharSequence = "abababaca"
+    for (start in listOf(Int.MIN_VALUE, 0, 1, 3, 4, Int.MAX_VALUE)) {
+        println("overlap $start ${repeated.indexOf("aba", start)} ${repeated.lastIndexOf("aba", start)}")
+        println("prefix $start ${repeated.indexOf("ababaca", start)} ${repeated.lastIndexOf("ababaca", start)}")
+        println("empty $start ${repeated.indexOf("", start)} ${repeated.lastIndexOf("", start)}")
+    }
     probe("literal", "abcABCabc", "bc", 'B')
     probe("built", "ab".repeat(4), "BA", 'a')
     probe("unicode", "é\uD83D\uDE00xé\uD83D\uDE00", "\uD83D\uDE00x", 'É')

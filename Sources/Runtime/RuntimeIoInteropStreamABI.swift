@@ -68,27 +68,23 @@ public func __kk_output_stream_write_range(
         guard let output = runtimeOutputStreamBox(from: stream) else {
             fatalError("KSwiftK panic: invalid OutputStream handle")
         }
-        do {
-            if try output.writeKotlinRange(bytes, offset: offset, count: count) { return 0 }
+        try runtimeLegacyIOOperation {
+            if try output.writeKotlinRange(bytes, offset: offset, count: count) { return }
             let array = runtimeArrayBox(from: bytes)
             let list = runtimeListBox(from: bytes)
             guard let size = array?.count ?? list?.count else {
                 outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "expected ByteArray")
-                return 0
+                return
             }
             guard offset >= 0, count >= 0, offset <= size - count else {
                 let message = output.byteArraySink != nil && array != nil
                     ? "Range [\(offset), \(offset) + \(count)) out of bounds for length \(size)"
                     : "offset/count out of bounds"
                 outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(message: message)
-                return 0
+                return
             }
             let values = (offset ..< offset + count).map { array?[$0] ?? kk_unbox_int(list?[$0] ?? 0) }
             try output.writeBytes(values)
-        } catch let error as RuntimeKotlinThrownError {
-            throw RuntimeThrownHandle(error.thrownRaw)
-        } catch {
-            throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription))
         }
         return 0
     }
@@ -127,9 +123,7 @@ public func __kk_input_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeM
 public func __kk_output_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard let output = runtimeOutputStreamBox(from: stream) else { fatalError("KSwiftK panic: invalid OutputStream handle") }
-        do { try output.closeThrowing() }
-        catch let error as RuntimeKotlinThrownError { throw RuntimeThrownHandle(error.thrownRaw) }
-        catch { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
+        try runtimeLegacyIOOperation { try output.closeThrowing() }
         return 0
     }
 }
@@ -141,17 +135,13 @@ public func __kk_buffered_writer_close_throwing(_ writer: Int, _ outThrown: Unsa
             fatalError("KSwiftK panic: invalid Writer handle")
         }
         if let stringWriter = tryCast(pointer, to: RuntimeStringWriterBox.self) {
-            do { try stringWriter.closeThrowing() }
-            catch let failure as RuntimeKotlinThrownError { throw RuntimeThrownHandle(failure.thrownRaw) }
-            catch { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
+            try runtimeLegacyIOOperation { try stringWriter.closeThrowing() }
             return 0
         }
         guard let box = tryCast(pointer, to: RuntimeBufferedWriterBox.self) else {
             fatalError("KSwiftK panic: invalid Writer handle")
         }
-        do { try box.closeThrowing() }
-        catch let failure as RuntimeKotlinThrownError { throw RuntimeThrownHandle(failure.thrownRaw) }
-        catch { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
+        try runtimeLegacyIOOperation { try box.closeThrowing() }
         return 0
     }
 }

@@ -86,7 +86,7 @@ struct CollectionCountExplicitTypeArgumentTests {
     }
 
     @Test
-    func bareCountCompatibilityAndLocalGenericBindingRemainAvailable() throws {
+    func bareListCountAndLocalGenericBindingRemainAvailableWithoutSequenceCount() throws {
         let ctx = try semaContext(from: """
         fun list(x: List<Int>): Int = x.count<Int>()
         fun sequence(x: Sequence<Int>?): Int? = x?.count<Int>()
@@ -96,7 +96,8 @@ struct CollectionCountExplicitTypeArgumentTests {
             fun <T> List<Int>.count(): String = "local"
             return x?.count<String>()
         }
-        """)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "count", count: 2)],
+            includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let bindings = ast.arena.exprs.indices.compactMap { index -> CallBinding? in

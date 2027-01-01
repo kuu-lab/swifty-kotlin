@@ -35,8 +35,7 @@ extension ExprLowerer {
             )
         } else {
             guard let offset else { return nil }
-            let slot = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            instructions.append(.constValue(result: slot, value: .intLiteral(Int64(offset))))
+            let slot = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.call(callee: interner.intern("kk_array_get_inbounds"), arguments: [receiver, slot], result: value, canThrow: false))
         }
         return (value, receiver)
@@ -50,8 +49,7 @@ func emitObjectReference(
     let type = sema.types.make(.classType(ClassType(
         classSymbol: object, args: [], nullability: .nonNull
     )))
-    let reference = arena.appendExpr(.symbolRef(object), type: type)
-    instructions.append(.constValue(result: reference, value: .symbolRef(object)))
+    let reference = emitConstant(.symbolRef(object), type: type, arena: arena, into: &instructions)
     return reference
 }
 
@@ -192,8 +190,7 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         func emitLiteral(_ symbol: InternedString, into instructions: inout [KIRInstruction]) -> KIRExprID {
-            let id = arena.appendExpr(.stringLiteral(symbol), type: stringType)
-            instructions.append(.constValue(result: id, value: .stringLiteral(symbol)))
+            let id = emitConstant(.stringLiteral(symbol), type: stringType, arena: arena, into: &instructions)
             return id
         }
 

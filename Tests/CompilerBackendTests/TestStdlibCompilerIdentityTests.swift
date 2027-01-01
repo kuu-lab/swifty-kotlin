@@ -77,6 +77,33 @@ struct TestStdlibCompilerIdentityFramingTests {
     }
 
     @Test
+    func ciTestSourceSelectionDoesNotInvalidateCompilerEnvironment() {
+        let base = [
+            "SDKROOT": "/sdk",
+            "KSWIFTK_OPTIMIZE_COMPILER_CORE": "0",
+            "KSWIFTK_KIR_VERIFY": "1",
+        ]
+        let original = TestStdlibCompilerIdentity.environmentFingerprint(base)
+        for sources in [
+            #"{"CompilerBackendTests":["Strings.swift"]}"#,
+            #"{"CompilerBackendTests":["ResultAndThrowable.swift"]}"#,
+        ] {
+            var environment = base
+            environment["KSWIFTK_CI_TEST_SOURCES_JSON"] = sources
+            #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment) == original)
+            for (key, value) in [
+                ("SDKROOT", "/other"),
+                ("KSWIFTK_OPTIMIZE_COMPILER_CORE", "1"),
+                ("KSWIFTK_KIR_VERIFY", "0"),
+            ] {
+                var changed = environment
+                changed[key] = value
+                #expect(TestStdlibCompilerIdentity.environmentFingerprint(changed) != original)
+            }
+        }
+    }
+
+    @Test
     func fingerprintsLengthPrefixedUTF8AndRelevantEnvironmentOnly() {
         var environment = [
             "KSWIFTK_CUSTOM": "é漢字\0",
@@ -92,6 +119,7 @@ struct TestStdlibCompilerIdentityFramingTests {
         environment["KSWIFTK_STDLIB_JOBS"] = "8"
         environment["UNRELATED"] = "changed"
         environment["SWIFT_TEST_FOCUSED_SOURCES_JSON"] = #"{"CompilerBackendTests":["Focused.swift"]}"#
+        environment["KSWIFTK_CI_TEST_SOURCES_JSON"] = #"{"CompilerBackendTests":["CI.swift"]}"#
         #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
             == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
         environment["KSWIFTK_CUSTOM"] = "new"

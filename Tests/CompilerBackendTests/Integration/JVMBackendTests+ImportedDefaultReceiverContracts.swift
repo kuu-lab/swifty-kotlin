@@ -313,5 +313,105 @@ extension JVMBackendTests {
             try checkRejected("namesake")
         }
     }
+
+    @Test
+    func importedSuspendInterfaceDefaultsSelectActualPhysicalOwners() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let stdlib = try #require(runtime.first)
+            let coroutines = URL(fileURLWithPath: stdlib).deletingLastPathComponent()
+                .appendingPathComponent("kotlinx-coroutines-core-jvm.jar").path
+            try #require(FileManager.default.fileExists(atPath: coroutines))
+            let provider = """
+                package actual
+                interface Service {
+                    suspend fun greetAfter(name: String = "hello", count: Int = 7): String
+                    fun ordinary(value: Int = 3): Int = value
+                }
+                class Impl : Service {
+                    override suspend fun greetAfter(name: String, count: Int): String = name + ":" + count
+                }
+                suspend fun scale(value: Int = 6, factor: Int = 7): Int = value * factor
+                """
+            let consumer = """
+                package consumer
+                import actual.Service
+                import actual.scale
+                suspend fun omitted(service: Service): String = service.greetAfter()
+                suspend fun named(service: Service): String = service.greetAfter(count = 9)
+                suspend fun explicit(service: Service): String = service.greetAfter("explicit", 2)
+                fun ordinary(service: Service): Int = service.ordinary()
+                suspend fun facade(): Int = scale(factor = 3)
+                """
+            let driver = """
+                import actual.Impl
+                import consumer.*
+                import kotlinx.coroutines.runBlocking
+                fun main() = runBlocking {
+                    val service = Impl()
+                    println(omitted(service))
+                    println(named(service))
+                    println(explicit(service))
+                    println(ordinary(service))
+                    println(facade())
+                }
+                """
+            for (name, text) in [("Provider.kt", provider), ("Consumer.kt", consumer), ("Driver.kt", driver)] {
+                try text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let expected = "hello:7\nhello:9\nexplicit:2\n3\n18\n"
+            let descriptor = "greetAfter$default:(Lactual/Service;Ljava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;"
+            for providerMode in ["disable", "no-compatibility", "enable"] {
+                let providerJar = root.appendingPathComponent(providerMode + "-suspend.jar")
+                let compiled = try jvmTool("kotlinc", ["Provider.kt", "-jvm-default=" + providerMode, "-d", providerJar.path], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let cp = [providerJar.path] + runtime + [coroutines]
+                let reference = root.appendingPathComponent(providerMode + "-suspend-reference.jar")
+                let official = try jvmTool("kotlinc", ["Consumer.kt", "-cp", cp.joined(separator: ":"), "-d", reference.path], root: root)
+                try #require(official.exitCode == 0, "\(official.stderr)")
+                let driverJar = root.appendingPathComponent(providerMode + "-suspend-driver.jar")
+                let driverCompiled = try jvmTool("kotlinc", ["Driver.kt", "-cp", ([reference.path] + cp).joined(separator: ":"), "-d", driverJar.path], root: root)
+                try #require(driverCompiled.exitCode == 0, "\(driverCompiled.stderr)")
+                let referenceRun = try java(["-Xverify:all", "-cp", ([reference.path, driverJar.path] + cp).joined(separator: ":"), "DriverKt"])
+                try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+                #expect(referenceRun.stdout == expected)
+                for mode: EmitMode in [.jvmClass, .jvmJar] {
+                    let name = providerMode + (mode == .jvmClass ? "-suspend-classes" : "-suspend-app.jar")
+                    let (app, exit, diagnostics) = try m22Build(root: root,
+                        sources: [("Consumer.kt", consumer)], name: name, mode: mode, classpath: cp)
+                    try #require(exit == 0, "\(diagnostics.map(\.message))")
+                    let appCP = ([app.path, driverJar.path] + cp).joined(separator: ":")
+                    let run = try java(["-Xverify:all", "-cp", appCP, "DriverKt"])
+                    #expect(run.exitCode == 0, "\(run.stderr)")
+                    #expect(run.stdout == referenceRun.stdout)
+                    #expect(run.stderr.isEmpty)
+                    let bytecode = try jvmTool("javap", ["-classpath", appCP, "-c", "-p", "consumer.ConsumerKt"], root: root)
+                    try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+                    let owner = providerMode == "disable" ? "actual/Service$DefaultImpls" : "actual/Service"
+                    #expect(bytecode.stdout.contains(owner + "." + descriptor))
+                    #expect(bytecode.stdout.contains("actual/Service.greetAfter:(Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;"))
+                }
+            }
+
+            // Removing the real legacy helper is a test-only physical classpath
+            // negative, not a guessed or synthesized declaration.
+            let missing = root.appendingPathComponent("missing-suspend-helper", isDirectory: true)
+            try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: true)
+            let unpack = try jvmTool("jar", ["xf", root.appendingPathComponent("disable-suspend.jar").path], root: missing)
+            try #require(unpack.exitCode == 0, "\(unpack.stderr)")
+            try FileManager.default.removeItem(at: missing.appendingPathComponent("actual/Service$DefaultImpls.class"))
+            let cp = [missing.path] + runtime + [coroutines]
+            let (_, rejected, diagnostics) = try m22Build(root: root,
+                sources: [("Missing.kt", "import actual.Service\nsuspend fun missing(service: Service) = service.greetAfter()")],
+                name: "missing-suspend-default.jar", classpath: cp)
+            #expect(rejected != 0)
+            #expect(diagnostics.contains { $0.message.contains("Missing physical JVM interface suspend default method") })
+            let (_, explicitExit, explicitDiagnostics) = try m22Build(root: root,
+                sources: [("Explicit.kt", "import actual.Service\nsuspend fun explicit(service: Service) = service.greetAfter(\"ok\", 1)")],
+                name: "explicit-suspend-default.jar", classpath: cp)
+            #expect(explicitExit == 0, "\(explicitDiagnostics.map(\.message))")
+        }
+    }
+
 }
 #endif

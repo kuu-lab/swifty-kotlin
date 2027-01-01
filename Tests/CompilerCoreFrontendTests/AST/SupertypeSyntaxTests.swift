@@ -107,10 +107,6 @@ struct SuperTypeConstructorArgumentObjectLiteralTests {
 @Suite("SuperTypeParsing")
 struct SuperTypeParsingTests {
 
-    private func buildAST(_ source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source, includeStdlib: false)
-    }
-
     /// First user-source class with the given name; bundled stdlib
     /// declarations share the arena and must be skipped.
     private func userClassDecl(named name: String, in ast: ASTModule, ctx: CompilationContext) throws -> ClassDecl {
@@ -133,7 +129,7 @@ struct SuperTypeParsingTests {
 
     @Test
     func testInterfaceFunctionTypeLiteralSupertype() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         interface KProperty0<V> : () -> V
         """)
 
@@ -166,7 +162,7 @@ struct SuperTypeParsingTests {
 
     @Test
     func testClassFunctionTypeLiteralSupertype() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         class KProperty0<V> : () -> V
         """)
 
@@ -195,7 +191,7 @@ struct SuperTypeParsingTests {
 
     @Test
     func testNamedSupertypeWithConstructorInvocation() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         open class Parent(x: Int)
         class Child : Parent(42)
         """)
@@ -217,7 +213,7 @@ struct SuperTypeParsingTests {
 
     @Test
     func testSupertypeConstructorInvocationKeepsNamedAndSpreadArguments() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         open class Parent(val x: Int = 0, vararg val ys: Int)
         class Named : Parent(ys = intArrayOf(1), x = 2)
         class Spread(zs: IntArray) : Parent(2, *zs)
@@ -236,7 +232,7 @@ struct SuperTypeParsingTests {
 
     @Test
     func testReceiverFunctionTypeSupertype() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         interface Foo : String.() -> Unit
         """)
 

@@ -66,8 +66,7 @@ final class ObjectLiteralLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let unitExpr = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unitExpr, value: .unit))
+        let unitExpr = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         guard let decl = ast.arena.decl(declID),
               let ownerSymbol = sema.bindings.declSymbols[declID]
         else {
@@ -104,6 +103,13 @@ final class ObjectLiteralLowerer {
                 break
             }
             let ownerFQName = sema.symbols.symbol(ownerSymbol)?.fqName ?? []
+            let shared = KIRLoweringSharedContext(
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers
+            )
             if !classDecl.memberFunctions.isEmpty
                 || !classDecl.nestedClasses.isEmpty
                 || !classDecl.nestedObjects.isEmpty
@@ -113,23 +119,10 @@ final class ObjectLiteralLowerer {
                     memberProperties: [],
                     nestedClasses: classDecl.nestedClasses,
                     nestedObjects: classDecl.nestedObjects,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers
+                    shared: shared
                 )
-                for memberDeclID in allDecls {
-                    driver.ctx.appendGeneratedCallableDecl(memberDeclID)
-                }
+                driver.ctx.appendGeneratedCallableDecls(allDecls)
             }
-            let shared = KIRLoweringSharedContext(
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             lowerObjectLiteralPropertyAccessors(
                 classDecl.memberProperties,
                 ownerFQName: ownerFQName,
@@ -141,9 +134,7 @@ final class ObjectLiteralLowerer {
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
                 classSymbol: ownerSymbol, shared: shared
             )
-            for forwardingDeclID in forwardingDecls {
-                driver.ctx.appendGeneratedCallableDecl(forwardingDeclID)
-            }
+            driver.ctx.appendGeneratedCallableDecls(forwardingDecls)
             let initName = interner.intern("<init>")
             let ctorFQName = ownerFQName + [initName]
             for ctorSymbol in sema.symbols.lookupAll(fqName: ctorFQName).filter({
@@ -156,9 +147,7 @@ final class ObjectLiteralLowerer {
                     ownerSymbol: ownerSymbol,
                     shared: shared
                 )
-                for ctorDeclID in ctorDecls {
-                    driver.ctx.appendGeneratedCallableDecl(ctorDeclID)
-                }
+                driver.ctx.appendGeneratedCallableDecls(ctorDecls)
             }
 
         default:
@@ -197,9 +186,7 @@ final class ObjectLiteralLowerer {
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
                 classSymbol: objectSymbol, shared: shared
             )
-            for declID in forwardingDecls {
-                driver.ctx.appendGeneratedCallableDecl(declID)
-            }
+            driver.ctx.appendGeneratedCallableDecls(forwardingDecls)
         }
 
         let intType = sema.types.intType
@@ -211,10 +198,8 @@ final class ObjectLiteralLowerer {
             interner: interner
         )
 
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
 
         let objectValue = arena.appendTemporary(type: objectValueType)
         instructions.append(.call(
@@ -225,8 +210,7 @@ final class ObjectLiteralLowerer {
         ))
 
         func storeField(_ value: KIRExprID, offset: Int, canThrow: Bool, into instructions: inout [KIRInstruction]) {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: intType, arena: arena, into: &instructions)
             let unusedResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
@@ -284,8 +268,7 @@ final class ObjectLiteralLowerer {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
             guard let fieldOffset = layout?.fieldOffsets[targetSymbol] else { continue }
             let propertyType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
-            let nullExpr = arena.appendExpr(.null, type: propertyType)
-            instructions.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: propertyType, arena: arena, into: &instructions)
             storeField(nullExpr, offset: fieldOffset, canThrow: false, into: &instructions)
         }
         // KSP-CAP-001: materialize outer locals/parameters and any enclosing
@@ -491,16 +474,36 @@ final class ObjectLiteralLowerer {
         else {
             return
         }
+        if driver.isRuntimeThrowableSuperConstructor(superCtorSymbol, sema: sema) {
+            // Other runtime factories also return a new box. Only Throwable
+            // subclasses can transfer its state to the allocated object.
+            guard let throwable = sema.symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Throwable")]),
+                  sema.types.isNominalSubtypeSymbol(superclassSymbol, of: throwable)
+            else { return }
+            let args = objectDecl.superTypeConstructorArgs
+            var body = KIRLoweringEmitContext(instructions)
+            let values = args.map { driver.lowerExpr($0.expr, shared: shared, emit: &body) }
+            driver.emitRuntimeThrowableSuperInitialization(
+                superCtorSymbol: superCtorSymbol,
+                superclassSymbol: superclassSymbol,
+                receiver: objectValue,
+                loweredArgs: values,
+                spreadFlags: args.map(\.isSpread),
+                argumentLabels: args.map(\.label),
+                callBinding: callBinding,
+                shared: shared,
+                body: &body
+            )
+            instructions = body.instructions
+            return
+        }
         // Source-backed constructors — bundled stdlib or imported .kklib
         // declarations — carry a linkable external body, so their non-empty
         // externalLinkName must not suppress the call (the same rule
         // emitSuperConstructorDelegation applies for named classes). Only
-        // synthetic shells with no real body and runtime factory constructors
-        // (whose ABI returns a fresh box instead of initializing `this`) are
-        // skipped.
+        // synthetic shells with no real body are skipped here.
         guard !(sema.symbols.symbol(superCtorSymbol)?.flags.contains(.synthetic) ?? false)
-            || sema.symbols.isSourceBackedSymbol(superCtorSymbol),
-            !driver.callLowerer.isRuntimeFactoryConstructor(superCtorSymbol, sema: sema)
+            || sema.symbols.isSourceBackedSymbol(superCtorSymbol)
         else {
             return
         }
@@ -629,8 +632,7 @@ final class ObjectLiteralLowerer {
                 ? sema.types.anyType
                 : logicalType
 
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: intType, arena: arena, into: &instructions)
             let loadedExpr = arena.appendTemporary(type: loadedType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -786,8 +788,7 @@ final class ObjectLiteralLowerer {
                 args: [],
                 nullability: .nonNull
             )))
-            let receiver = arena.appendExpr(.symbolRef(companion), type: companionType)
-            instructions.append(.constValue(result: receiver, value: .symbolRef(companion)))
+            let receiver = emitConstant(.symbolRef(companion), type: companionType, arena: arena, into: &instructions)
             return receiver
         case nil:
             return nil
@@ -838,9 +839,7 @@ final class ObjectLiteralLowerer {
             nestedObjects: [],
             shared: shared
         )
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func lowerObjectLiteralNestedMembers(
@@ -857,9 +856,7 @@ final class ObjectLiteralLowerer {
             nestedObjects: objectDecl.nestedObjects,
             shared: shared
         )
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func lowerObjectLiteralPropertyAccessors(
@@ -954,9 +951,7 @@ final class ObjectLiteralLowerer {
                 )
             }
         }
-        for declID in allDecls {
-            driver.ctx.appendGeneratedCallableDecl(declID)
-        }
+        driver.ctx.appendGeneratedCallableDecls(allDecls)
     }
 
     private func objectLiteralDelegateStorageSymbol(

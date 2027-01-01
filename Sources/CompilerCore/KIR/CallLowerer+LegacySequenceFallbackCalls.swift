@@ -116,10 +116,8 @@ extension CallLowerer {
             legacySequenceIterableReceiver(receiverExpr, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let firstID = interner.intern("first")
             let lastOrNullID = interner.intern("lastOrNull")
 
-            let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
@@ -128,8 +126,6 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case firstID:
-                seqFirstCallee
             case lastOrNullID:
                 seqLastOrNullCallee
             default:
@@ -141,12 +137,11 @@ extension CallLowerer {
                 let spec = RuntimeABISpec.byName[interner.resolve(runtimeCallee)]
                 let canThrow = spec?.isThrowing == true
                     && spec?.parameters.last?.isThrownResult == true
-                if runtimeCallee == interner.intern("__kk_collection_toList") {
-                    let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
-                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: true, thrownResult: thrown))
+                let isCollectionToList = runtimeCallee == interner.intern("__kk_collection_toList")
+                let thrown = isCollectionToList ? arena.appendTemporary(type: sema.types.nullableAnyType) : nil
+                instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: isCollectionToList || canThrow, thrownResult: thrown))
+                if let thrown {
                     driver.ctx.emitRethrowIfThrown(thrown, into: &instructions)
-                } else {
-                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
                 }
                 return result
             }

@@ -344,7 +344,7 @@ struct RuntimeCollectionRequireNoNullsTests {
 
     @Test
     func testIterableRequireNoNullsThrowsForNullElement() {
-        let source = makeFrozenListForBoundsTests([runtimeStringRaw("a"), runtimeNullSentinelInt])
+        let source = makeFrozenListForBoundsTests([runtimeTestStringRawWithNonemptyBuffer("a"), runtimeNullSentinelInt])
         var thrown = 0
 
         let result = kk_iterable_requireNoNulls(source, &thrown)
@@ -355,13 +355,6 @@ struct RuntimeCollectionRequireNoNullsTests {
         #expect(throwable?.message == "null element found in collection.")
     }
 
-    private func runtimeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
-        }
-    }
 }
 
 extension RuntimeCollectionHOFTests {

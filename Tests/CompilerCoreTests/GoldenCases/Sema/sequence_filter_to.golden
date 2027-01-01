@@ -60,6 +60,6 @@ expr e@21:17 call callee=e@21:17#1 args=[] type=kotlin.collections.MutableList<I
 expr e@21:5 localDecl dest4 mutable=0 type=_ init=e@21:17 type=Unit ref=__local_5.dest4[kind=local;type=kotlin.collections.MutableList<Int>;origin=fixture]
 expr e@22:5 name(seqNullable) type=kotlin.sequences.Sequence<Int?> ref=__local_4.seqNullable[kind=local;type=kotlin.sequences.Sequence<Int?>;origin=fixture]
 expr e@22:33 name(dest4) type=kotlin.collections.MutableList<Int> ref=__local_5.dest4[kind=local;type=kotlin.collections.MutableList<Int>;origin=fixture]
-expr e@22:5#1 memberCall recv=e@22:5 callee=filterNotNullTo args=[_:e@22:33] type=kotlin.collections.MutableList<Int> call=kotlin.sequences.filterNotNullTo[kind=fun;recv=kotlin.sequences.Sequence<T1?>;params=T0;ret=T0;gen=2;bounds=[kotlin.collections.MutableCollection<in T1>,Any];names=[destination]] targs=[Int,kotlin.collections.MutableList<Int>]
+expr e@22:5#1 memberCall recv=e@22:5 callee=filterNotNullTo args=[_:e@22:33] type=kotlin.collections.MutableList<Int> call=kotlin.sequences.filterNotNullTo[kind=fun;recv=kotlin.sequences.Sequence<T1?>;params=T0;ret=T0;gen=2;bounds=[kotlin.collections.MutableCollection<in T1>,Any];names=[destination]] targs=[kotlin.collections.MutableList<Int>,Int]
 expr e@23:13 name(dest4) type=kotlin.collections.MutableList<Int> ref=__local_5.dest4[kind=local;type=kotlin.collections.MutableList<Int>;origin=fixture]
 expr e@23:5 call callee=e@23:5#1 args=[_:e@23:13] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]

@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     private static let byteInputArrayOffset: Int64 = 16
@@ -116,34 +117,32 @@ extension WasmRuntimeHelpers {
         {
             code.i64Const(stableNominalTypeID(child))
             code.i64Const(stableNominalTypeID(parent))
-            emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
         }
-        for (slot, helper, arity) in [
-            (1, "__kk_input_stream_read", 1),
-            (2, "__kk_input_stream_available_throwing", 1),
-            (3, "__kk_input_stream_skip", 2),
-            (4, "__kk_input_stream_read_bytes", 2),
-            (5, "__kk_input_stream_read_bytes", 2),
-            (6, "__kk_input_stream_read_range", 4),
-            (7, "__kk_input_stream_readAllBytes", 1),
-            (8, "__kk_input_stream_mark", 2),
-            (9, "__kk_input_stream_reset", 1),
-            (10, "__kk_input_stream_mark_supported", 1),
-            (11, "__kk_input_stream_close_throwing", 1),
-        ] {
+        func bridgeTableSlot(_ slot: RuntimeInputStreamVTableSlot) -> Int64 {
+            let link = slot.bridgeLinkName
+            guard let spec = RuntimeABISpec.byName[link] else {
+                preconditionFailure("Missing InputStream ABI for \(link)")
+            }
+            let hasOutThrown = spec.parameters.last?.type == .nullableIntptrPointer
+            precondition(spec.isThrowing == hasOutThrown)
+            let arity = spec.parameters.count - (hasOutThrown ? 1 : 0)
+            return Int64(ctx.module.tableSlot(
+                forFunction: ctx.emittedHelperIndex(for: link, argumentCount: arity)
+            ))
+        }
+        for slot in RuntimeInputStreamVTableSlot.allCases {
             code.localGet(object)
-            code.i64Const(Int64(slot))
-            code.i64Const(Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity))))
-            emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
+            code.i64Const(Int64(slot.rawValue))
+            code.i64Const(bridgeTableSlot(slot))
+            emitHelperCall(&code, ctx: ctx, "__kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
         }
         code.localGet(object)
         code.i64Const(0)
         code.i64Const(0)
-        code.i64Const(Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(
-            for: "__kk_input_stream_close_throwing", argumentCount: 1
-        ))))
+        code.i64Const(bridgeTableSlot(.close))
         emitHelperCall(&code, ctx: ctx, "kk_object_register_itable_method", 4)
         code.op(WasmOpcode.drop)
         for name in closeNames {

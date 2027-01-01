@@ -2,6 +2,7 @@
 import CompilerBackend
 @testable import CompilerTestSupport
 import Testing
+import RuntimeABI
 import Foundation
 
 @Suite
@@ -61,7 +62,7 @@ struct UserRangeInterfaceDispatchTests {
         try withTemporaryFile(contents: Self.declarations) { input in
             let options = CompilerOptions(
                 moduleName: "RangeInterfaceProject", inputs: [input],
-                outputPath: library.path, emit: .library, target: defaultTargetTriple(),
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
@@ -113,11 +114,34 @@ struct UserRangeInterfaceDispatchTests {
             #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == selected })
             let function = try #require(functions.first { interner.resolve($0.name) == name })
-            let calls = function.body.filter {
-                guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = $0 else { return false }
-                return symbol == nil && interner.resolve(callee) == link && arguments.count == arity && !canThrow
+            // The selected interface parameter can contain an ordinary
+            // implementation, not just a native range box. Keep its typed
+            // carrier ABI behind the actual runtime representation probe.
+            let calls = function.body.enumerated().filter { _, instruction in
+                guard case let .call(symbol, callee, arguments, result, canThrow, thrown, _, _) = instruction
+                else { return false }
+                return symbol == nil && interner.resolve(callee) == "__kk_floating_range_" + member + "_or_null"
+                    && arguments.count == arity && result != nil && !canThrow && thrown == nil
+            }
+            let virtuals = function.body.enumerated().filter { _, instruction in
+                guard case let .virtualCall(symbol, _, _, arguments, result, canThrow, _, dispatch) = instruction,
+                      case .itableDynamic = dispatch else { return false }
+                return symbol == selected && arguments.count == arity - 1 && result != nil && canThrow
             }
             #expect(calls.count == 1, "\(name)")
+            #expect(virtuals.count == 1, "\(name)")
+            let call = try #require(calls.first)
+            let virtual = try #require(virtuals.first)
+            #expect(call.offset < virtual.offset)
+            if call.offset < virtual.offset {
+                #expect(function.body[(call.offset + 1)..<virtual.offset].contains {
+                    if case .jumpIfEqual = $0 { return true }; return false
+                })
+            }
+            #expect(!function.body.contains {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return interner.resolve(callee) == link
+            }, "\(name)")
         }
         #expect(!ctx.diagnostics.hasError)
     }
@@ -191,5 +215,85 @@ struct UserRangeInterfaceDispatchTests {
             }, "\(name)")
         }
         #expect(!ctx.diagnostics.hasError)
+    }
+}
+
+
+extension UserRangeInterfaceDispatchTests {
+    func checkFloatingEndpointConsumerCalls(_ ctx: CompilationContext) throws {
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let interner = ctx.interner
+        let fq = ["kotlin", "ranges", "OpenEndRange"].map(interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fq))
+        let functions = findAllKIRFunctions(in: kir)
+        for (name, member, direct) in [
+            ("endpointParamFloat", "start", "__kk_float_range_start"),
+            ("endpointParamDouble", "endExclusive", "__kk_double_range_endInclusive"),
+            ("endpointSafeFloat", "endExclusive", "__kk_float_range_endInclusive"),
+            ("endpointSafeDouble", "start", "__kk_double_range_start"),
+            ("endpointLocalFloat", "endExclusive", "__kk_float_range_endInclusive"),
+            ("endpointLocalDouble", "start", "__kk_double_range_start"),
+            ("endpointReceiver", "start", "__kk_float_range_start"),
+            ("endpointReturnedFloat", "start", "__kk_float_range_start"),
+            ("endpointReturnedDouble", "endExclusive", "__kk_double_range_endInclusive"),
+            ("endpointSafeFactoryDouble", "endExclusive", "__kk_double_range_endInclusive"),
+            ("endpointReturnedFactoryFloat", "start", "__kk_float_range_start"),
+            ("endpointFactoryFloat", "start", "__kk_float_range_start"),
+            ("endpointFactoryDouble", "endExclusive", "__kk_double_range_endInclusive"),
+        ] {
+            let property = try #require(sema.symbols.lookup(fqName: fq + [interner.intern(member)]))
+            let source = try #require(sema.symbols.sourceFileID(for: property))
+            #expect(ctx.sourceManager.origin(of: source) == .bundledStdlib)
+            let function = try #require(functions.first { interner.resolve($0.name) == name })
+            let directCalls = function.body.filter {
+                guard case let .call(symbol, callee, args, result, canThrow, thrown, _, _) = $0 else { return false }
+                return symbol == nil && interner.resolve(callee) == direct
+                    && args.count == 1 && result != nil && !canThrow && thrown == nil
+            }
+            if name.hasPrefix("endpointFactory") {
+                #expect(directCalls.count == 1)
+                continue
+            }
+            #expect(directCalls.isEmpty, "\(name)")
+            let slot = try #require(kirInterfacePropertyGetterSlot(
+                interfaceProperty: property, interfaceSymbol: owner,
+                sema: sema, interner: interner
+            ))
+            let dispatch = KIRDispatchKind.itableDynamic(
+                interfaceTypeID: RuntimeTypeCheckToken.stableNominalTypeID(symbol: owner, sema: sema, interner: interner),
+                methodSlot: slot
+            )
+            let probes = function.body.enumerated().filter { _, instruction in
+                guard case let .call(symbol, callee, args, result, canThrow, thrown, _, _) = instruction
+                else { return false }
+                return symbol == nil && interner.resolve(callee) == "__kk_floating_range_endpoint_or_null"
+                    && args.count == 2 && result != nil && !canThrow && thrown == nil
+            }
+            let virtuals = function.body.enumerated().filter { _, instruction in
+                guard case let .virtualCall(_, callee, _, args, result, _, _, kind) = instruction else { return false }
+                return interner.resolve(callee) == "get" && args.isEmpty && result != nil && kind == dispatch
+            }
+            #expect(probes.count == 1 && virtuals.count == 1, "\(name)")
+            let probe = try #require(probes.first)
+            let virtual = try #require(virtuals.first)
+            #expect(probe.offset < virtual.offset)
+            if case let .call(_, _, args, _, _, _, _, _) = probe.element {
+                let selector = member == "start"
+                    ? RuntimeFloatingRangeEndpointSelector.openStart : .openEndExclusive
+                #expect(function.body[..<probe.offset].contains {
+                    if case let .constValue(result, .intLiteral(value)) = $0 {
+                        return result == args[1] && value == Int64(selector.rawValue)
+                    }
+                    return false
+                })
+            }
+            if name.contains("Safe") {
+                let guardIndex = try #require(function.body.firstIndex {
+                    if case .jumpIfNotNull = $0 { return true }; return false
+                })
+                #expect(guardIndex < probe.offset)
+            }
+        }
     }
 }

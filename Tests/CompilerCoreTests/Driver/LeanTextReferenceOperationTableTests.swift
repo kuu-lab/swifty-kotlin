@@ -52,6 +52,39 @@ struct LeanTextReferenceOperationTableTests {
         #expect(Planner.select(library: nil, query: query([]), operations: defaultsOnly) == Planner.Decision.none)
     }
 
+    @Test func verifiedRegexExtensionDecisionPreservesOtherAdaptationsAndGates() {
+        let empty = Planner.makeOperationTable([Int](), name: { _ in "" }, receiver: { _ in "" },
+            parameters: { _ in [Int]() }, descriptor: { _ in "" }, variadic: { _ in false }, hasFallback: { _ in false })
+        var facts = Planner.LibraryFacts(adaptation: 3, hasExtensionReceiver: true, methodIsStatic: true,
+            methodIsConstructor: false, methodIsSuspend: false, owner: "kotlin/text/StringsKt",
+            name: "split", anyVarargDeclarations: false)
+        func select() -> Planner.Decision? { Planner.select(library: facts, query: query([]), operations: empty) }
+        #expect(select() == .regexExtension)
+        facts.adaptation = 2
+        #expect(select() == Planner.Decision.none)
+        facts.adaptation = 3
+        facts.hasExtensionReceiver = false
+        #expect(select() == Planner.Decision.none)
+        facts.hasExtensionReceiver = true
+        facts.methodIsStatic = false
+        #expect(select() == Planner.Decision.none)
+        facts.methodIsStatic = true
+        facts.methodIsConstructor = true
+        #expect(select() == Planner.Decision.none)
+        facts.methodIsConstructor = false
+        facts.methodIsSuspend = true
+        #expect(select() == Planner.Decision.none)
+        facts.methodIsSuspend = false
+        facts.owner = "kotlin/text/Namesake"
+        #expect(select() == Planner.Decision.none)
+        facts.owner = "kotlin/text/StringsKt"
+        facts.name = "split$default"
+        #expect(select() == Planner.Decision.none)
+        facts.name = "split"
+        facts.anyVarargDeclarations = true
+        #expect(select() == Planner.Decision.none)
+    }
+
     @Test func validatesEmptyTableAndPreservesLibraryPriority() {
         let empty = Planner.makeOperationTable(
             [Int](), name: { _ in "" }, receiver: { _ in "" },

@@ -51,6 +51,7 @@ struct WasmCheckedMapPropertyABITests {
     @Test
     func checkedListIteratorProducesRealHelperWithNormalReceiverABI() throws {
         try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_listIterator_checked")
     }
 
     @Test
@@ -173,6 +174,34 @@ struct WasmUnavailableHelperDiagnosticTests {
 
 
     @Test
+    func callableVisibilityRegistrationRequiresItsDeclaredArity() throws {
+        let name = "__kk_kcallable_set_visibility"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(spec.parameters.count == 2)
+        #expect(WasmRuntimeHelpers.isEmittedHelperName(name))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 0))
+
+        for target in [TargetTriple.wasmJS, .wasmWASI] {
+            let context = WasmModuleContext(
+                kir: KIRModule(files: [], arena: KIRArena()), interner: StringInterner(),
+                symbols: nil, types: nil, isWASI: target.isWASI, target: target
+            )
+            // Probe emission/diagnostic registration only; never execute an
+            // invalid helper or fabricate a callable handle.
+            for arity in [1, 3, 4] {
+                let admitted = WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: arity)
+                #expect(!admitted)
+                if !admitted { _ = context.emittedHelperIndex(for: name, argumentCount: arity) }
+            }
+            #expect(context.unresolvedCallees == [1, 3, 4].map {
+                WasmStubRecord(callee: name, argumentCount: $0, target: target, reason: .invalidArity)
+            })
+        }
+    }
+
+    @Test
     func missingWASIHostImportIsDistinctFromUnavailableTarget() {
         for target in [TargetTriple.wasmJS, .wasmWASI] {
             let context = WasmModuleContext(
@@ -180,10 +209,10 @@ struct WasmUnavailableHelperDiagnosticTests {
                 symbols: nil, types: nil, isWASI: target.isWASI, target: target
             )
             let absentHost: WasmStubReason = target.isWASI ? .hostImportUnavailable : .targetUnavailable
-            let clockBridges = WasmRuntimeHelpers.wasiClockBridgeArities.sorted { $0.key < $1.key }
-                .map { ($0.key, $0.value) }
+            let clockBridges = WasmRuntimeHelpers.clockBridges.sorted { $0.key < $1.key }
+                .map { ($0.key, $0.value.arity) }
             let missingImports = clockBridges + [
-                (WasmRuntimeHelpers.wasiRandomSeedBridge, 0),
+                (WasmRuntimeHelpers.randomSeedBridge, 0),
                 (WasmRuntimeHelpers.wasiCloseBridge, 1),
                 (WasmRuntimeHelpers.wasiReadBridge, 4),
             ]

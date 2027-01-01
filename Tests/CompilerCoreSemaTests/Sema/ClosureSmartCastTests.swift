@@ -6,6 +6,44 @@ import Testing
 
 @Suite
 struct ClosureMutationSmartCastTests {
+    @Test(arguments: [false, true], [0, 64])
+    func deferredWriteProofUsesAllLocalIDsAcrossUnrelatedAndNewLocals(unsafe: Bool, filler: Int) throws {
+        let extra = (0..<filler).map { "class Plain\($0) { fun value(): Int = 0 }" }.joined(separator: "\n")
+        let second = unsafe
+            ? """
+                var other: Buf? = null
+                other = Buf()
+                val update = { val snapshot = other; second = snapshot }
+                other = null
+              """
+            : "val update = { second = Buf() }"
+        let ctx = makeNullableCaptureContext("""
+            class Buf { fun write(c: Long) {} }
+            \(extra)
+            fun f() {
+                var first: Buf? = null
+                val firstFill = { first = Buf() }
+                firstFill()
+                if (first != null) first.write(1L)
+                val newlyIntroduced = 1
+                var second: Buf? = Buf()
+                \(second)
+                update()
+                if (second != null) { update(); second.write(2L) }
+            }
+            """)
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if unsafe {
+            #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0002"], "\(errors)")
+        } else {
+            #expect(errors.isEmpty, "\(errors)")
+        }
+        let sema = try #require(ctx.sema)
+        #expect(sema.symbols.symbols(ofKind: .local)
+            == sema.symbols.allSymbols().filter { $0.kind == .local }.map(\.id))
+    }
+
     @Test func narrowsBufferInSuspendFinallyBeforeAppend() throws {
         let ctx = try semaContext(from: """
         class Buf { fun readString(): String = "" }
@@ -346,5 +384,141 @@ struct NestedCompanionBuilderReceiverLambdaTests {
         }()
         #expect(blockReceiverSymbol == builder, "build's lambda receiver should resolve to JSONObject.Builder")
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct EqualitySmartCastTests {
+    private func expectClean(_ source: String, _ comment: String = "") throws {
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(comment) got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func identityEqualityNarrowsWiderOperandInTrueBranch() throws {
+        try expectClean("""
+        open class Node {
+            fun markPrev(prev: Any): Node {
+                if (prev === this) return prev
+                return Node()
+            }
+        }
+        """)
+    }
+
+    @Test
+    func identityInequalityNarrowsOnElsePath() throws {
+        try expectClean("""
+        open class Node {
+            fun markPrev(prev: Any): Node {
+                if (prev !== this) return Node()
+                return prev
+            }
+        }
+        """)
+    }
+
+    @Test
+    func structuralEqualityNarrowsWiderOperand() throws {
+        try expectClean("""
+        open class Node
+        fun markPrev(prev: Any, other: Node): Node {
+            if (prev == other) return prev
+            return other
+        }
+        """)
+    }
+
+    @Test
+    func escapedBooleanNamesAreNotLiterals() throws {
+        for (name, condition) in [
+            ("true", "(x != null) == `true`"),
+            ("false", "(x != null) != `false`"),
+            ("true", "`true` == (x != null)"),
+            ("false", "`false` != (x != null)"),
+        ] {
+            let source = """
+            fun probe(x: String?, `\(name)`: Boolean): String {
+                if (\(condition)) return x
+                return ""
+            }
+            """
+            let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
+            let diagnostic = try #require(ctx.errorDiagnostics.first)
+            let range = try #require(diagnostic.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
+        }
+    }
+
+    @Test
+    func actualBooleanLiteralsStillNarrow() throws {
+        try expectClean("""
+        fun positive(x: String?, `true`: Boolean): String {
+            if ((x != null) == true) return x
+            return ""
+        }
+        fun negative(x: String?, `false`: Boolean): String {
+            if (false != (x != null)) return x
+            return ""
+        }
+        """)
+    }
+
+    @Test
+    func unrelatedSidesDoNotNarrow() throws {
+        let source = """
+        open class Node
+        open class Other
+        fun probe(prev: Any, other: Other): Node {
+            if (prev === other) return prev
+            return Node()
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(
+            ctx.diagnostics.hasError,
+            "`prev === other` must not narrow `prev` to Node"
+        )
+    }
+
+    @Test
+    func branchNarrowingJoinsIntoPostIfFlowState() throws {
+        // From ktor LockFreeLinkedList.markPrev: the true branch narrows `prev`
+        // via `===` and the else branch via `as`; both leave `prev` at Node, so
+        // the merge keeps it and `return prev` compiles.
+        try expectClean("""
+        class Atomic<T>(var v: T) {
+            inline fun loop(action: (T) -> Unit) { action(v) }
+            fun cas(a: T, b: T): Boolean = true
+        }
+        open class Node {
+            val _prev = Atomic<Any>(this)
+            fun removed(): Int = 1
+            private fun findHead(): Node = this
+            fun markPrev(): Node {
+                _prev.loop { prev ->
+                    val removedPrev = (if (prev === this) findHead() else (prev as Node)).removed()
+                    if (_prev.cas(prev, removedPrev)) return prev
+                }
+                return this
+            }
+        }
+        """)
+    }
+
+    @Test
+    func oneSidedNarrowingDoesNotSurviveJoin() throws {
+        // `prev` narrows to Node only on the true branch; after the if it is
+        // still Any, so `return prev` must fail.
+        let source = """
+        open class Node {
+            fun markPrev(prev: Any): Node {
+                val x = if (prev === this) 1 else 2
+                return prev
+            }
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "one-sided narrowing must not leak past the join")
     }
 }

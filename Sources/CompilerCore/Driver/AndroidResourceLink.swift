@@ -1,18 +1,5 @@
 import Foundation
 
-package enum AndroidPackagingError: Error, CustomStringConvertible {
-    case toolchain(String)
-    case commandFailed(tool: String, detail: String)
-    case invalidInput(String)
-
-    package var description: String {
-        switch self {
-        case let .toolchain(detail), let .invalidInput(detail): detail
-        case let .commandFailed(tool, detail): "\(tool) failed: \(detail)"
-        }
-    }
-}
-
 /// Owns the output of aapt2 until APK packaging finishes. The resource
 /// classfiles and the unsigned APK come from the same link invocation.
 package final class AndroidResourceLink: AndroidPreparedResources {
@@ -109,6 +96,16 @@ package final class AndroidResourceLink: AndroidPreparedResources {
             overlayPlan.resourceInputOrder == libraryInputs + (options.resourcePath == nil ? [] : [appInput]),
             "Lean did not place the application resource input last"
         )
+        func compile(_ resources: String, to name: String) throws -> String {
+            let archive = directory.appendingPathComponent(name).path
+            try AndroidBuildTool.run(
+                tool: "aapt2", executable: aapt2,
+                arguments: ["compile", "--dir", resources, "-o", archive],
+                phaseTimer: phaseTimer, subPhaseName: "Android/aapt2-compile"
+            )
+            return archive
+        }
+
         if !resourceLibraries.isEmpty {
             // Lean orders resource inputs; Swift owns compilation and argument
             // emission. Later inputs win, so dependency archives precede their
@@ -116,12 +113,7 @@ package final class AndroidResourceLink: AndroidPreparedResources {
             for index in libraryInputs {
                 precondition(resourceLibraries.indices.contains(index), "Invalid Lean Android resource overlay index")
                 let library = resourceLibraries[index]
-                let archive = directory.appendingPathComponent("library-res-\(index).zip").path
-                try AndroidBuildTool.run(
-                    tool: "aapt2", executable: aapt2,
-                    arguments: ["compile", "--dir", library.resources.path, "-o", archive],
-                    phaseTimer: phaseTimer, subPhaseName: "Android/aapt2-compile"
-                )
+                let archive = try compile(library.resources.path, to: "library-res-\(index).zip")
                 arguments += ["-R", archive]
             }
             arguments.append("--auto-add-overlay")
@@ -145,12 +137,7 @@ package final class AndroidResourceLink: AndroidPreparedResources {
                     "--android-res must be a resource directory: \(resources)"
                 )
             }
-            let resArchive = directory.appendingPathComponent("res.zip").path
-            try AndroidBuildTool.run(
-                tool: "aapt2", executable: aapt2,
-                arguments: ["compile", "--dir", resURL.path, "-o", resArchive],
-                phaseTimer: phaseTimer, subPhaseName: "Android/aapt2-compile"
-            )
+            let resArchive = try compile(resURL.path, to: "res.zip")
             // With library overlays the app's resources must overlay last so
             // they override library values; alone they are the base input.
             switch overlayPlan.appResourceInput {
@@ -171,8 +158,11 @@ package final class AndroidResourceLink: AndroidPreparedResources {
         if overlayPlan.generatesR {
             let appDirectory = appPackage.replacingOccurrences(of: ".", with: "/") + "/"
             let compiled = try compileResourceClasses(phaseTimer: phaseTimer)
-            classFiles = compiled.filter { $0.0.hasPrefix(appDirectory) && !$0.0.dropFirst(appDirectory.count).contains("/") }
-            libraryClassFiles = compiled.filter { entry in !classFiles.contains { $0.0 == entry.0 } }
+            func isAppClass(_ name: String) -> Bool {
+                name.hasPrefix(appDirectory) && !name.dropFirst(appDirectory.count).contains("/")
+            }
+            classFiles = compiled.filter { isAppClass($0.0) }
+            libraryClassFiles = compiled.filter { !isAppClass($0.0) }
         }
     }
 
@@ -214,12 +204,8 @@ package final class AndroidResourceLink: AndroidPreparedResources {
         guard !inputs.isEmpty else { return [] }
         let output = directory.appendingPathComponent("resource-classes", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let javaHomeJavac = ProcessInfo.processInfo.environment["JAVA_HOME"]
-            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/javac").path }
-        let javac = javaHomeJavac.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
-            ?? CommandRunner.resolveExecutable("javac", fallback: "/usr/bin/javac")
         try AndroidBuildTool.run(
-            tool: "javac", executable: javac,
+            tool: "javac", executable: AndroidBuildInputs.javacPath(),
             arguments: ["--release", "8", "-proc:none", "-encoding", "UTF-8", "-d", output.path] + inputs.map(\.path),
             phaseTimer: phaseTimer, subPhaseName: "Android/javac"
         )

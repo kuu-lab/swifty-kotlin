@@ -216,9 +216,13 @@ extension CallTypeChecker {
                         )
                     }
                 } else {
+                    let isSamArgument = index == samArgIndex && lambdaParameterTypeForArgument(
+                        at: index, args: args, callRange: range, in: signature, ctx: ctx
+                    ) == parameterExpectedType
                     inferredType = driver.inferExpr(
                         argument.expr, ctx: ctx, locals: &locals,
-                        expectedType: contextualSamExpectedType ?? parameterExpectedType
+                        expectedType: contextualSamExpectedType ?? parameterExpectedType,
+                        isSamConversionArgument: isSamArgument
                     )
                 }
                 let resolutionType = ctx.sema.bindings.isSamConversion(argument.expr)
@@ -660,7 +664,7 @@ extension CallTypeChecker {
             ctx: ctx,
             locals: &locals,
             expectedType: argExpectedType,
-            isExplicitSamConstructorArgument: true
+            isSamConversionArgument: true
         )
         // A property reference keeps its actual reflective type when it cannot
         // match the contextual SAM signature. Do not mark a failed adaptation

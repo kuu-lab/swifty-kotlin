@@ -358,17 +358,12 @@ extension ExprTypeChecker {
     }
 
     private func numericCompoundAssignResultType(_ targetType: TypeID, ctx: TypeInferenceContext) -> TypeID {
-        guard case let .primitive(primitive, .nonNull) = ctx.sema.types.kind(of: targetType) else {
+        guard case let .primitive(primitive, .nonNull) = ctx.sema.types.kind(of: targetType),
+              primitive != .boolean
+        else {
             return ctx.sema.types.intType
         }
-        switch primitive {
-        case .boolean:
-            return ctx.sema.types.intType
-        case .char:
-            return targetType
-        case .byte, .short, .int, .long, .float, .double, .uint, .ulong, .ubyte, .ushort:
-            return targetType
-        }
+        return targetType
     }
 
     func validateBuiltinCompoundAssignment(
@@ -478,8 +473,7 @@ extension ExprTypeChecker {
                 "Val cannot be reassigned.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
 
         let operatorName = operatorFunctionNames(for: driver.helpers.compoundAssignToBinaryOp(op), interner: interner)[0]
@@ -488,8 +482,7 @@ extension ExprTypeChecker {
             "No viable overload found for operator '\(interner.resolve(operatorName))'.",
             range: range
         )
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
+        return driver.helpers.bindAndReturnErrorType(id, sema: sema)
     }
 
     private func isStableMutableLocalDeclaration(_ id: ExprID, ast: ASTModule) -> Bool {
@@ -564,8 +557,7 @@ extension ExprTypeChecker {
                     "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
                     range: range
                 )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             return resolvedType
         }
@@ -616,8 +608,6 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
 
-        let intType = sema.types.intType
-        let charType = sema.types.charType
         let stringType = sema.types.stringType
 
         let valueType = driver.inferExpr(valueExpr, ctx: ctx, locals: &locals, expectedType: nil)
@@ -692,8 +682,7 @@ extension ExprTypeChecker {
                         "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
                         range: range
                     )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
                 }
                 if resolvedType != sema.types.errorType,
                    let declaration = ctx.dataFlow.localDeclarations[local.symbol]
@@ -750,26 +739,9 @@ extension ExprTypeChecker {
             // (BUG-015): demoting `Long`/`Double`/unsigned locals to `Int` here broke
             // later member resolution such as `longVar and 0xFFL`.
             let arithmeticResultType = numericCompoundAssignResultType(local.type, ctx: ctx)
-            let resultType: TypeID = switch underlyingOp {
-            case .add:
-                if sema.types.makeNonNullable(local.type) == stringType || valueType == stringType {
-                    stringType
-                } else if local.type == charType, valueType == intType {
-                    charType
-                } else {
-                    arithmeticResultType
-                }
-            case .subtract:
-                if local.type == charType, valueType == intType {
-                    charType
-                } else {
-                    arithmeticResultType
-                }
-            case .multiply, .divide, .modulo:
-                arithmeticResultType
-            default:
-                local.type
-            }
+            let isStringAppend = underlyingOp == .add
+                && (sema.types.makeNonNullable(local.type) == stringType || valueType == stringType)
+            let resultType = isStringAppend ? stringType : arithmeticResultType
             locals[name] = (resultType, local.symbol, local.isMutable, local.isInitialized)
             sema.bindings.bindExprType(id, type: sema.types.unitType)
             return sema.types.unitType
@@ -868,8 +840,7 @@ extension ExprTypeChecker {
                 range: range
             )
         }
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
+        return driver.helpers.bindAndReturnErrorType(id, sema: sema)
     }
 
     private func resolveExtensionPropertyForCompoundAssignment(
@@ -993,8 +964,7 @@ extension ExprTypeChecker {
                 "Unresolved reference '\(interner.resolve(calleeName))'.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
 
         let writeSymbol = propResult.writeSymbol ?? propResult.symbol

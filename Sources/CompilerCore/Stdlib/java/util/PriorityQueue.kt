@@ -1,6 +1,7 @@
 package java.util
 
 import kotlin.collections.Collection
+import kotlin.internal.KsPlatformType
 
 public open class PriorityQueue<E>(
     initialCapacity: Int,
@@ -46,7 +47,7 @@ public open class PriorityQueue<E>(
 
     override val size: Int get() = heap.size
     override fun isEmpty(): Boolean = heap.isEmpty()
-    public fun comparator(): Comparator<in E>? = ordering
+    public fun comparator(): @KsPlatformType Comparator<in @KsPlatformType E> = ordering
 
     @IgnorableReturnValue
     override fun add(element: E): Boolean = offer(element)
@@ -74,8 +75,8 @@ public open class PriorityQueue<E>(
         return true
     }
 
-    override fun peek(): E? = if (isEmpty()) null else heap[0].value
-    override fun poll(): E? = if (isEmpty()) null else removeAt(0)
+    override fun peek(): @KsPlatformType E = if (isEmpty()) null else heap[0].value
+    override fun poll(): @KsPlatformType E = if (isEmpty()) null else removeAt(0)
 
     override fun element(): E {
         if (isEmpty()) throw NoSuchElementException()

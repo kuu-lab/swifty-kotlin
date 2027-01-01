@@ -1,13 +1,24 @@
-func functionValueCreationCallee(arity: Int, interner: StringInterner) -> InternedString? {
-    switch arity {
-    case 0: interner.intern("kk_function_create_0")
-    case 1: interner.intern("kk_function_create_1")
-    case 2: interner.intern("kk_function_create_2")
-    case 3: interner.intern("kk_function_create_3")
-    case 4: interner.intern("kk_function_create_4")
-    case 5: interner.intern("kk_function_create_5")
-    case 6: interner.intern("kk_function_create_6")
-    default: nil
+import RuntimeABI
+
+extension RuntimeFunctionInvocation {
+    func emitCreation(
+        body: KIRExprID,
+        closure: KIRExprID,
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        var arguments = [body, closure]
+        if needsArityArgument {
+            let literal = KIRExprKind.intLiteral(Int64(arity))
+            let count = emitConstant(literal, type: sema.types.intType, arena: arena, into: &instructions)
+            arguments.append(count)
+        }
+        instructions.append(.call(
+            callee: interner.intern(factory.name), arguments: arguments, result: result, canThrow: false
+        ))
     }
 }
 
@@ -71,7 +82,7 @@ extension LambdaLowerer {
         let invocationTypes = functionType.contextReceivers
             + (functionType.receiver.map { [$0] } ?? [])
             + functionType.params
-        guard let createCallee = functionValueCreationCallee(arity: invocationTypes.count, interner: interner) else {
+        guard let invocation = RuntimeFunctionInvocation.lookup(arity: invocationTypes.count, isSuspend: functionType.isSuspend) else {
             return nil
         }
 
@@ -273,7 +284,10 @@ extension LambdaLowerer {
 
         let adapterExpr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.intType, arena: arena, into: &instructions)
         let materializedExpr = arena.appendTemporary(type: sema.types.make(.functionType(functionType)))
-        instructions.append(.call(callee: createCallee, arguments: [adapterExpr, closureObj], result: materializedExpr, canThrow: false))
+        invocation.emitCreation(
+            body: adapterExpr, closure: closureObj, result: materializedExpr,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         if functionType.isSuspend {
             emitFunctionValueTypeTag(
                 materializedExpr,

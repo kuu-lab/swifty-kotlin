@@ -159,12 +159,16 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
     }
 }
 
+private func runtimeSignedCharsetEncodedBytes(_ source: String, charsetTag: Int) -> [Int] {
+    guard let tag = CharsetTag(rawValue: charsetTag) else {
+        return KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { runtimeSignedByteValue(Int($0)) }
+    }
+    return runtimeCharsetEncodedBytes(source, tag: tag).map(runtimeSignedByteValue)
+}
+
 public func __kk_string_toByteArray_charset(_ strRaw: Int, _ charsetTag: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    guard let tag = CharsetTag(rawValue: charsetTag) else {
-        return runtimeMakeListRaw(KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { runtimeSignedByteValue(Int($0)) })
-    }
-    return runtimeMakeListRaw(runtimeCharsetEncodedBytes(source, tag: tag).map(runtimeSignedByteValue))
+    return runtimeMakeListRaw(runtimeSignedCharsetEncodedBytes(source, charsetTag: charsetTag))
 }
 
 @_cdecl("__kk_string_toByteArray_charset_flat")
@@ -176,10 +180,7 @@ public func __kk_string_toByteArray_charset_flat(
     _ charsetTag: Int
 ) -> Int {
     let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard let tag = CharsetTag(rawValue: charsetTag) else {
-        return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { runtimeSignedByteValue(Int($0)) })
-    }
-    return runtimeMakeEncodedByteArray(runtimeCharsetEncodedBytes(source, tag: tag).map(runtimeSignedByteValue))
+    return runtimeMakeEncodedByteArray(runtimeSignedCharsetEncodedBytes(source, charsetTag: charsetTag))
 }
 @_cdecl("__kk_string_encodeToByteArray_flat")
 public func __kk_string_encodeToByteArray_flat(
@@ -308,8 +309,7 @@ public func __kk_bytearray_decodeToString(_ arrRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_bytearray_decodeToString received invalid byte array handle \(arrRaw)")
     }
     let bytes = elements.map { UInt8(truncatingIfNeeded: $0) }
-    let decoded = runtimeDecodeJavaCharsetUTF8(bytes)
-    return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
+    return runtimeDecodeUTF8Bytes(bytes, throwOnInvalidSequence: false, javaUTF8Semantics: true, outThrown: nil)
 }
 
 @_cdecl("__kk_bytearray_decodeToString_range")
