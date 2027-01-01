@@ -136,6 +136,7 @@ extension BuildASTPhase {
                     previousTail: previousFiltered,
                     nextHead: filtered[...],
                     allowsContextualAnonymousFunctionContinuation: false,
+                    loops: arena.loops,
                     diagnostics: diagnostics
                 )
             } else {
@@ -184,6 +185,8 @@ extension BuildASTPhase {
         previousTail: Prev,
         nextHead: Next,
         allowsContextualAnonymousFunctionContinuation: Bool = true,
+        loops: ParsedLoopBoundaries = ParsedLoopBoundaries(),
+        recover: () -> UInt64? = { nil },
         diagnostics: DiagnosticEngine? = nil
     ) -> Bool where Prev.Element == Token, Next.Element == Token {
         // Lean-decided combination: the depth scan and branch structure are
@@ -193,16 +196,33 @@ extension BuildASTPhase {
             let cls = classifyContinuationToken(kind)
             return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
         }
-        let previous = previousTail.map { encoded($0.kind) }
         let nextArray = Array(nextHead.prefix(2))
+        let nextWhile = nextArray.first.flatMap { $0.kind == .keyword(.while) ? $0.range.start : nil }
+        var hasDo = false
+        var needsRecovery = false
+        var closesDo = false
+        let previous = previousTail.map { token in
+            if token.kind == .keyword(.do) {
+                hasDo = true
+                if let condition = loops.conditionByDo[token.range.start] {
+                    if condition == nextWhile { closesDo = true }
+                } else {
+                    needsRecovery = true
+                }
+            }
+            return encoded(token.kind)
+        }
 
         var oracle: UInt64 = 0
         if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
         if KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics) { oracle |= 2 }
-        if previousTail.contains(where: { $0.kind == .keyword(.do) }) {
-            let structure = doWhileStructure(previousTail)
-            if nextArray.first?.kind == .keyword(.while) { oracle |= structure.hasOpenDo ? 2 : 16 }
-            if structure.endsWithLoopHeader { oracle |= 2 }
+        if hasDo, nextWhile != nil || previousTail.last?.kind == .symbol(.rParen) {
+            if needsRecovery {
+                oracle |= recover() ?? recoverLoops(previousTail).oracle(at: previous.count, beforeWhile: nextWhile != nil)
+            } else {
+                if nextWhile != nil { oracle |= closesDo ? 2 : 16 }
+                if let end = previousTail.last?.range.end, loops.whileHeaderEnds.contains(end) { oracle |= 2 }
+            }
         }
         if endsWithUnattachedAnnotation(previousTail) { oracle |= 4 }
         if let first = nextArray.first,
@@ -212,7 +232,9 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
+        if nextArray.first?.kind == .symbol(.doubleColon), TypeRefParserCore.endsWithNullableReceiver(previousTail) {
+            oracle |= 32
+        } else if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
             switch first.kind {
             case .keyword(.catch), .keyword(.finally):
                 if KotlinParser.endsWithOpenTryBlock(previousTail) { oracle |= 32 }
@@ -235,9 +257,19 @@ extension BuildASTPhase {
         return decision
     }
 
-    private static func doWhileStructure(
-        _ tokens: some Collection<Token>
-    ) -> (hasOpenDo: Bool, endsWithLoopHeader: Bool) {
+    private struct RecoveredLoops {
+        var followingConditions: Set<Int> = []
+        var headerEnds: Set<Int> = []
+
+        func oracle(at offset: Int, beforeWhile: Bool) -> UInt64 {
+            if headerEnds.contains(offset) { return 2 }
+            if !beforeWhile { return 0 }
+            return followingConditions.contains(offset) ? 2 : 16
+        }
+    }
+
+    private static func recoverLoops(_ tokens: some Collection<Token>) -> RecoveredLoops {
+        var result = RecoveredLoops()
         let kinds = tokens.map(\.kind)
         var openers: [Int] = []
         var openerByCloser: [Int: Int] = [:]
@@ -252,6 +284,7 @@ extension BuildASTPhase {
                 guard let opener = openers.popLast() else { continue }
                 openerByCloser[index] = opener
                 guard openers.isEmpty, opener > 0, kinds[index] == .symbol(.rParen) else { continue }
+                if nestedLoopKeywords.contains(opener - 1) { result.headerEnds.insert(index + 1) }
                 if kinds[opener - 1] == .keyword(.if) || kinds[opener - 1] == .keyword(.for)
                     || nestedLoopKeywords.contains(opener - 1)
                 {
@@ -260,6 +293,7 @@ extension BuildASTPhase {
             case .keyword(.do) where openers.isEmpty:
                 openDoCount += 1
             case .keyword(.while) where openers.isEmpty:
+                if openDoCount > 0 { result.followingConditions.insert(index) }
                 let head = statementPrefixStart(before: index, kinds: kinds, openerByCloser: openerByCloser)
                 let inStatementPosition = head > 0
                     && (kinds[head - 1] == .keyword(.else) || nestedHeaderCloses.contains(head - 1)
@@ -274,19 +308,8 @@ extension BuildASTPhase {
             }
         }
 
-        var endsWithLoopHeader = false
-        if kinds.last == .symbol(.rParen) {
-            var depth = 0
-            for index in kinds.indices.reversed() {
-                if kinds[index] == .symbol(.rParen) { depth += 1 }
-                if kinds[index] == .symbol(.lParen) { depth -= 1 }
-                if depth == 0 {
-                    endsWithLoopHeader = nestedLoopKeywords.contains(index - 1)
-                    break
-                }
-            }
-        }
-        return (openDoCount > 0, endsWithLoopHeader)
+        if openDoCount > 0 { result.followingConditions.insert(kinds.count) }
+        return result
     }
 
     private static func statementPrefixStart(
@@ -659,8 +682,10 @@ extension BuildASTPhase {
         }
     }
 
-    func splitTokensIntoStatements(_ tokens: [Token]) -> [[Token]] {
-        guard let groups = leanSplitStatements(tokens) else {
+    func splitTokensIntoStatements(
+        _ tokens: [Token], loops: ParsedLoopBoundaries = ParsedLoopBoundaries()
+    ) -> [[Token]] {
+        guard let groups = leanSplitStatements(tokens, loops: loops) else {
             LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
             return []
         }
@@ -676,7 +701,7 @@ extension BuildASTPhase {
     /// top-level, zero-depth points (KUU-4761). Keep each scanner's classifier
     /// separate, and preserve the diagnostic-producing oracle invocation order.
     static func statementScanInput(
-        _ tokens: [Token], diagnostics: DiagnosticEngine?, classify: (TokenKind) -> UInt64
+        _ tokens: [Token], loops: ParsedLoopBoundaries, diagnostics: DiagnosticEngine?, classify: (TokenKind) -> UInt64
     ) -> [UInt64] {
         func hasLeadingNewline(_ token: Token) -> Bool {
             token.leadingTrivia.contains { piece in
@@ -684,6 +709,7 @@ extension BuildASTPhase {
                 return false
             }
         }
+        lazy var recovered = recoverLoops(tokens)
         var input: [UInt64] = [UInt64(tokens.count)]
         input.reserveCapacity(1 + tokens.count)
         for (idx, token) in tokens.enumerated() {
@@ -694,6 +720,8 @@ extension BuildASTPhase {
                    Self.isContinuationBoundary(
                        previousTail: tokens[0 ... (idx - 1)],
                        nextHead: tokens[idx...],
+                       loops: loops,
+                       recover: { recovered.oracle(at: idx, beforeWhile: token.kind == .keyword(.while)) },
                        diagnostics: diagnostics
                    )
                 {
@@ -705,8 +733,8 @@ extension BuildASTPhase {
         return input
     }
 
-    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
-        let input = Self.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementToken)
+    private func leanSplitStatements(_ tokens: [Token], loops: ParsedLoopBoundaries) -> [[Token]]? {
+        let input = Self.statementScanInput(tokens, loops: loops, diagnostics: diagnostics, classify: classifyStatementToken)
         guard let ranges = LeanParser.statementRangesScan(input) else { return nil }
         return ranges.map { Array(tokens[$0.0 ..< $0.1]) }
     }

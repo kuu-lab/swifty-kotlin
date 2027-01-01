@@ -56,8 +56,8 @@ public enum LeanBoxingDecisionPlanner {
         }
         guard shape.compatible else { return false }
 
-        let boxParameters = box.contextReceivers + (box.receiver.map { [$0] } ?? []) + box.params
-        let expectedParameters = expected.contextReceivers + (expected.receiver.map { [$0] } ?? []) + expected.params
+        let boxParameters = box.inputTypes
+        let expectedParameters = expected.inputTypes
         for (boxParameter, expectedParameter) in zip(boxParameters, expectedParameters) {
             let input = FunctionValueBoxParameterInput(
                 expectedIsErased: isErasedParameter(expectedParameter),

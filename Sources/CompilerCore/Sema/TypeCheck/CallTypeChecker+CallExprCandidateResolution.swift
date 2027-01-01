@@ -322,6 +322,7 @@ extension CallTypeChecker {
                 candidates: resolvedCandidates,
                 args: args,
                 originalArgumentTypes: argTypes,
+                fixedFunctionArguments: preparedArgs.fixedFunctionArguments,
                 originalExpectedTypeOverrides: candidateExpectedTypeOverrides,
                 explicitTypeArgs: explicitTypeArgs,
                 implicitReceiverType: callImplicitReceiverType,

@@ -297,7 +297,7 @@ struct JVMNominalReachabilityTests {
             ("declarations/Regex.kt", "RenamedRegexFactory.kt", "package kotlin.text\nfun Int.toRegex(): Int = 0", "toRegex", "kotlin/text/StringsKt", "toRegex", false),
             ("declarations/Regex.kt", "RenamedRegexExtension.kt", "package kotlin.text\nfun Int.matches(): Int = 0", "matches", "kotlin/text/StringsKt", "regexExtension", false),
             ("declarations/PairFunctions.kt", "RenamedInline.kt", "package kotlin\ninline fun fixtureInline(): Int = 0", "fixtureInline", nil, nil, true),
-            ("declarations/ArrayUtilities.kt", "RenamedFacade.kt", "package kotlin.collections\nfun Int.facadeProbe(): Int = 0", "facadeProbe", "kotlin/collections/ArraysKt", nil, false),
+            ("declarations/ArrayUtilities.kt.tmpl", "RenamedFacade.kt", "package kotlin.collections\nfun Int.facadeProbe(): Int = 0", "facadeProbe", "kotlin/collections/ArraysKt", nil, false),
             (nil, "<kswiftk-jvm>/m20-sequence-runtime.kt", "package lookalike\nfun Int.toMap(): Int = 0", "toMap", nil, nil, false),
         ]
         let files = fixtures.map { fixture in

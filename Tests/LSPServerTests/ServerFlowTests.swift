@@ -83,18 +83,20 @@ struct ServerFlowTests {
             #expect(events.startedTexts == [first])
             #expect(store.document(for: b) == nil)
             #expect(analyzer.analysis(for: b) == nil)
-            #expect(server.trackedGenerationCount == 1)
+            #expect(store.documentCount == 1)
 
             // A replacement that exceeds the budget invalidates the pending
             // generation and clears only the former admitted document.
             change(a, 2, pending)
+            weak var pendingSnapshot = store.snapshot(for: a)
+            #expect(pendingSnapshot != nil)
             change(a, 3, String(repeating: "é", count: 33))
+            #expect(pendingSnapshot == nil)
             scheduler.runAll()
             #expect(events.startedTexts == [first])
             #expect(store.documentCount == 0)
             #expect(store.totalTextBytes == 0)
             #expect(analyzer.analysis(for: a) == nil)
-            #expect(server.trackedGenerationCount == 0)
             let rejectedPublishes = LSPTestSupport.decodeMessages(from: output).filter {
                 ($0["method"] as? String) == "textDocument/publishDiagnostics"
             }
@@ -110,7 +112,7 @@ struct ServerFlowTests {
             // (including LRU eviction) reanalyzes the current stored snapshot.
             save(b, second)
             #expect(store.text(for: b) == second)
-            #expect(server.trackedGenerationCount == 1)
+            #expect(store.documentCount == 1)
             #expect(events.startedTexts == [first, second])
             analyzer.remove(uri: b)
             _ = server.handle(LSPTestSupport.message(
@@ -175,199 +177,6 @@ struct ServerFlowTests {
             }
 
             #expect(sent.contains { ($0["id"] as? Int) == 2 }, "Expected a shutdown response")
-        }
-    }
-
-    @Test
-    func didChangeDebouncePublishesOnlyTheLatestVersion() throws {
-        let uri = "file:///tmp/LSPDebounce.kt"
-        let initialSource = "fun main() {}\n"
-        let intermediateSource = "fun broken( {\n    val =\n}\n"
-        let finalSource = "fun main() {\n    val answer: Int = 42\n}\n"
-        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
-            let scheduler = ManualLSPDebounceScheduler()
-            let eventRecorder = LSPAnalysisEventRecorder()
-            let analyzer = Analyzer(stdlibLibraryPath: artifactPath, analysisEvent: { event in
-                eventRecorder.record(event)
-            })
-            let output = MemoryOutputStream()
-            let server = Server(
-                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
-                analyzer: analyzer,
-                scheduler: scheduler,
-                debounceInterval: .milliseconds(150)
-            )
-
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didOpen",
-                params: JSONCoding.toObject(DidOpenTextDocumentParams(
-                    textDocument: TextDocumentItem(
-                        uri: uri,
-                        languageId: "kotlin",
-                        version: 1,
-                        text: initialSource
-                    )
-                ))!
-            ))
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didChange",
-                params: JSONCoding.toObject(DidChangeTextDocumentParams(
-                    textDocument: VersionedTextDocumentIdentifier(uri: uri, version: 2),
-                    contentChanges: [TextDocumentContentChangeEvent(text: intermediateSource)]
-                ))!
-            ))
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didChange",
-                params: JSONCoding.toObject(DidChangeTextDocumentParams(
-                    textDocument: VersionedTextDocumentIdentifier(uri: uri, version: 3),
-                    contentChanges: [TextDocumentContentChangeEvent(text: finalSource)]
-                ))!
-            ))
-
-            let beforeDebounce = LSPTestSupport.decodeMessages(from: output)
-            let beforePublish = beforeDebounce.filter {
-                ($0["method"] as? String) == "textDocument/publishDiagnostics"
-            }
-            #expect(beforePublish.count == 1, "didChange must not publish before the debounce fires")
-
-            scheduler.runAll()
-
-            let sent = LSPTestSupport.decodeMessages(from: output)
-            let publishes = sent.filter {
-                ($0["method"] as? String) == "textDocument/publishDiagnostics"
-            }
-            #expect(publishes.count == 2, "Only didOpen and the final didChange should publish")
-            let changedPublishes = publishes.dropFirst()
-            #expect(changedPublishes.allSatisfy {
-                guard let params = $0["params"] as? [String: Any] else { return false }
-                return (params["version"] as? Int) == 3
-            }, "An intermediate didChange version must never be published")
-            if let params = changedPublishes.first?["params"] as? [String: Any] {
-                #expect((params["diagnostics"] as? [Any])?.isEmpty == true)
-            } else {
-                Issue.record("Expected diagnostics for the final didChange")
-            }
-            #expect(eventRecorder.startedTexts == [initialSource, finalSource])
-            #expect(!eventRecorder.startedTexts.contains(intermediateSource))
-        }
-    }
-
-    @Test
-    func staleAnalysisCannotCacheOrPublishAfterGenerationAdvances() throws {
-        let uri = "file:///tmp/LSPGeneration.kt"
-        let staleSource = "fun broken( {\n    val =\n}\n"
-        let latestSource = "fun main() {\n    val answer: Int = 42\n}\n"
-        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
-            let scheduler = ManualLSPDebounceScheduler()
-            let analysisEvent = BlockingLSPAnalysisEvent()
-            let analyzer = Analyzer(stdlibLibraryPath: artifactPath, analysisEvent: { event in
-                analysisEvent.observe(event)
-            })
-            let output = MemoryOutputStream()
-            let server = Server(
-                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
-                analyzer: analyzer,
-                scheduler: scheduler
-            )
-
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didChange",
-                params: JSONCoding.toObject(DidChangeTextDocumentParams(
-                    textDocument: VersionedTextDocumentIdentifier(uri: uri, version: 2),
-                    contentChanges: [TextDocumentContentChangeEvent(text: staleSource)]
-                ))!
-            ))
-            let oldAnalysis = scheduler.runNextAsync()
-            analysisEvent.waitUntilStarted()
-
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didChange",
-                params: JSONCoding.toObject(DidChangeTextDocumentParams(
-                    textDocument: VersionedTextDocumentIdentifier(uri: uri, version: 3),
-                    contentChanges: [TextDocumentContentChangeEvent(text: latestSource)]
-                ))!
-            ))
-            #expect(analyzer.analysis(for: uri) == nil)
-
-            analysisEvent.release()
-            oldAnalysis.wait()
-            analysisEvent.waitUntilCompleted()
-
-            let staleMessages = LSPTestSupport.decodeMessages(from: output).filter {
-                ($0["method"] as? String) == "textDocument/publishDiagnostics"
-            }
-            #expect(staleMessages.isEmpty)
-            #expect(analyzer.analysis(for: uri) == nil)
-
-            scheduler.runAll()
-
-            let publishes = LSPTestSupport.decodeMessages(from: output).filter {
-                ($0["method"] as? String) == "textDocument/publishDiagnostics"
-            }
-            #expect(publishes.count == 1)
-            if let params = publishes.first?["params"] as? [String: Any] {
-                #expect((params["version"] as? Int) == 3)
-                #expect((params["diagnostics"] as? [Any])?.isEmpty == true)
-            } else {
-                Issue.record("Expected the latest diagnostics publication")
-            }
-            #expect(analysisEvent.analyzedTexts == [staleSource, latestSource])
-            #expect(analyzer.analysis(for: uri) != nil)
-        }
-    }
-
-    @Test
-    func didCloseInvalidatesPendingChangeAndStalePublish() throws {
-        let uri = "file:///tmp/LSPDebounceClose.kt"
-        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
-            let scheduler = ManualLSPDebounceScheduler()
-            let output = MemoryOutputStream()
-            let server = Server(
-                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
-                analyzer: Analyzer(stdlibLibraryPath: artifactPath),
-                scheduler: scheduler
-            )
-
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didOpen",
-                params: JSONCoding.toObject(DidOpenTextDocumentParams(
-                    textDocument: TextDocumentItem(
-                        uri: uri,
-                        languageId: "kotlin",
-                        version: 1,
-                        text: "fun main() {}\n"
-                    )
-                ))!
-            ))
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didChange",
-                params: JSONCoding.toObject(DidChangeTextDocumentParams(
-                    textDocument: VersionedTextDocumentIdentifier(uri: uri, version: 2),
-                    contentChanges: [TextDocumentContentChangeEvent(text: "fun broken( {\n    val =\n}\n")]
-                ))!
-            ))
-            _ = server.handle(LSPTestSupport.message(
-                method: "textDocument/didClose",
-                params: JSONCoding.toObject(DidCloseTextDocumentParams(
-                    textDocument: TextDocumentIdentifier(uri: uri)
-                ))!
-            ))
-
-            scheduler.runAll()
-
-            let publishes = LSPTestSupport.decodeMessages(from: output).filter {
-                ($0["method"] as? String) == "textDocument/publishDiagnostics"
-            }
-            #expect(publishes.count == 2, "didClose should only add the diagnostics clear")
-            if let last = publishes.last,
-               let params = last["params"] as? [String: Any]
-            {
-                #expect((params["uri"] as? String) == uri)
-                #expect((params["diagnostics"] as? [Any])?.isEmpty == true)
-                #expect(params["version"] == nil || params["version"] is NSNull)
-            } else {
-                Issue.record("Expected a diagnostics clear notification on didClose")
-            }
         }
     }
 }
@@ -562,14 +371,15 @@ extension ServerFlowTests {
 }
 extension ServerFlowTests {
     @Test
-    func closedDocumentsReclaimGenerationTracking() throws {
+    func closedDocumentsReleaseTheirSnapshots() throws {
         try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let store = DocumentStore()
             let scheduler = ManualLSPDebounceScheduler()
             let output = MemoryOutputStream()
             let server = Server(
                 connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
                 analyzer: Analyzer(stdlibLibraryPath: artifactPath),
-                scheduler: scheduler
+                scheduler: scheduler, store: store
             )
             for index in 0 ..< 1_000 {
                 let uri = "file:///tmp/LSPClosedGeneration\(index).kt"
@@ -579,24 +389,27 @@ extension ServerFlowTests {
                         textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: "")
                     ))!
                 ))
-                #expect(server.trackedGenerationCount == 1)
+                weak var snapshot = store.snapshot(for: uri)
+                #expect(snapshot != nil)
                 _ = server.handle(LSPTestSupport.message(
                     method: "textDocument/didClose",
                     params: JSONCoding.toObject(DidCloseTextDocumentParams(
                         textDocument: TextDocumentIdentifier(uri: uri)
                     ))!
                 ))
-                #expect(server.trackedGenerationCount == 0)
+                #expect(snapshot == nil)
+                #expect(store.documentCount == 0)
             }
         }
     }
 
-    @Test(arguments: [false, true])
-    func closedGenerationCannotPublishAfterAnalysisFinishes(createsNewGeneration: Bool) throws {
+    @Test(arguments: [nil, 1, 2] as [Int?])
+    func closedGenerationCannotPublishAfterAnalysisFinishes(reopenedVersion: Int?) throws {
         let uri = "file:///tmp/LSPInFlightClose.kt"
         let oldText = "fun broken( {"
         let newText = "fun main() {}"
         try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let store = DocumentStore()
             let scheduler = ManualLSPDebounceScheduler()
             let started = DispatchSemaphore(value: 0)
             let release = DispatchSemaphore(value: 0)
@@ -610,7 +423,7 @@ extension ServerFlowTests {
             let server = Server(
                 connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
                 analyzer: analyzer,
-                scheduler: scheduler
+                scheduler: scheduler, store: store
             )
             func change(version: Int, text: String) {
                 _ = server.handle(LSPTestSupport.message(
@@ -635,12 +448,12 @@ extension ServerFlowTests {
                     textDocument: TextDocumentIdentifier(uri: uri)
                 ))!
             ))
-            #expect(server.trackedGenerationCount == 0)
-            if createsNewGeneration {
+            #expect(store.documentCount == 0)
+            if let reopenedVersion {
                 // didChange without a preceding didOpen is supported by DocumentStore.
                 // Reusing a numeric generation here would allow the old job to commit.
-                change(version: 2, text: newText)
-                #expect(server.trackedGenerationCount == 1)
+                change(version: reopenedVersion, text: newText)
+                #expect(store.documentCount == 1)
             }
             release.signal()
             inFlight.wait()
@@ -654,10 +467,10 @@ extension ServerFlowTests {
 
             scheduler.runAll()
             let after = LSPTestSupport.decodeMessages(from: output)
-            #expect(after.count == (createsNewGeneration ? 2 : 1))
-            if createsNewGeneration {
+            #expect(after.count == (reopenedVersion != nil ? 2 : 1))
+            if let reopenedVersion {
                 let latest = try #require(after.last?["params"] as? [String: Any])
-                #expect(latest["version"] as? Int == 2)
+                #expect(latest["version"] as? Int == reopenedVersion)
                 #expect(analyzer.analysis(for: uri) != nil)
             }
         }

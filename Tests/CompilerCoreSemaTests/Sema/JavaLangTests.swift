@@ -49,7 +49,9 @@ struct JavaThreadLocalTests {
             }, "Expected \(diagnosticCode), got: \(ctx.diagnostics.diagnostics)")
         }
     }
-    @Test func userDeclarationKeepsNullableResults() throws {
+
+    @Test(arguments: [SourceOrigin.user, .bundledStdlib])
+    func unannotatedThreadLocalReturnsStayNullable(origin: SourceOrigin) throws {
         let source = """
         package java.lang
         class ThreadLocal<T> {
@@ -61,6 +63,7 @@ struct JavaThreadLocalTests {
             let ctx = makeCompilationContext(
                 inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false
             )
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin)
             try runFrontend(ctx)
             try DataFlowSemaPhase().run(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

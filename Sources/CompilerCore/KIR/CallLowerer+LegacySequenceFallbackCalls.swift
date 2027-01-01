@@ -116,10 +116,8 @@ extension CallLowerer {
             legacySequenceIterableReceiver(receiverExpr, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let firstID = interner.intern("first")
             let lastOrNullID = interner.intern("lastOrNull")
 
-            let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
@@ -128,8 +126,6 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case firstID:
-                seqFirstCallee
             case lastOrNullID:
                 seqLastOrNullCallee
             default:
