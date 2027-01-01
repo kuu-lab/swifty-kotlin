@@ -54,11 +54,11 @@ Keep proofs, runtime exports, and Lean tests in separate directories. Do not put
 | Swift | `Sources/CompilerCore/Parser/LeanFeatures/LeanParser+<Feature>.swift` | Declare the `@convention(c)` type and resolve it once with `LeanParser.featureSymbol(_:as:)`. |
 | Test | A Swift test suite for the feature | Register it in `Scripts/check_lean.sh` when CI must run it with the Lean runner. |
 
-Do not add an initialization block to `kswiftk_lean_parser_init`.
-`Scripts/build_lean.sh` generates a call to the initializer of every module in
-`ParserProofs/Runtime/` and compiles every file in `Bridge/`. Lean module
-initializers return early after their first run, so modules that `Bridge.c`
-already initializes are unaffected.
+`Scripts/build_lean.sh` generates `kswiftk_lean_bridge_initialize_runtime_modules`
+from every module in `ParserProofs/Runtime/` and compiles every file in
+`Bridge/`. The parser calls the generated initializer once. Lean initializes
+dependencies through their importing modules, so new features need no
+per-module initialization in `Bridge.c`.
 
 Feature files can use the shared token helpers directly. In Swift, `ReadToken`,
 `TokenCode`, `tokenCode(_:)`, `LookaheadOperation`, the other `@convention(c)`

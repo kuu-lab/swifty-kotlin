@@ -958,9 +958,7 @@ extension DataFlowSemaPhase {
             nestedSymbol = reusableSyntheticSymbol
             symbols.removeFlags(.synthetic, for: nestedSymbol)
             symbols.insertFlags(inheritedFlags, for: nestedSymbol)
-            if shouldRestoreDeclSiteForReusableSyntheticSymbol(fqName: fqName, interner: interner) {
-                symbols.setDeclSite(declSite, for: nestedSymbol)
-            }
+            symbols.setDeclSite(declSite, for: nestedSymbol)
         } else {
             checkAndReportDuplicateDeclaration(
                 newKind: kind,

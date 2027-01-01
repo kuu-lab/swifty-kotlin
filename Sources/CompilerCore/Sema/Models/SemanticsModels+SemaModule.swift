@@ -129,6 +129,7 @@ struct PowerAssertCallInfo {
 
 public final class SemaModule {
     var independentBodyCount = 0
+    var skippedBundledBodies: [SymbolID: SourceRange] = [:]
 
     /// KUU-2813: top-level functions proven unreferenced from the entry point
     /// (see `TopLevelFunctionReachability`). Only populated under the opt-in

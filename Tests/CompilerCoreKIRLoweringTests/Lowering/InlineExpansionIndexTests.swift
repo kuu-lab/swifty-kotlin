@@ -4,6 +4,83 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineExpansionIndexTests {
+    @Test(arguments: ["emitted", "acyclic", "explicit", "auto", "unbound", "wide", "imported"], [false, true])
+    func retainRecursiveAutoInlineBodiesPreservesOnlyEligibleDeclarations(mode: String, recording: Bool) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("primary")
+        let primary = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil,
+            visibility: .public, flags: mode == "explicit" ? [.inlineFunction] : []
+        )
+        let otherName = interner.intern("other")
+        let other = symbols.define(
+            kind: .function, name: otherName, fqName: [otherName], declSite: nil,
+            visibility: .public, flags: [.inlineFunction]
+        )
+        if mode != "unbound" {
+            sema.bindings.bindDecl(DeclID(rawValue: 0), symbol: primary)
+        }
+        sema.bindings.bindDecl(DeclID(rawValue: 1), symbol: other)
+        let body: [KIRInstruction] = mode == "acyclic" ? [.returnUnit] : [
+            makeInlineFixtureCall(to: mode == "wide" ? other : primary,
+                                  callee: mode == "wide" ? "other" : "primary", interner: interner),
+        ]
+        let primaryFunction = makeInlineFixtureFunction(
+            "primary", symbol: primary.rawValue, interner: interner, types: types,
+            body: body, isInline: mode != "imported", isInlineOnly: mode != "emitted" && mode != "imported"
+        )
+        var functions = [primaryFunction]
+        if mode == "wide" {
+            functions.append(makeInlineFixtureFunction(
+                "other", symbol: other.rawValue, interner: interner, types: types,
+                body: [makeInlineFixtureCall(to: primary, callee: "primary", interner: interner)],
+                isInline: true, isInlineOnly: false
+            ))
+        }
+        let module = makeInlineFixtureModule(functions)
+        let imported = mode == "imported" ? ImportedInlineFunctionStore(functions: [primary: makeInlineFixtureFunction(
+            "primary", symbol: primary.rawValue, interner: interner, types: types,
+            body: body, isInline: true, isInlineOnly: true
+        )]) : ImportedInlineFunctionStore()
+        let index = InlineExpansionIndex(module: module, importedInlineFunctions: imported)
+        func retain() { index.retainRecursiveAutoInlineBodies(module: module, sema: sema) }
+        if recording {
+            let (_, deps) = symbols.collectOverloadReads { retain() }
+            #expect((deps.symbolVersions[primary] != nil) == (mode != "acyclic" && mode != "unbound" && mode != "imported"))
+        } else {
+            retain()
+        }
+        let result = try #require(index.allFunctionsBySymbol[primary])
+        let mustRetain = mode == "auto" || mode == "wide"
+        #expect(result.isInline == (!mustRetain && mode != "imported"))
+        #expect(result.isInlineOnly == (mode != "emitted" && mode != "imported" && !mustRetain))
+        #expect((index.inlineFunctionsBySymbol[primary] == nil) == mustRetain)
+        #expect(module.arena.declarations.compactMap(\.function).map(\.symbol) == functions.map(\.symbol))
+        if mode == "wide" {
+            #expect(index.allFunctionsBySymbol[other]?.isInline == true)
+            #expect(index.allFunctionsBySymbol[other]?.isInlineOnly == false)
+        }
+    }
+
+    @Test
+    func emittedInlineSourceNeedsNoRecursiveAutoBodyRetention() throws {
+        let context = try kirContext(from: """
+        inline fun emitted(value: Int): Int = value + 1
+        fun caller(value: Int): Int = emitted(value)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let function = try #require(findAllKIRFunctions(in: module).first {
+            context.interner.resolve($0.name) == "emitted"
+        })
+        #expect(function.isInline && !function.isInlineOnly)
+        let before = module.dump(interner: context.interner, symbols: sema.symbols)
+        let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
+        index.retainRecursiveAutoInlineBodies(module: module, sema: sema)
+        #expect(module.dump(interner: context.interner, symbols: sema.symbols) == before)
+        #expect(index.inlineFunctionsBySymbol[function.symbol]?.isInline == true)
+    }
+
     // MARK: - Classification
 
     @Test
@@ -165,6 +242,66 @@ struct InlineExpansionIndexTests {
             callee: interner.intern("missing"),
             inlineFunctionsByName: byName,
         ) == nil)
+    }
+
+    @Test
+    func testRepeatedBindingFactsKeepTheirDistinctBodiesAndDeferredFailures() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let first = makeInlineFixtureFunction("first", symbol: 1, interner: interner, types: types, isInline: true)
+        let second = makeInlineFixtureFunction("second", symbol: 2, interner: interner, types: types, isInline: true)
+        let deferredExplicit = SymbolID(rawValue: 3)
+        let deferredNamed = SymbolID(rawValue: 4)
+        let explicitName = interner.intern("deferredExplicit")
+        let namedName = interner.intern("deferredNamed")
+        let store = ImportedInlineFunctionStore()
+        store.register(.init(path: "unavailable-explicit.kirbin", signature: nil, name: explicitName),
+                       for: deferredExplicit)
+        store.register(.init(path: "unavailable-named.kirbin", signature: nil, name: namedName),
+                       for: deferredNamed)
+        let index = InlineExpansionIndex(module: makeInlineFixtureModule([first, second]),
+                                         importedInlineFunctions: store)
+        var byName = index.inlineFunctionsByName
+        let ambiguous = interner.intern("ambiguous")
+        byName[ambiguous] = [first.symbol, second.symbol]
+        for _ in 0..<64 {
+            for function in [first, second] {
+                #expect(index.inlineTarget(callSymbol: function.symbol, callee: function.name,
+                                           inlineFunctionsByName: byName)?.symbol == function.symbol)
+                #expect(index.inlineTarget(callSymbol: nil, callee: function.name,
+                                           inlineFunctionsByName: byName)?.symbol == function.symbol)
+            }
+            #expect(index.inlineTarget(callSymbol: SymbolID(rawValue: 99), callee: first.name,
+                                       inlineFunctionsByName: byName) == nil)
+            #expect(index.inlineTarget(callSymbol: nil, callee: interner.intern("missing"),
+                                       inlineFunctionsByName: byName) == nil)
+            #expect(index.inlineTarget(callSymbol: nil, callee: ambiguous,
+                                       inlineFunctionsByName: byName) == nil)
+        }
+        // The same route must fetch the current snapshot, not a cached body.
+        var expanded = first
+        expanded.replaceBody([.nop, .returnUnit], locations: [nil, nil])
+        index.recordExpansion(of: first.symbol, to: expanded)
+        #expect(index.inlineTarget(callSymbol: first.symbol, callee: first.name,
+                                   inlineFunctionsByName: byName)?.body == expanded.body)
+        #expect(index.inlineTarget(callSymbol: nil, callee: first.name,
+                                   inlineFunctionsByName: byName)?.body == expanded.body)
+        #expect(index.inlineTarget(callSymbol: second.symbol, callee: second.name,
+                                   inlineFunctionsByName: byName)?.body == second.body)
+
+        // A failed materialization changes the input facts. Even an older
+        // caller's name table must not reuse a descriptor decision as a body.
+        #expect(index.inlineTarget(callSymbol: deferredExplicit, callee: explicitName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineTarget(callSymbol: nil, callee: namedName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(store.failedSymbols == [deferredExplicit, deferredNamed])
+        #expect(index.inlineTarget(callSymbol: deferredExplicit, callee: explicitName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineTarget(callSymbol: nil, callee: namedName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineFunctionsByName[explicitName] == nil)
+        #expect(index.inlineFunctionsByName[namedName] == nil)
     }
 
     // MARK: - Bodyless dependency edges

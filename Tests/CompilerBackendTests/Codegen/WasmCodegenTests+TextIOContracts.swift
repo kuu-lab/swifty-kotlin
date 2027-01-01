@@ -181,7 +181,7 @@ extension WasmCodegenTests {
     let obj = fixture.call("kk_object_new", [int(2), int(ids[1])], &ctor)
     let funRef = arena.appendExpr(.unit)
     ctor.append(.constValue(result: funRef, value: .symbolRef(SymbolID(rawValue: 90))))
-    _ = fixture.call("kk_object_register_vtable_method", [obj, int(0), funRef], &ctor)
+    _ = fixture.call("__kk_object_register_vtable_method", [obj, int(0), funRef], &ctor)
     ctor.append(.returnValue(obj))
     fixture.function(91, "source", [], ctor)
     let countValue = arena.appendExpr(.unit)
@@ -315,6 +315,7 @@ extension WasmCodegenTests {
             ("virtualWrite", 2, .vtable(slot: 0)),
             ("virtualFlush", 1, .vtable(slot: 1)),
             ("virtualClose", 1, .vtable(slot: 2)),
+            ("virtualWriteRange", 4, .vtable(slot: 3)),
             ("interfaceClose", 1, .itableDynamic(interfaceTypeID: types[2], methodSlot: 0)),
         ]
         for (index, method) in virtuals.enumerated() {
@@ -371,18 +372,20 @@ extension WasmCodegenTests {
         }
         const w=e.defaultWriter();check(e.typeID(w)===e.type0(),'default nominal');
         e.write(w,e.literal4());noError();show(e.render(w));
-        const r=e.defaultWriter(), units=[65n,55357n,56835n,55296n,66n], a=e.array(5n);
-        units.forEach((unit,i)=>e.arraySet(a,BigInt(i),unit));
-        e.writeRange(r,a,1n,3n);noError();
-        check(read(e.render(r)).join(',')==='55357,56835,55296','range UTF16');
-        e.writeRange(r,a,5n,0n);noError();
-        for(const [off,len] of [[-1n,1n],[0n,-1n],[5n,1n],[2147483647n,1n],[0n,2147483647n]]){
-         e.writeRange(r,a,off,len);let err=e.lastError();
-         check(err && e.typeID(err)===e.type5(),'range bounds type');
-         check(read(e.render(r)).join(',')==='55357,56835,55296','invalid range changed text');
+        for (const writeRange of [e.writeRange, e.virtualWriteRange]) {
+         const r=e.defaultWriter(), units=[65n,55357n,56835n,55296n,66n], a=e.array(5n);
+         units.forEach((unit,i)=>e.arraySet(a,BigInt(i),unit));
+         writeRange(r,a,1n,3n);noError();
+         check(read(e.render(r)).join(',')==='55357,56835,55296','range UTF16');
+         writeRange(r,a,5n,0n);noError();
+         for(const [off,len] of [[-1n,1n],[0n,-1n],[5n,1n],[2147483647n,1n],[0n,2147483647n]]){
+          writeRange(r,a,off,len);let err=e.lastError();
+          check(err && e.typeID(err)===e.type5(),'range bounds type');
+          check(read(e.render(r)).join(',')==='55357,56835,55296','invalid range changed text');
+         }
+         e.close(r);noError();writeRange(r,a,4n,1n);noError();
+         check(read(e.render(r)).join(',')==='55357,56835,55296,66','closed StringWriter still writes');
         }
-        e.close(r);noError();e.writeRange(r,a,4n,1n);noError();
-        check(read(e.render(r)).join(',')==='55357,56835,55296,66','closed StringWriter still writes');
         for(const cap of [-1n,-2147483648n]){
          const result=e.writer(cap),err=e.lastError();
          check(result===0n && err && e.typeID(err)===e.type3(),'negative error');

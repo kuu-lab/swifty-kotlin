@@ -8,7 +8,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testExceptionMessageThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -130,7 +130,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testResultMemberPropertyGetterSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -171,7 +171,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testResultGetOrDefaultPreservesFallback() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
         let source = """
         fun main() {
             val failed = runCatching { throw IllegalStateException("x") }

@@ -78,8 +78,9 @@ let allTestTargets: [Target] = [
 let activeTestTargets: [Target] = {
     let targets: [Target]
     let environment = ProcessInfo.processInfo.environment
-    // Local focused selection must not enter TestStdlibCompilerIdentity's
-    // KSWIFTK_ environment fingerprint. CI uses its unchanged existing key.
+    // These selectors choose only test target sources. The test stdlib cache
+    // fingerprints the actual linked compiler objects or complete test image,
+    // independent of the selected test-source environment key.
     let sourceKeys = ["KSWIFTK_CI_TEST_SOURCES_JSON", "SWIFT_TEST_FOCUSED_SOURCES_JSON"].filter { environment[$0] != nil }
     if sourceKeys.count > 1 {
         fatalError("PR CI and focused test sources cannot be combined")

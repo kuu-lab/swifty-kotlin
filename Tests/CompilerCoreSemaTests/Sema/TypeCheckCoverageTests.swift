@@ -510,6 +510,7 @@ extension TypeCheckHelpersCoverageTests {
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("runBlocking"),
                 argumentCount: 1,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) ==
@@ -519,6 +520,7 @@ extension TypeCheckHelpersCoverageTests {
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("launch"),
                 argumentCount: 1,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) ==
@@ -540,6 +542,7 @@ extension TypeCheckHelpersCoverageTests {
         #expect(Set(fixture.symbols.lookupAll(fqName: jobPath)) == [expectedJob, actualJob])
         let launchType = helpers.kxMiniCoroutineBuiltinReturnType(
             calleeName: fixture.interner.intern("launch"), argumentCount: 1,
+            hasImplicitReceiver: false,
             sema: fixture.sema, interner: fixture.interner
         )
         #expect(launchType == fixture.types.make(.classType(ClassType(
@@ -549,6 +552,7 @@ extension TypeCheckHelpersCoverageTests {
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("kk_array_get"),
                 argumentCount: 2,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) ==
@@ -558,15 +562,35 @@ extension TypeCheckHelpersCoverageTests {
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("__kk_list_get"),
                 argumentCount: 2,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) ==
             fixture.types.anyType
         )
+        for count in 0...2 {
+            for hasReceiver in [false, true] {
+                var receiverReads = 0
+                func receiverAvailable() -> Bool {
+                    receiverReads += 1
+                    return hasReceiver
+                }
+                let actual = helpers.kxMiniCoroutineBuiltinReturnType(
+                    calleeName: fixture.interner.intern("toList"),
+                    argumentCount: count,
+                    hasImplicitReceiver: receiverAvailable(),
+                    sema: fixture.sema,
+                    interner: fixture.interner
+                )
+                #expect(actual == (hasReceiver && count < 2 ? fixture.types.anyType : nil))
+                #expect(receiverReads == (count < 2 ? 1 : 0))
+            }
+        }
         #expect(
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("unknown"),
                 argumentCount: 1,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) == nil
@@ -575,6 +599,7 @@ extension TypeCheckHelpersCoverageTests {
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: nil,
                 argumentCount: 1,
+                hasImplicitReceiver: false,
                 sema: fixture.sema,
                 interner: fixture.interner
             ) == nil

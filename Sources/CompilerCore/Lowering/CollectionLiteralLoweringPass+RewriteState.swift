@@ -305,6 +305,13 @@ extension CollectionLiteralLoweringSupport {
         /// is unaffected: it is not a provenance claim, so it is never
         /// contradictory.
         mutating func resolveSequenceProvenanceConflicts(at expr: KIRExprID) {
+            // Lean's resolveProvenance_of_not_both theorem makes this an
+            // identity when either conflicting provenance fact is absent.
+            // Keep the existing failure path if its scalar is unavailable.
+            if LeanParser.isSequenceProvenanceResolutionAvailable,
+               !(contains(.sequence, expr) && contains(.sequenceSourceObject, expr)) {
+                return
+            }
             let facts = self[expr]
             let resolved = requireLeanResult(LeanParser.resolveSequenceProvenanceFacts(facts.rawValue))
             guard resolved != facts.rawValue else { return }

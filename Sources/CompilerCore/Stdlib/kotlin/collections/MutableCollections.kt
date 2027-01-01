@@ -47,10 +47,9 @@ public fun <T> MutableCollection<T>.removeIf(predicate: (T) -> Boolean): Boolean
 }
 
 public fun <T> MutableList<T>.replaceAll(transform: (T) -> T) {
-    var index = 0
-    while (index < size) {
-        this[index] = transform(this[index])
-        index += 1
+    val iterator = listIterator()
+    while (iterator.hasNext()) {
+        iterator.set(transform(iterator.next()))
     }
 }
 

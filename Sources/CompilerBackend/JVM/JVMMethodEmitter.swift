@@ -25,6 +25,7 @@ final class JVMMethodEmitter {
     let owner: String
     let pool: JVMConstantPool
     private let escapesInline: Bool
+    private let compactLocals: Bool
     var assembler = JVMAssembler()
     var handlerStacks: [Int: String] = [:]
     var preservedHandlerSlots: [Int: Set<Int>] = [:]
@@ -34,9 +35,10 @@ final class JVMMethodEmitter {
     var frameUninitialized: [Int: [Int: Int]] = [:]
     var inlineAllocations: [Int: String] = [:]
 
-    init(function: JVMFunction, owner: String, pool: JVMConstantPool, escapesInline: Bool = false) {
+    init(function: JVMFunction, owner: String, pool: JVMConstantPool, escapesInline: Bool = false, optimization: OptimizationLevel = .O0) {
         self.function = function; self.owner = owner; self.pool = pool
         self.escapesInline = escapesInline
+        compactLocals = optimization == .O2
     }
     // InlineOnly is a Kotlin source-visibility contract, not a private Kotlin declaration.
     // Keep JVMFunction's logical visibility for metadata; hide only the real implementation method.
@@ -56,7 +58,18 @@ final class JVMMethodEmitter {
             ? access & 0xFF7F
             : access
     }
-    func local(_ opcode: UInt8, _ slot: Int) {
+    private func local(_ value: JVMValue, base: UInt8, compactBase: UInt8) {
+        guard value.type.stackType != .unit else { return }
+        let family = familyOffset(value.type)
+        let slot = value.slot
+        // JVMS §6.5 gives each load/store family four single-byte forms.
+        // For long and double the index is the first slot of the pair.
+        // Select the encoding before the assembler records any later PCs.
+        if compactLocals, (0...3).contains(slot) {
+            assembler.code.u1(compactBase + 4 * family + UInt8(slot))
+            return
+        }
+        let opcode = base + family
         if slot > 255 { assembler.code.u1(0xC4); assembler.code.u1(opcode); assembler.code.u2(UInt16(slot)) }
         else { assembler.code.u1(opcode); assembler.code.u1(UInt8(slot)) }
     }
@@ -70,10 +83,10 @@ final class JVMMethodEmitter {
         }
     }
     func load(_ value: JVMValue) {
-        if value.type.stackType != .unit { local(0x15 + familyOffset(value.type), value.slot) }
+        local(value, base: 0x15, compactBase: 0x1A)
     }
     func store(_ value: JVMValue) {
-        if value.type.stackType != .unit { local(0x36 + familyOffset(value.type), value.slot) }
+        local(value, base: 0x36, compactBase: 0x3B)
     }
     func invoke(_ owner: String, _ name: String, _ descriptor: String, staticBody: Bool = true) throws {
         assembler.code.u1(staticBody ? 0xB8 : 0xB6)
@@ -170,11 +183,9 @@ final class JVMMethodEmitter {
                 // replacing a function parameter with the caller's lambda body.
                 assembler.code.u1(0x13)
                 assembler.code.u2(try pool.constant(.string("parameter")))
-                assembler.code.u1(0xB8)
-                assembler.code.u2(try pool.member(10, owner: "kotlin/jvm/internal/Intrinsics", name: "checkNotNullParameter", descriptor: "(Ljava/lang/Object;Ljava/lang/String;)V"))
+                try invoke("kotlin/jvm/internal/Intrinsics", "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V")
             } else {
-                assembler.code.u1(0xB8)
-                assembler.code.u2(try pool.member(10, owner: "java/util/Objects", name: "requireNonNull", descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;"))
+                try invoke("java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;")
                 assembler.code.u1(0x57)
             }
         }
@@ -246,10 +257,10 @@ final class JVMMethodEmitter {
         // The initial call already returns the raw reference storage.
         try inlineSuspendMarker(8)
         if representation.boxed.isNullable {
-            assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: representation.adapterOwner ?? name, name: "$unboxSuspend$inline", descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;"))
+            try invoke(representation.adapterOwner ?? name, "$unboxSuspend$inline", "(Ljava/lang/Object;)Ljava/lang/Object;")
         } else {
             try conversion(object, representation.boxed)
-            assembler.code.u1(0xB6); assembler.code.u2(try pool.member(10, owner: name, name: "unbox-impl", descriptor: "()" + representation.underlying.descriptor))
+            try invoke(name, "unbox-impl", "()" + representation.underlying.descriptor, staticBody: false)
             try conversion(representation.underlying, object)
         }
         // The coroutine transformer consumes this exact trailing CHECKCAST
@@ -257,28 +268,27 @@ final class JVMMethodEmitter {
         assembler.code.u1(0xC0); assembler.code.u2(try pool.classInfo("java/lang/Object"))
         try inlineSuspendMarker(9)
         if representation.boxed.isNullable {
-            assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: representation.adapterOwner ?? name, name: "$boxSuspend$inline", descriptor: "(Ljava/lang/Object;)L" + name + ";"))
+            try invoke(representation.adapterOwner ?? name, "$boxSuspend$inline", "(Ljava/lang/Object;)L" + name + ";")
         } else {
             try conversion(object, representation.underlying)
-            assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: name, name: "box-impl", descriptor: "(" + representation.underlying.descriptor + ")L" + name + ";"))
+            try invoke(name, "box-impl", "(" + representation.underlying.descriptor + ")L" + name + ";")
         }
         try conversion(representation.boxed, result.type)
     }
     func inlineSuspendMarker(_ id: Int32) throws {
         assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.int(id)))
-        assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: "kotlin/jvm/internal/InlineMarker", name: "mark", descriptor: "(I)V"))
+        try invoke("kotlin/jvm/internal/InlineMarker", "mark", "(I)V")
     }
     func emit(_ instruction: JVMInstruction) throws {
         switch instruction {
         case let .inlineFinallyMarker(depth, start):
             assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.int(Int32(depth))))
-            assembler.code.u1(0xB8)
-            assembler.code.u2(try pool.member(10, owner: "kotlin/jvm/internal/InlineMarker", name: start ? "finallyStart" : "finallyEnd", descriptor: "(I)V"))
+            try invoke("kotlin/jvm/internal/InlineMarker", start ? "finallyStart" : "finallyEnd", "(I)V")
         case let .reifiedOperation(op, name, input, result):
             if let input { load(input) }
             assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.int(Int32(op))))
             assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.string(name)))
-            assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: "kotlin/jvm/internal/Intrinsics", name: "reifiedOperationMarker", descriptor: "(ILjava/lang/String;)V"))
+            try invoke("kotlin/jvm/internal/Intrinsics", "reifiedOperationMarker", "(ILjava/lang/String;)V")
             if op == 4 { assembler.code.u1(0x13); assembler.code.u2(try pool.classInfo("java/lang/Object")) }
             else if op == 0 {
                 let descriptor = String((result.type.referenceName ?? "[Ljava/lang/Object;").dropFirst())
@@ -370,7 +380,7 @@ final class JVMMethodEmitter {
                 // initialization before evaluating the constructor arguments.
                 inlineAllocations[object.slot] = name
                 assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.string(name.replacingOccurrences(of: "/", with: "."))))
-                assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: "java/lang/Class", name: "forName", descriptor: "(Ljava/lang/String;)Ljava/lang/Class;"))
+                try invoke("java/lang/Class", "forName", "(Ljava/lang/String;)Ljava/lang/Class;")
                 assembler.code.u1(0x57)
                 return
             }
@@ -382,7 +392,7 @@ final class JVMMethodEmitter {
             // NEW-before-args initialization order. The allocation itself
             // still happens after the arguments are evaluated.
             assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.string(name.replacingOccurrences(of: "/", with: "."))))
-            assembler.code.u1(0xB8); assembler.code.u2(try pool.member(10, owner: "java/lang/Class", name: "forName", descriptor: "(Ljava/lang/String;)Ljava/lang/Class;"))
+            try invoke("java/lang/Class", "forName", "(Ljava/lang/String;)Ljava/lang/Class;")
             assembler.code.u1(0x57)
         case let .foreignCall(method, receiver, arguments, result):
             if let continuation = function.inlineContinuation, method.isSuspend {
@@ -470,13 +480,12 @@ final class JVMMethodEmitter {
                 arg.type.referenceName == "[C" && !arg.type.isNullable ? arg.type : arg.type.stringParameter
             }
             if let argument, let parameterType { load(argument); try conversion(argument.type, parameterType) }
-            assembler.code.u1(0xB6)
-            assembler.code.u2(try pool.member(10, owner: "java/io/PrintStream", name: newline ? "println" : "print", descriptor: "(" + (parameterType?.descriptor ?? "") + ")V"))
+            try invoke("java/io/PrintStream", newline ? "println" : "print", "(" + (parameterType?.descriptor ?? "") + ")V", staticBody: false)
         case let .label(label): assembler.mark(label)
         case let .jump(label): assembler.jump(label)
         case let .jumpIfFalse(value, label): load(value); try assembler.branch(0x99, to: label)
         case let .defaultArgument(mask, bit, label):
-            load(mask); assembler.code.u1(0x13); assembler.code.u2(try pool.constant(.int(bit))); assembler.code.u1(0x7E)
+            load(mask); try self.mask(bit)
             if function.isInline { assembler.shortBranch(0x99, to: label) }
             else { try assembler.branch(0x99, to: label) }
         case let .returnValue(value):
@@ -509,8 +518,7 @@ final class JVMMethodEmitter {
             try narrow(result.type)
             store(result)
         case .referenceEquality(let negated):
-            assembler.code.u1(0xB8)
-            assembler.code.u2(try pool.member(10, owner: "java/util/Objects", name: "equals", descriptor: "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
+            try invoke("java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
             if negated { assembler.code.u1(0x04); assembler.code.u1(0x82) }
             store(result)
         case .numericComparison(let branch, let prelude, let unsigned):

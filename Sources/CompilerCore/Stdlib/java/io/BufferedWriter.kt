@@ -12,6 +12,9 @@ public open class BufferedWriter : Writer {
     @KsSymbolName("__kk_buffered_writer_close_throwing")
     public external override fun close(): Unit
 
+    @KsSymbolName("__kk_buffered_writer_write_range")
+    public external override fun write(buffer: CharArray, offset: Int, length: Int): Unit
+
     @KsSymbolName("__kk_writer_buffered_default")
     public constructor(out: Writer)
 

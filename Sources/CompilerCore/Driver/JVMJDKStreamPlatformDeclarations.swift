@@ -109,6 +109,16 @@ extension JVMClasspathIndex {
             """, 0x0601, [
                 method("java/util/function/Function", "apply", [.reference("java/lang/Object", nullable: true)], .reference("java/lang/Object", nullable: true), isInterface: true),
             ]),
+            ("java/util/function/UnaryOperator", """
+            package java.util.function
+            fun interface UnaryOperator<T> : Function<T, T> {
+                companion object {
+                    external fun <T> identity(): UnaryOperator<T>
+                }
+            }
+            """, 0x0601, [
+                method("java/util/function/UnaryOperator", "identity", [], reference("java/util/function/UnaryOperator"), isStatic: true, isInterface: true, isAbstract: false),
+            ]),
             ("java/util/function/Predicate", """
             package java.util.function
             fun interface Predicate<T> { fun test(value: T): Boolean }

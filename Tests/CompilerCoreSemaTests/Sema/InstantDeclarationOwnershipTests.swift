@@ -117,8 +117,9 @@ struct InstantDurationBridgeSourceTests {
     func noStdlibRejectsTheRetiredPrivateRawBridge(bridge: Bridge) throws {
         let ctx = makeContextFromSource(
             """
-            import kotlin.time.Instant
+            package kotlin.time
 
+            class Instant
             fun rawBridge(lhs: Instant, rhs: Instant): \(bridge.resultName) = lhs.\(bridge.sourceName)(rhs)
             """,
             emit: .kirDump,
@@ -149,10 +150,13 @@ struct InstantDurationBridgeSourceTests {
         fun future(value: Instant): Boolean = value.__kk_instant_is_distant_future()
         fun add(value: Instant, duration: Duration): Instant = value.__kk_instant_plus_duration(duration)
         fun subtract(value: Instant, duration: Duration): Instant = value.__kk_instant_minus_duration(duration)
-        """)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
+        for name in ["Instant", "Instant.Companion", "asClock"] {
+            #expect(ctx.symbol("kotlin.time.\(name)") == nil)
+        }
         for suffix in ["is_distant_past", "is_distant_future", "plus_duration", "minus_duration"] {
             let member = ["kotlin", "time", "Instant", "__kk_instant_\(suffix)"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: member).isEmpty)
@@ -202,7 +206,21 @@ struct InstantScalarGetterSourceTests {
             #expect(sema.symbols.isSourceBackedSymbol(property))
             #expect(sema.symbols.parentSymbol(for: property) == instant)
             #expect(sema.symbols.extensionPropertyReceiverType(for: property) == nil)
-            #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) == nil)
+            if useArtifact {
+                let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+                let signature = try #require(sema.symbols.functionSignature(for: getter))
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(signature.returnType == scalarType)
+                #expect(sema.symbols.externalLinkName(for: getter) == runtimeLink)
+                let receiver = try #require(signature.receiverType)
+                guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                    Issue.record("Expected Instant as the imported getter receiver")
+                    continue
+                }
+                #expect(owner.classSymbol == instant)
+            } else {
+                #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) == nil)
+            }
             #expect(sema.symbols.externalLinkName(for: property) == runtimeLink)
             #expect(ctx.symbol("kotlin.time.\(propertyName)") == nil)
             #expect(ctx.symbol("kotlin.time.\(bridgeName)") == nil)
@@ -244,34 +262,77 @@ struct InstantScalarGetterSourceTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource(
+        let ctx = makeContextFromSources([
             """
-            import kotlin.time.Instant
+            import kotlin.time.*
+
+            fun origin(): Instant = Instant.fromEpochMilliseconds(0L)
+            fun clock(source: TimeSource, origin: Instant): Clock = source.asClock(origin)
             fun equal(a: Instant, b: Instant): Boolean = a.equals(b)
             fun hashed(a: Instant): Int = a.hashCode()
             fun rendered(a: Instant): String = a.toString()
             """,
-            emit: useArtifact ? .executable : .kirDump,
-            includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
-        )
+            """
+            package custom
+            import kotlin.time.Instant
+
+            fun Instant.equals(other: Any?): Boolean = false
+            fun Instant.hashCode(): Int = -1
+            fun Instant.toString(): String = "extension"
+            fun Instant.compareTo(other: Instant): Int = 7
+            """,
+            """
+            package client
+            import kotlin.time.*
+            import custom.equals
+            import custom.hashCode
+            import custom.toString
+            import custom.compareTo as customOrder
+
+            fun equal(a: Instant, b: Instant): Boolean = a.equals(b)
+            fun hashed(a: Instant): Int = a.hashCode()
+            fun rendered(a: Instant): String = a.toString()
+            fun order(a: Instant, b: Instant): Int = a.compareTo(b)
+            fun alternate(a: Instant, b: Instant): Int = a.customOrder(b)
+            """,
+        ], includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try runSema(ctx)
         #expect((ctx.options.stdlibLibraryPath != nil) == useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let instant = try #require(ctx.symbol("kotlin.time.Instant"))
+        let companion = try #require(ctx.symbol("kotlin.time.Instant.Companion"))
+        #expect(sema.symbols.companionObjectSymbol(for: instant) == companion)
+        #expect(sema.symbols.parentSymbol(for: companion) == instant)
+        let calls = memberCallExprIDs(named: "asClock", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 1)
+        let call = try #require(calls.first)
+        let asClock = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.externalLinkName(for: asClock) == "__kk_time_source_as_clock")
+        for symbol in [instant, companion, asClock] {
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(sema.symbols.isImportedStdlibSymbol(symbol) == useArtifact)
+        }
         let expected: [(String, Int, TypeID)] = [
             ("equals", 1, sema.types.booleanType),
             ("hashCode", 0, sema.types.intType),
             ("toString", 0, sema.types.stringType),
         ]
-        for (name, arity, resultType) in expected {
+        func selected(_ name: String, count: Int) throws -> SemanticSymbol {
             let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
-            try #require(calls.count == 1)
-            let call = try #require(calls.first)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            try #require(calls.count == count)
+            let ids = try calls.map { call in
+                let binding = try #require(sema.bindings.callBinding(for: call))
+                return binding.chosenCallee
+            }
+            try #require(Set(ids).count == 1)
+            let id = try #require(ids.first)
+            return try #require(sema.symbols.symbol(id))
+        }
+        for (name, arity, resultType) in expected {
+            let declaration = try selected(name, count: 2)
             let signature = try #require(sema.symbols.functionSignature(for: declaration.id))
             #expect(declaration.fqName == ["kotlin", "time", "Instant", name].map(ctx.interner.intern))
             #expect(sema.symbols.parentSymbol(for: declaration.id) == instant)
@@ -280,5 +341,11 @@ struct InstantScalarGetterSourceTests {
             #expect(signature.parameterTypes.count == arity)
             #expect(signature.returnType == resultType)
         }
+        let standard = try selected("compareTo", count: 1)
+        #expect(standard.fqName == ["kotlin", "time", "compareTo"].map(ctx.interner.intern))
+        #expect(sema.symbols.isImportedStdlibSymbol(standard.id) == useArtifact)
+        let custom = try selected("customOrder", count: 1)
+        #expect(custom.fqName == ["custom", "compareTo"].map(ctx.interner.intern))
+        #expect(!sema.symbols.isImportedStdlibSymbol(custom.id))
     }
 }

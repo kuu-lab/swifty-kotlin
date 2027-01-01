@@ -84,9 +84,7 @@ extension JVMClasspathIndex {
     static func argumentType(_ arg: TypeArg, sema: SemaModule, ctx: CompilationContext) throws -> JVMValueType {
         switch arg {
         case let .invariant(t), let .out(t):
-            let value = try type(t, sema: sema, ctx: ctx)
-            if value == .unit { return .reference("kotlin/Unit", nullable: false) }
-            return value.boxedCarrier
+            return try type(t, sema: sema, ctx: ctx).withBoxedUnit.boxedCarrier
         case .in, .star: return .reference("java/lang/Object", nullable: true)
         }
     }
@@ -258,11 +256,8 @@ extension JVMProgramBuilder {
                 }
             }
 
-            // Result's direct/array carrier remains Object. A generic
-            // Signature argument instead describes the nominal boxed type;
-            // reuse the ordinary argument/variance rendering below.
             let resultCarrier = binaryName == "kotlin/Result"
-            if resultCarrier && !boxedGenericArgument { return "Ljava/lang/Object;" }
+            if resultCarrier && !boxedGenericArgument && t.nullability == .nonNull { return "Ljava/lang/Object;" }
             if binaryName == "kotlin/Array" {
                 guard let arg = t.args.first else { throw JVMFrontendError(message: "JVM Array requires its element type.") }
                 switch arg {
@@ -427,12 +422,8 @@ extension JVMProgramBuilder {
         return nil
     }
 
-    func typeParameters(_ symbols: [SymbolID], declarations: [TypeParamDecl]) throws -> [JVMTypeParameter] {
-        try typeParameters(symbols, declarations: declarations, sourceFile: nil)
-    }
-
-    private func typeParameters(
-        _ symbols: [SymbolID], declarations: [TypeParamDecl], sourceFile: ASTFile?
+    func typeParameters(
+        _ symbols: [SymbolID], declarations: [TypeParamDecl], sourceFile: ASTFile? = nil
     ) throws -> [JVMTypeParameter] {
         guard symbols.count == declarations.count else {
             throw JVMFrontendError(message: "Mismatched JVM type parameter declarations.")

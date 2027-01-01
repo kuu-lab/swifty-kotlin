@@ -30,7 +30,8 @@ public class Uuid private constructor(
         public const val SIZE_BITS: Int = 128
         public const val SIZE_BYTES: Int = 16
 
-        public val NIL: Uuid = fromLongs(0L, 0L)
+        // Initialize the companion value directly; the public zero factory reuses it.
+        public val NIL: Uuid = __kk_uuid_fromLongs(0L, 0L)
 
         // kotlin-stdlib raises LEXICAL_ORDER's deprecation to ERROR at
         // api-version 2.4 via @DeprecatedSinceKotlin; this compiler pins
@@ -127,7 +128,8 @@ public class Uuid private constructor(
         }
 
         public fun fromLongs(mostSignificantBits: Long, leastSignificantBits: Long): Uuid =
-            __kk_uuid_fromLongs(mostSignificantBits, leastSignificantBits)
+            if (mostSignificantBits == 0L && leastSignificantBits == 0L) NIL
+            else __kk_uuid_fromLongs(mostSignificantBits, leastSignificantBits)
 
         public fun fromULongs(mostSignificantBits: ULong, leastSignificantBits: ULong): Uuid =
             fromLongs(mostSignificantBits.toLong(), leastSignificantBits.toLong())

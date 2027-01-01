@@ -115,6 +115,21 @@ struct MemberCallBindingKlibIntegrationTests {
     }
 }
 
+private func ordinaryConsumerContext(imported: Bool, providerPath: String, consumerPath: String,
+                                     library: URL, declarations: String) -> (String) -> CompilationContext {
+    { source in
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: imported ? [consumerPath] : [providerPath, consumerPath],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false,
+            allowDefaultStdlibLibrary: false)
+        if !imported {
+            _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
+        }
+        _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
+        return ctx
+    }
+}
+
 @Suite
 struct OrdinaryContextualLambdaReceiverAuthorityTests {
     @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
@@ -144,17 +159,7 @@ struct OrdinaryContextualLambdaReceiverAuthorityTests {
             try CodegenPhase().run(producer)
             try #require(!producer.diagnostics.hasError)
         }
-        func context(_ source: String) -> CompilationContext {
-            let ctx = CompilerTestSupport.makeCompilationContext(
-                inputs: imported ? [consumerPath] : [providerPath, consumerPath],
-                searchPaths: imported ? [library.path] : [], includeStdlib: false,
-                allowDefaultStdlibLibrary: false)
-            if !imported {
-                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
-            }
-            _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
-            return ctx
-        }
+        let context = ordinaryConsumerContext(imported: imported, providerPath: providerPath, consumerPath: consumerPath, library: library, declarations: declarations)
         let good = context("""
             package client
             import provider.*
@@ -349,17 +354,7 @@ struct OrdinaryBuilderOverloadAuthorityTests {
             try CodegenPhase().run(producer)
             try #require(!producer.diagnostics.hasError)
         }
-        func context(_ source: String) -> CompilationContext {
-            let ctx = CompilerTestSupport.makeCompilationContext(
-                inputs: imported ? [consumerPath] : [providerPath, consumerPath],
-                searchPaths: imported ? [library.path] : [], includeStdlib: false,
-                allowDefaultStdlibLibrary: false)
-            if !imported {
-                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
-            }
-            _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
-            return ctx
-        }
+        let context = ordinaryConsumerContext(imported: imported, providerPath: providerPath, consumerPath: consumerPath, library: library, declarations: declarations)
         let good = context("""
             package client
             import provider.*
@@ -447,17 +442,7 @@ struct OrdinaryBuilderOverloadAuthorityTests {
             try CodegenPhase().run(producer)
             try #require(!producer.diagnostics.hasError)
         }
-        func context(_ source: String) -> CompilationContext {
-            let ctx = CompilerTestSupport.makeCompilationContext(
-                inputs: imported ? [consumerPath] : [providerPath, consumerPath],
-                searchPaths: imported ? [library.path] : [], includeStdlib: false,
-                allowDefaultStdlibLibrary: false)
-            if !imported {
-                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
-            }
-            _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
-            return ctx
-        }
+        let context = ordinaryConsumerContext(imported: imported, providerPath: providerPath, consumerPath: consumerPath, library: library, declarations: declarations)
         let good = context("""
             package client
             import provider.*

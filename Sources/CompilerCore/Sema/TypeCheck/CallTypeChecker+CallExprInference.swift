@@ -633,6 +633,24 @@ extension CallTypeChecker {
             return recovered
         }
 
+        if !explicitTypeArgs.isEmpty, argumentContextCandidates.count > 1 {
+            let matching = argumentContextCandidates.filter { candidate in
+                guard ctx.cachedSymbol(candidate)?.kind == .function,
+                      let signature = sema.symbols.functionSignature(for: candidate)
+                else { return true }
+                return LeanParser.extensionCallTypeArgumentsMatch(
+                    hasExplicitTypeArgs: true,
+                    isConstructor: false,
+                    typeParameterCount: signature.typeParameterSymbols.count,
+                    classTypeParameterCount: signature.classTypeParameterCount,
+                    explicitTypeArgCount: explicitTypeArgs.count
+                )
+            }
+            if !matching.isEmpty {
+                argumentContextCandidates = matching
+            }
+        }
+
         var expectedTypeOverrides: [Int: TypeID] = [:]
         var lambdaContextOverrides: [Int: TypeInferenceContext] = [:]
         let argumentDiagnosticsCheckpoint = sema.diagnostics.checkpoint()
@@ -790,7 +808,15 @@ extension CallTypeChecker {
             candidates: &candidates
         )
 
-        if let inferred = resolveCallExprCandidates(
+        let prefersCallableProperty = calleeName.map { name in
+            explicitTypeArgs.isEmpty && candidates == implicitReceiverScopeCandidates
+                && !ast.arena.isReceiverExpressionArgsCall(id)
+                && prefersImplicitReceiverCallableProperty(
+                    named: name, candidates: candidates, args: args,
+                    argTypes: argTypes, locals: originalArgumentLocals, ctx: ctx
+                )
+        } ?? false
+        if !prefersCallableProperty, let inferred = resolveCallExprCandidates(
             id,
             calleeID: calleeID,
             args: args,
