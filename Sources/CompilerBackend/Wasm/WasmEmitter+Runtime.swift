@@ -630,6 +630,13 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_int_array_max_or_null": 1,
         "__kk_wasm_long_array_min_or_null": 1,
         "__kk_wasm_long_array_max_or_null": 1,
+        "__kk_mutex_create": 0,
+        "__kk_mutex_isLocked": 1,
+        "__kk_mutex_holdsLock": 2,
+        "__kk_mutex_tryLock": 1,
+        "__kk_mutex_tryLock_owner": 2,
+        "kk_mutex_unlock": 1,
+        "__kk_mutex_unlock_owner": 2,
         "__kk_thread_local_new": 0,
         "__kk_thread_local_has_value": 1,
         "__kk_thread_local_value": 1,
@@ -1362,6 +1369,13 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "__kk_mutex_create":
+            extraLocals = 1
+            emitMutexNewBody(&code, ctx: ctx)
+        case "__kk_mutex_isLocked", "__kk_mutex_holdsLock", "__kk_mutex_tryLock",
+             "__kk_mutex_tryLock_owner", "kk_mutex_unlock", "__kk_mutex_unlock_owner":
+            extraLocals = 0
+            emitMutexAccessBody(&code, ctx: ctx, name: name)
         case "__kk_thread_local_new":
             extraLocals = 1
             emitThreadLocalNewBody(&code, ctx: ctx)
