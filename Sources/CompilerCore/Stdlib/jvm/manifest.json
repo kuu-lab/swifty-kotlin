@@ -808,9 +808,16 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/JavaPattern.kt",
+      "virtualPath": "<kswiftk-jvm>/java-pattern.kt",
+      "excludeFromStdlibBuild": false,
+      "onlyForStdlibBuild": true
+    },
+    {
       "path": "declarations/Regex.kt",
       "virtualPath": "<kswiftk-jvm>/m19-regex.kt",
       "excludeFromStdlibBuild": true,
+      "requiredJDKClasses": ["java/util/regex/Pattern", "java/util/regex/Matcher"],
       "legacyTextLibraryBinding": "regex",
       "legacyFunctionFacade": "kotlin/text/StringsKt",
       "legacyFunctionFacadeOverrides": {
