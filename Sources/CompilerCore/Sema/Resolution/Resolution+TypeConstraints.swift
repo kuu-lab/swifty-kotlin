@@ -30,7 +30,12 @@ private func declaredStarProjectionUpperBound(
 ) -> TypeID? {
     let parameters = typeSystem.allTypeParameterSymbols(for: classSymbol)
     guard parameters.indices.contains(argumentIndex) else { return nil }
-    let bounds = typeSystem.declaredUpperBounds(for: parameters[argumentIndex])
+    let bounds = typeSystem.declaredUpperBounds(
+        forNominal: classSymbol,
+        parameter: parameters[argumentIndex],
+        parameterIndex: argumentIndex,
+        includeEnclosingParameters: true
+    )
     return bounds.isEmpty ? nil : typeSystem.glb(bounds)
 }
 
