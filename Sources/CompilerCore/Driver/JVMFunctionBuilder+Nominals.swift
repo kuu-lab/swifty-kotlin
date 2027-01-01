@@ -363,7 +363,7 @@ extension JVMFunctionBuilder {
         func branchBody(_ body: ExprID) throws {
             let source = try expression(body, discarded: discarded)
             if !terminated {
-                if let result, let source { instructions.append(.copy(try convert(source, to: result.type), result)) }
+                if let result, let source { instructions.append(.copy(try convert(source, from: body, to: result.type), result)) }
                 jump(end); hasEnd = true
             }
         }
