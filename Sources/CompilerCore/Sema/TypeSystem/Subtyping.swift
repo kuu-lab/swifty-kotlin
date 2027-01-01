@@ -277,7 +277,10 @@ extension TypeSystem {
                 let lhsProjection: Projection
                 if case .star = leftArguments[index] {
                     let bounds = typeParameterSymbols.indices.contains(index)
-                        ? declaredUpperBounds(for: typeParameterSymbols[index]) : []
+                        ? declaredUpperBounds(
+                            forNominal: nominalOwner, parameter: typeParameterSymbols[index],
+                            parameterIndex: index, includeEnclosingParameters: true
+                        ) : []
                     let variables = makeTypeVarBySymbol(typeParameterSymbols)
                     var substitution: [TypeVarID: TypeID] = [:]
                     var unresolvedStars: [SymbolID: TypeVarID] = [:]
