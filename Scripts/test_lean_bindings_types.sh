@@ -1984,6 +1984,19 @@ def scanFrom (ctx count start : USize) : IO UInt64 := do
   return count.toUInt64
 end ParserProofs.Runtime.PrimaryConstructorHeaderFFI
 
+namespace ParserProofs.Runtime.AnnotationHead
+@[extern "kswiftk_lean_emit_annotation_head"]
+opaque emitHead (context nameStart nameEnd target invalidTarget : USize) : IO Unit
+@[export kswiftk_lean_annotation_head]
+def scanFrom (ctx count start : USize) (allow : UInt8) : IO UInt64 := do
+  if start > count then throw (IO.userError "test annotation head failure")
+  if start == count then return 0
+  if ParserProofs.Runtime.BorrowedTokenTests.read ctx start != 1555 then return 0
+  if allow != 0 then emitHead ctx (start + 2) count start 0
+  else emitHead ctx (start + 2) count 0 start
+  return 0
+end ParserProofs.Runtime.AnnotationHead
+
 namespace ParserProofs.Runtime.SecondaryConstructorDelegation
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
@@ -2844,6 +2857,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom
 #describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
 #describe borrowedQueryScan ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem
+#describe borrowedQueryScan ParserProofs.Runtime.AnnotationHead.scanFrom ParserProofs.Runtime.AnnotationHead.emitHead
 #describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 #describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 #describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
@@ -2968,6 +2982,7 @@ typedef struct { void *state; read_token_fn read_token; } parser_callbacks;
 extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t, size_t);
 extern lean_object *kswiftk_lean_compound_assignment_scan(size_t, size_t);
 extern lean_object *kswiftk_lean_primary_constructor_header(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_annotation_head(size_t, size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_type_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t);
@@ -3398,6 +3413,26 @@ withUnsafeMutablePointer(to: &headerTrace) { state in
     precondition(state.pointee.items == [
         [0, start, 0, 0, 0, 0], [1, start + 1, start + 2, start + 3, start + 4, Int.max],
     ])
+}
+let headScan = AnnotationHeadBorrowedScan(resolve: LeanParser.resolve)!
+let headReader: AnnotationHeadBorrowedScan.Reader = { state, index in
+    state.assumingMemoryBound(to: [[Int]].self).pointee.append([index])
+    return 1555
+}
+let headEmitter: AnnotationHeadBorrowedScan.Callback = { state, first, end, target, invalid in
+    state.assumingMemoryBound(to: [[Int]].self).pointee.append([first, end, target, invalid])
+}
+var headEvents: [[Int]] = []
+withUnsafeMutablePointer(to: &headEvents) { state in
+    failPreparation(1)
+    precondition(headScan.call(state, headReader, headEmitter, 5, 1, 1) == .max)
+    failPreparation(0)
+    precondition(headScan.call(state, headReader, headEmitter, 0, 1, 1) == .max)
+    precondition(headScan.call(state, headReader, headEmitter, 0, 0, 0) == 0)
+    let start = Int.max - 4
+    precondition(headScan.call(state, headReader, headEmitter, Int.max, start, 1) == 0)
+    precondition(headScan.call(state, headReader, headEmitter, 7, 3, 0) == 0)
+    precondition(state.pointee == [[start], [start + 2, Int.max, start, 0], [3], [5, 7, 0, 3]])
 }
 let delegationScan = SecondaryConstructorDelegationBorrowedScan(resolve: LeanParser.resolve)!
 precondition(SecondaryConstructorDelegationBorrowedScan(resolve: { _ in nil }) == nil)
