@@ -581,6 +581,16 @@ public func kk_list_listIterator(_ listRaw: Int) -> Int {
     return raw
 }
 
+@_cdecl("__kk_list_listIterator_checked")
+public func kk_list_listIterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceListIterator(listRaw, outThrown: $0) },
+        native: { runtimeListBox(from: listRaw) == nil ? nil : kk_list_listIterator(listRaw) },
+        missingMessage: "List.listIterator is unavailable"
+    )
+}
+
 @_cdecl("__kk_mutable_list_listIterator")
 public func kk_mutable_list_listIterator(_ listRaw: Int) -> Int {
     if runtimeListBox(from: listRaw) == nil,
@@ -1042,7 +1052,7 @@ public func kk_mutable_collection_remove_throwing(
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
         if let list = runtimeListBox(from: collectionRaw) {
-            guard let index = list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, elem) }) else {
+            guard let index = list.values.firstIndex(where: { list.elementsEqual(elem, $0.legacyRawValue) }) else {
                 return kk_box_bool(0)
             }
             if list.isMapValuesView {
@@ -1316,7 +1326,7 @@ public func kk_mutable_list_remove_dispatch(
         }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return kk_box_bool(0) }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return kk_box_bool(0) }
-        guard let index = list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, elem) }) else {
+        guard let index = list.values.firstIndex(where: { list.elementsEqual(elem, $0.legacyRawValue) }) else {
             return kk_box_bool(0)
         }
         guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }

@@ -21,7 +21,6 @@ enum KClassMemberCallPolicy {
             case knownNames.propertiesName: .properties
             case knownNames.objectInstance: .objectInstance
             case knownNames.sealedSubclasses: .sealedSubclasses
-            case knownNames.constructors: .constructors
             default: nil
             }
         }

@@ -8,22 +8,6 @@ protocol RuntimeRangeHOFKind {
     static func traverseReversed(_ range: RuntimeRangeBox, _ body: (Int) -> Bool) -> Bool
     static func isEmpty(_ range: RuntimeRangeBox) -> Bool
     static func doubleValue(_ value: Int) -> Double
-    static func firstMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int
-    static func lastMatch(
-        _ range: RuntimeRangeBox,
-        _ fnPtr: Int,
-        _ closureRaw: Int,
-        _ outThrown: UnsafeMutablePointer<Int>?,
-        orNull: Bool
-    ) -> Int
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int
 }
 
 enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
@@ -41,14 +25,6 @@ enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
 
     static func doubleValue(_ value: Int) -> Double {
         Double(value)
-    }
-
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
-    }
-
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
     }
 }
 
@@ -70,14 +46,6 @@ enum RuntimeUnsignedRangeHOFKind: RuntimeRangeHOFKind {
     static func doubleValue(_ value: Int) -> Double {
         Double(UInt(bitPattern: value))
     }
-
-    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
-    }
-
-    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
-    }
 }
 
 private func runtimeRangeList(_ elements: [Int]) -> Int {
@@ -96,71 +64,79 @@ private func runtimeRangeElementList(_ elements: [Int], kind: RuntimeRangeKind) 
     }
 }
 
-private func runtimeRangeValues<Kind: RuntimeRangeHOFKind>(_: Kind.Type, _ range: RuntimeRangeBox) -> [Int] {
-    var elements: [Int] = []
-    _ = Kind.traverse(range) { value, _ in
-        elements.append(value)
-        return true
+extension RuntimeRangeHOFKind {
+    private static func runtimeRangeValues(_ range: RuntimeRangeBox) -> [Int] {
+        var elements: [Int] = []
+        _ = Self.traverse(range) { value, _ in
+            elements.append(value)
+            return true
+        }
+        return elements
     }
-    return elements
-}
 
-private func runtimeRangeFilter<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    keepOnTrue: Bool
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
-    var filtered: [Int] = []
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        let result = lambda(closureRaw, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return false
+    private static func runtimeRangeFilter(
+        _ range: RuntimeRangeBox,
+        _ fnPtr: Int,
+        _ closureRaw: Int,
+        _ outThrown: UnsafeMutablePointer<Int>?,
+        keepOnTrue: Bool
+    ) -> Int {
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        var filtered: [Int] = []
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            let result = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            if (result != 0) == keepOnTrue {
+                filtered.append(value)
+            }
+            return true
         }
-        if (result != 0) == keepOnTrue {
-            filtered.append(value)
-        }
-        return true
+        return runtimeRangeElementList(filtered, kind: range.kind)
     }
-    return runtimeRangeElementList(filtered, kind: range.kind)
-}
 
-private func runtimeRangePredicate<Kind: RuntimeRangeHOFKind>(
-    _: Kind.Type,
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    initialResult: Int,
-    stopWhen predicate: @escaping (_ lambdaValue: Int) -> Bool,
-    finalResultForStop: Int
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
-    var result = initialResult
-    var didThrow = false
-    _ = Kind.traverse(range) { value, _ in
-        var thrown = 0
-        let lambdaValue = lambda(closureRaw, value, &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            didThrow = true
-            return false
+    private static func runtimeRangePredicate(
+        _ range: RuntimeRangeBox,
+        _ fnPtr: Int,
+        _ closureRaw: Int,
+        _ outThrown: UnsafeMutablePointer<Int>?,
+        initialResult: Int,
+        stopWhen predicate: @escaping (_ lambdaValue: Int) -> Bool,
+        finalResultForStop: Int
+    ) -> Int {
+        let lambda = unsafeBitCast(fnPtr, to: RuntimeRangeUnaryLambda.self)
+        var result = initialResult
+        var didThrow = false
+        _ = Self.traverse(range) { value, _ in
+            var thrown = 0
+            let lambdaValue = lambda(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                didThrow = true
+                return false
+            }
+            if predicate(lambdaValue) {
+                result = finalResultForStop
+                return false
+            }
+            return true
         }
-        if predicate(lambdaValue) {
-            result = finalResultForStop
-            return false
-        }
-        return true
+        return didThrow ? 0 : result
     }
-    return didThrow ? 0 : result
 }
 
 extension RuntimeRangeHOFKind {
+    static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
+        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
+    }
+
+    static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
+    }
+
     static func firstMatch(
         _ range: RuntimeRangeBox,
         _ fnPtr: Int,
@@ -221,7 +197,7 @@ extension RuntimeRangeHOFKind {
     }
 
     static func toList(_ range: RuntimeRangeBox) -> Int {
-        runtimeRangeElementList(runtimeRangeValues(Self.self, range), kind: range.kind)
+        runtimeRangeElementList(runtimeRangeValues(range), kind: range.kind)
     }
 
     static func forEach(
@@ -314,7 +290,7 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeFilter(Self.self, range, fnPtr, closureRaw, outThrown, keepOnTrue: true)
+        runtimeRangeFilter(range, fnPtr, closureRaw, outThrown, keepOnTrue: true)
     }
 
     static func filterIndexed(
@@ -346,7 +322,7 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangeFilter(Self.self, range, fnPtr, closureRaw, outThrown, keepOnTrue: false)
+        runtimeRangeFilter(range, fnPtr, closureRaw, outThrown, keepOnTrue: false)
     }
 
     static func reduce(
@@ -478,7 +454,7 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangePredicate(Self.self, range, fnPtr, closureRaw, outThrown,
+        runtimeRangePredicate(range, fnPtr, closureRaw, outThrown,
                               initialResult: 0, stopWhen: { $0 != 0 }, finalResultForStop: 1)
     }
 
@@ -488,7 +464,7 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangePredicate(Self.self, range, fnPtr, closureRaw, outThrown,
+        runtimeRangePredicate(range, fnPtr, closureRaw, outThrown,
                               initialResult: 1, stopWhen: { $0 == 0 }, finalResultForStop: 0)
     }
 
@@ -498,7 +474,7 @@ extension RuntimeRangeHOFKind {
         _ closureRaw: Int,
         _ outThrown: UnsafeMutablePointer<Int>?
     ) -> Int {
-        runtimeRangePredicate(Self.self, range, fnPtr, closureRaw, outThrown,
+        runtimeRangePredicate(range, fnPtr, closureRaw, outThrown,
                               initialResult: 1, stopWhen: { $0 != 0 }, finalResultForStop: 0)
     }
 
@@ -522,7 +498,7 @@ extension RuntimeRangeHOFKind {
 
     static func windowed(_ range: RuntimeRangeBox, _ size: Int, _ step: Int, _ partialWindows: Int) -> Int {
         guard size > 0, step > 0 else { return runtimeRangeList([]) }
-        let values = runtimeRangeValues(Self.self, range)
+        let values = runtimeRangeValues(range)
         var windows: [Int] = []
         var start = 0
         while start < values.count {
@@ -578,7 +554,7 @@ extension RuntimeRangeHOFKind {
     }
 
     static func sorted(_ range: RuntimeRangeBox) -> Int {
-        var elements = runtimeRangeValues(Self.self, range)
+        var elements = runtimeRangeValues(range)
         if range.step < 0 {
             elements.reverse()
         }

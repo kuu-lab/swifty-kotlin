@@ -245,8 +245,7 @@ extension KIRLoweringDriver {
             )
             body.append(.returnValue(resultExpr))
         } else {
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: signature.returnType)
-            body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: signature.returnType, arena: arena, into: &body)
             body.append(.returnValue(zeroExpr))
         }
 
@@ -286,8 +285,7 @@ extension KIRLoweringDriver {
            let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
         {
             let valueParam = params[1]
-            let valueRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-            body.append(.constValue(result: valueRef, value: .symbolRef(valueParam.symbol)))
+            let valueRef = emitConstant(.symbolRef(valueParam.symbol), type: valueParam.type, arena: arena, into: &body)
             emitPluginFieldStore(
                 to: selfRef, offset: offset, offsetType: sema.types.intType, value: valueRef,
                 resultType: sema.types.anyType, arena: arena, interner: interner, instructions: &body
@@ -342,13 +340,11 @@ extension KIRLoweringDriver {
             let targetOffset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propertySymbol, sema: sema)
             let uniqueOffsets = Set(layout.fieldOffsets.values).sorted()
             for offset in uniqueOffsets {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &body)
                 let valueToStore: KIRExprID
                 if offset == targetOffset, params.count >= 2 {
                     let valueParam = params[1]
-                    let vRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-                    body.append(.constValue(result: vRef, value: .symbolRef(valueParam.symbol)))
+                    let vRef = emitConstant(.symbolRef(valueParam.symbol), type: valueParam.type, arena: arena, into: &body)
                     valueToStore = vRef
                 } else {
                     let readVal = arena.appendTemporary(type: sema.types.anyType)
@@ -434,8 +430,7 @@ extension KIRLoweringDriver {
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
             let propVal = arena.appendTemporary(type: propType)
             if let offset = resolvePluginPropertyOffset(ownerClass: ownerClass, propertySymbol: propID, sema: sema) {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &body)
                 body.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),
                     arguments: [selfRef, offsetExpr],
@@ -554,8 +549,7 @@ extension KIRLoweringDriver {
                 continue
             }
             let propType = sema.symbols.propertyType(for: propID) ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: sema.types.intType, arena: arena, into: &body)
 
             let lhsVal = arena.appendTemporary(type: propType)
             let rhsVal = arena.appendTemporary(type: propType)
@@ -663,8 +657,7 @@ extension KIRLoweringDriver {
                 canThrow: false
             ))
             if let currentAcc = accExpr {
-                let factorExpr = arena.appendExpr(.intLiteral(31), type: intType)
-                body.append(.constValue(result: factorExpr, value: .intLiteral(31)))
+                let factorExpr = emitConstant(.intLiteral(31), type: intType, arena: arena, into: &body)
                 let scaledExpr = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("kk_op_mul"),
@@ -688,8 +681,7 @@ extension KIRLoweringDriver {
         if let accExpr {
             body.append(.returnValue(accExpr))
         } else {
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
             body.append(.returnValue(zeroExpr))
         }
 
@@ -731,8 +723,7 @@ extension KIRLoweringDriver {
 
         var ctorArgs: [KIRExprID] = [allocatedObj]
         for param in params.dropFirst() {
-            let argRef = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: argRef, value: .symbolRef(param.symbol)))
+            let argRef = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             ctorArgs.append(argRef)
         }
         _ = emitPluginDirectCall(

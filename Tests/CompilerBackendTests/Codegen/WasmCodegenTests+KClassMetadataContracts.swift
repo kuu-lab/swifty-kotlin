@@ -31,7 +31,7 @@ extension WasmCodegenTests {
       case "nested": result = fixture.call("__kk_kclass_register_nested_class", a, &body)
       case "badRegister": result = fixture.call("__kk_kclass_register_companion", a, &body)
       case "object": result = fixture.call("kk_object_new", [fixture.int(11), a[0]], &body)
-      case "edge": result = fixture.call("kk_type_register_super", a, &body)
+      case "edge": result = fixture.call("__kk_type_register_super", a, &body)
       default: result = fixture.call("kk_op_is", a, &body)
       }
       body.append(.returnValue(result))

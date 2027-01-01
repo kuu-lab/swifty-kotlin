@@ -544,11 +544,7 @@ extension CallLowerer {
                     else {
                         continue
                     }
-                    let captureOffsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-                    instructions.append(.constValue(
-                        result: captureOffsetExpr,
-                        value: .intLiteral(Int64(fieldOffset))
-                    ))
+                    let captureOffsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: intType, arena: arena, into: &instructions)
                     let captureSetResult = arena.appendTemporary(type: sema.types.anyType)
                     instructions.append(.call(
                         callee: interner.intern("kk_array_set"),
@@ -762,8 +758,7 @@ extension CallLowerer {
                         into: &instructions
                     )
                     let tag = anyFallbackTag(for: receiverType, sema: sema)
-                    let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-                    instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+                    let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
                     instructions.append(.call(
                         callee: interner.intern("kk_any_hashCode"),
                         arguments: [hashReceiverID, tagID],
@@ -796,10 +791,8 @@ extension CallLowerer {
                         arena: arena,
                         into: &instructions
                     )
-                    let receiverTagID = arena.appendExpr(.intLiteral(receiverTag), type: intType)
-                    instructions.append(.constValue(result: receiverTagID, value: .intLiteral(receiverTag)))
-                    let argTagID = arena.appendExpr(.intLiteral(argTag), type: intType)
-                    instructions.append(.constValue(result: argTagID, value: .intLiteral(argTag)))
+                    let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
+                    let argTagID = emitConstant(.intLiteral(argTag), type: intType, arena: arena, into: &instructions)
                     let boxedResult = arena.appendTemporary(type: sema.types.makeNullable(sema.types.booleanType))
                     instructions.append(.call(
                         callee: interner.intern("kk_any_equals"),
@@ -1124,20 +1117,12 @@ extension CallLowerer {
                 // Throwable() and the zero-argument synthetic exception constructors
                 // route here, but the runtime bridge still expects a nullable message
                 // pointer. Pass the null sentinel so it defaults to "Throwable".
-                let nullMessageExpr = arena.appendExpr(
-                    .intLiteral(Int64.min),
-                    type: sema.types.intType
-                )
-                instructions.append(.constValue(result: nullMessageExpr, value: .intLiteral(Int64.min)))
+                let nullMessageExpr = emitConstant(.intLiteral(Int64.min), type: sema.types.intType, arena: arena, into: &instructions)
                 finalArgIDs.append(nullMessageExpr)
             } else if loweredCalleeName == interner.intern("kk_coroutine_cancel_current"),
                       finalArgIDs.count == 1
             {
-                let nullCauseExpr = arena.appendExpr(
-                    .intLiteral(0),
-                    type: sema.types.intType
-                )
-                instructions.append(.constValue(result: nullCauseExpr, value: .intLiteral(0)))
+                let nullCauseExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 finalArgIDs.append(nullCauseExpr)
             } else if loweredCalleeName == interner.intern("kk_channel_send")
                 || (loweredCalleeName == interner.intern("kk_channel_receive")
@@ -1152,11 +1137,7 @@ extension CallLowerer {
                 // which normally appends the zero continuation placeholder for
                 // these callees. Without it the runtime ABI receives one fewer
                 // argument than expected.
-                let continuationExpr = arena.appendExpr(
-                    .intLiteral(0),
-                    type: sema.types.intType
-                )
-                instructions.append(.constValue(result: continuationExpr, value: .intLiteral(0)))
+                let continuationExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 finalArgIDs.append(continuationExpr)
             }
             let callCanThrow = needsThrownChannel(calleeName: loweredCalleeName, interner: interner)
@@ -1234,14 +1215,7 @@ extension CallLowerer {
                         instructions: &instructions
                     )
                 } else {
-                    let typeIDExpr = arena.appendExpr(
-                        .intLiteral(arrayResultTypeID),
-                        type: sema.types.intType
-                    )
-                    instructions.append(.constValue(
-                        result: typeIDExpr,
-                        value: .intLiteral(arrayResultTypeID)
-                    ))
+                    let typeIDExpr = emitConstant(.intLiteral(arrayResultTypeID), type: sema.types.intType, arena: arena, into: &instructions)
                     taggedResult = arena.appendTemporary(type: boundType ?? arena.exprType(result))
                     instructions.append(.call(
                         callee: interner.intern("kk_array_tag_type"),

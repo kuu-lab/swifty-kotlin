@@ -152,14 +152,7 @@ private func runtimeSequenceFirstNotNullOf(
             return true
         }
 
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown, yield: visit)
-        } else {
-            for elem in runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller) {
-                // swiftlint:disable:next for_where
-                if !visit(elem) { break }
-            }
-        }
+        runtimeSequenceVisitLegacy(seqRaw, caller: caller, outThrown: outThrown, visit)
 
         if let outThrown, outThrown.pointee != 0 {
             return handleCollectionLambdaThrow(outThrown.pointee, outThrown)

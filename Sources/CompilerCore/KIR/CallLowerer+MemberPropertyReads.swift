@@ -9,8 +9,7 @@ func emitStoredPropertyFieldRead(
     sema: SemaModule, arena: KIRArena, interner: StringInterner,
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
-    let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+    let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
     let result = preallocatedResult ?? arena.appendTemporary(type: resultType)
     instructions.append(.call(
         callee: interner.intern("kk_array_get_inbounds"),
@@ -867,8 +866,7 @@ extension CallLowerer {
                SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
            ]
         {
-            let slot = arena.appendExpr(.intLiteral(Int64(getterSlot)), type: sema.types.intType)
-            instructions.append(.constValue(result: slot, value: .intLiteral(Int64(getterSlot))))
+            let slot = emitConstant(.intLiteral(Int64(getterSlot)), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: propertyCallResultType)
             instructions.append(.call(
                 callee: interner.intern("__kk_dispatcher_immediate"),
@@ -1022,6 +1020,7 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        openFloatingEndpoint: RuntimeFloatingRangeEndpointSelector? = nil,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         if let result = tryLowerCoroutineElementKeyRead(
@@ -1074,16 +1073,6 @@ extension CallLowerer {
             loweredReceiverID: loweredReceiverID, result: result,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        if emitRuntimeKClassConstructorsFastPath(
-            propertyInfo: propertyInfo,
-            ownerInfo: ownerInfo,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return result
-        }
         if emitRuntimeKClassMemberPropertyFastPath(
             propertyInfo: propertyInfo,
             ownerInfo: ownerInfo,
@@ -1118,7 +1107,8 @@ extension CallLowerer {
             propertyInfo: propertyInfo, ownerInfo: ownerInfo,
             loweredReceiverID: loweredReceiverID, result: result,
             resultType: resultType, sema: sema, arena: arena,
-            interner: interner, instructions: &instructions
+            interner: interner, openFloatingEndpoint: openFloatingEndpoint,
+            instructions: &instructions
         )
         instructions.append(.virtualCall(
             symbol: getterSymbol,
@@ -1173,8 +1163,7 @@ extension CallLowerer {
         let runtimeLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let interfaceLabel = driver.ctx.makeLoopLabel()
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: isRuntime, rhs: one, target: runtimeLabel))
         instructions.append(.jump(interfaceLabel))
         instructions.append(.label(runtimeLabel))
@@ -1201,8 +1190,7 @@ extension CallLowerer {
             callee: interner.intern("__kk_kclass_is_runtime"), arg: loweredReceiverID,
             resultType: sema.types.intType, arena: arena, into: &instructions
         )
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         let classLabel = driver.ctx.makeLoopLabel()
         let callableLabel = driver.ctx.makeLoopLabel()
         let parameterLabel = driver.ctx.makeLoopLabel()
@@ -1251,29 +1239,6 @@ extension CallLowerer {
         instructions.append(.jump(endLabel))
         instructions.append(.label(interfaceLabel))
         return endLabel
-    }
-
-    private func emitRuntimeKClassConstructorsFastPath(
-        propertyInfo: SemanticSymbol,
-        ownerInfo: SemanticSymbol,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> Bool {
-        guard ownerInfo.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName,
-              interner.resolve(propertyInfo.name) == "constructors"
-        else {
-            return false
-        }
-
-        emitNonThrowingCall(
-            callee: interner.intern("__kk_kclass_constructors"),
-            arg: loweredReceiverID,
-            result: result,
-            into: &instructions
-        )
-        return true
     }
 
     private func emitRuntimeKClassMemberPropertyFastPath(
@@ -1329,25 +1294,31 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        openFloatingEndpoint: RuntimeFloatingRangeEndpointSelector? = nil,
         instructions: inout [KIRInstruction]
     ) -> Int32? {
         let knownNames = KnownCompilerNames(interner: interner)
         let member = interner.resolve(propertyInfo.name)
-        guard ownerInfo.fqName == knownNames.kotlinRangesClosedFloatingPointRangeFQName
-            || ownerInfo.fqName == knownNames.kotlinRangesClosedRangeFQName,
-            member == "start" || member == "endInclusive"
-        else { return nil }
-
-        let endpoint = arena.appendExpr(.intLiteral(member == "start" ? 0 : 1), type: sema.types.intType)
-        instructions.append(.constValue(result: endpoint, value: .intLiteral(member == "start" ? 0 : 1)))
+        let selector: RuntimeFloatingRangeEndpointSelector
+        if let openFloatingEndpoint {
+            selector = openFloatingEndpoint
+        } else {
+            guard ownerInfo.fqName == knownNames.kotlinRangesClosedFloatingPointRangeFQName
+                || ownerInfo.fqName == knownNames.kotlinRangesClosedRangeFQName,
+                member == "start" || member == "endInclusive"
+            else { return nil }
+            selector = member == "start" ? .closedStart : .closedEndInclusive
+        }
+        let selectorValue = Int64(selector.rawValue)
+        let endpoint = arena.appendExpr(.intLiteral(selectorValue), type: sema.types.intType)
+        instructions.append(.constValue(result: endpoint, value: .intLiteral(selectorValue)))
         let boxed = arena.appendTemporary(type: sema.types.nullableAnyType)
         instructions.append(.call(
             callee: interner.intern("__kk_floating_range_endpoint_or_null"),
             arguments: [loweredReceiverID, endpoint], result: boxed,
             canThrow: false
         ))
-        let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        instructions.append(.constValue(result: null, value: .null))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
         let interfaceLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfEqual(lhs: boxed, rhs: null, target: interfaceLabel))
@@ -1409,14 +1380,12 @@ extension CallLowerer {
         let runtimeLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let interfaceLabel = driver.ctx.makeLoopLabel()
-        let one = arena.appendExpr(.intLiteral(1), type: sema.types.intType)
-        instructions.append(.constValue(result: one, value: .intLiteral(1)))
+        let one = emitConstant(.intLiteral(1), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: runtimeName, rhs: one, target: runtimeLabel))
         instructions.append(.jump(interfaceLabel))
         instructions.append(.label(runtimeLabel))
         if let index = metadataMembers.firstIndex(of: member) {
-            let ordinal = arena.appendExpr(.intLiteral(Int64(index)), type: sema.types.intType)
-            instructions.append(.constValue(result: ordinal, value: .intLiteral(Int64(index))))
+            let ordinal = emitConstant(.intLiteral(Int64(index)), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.call(callee: interner.intern(member == "annotations"
                                           ? "__kk_kcallable_get_annotations_typed" : "__kk_kcallable_get_metadata"),
                                       arguments: member == "annotations" ? [loweredReceiverID] : [loweredReceiverID, ordinal],
@@ -1707,6 +1676,34 @@ extension CallLowerer {
             && sourceManager.origin(of: symbols.sourceFileID(for: property) ?? propertyDeclaration.start.file) == .user
     }
 
+    func linkedFloatingOpenRangeEndpoint(
+        property: SymbolID?, receiverType: TypeID,
+        sema: SemaModule, interner: StringInterner
+    ) -> (selector: RuntimeFloatingRangeEndpointSelector, element: TypeID)? {
+        let symbols = sema.symbols
+        let types = sema.types
+        guard let property, let propertyInfo = symbols.symbol(property), propertyInfo.kind == .property,
+              let ownerID = symbols.parentSymbol(for: property), let owner = symbols.symbol(ownerID),
+              owner.kind == .interface,
+              owner.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName,
+              propertyInfo.fqName == owner.fqName + [propertyInfo.name],
+              isBundledOpenRangeDeclaration(owner, sema: sema),
+              isBundledOpenRangeDeclaration(propertyInfo, sema: sema),
+              symbols.extensionPropertyReceiverType(for: property) == nil,
+              let declaredType = symbols.propertyType(for: property),
+              kirIsNonReifiedErasedABIType(declaredType, sema: sema),
+              case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
+              receiver.classSymbol == ownerID, receiver.args.count == 1,
+              case let .invariant(element)? = receiver.args.first,
+              element == types.floatType || element == types.doubleType
+        else { return nil }
+        switch interner.resolve(propertyInfo.name) {
+        case "start": return (.openStart, element)
+        case "endExclusive": return (.openEndExclusive, element)
+        default: return nil
+        }
+    }
+
     private func rangePropertyBridge(
         _ name: InternedString,
         exprID: ExprID,
@@ -1796,6 +1793,26 @@ extension CallLowerer {
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
         let endpointProperty = property ?? chosen.flatMap { callee in
             sema.symbols.accessorOwnerProperty(for: callee) ?? (callee == .invalid ? nil : callee)
+        }
+        if invocationProperty == nil, args.isEmpty, !ast.arena.isExplicitCall(exprID),
+           let property = endpointProperty,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           let endpoint = linkedFloatingOpenRangeEndpoint(
+               property: property, receiverType: receiverType, sema: sema, interner: interner
+           ),
+           !isProvenImmediateFloatingOpenRangeFactory(
+               receiverExpr: receiverExpr, receiverID: loweredReceiverID, element: endpoint.element,
+               ast: ast, sema: sema, interner: interner, instructions: instructions
+           )
+        {
+            // The generic endpoint getter returns an erased boxed value.
+            // Keep the ordinary claim-side cast and actual selected itable
+            // fallback; a semantic range mark does not prove a native box.
+            return tryLowerInterfaceItablePropertyGetterRead(
+                propertySymbol: property, loweredReceiverID: loweredReceiverID,
+                resultType: sema.types.nullableAnyType, sema: sema, arena: arena,
+                interner: interner, openFloatingEndpoint: endpoint.selector, instructions: &instructions
+            )
         }
         if invocationProperty == nil, args.isEmpty,
            endpointProperty.map({ sema.symbols.symbol($0)?.kind == .property }) ?? true,

@@ -22,7 +22,7 @@ extension JVMBackendTests {
             for user in [false, true] {
                 let plan = JVMAtomicMethodPlan.resolve(
                     owner: owner, member: alias, ownerIsCalleeParent: true, isUserDeclaration: user,
-                    target: .java8, hasLabels: false, hasSpread: false, arity: parameters.count
+                    java8: true, hasLabels: false, hasSpread: false, arity: parameters.count
                 )
                 #expect(plan == JVMAtomicMethodPlan(owner: owner, name: name, parameters: parameters, result: result), "\(alias)")
             }
@@ -50,7 +50,7 @@ extension JVMBackendTests {
                 for target in [JVMTarget.java8, .java9, .java17] {
                     let plan = JVMAtomicMethodPlan.resolve(
                         owner: owner, member: alias, ownerIsCalleeParent: false, isUserDeclaration: false,
-                        target: target, hasLabels: false, hasSpread: false, arity: parameters.count
+                        java8: target == .java8, hasLabels: false, hasSpread: false, arity: parameters.count
                     )
                     let expected = target == .java8 && alias == "compareAndExchangeAt"
                         ? nil : JVMAtomicMethodPlan(owner: owner, name: name, parameters: parameters, result: result)
@@ -81,7 +81,7 @@ extension JVMBackendTests {
         for (owner, name, parent, user, labels, spread, arity) in cases {
             let plan = JVMAtomicMethodPlan.resolve(
                 owner: prefix + owner, member: name, ownerIsCalleeParent: parent, isUserDeclaration: user,
-                target: .java17, hasLabels: labels, hasSpread: spread, arity: arity
+                java8: false, hasLabels: labels, hasSpread: spread, arity: arity
             )
             #expect(plan == nil, "\(owner).\(name)")
         }

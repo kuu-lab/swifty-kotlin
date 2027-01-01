@@ -31,6 +31,13 @@ struct ProjectedCallbackReceiverResolutionTests {
     """
 
     private static let negatives: [(source: String, member: String, diagnostic: String)] = [
+        (#"fun rejected(c: Cell<out String>): String = c.transform { "x" }"#, "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        (#"fun rejected(c: Cell<*>): Any? = c.transform { "x" }"#, "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        ("fun rejected(c: Cell<*>): Any? = c.transform { null }", "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        ("fun rejected(c: Cell<*>, b: Boolean) = c.transform { if (b) it else null }", "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        ("fun rejected(c: Cell<out String>) = c.transform { val copy = it; copy }", "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        ("fun rejected(c: Cell<out String>, d: Cell<out String>) = c.transform { d.value }", "transform", "KSWIFTK-SEMA-VAR-OUT"),
+        ("fun rejected(c: Cell<out String>, f: (String) -> String) = c.transform(f)", "transform", "KSWIFTK-SEMA-VAR-OUT"),
         (#"fun rejected(c: Cell<out String>): String = c.produce { "x" }"#, "produce", "KSWIFTK-SEMA-VAR-OUT"),
         ("fun rejected(c: Cell<*>, f: (String) -> Int): Int = c.consume(f)", "consume", "KSWIFTK-TYPE-0001"),
         ("fun rejected(c: Cell<out String>, f: (Int) -> Int): Int = c.consume(f)", "consume", "KSWIFTK-TYPE-0001"),
@@ -93,6 +100,76 @@ struct ProjectedCallbackReceiverResolutionTests {
                 #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["Cell", name].map(ctx.interner.intern))
                 #expect(binding.parameterMapping == [0: 0])
                 #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func projectedCallbacksPreserveTheSameCaptureThroughTheBody(imported: Bool) throws {
+        try withProvider(imported) { libraries in
+            let examples = """
+            fun identity(c: Cell<out String>): String = c.transform { it }
+            fun starIdentity(c: Cell<*>): Any? = c.transform { it }
+            fun nullableIdentity(c: Cell<out String?>): String? = c.transform { value -> value }
+            fun named(c: Cell<out String>): String = c.transform(op = { value -> value })
+            fun readSame(c: Cell<out String>): String = c.transform { c.value }
+            """
+            let ctx = try context(imported ? examples : Self.declarations + "\n" + examples, libraries: libraries)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let owner = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("Cell")]))
+            let selected = try calls(named: ["transform"], in: ctx)
+            let string = sema.types.stringType
+            let expected = [string, sema.types.nullableAnyType, sema.types.makeNullable(string), string, string]
+            #expect(selected.count == expected.count)
+            var identities = Set<Int>()
+            for ((id, name, _), readable) in zip(selected, expected) {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == owner)
+                #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["Cell", name].map(ctx.interner.intern))
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == readable)
+                guard case let .memberCall(receiver, _, _, args, _) = ast.arena.expr(id),
+                      let argument = args.first,
+                      let type = sema.bindings.exprType(for: argument.expr),
+                      case let .functionType(callback) = sema.types.kind(of: type),
+                      case let .typeParam(parameter) = sema.types.kind(of: callback.returnType),
+                      let capture = parameter.capture
+                else {
+                    Issue.record("Expected a captured callback input and output")
+                    continue
+                }
+                #expect(callback.params == [callback.returnType])
+                #expect(capture.lower == sema.types.nothingType)
+                #expect(capture.upper == readable)
+                #expect(capture.writeForbidden)
+                let declaration = try #require(sema.bindings.identifierSymbol(for: receiver))
+                #expect(capture.origin?.receiverDeclaration == declaration)
+                identities.insert(capture.identity)
+            }
+            #expect(identities.count == expected.count)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func projectedCallbackReadsRespectTheNullableUpperBound(imported: Bool) throws {
+        try withProvider(imported) { libraries in
+            let examples = """
+            fun asserted(c: Cell<*>): Any? = c.transform { it!! }
+            fun nested(c: Cell<out String>): String = c.transform { c.transform { it } }
+            fun throwing(c: Cell<out String>, error: Throwable): String = c.transform { throw error }
+            fun unsafe(c: Cell<out String?>): String? = c.transform { it.length; it }
+            fun assign(c: Cell<*>): Any? = c.transform { val invalid: Any = it; it }
+            """
+            let ctx = try context(imported ? examples : Self.declarations + "\n" + examples, libraries: libraries)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.map(\.code).sorted() == ["KSWIFTK-SEMA-0026", "KSWIFTK-SEMA-0468"])
+            let sema = try #require(ctx.sema)
+            let selected = try calls(named: ["transform"], in: ctx)
+            #expect(selected.count == 6)
+            for (id, _, _) in selected {
+                #expect(sema.bindings.callBinding(for: id)?.parameterMapping == [0: 0])
             }
         }
     }

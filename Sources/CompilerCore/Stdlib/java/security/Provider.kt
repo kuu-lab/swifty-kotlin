@@ -9,3 +9,9 @@ public open class Provider(
 }
 
 internal val bundledJcaProvider = Provider("KSwiftK", 1.0, "Bundled KSwiftK JCA provider")
+
+internal fun requireBundledProvider(name: String) {
+    if (!name.equals(bundledJcaProvider.name, ignoreCase = true)) {
+        throw NoSuchProviderException(name)
+    }
+}

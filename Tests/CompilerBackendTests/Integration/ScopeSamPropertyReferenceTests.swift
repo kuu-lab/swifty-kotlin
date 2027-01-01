@@ -11,30 +11,6 @@ struct ScopeSamPropertyReferenceTests {
         "structural", "explicit", "wrong", "arity",
     ])
     func ordinarySamArgumentsUseTheSelectedSignature(imported: Bool, mode: String) throws {
-        let directory = try makeBackendTestTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let artifact = directory.appendingPathComponent("ScopeSam.kklib")
-        func addLibrary(_ ctx: CompilationContext) {
-            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Lib.kt", contents: Data("""
-                package lib
-                class V(val n: Int)
-                val V.item: Int get() = n
-                """.utf8), origin: .bundledStdlib)
-        }
-        if imported {
-            let producer = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "ScopeSam",
-                emit: .library, outputPath: artifact.path, includeStdlib: false,
-                stdlibOnly: true, allowDefaultStdlibLibrary: false)
-            addLibrary(producer)
-            try runToLowering(producer)
-            try #require(!producer.diagnostics.hasError)
-            try CodegenPhase().run(producer)
-            try #require(!producer.diagnostics.hasError)
-        }
-        let path = "/virtual/ScopeSam.kt"
-        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
-        if !imported { addLibrary(ctx) }
         let supplier = "fun interface Supplier { fun get(): Int }\n"
         let ordinary = supplier + "fun accept(s: Supplier): Int = s.get()\n"
         let source = switch mode {
@@ -56,13 +32,7 @@ struct ScopeSamPropertyReferenceTests {
         case "arity": ordinary + "fun ref() = accept(V::item)"
         default: ordinary + "fun ref(v: V) = accept(v::item)"
         }
-        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
-            package app
-            import lib.*
-            val V.item: String get() = "near"
-            \(source)
-            """.utf8))
-        try runSema(ctx)
+        let ctx = try propertyReferenceContext(imported: imported, source: source)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let ids = ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }
@@ -113,5 +83,40 @@ struct ScopeSamPropertyReferenceTests {
         if mode == "open" { return }
         let result = sema.types.displayName(of: function.returnType, symbols: sema.symbols, interner: ctx.interner)
         #expect(result == (mode == "near" ? "String" : "Int"))
+    }
+
+    func propertyReferenceContext(imported: Bool, source: String, nearProperty: Bool = true) throws -> CompilationContext {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("ScopeSam.kklib")
+        func addLibrary(_ ctx: CompilationContext) {
+            _ = ctx.sourceManager.addFile(path: "__bundled_lib/Lib.kt", contents: Data("""
+                package lib
+                class V(val n: Int)
+                val V.item: Int get() = n
+                """.utf8), origin: .bundledStdlib)
+        }
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [], moduleName: "ScopeSam",
+                emit: .library, outputPath: artifact.path, includeStdlib: false,
+                stdlibOnly: true, allowDefaultStdlibLibrary: false)
+            addLibrary(producer)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        let path = "/virtual/ScopeSam.kt"
+        let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { addLibrary(ctx) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            package app
+            import lib.*
+            \(nearProperty ? #"val V.item: String get() = "near""# : "")
+            \(source)
+            """.utf8))
+        try runSema(ctx)
+        return ctx
     }
 }

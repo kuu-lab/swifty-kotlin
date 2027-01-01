@@ -851,20 +851,25 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
         }
 
+        func argumentTypeSubstitution() -> (variables: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID]) {
+            let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            let substitution = Dictionary(uniqueKeysWithValues: zip(
+                signature.typeParameterSymbols.compactMap { variables[$0] },
+                callBinding.substitutedTypeArguments
+            ))
+            return (variables, substitution)
+        }
+
         if (externalLinkName == "kk_array_of" || externalLinkName == "__kk_immutable_blob_of"),
            parameterCount == 1,
            isVararg.first == true
         {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let argIndices = argIndicesByParameter[0] ?? []
+            let (variables, substitution) = argumentTypeSubstitution()
             let concreteArrayType = sema.types.substituteTypeParameters(
-                in: signature.returnType,
-                substitution: Dictionary(uniqueKeysWithValues: zip(
-                    signature.typeParameterSymbols.compactMap {
-                        sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[$0]
-                    }, callBinding.substitutedTypeArguments
-                )),
-                typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                in: signature.returnType, substitution: substitution,
+                typeVarBySymbol: variables
             )
             let packedArray: KIRExprID
             if argIndices.isEmpty {
@@ -969,11 +974,7 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: [typedPackedArray, countExpr], defaultMask: 0)
         }
 
-        let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let substitution = Dictionary(uniqueKeysWithValues: zip(
-            signature.typeParameterSymbols.compactMap { variables[$0] },
-            callBinding.substitutedTypeArguments
-        ))
+        let (variables, substitution) = argumentTypeSubstitution()
         func allocatedElementType(_ index: Int) -> TypeID {
             sema.types.substituteTypeParameters(
                 in: signature.parameterTypes[index], substitution: substitution,
