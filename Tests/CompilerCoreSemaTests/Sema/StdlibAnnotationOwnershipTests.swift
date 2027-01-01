@@ -49,7 +49,7 @@ struct StdlibMarkerSourceOwnershipTests {
         }
         let sema = try #require(ctx.sema)
         let fqName = markerName.split(separator: ".").map { ctx.interner.intern(String($0)) }
-        if marker == .experimentalTime && !bundled {
+        if (marker == .experimentalTime || marker == .obsoleteWorkers) && !bundled {
             #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
             #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
             #expect(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("<init>")]).isEmpty)

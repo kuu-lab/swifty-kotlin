@@ -134,9 +134,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
-            phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
-        },
     ]
 }
 
