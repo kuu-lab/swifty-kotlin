@@ -1007,6 +1007,38 @@ private fun caseStaticNarrowCompare() {
     narrowUShortRow(32767u.toUShort())
     narrowUShortRow(32768u.toUShort())
     narrowUShortRow(UShort.MAX_VALUE)
+
+    fun signedUnsignedLexicalSame() {
+        fun Int.toUInt(): UInt = 7u
+        fun Int?.toUInt(): UInt = 9u
+        fun Int.implicit(): UInt = toUInt()
+        fun generic(x: Int): String {
+            fun <T> Int.toUInt(): String = "generic-int"
+            return x.toUInt<String>()
+        }
+        val x = -13
+        val present: Int? = x
+        val absent: Int? = null
+        val reference: () -> UInt = x::toUInt
+        println("${x.toUInt()}|${present?.toUInt()}|${absent?.toUInt()}|${x.implicit()}|${reference()}|${present.toUInt()}|${absent.toUInt()}|${generic(x)}")
+    }
+    fun signedUnsignedLexicalDifferent() {
+        fun Long.toULong(): String = "long"
+        fun Long?.toULong(): String = "nullable-long"
+        fun Long.implicit(): String = toULong()
+        fun generic(x: Long): String {
+            fun <T> Long.toULong(): String = "generic-long"
+            return x.toULong<String>()
+        }
+        val x = -13L
+        val present: Long? = x
+        val absent: Long? = null
+        val reference: () -> String = x::toULong
+        println("${x.toULong()}|${present?.toULong()}|${absent?.toULong()}|${x.implicit()}|${reference()}|${present.toULong()}|${absent.toULong()}|${generic(x)}")
+    }
+    println("[signed_unsigned_lexical_conversion]")
+    signedUnsignedLexicalSame()
+    signedUnsignedLexicalDifferent()
 }
 
 private fun caseNextTowards() {
