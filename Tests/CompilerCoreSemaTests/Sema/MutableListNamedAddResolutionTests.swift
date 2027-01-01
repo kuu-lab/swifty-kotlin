@@ -113,3 +113,69 @@ extension MutableListNamedAddResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
     }
 }
+
+extension MutableListNamedAddResolutionTests {
+    @Test func nullableRemovalExtensionsUseOrdinarySafeLexicalSelection() throws {
+        let ctx = try declaredZeroArgContext("""
+        package probe
+        fun MutableList<Int>.removeFirstOrNull(): String = "first"
+        fun MutableList<Int>.removeLastOrNull(): String = "last"
+        fun userFirst(xs: MutableList<Int>?): String? = xs?.removeFirstOrNull()
+        fun userLast(xs: MutableList<Int>?): String? = xs?.removeLastOrNull()
+        fun libraryFirst(xs: MutableList<String>?): String? = xs?.removeFirstOrNull()
+        fun libraryLast(xs: MutableList<String>?): String? = xs?.removeLastOrNull()
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var owners: [String: Int] = [:]
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            guard case .safeMemberCall = ast.arena.expr(id) else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let owner = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            #expect(signature.parameterTypes.isEmpty && binding.parameterMapping.isEmpty)
+            #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.stringType))
+            if owner.hasPrefix("probe.") {
+                #expect(signature.typeParameterSymbols.isEmpty)
+                #expect(signature.returnType == sema.types.stringType)
+                #expect(symbol.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) } == .user)
+            } else {
+                #expect(owner.hasPrefix("kotlin.collections."))
+                #expect(signature.typeParameterSymbols.count == 1)
+                #expect(binding.substitutedTypeArguments == [sema.types.stringType])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            }
+            owners[owner, default: 0] += 1
+        }
+        #expect(owners == [
+            "probe.removeFirstOrNull": 1, "probe.removeLastOrNull": 1,
+            "kotlin.collections.removeFirstOrNull": 1,
+            "kotlin.collections.removeLastOrNull": 1,
+        ])
+    }
+
+    @Test func nullableRemovalExtensionsRetainBareUserCallsAndAbsentAPIDiagnostics() throws {
+        let ctx = try semaContext(from: """
+        fun MutableList<Int>.removeFirstOrNull(): String = "first"
+        fun MutableList<Int>.removeLastOrNull(): String = "last"
+        fun first(xs: MutableList<Int>?): String? = xs?.removeFirstOrNull()
+        fun last(xs: MutableList<Int>?): String? = xs?.removeLastOrNull()
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.callBindings.values.filter {
+            let callee = sema.symbols.symbol($0.chosenCallee)
+            return callee?.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) } == .user
+        }.count == 2)
+        _ = try semaContext(from: """
+        fun first(xs: MutableList<Int>?): Int? = xs?.removeFirstOrNull()
+        fun last(xs: MutableList<Int>?): Int? = xs?.removeLastOrNull()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+    }
+}

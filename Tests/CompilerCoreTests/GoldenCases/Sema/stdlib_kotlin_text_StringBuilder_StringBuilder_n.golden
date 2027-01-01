@@ -124,7 +124,7 @@ expr e@41:35 name(builder) type=kotlin.text.StringBuilder ref=__local_9.builder[
 expr e@41:53 int(1) type=Int
 expr e@41:56 int(3) type=Int
 expr e@41:35#1 memberCall recv=e@41:35 callee=substring args=[_:e@41:53,_:e@41:56] type=String call=kotlin.text.StringBuilder.substring[kind=fun;recv=kotlin.text.StringBuilder;params=Int,Int;ret=String;names=[startIndex,endIndex]]
-expr e@41:12#2 binary(add) lhs=e@41:12#1 rhs=e@41:35#1 type=String
+expr e@41:12#2 binary(add) lhs=e@41:12#1 rhs=e@41:35#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@41:5 return value=e@41:12#2 type=Nothing
 expr e@45:33 int(4) type=Int
 expr e@45:23 call callee=e@45:23#1 args=[_:e@45:33] type=kotlin.CharArray

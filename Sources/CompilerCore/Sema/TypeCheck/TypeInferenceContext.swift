@@ -141,6 +141,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     var annotationConstructionTarget: (call: ExprID, annotationClass: SymbolID)?
     var inheritedOptInMarkers: Set<SymbolID> = []
     var activeDslMarkerAnnotations: Set<String> = []
+    var receiverTypeUseDslMarkers: [SymbolID: Set<String>] = [:]
     func with(implicitReceiverType newType: TypeID?) -> TypeInferenceContext {
         copying(implicitReceiverType: .some(newType))
     }
@@ -377,11 +378,17 @@ struct TypeInferenceContext: CustomStringConvertible {
         }
     }
 
-    func implicitReceiverMemberLookupEntries() -> [(type: TypeID, symbol: SymbolID?)] {
+    func implicitReceiverMemberLookupEntries(
+        includingMarkedOccurrences: Bool = false
+    ) -> [(type: TypeID, symbol: SymbolID?)] {
         var entries: [(type: TypeID, symbol: SymbolID?)] = []
         var seen: Set<TypeID> = []
+        var seenMarkedReceivers: Set<SymbolID> = []
         func appendUnique(_ type: TypeID, symbol: SymbolID?) {
-            if seen.insert(type).inserted {
+            let isNewOccurrence = includingMarkedOccurrences && symbol.map {
+                receiverTypeUseDslMarkers[$0] != nil && seenMarkedReceivers.insert($0).inserted
+            } == true
+            if seen.insert(type).inserted || isNewOccurrence {
                 entries.append((type, symbol))
             }
         }
@@ -432,7 +439,9 @@ struct TypeInferenceContext: CustomStringConvertible {
             appendCompanionChain(forReceiverType: type)
         }
         if let implicitReceiverType {
-            appendReceiverAndCompanionBlock(implicitReceiverType, symbol: nil)
+            let occurrence = includingMarkedOccurrences && implicitReceiverStack.last?.type == implicitReceiverType
+                ? implicitReceiverStack.last?.symbol : nil
+            appendReceiverAndCompanionBlock(implicitReceiverType, symbol: occurrence)
         }
         for entry in implicitReceiverStack.reversed() {
             appendReceiverAndCompanionBlock(entry.type, symbol: entry.symbol)
@@ -1112,9 +1121,16 @@ struct TypeInferenceContext: CustomStringConvertible {
     ) -> Set<TypeID> {
         var hidden: Set<TypeID> = []
         var nearerMarkers: Set<String> = []
-        for entry in entries {
-            let markers = collectDslMarkerAnnotations(for: entry.type, requiringCanonicalMarker: requiringCanonicalMarker)
-            if !nearerMarkers.isDisjoint(with: markers) {
+        var visited: Set<TypeID> = []
+        let occurrences = receiverTypeUseDslMarkers.isEmpty
+            ? entries : implicitReceiverMemberLookupEntries(includingMarkedOccurrences: true)
+        for entry in occurrences {
+            var markers = collectDslMarkerAnnotations(for: entry.type, requiringCanonicalMarker: requiringCanonicalMarker)
+            if let symbol = entry.symbol, let typeUse = receiverTypeUseDslMarkers[symbol] {
+                markers.formUnion(typeUse)
+            }
+            if receiverTypeUseDslMarkers.isEmpty || visited.insert(entry.type).inserted,
+               !nearerMarkers.isDisjoint(with: markers) {
                 hidden.insert(entry.type)
             }
             nearerMarkers.formUnion(markers)

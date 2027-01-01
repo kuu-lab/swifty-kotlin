@@ -1,5 +1,6 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 @Suite(.serialized)
@@ -15,8 +16,10 @@ struct AnnotationFactoryStageTests {
         @SourceMark("source") class SourceTagged
         @BinaryMark("binary") class BinaryTagged
         """
-        let context = makeContextFromSource(source, includeStdlib: false)
-        try runSema(context)
+        let context = try semaContext(
+            from: source, expecting: [.error("KSWIFTK-SEMA-0473", count: 2)],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+        )
 
         let errors = context.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0473" && $0.severity == .error
@@ -42,12 +45,19 @@ struct AnnotationFactoryStageTests {
 
     @Test
     func explicitMetadataNominalComesFromTheJVMDeclaration() throws {
-        let context = makeContextFromSource("""
+        let path = "/virtual/metadata-client.kt"
+        let context = try makeCompilationContext(
+            inputs: [path], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+        )
+        let arrays = try JVMStdlibCatalog.read("declarations/Arrays.kt")
+        _ = context.sourceManager.addFile(path: "__bundled_jvm/declarations/Arrays.kt", contents: arrays, origin: .bundledStdlib)
+        let client = """
         fun kind(metadata: kotlin.Metadata): Int = metadata.k
         fun version(metadata: kotlin.Metadata): IntArray = metadata.mv
         fun data(metadata: kotlin.Metadata): Array<String> = metadata.d1
         class Tagged
-        """)
+        """
+        _ = context.sourceManager.addFile(path: path, contents: Data(client.utf8))
         let source = try JVMStdlibCatalog.read("kotlin/Metadata.kt")
         let file = context.sourceManager.addFile(path: "__bundled_jvm/kotlin/Metadata.kt", contents: source, origin: .bundledStdlib)
         try runSema(context)
@@ -72,7 +82,7 @@ struct AnnotationFactoryStageTests {
         @Target(AnnotationTarget.CONSTRUCTOR)
         annotation class Constructed(val value: Int)
         class Tagged @Constructed(1) constructor()
-        """, includeStdlib: false)
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let sema = try #require(context.sema)
         #expect(sema.symbols.lookupNominal(fqName: ["kotlin", "Metadata"].map(context.interner.intern)) == nil)
@@ -313,7 +323,7 @@ struct TypeAnnotationParameterScopeTests {
                 }
             }
         }
-        """, includeStdlib: false)
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         let sema = try #require(context.sema)
         let local = try #require(sema.symbols.lookupByShortName(context.interner.intern("Local")).first)
         #expect(sema.symbols.symbol(local)?.flags.contains(.localDeclSynthetic) == true)
@@ -338,7 +348,7 @@ struct TypeAnnotationParameterScopeTests {
             }
         }
         """, expecting: [.error("KSWIFTK-SEMA-0025", containing: "Unresolved type 'Hidden'", count: 3)],
-            includeStdlib: false)
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 
 }

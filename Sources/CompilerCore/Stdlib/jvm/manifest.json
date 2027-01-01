@@ -97,6 +97,7 @@
     "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/collections/ArrayFolds.kt",
     "kotlin/collections/CollectionOrEmpty.kt",
+    "kotlin/collections/ListComponents.kt",
     "kotlin/Unit.kt",
     "kotlin/UnsignedFlooring.kt",
     "kotlin/SignedIntegralFlooring.kt",
@@ -166,6 +167,7 @@
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceAllEqual.kt",
     "kotlin/sequences/SequenceRunningFolds.kt",
+    "kotlin/text/CharCategory/CharCategory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/text/CharSequenceSurrogatePair.kt",
     "kotlin/collections/IterableAllEqual.kt",
@@ -258,6 +260,12 @@
     {
       "path": "kotlin/time/DurationUnit.kt",
       "virtualPath": "<kswiftk-jvm>/durationUnit.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/text/CharCategory/CharCategory.kt",
+      "virtualPath": "<kswiftk-jvm>/char-category.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
     },
@@ -407,6 +415,30 @@
       "virtualPath": "<kswiftk-jvm>/number-predicates.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/NumbersKt"
+    },
+    {
+      "path": "kotlin/UByte.kt",
+      "virtualPath": "<kswiftk-jvm>/ubyte-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UByteKt"
+    },
+    {
+      "path": "kotlin/UShort.kt",
+      "virtualPath": "<kswiftk-jvm>/ushort-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UShortKt"
+    },
+    {
+      "path": "kotlin/UInt.kt",
+      "virtualPath": "<kswiftk-jvm>/uint-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UIntKt"
+    },
+    {
+      "path": "kotlin/ULong.kt",
+      "virtualPath": "<kswiftk-jvm>/ulong-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ULongKt"
     },
     {
       "path": "kotlin/Enum.kt",
@@ -1105,6 +1137,12 @@
     {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
+    },
+    {
+      "path": "kotlin/collections/PrimitiveArrayHigherOrderFunctions.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/m20-primitive-array-higher-order-inline.kt",
       "excludeFromStdlibBuild": true,
       "legacyInlineBodyOnly": true
     },
@@ -1965,7 +2003,7 @@
       "publicInlineFacadeReferences": true
     },
     {
-      "path": "kotlin/collections/ArrayMutations.kt",
+      "path": "kotlin/collections/ArrayMutations.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-mutations.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -3008,6 +3046,7 @@
       "path": "kotlin/collections/ListComponents.kt",
       "virtualPath": "<kswiftk-jvm>/list-components.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {

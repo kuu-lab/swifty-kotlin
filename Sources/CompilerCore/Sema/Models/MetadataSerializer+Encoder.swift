@@ -27,6 +27,10 @@ package final class MetadataEncoder {
         enumStaticInitLinkNames: [SymbolID: String] = [:],
         runtimeReflectionOnly: Bool = false
     ) -> [MetadataRecord] {
+        func keepsSyntheticShell(_ kind: SymbolKind) -> Bool {
+            includeSyntheticNominalAnchors && (Self.nominalKinds.contains(kind) || kind == .typeAlias)
+        }
+
         let serializationMemberSymbolIDs = Self.serializationMemberSymbolIDs(serializationClasses, functionLinkNames: functionLinkNames)
         let exported = symbols.allSymbols()
             .filter { symbol in
@@ -84,8 +88,7 @@ package final class MetadataEncoder {
                 // requested.
                 if !includePrecomputedStdlibSynthesis,
                    symbol.flags.contains(.precomputedStdlibSynthetic),
-                   !(includeSyntheticNominalAnchors
-                       && (Self.nominalKinds.contains(symbol.kind) || symbol.kind == .typeAlias))
+                   !keepsSyntheticShell(symbol.kind)
                 {
                     return false
                 }
@@ -128,7 +131,12 @@ package final class MetadataEncoder {
                 // source-backed data class, and `equals`/`hashCode`/`toString` of an
                 // annotation class, are synthesized but compiled public members. Keep
                 // them so consumers restore the vtable and annotation value semantics.
+                // Only the synthetic-member and source-free ancestor filters
+                // below consume this owner walk. Keep explicit read recording
+                // intact when a caller is collecting resolver dependencies.
                 let keepAsDataOrAnnotationClassMember = !includeSynthetic
+                    && (symbol.flags.contains(.synthetic) || symbol.declSite == nil
+                        || symbols.isRecordingOverloadReads)
                     && Self.isSourceBackedDataOrAnnotationClassMember(
                         symbol.id,
                         symbols: symbols,
@@ -172,15 +180,8 @@ package final class MetadataEncoder {
                     && symbol.flags.contains(.precomputedStdlibSynthetic)
                 let keepAsSerializationMember = serializationMemberSymbolIDs.contains(symbol.id)
                 if !includeSynthetic && symbol.flags.contains(.synthetic) && !keepAsDataOrAnnotationClassMember && !keepAsEnumClassMember && !keepAsEnumCtorPropHelper && !keepAsDelegatedMember && !keepAsPrecomputedStdlibSynthesis && !keepAsSerializationMember {
-                    let keepAsSyntheticNominalAnchor = includeSyntheticNominalAnchors && Self.nominalKinds.contains(symbol.kind)
-                    let keepAsSyntheticTypeAlias = includeSyntheticNominalAnchors && symbol.kind == .typeAlias
-                    if !(keepAsSyntheticNominalAnchor || keepAsSyntheticTypeAlias) {
-                        return false
-                    }
-                    // STDLIB-SHARED-012: Top-level synthetic classes generated during
-                    // lowering (e.g. SAM wrappers like `kk_sam_wrapper_*`) are not part
-                    // of the stdlib surface and must not survive into the artifact.
-                    if keepAsSyntheticNominalAnchor, symbol.fqName.count <= 1 {
+                    guard keepsSyntheticShell(symbol.kind) else { return false }
+                    if symbol.kind != .typeAlias, symbol.fqName.count <= 1 {
                         return false
                     }
                 }
@@ -194,12 +195,8 @@ package final class MetadataEncoder {
                 if !includeSynthetic, symbol.declSite == nil, !keepAsDataOrAnnotationClassMember, !keepAsEnumClassMember, !keepAsPrecomputedStdlibSynthesis, !keepAsSerializationMember {
                     var parentID = symbols.parentSymbolIfKnown(for: symbol.id)
                     while let p = parentID, let parent = symbols.symbol(p) {
-                        if parent.flags.contains(.synthetic) {
-                            let keepAsSyntheticNominalAnchor = includeSyntheticNominalAnchors && Self.nominalKinds.contains(parent.kind)
-                            let keepAsSyntheticTypeAlias = includeSyntheticNominalAnchors && parent.kind == .typeAlias
-                            if !(keepAsSyntheticNominalAnchor || keepAsSyntheticTypeAlias) {
-                                return false
-                            }
+                        if parent.flags.contains(.synthetic), !keepsSyntheticShell(parent.kind) {
+                            return false
                         }
                         parentID = symbols.parentSymbolIfKnown(for: p)
                     }
@@ -222,7 +219,7 @@ package final class MetadataEncoder {
                 // STDLIB-SHARED-016: Compiler-generated enum static helpers
                 // (values/valueOf/entries) for non-public enum classes are not part
                 // of the stdlib surface and cannot be resolved on the consumer side.
-                if isNonPublicEnumStaticHelper(symbolID: symbol.id, symbols: symbols, interner: interner) {
+                if isNonPublicEnumStaticHelper(symbol, symbols: symbols, interner: interner) {
                     return false
                 }
                 if let declSite = symbol.declSite, excludeSourceFileIDs.contains(declSite.start.file.rawValue) {
@@ -412,159 +409,47 @@ package final class MetadataEncoder {
         types: TypeSystem,
         seenAliases: Set<SymbolID> = []
     ) -> TypeID {
-        switch types.kind(of: type) {
-        case let .classType(classType):
-            guard let symbol = symbols.symbol(classType.classSymbol),
-                  symbol.kind == .typeAlias,
-                  !seenAliases.contains(classType.classSymbol),
-                  let underlying = symbols.typeAliasUnderlyingType(for: classType.classSymbol)
+        func expand(_ inner: TypeID) -> TypeID {
+            expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases)
+        }
+        let kind = types.kind(of: type)
+        if case .typeParam = kind { return type }
+        guard case let .classType(classType) = kind,
+              let symbol = symbols.symbol(classType.classSymbol),
+              symbol.kind == .typeAlias,
+              !seenAliases.contains(classType.classSymbol),
+              let underlying = symbols.typeAliasUnderlyingType(for: classType.classSymbol)
+        else {
+            return types.make(kind.mapTypes(expand))
+        }
+
+        let aliasTypeParams = symbols.typeAliasTypeParameters(for: classType.classSymbol)
+        let typeVarBySymbol = types.makeTypeVarBySymbol(aliasTypeParams)
+        var substitution: [TypeVarID: TypeID] = [:]
+        for (index, typeParamSymbol) in aliasTypeParams.enumerated() {
+            guard index < classType.args.count,
+                  let typeVar = typeVarBySymbol[typeParamSymbol]
             else {
-                let expandedArgs = classType.args.map {
-                    expandMetadataTypeAliasArg($0, symbols: symbols, types: types, seenAliases: seenAliases)
-                }
-                let expandedEnclosingTypeArgs = classType.enclosingTypeArgs.map {
-                    expandMetadataTypeAliasArg($0, symbols: symbols, types: types, seenAliases: seenAliases)
-                }
-                if expandedArgs == classType.args && expandedEnclosingTypeArgs == classType.enclosingTypeArgs {
-                    return type
-                }
-                return types.make(.classType(ClassType(
-                    classSymbol: classType.classSymbol,
-                    args: expandedArgs,
-                    enclosingTypeArgs: expandedEnclosingTypeArgs,
-                    nullability: classType.nullability
-                )))
+                continue
             }
-
-            let aliasTypeParams = symbols.typeAliasTypeParameters(for: classType.classSymbol)
-            let typeVarBySymbol = types.makeTypeVarBySymbol(aliasTypeParams)
-            var substitution: [TypeVarID: TypeID] = [:]
-            for (index, typeParamSymbol) in aliasTypeParams.enumerated() {
-                guard index < classType.args.count,
-                      let typeVar = typeVarBySymbol[typeParamSymbol]
-                else {
-                    continue
-                }
-                substitution[typeVar] = expandMetadataTypeAliasValue(
-                    classType.args[index],
-                    symbols: symbols,
-                    types: types,
-                    seenAliases: seenAliases
-                )
-            }
-
-            let substituted = types.substituteTypeParameters(
-                in: underlying,
-                substitution: substitution,
-                typeVarBySymbol: typeVarBySymbol
-            )
-            let expandedUnderlying = expandMetadataTypeAliases(
-                in: substituted,
-                symbols: symbols,
-                types: types,
-                seenAliases: seenAliases.union([classType.classSymbol])
-            )
-            if classType.nullability == .nullable {
-                return types.makeNullable(expandedUnderlying)
-            }
-            return expandedUnderlying
-
-        case let .functionType(functionType):
-            let newContextReceivers = functionType.contextReceivers.map {
-                expandMetadataTypeAliases(in: $0, symbols: symbols, types: types, seenAliases: seenAliases)
-            }
-            let newReceiver = functionType.receiver.map {
-                expandMetadataTypeAliases(in: $0, symbols: symbols, types: types, seenAliases: seenAliases)
-            }
-            let newParams = functionType.params.map {
-                expandMetadataTypeAliases(in: $0, symbols: symbols, types: types, seenAliases: seenAliases)
-            }
-            let newReturn = expandMetadataTypeAliases(
-                in: functionType.returnType,
-                symbols: symbols,
-                types: types,
-                seenAliases: seenAliases
-            )
-            if newContextReceivers == functionType.contextReceivers,
-               newReceiver == functionType.receiver,
-               newParams == functionType.params,
-               newReturn == functionType.returnType
-            {
-                return type
-            }
-            return types.make(.functionType(FunctionType(
-                contextReceivers: newContextReceivers,
-                receiver: newReceiver,
-                params: newParams,
-                returnType: newReturn,
-                isSuspend: functionType.isSuspend,
-                isCallableReference: functionType.isCallableReference,
-                nullability: functionType.nullability
-            )))
-
-        case let .intersection(parts):
-            let expandedParts = parts.map {
-                expandMetadataTypeAliases(in: $0, symbols: symbols, types: types, seenAliases: seenAliases)
-            }
-            if expandedParts == parts {
-                return type
-            }
-            return types.make(.intersection(expandedParts))
-
-        case let .kClassType(kClassType):
-            let expandedArgument = expandMetadataTypeAliases(
-                in: kClassType.argument,
-                symbols: symbols,
-                types: types,
-                seenAliases: seenAliases
-            )
-            if expandedArgument == kClassType.argument {
-                return type
-            }
-            return types.make(.kClassType(KClassType(
-                argument: expandedArgument,
-                nullability: kClassType.nullability
-            )))
-
-        case .typeParam, .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .nothing, .error:
-            return type
+            substitution[typeVar] = classType.args[index].projectionComponents.type.map(expand) ?? types.nullableAnyType
         }
-    }
 
-    private func expandMetadataTypeAliasArg(
-        _ arg: TypeArg,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        seenAliases: Set<SymbolID>
-    ) -> TypeArg {
-        switch arg {
-        case let .invariant(inner):
-            .invariant(expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases))
-        case let .out(inner):
-            .out(expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases))
-        case let .in(inner):
-            .in(expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases))
-        case .star:
-            .star
+        let substituted = types.substituteTypeParameters(
+            in: underlying,
+            substitution: substitution,
+            typeVarBySymbol: typeVarBySymbol
+        )
+        let expandedUnderlying = expandMetadataTypeAliases(
+            in: substituted,
+            symbols: symbols,
+            types: types,
+            seenAliases: seenAliases.union([classType.classSymbol])
+        )
+        if classType.nullability == .nullable {
+            return types.makeNullable(expandedUnderlying)
         }
-    }
-
-    private func expandMetadataTypeAliasValue(
-        _ arg: TypeArg,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        seenAliases: Set<SymbolID>
-    ) -> TypeID {
-        switch arg {
-        case let .invariant(inner):
-            expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases)
-        case let .out(inner):
-            expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases)
-        case let .in(inner):
-            expandMetadataTypeAliases(in: inner, symbols: symbols, types: types, seenAliases: seenAliases)
-        case .star:
-            types.nullableAnyType
-        }
+        return expandedUnderlying
     }
 
     func buildRecord(
@@ -586,6 +471,16 @@ package final class MetadataEncoder {
         enumStaticInitLinkNames: [SymbolID: String] = [:]
     ) -> MetadataRecord {
         let mangler = NameMangler()
+        func encoded(_ type: TypeID) -> String {
+            metadataTypeSignature(
+                type, symbols: symbols, types: types, mangler: mangler,
+                nameResolver: { interner.resolve($0) }
+            )
+        }
+        func encodedBounds(_ bounds: [[TypeID]]) -> [[String]] {
+            bounds.map { $0.map(encoded) }
+        }
+
         let mangled = mangler.mangle(
             moduleName: moduleName,
             symbol: symbol,
@@ -628,36 +523,16 @@ package final class MetadataEncoder {
             // re-registered by the consumer. Keeping only an inherited itable
             // entry would install an incomplete layout and prevent synthesis from
             // assigning slots to those re-registered members.
-            if Self.nominalKinds.contains(symbol.kind), let layout = symbols.nominalLayout(for: symbol.id) {
-                return MetadataRecord(
-                    kind: symbol.kind,
-                    visibility: symbol.visibility,
-                    mangledName: mangled,
-                    fqName: fqName,
-                    declaredFieldCount: layout.instanceFieldCount,
-                    declaredInstanceSizeWords: layout.instanceSizeWords,
-                    declaredVtableSize: layout.vtableSize,
-                    declaredItableSize: layout.itableSize,
-                    superFQName: computedSuperFQName,
-                    isDataClass: symbol.flags.contains(.dataType),
-                    isOpenClass: symbol.flags.contains(.openType),
-                    isInnerClass: symbol.flags.contains(.innerClass),
-                    modality: symbol.flags.contains(.abstractType)
-                        ? .abstract
-                        : (symbol.flags.contains(.openType) ? .open : .final),
-                    isSealedClass: symbol.flags.contains(.sealedType),
-                    isFunInterface: symbol.flags.contains(.funInterface),
-                    isValueClass: symbol.flags.contains(.valueType),
-                    valueClassUnderlyingTypeSig: valueClassUnderlyingTypeSig,
-                    isExpect: symbol.flags.contains(.expectDeclaration),
-                    isActual: symbol.flags.contains(.actualDeclaration)
-                )
-            }
+            let layout = Self.nominalKinds.contains(symbol.kind) ? symbols.nominalLayout(for: symbol.id) : nil
             return MetadataRecord(
                 kind: symbol.kind,
                 visibility: symbol.visibility,
                 mangledName: mangled,
                 fqName: fqName,
+                declaredFieldCount: layout?.instanceFieldCount,
+                declaredInstanceSizeWords: layout?.instanceSizeWords,
+                declaredVtableSize: layout?.vtableSize,
+                declaredItableSize: layout?.itableSize,
                 superFQName: computedSuperFQName,
                 isDataClass: symbol.flags.contains(.dataType),
                 isOpenClass: symbol.flags.contains(.openType),
@@ -692,6 +567,7 @@ package final class MetadataEncoder {
         var valueParameterCallsInPlaceKinds: [InvocationKind?] = []
         var canThrow = false
         var valueParameterNames: [String] = []
+        var parameterReceiverDslMarkers: [[String]] = []
         var hasStableParameterNames = true
         var reifiedTypeParameterIndices: Set<Int> = []
         var defaultStubExternalLinkName: String?
@@ -751,6 +627,20 @@ package final class MetadataEncoder {
                 : Array(repeating: false, count: signature.valueParameterHasDefaultValues.count)
             canThrow = signature.canThrow
             hasStableParameterNames = signature.hasStableParameterNames
+            for (index, type) in signature.parameterTypes.enumerated() {
+                guard case let .functionType(callback) = types.kind(of: type),
+                      let markers = callback.receiverDslMarkers else { continue }
+                let retained = markers.filter {
+                    resolvedAnnotationRetention(
+                        MetadataAnnotationRecord(annotationFQName: $0), symbols: symbols, interner: interner
+                    ) != .source
+                }
+                guard !retained.isEmpty else { continue }
+                if parameterReceiverDslMarkers.isEmpty {
+                    parameterReceiverDslMarkers = Array(repeating: [], count: signature.parameterTypes.count)
+                }
+                parameterReceiverDslMarkers[index] = retained
+            }
             valueParameterNames = signature.valueParameterSymbols.compactMap { paramSymbol in
                 symbols.symbol(paramSymbol).map { interner.resolve($0.name) }
             }
@@ -782,17 +672,7 @@ package final class MetadataEncoder {
                 mangler: mangler,
                 nameResolver: { interner.resolve($0) }
             )
-            typeParameterUpperBoundsSignatures = signature.typeParameterUpperBoundsList.map { bounds in
-                bounds.map {
-                    metadataTypeSignature(
-                        $0,
-                        symbols: symbols,
-                        types: types,
-                        mangler: mangler,
-                        nameResolver: { interner.resolve($0) }
-                    )
-                }
-            }
+            typeParameterUpperBoundsSignatures = encodedBounds(signature.typeParameterUpperBoundsList)
             callableTypeParameterSignatures = signature.typeParameterSymbols.map { "T\($0.rawValue)" }
             inputOnlyTypeParameterIndices = Set(signature.typeParameterSymbols.indices.filter { index in
                 symbols.annotations(for: signature.typeParameterSymbols[index]).contains {
@@ -809,22 +689,10 @@ package final class MetadataEncoder {
             if runtimeCallbackRawReturnSymbolIDs.contains(symbol.id),
                symbols.functionABIReturnType(for: symbol.id) == nil
             {
-                abiReturnTypeSignature = metadataTypeSignature(
-                    types.intType,
-                    symbols: symbols,
-                    types: types,
-                    mangler: mangler,
-                    nameResolver: { interner.resolve($0) }
-                )
+                abiReturnTypeSignature = encoded(types.intType)
             }
             if let abiReturnType = symbols.functionABIReturnType(for: symbol.id) {
-                abiReturnTypeSignature = metadataTypeSignature(
-                    abiReturnType,
-                    symbols: symbols,
-                    types: types,
-                    mangler: mangler,
-                    nameResolver: { interner.resolve($0) }
-                )
+                abiReturnTypeSignature = encoded(abiReturnType)
             }
         }
 
@@ -837,24 +705,8 @@ package final class MetadataEncoder {
         if symbol.kind == .property || symbol.kind == .field,
            symbols.propertyType(for: symbol.id) != nil
         {
-            typeSignature = symbols.propertyType(for: symbol.id).map { propertyType in
-                metadataTypeSignature(
-                    propertyType,
-                    symbols: symbols,
-                    types: types,
-                    mangler: mangler,
-                    nameResolver: { interner.resolve($0) }
-                )
-            }
-            propertyReceiverTypeSignature = symbols.extensionPropertyReceiverType(for: symbol.id).map { receiverType in
-                metadataTypeSignature(
-                    receiverType,
-                    symbols: symbols,
-                    types: types,
-                    mangler: mangler,
-                    nameResolver: { interner.resolve($0) }
-                )
-            }
+            typeSignature = symbols.propertyType(for: symbol.id).map(encoded)
+            propertyReceiverTypeSignature = symbols.extensionPropertyReceiverType(for: symbol.id).map(encoded)
             receiverOwnerFQName = symbols.extensionPropertyReceiverType(for: symbol.id).flatMap { receiverType in
                 BundledDeclarationIndex.receiverOwnerFQName(
                     for: receiverType,
@@ -909,12 +761,7 @@ package final class MetadataEncoder {
             if let getter = symbols.functionSignature(for: getterSymbol) {
                 reifiedTypeParameterIndices = getter.reifiedTypeParameterIndices
                 callableTypeParameterSignatures = getter.typeParameterSymbols.map { "T\($0.rawValue)" }
-                typeParameterUpperBoundsSignatures = getter.typeParameterUpperBoundsList.map { bounds in
-                    bounds.map {
-                        metadataTypeSignature($0, symbols: symbols, types: types, mangler: mangler,
-                                              nameResolver: { interner.resolve($0) })
-                    }
-                }
+                typeParameterUpperBoundsSignatures = encodedBounds(getter.typeParameterUpperBoundsList)
             }
             let hasCustomGetter = symbols.propertyHasCustomGetter(for: symbol.id)
                 || symbols.extensionPropertyGetterAccessor(for: symbol.id) != nil
@@ -965,13 +812,7 @@ package final class MetadataEncoder {
                 if runtimeCallbackRawReturnSymbolIDs.contains(getterSymbol)
                     || isErasedTypeParameterGetter
                 {
-                    propertyGetterAbiReturnTypeSignature = metadataTypeSignature(
-                        types.intType,
-                        symbols: symbols,
-                        types: types,
-                        mangler: mangler,
-                        nameResolver: { interner.resolve($0) }
-                    )
+                    propertyGetterAbiReturnTypeSignature = encoded(types.intType)
                 }
             }
             isMutable = symbol.flags.contains(.mutable)
@@ -980,18 +821,8 @@ package final class MetadataEncoder {
             }
         }
 
-        if symbol.kind == .typeAlias,
-           symbols.typeAliasUnderlyingType(for: symbol.id) != nil
-        {
-            typeSignature = symbols.typeAliasUnderlyingType(for: symbol.id).map { underlyingType in
-                metadataTypeSignature(
-                    underlyingType,
-                    symbols: symbols,
-                    types: types,
-                    mangler: mangler,
-                    nameResolver: { interner.resolve($0) }
-                )
-            }
+        if symbol.kind == .typeAlias, let underlying = symbols.typeAliasUnderlyingType(for: symbol.id) {
+            typeSignature = encoded(underlying)
         }
 
         var declaredFieldCount: Int?
@@ -1030,12 +861,7 @@ package final class MetadataEncoder {
             nominalTypeParametersSignature = generics.selfSignature
             let bounds = types.nominalTypeParameterUpperBounds(for: symbol.id)
                 ?? types.nominalTypeParameterSymbols(for: symbol.id).map { symbols.typeParameterUpperBounds(for: $0) }
-            typeParameterUpperBoundsSignatures = bounds.map { bounds in
-                bounds.map {
-                    metadataTypeSignature($0, symbols: symbols, types: types, mangler: mangler,
-                                          nameResolver: { interner.resolve($0) })
-                }
-            }
+            typeParameterUpperBoundsSignatures = encodedBounds(bounds)
             nominalSupertypeSignatures = generics.supertypeSignatures
             if let layout = symbols.nominalLayout(for: symbol.id) {
                 declaredInstanceSizeWords = layout.instanceSizeWords
@@ -1047,14 +873,11 @@ package final class MetadataEncoder {
                 if !serializedFieldOffsets.isEmpty {
                     fieldOffsetsStr = serializedFieldOffsets
                 }
-                let serializedVTableSlots = serializeVTableSlots(
+                vtableSlotsStr = serializeVTableSlots(
                     layout.vtableSlots, symbols: symbols, interner: interner,
                     includedSymbolIDs: includedSymbolIDs, mangler: mangler, types: types,
                     externalProviderSourceFileIDs: externalProviderSourceFileIDs
                 )
-                if !serializedVTableSlots.isEmpty {
-                    vtableSlotsStr = serializedVTableSlots
-                }
                 let serializedITableSlots = serializeITableSlots(layout.itableSlots, symbols: symbols, interner: interner, includedSymbolIDs: includedSymbolIDs)
                 if !serializedITableSlots.isEmpty {
                     itableSlotsStr = serializedITableSlots
@@ -1069,11 +892,9 @@ package final class MetadataEncoder {
             }
             if symbol.kind == .object {
                 objectInitializerLinkName = objectInitializerLinkNames[symbol.id]
-            }
-            companionInitializerLinkName = companionInitializerLinkNames[symbol.id]
-            if symbol.kind == .object {
                 objectLazyInitializerLinkName = objectLazyInitializerLinkNames[symbol.id]
             }
+            companionInitializerLinkName = companionInitializerLinkNames[symbol.id]
             if symbol.kind == .enumClass {
                 enumStaticInitLinkName = enumStaticInitLinkNames[symbol.id]
             }
@@ -1148,13 +969,11 @@ package final class MetadataEncoder {
             contractImplicationEffects: symbols.contractImplicationEffects(for: symbol.id).map { effect in
                 ContractImplicationEffect(target: effect.target,
                     returnCondition: effect.returnCondition, argumentCondition: effect.argumentCondition,
-                    targetTypeSignature: effect.targetType.map {
-                        metadataTypeSignature($0, symbols: symbols, types: types,
-                                              mangler: mangler, nameResolver: { interner.resolve($0) })
-                    })
+                    targetTypeSignature: effect.targetType.map(encoded))
             },
             canThrow: canThrow,
             valueParameterNames: valueParameterNames,
+            parameterReceiverDslMarkers: parameterReceiverDslMarkers,
             hasStableParameterNames: hasStableParameterNames,
             reifiedTypeParameterIndices: reifiedTypeParameterIndices,
             defaultStubExternalLinkName: defaultStubExternalLinkName,
@@ -1384,10 +1203,7 @@ package final class MetadataEncoder {
             if record.kind == .constructor, record.constructorVisibilityInherited {
                 fields.append("constructorVisibilityInherited=1")
             }
-            if !record.valueParameterIsVararg.isEmpty {
-                let mask = record.valueParameterIsVararg.map { $0 ? "1" : "0" }.joined()
-                fields.append("vararg=\(mask)")
-            }
+            fields.append("vararg", mask: record.valueParameterIsVararg)
             if record.valueParameterUnsafeVarianceTypeParameterIndices.contains(where: { !$0.isEmpty }) {
                 let entries = record.valueParameterUnsafeVarianceTypeParameterIndices.enumerated().compactMap { index, typeParameterIndices in
                     typeParameterIndices.isEmpty
@@ -1396,14 +1212,8 @@ package final class MetadataEncoder {
                 }.joined(separator: ";")
                 fields.append("unsafeVarianceParams=\(entries)")
             }
-            if !record.valueParameterAllowsNonLocalReturn.isEmpty {
-                let mask = record.valueParameterAllowsNonLocalReturn.map { $0 ? "1" : "0" }.joined()
-                fields.append("nonLocal=\(mask)")
-            }
-            if !record.valueParameterHasDefaultValues.isEmpty {
-                let mask = record.valueParameterHasDefaultValues.map { $0 ? "1" : "0" }.joined()
-                fields.append("default=\(mask)")
-            }
+            fields.append("nonLocal", mask: record.valueParameterAllowsNonLocalReturn)
+            fields.append("default", mask: record.valueParameterHasDefaultValues)
             if record.valueParameterCallsInPlaceKinds.contains(where: { $0 != nil }) {
                 let mask = record.valueParameterCallsInPlaceKinds.map { kind -> String in
                     switch kind {
@@ -1433,6 +1243,9 @@ package final class MetadataEncoder {
             if !record.valueParameterNames.isEmpty {
                 fields.append("paramNames=\(record.valueParameterNames.joined(separator: ","))")
             }
+            if let markers = encodeMetadataStringGroups(record.parameterReceiverDslMarkers) {
+                fields.append("receiverDslMarkers=\(markers)")
+            }
             if !record.hasStableParameterNames {
                 fields.append("unstableParams=1")
             }
@@ -1444,7 +1257,7 @@ package final class MetadataEncoder {
                 fields.append("sig=\(sig)")
             }
             if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures)
+               let encodedBounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures)
             {
                 fields.append("typeBounds=\(encodedBounds)")
             }
@@ -1454,16 +1267,12 @@ package final class MetadataEncoder {
             if !record.inputOnlyTypeParameterIndices.isEmpty {
                 fields.append("inputOnlyTParams=\(record.inputOnlyTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
             }
-            if let linkName = record.defaultStubExternalLinkName, !linkName.isEmpty {
-                fields.append("defaultLink=\(linkName)")
-            }
+            fields.append("defaultLink", nonEmpty: record.defaultStubExternalLinkName)
             if let abiSig = record.abiReturnTypeSignature {
                 fields.append("abiSig=\(abiSig)")
             }
         }
-        if let linkName = record.externalLinkName, !linkName.isEmpty {
-            fields.append("link=\(linkName)")
-        }
+        fields.append("link", nonEmpty: record.externalLinkName)
         if record.kind == .property || record.kind == .field {
             if !record.reifiedTypeParameterIndices.isEmpty {
                 fields.append("reified=\(record.reifiedTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
@@ -1472,7 +1281,7 @@ package final class MetadataEncoder {
                 fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
             }
             if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+               let encodedBounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures) {
                 fields.append("typeBounds=\(encodedBounds)")
             }
             if let sig = record.typeSignature {
@@ -1481,12 +1290,8 @@ package final class MetadataEncoder {
             if let recv = record.propertyReceiverTypeSignature {
                 fields.append("recv=\(recv)")
             }
-            if let getterLink = record.propertyGetterExternalLinkName, !getterLink.isEmpty {
-                fields.append("getterLink=\(getterLink)")
-            }
-            if let setterLink = record.propertySetterExternalLinkName, !setterLink.isEmpty {
-                fields.append("setterLink=\(setterLink)")
-            }
+            fields.append("getterLink", nonEmpty: record.propertyGetterExternalLinkName)
+            fields.append("setterLink", nonEmpty: record.propertySetterExternalLinkName)
             if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature {
                 fields.append("getterAbiSig=\(getterAbiSig)")
             }
@@ -1496,13 +1301,9 @@ package final class MetadataEncoder {
             if let visibility = record.propertySetterVisibility {
                 fields.append("setterVisibility=\(visibility)")
             }
-            if let constValue = record.constValueLiteral, !constValue.isEmpty {
-                fields.append("const=\(constValue)")
-            }
+            fields.append("const", nonEmpty: record.constValueLiteral)
         }
-        if let receiverOwnerFQName = record.receiverOwnerFQName, !receiverOwnerFQName.isEmpty {
-            fields.append("receiverFq=\(receiverOwnerFQName)")
-        }
+        fields.append("receiverFq", nonEmpty: record.receiverOwnerFQName)
         if record.kind == .typeAlias {
             if let sig = record.typeSignature {
                 fields.append("sig=\(sig)")
@@ -1536,7 +1337,7 @@ package final class MetadataEncoder {
             if let typeParamsSig = record.nominalTypeParametersSignature {
                 fields.append("typeParamsSig=\(typeParamsSig)")
             }
-            if let bounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+            if let bounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures) {
                 fields.append("typeBounds=\(bounds)")
             }
             if !record.nominalSupertypeSignatures.isEmpty {
@@ -1545,21 +1346,11 @@ package final class MetadataEncoder {
             if let companionFq = record.companionObjectFQName {
                 fields.append("companionFq=\(companionFq)")
             }
-            if let objectInitLink = record.objectInitializerLinkName, !objectInitLink.isEmpty {
-                fields.append("objectInitLink=\(objectInitLink)")
-            }
-            if let companionInitLink = record.companionInitializerLinkName, !companionInitLink.isEmpty {
-                fields.append("companionInitLink=\(companionInitLink)")
-            }
-            if let objectLazyInitLink = record.objectLazyInitializerLinkName, !objectLazyInitLink.isEmpty {
-                fields.append("objectLazyInitLink=\(objectLazyInitLink)")
-            }
-            if let enumStaticInitLink = record.enumStaticInitLinkName, !enumStaticInitLink.isEmpty {
-                fields.append("enumStaticInitLink=\(enumStaticInitLink)")
-            }
-            if let typeParams = record.nominalTypeParameters, !typeParams.isEmpty {
-                fields.append("typeParams=\(typeParams)")
-            }
+            fields.append("objectInitLink", nonEmpty: record.objectInitializerLinkName)
+            fields.append("companionInitLink", nonEmpty: record.companionInitializerLinkName)
+            fields.append("objectLazyInitLink", nonEmpty: record.objectLazyInitializerLinkName)
+            fields.append("enumStaticInitLink", nonEmpty: record.enumStaticInitLinkName)
+            fields.append("typeParams", nonEmpty: record.nominalTypeParameters)
         }
         if record.isDataClass {
             fields.append("dataClass=1")
@@ -1649,23 +1440,23 @@ package final class MetadataEncoder {
             }
             return (fqName, offset)
         }
+        return encodeSlots(pairs, separator: ",")
+    }
+
+    private func encodeSlots(_ pairs: [(String, Int)], separator: String) -> String {
         let sorted = pairs.sorted { lhs, rhs in
             if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
             return lhs.0 < rhs.0
         }
-        return sorted.map { "\($0.0)@\($0.1)" }.joined(separator: ",")
+        return sorted.map { "\($0.0)@\($0.1)" }.joined(separator: separator)
     }
 
     private func isNonPublicEnumStaticHelper(
-        symbolID: SymbolID,
+        _ symbol: SemanticSymbol,
         symbols: SymbolTable,
         interner: StringInterner
     ) -> Bool {
-        guard let symbol = symbols.symbol(symbolID),
-              symbol.kind == .function
-        else {
-            return false
-        }
+        guard symbol.kind == .function else { return false }
         let name = interner.resolve(symbol.name)
         guard name == "values" || name == "valueOf" || name == "entries" else {
             return false
@@ -1689,7 +1480,7 @@ package final class MetadataEncoder {
         types: TypeSystem,
         bundledSourceFileIDs: Set<Int32>
     ) -> String? {
-        guard symbol.visibility == .public,
+        guard symbol.visibility == .public || symbol.visibility == .internal,
               let owner = symbols.parentSymbol(for: symbol.id),
               symbols.symbol(owner)?.kind == .class,
               let link = symbols.externalLinkNameIfKnown(for: symbol.id),
@@ -1718,6 +1509,13 @@ package final class MetadataEncoder {
               signature.reifiedTypeParameterIndices.isEmpty,
               !signature.valueParameterIsVararg.contains(true)
         else { return nil }
+        // A published internal bridge can retain a historical public slot
+        // without exposing the legacy overload to Kotlin source.
+        if symbol.visibility == .internal, !symbols.annotations(for: symbol.id).contains(where: {
+            KnownCompilerAnnotation.publishedApi.matches($0.annotationFQName)
+        }) {
+            return nil
+        }
         guard abi.parameters.count == 1 + signature.parameterTypes.count + (abi.isThrowing ? 1 : 0) else { return nil }
         return link
     }
@@ -1768,7 +1566,7 @@ package final class MetadataEncoder {
             // helpers like Random.stepXorWow).  The consumer resolves each entry
             // by FQ name/arity/type-signature so that overloaded methods with the
             // same arity map to the correct slot.
-            if isNonPublicEnumStaticHelper(symbolID: symbolID, symbols: symbols, interner: interner) {
+            if isNonPublicEnumStaticHelper(symbol, symbols: symbols, interner: interner) {
                 return nil
             }
             var externalRuntimeLink: String?
@@ -1817,15 +1615,11 @@ package final class MetadataEncoder {
             }
             return (key, slot)
         }
-        let sorted = pairs.sorted { lhs, rhs in
-            if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-            return lhs.0 < rhs.0
-        }
         // Use `|` as the entry separator because the type-signature component
         // of each key may contain commas (e.g. function parameter lists).
         // Prefix with `v2:` so single-entry tokens are distinguishable from the
         // legacy comma-separated format.
-        let body = sorted.map { "\($0.0)@\($0.1)" }.joined(separator: "|")
+        let body = encodeSlots(pairs, separator: "|")
         return "v2:\(body)"
     }
 
@@ -1839,7 +1633,7 @@ package final class MetadataEncoder {
             guard let symbol = symbols.symbol(symbolID) else {
                 return nil
             }
-            if isNonPublicEnumStaticHelper(symbolID: symbolID, symbols: symbols, interner: interner) {
+            if isNonPublicEnumStaticHelper(symbol, symbols: symbols, interner: interner) {
                 return nil
             }
             if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID),
@@ -1853,11 +1647,7 @@ package final class MetadataEncoder {
             }
             return (fqName, slot)
         }
-        let sorted = pairs.sorted { lhs, rhs in
-            if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-            return lhs.0 < rhs.0
-        }
-        return sorted.map { "\($0.0)@\($0.1)" }.joined(separator: ",")
+        return encodeSlots(pairs, separator: ",")
     }
 
     private func encodeAnnotations(_ annotations: [MetadataAnnotationRecord]) -> String {
@@ -1884,7 +1674,19 @@ package final class MetadataEncoder {
     }
 }
 
-private func encodeMetadataTypeParameterUpperBounds(_ bounds: [[String]]) -> String? {
+private extension Array where Element == String {
+    mutating func append(_ key: String, nonEmpty value: String?) {
+        if let value, !value.isEmpty { append("\(key)=\(value)") }
+    }
+
+    mutating func append(_ key: String, mask: [Bool]) {
+        guard !mask.isEmpty else { return }
+        let bits = mask.map { $0 ? "1" : "0" }.joined()
+        append("\(key)=\(bits)")
+    }
+}
+
+private func encodeMetadataStringGroups(_ bounds: [[String]]) -> String? {
     let encodedGroups = bounds.map { group in
         group.map { Data($0.utf8).base64EncodedString() }.joined(separator: ",")
     }

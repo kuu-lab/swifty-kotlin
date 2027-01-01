@@ -2761,6 +2761,8 @@ struct WasmCodegenTests {
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
         let throwingEquals = SymbolID(rawValue: 2)
+        let throwingLookupEquals = SymbolID(rawValue: 3)
+        let matchingLookupEquals = SymbolID(rawValue: 4)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let zero = e(), one = e(), two = e(), three = e(), seven = e(), eight = e()
         let arr = e(), list = e(), idx = e(), s = e()
@@ -2807,7 +2809,16 @@ struct WasmCodegenTests {
                          receiver: list, arguments: [eight], result: idx,
                          canThrow: false, thrownResult: nil,
                          dispatch: .itableDynamic(
-                            interfaceTypeID: 21424414924382307, methodSlot: 6)),
+                            interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.List"), methodSlot: 6)),
+            .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                  arguments: [idx], result: s,
+                  canThrow: false, thrownResult: nil),
+            println(interner.intern("__kk_println_raw"), s),
+            .virtualCall(symbol: nil, callee: interner.intern("lastIndexOf"),
+                         receiver: list, arguments: [eight], result: idx,
+                         canThrow: false, thrownResult: nil,
+                         dispatch: .itableDynamic(
+                            interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.List"), methodSlot: 7)),
             .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
                   arguments: [idx], result: s,
                   canThrow: false, thrownResult: nil),
@@ -2871,14 +2882,25 @@ struct WasmCodegenTests {
         for element in [first, last] {
             _ = call("kk_object_register_equals_override", [element, e(.symbolRef(throwingEquals))])
         }
+        let throwingKey = call("__kk_illegal_state_exception_new", [])
+        let matchingKey = call("__kk_illegal_state_exception_new", [])
+        _ = call("kk_object_register_equals_override", [throwingKey, e(.symbolRef(throwingLookupEquals))])
+        _ = call("kk_object_register_equals_override", [matchingKey, e(.symbolRef(matchingLookupEquals))])
         for (name, expectedException) in [
-            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last),
+            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last), ("__kk_list_lastIndexOf", last),
         ] {
+            // Stored-element overrides are not called when looking up an Int.
+            let storedThrown = e()
+            let storedResult = call(name, [throwingList, seven], thrown: storedThrown)
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [storedThrown, one])))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [storedResult, one])))
             let thrown = e()
-            let result = call(name, [throwingList, seven], thrown: thrown)
+            let result = call(name, [throwingList, throwingKey], thrown: thrown)
             let identity = call("kk_op_eq", [thrown, expectedException])
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [identity, one])))
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [result, one])))
+            let matching = call(name, [throwingList, matchingKey])
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [matching, one])))
         }
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
@@ -2892,10 +2914,38 @@ struct WasmCodegenTests {
                 .rethrow(value: e(.symbolRef(receiver.symbol))),
             ]
         )))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
+        let lookupDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingLookupEquals, name: "throwingListLookupEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("list lookup equals")))),
+                .rethrow(value: e(.symbolRef(argument.symbol))),
+            ]
+        )))
+        let matchingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: matchingLookupEquals, name: "matchingListLookupEquals", params: [receiver, argument],
+            body: [.returnValue(e(.intLiteral(1)))]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl, lookupDecl, matchingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\nlist element equals\n1\n-1\nlist element equals\n1\n-1\n")
+        #expect(run?.stdout == "1\n2\n1\n2\n[7-8-8]\n7, 8, 8\na+b\nhi\n0\n1\nlist lookup equals\n1\n-1\n0\n0\n1\nlist lookup equals\n1\n-1\n2\n0\n1\nlist lookup equals\n1\n-1\n2\n")
+    }
+
+    @Test
+    func listLookupBridgeAritiesMatchRuntimeABI() {
+        let names = ["__kk_list_index_of", "__kk_list_lastIndexOf", "__kk_list_last_index_of"]
+        for name in names {
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+            for target in [TargetTriple.wasmJS, .wasmWASI] {
+                let context = WasmModuleContext(
+                    kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+                    symbols: nil, types: nil, isWASI: target.isWASI, target: target)
+                for arity in [1, 3] { _ = context.emittedHelperIndex(for: name, argumentCount: arity) }
+                #expect(context.unresolvedCallees == [1, 3].map {
+                    WasmStubRecord(callee: name, argumentCount: $0, target: target, reason: .invalidArity)
+                })
+            }
+        }
     }
 
     @Test
@@ -3263,6 +3313,23 @@ struct WasmCodegenTests {
         function(7, "argumentErrorType", [], [
             .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
         ])
+        let second = KIRParameter(symbol: SymbolID(rawValue: 101), type: type)
+        let helpers = [
+            ("rawChar", "__kk_wasm_char_to_string", [parameter]),
+            ("length", "kk_string_length", [parameter]),
+            ("concat", "__kk_string_concat_flat", [parameter, second]),
+            ("equals", "__kk_string_equals_flat", [parameter, second]),
+            ("repeatValue", "__kk_wasm_string_repeat", [parameter, second]),
+        ]
+        for (index, (name, helper, params)) in helpers.enumerated() {
+            let args = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var instructions: [KIRInstruction] = zip(args, params).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let result = call(helper, args, &instructions)
+            instructions.append(.returnValue(result))
+            function(Int32(index + 8), name, params, instructions)
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -3300,11 +3367,38 @@ struct WasmCodegenTests {
             assert.equal(text(e,result), expected);
             ++tested;
         }
+        const e = (await WebAssembly.instantiate(module)).exports;
+        const low = e.rawChar(0xDE00n), high = e.rawChar(0xD83Dn);
+        const reversed = e.concat(low, high);
+        function bytes(p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr, true)), size = Number(v.getBigInt64(ptr + 16, true));
+            return Array.from(new Uint8Array(e.memory.buffer, data, size));
+        }
+        const nonempty = e.probe2(1n);
+        for (const input of [reversed, e.concat(e.concat(low, nonempty), high),
+                             e.concat(high, low), high, low, nonempty]) {
+            const original = bytes(input);
+            let expected = e.probe0(0n);
+            for (let n = 0; n <= 4; ++n) {
+                const actual = e.repeatValue(input, BigInt(n));
+                assert.equal(e.equals(actual, expected), 1n);
+                assert.equal(e.length(actual), BigInt(n) * e.length(input));
+                assert.deepEqual(bytes(actual), bytes(expected));
+                assert.deepEqual(bytes(input), original);
+                if (input === reversed && n > 0) {
+                    assert.deepEqual(bytes(actual), [0xED, 0xB8, 0x80,
+                        ...Array(n - 1).fill([0xF0, 0x9F, 0x98, 0x80]).flat(), 0xED, 0xA0, 0xBD]);
+                }
+                ++tested;
+                expected = e.concat(expected, input);
+            }
+        }
         console.log(tested + " repeat cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "18 repeat cases\n")
+        #expect(output.stdout == "48 repeat cases\n")
     }
 
     @Test
@@ -3832,6 +3926,13 @@ struct WasmCodegenTests {
         let replaced = call("__kk_wasm_string_replace_first_char", replaceArgs, &replaceBody)
         replaceBody.append(.returnValue(replaced))
         function(11, "replaceFirstChar", replaceParams, replaceBody)
+        let stringReplaceArgs = replaceParams.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var stringReplaceBody: [KIRInstruction] = zip(stringReplaceArgs, replaceParams).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let stringReplacement = call("__kk_wasm_string_replace_first", stringReplaceArgs, &stringReplaceBody)
+        stringReplaceBody.append(.returnValue(stringReplacement))
+        function(13, "replaceFirstString", replaceParams, stringReplaceBody)
         let equalArgs = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
         var equalBody: [KIRInstruction] = zip(equalArgs, params).map {
             .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
@@ -3906,6 +4007,57 @@ struct WasmCodegenTests {
             assert.equal(e.equals(result,make(e,expected)),1n, "canonical WTF-8 bytes");
             if (noMatch) assert.equal(result,input);
             assert.deepEqual(read(e,input),source);
+        }
+        // Official Kotlin 2.4.20 String.replaceFirst, folded cases and
+        // unchanged ordinary case-sensitive controls, in UTF-16 code units.
+        for (const [source, oldValue, newValue, ignoreCase, expected] of [
+            [[233,201,233],[201],[88],0,[233,88,233]],
+            [[233,201,233],[201],[88],1,[88,201,233]],
+            [[120,931,962,963],[963],[937],0,[120,931,962,937]],
+            [[120,931,962,963],[963],[937],1,[120,937,962,963]],
+            [[305,304,105],[73],[88],0,[305,304,105]],
+            [[305,304,105],[73],[88],1,[88,304,105]],
+            [[120,8490,75,107],[107],[81],0,[120,8490,75,81]],
+            [[120,8490,75,107],[107],[81],1,[120,81,75,107]],
+            [[120,55297,56320,55297,56360],[55297,56360],[65],0,[120,55297,56320,65]],
+            [[120,55297,56320,55297,56360],[55297,56360],[65],1,[120,65,55297,56360]],
+            [[120,55297,56496,55297,56536],[55297,56536],[66],0,[120,55297,56496,66]],
+            [[120,55297,56496,55297,56536],[55297,56536],[66],1,[120,66,55297,56536]],
+            [[97,201,233],[233],[55357,56832],0,[97,201,55357,56832]],
+            [[97,201,233],[233],[55357,56832],1,[97,55357,56832,233]],
+            [[97,65],[65],[66],0,[97,66]],
+            [[97,65],[65],[66],1,[66,65]],
+            [[223],[83,83],[88],0,[223]],
+            [[223],[83,83],[88],1,[223]],
+            [[120],[233],[81],0,[120]],
+            [[120],[233],[81],1,[120]],
+            [[],[201],[88],0,[]],
+            [[],[201],[88],1,[]],
+            [[55357,56832],[],[42],0,[42,55357,56832]],
+            [[55357,56832],[],[42],1,[42,55357,56832]],
+            [[55357,56832],[56832],[65],1,[55357,65]],
+            [[55357,56832],[55357],[65],1,[65,56832]],
+            [[55357,65],[97],[56832],1,[55357,56832]],
+            [[65,56832],[97],[55357],1,[55357,56832]],
+            [[120,55297,56320,55297],[55297,56360],[90],1,[120,90,55297]],
+            [[120,55297,56320,56320],[55297,56360],[90],1,[120,90,56320]],
+            [[120,0,201],[233],[0],0,[120,0,201]],
+            [[120,0,201],[233],[0],1,[120,0,0]],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const input = make(e, source);
+            const old = make(e, oldValue), replacement = make(e, newValue);
+            const result = e.replaceFirstString(input, old, replacement, BigInt(ignoreCase));
+            assert.deepEqual(read(e,result),expected);
+            assert.equal(e.equals(result,make(e,expected)),1n, "canonical WTF-8 bytes");
+            // Every replacement in this corpus differs from the searched value;
+            // unchanged nonempty-needle results therefore indicate no match.
+            if (oldValue.length > 0 && expected.length === source.length && expected.every((unit,i) => unit === source[i])) {
+                assert.equal(result,input);
+            }
+            assert.deepEqual(read(e,input),source);
+            assert.deepEqual(read(e,old),oldValue);
+            assert.deepEqual(read(e,replacement),newValue);
         }
         """)
         let output = try #require(run)
@@ -4450,6 +4602,7 @@ struct WasmCodegenTests {
         let eqSymbol = SymbolID(rawValue: 3)
         let throwingHashSymbol = SymbolID(rawValue: 4)
         let laterHashSymbol = SymbolID(rawValue: 5)
+        let forwardingHashSymbol = SymbolID(rawValue: 6)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         var toStrBody: [KIRInstruction] = []
         let s = e()
@@ -4475,6 +4628,11 @@ struct WasmCodegenTests {
                   result: nil, canThrow: false),
             .constValue(result: laterResult, value: .intLiteral(11)),
             .returnValue(laterResult),
+        ]
+        let forwardingHashBody: [KIRInstruction] = [
+            .call(callee: interner.intern("kk_any_hashCode"), arguments: [receiver, e(.intLiteral(0))],
+                  result: nil, canThrow: false),
+            .returnValue(e(.intLiteral(11))),
         ]
         var body: [KIRInstruction] = []
         func const(_ v: Int64) -> KIRExprID {
@@ -4513,9 +4671,10 @@ struct WasmCodegenTests {
             }
             return result
         }
-        func checkHash(_ collection: KIRExprID) {
+        func checkHash(_ callee: String, _ arguments: [KIRExprID], canThrow: Bool) {
             let result = e(), thrown = e(), same = e(), text = e()
-            call("__kk_wasm_collection_hash", [collection], result: result, thrown: thrown)
+            body.append(.call(callee: interner.intern(callee), arguments: arguments,
+                              result: result, canThrow: canThrow, thrownResult: thrown))
             call("kk_op_eq", [thrown, first], result: same)
             call("kk_any_to_string", [same], result: text)
             call("__kk_println_raw", [text])
@@ -4523,15 +4682,20 @@ struct WasmCodegenTests {
             call("kk_any_to_string", [same], result: text)
             call("__kk_println_raw", [text])
         }
+        let wrapped = e()
+        call("kk_runtime_result_success", [first], result: wrapped)
+        checkHash("kk_any_hashCode", [wrapped, const(0)], canThrow: false)
+        checkHash("kk_any_member_hashCode", [first], canThrow: false)
+        checkHash("forwardingHash", [first], canThrow: true)
         for factory in ["__kk_list_of", "__kk_set_of"] {
             let collection = e()
             call(factory, [array([first, later]), const(2)], result: collection)
-            checkHash(collection)
+            checkHash("__kk_wasm_collection_hash", [collection], canThrow: true)
         }
         for (key, value) in [(first, later), (later, first)] {
             let map = e()
             call("__kk_map_of", [array([key]), array([value]), const(1)], result: map)
-            checkHash(map)
+            checkHash("__kk_wasm_collection_hash", [map], canThrow: true)
         }
         body.append(.returnUnit)
         let decls = [
@@ -4561,6 +4725,9 @@ struct WasmCodegenTests {
             arena.appendDecl(.function(makeFunction(
                 symbol: laterHashSymbol, name: "hashLater", params: [hashReceiver], body: laterHashBody
             ))),
+            arena.appendDecl(.function(makeFunction(
+                symbol: forwardingHashSymbol, name: "forwardingHash", params: [hashReceiver], body: forwardingHashBody
+            ))),
         ]
         let module = KIRModule(
             files: [KIRFile(fileID: FileID(rawValue: 0), decls: decls)],
@@ -4568,7 +4735,7 @@ struct WasmCodegenTests {
         )
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "OVR\n1\n" + String(repeating: "hash first\n1\n1\n", count: 3) +
+        #expect(run?.stdout == "OVR\n1\n" + String(repeating: "hash first\n1\n1\n", count: 6) +
                 "hash later\nhash first\n1\n1\n")
     }
 

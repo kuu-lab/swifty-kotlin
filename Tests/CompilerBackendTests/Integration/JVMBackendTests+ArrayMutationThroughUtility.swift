@@ -44,7 +44,12 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixture, encoding: .utf8)
 
         try withWorkspace { root in
-            let implementation = repository.appendingPathComponent("Sources/CompilerCore/Stdlib/jvm/kotlin/collections/ArrayUtilities.kt")
+            let path = "kotlin/collections/ArrayUtilities.kt.tmpl"
+            let template = repository.appendingPathComponent("Sources/CompilerCore/Stdlib/jvm/\(path)")
+            let outputs = try BundledStdlibTemplate.expand(Data(contentsOf: template), at: path)
+            try #require(outputs.map(\.relativePath) == ["kotlin/collections/ArrayUtilities"])
+            let implementation = root.appendingPathComponent("ArrayUtilities.kt")
+            try outputs[0].contents.write(to: implementation)
             let implementationJar = root.appendingPathComponent("array-utilities.jar")
             // Put the repository facade before kotlin-stdlib so execution uses this implementation.
             _ = try jvmTool("kotlinc", ["-nowarn", "-Xallow-kotlin-package", implementation.path, "-d", implementationJar.path], root: root)

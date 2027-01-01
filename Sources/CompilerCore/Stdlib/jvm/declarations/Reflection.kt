@@ -1,6 +1,10 @@
 package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
+    val visibility: KVisibility?
+    val isFinal: Boolean
+    val isOpen: Boolean
+    val isAbstract: Boolean
     val isSuspend: Boolean
     val typeParameters: List<KTypeParameter>
     val name: String
@@ -29,6 +33,7 @@ interface KProperty0<out V>: KProperty<V>, () -> V {
 }
 interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
+    fun getDelegate(receiver: T): Any?
     override val getter: Getter<T, V>
     interface Getter<T, out V>: KProperty.Getter<V>, (T) -> V
 }
@@ -48,6 +53,11 @@ interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     override val setter: Setter<T, V>
     interface Setter<T, V>: KMutableProperty.Setter<V>, (T, V) -> Unit
 }
+interface KMutableProperty2<D, E, V>: KProperty2<D, E, V>, KMutableProperty<V> {
+    fun set(receiver1: D, receiver2: E, value: V)
+    override val setter: Setter<D, E, V>
+    interface Setter<D, E, V>: KMutableProperty.Setter<V>, (D, E, V) -> Unit
+}
 interface KClassifier
 interface KDeclarationContainer {
     val members: Collection<KCallable<*>>
@@ -58,6 +68,7 @@ interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer
     val simpleName: String?
     val qualifiedName: String?
     val supertypes: List<KType>
+    val typeParameters: List<KTypeParameter>
     val constructors: Collection<KFunction<T>>
     val sealedSubclasses: List<KClass<out T>>
     val nestedClasses: Collection<KClass<*>>
@@ -82,6 +93,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 }
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

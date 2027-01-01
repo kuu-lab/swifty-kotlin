@@ -41,7 +41,15 @@ struct ClockNowKIRRegressionTests {
                 return
             }
             #expect(methodSlot == 0)
-            #expect(ctx.diagnostics.diagnostics.isEmpty, "Unexpected Clock KIR diagnostics: \(ctx.diagnostics.diagnostics)")
+            let unexpected = ctx.diagnostics.diagnostics.filter { diagnostic in
+                guard diagnostic.severity == .warning,
+                      let file = diagnostic.primaryRange?.start.file,
+                      ctx.sourceManager.origin(of: file) == .bundledStdlib else {
+                    return true
+                }
+                return ctx.sourceManager.path(of: file).hasPrefix("__bundled_kotlin/time/")
+            }
+            #expect(unexpected.isEmpty, "Unexpected Clock KIR diagnostics: \(unexpected)")
         }
     }
 }

@@ -286,3 +286,88 @@ struct RuntimeNativeABIEdgeCaseTests {
         #expect(result == 0)
     }
 }
+
+// A simple sentinel object registered in the runtime heap so freeze/isFrozen
+// can operate on a valid managed handle.
+private func makeRawHandleForFreezeTest() -> Int {
+    // Reuse AtomicIntBox as a conveniently allocated managed object.
+    return kk_atomic_int_create(42)
+}
+
+
+// ---------------------------------------------------------------------------
+// MARK: - freeze() / isFrozen Tests
+// ---------------------------------------------------------------------------
+
+@Suite(.runtimeIsolation(.gcAndThreadLocal))
+struct RuntimeFreezeTests {
+
+    @Test func freezeObjectReturnsSameHandle() {
+        let handle = makeRawHandleForFreezeTest()
+        let result = runtimeFreezeObject(handle)
+        #expect(result == handle)
+    }
+
+    @Test func isFrozenReturnsFalseBeforeFreeze() {
+        let handle = makeRawHandleForFreezeTest()
+        #expect(kk_is_frozen(handle) == 0)
+    }
+
+    @Test func freezeIsIdempotent() {
+        let handle = makeRawHandleForFreezeTest()
+        runtimeFreezeObject(handle)
+        runtimeFreezeObject(handle) // second call must not crash
+        #expect(kk_is_frozen(handle) == 1)
+    }
+
+    @Test func freezeNullHandleIsNoOp() {
+        // freeze(0) must not crash.
+        let result = runtimeFreezeObject(0)
+        #expect(result == 0)
+    }
+
+    @Test func isFrozenForNullHandleReturnsFalse() {
+        #expect(kk_is_frozen(0) == 0)
+    }
+
+    @Test func distinctObjectsHaveIndependentFreezeState() {
+        let handleA = makeRawHandleForFreezeTest()
+        let handleB = makeRawHandleForFreezeTest()
+        runtimeFreezeObject(handleA)
+        #expect(kk_is_frozen(handleA) == 1)
+        #expect(kk_is_frozen(handleB) == 0,
+                "Freezing object A must not affect object B")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MARK: - TransferMode Tests (STDLIB-NATIVE-CONCURRENT-ABI-003)
+// ---------------------------------------------------------------------------
+
+@Suite(.runtimeIsolation(.gcAndThreadLocal))
+struct RuntimeTransferModeTests {
+
+    @Test func transferSafeModeReturnsSameHandle() {
+        let handle = kk_atomic_int_create(10)
+        let result = kk_transfer_object(handle, 0) // SAFE = 0
+        #expect(result == handle)
+    }
+
+    @Test func transferUnsafeModeReturnsSameHandle() {
+        let handle = kk_atomic_int_create(20)
+        let result = kk_transfer_object(handle, 1) // UNSAFE = 1
+        #expect(result == handle)
+    }
+
+    @Test func transferSafeModeFreezesObject() {
+        let handle = kk_atomic_int_create(30)
+        #expect(kk_is_frozen(handle) == 0, "Object must not be frozen before transfer")
+        kk_transfer_object(handle, 0) // SAFE transfer
+        #expect(kk_is_frozen(handle) == 1, "SAFE transfer must freeze the object")
+    }
+
+    @Test func transferNullHandleIsNoOp() {
+        let result = kk_transfer_object(0, 0)
+        #expect(result == 0)
+    }
+}

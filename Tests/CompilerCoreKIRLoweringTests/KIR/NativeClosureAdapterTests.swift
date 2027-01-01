@@ -200,14 +200,16 @@ struct AtomicfuParkingClosureAdapterTests {
 
 @Suite
 struct CompletionCallbackCaptureContractTests {
-    @Test(arguments: [false, true], [0, 1, 2])
-    func expandsHandlerAfterExistingPrefix(job: Bool, callableMode: Int) throws {
+    @Test(arguments: [
+        "__kk_channel_invoke_on_close", "__kk_job_invoke_on_completion", "__kk_job_invoke_on_completion_checked",
+    ], [0, 1, 2])
+    func expandsHandlerAfterExistingPrefix(linkName: String, callableMode: Int) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let functionType = fixture.types.make(.functionType(FunctionType(
             params: [fixture.types.nullableAnyType], returnType: fixture.types.unitType,
             isSuspend: false, nullability: .nonNull
         )))
-        let prefixCount = job ? 3 : 1
+        let prefixCount = linkName == "__kk_channel_invoke_on_close" ? 1 : 3
         let prefix = (0..<prefixCount).map { _ in fixture.kirArena.appendTemporary(type: fixture.types.anyType) }
         let source = appendTypedExpr(.nameRef(fixture.interner.intern("handler"), makeRange()),
             type: functionType, fixture: fixture)
@@ -224,7 +226,7 @@ struct CompletionCallbackCaptureContractTests {
                 callee: fixture.interner.intern("handler"), captureArguments: [environment], hasClosureParam: callableMode == 1)
         }
         let bridge = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["test", "completionBridge"])
-        fixture.symbols.setExternalLinkName(job ? "__kk_job_invoke_on_completion" : "__kk_channel_invoke_on_close", for: bridge)
+        fixture.symbols.setExternalLinkName(linkName, for: bridge)
         let arguments = prefix + [callable]
         var instructions: [KIRInstruction] = []
         let rejected = fixture.driver.callLowerer.appendClosureArgumentsIfNeeded(

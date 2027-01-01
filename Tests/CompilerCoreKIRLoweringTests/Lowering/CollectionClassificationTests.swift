@@ -337,6 +337,51 @@ struct CollectionClassificationTests {
         #expect(state.listExprIDs == [storage.rawValue])
     }
 
+    @Test(arguments: [false, true])
+    func mixedStaticAndLiteralSeedsKeepTheirIndependentProvenance(hasSema: Bool) {
+        let fixture = Fixture()
+        let types = fixture.sema.types
+        let lookup = CollectionLiteralLookupTables(interner: fixture.interner)
+        let listType = fixture.classType(["kotlin", "collections", "List"])
+        let typedList = fixture.arena.appendTemporary(type: listType)
+        let pretrackedList = fixture.arena.appendTemporary(type: listType)
+        let listAlias = fixture.arena.appendTemporary(type: nil)
+        let typedULong = fixture.arena.appendTemporary(type: types.makeNullable(types.ulongType))
+        let staticAlias = fixture.arena.appendTemporary(type: nil)
+        let literalULong = fixture.arena.appendTemporary(type: nil)
+        let literalAlias = fixture.arena.appendTemporary(type: nil)
+        let literalChar = fixture.arena.appendTemporary(type: nil)
+        let results = (0..<5).map { _ in fixture.arena.appendTemporary(type: nil) }
+        let inputs = [typedULong, staticAlias, literalULong, literalAlias, literalChar]
+        let calls = zip(inputs, results).map { value, result in
+            KIRInstruction.call(callee: lookup.kkOpRangeToName,
+                                arguments: [value, value], result: result, canThrow: false)
+        }
+        let function = fixture.function([
+            .copy(from: typedList, to: listAlias),
+            .copy(from: typedULong, to: staticAlias),
+            .constValue(result: literalULong, value: .ulongLiteral(7)),
+            .copy(from: literalULong, to: literalAlias),
+            .constValue(result: literalChar, value: .charLiteral(97)),
+            fixture.call("ordinary", arguments: [pretrackedList], result: typedList),
+        ] + calls)
+        var state = State()
+        // The collection classification guard must not suppress independent
+        // unsigned static evidence, including a pretracked receiver ID.
+        state.sequenceExprIDs = [pretrackedList.rawValue, typedULong.rawValue]
+        CollectionLiteralLoweringSupport().collectInitialCollectionExprIDs(
+            function: function, lookup: lookup, arena: fixture.arena,
+            sema: hasSema ? fixture.sema : nil, interner: fixture.interner,
+            state: &state
+        )
+        #expect(state.listExprIDs == (hasSema ? Set([typedList.rawValue, listAlias.rawValue]) : []))
+        #expect(!state.listExprIDs.contains(pretrackedList.rawValue))
+        #expect(state.rangeExprIDs == Set(results.map(\.rawValue)))
+        let expectedUnsigned = hasSema ? [results[0], results[2], results[3]] : [results[2], results[3]]
+        #expect(state.ulongRangeExprIDs == Set(expectedUnsigned.map(\.rawValue)))
+        #expect(state.charRangeExprIDs == [results[4].rawValue])
+    }
+
     @Test
     func rangeFactoriesAndCopyChainsPreserveSpecialization() {
         let fixture = Fixture()

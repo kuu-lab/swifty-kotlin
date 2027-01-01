@@ -304,6 +304,56 @@ struct JVMClasspathPluginBindingTests {
         #expect(index.kotlinFunction(missing) == nil)
     }
 
+    @Test func composeFunctionSourceProjectionPreservesRoleAndPhysicalABI() {
+        for hasDefault in [false, true] {
+            let parameters: [JVMValueType] = [.int, JVMCompose.composerType, .int]
+                + (hasDefault ? [.int] : [])
+            let descriptor = "(" + parameters.map(\.descriptor).joined() + ")V"
+            var method = JVMForeignMethod(owner: "fixture/Screen", name: "content", descriptor: descriptor,
+                parameters: parameters, result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+            method.kotlinFunction = JVMKotlinFunction(name: "content", jvmName: nil, descriptor: descriptor,
+                result: "kotlin.Unit", parameters: [.init(name: "size", sourceType: "kotlin.Int",
+                    isVararg: false, hasDefaultValue: hasDefault)], typeParameters: [], contextParameters: [],
+                receiver: nil, isSuspend: false)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade) == nil)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember) == nil)
+            method.annotations = [.init(descriptor: ComposePlugin.jvmComposableDescriptor),
+                                  .init(descriptor: ComposePlugin.jvmReadOnlyComposableDescriptor)]
+            let facade = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade)
+            let member = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember)
+            #expect(facade?.annotationPrefix == "@androidx.compose.runtime.Composable ")
+            #expect(member?.annotationPrefix == "@androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable ")
+            #expect(facade?.hasDefaultArguments == hasDefault)
+            #expect(member?.hasDefaultArguments == hasDefault)
+            method.kotlinFunction = nil
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade) == nil)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember) == nil)
+        }
+    }
+
+    @Test func composePropertySourceAnnotationPreservesDistinctGetterAuthorities() {
+        let shapes: [[JVMValueType]] = [[], [JVMCompose.composerType, .int],
+            [.int, JVMCompose.composerType, .int], [JVMCompose.composerType, .long]]
+        for (index, parameters) in shapes.enumerated() {
+            let descriptor = "(" + parameters.map(\.descriptor).joined() + ")I"
+            var getter = JVMForeignMethod(owner: "fixture/Screen", name: "getSize", descriptor: descriptor,
+                parameters: parameters, result: .int, isStatic: false, isInterface: true, isAbstract: false)
+            for annotated in [false, true] {
+                for readOnly in [false, true] {
+                    getter.annotations = []
+                    if annotated { getter.annotations.append(.init(descriptor: ComposePlugin.jvmComposableDescriptor)) }
+                    if readOnly { getter.annotations.append(.init(descriptor: ComposePlugin.jvmReadOnlyComposableDescriptor)) }
+                    let name = "@androidx.compose.runtime.Composable"
+                        + (readOnly ? " @androidx.compose.runtime.ReadOnlyComposable" : "")
+                    #expect(JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .fileFacade)
+                        == (annotated ? name + " " : nil))
+                    #expect(JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .nominalMember)
+                        == (annotated && index == 1 ? " " + name : nil))
+                }
+            }
+        }
+    }
+
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
         let classpath = JVMClasspathIndex()
         let types = TypeSystem()

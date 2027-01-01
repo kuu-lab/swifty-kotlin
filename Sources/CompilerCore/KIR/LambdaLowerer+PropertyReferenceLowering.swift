@@ -917,9 +917,7 @@ extension LambdaLowerer {
                 ),
                 allDecls: &decls
             )
-            for decl in decls {
-                driver.ctx.appendGeneratedCallableDecl(decl)
-            }
+            driver.ctx.appendGeneratedCallableDecls(decls)
             return
         }
 

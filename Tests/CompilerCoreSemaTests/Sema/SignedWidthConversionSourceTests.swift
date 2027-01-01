@@ -66,14 +66,200 @@ struct SignedWidthConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(!signature.canThrow)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                #expect(symbol.flags.contains(.compilerDefinedMember))
                 let sourceExpected = bundled && receiver != result
+                #expect(sema.symbols.annotations(for: id).contains {
+                    $0.annotationFQName == "kotlin.internal.KsPrimitiveMember"
+                } == sourceExpected)
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (sourceExpected ? bridgePath : nil))
             }
         }
+    }
+
+    @Test(arguments: [SourceOrigin.user, .residualStdlib, .bundledStdlib])
+    func primitiveMemberMarkerRequiresAuthoredOriginAndExactShape(origin: SourceOrigin) throws {
+        let path = "primitive-member-authority-probe.kt"
+        let ctx = try makeCompilationContext(inputs: [path], bundledStdlibFiles: ["kotlin/internal/Annotations.kt"])
+        let source = """
+        package kotlin
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_member")
+        public external fun Int.fixtureMember(): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_nullable")
+        public external fun Int?.fixtureNullable(): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_arity")
+        public external fun Int.fixtureArity(value: Int): Int
+        @kotlin.internal.KsPrimitiveMember @kotlin.internal.KsSymbolName("fixture_generic")
+        public external fun <T> Int.fixtureGeneric(): Int
+        """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        for name in ["fixtureMember", "fixtureNullable", "fixtureArity", "fixtureGeneric"] {
+            let symbol = try #require(sema.symbols.lookupAll(fqName: ["kotlin", name].map(ctx.interner.intern)).first)
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember)
+                == (origin == .bundledStdlib && name == "fixtureMember"))
+        }
+    }
+
+    @Test
+    func nonStdlibImportedPrimitiveMemberMarkerDoesNotElevate() throws {
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
+        defer { try? FileManager.default.removeItem(at: library) }
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"MarkerProbe","metadata":"metadata.bin"}"#
+            .write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(
+            kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "fixture_member",
+            fqName: "kotlin.fixtureMember", arity: 0, receiverOwnerFQName: "kotlin.Int",
+            typeSignature: "F0<RI,I>", externalLinkName: "fixture_member",
+            annotations: [
+                MetadataAnnotationRecord(annotationFQName: "kotlin.internal.KsPrimitiveMember", retention: .binary),
+                MetadataAnnotationRecord(annotationFQName: "kotlin.internal.KsSymbolName", arguments: ["\"fixture_member\""])
+            ]
+        )
+        try MetadataEncoder().serializeCompactIndexed([record]).write(to: library.appendingPathComponent("metadata.bin"))
+        try withTemporaryFile(contents: "fun probe(value: Int): Int = value.fixtureMember()") { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path])
+            try runSema(ctx)
+            let sema = try #require(ctx.sema)
+            let symbol = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "fixtureMember"].map(ctx.interner.intern)).first)
+            _ = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(!ctx.diagnostics.hasError)
+            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == symbol })
+            #expect(sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == "kotlin.internal.KsPrimitiveMember" })
+            #expect(!sema.symbols.isImportedStdlibSymbol(symbol))
+            #expect(sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember) == false)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func explicitSignedWidthConversionsBindOrdinaryDeclarations(bundled: Bool) throws {
+        let context = try semaContext(from: """
+        fun Int?.toLong(): String = "nullable int"
+        fun Long?.toInt(): String = "nullable long"
+        fun direct(value: Int): Long = value.toLong()
+        fun narrow(value: Long): Int = value.toInt()
+        fun safeWiden(value: Int?): Long? = value?.toLong()
+        fun safeNarrow(value: Long?): Int? = value?.toInt()
+        fun nullableInt(value: Int?): String = value.toLong()
+        fun nullableLong(value: Long?): String = value.toInt()
+        """, bundledStdlibFiles: bundled ? [
+            "kotlin/internal/Annotations.kt", "native/SignedWidthConversions.kt",
+        ] : [])
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var direct = 0, safe = 0, lexical = 0
+        var declarations: Set<SymbolID> = []
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            let isSafe: Bool
+            switch expression {
+            case .memberCall: isSafe = false
+            case .safeMemberCall: isSafe = true
+            default: continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let receiver = try #require(signature.receiverType)
+            #expect(signature.parameterTypes.isEmpty && binding.parameterMapping.isEmpty)
+            if receiver == sema.types.makeNullable(sema.types.intType)
+                || receiver == sema.types.makeNullable(sema.types.longType) {
+                #expect(!isSafe)
+                #expect(signature.returnType == sema.types.stringType)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                #expect(symbol.declSite.flatMap { context.sourceManager.origin(of: $0.start.file) } == .user)
+                #expect(!symbol.flags.contains(.compilerDefinedMember))
+                lexical += 1
+                continue
+            }
+            #expect(receiver == sema.types.intType || receiver == sema.types.longType)
+            let widen = receiver == sema.types.intType
+            let result = widen ? sema.types.longType : sema.types.intType
+            let owner = widen ? "Int" : "Long"
+            let name = widen ? "toLong" : "toInt"
+            let package = bundled ? ["kotlin", name] : ["kotlin", owner, name]
+            #expect(symbol.fqName == package.map(context.interner.intern))
+            #expect(signature.returnType == result && !signature.canThrow)
+            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == (widen ? "kk_int_to_long" : "kk_long_to_int"))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee) == bundled)
+            #expect(symbol.flags.contains(.compilerDefinedMember))
+            #expect(sema.bindings.exprType(for: id) == (isSafe ? sema.types.makeNullable(result) : result))
+            declarations.insert(binding.chosenCallee)
+            if isSafe { safe += 1 } else { direct += 1 }
+        }
+        #expect(direct == 2 && safe == 2 && lexical == 2)
+        #expect(declarations.count == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func signedWidthShadowAndExplicitGenericSyntaxRemainOrdinary(bundled: Bool) throws {
+        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedWidthConversions.kt"] : []
+        let context = try semaContext(from: """
+        fun Int.toLong(): String = "shadow int"
+        fun Long.toInt(): String = "shadow long"
+        fun direct(value: Int): Long = value.toLong()
+        fun safe(value: Long?): Int? = value?.toInt()
+        fun genericWiden(value: Int): String {
+            fun <T> Int.toLong(): String = "generic"
+            return value.toLong<String>()
+        }
+        fun genericNarrow(value: Long?): String? {
+            fun <T> Long.toInt(): String = "generic"
+            return value?.toInt<String>()
+        }
+        """, bundledStdlibFiles: files)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var ordinary = 0, generic = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            switch ast.arena.expr(id) {
+            case .memberCall, .safeMemberCall:
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                if signature.typeParameterSymbols.isEmpty {
+                    #expect(symbol.flags.contains(.compilerDefinedMember))
+                    #expect(signature.returnType == sema.types.longType || signature.returnType == sema.types.intType)
+                    ordinary += 1
+                } else {
+                    #expect(!symbol.flags.contains(.compilerDefinedMember))
+                    #expect(symbol.declSite.flatMap { context.sourceManager.origin(of: $0.start.file) } == .user)
+                    #expect(signature.returnType == sema.types.stringType)
+                    generic += 1
+                }
+            default: continue
+            }
+        }
+        #expect(ordinary == 2 && generic == 2)
+        let invalid = try semaContext(from: """
+        fun bad(value: Int): Long = value.toLong<String>()
+        fun badSafe(value: Long?): Int? = value?.toInt<String>()
+        """, expecting: [.error(count: 2)], bundledStdlibFiles: files)
+        let invalidSema = try #require(invalid.sema)
+        let invalidAST = try #require(invalid.ast)
+        let calls = invalidAST.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.filter {
+            guard let range = invalidAST.arena.exprRange($0),
+                  invalid.sourceManager.origin(of: range.start.file) == .user else { return false }
+            switch invalidAST.arena.expr($0) {
+            case .memberCall, .safeMemberCall: return true
+            default: return false
+            }
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy { invalidSema.bindings.callBinding(for: $0) == nil })
     }
 
     @Test(arguments: [false, true])

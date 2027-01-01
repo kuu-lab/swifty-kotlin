@@ -14,9 +14,9 @@ expr e@3:49 name(other) type=Int ref=golden.sema.combine.$0.other[kind=vparam;or
 expr e@3:42#1 binary(add) lhs=e@3:42 rhs=e@3:49 type=Int
 expr e@8:9 name(a) type=Int ref=golden.sema.orChain.$1.a[kind=vparam;origin=fixture]
 expr e@9:20 name(b) type=Int ref=golden.sema.orChain.$1.b[kind=vparam;origin=fixture]
-expr e@8:9#1 memberCall recv=e@8:9 callee=or args=[_:e@9:20] type=Int
+expr e@8:9#1 memberCall recv=e@8:9 callee=or args=[_:e@9:20] type=Int call=kotlin.Int.or[kind=fun;recv=Int;params=Int;ret=Int;names=[other]]
 expr e@10:20 name(c) type=Int ref=golden.sema.orChain.$1.c[kind=vparam;origin=fixture]
-expr e@8:9#2 memberCall recv=e@8:9#1 callee=or args=[_:e@10:20] type=Int
+expr e@8:9#2 memberCall recv=e@8:9#1 callee=or args=[_:e@10:20] type=Int call=kotlin.Int.or[kind=fun;recv=Int;params=Int;ret=Int;names=[other]]
 expr e@14:9 int(1) type=Int
 expr e@15:25 int(2) type=Int
 expr e@14:9#1 memberCall recv=e@14:9 callee=combine args=[_:e@15:25] type=Int call=golden.sema.combine[kind=fun;recv=Int;params=Int;ret=Int;names=[other];origin=fixture]

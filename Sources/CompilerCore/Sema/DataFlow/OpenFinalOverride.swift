@@ -1219,6 +1219,7 @@ extension DataFlowSemaPhase {
         let hasExplicitVisibility: Bool
         let isFunction: Bool
         let overrideRange: SourceRange?
+        let isRuntimeBridgeFunction: Bool
     }
 
     private func extractMemberMeta(
@@ -1256,7 +1257,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(fun.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(fun.modifiers) != nil,
                 isFunction: true,
-                overrideRange: fun.overrideKeywordRange
+                overrideRange: fun.overrideKeywordRange,
+                isRuntimeBridgeFunction: hasCompilerAnnotation(.ksSymbolName, on: fun.annotations)
             )
         case let .propertyDecl(prop):
             return MemberMeta(
@@ -1271,7 +1273,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(prop.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(prop.modifiers) != nil,
                 isFunction: false,
-                overrideRange: prop.overrideKeywordRange
+                overrideRange: prop.overrideKeywordRange,
+                isRuntimeBridgeFunction: false
             )
         default:
             return nil
@@ -1687,7 +1690,7 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            if memberMeta.hasAbstract {
+            if memberMeta.hasAbstract, !memberMeta.isRuntimeBridgeFunction {
                 let ownerName = ownerSym.fqName.map { ctx.interner.resolve($0) }.joined(separator: ".")
                 ctx.diagnostics.warning(
                     "KSWIFTK-SEMA-REDUNDANT-MODIFIER",
@@ -1986,13 +1989,6 @@ extension DataFlowSemaPhase {
     /// fixed, known member set. Synthetic shells and nominals with pending
     /// imported metadata may hide members the BFS cannot see, so an absent
     /// namesake is not proof that the member overrides nothing.
-    /// A synthetic shell claimed by a bundled/user source declaration keeps
-    /// `declSite == nil` unless its FQName sits on the
-    /// `shouldRestoreDeclSiteForReusableSyntheticSymbol` compatibility
-    /// list, but `setSourceFileID` still marks it as source-owned — its
-    /// member list then comes from the source declaration, so it counts as
-    /// complete here without changing `isSourceBackedSymbol` globally
-    /// (KUU-4170: bundled `kotlin.Enum` keeps enum-entry 'overrides
     private func hasCompleteInheritedMemberIndex(
         for ownerSymbol: SymbolID,
         ctx: OpenFinalOverrideContext

@@ -27,7 +27,7 @@ expr e@11:21#1 memberCall recv=e@11:21 callee=withDefault args=[_:e@11:37] type=
 expr e@11:5 localDecl defaulted mutable=0 type=_ init=e@11:21#1 type=Unit ref=__local_3.defaulted[kind=local;type=kotlin.collections.MutableMap<String,Int>;origin=fixture]
 expr e@12:17 name(defaulted) type=kotlin.collections.MutableMap<String, Int> ref=__local_3.defaulted[kind=local;type=kotlin.collections.MutableMap<String,Int>;origin=fixture]
 expr e@12:36 string(any) type=String
-expr e@12:17#1 memberCall recv=e@12:17 callee=getValue args=[_:e@12:36] type=Int call=kotlin.collections.getValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0;ret=T1;gen=2;names=[key]]
+expr e@12:17#1 memberCall recv=e@12:17 callee=getValue args=[_:e@12:36] type=Int call=kotlin.collections.getValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0;ret=T1;gen=2;names=[key]] targs=[String,Int]
 expr e@12:5 localDecl value mutable=0 type=_ init=e@12:17#1 type=Unit ref=__local_4.value[kind=local;type=Int;origin=fixture]
 expr e@13:24 name(value) type=Int ref=__local_4.value[kind=local;type=Int;origin=fixture]
 expr e@13:5 localDecl checked mutable=0 type=Int init=e@13:24 type=Unit ref=__local_5.checked[kind=local;type=Int;origin=fixture]

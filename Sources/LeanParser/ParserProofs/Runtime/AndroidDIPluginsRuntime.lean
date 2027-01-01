@@ -67,6 +67,7 @@ end ParserProofs.Runtime.HiltViewModelCallPlan
 namespace ParserProofs.Runtime.HiltViewModelClasspath
 
 open ParserProofs.HiltViewModel
+open ParserProofs.AndroidXClasspath
 
 structure ScanInput where
   bytes : ByteArray

@@ -308,6 +308,25 @@ struct FrontendPhasesTests {
     }
 
     @Test
+    func testLexPhaseDerivesFlatTokensInFileOrderWithoutEOF() throws {
+        try withTemporaryFiles(contents: ["val x = 1", "", "val y = 2"]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try LoadSourcesPhase().run(ctx)
+            try LexPhase().run(ctx)
+
+            let files = ctx.tokensByFile
+            try #require(files.count == 3)
+            #expect(files.allSatisfy { $0.1.last?.kind == .eof })
+            let flat = Array(files[0].1.dropLast()) + files[2].1.dropLast()
+            #expect(ctx.tokens == flat)
+            ctx.storeLexResults(allTokens: [], tokensByFile: files)
+            #expect(ctx.tokens.isEmpty)
+            ctx.storeLexResults(tokensByFile: files)
+            #expect(ctx.tokens == flat)
+        }
+    }
+
+    @Test
     func testLexPhaseAssignsInternedStringIDsInFileOrder() throws {
         let delayedFirstFile = String(repeating: " ", count: 500_000)
             + "fun firstFileIdentifier() = \"first-segment\""
