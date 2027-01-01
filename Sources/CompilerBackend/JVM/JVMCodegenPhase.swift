@@ -12,7 +12,7 @@ final class JVMCodegenPhase: CompilerPhase {
         do {
             let target = ctx.options.jvmTarget
             let classIndex = JVMClassFile.ClassIndex(program)
-            let classFile = try JVMClassFile.emit(program, target: target, javaParameters: ctx.options.javaParameters, classIndex: classIndex)
+            let classFile = try JVMClassFile.emit(program, target: target, javaParameters: ctx.options.javaParameters, classIndex: classIndex, optimization: ctx.options.optLevel)
             let packagesRuntime = [.jvmJar, .dex, .apk].contains(ctx.options.emit)
             let runtime = packagesRuntime && ctx.options.includeJVMRuntime && !ctx.options.stdlibOnly
                 ? try runtimeEntries(for: ctx.options)
@@ -21,7 +21,7 @@ final class JVMCodegenPhase: CompilerPhase {
             let applicationClasses = program.classes.filter { type in
                 !type.isRuntimeFallback || !runtimePaths.contains(type.name + ".class")
             }
-            var classes = try emitClasses(applicationClasses, in: program, target: target, javaParameters: ctx.options.javaParameters, classIndex: classIndex)
+            var classes = try emitClasses(applicationClasses, in: program, target: target, javaParameters: ctx.options.javaParameters, classIndex: classIndex, optimization: ctx.options.optLevel)
             if ctx.options.stdlibOnly {
                 let coverage = try JVMStdlibCoverage.report(program, classFiles: [(program.internalClassName + ".class", classFile)] + classes)
                 classes.append(("META-INF/kswiftk-stdlib-coverage.json", coverage))
@@ -166,10 +166,10 @@ final class JVMCodegenPhase: CompilerPhase {
 
     private func emitClasses(
         _ classes: [JVMClass], in program: JVMProgram, target: JVMTarget, javaParameters: Bool = false,
-        classIndex: JVMClassFile.ClassIndex
+        classIndex: JVMClassFile.ClassIndex, optimization: OptimizationLevel = .O0
     ) throws -> [(String, Data)] {
         try classes.map { type in
-            (type.name + ".class", try JVMClassFile.emit(type, program: program, target: target, javaParameters: javaParameters, classIndex: classIndex))
+            (type.name + ".class", try JVMClassFile.emit(type, program: program, target: target, javaParameters: javaParameters, classIndex: classIndex, optimization: optimization))
         }
     }
 

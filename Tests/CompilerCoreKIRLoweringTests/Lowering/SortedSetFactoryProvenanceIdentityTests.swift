@@ -186,6 +186,10 @@ struct SortedSetFactoryProvenanceIdentityTests {
         fun userSorted(): String = sortedSetOf(1).iterator()
         fun userTree(): String = TreeSet(2).iterator()
         fun control(): String = renamed(3).iterator()
+        fun sortedMapOf(marker: Int): Fake = Fake()
+        fun TreeMap(marker: Int): Fake = Fake()
+        fun userSortedMap(): String = sortedMapOf(4).iterator()
+        fun userTreeMap(): String = TreeMap(5).iterator()
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -195,6 +199,7 @@ struct SortedSetFactoryProvenanceIdentityTests {
         let cases = [
             ("userSorted", "sortedSetOf"), ("userTree", "TreeSet"),
             ("control", "renamed"),
+            ("userSortedMap", "sortedMapOf"), ("userTreeMap", "TreeMap"),
         ]
 
         func checkSourceCalls() throws {
@@ -221,6 +226,39 @@ struct SortedSetFactoryProvenanceIdentityTests {
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try checkSourceCalls()
+    }
+
+    @Test
+    func prescanKeepsExplicitResolverReadObservationsWithoutChangingOrdinaryProvenance() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let lookup = CollectionLiteralLookupTables(interner: fixture.interner)
+        let ordinary = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["sample", "ordinary"])
+        let ordinaryResult = arena.appendTemporary(type: nil)
+        let mapResult = arena.appendTemporary(type: nil)
+        let ordinaryName = fixture.interner.intern("ordinary")
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 8_000), name: fixture.interner.intern("caller"), params: [],
+            returnType: fixture.types.unitType, body: [
+                .call(symbol: ordinary, callee: ordinaryName, arguments: [], result: ordinaryResult, canThrow: false),
+                .call(symbol: ordinary, callee: lookup.kkMapOfName, arguments: [], result: mapResult, canThrow: false),
+                .returnUnit,
+            ], isSuspend: false, isInline: false
+        )
+        func scan() -> CollectionLiteralLoweringSupport.CollectionRewriteState {
+            var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+            CollectionLiteralLoweringSupport().collectInitialCollectionExprIDs(
+                function: function, lookup: lookup, arena: arena, sema: fixture.sema,
+                interner: fixture.interner, state: &state
+            )
+            return state
+        }
+        let regular = scan()
+        let (observed, reads) = fixture.symbols.collectOverloadReads { scan() }
+        #expect(regular.mapExprIDs == [mapResult.rawValue])
+        #expect(observed.mapExprIDs == regular.mapExprIDs)
+        #expect(observed.listExprIDs.isEmpty && observed.setExprIDs.isEmpty)
+        #expect(reads.symbolVersions[ordinary] != nil)
     }
 
     @Test

@@ -2,6 +2,7 @@ package kotlin.collections
 
 import java.util.Spliterator
 import java.util.stream.Stream
+import kotlin.internal.KsJdkEnhancedMember
 import kotlin.internal.NonStableParameterNames
 
 public typealias RandomAccess = java.util.RandomAccess
@@ -52,19 +53,31 @@ interface MutableList<E>: List<E>, MutableCollection<E> {
     fun add(index: Int, element: E)
     fun addAll(index: Int, elements: Collection<out E>): Boolean
     fun removeAt(index: Int): E
+    @KsJdkEnhancedMember
+    @NonStableParameterNames
+    fun replaceAll(operator: java.util.function.UnaryOperator<E>) {
+        val iterator = listIterator()
+        while (iterator.hasNext()) {
+            iterator.set(operator.apply(iterator.next()))
+        }
+    }
+    @KsJdkEnhancedMember
     @NonStableParameterNames
     fun addFirst(element: E) {
         add(0, element)
     }
+    @KsJdkEnhancedMember
     @NonStableParameterNames
     fun addLast(element: E) {
         add(element)
     }
+    @KsJdkEnhancedMember
     @NonStableParameterNames
     fun removeFirst(): E {
         if (isEmpty()) throw NoSuchElementException()
         return removeAt(0)
     }
+    @KsJdkEnhancedMember
     @NonStableParameterNames
     fun removeLast(): E {
         if (isEmpty()) throw NoSuchElementException()
@@ -114,6 +127,7 @@ interface MutableMap<K, V>: Map<K, V> {
     operator fun set(key: K, value: V)
     fun putAll(from: Map<out K, V>)
     fun remove(key: K): V?
+    @KsJdkEnhancedMember
     fun remove(key: K, value: V): Boolean {
         val current = get(key)
         if (current != value || (current == null && !containsKey(key))) return false

@@ -100,7 +100,7 @@ package enum BundledStdlib {
             guard let data = fm.contents(atPath: fullPath) else {
                 throw LoadError.readFailed(path: fullPath)
             }
-            for output in try BundledStdlibTemplate.expand(data, at: templatePath) {
+            for output in try BundledStdlibTemplate.expand(data, at: templatePath, forWasmTarget: forWasmTarget) {
                 guard claimedPaths.insert(output.relativePath).inserted else {
                     throw LoadError.templateExpansionFailed(
                         path: templatePath,

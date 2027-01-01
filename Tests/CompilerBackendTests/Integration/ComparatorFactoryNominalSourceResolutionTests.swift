@@ -17,24 +17,9 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             return path.path
         }
 
-        func context(
-            _ inputs: [String], emit: EmitMode = .kirDump,
-            output: String = "/unused", search: [String] = []
-        ) throws -> CompilationContext {
-            let ctx = CompilationContext(
-                options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                    inputs: inputs, outputPath: output, emit: emit, searchPaths: search,
-                    target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false),
-                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
-            for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-                try phase.run(ctx)
-            }
-            return ctx
-        }
 
         func produce(_ inputs: [String], output: String) throws {
-            let producer = try context(inputs, emit: .library, output: output)
+            let producer = try makeOrdinaryResolutionFixtureContext(inputs, emit: .library, output: output)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
             try BuildKIRPhase().run(producer)
             try LoweringPhase().run(producer)
@@ -93,7 +78,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             try produce([nominal, comparisons], output: comparatorArtifact)
             search = mode == "factoryFirst" ? [factoryArtifact, comparatorArtifact] : [comparatorArtifact, factoryArtifact]
         }
-        let ctx = try context(search.isEmpty ? providers + [consumer] : [consumer], search: search)
+        let ctx = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [consumer] : [consumer], search: search)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -150,7 +135,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             #expect(sema.bindings.callableTarget(for: id) == .symbol(binding.chosenCallee))
             if name == "Comparator" { #expect(binding.chosenCallee == factoryOwner) }
         }
-        let negative = try context(search.isEmpty ? providers + [wrongResult] : [wrongResult], search: search)
+        let negative = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [wrongResult] : [wrongResult], search: search)
         let errors = negative.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.count == 1)
         #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
@@ -168,7 +153,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             fun label(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(other = c) { it }
             fun inferred(): Comparator<Int> = compareBy(kotlin.Comparator("wrong")) { it }
             """)
-        let rejected = try context(search.isEmpty ? providers + [badKeys] : [badKeys], search: search)
+        let rejected = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [badKeys] : [badKeys], search: search)
         let rejectedSema = try #require(rejected.sema)
         let badCalls = try comparisonCalls(in: rejected, path: badKeys)
         try #require(badCalls.count == 8)
@@ -201,7 +186,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             fun nullableKey(c: Comparator<Int?>): Comparator<Int?> = compareBy<Int?, Int?>(c) { it }
             fun descendingSAM(): Comparator<Int> = compareByDescending<Int, Int>({ a, b -> a - b }) { it }
             """)
-        let accepted = try context(search.isEmpty ? providers + [keys] : [keys], search: search)
+        let accepted = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [keys] : [keys], search: search)
         try #require(accepted.errorDiagnostics.isEmpty, "\(accepted.errorDiagnostics)")
         let keySema = try #require(accepted.sema)
         let calls = try comparisonCalls(in: accepted, path: keys)
@@ -223,7 +208,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             ("badLambda", "fun test(): Comparator<Int> = compareBy<Int>({ a, b -> a - b }, { it })"),
         ] {
             let invalid = try write(name + ".kt", "import kotlin.comparisons.*\n" + declaration)
-            let failed = try context(search.isEmpty ? providers + [invalid] : [invalid], search: search)
+            let failed = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [invalid] : [invalid], search: search)
             let failedSema = try #require(failed.sema)
             let calls = try comparisonCalls(in: failed, path: invalid)
             try #require(calls.count == 1)
@@ -245,7 +230,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             fun <T, K> compareBy(key: String, selector: (T) -> K): String = key
             fun lexical(): String = compareBy<Int, Int>("local") { it }
             """)
-        let lexical = try context(search.isEmpty ? providers + [local] : [local], search: search)
+        let lexical = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [local] : [local], search: search)
         try #require(lexical.errorDiagnostics.isEmpty, "\(lexical.errorDiagnostics)")
         let localCall = try #require(comparisonCalls(in: lexical, path: local).first)
         let localSema = try #require(lexical.sema)
@@ -266,7 +251,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             fun reversed(): Int = route<Int, Int>(selector = { it }, reducer = { a, b -> a - b })
             fun ordinary(): Int = route<Int>({ it }, { it })
             """)
-        let ordinaryContext = try context(search.isEmpty ? providers + [ordinary] : [ordinary], search: search)
+        let ordinaryContext = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [ordinary] : [ordinary], search: search)
         try #require(ordinaryContext.errorDiagnostics.isEmpty, "\(ordinaryContext.errorDiagnostics)")
         let ordinarySema = try #require(ordinaryContext.sema)
         let ordinaryAST = try #require(ordinaryContext.ast)

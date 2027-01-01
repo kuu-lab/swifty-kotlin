@@ -141,15 +141,11 @@ internal fun <T> Flow<T>.fuse(
         return this
     }
 
-    val previous = if (this is ChannelFlowImpl<*>) {
-        @Suppress("UNCHECKED_CAST")
-        this as ChannelFlowImpl<T>
-    } else {
-        null
-    }
-    if (previous == null) {
+    if (this !is ChannelFlowImpl<*>) {
         return ChannelFlowImpl(this, context, capacity, onBufferOverflow)
     }
+    @Suppress("UNCHECKED_CAST")
+    val previous = this as ChannelFlowImpl<T>
 
     // The earlier (upstream) context wins when both contexts contain the same key.
     val mergedContext = context + previous.upstreamContext

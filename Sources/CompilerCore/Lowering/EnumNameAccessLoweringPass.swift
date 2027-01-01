@@ -1,3 +1,40 @@
+import Foundation
+
+/// Only caches the pure typed Lean parser result; owner/property/helper
+/// lookup and the per-call rewrite plan still query live state.
+final class EnumConstructorPropertyParseMemo {
+    private struct Key: Hashable {
+        let callee: InternedString
+        let argumentCount: Int
+        let symbolIsNil: Bool
+    }
+
+    private var outcomes: [Key: EnumConstructorPropertyParseOutcome] = [:]
+    private let interner: StringInterner
+    private let lock: NSLock?
+
+    init(interner: StringInterner, synchronized: Bool) {
+        self.interner = interner
+        lock = synchronized ? NSLock() : nil
+    }
+
+    func parse(callee: InternedString, argumentCount: Int, symbolIsNil: Bool)
+        -> EnumConstructorPropertyParseOutcome?
+    {
+        lock?.lock()
+        defer { lock?.unlock() }
+        let key = Key(callee: callee, argumentCount: argumentCount, symbolIsNil: symbolIsNil)
+        if let cached = outcomes[key] { return cached }
+        let name = interner.resolve(callee)
+        let outcome = LeanParser.enumConstructorPropertyParse(
+            callee: name, argumentCount: argumentCount, symbolIsNil: symbolIsNil
+        )
+        // An unresolved positive ID also resolves as empty and may become
+        // valid later. Only nonempty, already-interned names are immutable.
+        if let outcome, !name.isEmpty { outcomes[key] = outcome }
+        return outcome
+    }
+}
 
 final class EnumNameAccessLoweringPass: LoweringPass {
     static let name = "EnumNameAccessLowering"
@@ -30,6 +67,9 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         let kkAnyMemberToStringCallee = ctx.interner.intern("kk_any_member_to_string")
         let stringType = sema.types.stringType
         let intType = sema.types.intType
+        let parseMemo = EnumConstructorPropertyParseMemo(
+            interner: ctx.interner, synchronized: module.arena.isParallelTransformActive
+        )
 
         module.arena.transformFunctions { function in
             var newBody = KIRLoweringEmitContext()
@@ -54,7 +94,8 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     instruction: instruction,
                     sema: sema,
                     arena: module.arena,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    parseMemo: parseMemo
                 ) {
                     newBody.append(contentsOf: rewritten)
                     continue
@@ -195,13 +236,14 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         instruction: KIRInstruction,
         sema: SemaModule,
         arena: KIRArena,
-        interner: StringInterner
+        interner: StringInterner,
+        parseMemo: EnumConstructorPropertyParseMemo
     ) -> [KIRInstruction]? {
         guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction else {
             return nil
         }
-        guard let parseOutcome = LeanParser.enumConstructorPropertyParse(
-            callee: interner.resolve(callee),
+        guard let parseOutcome = parseMemo.parse(
+            callee: callee,
             argumentCount: arguments.count,
             symbolIsNil: symbol == nil
         ) else {

@@ -495,8 +495,7 @@ extension KIRLoweringDriver {
         if accessorKind == .setter {
             let valueParamSymbol = SyntheticSymbolScheme.setterValueParameterSymbol(for: forwardingSymbol)
             params.append(KIRParameter(symbol: valueParamSymbol, type: propType))
-            let ve = arena.appendExpr(.symbolRef(valueParamSymbol), type: propType)
-            body.append(.constValue(result: ve, value: .symbolRef(valueParamSymbol)))
+            let ve = emitConstant(.symbolRef(valueParamSymbol), type: propType, arena: arena, into: &body)
             valueExprID = ve
         }
 

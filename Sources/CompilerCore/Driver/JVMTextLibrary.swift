@@ -267,6 +267,17 @@ extension JVMProgramBuilder {
             for id in properties {
                 guard case let .propertyDecl(p) = ast.arena.decl(id), let symbol = sema.bindings.declSymbol(for: id), let semantic = sema.symbols.propertyType(for: symbol) else { continue }
                 let name = context.interner.resolve(p.name), type = try type(semantic)
+                if p.modifiers.contains(.const),
+                   let companion = context.jvmTextLibraryBindings[p.range.start.file]?.companionSingletonField,
+                   owner == companion.companion {
+                    if let physical = context.jvmImports?.hierarchyClassInfo(companion.owner),
+                       !physical.fields.contains(where: {
+                           $0.name == name && $0.descriptor == type.descriptor && !$0.inherited
+                               && $0.isPublic && $0.isStatic && $0.isFinal
+                       }) { continue }
+                    textLibraryFields[symbol] = JVMField(owner: companion.owner, name: name, type: type, access: 0x19)
+                    continue
+                }
                 if owner == "kotlin/time/Duration$Companion", ["ZERO", "INFINITE"].contains(name) {
                     guard let getter = durationReturnMangledName("get" + name, semantic: semantic) else { continue }
                     textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: getter, descriptor: "()J", parameters: [], result: .long, isStatic: false, isInterface: interface, isAbstract: false)

@@ -26,8 +26,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isJVMSequencedCollectionMember,
            (!isMutableListPredicateName || hasMutableListPredicateArgument),
            [
-               knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
-               knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
+               knownNames.remove, knownNames.removeFirst,
+               knownNames.removeLast, knownNames.removeAll, knownNames.retainAll,
                knownNames.reverse,
            ].contains(calleeName)
         {
@@ -66,16 +66,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                  knownNames.removeLast where args.isEmpty:
                 bound = bindMutableSource()
                 resultType = elementType
-            case knownNames.removeFirstOrNull where args.isEmpty,
-                 knownNames.removeLastOrNull where args.isEmpty:
-                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
-                    // A real source extension belongs to the ordinary lexical
-                    // declaration tier, including same-named user extensions.
-                    didReturnNil = true
-                    return nil
-                }
-                bound = bindMutableSource()
-                resultType = sema.types.makeNullable(elementType)
             case knownNames.removeAll where args.count == 1,
                  knownNames.retainAll where args.count == 1:
                 let predicateType = sema.types.make(.functionType(FunctionType(
@@ -155,8 +145,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            if !safeCall,
-               receiverClassifier.isArrayLikeType(nonNullOtherType),
+            if receiverClassifier.isArrayLikeType(nonNullOtherType),
                hasDeclaredBundledExtensionForRecovery(locals: locals)
             {
                 // An actual declaration resolver distinguishes Array<out R>

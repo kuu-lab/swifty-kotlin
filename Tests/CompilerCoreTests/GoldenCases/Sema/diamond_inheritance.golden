@@ -16,4 +16,4 @@ expr e@16:36 super<B> type=golden.sema.B
 expr e@16:36#1 memberCall recv=e@16:36 callee=greet args=[] type=String call=golden.sema.B.greet[kind=fun;recv=golden.sema.B;params=;ret=String;origin=fixture]
 expr e@16:55 super<C> type=golden.sema.C
 expr e@16:55#1 memberCall recv=e@16:55 callee=greet args=[] type=String call=golden.sema.C.greet[kind=fun;recv=golden.sema.C;params=;ret=String;origin=fixture]
-expr e@16:36#2 binary(add) lhs=e@16:36#1 rhs=e@16:55#1 type=String
+expr e@16:36#2 binary(add) lhs=e@16:36#1 rhs=e@16:55#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]

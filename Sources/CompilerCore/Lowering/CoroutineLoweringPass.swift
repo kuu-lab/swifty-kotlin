@@ -229,7 +229,10 @@ final class CoroutineLoweringPass: LoweringPass {
         var suspendFunctionArityBySymbol: [SymbolID: Int] = [:]
         var uniqueByName = UniqueSuspendTargets<InternedString>()
         var uniqueByNameArity = UniqueSuspendTargets<SuspendCallLookupKey>()
-        var existingSymbolFQNames: Set<[InternedString]> = Set(ctx.sema?.symbols.allSymbols().lazy.map(\.fqName) ?? [])
+        // Freeze the original storage boundary, rather than eagerly hashing
+        // every FQName. Later generated continuation names are reserved separately.
+        let originalSymbolCount = ctx.sema?.symbols.count ?? 0
+        var reservedContinuationFQNames: Set<[InternedString]> = []
 
         for suspendFunction in suspendFunctions {
             suspendFunctionArityBySymbol[suspendFunction.symbol] = suspendFunction.params.count
@@ -272,7 +275,8 @@ final class CoroutineLoweringPass: LoweringPass {
                 plan: suspendLoweringPlan,
                 sema: ctx.sema,
                 interner: ctx.interner,
-                existingSymbolFQNames: &existingSymbolFQNames
+                originalSymbolCount: originalSymbolCount,
+                reservedContinuationFQNames: &reservedContinuationFQNames
             )
             let continuationType = continuationNominal?.continuationType
                 ?? (ctx.sema?.types.nullableAnyType ?? suspendFunction.returnType)

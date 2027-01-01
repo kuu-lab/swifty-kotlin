@@ -237,7 +237,8 @@ extension JVMFunctionBuilder {
                         .flatMap { context.jvmImports?.classes[$0] }
                     for fieldOwner in [info, containing].compactMap({ $0 }) {
                         guard let field = fieldOwner.fields.first(where: {
-                            $0.name == name && $0.isStatic && $0.isPublic && $0.constantValue == nil && $0.descriptor == type.descriptor
+                            $0.name == name && $0.isStatic && $0.isPublic && $0.descriptor == type.descriptor
+                                && ($0.constantValue == nil || program.textLibraryFields[symbol]?.owner == fieldOwner.name)
                         }) else { continue }
                         let getter = JVMForeignMethod(owner: fieldOwner.name, name: name, descriptor: "()" + type.descriptor,
                             parameters: [], result: type, isStatic: true, isInterface: fieldOwner.isInterface, isAbstract: false)
@@ -352,7 +353,6 @@ extension JVMFunctionBuilder {
                     var setter: JVMForeignMethod?
                     let isVar = semanticSymbol.flags.contains(.mutable)
                     if isVar {
-                        let capital = String(name.prefix(1)).uppercased() + name.dropFirst()
                         let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
                         let setterName = if imported.name.hasPrefix("get") {
                             "set" + imported.name.dropFirst(3)
@@ -378,15 +378,11 @@ extension JVMFunctionBuilder {
                             if found != nil { break }
                             nextName = cinfo.superclass
                         }
-                        if let method = found {
-                            setter = method
-                        } else {
-                            setter = JVMForeignMethod(
-                                owner: info.name, name: setterName,
-                                descriptor: "(\(type.descriptor))V", parameters: [type], result: .unit,
-                                isStatic: imported.isStatic, isInterface: info.isInterface, isAbstract: false
-                            )
-                        }
+                        setter = found ?? JVMForeignMethod(
+                            owner: info.name, name: setterName,
+                            descriptor: "(\(type.descriptor))V", parameters: [type], result: .unit,
+                            isStatic: imported.isStatic, isInterface: info.isInterface, isAbstract: false
+                        )
                     }
                     return JVMProperty(name: name, type: type, getter: imported, setter: setter, field: nil, modifiers: [.public])
                 }
@@ -661,7 +657,8 @@ extension JVMProgramBuilder {
             accessorTypeParameters = try typeParameters(propertyParameterSymbols, declarations: declaration.typeParams)
         }
         var functions: [JVMFunction] = []
-        for setter in [false, true] where !declaration.modifiers.contains(.const) && !property.usesPrivateBackingField && !property.isDirectField {
+        for setter in [false, true] where !declaration.modifiers.contains(.const) && !property.usesPrivateBackingField
+            && !property.isDirectField && !property.isAccessorlessMemberField {
             guard let method = setter ? property.setter : property.getter else { continue }
             let accessor = setter ? declaration.setter : declaration.getter
             var modifiers = declaration.modifiers
@@ -980,8 +977,7 @@ extension JVMProgramBuilder {
                         if let setter = property.setter { specializedParameters[setter.owner + setter.name + setter.descriptor] = [try type(substitute(source, mapping))] }
                     }
                 }
-            }
-            if classes[symbol] == nil {
+            } else {
                 for child in sema.symbols.children(of: symbol) {
                     guard let signature = sema.symbols.functionSignature(for: child) else { continue }
                     var method = methods[child] ?? collectionInterfaceMethods[child]

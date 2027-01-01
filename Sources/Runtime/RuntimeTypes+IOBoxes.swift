@@ -20,6 +20,7 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// a decoded Unicode scalar value; Kotlin-reader sources report a UTF-16
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
+    func readForCopy(into buffer: RuntimeArrayBox, raw: Int) throws -> Int
     /// Returns a line in the runtime's lossless UTF-16 String representation.
     func readLine() -> String?
     /// Returns the runtime's lossless UTF-16 String representation.
@@ -31,6 +32,7 @@ protocol RuntimeReaderCharSource: AnyObject {
 final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildReferenceProviding {
     private var inputStream: (any RuntimeReaderInputStream)?
     private var upstreamReader: (any RuntimeReaderCharSource)?
+    private var pendingLowSurrogate: Int?
     private var pendingData: Data
     /// Offset (from `pendingData.startIndex`) of the first unconsumed byte.
     /// `read()`/`readLine()` advance this cursor instead of removing bytes
@@ -78,6 +80,11 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     func readLine() -> String? {
         guard !closed else { return nil }
         if let upstreamReader { return upstreamReader.readLine() }
+        if let low = pendingLowSurrogate {
+            pendingLowSurrogate = nil
+            let tail = readLine().map(runtimeKotlinStringUTF16CodeUnits) ?? []
+            return runtimeKotlinStringFromUTF16CodeUnits([UInt16(low)] + tail)
+        }
 
         while true {
             if let (lineLength, terminatorLength) = locateLineTerminator() {
@@ -115,6 +122,10 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     func readText() throws -> String {
         guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
         if let upstreamReader { return try upstreamReader.readText() }
+        if let low = pendingLowSurrogate {
+            pendingLowSurrogate = nil
+            return try runtimeKotlinStringFromUTF16CodeUnits([UInt16(low)] + runtimeKotlinStringUTF16CodeUnits(readText()))
+        }
         var data = pendingData.suffix(from: pendingStartIndex)
         pendingData.removeAll(keepingCapacity: false)
         readOffset = 0
@@ -129,10 +140,40 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         return KotlinStringSurrogateEncoding.encode(String(decoding: data, as: UTF8.self))
     }
 
+    func readForCopy(into buffer: RuntimeArrayBox, raw: Int) throws -> Int {
+        guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
+        if let upstreamReader { return try upstreamReader.readForCopy(into: buffer, raw: raw) }
+        var count = 0
+        while count < buffer.count {
+            let scalar = try read(checked: true)
+            if scalar < 0 { break }
+            if scalar > 0xFFFF {
+                guard scalar <= 0x10FFFF else {
+                    throw RuntimeThrownHandle(runtimeAllocateIOException(message: "invalid Unicode scalar in Reader stream"))
+                }
+                let value = scalar - 0x10000
+                buffer[count] = 0xD800 + (value >> 10)
+                pendingLowSurrogate = 0xDC00 + (value & 0x3FF)
+            } else {
+                buffer[count] = scalar
+            }
+            count += 1
+        }
+        return count == 0 ? -1 : count
+    }
+
     func read() -> Int {
+        (try? read(checked: false)) ?? -1
+    }
+
+    private func read(checked: Bool) throws -> Int {
         guard !closed else { return -1 }
         if let upstreamReader { return upstreamReader.read() }
 
+        if let low = pendingLowSurrogate {
+            pendingLowSurrogate = nil
+            return low
+        }
         while true {
             if pendingByteCount > 0 {
                 let byte = pendingData[pendingStartIndex]
@@ -156,7 +197,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 }
                 while pendingByteCount < totalBytes - 1 {
                     if reachedEOF { return Int(byte) }
-                    if !readNextChunk() { reachedEOF = true }
+                    if try !readNextChunk(checked: checked) { reachedEOF = true }
                 }
                 for _ in 1 ..< totalBytes {
                     let cont = pendingData[pendingStartIndex]
@@ -167,13 +208,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
             }
 
             if reachedEOF { return -1 }
-            if !readNextChunk() { reachedEOF = true }
+            if try !readNextChunk(checked: checked) { reachedEOF = true }
         }
     }
 
     func ready() -> Bool {
         guard !closed else { return false }
         if let upstreamReader { return upstreamReader.ready() }
+        if pendingLowSurrogate != nil { return true }
         if let inputStream { return pendingByteCount > 0 || inputStream.available() > 0 }
         return pendingByteCount > 0 || !reachedEOF
     }
@@ -950,6 +992,20 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             return -1
         }
         return count
+    }
+
+    func readForCopy(into buffer: RuntimeArrayBox, raw: Int) throws -> Int {
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        var count = 0
+        while count < buffer.count, pushbackUnit != nil || pendingByteCount > 0 {
+            buffer[count] = read()
+            count += 1
+        }
+        if count > 0 { return count }
+        guard !closed, !reachedEOF else { return -1 }
+        let result = readRangeInto(bufferRaw: raw, offset: 0, length: buffer.count, outThrown: nil)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return result
     }
 
     private func refill(bufferSize: Int = 4096) {
